@@ -665,45 +665,63 @@ console.log(JSON.stringify({status: 0, result}));
   }
 }
 
-function registerSalesforceQueryEffectTest(inferQuery: boolean) {
-  const name = inferQuery ? 'adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result' :
+function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'file') {
+  const inferQuery = input === 'query-model';
+  const fromFile = input === 'file';
+  const name = fromFile ? 'adopted File supplies one signed Salesforce UPDATE and its cold Result' :
+    inferQuery ? 'adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result' :
     'adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result';
   test(name, async t => {
     const staging = await mkdtemp(join(tmpdir(), 'actql-effect-query-'));
     t.after(() => rm(staging, {recursive: true, force: true}));
-    const catalogDatabase = join(staging, 'records.duckdb');
-    const consumer = process.env.ACTQL_TEST_SALESFORCE_PACKED_CONSUMER;
-    const requireDuckDb = createRequire(consumer === undefined ? import.meta.url : join(consumer, 'package.json'));
-    const duckdb: typeof import('@duckdb/node-api') = requireDuckDb('@duckdb/node-api');
-    const database = await duckdb.DuckDBInstance.create(catalogDatabase);
-    try {
-      const client = await database.connect();
+    const fileConnection = 'files/salesforce-fixture';
+    const fileValue = 'from-adopted-file';
+    const catalogDatabase = fromFile ? undefined : join(staging, 'records.duckdb');
+    if (catalogDatabase !== undefined) {
+      const consumer = process.env.ACTQL_TEST_SALESFORCE_PACKED_CONSUMER;
+      const requireDuckDb = createRequire(consumer === undefined ? import.meta.url : join(consumer, 'package.json'));
+      const duckdb: typeof import('@duckdb/node-api') = requireDuckDb('@duckdb/node-api');
+      const database = await duckdb.DuckDBInstance.create(catalogDatabase);
       try {
-        await client.run(inferQuery ? 'CREATE TABLE records(id DOUBLE NOT NULL, amount VARCHAR)' :
-          'CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
-        await client.run(inferQuery ? "INSERT INTO records VALUES (0, NULL), (1, 'urgent')" :
-          'INSERT INTO records VALUES (0, NULL), (1, 10)');
+        const client = await database.connect();
+        try {
+          await client.run(inferQuery ? 'CREATE TABLE records(id DOUBLE NOT NULL, amount VARCHAR)' :
+            'CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+          await client.run(inferQuery ? "INSERT INTO records VALUES (0, NULL), (1, 'urgent')" :
+            'INSERT INTO records VALUES (0, NULL), (1, 10)');
+        } finally {
+          client.closeSync();
+        }
       } finally {
-        client.closeSync();
+        database.closeSync();
       }
-    } finally {
-      database.closeSync();
     }
 
     const {directory, hostInput: host, mapping, org, model} =
-      await installAdoptedSalesforceUpdate(t, {catalogDatabase, inferQuery});
+      await installAdoptedSalesforceUpdate(t, fromFile ? {declaredFile: {connection: fileConnection,
+        sources: [{resource: 'records', alias: 'files.records',
+          rows: [{key: 'original-row', id: 1, proposed_name: fileValue}],
+          schema: {key: {nullable: false, type: 'string'}, id: {nullable: false, type: 'number'},
+            proposed_name: {nullable: false, type: 'string'}},
+          facts: {relation_keys: {candidate_keys: [['id'], ['key']]}}}],
+      }} : {catalogDatabase, inferQuery});
     const source = JSON.parse(await readFile(new URL(
       '../../../../scripts/fixtures/native-local-cli/source-program.json', import.meta.url), 'utf8'));
     const id = 'a00000000000001';
     const acquisition = source.stages[0];
+    if (fromFile) {
+      acquisition.inputs.records = {connector: fileConnection, resource: 'records', view: 'records'};
+      acquisition.steps[1].select.push('proposed_name');
+      acquisition.results.rows.fields.push('proposed_name');
+    }
     if (model) {
       acquisition.steps[1].select.push('amount');
       acquisition.results.rows.fields.push('amount');
     }
     const nextName = model ? {property: {value: {field: 'value'}, name: 'risk'}} :
-      "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END";
+      fromFile ? {field: 'proposed_name'} : "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END";
     const document = JSON.stringify({
-      ...source, id: model ? 'duckdb-model-signed-effect' : 'duckdb-signed-effect',
+      ...source, id: fromFile ? 'file-signed-effect' : model ? 'duckdb-model-signed-effect' : 'duckdb-signed-effect',
       stages: [acquisition, {
         id: 'compute',
         inputs: {rows: {result: {stage: 'acquire', result: 'rows'}}},
@@ -723,22 +741,38 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
         }}},
       }],
     });
+    const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(cli);
+    const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
+      './_build/local-runtime', salesforceLocalPackage)));
+    const nativeEntry = inferQuery
+      ? process.env.ACTQL_TEST_SALESFORCE_QUERY_MODEL_NATIVE_ENTRY === '1'
+      : process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1';
     const beforeCheck = org.seen.length;
-    const checking = await openUpdateClient(host, 'local');
-    try {
-      const outcome = await checking.client.check(JSON.parse(document),
-        {kind: 'program', scope: 'bound_input'});
+    if (fromFile && nativeEntry) {
+      const file = 'check-program.json';
+      await writeFile(join(staging, file), document);
+      const {stdout} = await promisify(execFile)(cli, [
+        '--mode', 'local', '--config-root', join(directory, 'source'), '--config-file', 'config.json',
+        '--input-root', staging, 'check', '--program-file', file, '--format', 'json', '--json',
+      ], {encoding: 'utf8', timeout: 30_000, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
+      const outcome = JSON.parse(stdout);
       assert.equal(outcome.outcome, 'completed');
       assert.equal(outcome.report.verdict, 'verified', JSON.stringify(outcome.report));
-    } finally {
-      await checking.close();
+    } else {
+      const checking = await openUpdateClient(host, 'local');
+      try {
+        const outcome = await checking.client.check(JSON.parse(document),
+          {kind: 'program', scope: 'bound_input'});
+        assert.equal(outcome.outcome, 'completed');
+        assert.equal(outcome.report.verdict, 'verified', JSON.stringify(outcome.report));
+      } finally {
+        await checking.close();
+      }
     }
     assert.equal(org.seen.length, beforeCheck);
     if (model) assert.deepEqual(model.inputs, []);
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
-    const nativeEntry = inferQuery
-      ? process.env.ACTQL_TEST_SALESFORCE_QUERY_MODEL_NATIVE_ENTRY === '1'
-      : process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1';
     const original = nativeEntry
       ? await submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document)
       : await runLocalUpdateStep({host, kind: 'submit', document});
@@ -768,7 +802,7 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
     assert.equal(completed.kind, 'resume');
     assert.equal(completed.state.run_id, original.held.run_id);
     assert.equal(completed.state.control?.physical_stop, 'confirmed');
-    const expectedName = model ? 'high' : 'from-duckdb';
+    const expectedName = model ? 'high' : fromFile ? fileValue : 'from-duckdb';
     assert.deepEqual(completed.rows, [{id: 1, record_id: id, next_name: expectedName}]);
     assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
       ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: expectedName})],
@@ -776,10 +810,12 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
     const traffic = org.seen.length;
     if (!model) assert.deepEqual(await resume(), completed);
     const readEvidence = () => readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid,
-      [catalogDatabase, join(directory, 'records.duckdb')]);
-    const evidence = model ? readEvidence() : [];
-    if (model) {
-      assert.deepEqual(evidence.map(entry => entry.source_ref), ['connector://crm/main/r#v']);
+      catalogDatabase === undefined ? [join(directory, 'query-source.json')] :
+        [catalogDatabase, join(directory, 'records.duckdb')]);
+    const evidence = model || fromFile ? readEvidence() : [];
+    if (model || fromFile) {
+      const sourceRef = fromFile ? `connector://${fileConnection}/records#records` : 'connector://crm/main/r#v';
+      assert.deepEqual(evidence.map(entry => entry.source_ref), [sourceRef]);
       assert.match(evidence[0].source_evidence_cid, /^sha256:[a-f0-9]{64}$/u);
     }
     const submissionFile = 'submission.json';
@@ -788,14 +824,10 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
       writeFile(join(staging, submissionFile), canonicalJson(original.submissionRef)),
       writeFile(join(staging, refFile), canonicalJson(original.ref)),
     ]);
-    const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
-    assert(cli);
-    const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
-      './_build/local-runtime', salesforceLocalPackage)));
     const reopened = execFileSync(cli, ['--mode', 'local', '--config-root', join(directory, 'source'),
       '--config-file', 'config.json', '--input-root', staging,
       'read', '--ref-file', refFile, '--submission-ref-file', submissionFile,
-      '--result-name', 'answer', '--attempt-id', 'duckdb-effect-cold', '--purpose', 'inspection',
+      '--result-name', 'answer', '--attempt-id', fromFile ? 'file-effect-cold' : 'duckdb-effect-cold', '--purpose', 'inspection',
       '--format', 'jsonl', '--max-output-bytes', '65536'], {encoding: 'utf8', timeout: 30_000,
       env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
     assert.deepEqual(reopened.trimEnd().split('\n').map(row => JSON.parse(row)), completed.rows);
@@ -803,13 +835,17 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
     if (model) {
       model.assertHealthy();
       assert.deepEqual(model.inputs, ['urgent']);
-      assert.deepEqual(readEvidence(), evidence);
     }
+    if (model || fromFile) assert.deepEqual(readEvidence(), evidence);
   });
 }
 
 export function registerSalesforceQueryModelEffectTest() {
-  registerSalesforceQueryEffectTest(true);
+  registerSalesforceSourceEffectTest('query-model');
+}
+
+export function registerSalesforceFileEffectTest() {
+  registerSalesforceSourceEffectTest('file');
 }
 
 async function checkAdoptedSalesforceIdentities(
@@ -881,7 +917,7 @@ async function checkAdoptedSalesforceIdentities(
 }
 
 export function registerSalesforceApprovalTests() {
-  registerSalesforceQueryEffectTest(false);
+  registerSalesforceSourceEffectTest('query');
   test('adopted Local Salesforce UPDATE is held, approved and applied once across processes', async t => {
     const {hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {});
     const id = 'a00000000000001';
