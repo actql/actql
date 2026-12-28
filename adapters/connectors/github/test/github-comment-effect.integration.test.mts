@@ -1338,7 +1338,9 @@ test('Native CLI settlement keeps the original Model Store capacity failure for 
 });
 
 test('a declared File feeds a Model resumed by Native CLI with registered declarations', async t => {
-  const setup = await installation(t, {fileInput: 'model', modelApproval: true, adoptedTransport: 'local', storeObjects: 11});
+  // The File path holds four publication reservations and nine Model evidence
+  // reservations when the original settlement is saved.
+  const setup = await installation(t, {fileInput: 'model', modelApproval: true, adoptedTransport: 'local', storeObjects: 13});
   const native = await nativeModelFixtureCommand(setup.hostRoot);
   const requestId = 'signed-native-file-model-capacity';
   const submissionFile = 'file-model-submission.json';
@@ -1375,13 +1377,17 @@ test('a declared File feeds a Model resumed by Native CLI with registered declar
   assert.deepEqual(saved.ref, lookup.ref);
   assert.deepEqual(saved.submissionRef, submissionRef);
   assert.equal(saved.state.run_id, waiting.run_id);
+  const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+  const originals = readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1);
+  t.diagnostic(JSON.stringify({runId: saved.state.run_id, status: saved.state.status,
+    stop: saved.state.control?.physical_stop, resultAvailable: saved.state.result_available,
+    terminalError: saved.state.terminal_error, modelSends: setup.model?.calls(),
+    originalCalls: originals.calls.map(call => call.kind)}));
   assertModelStoreCapacityFailure(saved.state);
   if (approved !== undefined) {
     const reply = JSON.parse(approved.stdout);
     assert.deepEqual(reply.state ?? reply, saved.state);
   }
-  const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
-  const originals = readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1);
   assert.deepEqual(originals.calls.map(call => call.kind), ['saved']);
   assert.equal(originals.runId, waiting.run_id);
   assert.equal(setup.model?.calls(), 1);
@@ -1391,6 +1397,9 @@ test('a declared File feeds a Model resumed by Native CLI with registered declar
   assert.equal(setup.model?.calls(), 1);
   assert.deepEqual(readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1), originals);
   assert.deepEqual(commentSends(setup.api), []);
+  t.diagnostic(JSON.stringify({runId: cold.runId, submitPid: producing.child.pid,
+    approvalPid: approval.child.pid, statusPid: checking.child.pid, coldPid: cold.pid,
+    resultAvailable: cold.resultAvailable, modelSends: setup.model?.calls()}));
 });
 
 test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
