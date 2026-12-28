@@ -57,6 +57,7 @@ const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra]
 assert(duckdbLibrary && extra.length === 0 &&
   (selection === undefined || selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' ||
+    selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal' ||
@@ -2936,7 +2937,7 @@ import {createServer} from 'node:https';
 import {dirname, join} from 'node:path';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
-const [project, phase, input, mode, certificate] = process.argv.slice(1);
+const [project, phase, input, mode, certificate, effectResult] = process.argv.slice(1);
 const denied = phase.endsWith('-without-infer');
 const submitting = phase.startsWith('submit');
 const replyLoss = phase.endsWith('-reply-loss');
@@ -2970,7 +2971,8 @@ try {
     token: 'fixture-joined-model', endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
   const inputValue = JSON.parse(await readFile(input, 'utf8'));
   const submissionRef = submitting ? client.newSubmission({nonce: phase}) : inputValue.submissionRef;
-  const run = submitting ? await client.start(inputValue, {submissionRef}) : await client.attach(inputValue.ref);
+  const run = submitting ? await client.start(inputValue, {submissionRef,
+    ...(effectResult === undefined ? {} : {stopBefore: 'commit'})}) : await client.attach(inputValue.ref);
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, run.ref);
@@ -2980,7 +2982,11 @@ try {
     assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
     assert.equal(state.control.physical_stop, 'confirmed');
     assert.equal(state.result_available, false);
-    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    await assert.rejects(run.result(effectResult ?? 'answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    if (effectResult !== undefined) {
+      assert.equal(state.checkpoint ?? null, null);
+      assert.deepEqual((await client.checkpoints()).items, []);
+    }
     if (!submitting) {
       const observed = await run.reconcile({signal: signal()});
       assert.equal(observed.run_id, state.run_id);
@@ -3141,6 +3147,61 @@ function retainedDependentModelPrefix(project: string, ref: RunReference) {
   } finally { database.close(); }
 }
 
+type JoinedModelPhase = 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer' |
+  'submit-reply-loss' | 'saved-reply-loss' | 'submit-for-approval' | 'approve-saved';
+
+async function invokeJoinedModelClient(project: string, mode: 'local' | 'remote', certificate: string,
+  environment: NodeJS.ProcessEnv, phase: JoinedModelPhase, path: string, effectResult?: string) {
+  const processArgs = ['--input-type=module', '-e', joinedModelClient, project, phase, path, mode, certificate];
+  if (effectResult !== undefined) processArgs.push(effectResult);
+  const child = execFileAsync(process.execPath, processArgs, {
+    // Two durable approvals each include signing and revalidation.
+    // Bound the process separately from the wait after each reply.
+    cwd: consumer, timeout: phase === 'approve-saved' ? 120000 : 30000,
+    env: {...environment, NODE_EXTRA_CA_CERTS: certificate},
+  });
+  const {stdout} = await child;
+  assert(child.child.pid);
+  const original = JSON.parse(stdout) as {
+    ref: RunReference; submissionRef: SubmissionReference; runId: string; status: string;
+    rows?: unknown; approved?: string[]; approvalMilliseconds?: number[]; checkpoint?: string;
+    clientClose?: 'returned'; hostClose?: {pending: false};
+  };
+  return {pid: child.child.pid, original};
+}
+
+async function checkOrderedFileModelReplyLoss() {
+  const inputs = await installedModelInputs(modelContext, 'ordered-file-model-reply-loss', 16, []);
+  const evidence = await observeInstalledModel({...inputs, fileModelEffect: true, dependent: 'lost-reply',
+    installedClientEffect: {
+      adopt: project => adoptInstalledModelClient(project, platformPackage, inputs.environment, false, {fileEffect: true}),
+      async verify(project, certificate, fixture, providerCalls) {
+        assert.equal(fixture.format, 'json');
+        const target = join(project, 'mock/data.json');
+        const before = await effectTargetSnapshot(target);
+        assert.equal(before.bytes, fixture.before);
+        const invoke = (phase: JoinedModelPhase, path: string) =>
+          invokeJoinedModelClient(project, 'local', certificate, inputs.environment, phase, path, fixture.resultName);
+        const initial = await invoke('submit-reply-loss', join(project, fixture.document));
+        assert.equal(initial.original.clientClose, 'returned');
+        assert.equal(providerCalls(), 2);
+        const prefix = retainedDependentModelPrefix(project, initial.original.ref);
+        assert.deepEqual(await effectTargetSnapshot(target), before);
+        const handoff = join(inputs.root, 'original.json');
+        await writeFile(handoff, canonicalText(initial.original), {flag: 'wx'});
+        const cold = await invoke('saved-reply-loss', handoff);
+        assert.notEqual(cold.pid, initial.pid);
+        assert.deepEqual(cold.original, initial.original);
+        assert.deepEqual(retainedDependentModelPrefix(project, cold.original.ref), prefix);
+        assert.deepEqual(await effectTargetSnapshot(target), before);
+        assert.equal(providerCalls(), 2);
+        return {initial, cold, prefix, providerCalls: providerCalls()};
+      },
+    },
+  });
+  report.push({orderedFileModelReplyLoss: evidence});
+}
+
 async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow' | 'approval' | 'reply-loss' = 'allow') {
   const requireModelApproval = scenario === 'approval';
   const replyLoss = scenario === 'reply-loss';
@@ -3155,24 +3216,8 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
         const program = join(root, 'program.json');
         const handoff = join(root, 'original.json');
         await writeFile(program, canonicalText(fixture.program));
-        const invoke = async (phase: 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer' |
-          'submit-reply-loss' | 'saved-reply-loss' |
-          'submit-for-approval' | 'approve-saved', path: string) => {
-          const child = execFileAsync(process.execPath, ['--input-type=module', '-e', joinedModelClient,
-            project, phase, path, mode, certificate], {
-            // Two durable approvals each include signing and revalidation.
-            // Bound the process separately from the wait after each reply.
-            cwd: consumer, timeout: phase === 'approve-saved' ? 120000 : 30000,
-            env: {...environment, NODE_EXTRA_CA_CERTS: certificate}});
-          const {stdout} = await child;
-          assert(child.child.pid);
-          const original = JSON.parse(stdout) as {
-            ref: RunReference; submissionRef: SubmissionReference; runId: string; status: string;
-            rows?: unknown; approved?: string[]; approvalMilliseconds?: number[]; checkpoint?: string;
-            clientClose?: 'returned'; hostClose?: {pending: false};
-          };
-          return {pid: child.child.pid, original};
-        };
+        const invoke = (phase: JoinedModelPhase, path: string) =>
+          invokeJoinedModelClient(project, mode, certificate, environment, phase, path);
         const file = join(project, 'source-data.json');
         if (replyLoss) {
           const fresh = await invoke('submit-reply-loss', program);
@@ -3813,6 +3858,8 @@ try {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
   } else if (selection === '--ordered-file-model-effect-cli') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true, entry: 'cli'});
+  } else if (selection === '--ordered-file-model-reply-loss') {
+    await checkOrderedFileModelReplyLoss();
   } else if (selection === '--ordered-mock-model-effect') {
     await checkOrderedMockFileEffect(2);
   } else if (selection === '--ordered-mock-model-effect-three-stage') {
