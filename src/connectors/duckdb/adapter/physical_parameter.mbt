@@ -59,6 +59,7 @@ fn parameter_type(
     @contract.Boolean => Ok(("BOOLEAN", None))
     @contract.Text(_) => Ok(("VARCHAR", None))
     @contract.Number => Ok(("DOUBLE", None))
+    @contract.Signed64 => Ok(("DECIMAL", Some((19, 0))))
     @contract.Date => Ok(("DATE", None))
     @contract.Timestamp => Ok(("TIMESTAMP_TZ", None))
     @contract.Decimal(precision~, scale~) =>
@@ -209,6 +210,7 @@ pub fn physical_parameter_binding(
         @admitted.Boolean(value) => Ok(BindBoolean(value))
         @admitted.Text(value) => Ok(BindText(value))
         @admitted.Number(value) => Ok(BindDouble(value))
+        @admitted.Signed64(value) => Ok(BindDecimal(value.to_string(), 19, 0))
         @admitted.Decimal(value) => {
           let (precision, scale) = parameter.decimal.unwrap()
           Ok(BindDecimal(value.coefficient, precision, scale))

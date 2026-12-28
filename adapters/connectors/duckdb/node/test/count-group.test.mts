@@ -19,9 +19,9 @@ function logicalGroupRows(rows: readonly Record<string, DuckDBValue>[]) {
 
 test('owned MoonBit group SQL preserves NULL counts and UTF16 key order in DuckDB', async () => {
   const { stdout } = await promisify(execFile)('moon', [
-    'test', '--target', 'js', 'src/query_integration/duckdb_count_group_wbtest.mbt',
+    'test', '--target', 'js', '-j', '2', 'src/query_integration/duckdb_count_group_wbtest.mbt',
   ], { cwd: root, maxBuffer: 2 * 1024 * 1024 });
-  assert.match(stdout, /Total tests: 5, passed: 5, failed: 0/);
+  assert.match(stdout, /Total tests: 6, passed: 6, failed: 0/);
   const fixtures = stdout.split('\n').filter(line => line.startsWith('ACTQL_COUNT_GROUP '))
     .map(line => JSON.parse(line.slice('ACTQL_COUNT_GROUP '.length)) as GroupFixture);
   assert.deepEqual(fixtures.map(f => f.name), ['number', 'text']);
@@ -86,6 +86,31 @@ test('owned MoonBit group SQL preserves NULL counts and UTF16 key order in DuckD
   } finally {
     connection.closeSync();
     db.closeSync();
+  }
+  const sums = stdout.split('\n').filter(line => line.startsWith('ACTQL_SIGNED64_SUM '))
+    .map(line => JSON.parse(line.slice('ACTQL_SIGNED64_SUM '.length)) as Pick<GroupFixture, 'sql'>);
+  assert.equal(sums.length, 1);
+  const sumDb = await DuckDBInstance.create(':memory:');
+  const sumConnection = await sumDb.connect();
+  try {
+    await sumConnection.run('CREATE TABLE fixed(k DECIMAL(19,0))');
+    for (const [input, expected] of [
+      [[], null],
+      [['NULL'], null],
+      [['9223372036854775807', '9007199254740993', '-9007199254740993', 'NULL'], '9223372036854775807'],
+      [['-9223372036854775808', '-9007199254740993', '9007199254740993'], '-9223372036854775808'],
+      [['9223372036854775807', '1'], '9223372036854775808'],
+      [['-9223372036854775808', '-1'], '-9223372036854775809'],
+    ] as const) {
+      if (input.length > 0) await sumConnection.run('INSERT INTO fixed VALUES ' + input.map(value => '(' + value + ')').join(','));
+      const result = await sumConnection.runAndReadAll(sums[0].sql);
+      const value = result.getRowObjects()[0].__actql_output_0;
+      assert.equal(value === null ? null : String(value), expected);
+      await sumConnection.run('DELETE FROM fixed');
+    }
+  } finally {
+    sumConnection.closeSync();
+    sumDb.closeSync();
   }
   // SQL/type/order conformance only: this test does not issue Compute evidence
   // or claim completion of the standard Host group/count execution path.

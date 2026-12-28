@@ -1,13 +1,20 @@
 ///|
-/// Static SQL realization of one checked, fixed-input group/count. This is
+/// Static SQL realization of one checked, fixed-input group. This is
 /// neither an acquisition query nor execution evidence. Runtime binding must
 /// still establish the exact input, limits, transport and successful retention.
 struct NativeCountGroup {
   owner : @lower.BoundPrepared
-  group : @lower.PreparedCountGroup
+  key_count : Int32
   sql : String
   table : String
   output_names : Array[String]
+  signed_sum_columns : Array[Bool]
+}
+
+///|
+priv enum FixedGroupOutput {
+  Count(@lower.PreparedCount)
+  Signed64Sum(@schema.FieldName)
 }
 
 ///|
@@ -54,9 +61,6 @@ pub fn compile_fixed_count_group(
     Ok(kernel) => kernel
     Err(e) => return Err(Lowering(e))
   }
-  guard @lower.kernel_count_group(kernel) is Some(group) else {
-    return Err(UnsupportedShape)
-  }
   if Some(@lower.kernel_input(kernel)) != @lower.input_id(prepared, 0) {
     return Err(UnsupportedShape)
   }
@@ -71,24 +75,54 @@ pub fn compile_fixed_count_group(
   if width == 0 {
     return Err(UnsupportedShape)
   }
-  let counts : Map[String, @lower.PreparedCount] = Map([])
-  for i in 0..<@lower.count_group_aggregate_count(group) {
-    let count = @lower.count_group_aggregate_at(group, i).unwrap()
-    counts[count.name] = count
+  let aggregations : Map[String, FixedGroupOutput] = Map([])
+  let keys = match @lower.kernel_count_group(kernel) {
+    Some(group) => {
+      for i in 0..<@lower.count_group_aggregate_count(group) {
+        let count = @lower.count_group_aggregate_at(group, i).unwrap()
+        aggregations[count.name] = Count(count)
+      }
+      Array::makei(@lower.count_group_key_count(group), i => {
+        @lower.count_group_key_at(group, i).unwrap()
+      })
+    }
+    None => {
+      guard @lower.kernel_group(kernel) is Some(group) &&
+        !@lower.group_is_window(group) else {
+        return Err(UnsupportedShape)
+      }
+      for i in 0..<@lower.group_aggregate_count(group) {
+        let sum = @lower.group_aggregate_at(group, i).unwrap()
+        guard @lower.group_aggregate_function(sum) is @relation.Sum &&
+          @lower.group_aggregate_result(sum).shape is @contract.Signed64 &&
+          @lower.group_aggregate_argument(sum) is @lower.AggregateField(field) &&
+          @lower.group_aggregate_filter(sum) is None &&
+          @lower.group_aggregate_distinct(sum) != Some(true) &&
+          @lower.group_aggregate_order_count(sum) == 0 else {
+          return Err(UnsupportedShape)
+        }
+        aggregations[@lower.group_aggregate_name(sum)] = Signed64Sum(field)
+      }
+      guard !aggregations.is_empty() else { return Err(UnsupportedShape) }
+      Array::makei(@lower.group_key_count(group), i => {
+        @lower.group_key_at(group, i).unwrap()
+      })
+    }
   }
   let sql = { builder: StringBuilder(), remaining: limits.max_sql_bytes, }
-  let keys = @lower.count_group_key_count(group)
+  let key_count = keys.length()
   let output_names = Array::makei(width, count_group_output_name)
+  let signed_sum_columns = Array::make(width, false)
   try {
-    sql_text(sql, if keys > 0 { "SELECT * FROM (SELECT " } else { "SELECT " })
+    sql_text(sql, if key_count > 0 { "SELECT * FROM (SELECT " } else { "SELECT " })
     for i in 0..<width {
       if i > 0 {
         sql_text(sql, ", ")
       }
       let field = @schema.field_at(output, i).unwrap().name
       let name = @schema.reference_name(field)
-      match counts.get(name) {
-        Some(count) => {
+      match aggregations.get(name) {
+        Some(Count(count)) => {
           // Imported row counts are Int-bounded. Exact counts therefore fit
           // binary64; this cast does not define a general language count cap.
           sql_text(sql, "CAST(COUNT(")
@@ -107,6 +141,14 @@ pub fn compile_fixed_count_group(
             }
           }
           sql_text(sql, ") AS DOUBLE)")
+        }
+        Some(Signed64Sum(field)) => {
+          // The checked Int64 import is DECIMAL(19,0). DuckDB sums it
+          // into DECIMAL(38,0), wide enough for any admitted chunk count.
+          sql_text(sql, "SUM(")
+          group_input_identifier(sql, @schema.reference_name(field))
+          sql_text(sql, ")")
+          signed_sum_columns[i] = true
         }
         None => {
           guard @schema.lookup(input, field) is Some(contract) else {
@@ -129,13 +171,13 @@ pub fn compile_fixed_count_group(
     sql_text(sql, ".")
     sql_identifier(sql, table)
     sql_text(sql, " AS __actql_source")
-    if keys > 0 {
+    if key_count > 0 {
       sql_text(sql, " GROUP BY ")
-      for i in 0..<keys {
+      for i in 0..<key_count {
         if i > 0 {
           sql_text(sql, ", ")
         }
-        let field = @lower.count_group_key_at(group, i).unwrap()
+        let field = keys[i]
         guard @schema.lookup(input, field) is Some(contract) else {
           return Err(UnsupportedField)
         }
@@ -148,11 +190,11 @@ pub fn compile_fixed_count_group(
         }
       }
       sql_text(sql, ") AS __actql_grouped ORDER BY ")
-      for i in 0..<keys {
+      for i in 0..<key_count {
         if i > 0 {
           sql_text(sql, ", ")
         }
-        let field = @lower.count_group_key_at(group, i).unwrap()
+        let field = keys[i]
         guard @schema.lookup(input, field) is Some(contract) else {
           return Err(UnsupportedField)
         }
@@ -180,7 +222,7 @@ pub fn compile_fixed_count_group(
         sql_text(sql, " ASC NULLS FIRST")
       }
     }
-    Ok({ owner, group, table, sql: sql.builder.to_string(), output_names, })
+    Ok({ owner, key_count, table, sql: sql.builder.to_string(), output_names, signed_sum_columns })
   } catch {
     TextLimit => Err(Limit)
     BadIdentifier => Err(InvalidIdentifier)
@@ -235,13 +277,6 @@ pub fn fixed_count_group_owner(
 ///|
 pub fn fixed_count_group_sql(query : NativeCountGroup) -> String {
   query.sql
-}
-
-///|
-pub fn fixed_count_group_profile(
-  query : NativeCountGroup,
-) -> @lower.PreparedCountGroup {
-  query.group
 }
 
 ///|

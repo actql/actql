@@ -360,8 +360,19 @@ fn[R] aggregate_direct_start_finish(
       if values.is_empty() {
         return Ok(Some(Null))
       }
-      guard @lower.group_aggregate_result(s.aggregate).shape
-        is @contract.Decimal(precision~, scale~) else {
+      let shape = @lower.group_aggregate_result(s.aggregate).shape
+      if shape is @contract.Signed64 {
+        guard start_aggregate_signed64_sum(values, s.control, s.workspace)
+          is Some(state) else {
+          return Err(RowLimit)
+        }
+        return aggregate_direct_finish_with(
+          s,
+          () => advance_aggregate_signed64_sum(state),
+          () => close_aggregate_signed64_sum(state),
+        )
+      }
+      guard shape is @contract.Decimal(precision~, scale~) else {
         return Err(InvalidRows)
       }
       let state = start_aggregate_decimal_sum(

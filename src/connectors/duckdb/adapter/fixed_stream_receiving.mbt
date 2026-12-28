@@ -336,7 +336,7 @@ pub fn finish_fixed_compute_stream_receiving(
     return Err(InputUnavailable)
   }
   if value.compute.query is CountGroup(query) &&
-    @lower.count_group_key_count(query.group) == 0 &&
+    query.key_count == 0 &&
     value.physical.rows != 1 {
     abort_fixed_compute_receiving(value)
     return Err(InvalidShape)

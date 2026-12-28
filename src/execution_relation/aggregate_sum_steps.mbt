@@ -253,3 +253,68 @@ fn[T : IndexedRows] advance_aggregate_endpoint(
   state.closed = true
   Ok(Some(value))
 }
+
+///|
+// A signed 128-bit accumulator is sufficient for an Int32-bounded number
+// of Int64 operands. Reserve both words before retaining the continuation.
+priv struct AggregateSigned64Sum {
+  values : Array[Value]
+  control : ControlBudget
+  storage : SlotScope
+  mut index : Int32
+  mut high : Int64
+  mut low : UInt64
+  mut closed : Bool
+}
+
+///|
+fn start_aggregate_signed64_sum(
+  values : Array[Value],
+  control : ControlBudget,
+  workspace : RowWorkspace,
+) -> AggregateSigned64Sum? {
+  guard begin_slot_scope(workspace, 2) is Some(storage) else { return None }
+  Some({ values, control, storage, index: 0, high: 0L, low: 0UL, closed: false })
+}
+
+///|
+fn close_aggregate_signed64_sum(state : AggregateSigned64Sum) -> Unit {
+  if !state.closed {
+    state.closed = true
+    ignore(state.storage.close())
+  }
+}
+
+///|
+fn advance_aggregate_signed64_sum(
+  state : AggregateSigned64Sum,
+) -> Result[Value?, RowIssue] {
+  guard !state.closed else { return Err(InvalidRows) }
+  if state.index == state.values.length() {
+    close_aggregate_signed64_sum(state)
+    if state.index == 0 {
+      return Ok(Some(Null))
+    }
+    let result = state.low.reinterpret_as_int64()
+    let expected_high = if result < 0L { -1L } else { 0L }
+    if state.high != expected_high {
+      return Err(Aggregation(ArithmeticFailure))
+    }
+    return Ok(Some(Captured(@admitted.signed64_value(result))))
+  }
+  if !spend_control(state.control, 1) {
+    close_aggregate_signed64_sum(state)
+    return Err(RowLimit)
+  }
+  guard state.values[state.index] is Captured(@admitted.Signed64(contributor)) else {
+    close_aggregate_signed64_sum(state)
+    return Err(InvalidRows)
+  }
+  let low = state.low + contributor.reinterpret_as_uint64()
+  let carry = if low < state.low { 1L } else { 0L }
+  let sign = if contributor < 0L { -1L } else { 0L }
+  state.high += sign + carry
+  state.low = low
+  state.index += 1
+  Ok(None)
+}

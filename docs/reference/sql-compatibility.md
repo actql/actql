@@ -287,6 +287,16 @@ descending order for negative steps, and is empty for the wrong direction.
 NULL input yields a NULL array and zero step is refused. Array output is
 subject to the selected resource limits.
 
+On `INT64` input, `SUM` returns a nullable `INT64`. It ignores NULL
+inputs and returns NULL for an empty or all-NULL group. Intermediate sums
+retain their exact value even outside INT64 range. If the final sum is
+outside the INT64 range, the aggregate fails with an arithmetic error.
+These rules also apply to grouped and windowed sums and delegated DuckDB
+execution.
+
+`AVG` accepts `NUMBER` inputs. Casts from `INT64` to `NUMBER` or
+`DECIMAL` are unsupported, including inside aggregate arguments.
+
 Ordinary collection aggregates require their own `ORDER BY`; an enclosing
 query's order is not a substitute. `STRING_AGG(s, ',' ORDER BY n)` is the
 supported spelling. `ARRAY_AGG` uses ActQL's existing NULL exclusion with or

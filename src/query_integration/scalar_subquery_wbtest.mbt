@@ -427,3 +427,70 @@ test "original WHERE EXISTS forms execute and close within the unchanged resourc
     assert_true(execution.close(), msg=text)
   }
 }
+
+///|
+test "signed64 sums share exact final narrowing across global grouped and window aggregates" {
+  let original = " FROM UNNEST(ARRAY<INT64>[CAST('9223372036854775807' AS INT64), CAST('9007199254740993' AS INT64), CAST('-9007199254740993' AS INT64), NULL]) AS n"
+  let group = "WITH items AS (SELECT 'A' AS k, CAST('9007199254740993' AS INT64) AS n UNION ALL SELECT 'A', CAST(1 AS INT64) UNION ALL SELECT 'B', CAST(NULL AS INT64)) "
+  let window = "SELECT p, SUM(n) OVER (ORDER BY p ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS total" +
+    original +
+    " WITH OFFSET AS p ORDER BY p"
+  for
+    (query, expected) in [
+      (
+        "SELECT SUM(n) AS total" + original,
+        ["{\"total\":\"9223372036854775807\"}"],
+      ),
+      (
+        "SELECT SUM(n) AS total FROM UNNEST(ARRAY<INT64>[NULL]) AS n",
+        ["{\"total\":null}"],
+      ),
+      (
+        "SELECT SUM(n) AS total FROM UNNEST(ARRAY<INT64>[]) AS n",
+        ["{\"total\":null}"],
+      ),
+      (
+        group + "SELECT k, SUM(n) AS total FROM items GROUP BY k ORDER BY k",
+        [
+          "{\"k\":\"A\",\"total\":\"9007199254740994\"}", "{\"k\":\"B\",\"total\":null}",
+        ],
+      ),
+      (
+        window,
+        [
+          "{\"p\":0,\"total\":\"9223372036854775807\"}", "{\"p\":1,\"total\":\"9223372036854775807\"}",
+          "{\"p\":2,\"total\":\"9223372036854775807\"}", "{\"p\":3,\"total\":\"9223372036854775807\"}",
+        ],
+      ),
+    ] {
+    let setup = source_free_subquery_retained_fixture(query)
+    let result = @client_local_host.execute_source_free_local_tasks_guarded(
+      setup,
+      16,
+      10000,
+      () => true,
+    )
+    guard result is Ok(execution) else { fail(query) }
+    assert_eq(execution.rows().unwrap(), expected, msg=query)
+  }
+  let overflow = source_free_subquery_retained_fixture(
+    "SELECT SUM(n) AS total FROM UNNEST(ARRAY<INT64>[CAST('9223372036854775807' AS INT64), CAST(1 AS INT64)]) AS n",
+  )
+  let result = @client_local_host.execute_source_free_local_tasks_guarded(
+    overflow,
+    16,
+    10000,
+    () => true,
+  )
+  guard result is Err(failure) else {
+    fail("An out-of-range sum cannot publish rows.")
+  }
+  guard @client_local_host.local_values_execution_failure_issue(failure)
+    is Driver(issue) else {
+    fail("An out-of-range sum must keep its original arithmetic failure.")
+  }
+  assert_eq(
+    @local_driver.local_managed_failure_cause(issue),
+    Some("aggregation.arithmetic_failure"),
+  )
+}

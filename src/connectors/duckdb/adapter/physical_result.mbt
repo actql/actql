@@ -64,6 +64,7 @@ fn prepare_physical_result_named(
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
   max_metadata_work : Int32,
+  signed_sum_columns~ : Array[Bool] = [],
 ) -> Result[PhysicalResult, PhysicalResultIssue] {
   if limits.max_rows < 0 ||
     limits.max_cells < 0 ||
@@ -100,7 +101,18 @@ fn prepare_physical_result_named(
         if matched is Some(_) {
           return Err(SchemaMismatch)
         }
-        let mapping = match prepare_value_mapping(physical, field.contract) {
+        let selected = if signed_sum_columns.get(column) == Some(true) {
+          // This conversion belongs only to a compiled signed SUM output.
+          if physical is Decimal(precision=38, scale=0) &&
+            field.contract.shape is @contract.Signed64 {
+            Ok({ physical, contract: field.contract })
+          } else {
+            Err(TypeMismatch)
+          }
+        } else {
+          prepare_value_mapping(physical, field.contract)
+        }
+        let mapping = match selected {
           Ok(value) => value
           Err(issue) => return Err(FieldType(column, issue))
         }

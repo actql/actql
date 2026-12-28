@@ -136,3 +136,54 @@ test "endpoint steps return the first and last non-null member" {
     assert_true(polls > 4)
   }
 }
+
+///|
+test "signed64 sum narrows only the final exact accumulator" {
+  let minimum = -9223372036854775807L - 1L
+  let maximum = 9223372036854775807L
+  for (input, expected) in [
+    ([maximum], Some(maximum)),
+    ([minimum], Some(minimum)),
+    ([maximum, 9007199254740993L, -9007199254740993L], Some(maximum)),
+    ([minimum, -9007199254740993L, 9007199254740993L], Some(minimum)),
+    ([maximum, maximum, minimum], Some(maximum - 1L)),
+    ([minimum, minimum, maximum, 1L], Some(minimum)),
+    ([maximum, 1L], None),
+    ([minimum, -1L], None),
+  ] {
+    let values = input.map(value => Captured(@admitted.signed64_value(value)))
+    let work : ControlBudget = { remaining: input.length(), max_frames: 0, }
+    let space = row_workspace(2)
+    assert_true(start_aggregate_signed64_sum(values, work, row_workspace(1)) is None)
+    let state = start_aggregate_signed64_sum(values, work, space).unwrap()
+    for _ in input {
+      assert_true(advance_aggregate_signed64_sum(state) is Ok(None))
+    }
+    let observed = advance_aggregate_signed64_sum(state)
+    match expected {
+      Some(value) => {
+        guard observed is Ok(Some(Captured(@admitted.Signed64(actual)))) else {
+          fail("The final signed integer is within range.")
+        }
+        assert_eq(actual, value)
+      }
+      None => assert_true(observed is Err(Aggregation(ArithmeticFailure)))
+    }
+    assert_eq(work.remaining, 0)
+    assert_eq(space.live, 0)
+    assert_eq(space.peak, 2)
+  }
+  let space = row_workspace(2)
+  let work : ControlBudget = { remaining: 0, max_frames: 0, }
+  let empty = start_aggregate_signed64_sum([], work, space).unwrap()
+  assert_true(advance_aggregate_signed64_sum(empty) is Ok(Some(Null)))
+  assert_eq(space.live, 0)
+  let value = Captured(@admitted.signed64_value(1L))
+  let unfunded = start_aggregate_signed64_sum([value], work, space).unwrap()
+  assert_true(advance_aggregate_signed64_sum(unfunded) is Err(RowLimit))
+  assert_eq(space.live, 0)
+  let cancelled = start_aggregate_signed64_sum([value], work, space).unwrap()
+  close_aggregate_signed64_sum(cancelled)
+  assert_true(advance_aggregate_signed64_sum(cancelled) is Err(InvalidRows))
+  assert_eq(space.live, 0)
+}

@@ -163,8 +163,6 @@ pub fn fixed_count_group_output_names(NativeCountGroup) -> Array[String]
 
 pub fn fixed_count_group_owner(NativeCountGroup) -> @lowering_relation.BoundPrepared
 
-pub fn fixed_count_group_profile(NativeCountGroup) -> @lowering_relation.PreparedCountGroup
-
 pub fn fixed_count_group_sql(NativeCountGroup) -> String
 
 pub fn fixed_import_batch_insert_sql(FixedImport, Int32, Int32, Int32) -> Result[(Int32, String), NativeQueryIssue]
@@ -218,6 +216,8 @@ pub fn[T] managed_computed_physical_usage(ManagedComputedPhysicalOutput[T]) -> (
 pub fn managed_fixed_compute_demand_matches(ManagedFixedComputeDemand, FixedCompute, @execution_relation.ManagedOutputValueReceipt, Int32) -> Bool
 
 pub fn managed_fixed_compute_demand_usage(ManagedFixedComputeDemand) -> FixedComputeDemandUsage
+
+pub fn[T] managed_fixed_query_signed_sum_columns(ManagedFixedQuery[T]) -> Array[Bool]
 
 pub fn[T] managed_fixed_query_column_file_sql(ManagedFixedQuery[T], Int32) -> String?
 
@@ -397,11 +397,11 @@ pub fn[T] prepare_managed_fixed_view_plan(ManagedFixedQuery[T], NativeQueryLimit
 
 pub fn prepare_managed_output_storage_order(@execution_relation.ManagedOutputValues, Array[(String, PhysicalType)], PhysicalResultLimits, Int32) -> Result[FixedArray[Int32], ManagedPhysicalOutputIssue]
 
-pub fn prepare_managed_output_storage_order_named(@execution_relation.ManagedOutputValues, Array[String], Array[(String, PhysicalType)], PhysicalResultLimits, Int32) -> Result[FixedArray[Int32], ManagedPhysicalOutputIssue]
+pub fn prepare_managed_output_storage_order_named(@execution_relation.ManagedOutputValues, Array[String], Array[(String, PhysicalType)], PhysicalResultLimits, Int32, signed_sum_columns? : Array[Bool]) -> Result[FixedArray[Int32], ManagedPhysicalOutputIssue]
 
 pub fn prepare_managed_physical_output(@execution_relation.ManagedOutputValues, Array[(String, PhysicalType)], PhysicalResultLimits, Int32) -> Result[ManagedPhysicalOutput, ManagedPhysicalOutputIssue]
 
-pub fn prepare_managed_physical_output_named(@execution_relation.ManagedOutputValues, Array[String], Array[(String, PhysicalType)], PhysicalResultLimits, Int32) -> Result[ManagedPhysicalOutput, ManagedPhysicalOutputIssue]
+pub fn prepare_managed_physical_output_named(@execution_relation.ManagedOutputValues, Array[String], Array[(String, PhysicalType)], PhysicalResultLimits, Int32, signed_sum_columns? : Array[Bool]) -> Result[ManagedPhysicalOutput, ManagedPhysicalOutputIssue]
 
 pub fn[T] prepare_managed_query_demand(ManagedFixedQuery[T], Int32, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ManagedQueryDemand[T], NativeDemandIssue]
 

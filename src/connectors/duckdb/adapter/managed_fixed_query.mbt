@@ -309,6 +309,17 @@ pub fn[T] managed_fixed_query_output_names(
 }
 
 ///|
+/// Output columns with the compiled exact SUM representation.
+pub fn[T] managed_fixed_query_signed_sum_columns(
+  value : ManagedFixedQuery[T],
+) -> Array[Bool] {
+  match value.body {
+    Fixed(CountGroup(query)) => query.signed_sum_columns.copy()
+    _ => []
+  }
+}
+
+///|
 pub fn[T] managed_fixed_query_parameter_count(
   value : ManagedFixedQuery[T],
 ) -> Int32 {
@@ -412,10 +423,7 @@ pub fn[T] managed_fixed_query_output_row_ceiling(
     return 0
   }
   match value.body {
-    Fixed(CountGroup(query)) if @lower.count_group_key_count(
-        fixed_count_group_profile(query),
-      ) ==
-      0 => 1
+    Fixed(CountGroup(query)) if query.key_count == 0 => 1
     Fixed(InnerJoin(query)) => {
       let mut ceiling = input_max_rows
       if native_inner_join_output_limit(query) is Some(bound) &&

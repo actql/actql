@@ -512,6 +512,7 @@ fn managed_output_open_named(
   transport : @duckdb.TransportColumnLimits,
   max_metadata_work : Int32,
   expected_names : Array[String]?,
+  signed_sum_columns~ : Array[Bool] = [],
 ) -> ManagedNodeOutput raise NodeHostFailure {
   let physical_fields = transport_fields(transport, fields)
   let prepared = match expected_names {
@@ -521,7 +522,7 @@ fn managed_output_open_named(
       )
     Some(names) =>
       @duckdb.prepare_managed_physical_output_named(
-        values, names, physical_fields, physical, max_metadata_work,
+        values, names, physical_fields, physical, max_metadata_work, signed_sum_columns~,
       )
   }
   let receiver = match prepared {

@@ -79,6 +79,10 @@ fn prepare_fixed_compute_receiving_impl(
     Some(names) =>
       prepare_physical_result_named(
         schema, names, fields, physical, max_metadata_work,
+        signed_sum_columns=match compute.query {
+          CountGroup(group) => group.signed_sum_columns
+          _ => []
+        },
       )
     None => prepare_physical_result(schema, fields, physical, max_metadata_work)
   }
@@ -201,7 +205,7 @@ fn receive_fixed_compute_physical_chunk(
   let maximum = match value.compute.query {
     FilterSelect(_) => input_rows
     CountGroup(query) =>
-      if @lower.count_group_key_count(query.group) == 0 {
+      if query.key_count == 0 {
         1
       } else {
         input_rows
@@ -240,7 +244,7 @@ pub fn finish_fixed_compute_receiving(
     return Err(InputUnavailable)
   }
   if value.compute.query is CountGroup(query) &&
-    @lower.count_group_key_count(query.group) == 0 &&
+    query.key_count == 0 &&
     value.physical.rows != 1 {
     abort_fixed_compute_receiving(value)
     return Err(InvalidShape)

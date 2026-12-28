@@ -41,6 +41,7 @@ pub fn prepare_managed_physical_output_named(
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
   max_metadata_work : Int32,
+  signed_sum_columns~ : Array[Bool] = [],
 ) -> Result[ManagedPhysicalOutput, ManagedPhysicalOutputIssue] {
   prepare_physical_result_named(
     @execution.managed_output_values_schema(values),
@@ -48,6 +49,7 @@ pub fn prepare_managed_physical_output_named(
     fields,
     limits,
     max_metadata_work,
+    signed_sum_columns~,
   )
   .map(physical => { physical, values, open: true, finishing: false, })
   .map_err(issue => Physical(issue))
@@ -80,6 +82,7 @@ pub fn prepare_managed_output_storage_order_named(
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
   max_metadata_work : Int32,
+  signed_sum_columns~ : Array[Bool] = [],
 ) -> Result[FixedArray[Int32], ManagedPhysicalOutputIssue] {
   prepare_physical_result_named(
     @execution.managed_output_values_schema(values),
@@ -87,6 +90,7 @@ pub fn prepare_managed_output_storage_order_named(
     fields,
     limits,
     max_metadata_work,
+    signed_sum_columns~,
   )
   .map(physical_result_source_columns)
   .map_err(issue => Physical(issue))

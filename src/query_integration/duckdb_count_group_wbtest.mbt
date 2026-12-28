@@ -225,3 +225,28 @@ test "case-distinct aggregate aliases are fresh eligible but not resident names"
     )
   }
 }
+
+///|
+test "emit exact signed64 sum SQL from the original fixed group" {
+  let owner = count_group_owner(
+    @value_contract.primitive(@value_contract.Signed64Type, nullable=true),
+    "[]",
+    "{\"total\":{\"fn\":\"sum\",\"field\":\"k\"}}",
+  )
+  let query = @duckdb.compile_fixed_query(
+    owner,
+    "main",
+    "fixed",
+    native_compile_limits(),
+  ).unwrap()
+  let sql = @duckdb.fixed_query_sql(query)
+  assert_eq(
+    sql, "SELECT SUM(__actql_source.\"k\") AS \"__actql_output_0\" FROM \"main\".\"fixed\" AS __actql_source",
+  )
+  let writer = @encode.writer(10000, 100, 10)
+  @encode.begin_object(writer)
+  @encode.key(writer, "sql")
+  @encode.string_value(writer, sql)
+  @encode.end_object(writer)
+  println("ACTQL_SIGNED64_SUM " + @encode.finish(writer))
+}

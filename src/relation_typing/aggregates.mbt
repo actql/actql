@@ -265,7 +265,7 @@ fn aggregate_output(
   let c = input.unwrap()
   let valid = match function {
     CountIf => c.shape is @contract.Boolean
-    Sum => c.shape is @contract.Number || c.shape is @contract.Decimal(..)
+    Sum => c.shape is (@contract.Number | @contract.Decimal(..) | @contract.Signed64)
     Avg | PercentileCont | VarPop | VarSamp | StddevPop | StddevSamp =>
       c.shape is @contract.Number
     Min | Max | PercentileDisc => @order.author_orderable(c)
@@ -273,7 +273,12 @@ fn aggregate_output(
     _ => true
   }
   if !valid {
-    fail(source, InvalidAggregateArgument("input domain"))
+    let issue = if function is Avg && c.shape is @contract.Signed64 {
+      "AVG does not accept INT64"
+    } else {
+      "input domain"
+    }
+    fail(source, InvalidAggregateArgument(issue))
   }
   match function {
     Count | CountIf => @contract.primitive(NumberType, nullable=false)
@@ -281,6 +286,7 @@ fn aggregate_output(
       match c.shape {
         @contract.Decimal(scale~, ..) =>
           @contract.decimal_contract(38, scale, nullable=true).unwrap()
+        @contract.Signed64 => @contract.primitive(Signed64Type, nullable=true)
         _ => @contract.primitive(NumberType, nullable=true)
       }
     Avg | PercentileCont | VarPop | VarSamp | StddevPop | StddevSamp =>

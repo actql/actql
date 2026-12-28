@@ -274,7 +274,14 @@ fn admit_physical_usage(
       if digits > precision {
         return Err(OutOfRange)
       }
-      String(decimal_text(text, scale))
+      if mapping.contract.shape is @contract.Signed64 {
+        guard @admitted.parse_canonical_signed64(text) is Some(_) else {
+          return Err(OutOfRange)
+        }
+        String(text)
+      } else {
+        String(decimal_text(text, scale))
+      }
     }
     Date => {
       guard integer_text(text) is Some(integer) else {

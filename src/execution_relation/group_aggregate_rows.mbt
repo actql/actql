@@ -174,7 +174,7 @@ fn direct_aggregate_execution_supported(
         (
           !numeric &&
           !(@lower.group_aggregate_result(aggregate).shape
-          is @contract.Decimal(precision=38, ..))
+          is (@contract.Decimal(precision=38, ..) | @contract.Signed64))
         ) {
         return false
       }
