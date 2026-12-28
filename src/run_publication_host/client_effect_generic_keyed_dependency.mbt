@@ -32,12 +32,8 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     lookup.identity_bodies is Some(right_bodies) &&
     lookup.publication_identity is Some(identity) &&
     lookup.left.composed is Some(original) &&
-    original.sources is [captured] &&
-    @query.captured_source_relation_dependency_bodies(
-      state.source.identity,
-      captured,
-    )
-    is Some((left_body, left_schema)) else {
+    !state.sources.is_empty() &&
+    state.sources.length() == original.sources.length() else {
     return Err(ForeignInput)
   }
   let program = @checked.effect_program_static_checked_computation(
@@ -285,13 +281,52 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     emit("carrier_contract", cid, writer => @contract.emit_checked(row, writer))
   }
   try {
-    let source = state.source
+    for index, source in state.sources {
+      let captured = original.sources[index]
+      guard @query.captured_source_relation_dependency_bodies(
+          source.identity,
+          captured,
+        )
+        is Some((left_body, left_schema)) else {
+        return Err(ForeignInput)
+      }
+      for
+        (kind, value) in [
+          ("acquisition_relation", source.relation),
+          ("ordering_evidence", source.ordering),
+          ("acquisition_scope", source.scope),
+          ("result_retention_policy", source.retention),
+        ] {
+        contract(kind, value)
+      }
+      evidence("source_input_logical", source.logical)
+      evidence("source_evidence", source.observation)
+      append(
+        "request_values",
+        source.request_cid,
+        @encode.document_text(source.request),
+      )
+      let left_usage = @query.captured_source_relation_dependency_usage(
+        source.identity,
+        captured,
+      )
+      append_measured(
+        "relation_value",
+        @query.captured_source_relation_logical_cid(source.identity),
+        left_body,
+        left_usage.map(usage => (usage.logical_bytes, usage.logical_nodes)),
+        false,
+      )
+      append_measured(
+        "relation_schema",
+        @query.captured_source_relation_schema_cid(source.identity),
+        left_schema,
+        left_usage.map(usage => (usage.schema_bytes, usage.schema_nodes)),
+        false,
+      )
+    }
     for
       (kind, value) in [
-        ("acquisition_relation", source.relation),
-        ("ordering_evidence", source.ordering),
-        ("acquisition_scope", source.scope),
-        ("result_retention_policy", source.retention),
         ("acquisition_relation", completed.relation),
         ("ordering_evidence", completed.ordering),
         ("acquisition_scope", completed.relation_scope),
@@ -301,37 +336,12 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       ] {
       contract(kind, value)
     }
-    evidence("source_input_logical", source.logical)
-    evidence("source_evidence", source.observation)
     evidence("source_input_logical", completed.observation.input)
     evidence("source_evidence", completed.observation.source)
     append(
       "request_values",
-      source.request_cid,
-      @encode.document_text(source.request),
-    )
-    append(
-      "request_values",
       identity.static_request_cid,
       identity.static_request,
-    )
-    let left_usage = @query.captured_source_relation_dependency_usage(
-      source.identity,
-      captured,
-    )
-    append_measured(
-      "relation_value",
-      @query.captured_source_relation_logical_cid(source.identity),
-      left_body,
-      left_usage.map(usage => (usage.logical_bytes, usage.logical_nodes)),
-      false,
-    )
-    append_measured(
-      "relation_schema",
-      @query.captured_source_relation_schema_cid(source.identity),
-      left_schema,
-      left_usage.map(usage => (usage.schema_bytes, usage.schema_nodes)),
-      false,
     )
     let right_schema = @execution.completed_relation_export_schema_identity(
       right_receipt,
@@ -368,17 +378,26 @@ fn build_client_effect_keyed_generic_dependency_bodies(
         component.original.fragments.left_target,
       )
       is Some(left_carrier) &&
+      parent.keyed.composed_model_input_slot() is Some(right_input) &&
       @pipeline.input_at(
         @lower.pipeline(@lower.bound_preparation(parent.keyed.owner)),
-        @acquisition.keyed_join_input(parent.keyed.binding.join),
+        right_input,
       )
       is Some((_, right_carrier)) else {
+      return Err(ForeignInput)
+    }
+    let first = state.sources[0].identity
+    guard @query.captured_source_relation_dependency_bodies(
+        first,
+        original.sources[0],
+      )
+      is Some((_, left_schema)) else {
       return Err(ForeignInput)
     }
     carrier(
       left_carrier,
       component.left.output_contract_cid,
-      @query.captured_source_relation_schema_cid(source.identity),
+      @query.captured_source_relation_schema_cid(first),
       left_schema,
     )
     carrier(

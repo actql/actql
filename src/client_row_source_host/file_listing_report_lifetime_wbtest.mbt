@@ -191,20 +191,59 @@ test "explicit empty listing reports finish with zero requests while glob miss s
 }
 
 ///|
-test "listing report evidence refuses the 101-file page without exposing a partial scan" {
-  let reports = new_row_listing_reports()
+fn listing_report_page(extra_media : String?) -> (Array[String], Array[String]) {
   let issued = []
   let rows = Array::makei(101, index => {
     let suffix = index.to_string()
     let identity = "0".repeat(64 - suffix.length()) + suffix
     issued.push(row_reference_wire().replace(old="d".repeat(64), new=identity))
-    selection_row("d", "input-\{index}.jsonl").replace(
+    let row = selection_row("d", "input-\{index}.jsonl").replace(
       old="d".repeat(64),
       new=identity,
     )
+    match extra_media {
+      None => row
+      Some(media) =>
+        row.replace(
+          old="\"media_type\":null",
+          new="\"media_type\":" + Json::string(media).stringify(),
+        )
+    }
   })
+  (issued, rows)
+}
+
+///|
+test "listing report evidence retains all 101 short reports and returns their backing" {
+  let reports = new_row_listing_reports()
+  let (issued, rows) = listing_report_page(None)
   let read = selection_read_fixture(
     AllFiles,
+    reports=Some(reports),
+    issued=Some(issued),
+  )
+  assert_eq(
+    selection_accept(read, "[" + rows.join(",") + "]", None, None, 64).unwrap(),
+    101,
+  )
+  let scan = finish_row_source_read(read).unwrap()
+  assert_eq(@execution.captured_row_count(scan), 101)
+  let retained = reports.rows.unwrap()
+  assert_eq(retained.length(), 101)
+  assert_false(reclaim_row_listing_reports(reports, 64))
+  assert_eq(retained.length(), 37)
+  assert_true(reclaim_row_listing_reports(reports, 64))
+  assert_true(reports.rows is None && reports.scan is None)
+}
+
+///|
+test "listing report byte exhaustion returns the admitted prefix without exposing a scan" {
+  let reports = new_row_listing_reports()
+  let media = "Text/Plain;value=\"" + "x".repeat(330) + "\""
+  let (issued, rows) = listing_report_page(Some(media))
+  let read = selection_read_fixture(
+    AllFiles,
+    max_work=1000000,
     reports=Some(reports),
     issued=Some(issued),
   )
@@ -220,9 +259,10 @@ test "listing report evidence refuses the 101-file page without exposing a parti
   assert_true(finish_row_source_read(read) is Err(Closed))
   assert_true(reports.scan is None)
   let retained = reports.rows.unwrap()
-  assert_eq(retained.length(), 81)
+  let prefix = retained.length()
+  assert_true(prefix > 64 && prefix < 101)
   assert_false(reclaim_row_listing_reports(reports, 64))
-  assert_eq(retained.length(), 17)
+  assert_eq(retained.length(), prefix - 64)
   assert_true(reclaim_row_listing_reports(reports, 64))
   assert_true(reports.rows is None && reports.scan is None)
 }

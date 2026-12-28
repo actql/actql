@@ -84,13 +84,9 @@ fn prepare_client_keyed_plan_barrier_data(
   }
   let prepared = @lower.bound_preparation(acquisition.owner)
   let pipeline = @lower.pipeline(prepared)
-  guard @lower.preparation_carrier_at(prepared, fragments.left_target)
-    is Some(left) &&
-    @pipeline.input_at(
-      pipeline,
-      @acquisition.keyed_join_input(acquisition.binding.join),
-    )
-    is Some((_, right)) &&
+  guard acquisition.composed_model_input_slot() is Some(right_input) &&
+    @lower.preparation_carrier_at(prepared, fragments.left_target) is Some(left) &&
+    @pipeline.input_at(pipeline, right_input) is Some((_, right)) &&
     client_keyed_plan_field_names(left, max_nodes) is Some(left_fields) &&
     client_keyed_plan_field_names(right, max_nodes) is Some(right_fields) &&
     client_task_carrier_contract(right, max_wire_bytes, max_nodes, max_depth)
@@ -396,10 +392,9 @@ fn emit_client_keyed_plan_barrier_body(
   @encode.key(writer, "source_input_ref")
   @encode.string_value(
     writer,
-    @pipeline.input_at(
-      @lower.pipeline(@lower.bound_preparation(keyed.owner)),
-      @acquisition.keyed_join_input(keyed.binding.join),
-    ).unwrap().0,
+    @acquisition.declaration(
+      @checked.source_execution_subject(keyed.check).source,
+    ).input_name,
   )
   @encode.key(writer, "source_view_contract_cid")
   @encode.string_value(

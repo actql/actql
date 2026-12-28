@@ -29,6 +29,11 @@ pub fn issue_client_effect_imported_evidence(
   max_nodes : Int32,
   max_depth : Int32,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  keyed~ : (
+    ClientEffectKeyedOriginal,
+    ClientKeyedLookupInput,
+    @strategy.CapturedEffectRunDAG,
+  )? = None,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   // Construction callbacks may re-enter their caller. Keep the originally
   // validated observation sequence identical through issuance and retention.
@@ -40,10 +45,36 @@ pub fn issue_client_effect_imported_evidence(
   } else {
     observations
   }
+  let keyed_completion = match keyed {
+    None => None
+    Some((parent, lookup, host)) => {
+      guard physical_equal(owner, parent.prepared) &&
+        @strategy.captured_effect_inputs_match_captured_run(
+          inputs,
+          @strategy.captured_effect_run_dag(host),
+        ) &&
+        client_effect_keyed_source_host_matches(parent, lookup, host) &&
+        client_keyed_acquisition_coordinates(parent.keyed)
+        is Some((stage, _, _)) &&
+        stage == unit &&
+        parent.generic is Some(state) &&
+        state.completed is Some(completed) else {
+        return Err(Invocation(ForeignResultImport))
+      }
+      Some(completed)
+    }
+  }
   let invocation = match
     issue_imported_client_effect_local_invocation_body(
-      owner, inputs, unit, original_observations, max_bytes, max_nodes, max_depth,
+      owner,
+      inputs,
+      unit,
+      original_observations,
+      max_bytes,
+      max_nodes,
+      max_depth,
       before_body,
+      source_observation=keyed_completion.map(value => value.observation.source),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
@@ -80,6 +111,10 @@ pub fn issue_client_effect_imported_evidence(
       relations.push(relation)
     }
   }
+  if keyed_completion is Some(completed) {
+    scopes.push(completed.scope)
+    relations.push(completed.relation)
+  }
   let scope = match
     @publication.issue_combined_acquisition_scope(
       scopes,
@@ -111,6 +146,10 @@ pub fn issue_client_effect_imported_evidence(
   }
   if before_body is Some(_) &&
     !client_effect_imported_evidence_matches_owner(original, owner, inputs) {
+    return Err(Invocation(ForeignResultImport))
+  }
+  if keyed is Some((parent, lookup, host)) &&
+    !client_effect_keyed_source_host_matches(parent, lookup, host) {
     return Err(Invocation(ForeignResultImport))
   }
   Ok(original)

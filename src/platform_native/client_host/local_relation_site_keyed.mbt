@@ -19,30 +19,40 @@ fn native_local_site_keyed_plan(
     Ok(None) => Ok(None)
     Ok(Some(acquisition)) => {
       guard count == 1 &&
-        @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) &&
-        @host.client_keyed_acquisition_source_evidence_facts(acquisition)
-        is Some(facts) &&
-        site.checked_profile(facts.source_ref, facts.source_contract_cid)
-        is Some(profile) else {
+        @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) else {
         return Err(FileWorkSourceBinding)
       }
-      let subject = @checked.source_execution_subject(
-        @host.client_keyed_acquisition_check(acquisition),
-      )
-      Ok(
-        Some({
-          acquisition,
-          source: facts.source_ref,
-          authority: profile.source_authority(),
-          resource: @sourceviews.declaration(subject.source).resource,
-          declaration: profile.declaration,
-          site,
-          limits: profile.input_limits,
-        }),
-      )
+      select_native_local_site_keyed_plan(site, acquisition).map(plan => {
+        Some(plan)
+      })
     }
     Err(_) => Err(FileWorkSourceBinding)
   }
+}
+
+///|
+fn select_native_local_site_keyed_plan(
+  site : NativeLocalSiteSources,
+  acquisition : @host.ClientKeyedAcquisition,
+) -> Result[NativeLocalSiteKeyedPlan, NativeClientSourceWorkIssue] {
+  guard @host.client_keyed_acquisition_source_evidence_facts(acquisition)
+    is Some(facts) &&
+    site.checked_profile(facts.source_ref, facts.source_contract_cid)
+    is Some(profile) else {
+    return Err(FileWorkSourceBinding)
+  }
+  let subject = @checked.source_execution_subject(
+    @host.client_keyed_acquisition_check(acquisition),
+  )
+  Ok({
+    acquisition,
+    source: facts.source_ref,
+    authority: profile.source_authority(),
+    resource: @sourceviews.declaration(subject.source).resource,
+    declaration: profile.declaration,
+    site,
+    limits: profile.input_limits,
+  })
 }
 
 ///|
@@ -114,9 +124,9 @@ fn NativeLocalSiteContentCapture::save(
   digest : String,
   subject : String,
   issuer : @values.ReferenceIssuer,
-) -> Result[String, String] {
+) -> Result[String, NativeLocalSourceReadFailure] {
   guard self.custody is None && (self.current)() else {
-    return Err("OriginalCapturedContentUnavailable")
+    return Err(SourceUnavailable)
   }
   let publisher = self.publisher
   let binding = match
@@ -129,7 +139,7 @@ fn NativeLocalSiteContentCapture::save(
       subject,
     ) {
     Ok(value) => value
-    Err(_) => return Err("OriginalCapturedContentBindingUnavailable")
+    Err(_) => return Err(SourceUnavailable)
   }
   let candidate = match
     @host.prepare_client_run_captured_content_with_binding(
@@ -144,7 +154,7 @@ fn NativeLocalSiteContentCapture::save(
       self.limits,
     ) {
     Ok(value) => value
-    Err(_) => return Err("OriginalCapturedContentCandidateUnavailable")
+    Err(_) => return Err(SourceUnavailable)
   }
   let original = @host.client_captured_content_candidate(candidate)
   let wire = @host.client_captured_content_wire(candidate)
@@ -173,20 +183,23 @@ fn NativeLocalSiteContentCapture::save(
       execution,
     )
     is Ok(_) else {
-    return Err("OriginalCapturedContentCapacityUnavailable")
+    return Err(SourceUnavailable)
   }
   let custody = match
     publisher.store.prepare_captured_content_custody(original, holding) {
     Ok(value) => value
-    Err(_) => return Err("OriginalCapturedContentStoreUnavailable")
+    Err(_) => return Err(SourceUnavailable)
   }
   // Own the exact child before persist. An uncertain return never writes or
   // confirms again through a replacement child.
   self.custody = Some(custody)
-  guard custody.persist(bytes) is Ok(_) &&
-    custody.confirm(chunk_bytes) is Ok(_) &&
+  match custody.persist(bytes) {
+    Ok(_) => ()
+    Err(issue) => return Err(keyed_content_persist_failure(issue))
+  }
+  guard custody.confirm(chunk_bytes) is Ok(_) &&
     custody.retry_cleanup() is Ok(true) else {
-    return Err("OriginalCapturedContentStoreUnavailable")
+    return Err(SourceUnavailable)
   }
   guard custody.retained_inventory() is Some(storage) &&
     @execution.preparation_representation_cost(storage) is Some(store_retained) &&
@@ -210,12 +223,22 @@ fn NativeLocalSiteContentCapture::save(
       execution,
     )
     is Ok(_) else {
-    return Err("OriginalCapturedContentCapacityUnavailable")
+    return Err(SourceUnavailable)
   }
   self.verified = Some(candidate)
   match @host.issue_client_captured_content(candidate, issuer, self.limits) {
     Ok(_) => Ok(wire)
-    Err(_) => Err("OriginalCapturedContentIssuerUnavailable")
+    Err(_) => Err(SourceUnavailable)
+  }
+}
+
+///|
+fn keyed_content_persist_failure(
+  issue : @publication_store.NativePublicationStoreIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    Database(CapacityExceeded) => FileContentStoreCapacity
+    _ => SourceUnavailable
   }
 }
 
@@ -223,7 +246,6 @@ fn NativeLocalSiteContentCapture::save(
 async fn NativeClientRelationFileWork::receive_site_keyed_input(
   self : Self,
   plan : NativeLocalSiteKeyedPlan,
-  managed : @local.ClientInstalledManagedRun,
   publisher : NativeLocalPublisherBinding,
   capture : @rows.RowSourceCapture,
   ledger : @resources.Ledger,
@@ -233,6 +255,9 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
 ) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] noraise {
+  guard physical_equal(publisher.request, self.start.request()) else {
+    return Err(FileWorkSourceBinding)
+  }
   let source = match @rows.row_capture_source(capture) {
     Ok(value) => value
     Err(issue) => return Err(CaptureIdentity(issue))
@@ -271,6 +296,47 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
     ).to_int()
     @host.cleanup_client_keyed_lookup_input(lookup, cleanup_quantum) is Ok(true)
   })
+  match
+    drive_site_keyed_input(
+      plan,
+      self.compiled,
+      publisher,
+      [capture],
+      [source],
+      lookup,
+      ledger,
+      quantum,
+      current,
+      http_access,
+      yield_turn,
+      retain_cleanup,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  self.keyed_lookup = Some(lookup)
+  Ok(lookup)
+}
+
+///|
+// Both hosts start and own their own checked lookup. Drive each physical
+// request under that lookup's bound response, content custody and return.
+async fn drive_site_keyed_input(
+  plan : NativeLocalSiteKeyedPlan,
+  compiled : @host.ClientCompiledRun,
+  publisher : NativeLocalPublisherBinding,
+  captures : Array[@rows.RowSourceCapture],
+  sources : Array[@execution_query.CapturedInputSource],
+  lookup : @host.ClientKeyedLookupInput,
+  ledger : @resources.Ledger,
+  quantum : Int32,
+  current : () -> Bool,
+  http_access : NativeLocalHttpSourceAccess,
+  yield_turn : async () -> Bool noraise,
+  retain_cleanup : (() -> Bool) -> Unit,
+) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
+  let limits = plan.limits
+  let max_bytes = limits.page.max_bytes
   let reference_limits : @values.ReferenceLimits = {
     max_bytes,
     max_nodes: Int32::min(
@@ -283,6 +349,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   // The physical Read and its caller own authority for a new response and
   // the final capture. Assembling or reusing a retained response only
   // borrows that exact Read; it never reopens the connector.
+  let reads = captures.map(@rows.row_capture_original_read)
   while true {
     match
       @host.next_client_keyed_lookup_read(
@@ -313,7 +380,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         }
         let content : NativeLocalSiteContentCapture = {
           publisher,
-          compiled: self.compiled,
+          compiled,
           keyed: plan.acquisition,
           request,
           ledger,
@@ -333,22 +400,26 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         )
         let observed = (plan.site.read_keyed)({
           source: plan.source,
-          prepared: self.prepared,
           acquisition: plan.acquisition,
           request,
-          request_identity: self.start.request(),
+          request_identity: publisher.request,
           declaration: plan.declaration,
           page_bytes: max_bytes,
           http_access,
-          managed,
           ledger,
           current,
           locate: async fn() noraise {
-            guard @rows.row_capture_original_read(capture) is Some(read) &&
-              @host.start_client_keyed_file_locator(
-                lookup, request, source, read,
-              )
-              is Ok(locator) else {
+            let selected = match (reads, sources) {
+              ([Some(read)], [source]) =>
+                @host.start_client_keyed_file_locator(
+                  lookup, request, source, read,
+                )
+              _ =>
+                @host.start_client_composed_keyed_file_locator(
+                  lookup, request, sources, reads,
+                )
+            }
+            guard selected is Ok(locator) else {
               return Err("OriginalKeyedLocatorUnavailable")
             }
             defer @host.cancel_client_keyed_file_locator(locator)
@@ -404,6 +475,5 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
       }
     }
   }
-  self.keyed_lookup = Some(lookup)
-  Ok(lookup)
+  Ok(())
 }

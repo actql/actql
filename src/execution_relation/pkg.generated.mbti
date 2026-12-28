@@ -1489,7 +1489,7 @@ pub fn prepare_serialization_infer_input_segment(CompletedOutput, Int32, @loweri
 
 pub fn prepare_streamed_fixed_relation_measurement(Array[FixedRelationRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]
 
-pub fn prepare_supplied_relation_read(@lowering_relation.BoundPrepared, Int32, CapturedRows, () -> Bool) -> Result[SuppliedRelationRead, ProducerReadIssue]
+pub fn prepare_supplied_relation_read(@lowering_relation.BoundPrepared, Int32, CapturedRows, () -> Bool, synchronous_join? : Bool) -> Result[SuppliedRelationRead, ProducerReadIssue]
 
 pub fn[P] prepare_trusted_output_port(CompletionPreparation, @pipeline_typing.Target, Int32, Int32, (P) -> AdmittedOutputRows?, inputs? : Array[ProducerRead]) -> Result[TrustedOutputPort[P], TrustedOutputIssue]
 

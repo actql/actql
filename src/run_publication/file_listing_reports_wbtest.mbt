@@ -281,46 +281,23 @@ test "listing report reader rejects schema-valid reordered or inconsistent corre
 }
 
 ///|
-test "listing report writer retains existing finite encoding bounds" {
-  let fields = listing_report_codec_fields("connector://gcs/dev/files#records")
-  let row = listing_report_codec_row(None, None)
-  let rows = Array::makei(100, i => { ..row, row_ordinal: i, })
-  assert_true(
-    seal_completed_file_listing_observation(fields, 100, rows) is Err(_),
-  )
-  // The selected data cannot fit even the node bound. Refuse before
-  // validating each report, rather than pricing an arbitrarily long array.
-  let oversized = Array::makei(257, i => {
-    ..row,
-    row_ordinal: i,
-    reported_media_type: Some("malformed"),
-    media_type: Some("malformed"),
-  })
-  assert_true(
-    seal_completed_file_listing_observation(fields, 257, oversized)
-    is Err(RunEvidenceEncoding),
-  )
-}
-
-///|
-test "complete short listing reports fit 81 rows and refuse 82" {
+test "complete listing reports seal and restore beyond the former row cutoff" {
   let fields = listing_report_codec_fields("connector://gcs/dev/files#records")
   let row = listing_report_codec_row(
     Some("Application/PDF"),
     Some("application/pdf"),
   )
-  let rows = count => Array::makei(count, i => { ..row, row_ordinal: i, })
-  for count in 0..<82 {
-    assert_true(
-      seal_completed_file_listing_observation(fields, count, rows(count))
-      is Ok(_),
-      msg="expected \{count} reports to fit",
+  for count in [0, 81, 82, 101, 256] {
+    let rows = Array::makei(count, i => { ..row, row_ordinal: i, })
+    let value = seal_completed_file_listing_observation(fields, count, rows).unwrap()
+    let wire = run_evidence_value_json(value)
+    let restored = admit_completed_source_observation(wire).unwrap()
+    assert_eq(
+      run_evidence_value_identity(restored),
+      run_evidence_value_identity(value),
     )
+    assert_eq(run_evidence_value_json(restored), wire)
   }
-  assert_true(
-    seal_completed_file_listing_observation(fields, 82, rows(82))
-    is Err(RunEvidenceEncoding),
-  )
 }
 
 ///|
@@ -357,12 +334,50 @@ test "complete listing report seal admits exactly 65536 bytes and refuses one mo
     make_rows(additional),
   ).unwrap()
   assert_eq(run_evidence_value_wire_usage(value).unwrap().0, 65536)
+  let restored = admit_completed_source_observation(
+    run_evidence_value_json(value),
+  ).unwrap()
+  assert_eq(
+    run_evidence_value_identity(restored),
+    run_evidence_value_identity(value),
+  )
   assert_true(
     seal_completed_file_listing_observation(
       fields,
       count,
       make_rows(additional + 1),
     )
+    is Err(FileListingEvidenceCapacity),
+  )
+}
+
+///|
+test "incremental listing report separates measured byte exhaustion from invalid input" {
+  let row = {
+    ..listing_report_codec_row(Some("Application/PDF"), Some("application/pdf")),
+    row_ordinal: 1,
+  }
+  let extent = advance_completed_file_listing_report_bytes(0, row).unwrap()
+  let prior_at_limit = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES - extent
+  assert_eq(
+    advance_completed_file_listing_report_bytes(prior_at_limit, row).unwrap(),
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+  )
+  for prior in [prior_at_limit + 1, COMPLETED_SOURCE_EVIDENCE_MAX_BYTES] {
+    assert_true(
+      advance_completed_file_listing_report_bytes(prior, row)
+      is Err(FileListingEvidenceCapacity),
+    )
+  }
+  assert_true(
+    advance_completed_file_listing_report_bytes(-1, row)
+    is Err(RunEvidenceEncoding),
+  )
+  assert_true(
+    advance_completed_file_listing_report_bytes(prior_at_limit, {
+      ..row,
+      row_ordinal: -1,
+    })
     is Err(RunEvidenceEncoding),
   )
 }

@@ -23,6 +23,7 @@ priv struct BoundedJoinState {
   profile : @lower.PreparedInnerJoin
   output_schema : @schema.Schema
   output_ceiling : Int32
+  synchronous_input : Bool
   control : ControlBudget
   workspace : RowWorkspace
   input_scan : BoundedBinaryInputScan
@@ -207,8 +208,22 @@ fn bounded_join_metadata_column(
 }
 
 ///|
-// Borrow only during a JOIN resume. Supplied reads retain their own
-// authority checks and recovered tables retain their direct access guard.
+// Only the bounded JOIN consumes these admitted cells. It rechecks both
+// original inputs at slice and publication boundaries, and after any actual
+// workspace reservation callback. No Host Read is held while reading cells.
+fn join_current_supplied_cell(
+  read : SuppliedRelationRead,
+  row : Int32,
+  column : Int32,
+) -> @admitted.Value? {
+  if read.synchronous_join {
+    captured_cell(read.rows, row, column)
+  } else {
+    supplied_relation_read_cell(read, row, column)
+  }
+}
+
+///|
 fn join_current_cell(
   input : FixedRelationRead,
   row : Int32,
@@ -217,7 +232,7 @@ fn join_current_cell(
   match input {
     CompletedRelation(read) => producer_current_cell(read, row, column)
     SuppliedRelation(read) =>
-      supplied_relation_read_cell(read, row, column).map(capture)
+      join_current_supplied_cell(read, row, column).map(capture)
   }
 }
 
@@ -229,17 +244,22 @@ fn bounded_join_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedJoinIssue] {
   let mut used = 0
   let mut progress = 0
+  let mut last_check = -1
+  let interval = @bounded.current_work_interval()
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    // Do not publish a result or yield a continuation across revocation.
-    if (used == 0 || state.phase is FinishOutput) &&
+    if state.phase is FinishOutput ||
       (
-        !bounded_binding_input_available(state.left) ||
-        !bounded_binding_input_available(state.right)
+        used != last_check &&
+        (used == 0 || (state.synchronous_input && used % interval == 0))
       ) {
-      return bounded_join_failure(InvalidExecution, progress, used)
+      if !bounded_binding_input_available(state.left) ||
+        !bounded_binding_input_available(state.right) {
+        return bounded_join_failure(InvalidExecution, progress, used)
+      }
+      last_check = used
     }
     match state.phase {
       PrepareCompletionPort => {
@@ -484,7 +504,7 @@ fn bounded_join_step(
                 CompletedRelation(read) =>
                   producer_current_admitted_cell(read, row, source.1)
                 SuppliedRelation(read) =>
-                  supplied_relation_read_cell(read, row, source.1)
+                  join_current_supplied_cell(read, row, source.1)
               }) {
               // The exact checked join projection preserves the source domain,
               // with only a nullable lift for an outer side.
@@ -858,6 +878,8 @@ pub fn start_bounded_join(
     profile,
     output_schema,
     output_ceiling: ceiling,
+    synchronous_input: (left is SuppliedRelation(read) && read.synchronous_join) ||
+    (right is SuppliedRelation(read) && read.synchronous_join),
     control,
     workspace,
     input_scan,

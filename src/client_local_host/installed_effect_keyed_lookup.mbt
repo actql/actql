@@ -73,6 +73,22 @@ pub fn installed_effect_keyed_lookup_original(
 }
 
 ///|
+fn keyed_effect_response_inventory_counts(
+  reservations : Int32,
+  holdings : Int32,
+  rows : Int32,
+) -> (Int32, Int32)? {
+  // Each distinct response can retain its Content custody reservation and
+  // the settled physical attempt that still owns the captured row holding.
+  guard rows >= 0 &&
+    rows <= (2147483647 - reservations) / 2 &&
+    rows <= 2147483647 - holdings else {
+    return None
+  }
+  Some((reservations + 2 * rows, holdings + rows))
+}
+
+///|
 /// Start the existing lookup from this Run's exact captured left. The actual
 /// count grows the same original census before allocating response receivers;
 /// it neither predicts unseen rows nor grants their read/Effect permission.
@@ -89,6 +105,7 @@ pub fn start_installed_effect_keyed_capture_input(
   max_name_bytes : Int32,
   max_bytes : Int32,
   max_work : Int32,
+  left~ : @publication_host.ClientKeyedLeftRead? = None,
 ) -> Result[
   @publication_host.ClientKeyedLookupInput,
   ClientInstalledManagedRunIssue,
@@ -119,7 +136,12 @@ pub fn start_installed_effect_keyed_capture_input(
     plan.direct_occurrences is Some(direct) else {
     return Err(ForeignOriginal)
   }
-  let mut left_rows = None
+  let mut left_rows = left.bind(value => {
+    @publication_host.client_effect_keyed_prefix_rows(original, value)
+  })
+  if left is Some(_) && left_rows is None {
+    return Err(ForeignOriginal)
+  }
   for index, capture in captures {
     guard @row_source_host.row_capture_original_borrowed_requirement(
         capture, ledger,
@@ -130,7 +152,8 @@ pub fn start_installed_effect_keyed_capture_input(
     }
     // This existing captured-left profile borrows the actual first task,
     // not the keyed request's declaration ordinal or caller input order.
-    if @publication_host.client_direct_acquisition_occurrence_at(direct, index)
+    if left is None &&
+      @publication_host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((_, _, 0)) {
       guard left_rows is None &&
         @row_source_host.row_capture_source(capture) is Ok(source) &&
@@ -142,8 +165,6 @@ pub fn start_installed_effect_keyed_capture_input(
     }
   }
   guard left_rows is Some(rows) &&
-    rows <= 2147483647 - inventory.reservations &&
-    rows <= 2147483647 - inventory.holdings &&
     owner.preparation is Some(PlannedEffectManaged(_, after)) &&
     physical_equal(after, plan) &&
     plan.keyed_inventory is Some(current) &&
@@ -152,9 +173,13 @@ pub fn start_installed_effect_keyed_capture_input(
     @publication_host.client_effect_keyed_original_current(original) else {
     return Err(ForeignOriginal)
   }
-  let reservations = inventory.reservations + rows
-  let holdings = inventory.holdings + rows
-  guard @resources.preparation_inventory_initial_control_slots(
+  guard keyed_effect_response_inventory_counts(
+      inventory.reservations,
+      inventory.holdings,
+      rows,
+    )
+    is Some((reservations, holdings)) &&
+    @resources.preparation_inventory_initial_control_slots(
       inventory.reservations,
       inventory.holdings,
       0,
@@ -232,6 +257,15 @@ pub fn start_installed_effect_keyed_capture_input(
     physical_equal(actual, ledger) &&
     !@resources.preparation_body_retirement_started(holder) else {
     return Err(Retired)
+  }
+  if left is Some(value) {
+    return @publication_host.start_client_effect_keyed_prefix_lookup_input(
+      original,
+      value,
+      max_bytes,
+      max_work,
+      Int32::min(max_work, 1000000),
+    ).map_err(_ => ForeignOriginal)
   }
   let inputs = []
   for capture in captures {

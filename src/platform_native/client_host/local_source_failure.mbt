@@ -28,6 +28,8 @@ pub enum NativeLocalSourceReadFailure {
   AccountDenied
   ComputeUnsupported
   ProjectDecodePageRequired(String)
+  FileListingEvidenceLimit
+  FileContentStoreCapacity
 }
 
 ///|
@@ -121,6 +123,14 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "The CSV response did not match its declaration (" +
         @rows.local_csv_page_issue_code(issue) +
         ")",
+      )
+    FileListingEvidenceLimit =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
+      )
+    FileContentStoreCapacity =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "Saving the captured Source content exceeded the Store capacity",
       )
     HttpStatus(status) =>
       (
@@ -1096,6 +1106,13 @@ fn file_effect_terminal_failure(
       Ledger(ExecutionLimit)
       | Installed(Ledger(ExecutionLimit)),
     ) => Some(ExecutionLimit)
+    NativeLocalFileEffectAcquisitionIssue::Advance(
+      Document(ListingLimit(ListingEvidence))
+      | Row(Source(ListingLimit(ListingEvidence))),
+    )
+    | NativeLocalDirectFileEffectIssue::Evidence(
+      Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
+    ) => Some(SourceRefused(FileListingEvidenceLimit))
     // The capture and Checkpoint are saved by the Store. The final Review
     // reservation belongs to the waiting transaction. A failed rollback
     // still belongs to its original recovery owner.

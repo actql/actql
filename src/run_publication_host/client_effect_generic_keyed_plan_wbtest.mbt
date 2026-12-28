@@ -8,6 +8,9 @@ fn generic_file_effect_fixture(
   nullable_path~ : Bool = false,
   installed_rows~ : Bool = false,
   whole_request~ : Bool = false,
+  split~ : Bool = false,
+  named_result~ : Bool = false,
+  writer_slice~ : Bool = false,
 ) -> (
   PreparedClientEffectComputation,
   ClientKeyedAcquisition,
@@ -125,6 +128,47 @@ fn generic_file_effect_fixture(
     document.replace(
       old="\"resource\":\"files\"}",
       new="\"resource\":\"files\",\"request\":{\"prefix\":\"original\"}}",
+    )
+  } else {
+    document
+  }
+  let document = if split {
+    let split_document =
+      #|{"version":"actql/0.1","id":"generic-file-effect-split","stages":[{"id":"first","inputs":{"files":{"connector":"local-files","resource":"files"}},"steps":[{"from":"files","filter":"path <> ''"},{"select":["path","resource","version"],"as":"listed"}],"results":{"listed":{"from":"listed","fields":["path","resource","version"]}}},{"id":"second","inputs":{"files":{"connector":"local-files","resource":"files"}},"steps":[{"from":"files","filter":"path <> ''"},{"select":["path","resource","version"],"as":"listed"}],"results":{"listed":{"from":"listed","fields":["path","resource","version"]}}},{"id":"capture","inputs":{"a":{"result":{"stage":"first","result":"listed"}},"b":{"result":{"stage":"second","result":"listed"}},"remote":{"connector":"local-files","resource":"contents"}},"steps":[{"from":"a","append":{"with":"b"},"as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"path":"left.path","content":"right.content"}},"as":"joined"},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"capture","result":"out"}}}}
+    split_document
+  } else {
+    document
+  }
+  let document = if named_result {
+    document
+    .replace(
+      old="\"content\":\"right.content\"",
+      new="\"content\":\"right.content\",\"version\":\"left.version\"",
+    )
+    .replace(
+      old="\"value\":{\"literal\":1}",
+      new="\"value\":\"CASE WHEN version = 'first' THEN 1 ELSE 2 END\"",
+    )
+    .replace(
+      old="\"results\":{\"out\":{\"from\":\"selected\",\"fields\":[\"value\"]}}",
+      new="\"results\":{\"answer\":{\"from\":\"joined\",\"fields\":[\"path\"]},\"out\":{\"from\":\"selected\",\"fields\":[\"value\"]}}",
+    )
+    .replace(
+      old="\"published\":{\"from\":{\"stage\":\"capture\",\"result\":\"out\"}}",
+      new="\"published\":{\"from\":{\"stage\":\"capture\",\"result\":\"answer\"}}",
+    )
+  } else {
+    document
+  }
+  let document = if writer_slice {
+    document
+    .replace(
+      old="\"as\":\"joined\"},{\"derive\"",
+      new="\"as\":\"joined\"},{\"assert_rows\":{\"unique_by\":[\"path\"]},\"as\":\"ordered_input\"},{\"filter\":\"path <> ''\"},{\"sort\":[{\"path\":\"desc\"}]},{\"take\":1},{\"derive\"",
+    )
+    .replace(
+      old="\"from\":\"joined\",\"fields\":[\"path\"]",
+      new="\"from\":\"ordered_input\",\"fields\":[\"path\"]",
     )
   } else {
     document
@@ -318,5 +362,97 @@ test "generic Source-only compiler refuses an unrelated non-file read contract" 
       100,
     )
     is Err(ForeignExecution),
+  )
+}
+
+///|
+test "split Source-only Effect defers only its original keyed port" {
+  let (owner, keyed, _) = generic_file_effect_fixture(split=true)
+  let graph = client_effect_program_view(owner).graph
+  let (stage, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
+  guard @strategy_view.graph_keyed_effect_plan_input(graph) is Some(slot) else {
+    fail("checked split keyed port")
+  }
+  assert_eq(slot.consumer, task)
+  assert_eq(keyed.composed_model_input_slot(), Some(slot.input))
+  assert_false(@strategy.graph_ordered_inputs_complete(graph))
+  let program = @strategy.graph_program(graph)
+  assert_eq(@checked.unit_result_import_count(program, stage), Some(2))
+  assert_true(
+    prepared_client_effect_keyed_plan_measurement_storage(
+      owner,
+      keyed,
+      generic=true,
+    )
+    is Some(_),
+  )
+  let capacity = run_materials_limits()
+  issue_prepared_client_effect_compilation(
+    owner,
+    run_materials_manifests(),
+    capacity.sequence,
+    capacity.max_sequence_steps,
+    capacity.max_sequence_work,
+    capacity.max_evidence_bytes,
+    capacity.max_evidence_nodes,
+    capacity.max_evidence_depth,
+  ).unwrap()
+  |> ignore
+  let measured = measure_client_effect_generic_keyed_plan_construction(
+    owner,
+    keyed,
+    client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let keyed_plan = issue_client_effect_keyed_plan_graph(
+    measured, 1000000, 100000, 100,
+  ).unwrap()
+  assert_true(client_effect_keyed_plan_graph_matches(keyed_plan, owner, keyed))
+}
+
+///|
+test "split keyed Effect gives its Named Result and Writer their original producer ports" {
+  let (owner, keyed, _) = generic_file_effect_fixture(
+    split=true,
+    named_result=true,
+  )
+  let graph = client_effect_program_view(owner).graph
+  let (_, task, join) = client_keyed_acquisition_coordinates(keyed).unwrap()
+  assert_eq(@strategy.graph_captured_prefix(graph), 2)
+  assert_eq(@strategy.graph_task_count(graph), 4)
+  assert_eq(@strategy.graph_task_prefix_end(graph, task), Some(join))
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(task))
+  let writer = @strategy.checked_effect_source_at(owner.graph, 0).unwrap()
+  assert_eq(@strategy.checked_effect_source_count(owner.graph), 1)
+  assert_eq(@strategy.checked_effect_source_task(writer), task + 1)
+  let edge = @strategy.graph_data_at(graph, 2).unwrap()
+  assert_eq(@strategy.data_edge_producer(edge), task)
+  assert_eq(@strategy.data_edge_consumer(edge), task + 1)
+  assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(join))
+  let capacity = run_materials_limits()
+  let compilation = issue_prepared_client_effect_compilation(
+    owner,
+    run_materials_manifests(),
+    capacity.sequence,
+    capacity.max_sequence_steps,
+    capacity.max_sequence_work,
+    capacity.max_evidence_bytes,
+    capacity.max_evidence_nodes,
+    capacity.max_evidence_depth,
+  ).unwrap()
+  let transformed = client_effect_compilation_result_transformation(
+      compilation, owner, 0,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(client_result_transformation_task(transformed), task)
+  assert_eq(client_result_transformation_name(transformed), "published")
+  assert_eq(
+    @results.port_target(
+      @execution.managed_result_occurrence_port(transformed.occurrence),
+    ),
+    @pipeline.Step(join),
   )
 }

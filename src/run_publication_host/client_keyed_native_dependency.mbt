@@ -484,9 +484,10 @@ fn keyed_lookup_native_dependency_bodies_from_original(
         component.original.fragments.left_target,
       )
       is Some(left_carrier) &&
+      original.keyed.composed_model_input_slot() is Some(right_input) &&
       @pipeline.input_at(
         @lower.pipeline(@lower.bound_preparation(original.keyed.owner)),
-        @acquisition.keyed_join_input(original.keyed.binding.join),
+        right_input,
       )
       is Some((_, right)) else {
       return Err(ForeignInput)

@@ -330,6 +330,62 @@ test "Source installation limits and unsupported programs retain distinct prepar
 }
 
 ///|
+test "only confirmed File listing evidence capacity supplies an Effect terminal diagnostic" {
+  let confirmed : Array[Error] = [
+    NativeLocalFileEffectAcquisitionIssue::Advance(
+      Document(ListingLimit(ListingEvidence)),
+    ),
+    NativeLocalFileEffectAcquisitionIssue::Advance(
+      Row(Source(ListingLimit(ListingEvidence))),
+    ),
+    NativeLocalDirectFileEffectIssue::Evidence(
+      Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
+    ),
+    NativeLocalFileEffectAcquisitionIssue::SiteRefused(FileListingEvidenceLimit),
+  ]
+  for failure in confirmed {
+    assert_eq(
+      file_effect_terminal_failure(failure).unwrap().diagnostic(),
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
+      ),
+    )
+  }
+  assert_true(
+    file_effect_terminal_failure(
+      NativeLocalFileEffectAcquisitionIssue::Advance(
+        Row(Source(ListingLimitUnresolved(ListingEvidence))),
+      ),
+    )
+    is None,
+  )
+}
+
+///|
+test "keyed Source content reports a confirmed Store capacity refusal" {
+  let failure = keyed_content_persist_failure(Database(CapacityExceeded))
+  assert_eq(
+    file_effect_terminal_failure(
+      NativeLocalFileEffectAcquisitionIssue::SiteRefused(failure),
+    )
+    .unwrap()
+    .diagnostic(),
+    (
+      "ACTQL_E_EXECUTION_LIMIT", "Saving the captured Source content exceeded the Store capacity",
+    ),
+  )
+  let unresolved : Array[@publication_store.NativePublicationStoreIssue] = [
+    DigestMismatch,
+    CleanupPending,
+    Database(Busy),
+    PrivateCaptureRollback(Database(CapacityExceeded), Busy),
+  ]
+  for issue in unresolved {
+    assert_true(keyed_content_persist_failure(issue) is SourceUnavailable)
+  }
+}
+
+///|
 test "a refused write value exposes only the checked field, reason and type" {
   let value = native_local_effect_write_value_refusal(
     "Choices__c", "format", "array",

@@ -236,6 +236,54 @@ test "generic Source-only Effect Request uses actual content_ref facts without a
 }
 
 ///|
+test "Source-only Effect census retains the Content and closed RowRun reservations for each captured response" {
+  for rows in [82, 101] {
+    let ledger = @resources.create_ledger({
+      planning_work: 0,
+      attempts: rows,
+      holdings: rows,
+      transfer_bytes: 0L,
+      retained_bytes: 1000L,
+      execution_bytes: 1000L,
+    }).unwrap()
+    let bootstrap = @resources.reserve_capacity(ledger, 1L, 1L).unwrap()
+    let (reservations, holdings) = keyed_effect_response_inventory_counts(
+      16, 8, rows,
+    ).unwrap()
+    @resources.begin_original_ledger_inventory(
+      ledger, bootstrap, reservations, holdings, 0,
+    ).unwrap()
+    |> ignore
+    let preparation = Array::makei(16, _ => {
+      @resources.reserve_capacity(ledger, 1L, 1L).unwrap()
+    })
+    let captured = Array::makei(rows, _ => {
+      let content = @resources.reserve_capacity(ledger, 1L, 1L).unwrap()
+      let attempt = @resources.reserve_attempt(ledger, 0L, 1L, 1L).unwrap()
+      let holding = @resources.retain_allocation(ledger, attempt, 1L).unwrap()
+      @resources.settle_reservation(ledger, attempt).unwrap()
+      (content, holding)
+    })
+    assert_eq(@resources.ledger_usage(ledger).holdings, rows)
+    assert_true(
+      @resources.reserve_capacity(ledger, 1L, 1L) is Err(RetentionLimit),
+    )
+    for (content, holding) in captured {
+      @resources.release_allocation(ledger, holding).unwrap()
+      @resources.settle_capacity(ledger, content).unwrap() |> ignore
+    }
+    for owner in preparation {
+      @resources.settle_capacity(ledger, owner).unwrap() |> ignore
+    }
+    assert_true(
+      @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
+    )
+  }
+  assert_eq(keyed_effect_response_inventory_counts(16, 8, 0), Some((16, 8)))
+  assert_true(keyed_effect_response_inventory_counts(16, 8, 2147483647) is None)
+}
+
+///|
 test "generic Source-only Effect Request refuses a foreign acquisition before construction" {
   let (parent, input, _, _, contracts, _) = request_source_keyed_graph_fixture(
     generic=true,

@@ -1135,7 +1135,10 @@ pub fn close_row_run(run : RowRun) -> Unit {
 ///|
 /// Stop the accounted source first, then release only the resources still
 /// owned by this issuer. A transferred DAG allocation remains with its task.
-pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
+pub fn close_accounted_row_run(
+  run : RowRun,
+  finish_listing~ : Bool = false,
+) -> Result[Unit, RowHostIssue] {
   guard run.physical is Some(physical) else { return Err(InvalidState) }
   close_row_run(run)
   match cleanup_row_capture(run) {
@@ -1162,17 +1165,24 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
     }
     return Err(Evidence(UnverifiedTransport))
   }
-  // Use the same bounded slice as capture cleanup after the transport ACK.
-  if row_run_listing_reports(run) is Some(reports) &&
-    !reclaim_row_listing_reports(reports, 64) {
-    if @resources.reservation_open(physical.reservation) {
-      match
-        @resources.mark_cleanup_pending(physical.ledger, physical.reservation) {
-        Ok(_) => ()
-        Err(issue) => return Err(Physical(issue))
-      }
+  if row_run_listing_reports(run) is Some(reports) {
+    // A synchronous original return can drain the reports it already admitted
+    // after the transport ACK. Incremental callers keep their cleanup slice.
+    let quantum = if finish_listing {
+      reports.rows.map(rows => Int32::max(1, rows.length())).unwrap_or(1)
+    } else {
+      64
     }
-    return Err(InvalidState)
+    if !reclaim_row_listing_reports(reports, quantum) {
+      if @resources.reservation_open(physical.reservation) {
+        match
+          @resources.mark_cleanup_pending(physical.ledger, physical.reservation) {
+          Ok(_) => ()
+          Err(issue) => return Err(Physical(issue))
+        }
+      }
+      return Err(InvalidState)
+    }
   }
   if physical.dag is Some((dag, task)) {
     @strategy.close_captured_task_output(dag, task)

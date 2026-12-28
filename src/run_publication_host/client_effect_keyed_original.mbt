@@ -181,6 +181,44 @@ pub fn start_client_effect_keyed_capture_lookup_input(
 }
 
 ///|
+pub fn client_effect_keyed_prefix_rows(
+  original : ClientEffectKeyedOriginal,
+  left : ClientKeyedLeftRead,
+) -> Int32? {
+  guard !original.started &&
+    left.source is None &&
+    left.composed is Some(composed) &&
+    composed.origin is SourceEffectOrigin(parent) &&
+    physical_equal(parent, original) &&
+    physical_equal(left.acquisition, original.keyed) else {
+    return None
+  }
+  client_keyed_left_read_rows(left)
+}
+
+///|
+pub fn start_client_effect_keyed_prefix_lookup_input(
+  original : ClientEffectKeyedOriginal,
+  left : ClientKeyedLeftRead,
+  max_bytes : Int32,
+  max_work : Int32,
+  max_nodes : Int32,
+) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue] {
+  guard client_effect_keyed_prefix_rows(original, left) is Some(_) else {
+    return Err(ForeignLeft)
+  }
+  original.started = true
+  start_client_keyed_lookup_input_owned(
+    left,
+    original.ledger,
+    max_bytes,
+    max_work,
+    None,
+    max_nodes~,
+  )
+}
+
+///|
 /// Nominal correspondence of the Source-only preparation retained on its SAME
 /// installed Plan. This does not admit IO or replace a current observation.
 pub fn client_effect_keyed_original_matches(
@@ -213,6 +251,36 @@ pub fn client_effect_keyed_original_current(
 }
 
 ///|
+pub fn client_effect_keyed_original_coordinates(
+  original : ClientEffectKeyedOriginal,
+) -> (Int32, Int32, Int32)? {
+  client_keyed_acquisition_coordinates(original.keyed)
+}
+
+///|
+/// Lend the exact Source-only Effect's Read for one synchronous check of its
+/// retained responses. Individual response custody is still checked inside it.
+pub fn bind_client_effect_keyed_response_read(
+  original : ClientEffectKeyedOriginal,
+  lookup : ClientKeyedLookupInput,
+  with_read : (() -> Unit) -> Bool,
+) -> Bool {
+  guard original.generic is Some(state) &&
+    physical_equal(state.lookup, lookup) &&
+    state.observed_at is None &&
+    client_effect_keyed_lookup_matches_parent(lookup, original, original.ledger) &&
+    !lookup.closed &&
+    lookup.left.lookup_issue is None &&
+    lookup.accepted == lookup.rows &&
+    lookup.read is None &&
+    lookup.with_response_read is None else {
+    return false
+  }
+  lookup.with_response_read = Some(with_read)
+  true
+}
+
+///|
 pub fn client_effect_keyed_lookup_matches_parent(
   lookup : ClientKeyedLookupInput,
   parent : ClientEffectKeyedOriginal,
@@ -224,9 +292,13 @@ pub fn client_effect_keyed_lookup_matches_parent(
   physical_equal(lookup.ledger, ledger) &&
   physical_equal(parent.ledger, ledger) &&
   physical_equal(original.keyed, lookup.left.acquisition) &&
-  lookup.left.source is Some(source) &&
-  original.sources is [same] &&
-  physical_equal(source, same) &&
+  (match lookup.left.source {
+    Some(source) =>
+      original.host is None &&
+      original.sources is [same] &&
+      physical_equal(source, same)
+    None => original.host is Some(_)
+  }) &&
   !lookup.closed &&
   client_composed_keyed_original_current(original)
 }

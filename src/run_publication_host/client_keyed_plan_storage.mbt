@@ -41,20 +41,19 @@ fn client_keyed_plan_metadata_storage_original(
     if subject.stage == stage &&
       subject.input == input &&
       @checked.source_execution_kind(original) is @checked.KeyedRequest(binding) {
-      selected = Some(binding)
+      selected = Some((binding, subject.source))
     }
   }
-  guard selected is Some(binding) &&
+  let pipeline = @lower.pipeline(@lower.bound_preparation(preparation))
+  guard selected is Some((binding, source)) &&
+    @pipeline.lookup(pipeline, @acquisition.declaration(source).input_name)
+    is Some(@pipeline.Input(right_input)) &&
     @lower.preparation_carrier_at(
       @lower.bound_preparation(preparation),
       @acquisition.keyed_join_left(binding.join),
     )
     is Some(left) &&
-    @pipeline.input_at(
-      @lower.pipeline(@lower.bound_preparation(preparation)),
-      input,
-    )
-    is Some((_, right)) &&
+    @pipeline.input_at(pipeline, right_input) is Some((_, right)) &&
     @carrier.relation_rows(left) is Some(left_rows) &&
     @carrier.complete_schema(left_rows) is Some(left_schema) &&
     @carrier.relation_rows(right) is Some(right_rows) &&

@@ -30,6 +30,7 @@ async fn InstalledLocalSubmission::run_file_effect(
   now : Double,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   let sources = self.file.declared_sources()
+  let effect_site = self.file.effect_source_site(physical.site)
   guard self.parent is Some(parent) &&
     self.body is Some(@installed_host.Effect(body)) &&
     self.scope.original_execution() is Some((arena, execution)) &&
@@ -115,7 +116,7 @@ async fn InstalledLocalSubmission::run_file_effect(
             prepared,
             Some((files.declarations, files.listings)),
             allow_other_sources=registered_plan is Some(_) &&
-              physical.site is Some(_),
+              effect_site is Some(_),
           ) {
           Some(inputs) => inputs
           None => return Err(UnsupportedProfile)
@@ -195,9 +196,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         )
       Err(_) => return Err(UnsupportedProfile)
     }
-    let site = physical.site.map(ports => {
-      (ports, () => self.connection.is_open())
-    })
+    let site = effect_site.map(ports => (ports, () => self.connection.is_open()))
     let catalog_readers = if registered_plan is Some(_) &&
       adopted_sources.bind(source => source.resident()) is Some(_) {
       Some(

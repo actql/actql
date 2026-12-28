@@ -46,17 +46,56 @@ pub(all) struct CompletedFileListingReportRow {
 }
 
 ///|
-// The sealed envelope contains the identity and the report container; each
-// additional report contributes its object and five values.
-const FILE_LISTING_EVIDENCE_ENVELOPE_NODES : Int32 = 25
-
-///|
 const FILE_LISTING_REPORT_ROW_NODES : Int32 = 6
 
 ///|
-fn completed_file_listing_report_count_limit() -> Int32 {
-  (COMPLETED_SOURCE_EVIDENCE_MAX_NODES - FILE_LISTING_EVIDENCE_ENVELOPE_NODES) /
-  FILE_LISTING_REPORT_ROW_NODES
+/// The report array spends the same wire allowance on both sides of the
+/// handoff. Every report node takes at least a byte. The other Source fields
+/// still spend their original node limit after the closed shape is checked.
+pub fn completed_source_observation_within_limits(
+  value : RunEvidenceValue,
+) -> Bool {
+  guard value.name == "source_evidence" &&
+    value.wire_usage is Some((bytes, nodes, depth)) &&
+    bytes <= COMPLETED_SOURCE_EVIDENCE_MAX_BYTES &&
+    depth <= COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH else {
+    return false
+  }
+  let report_nodes = match
+    @json.object_field(value.value, "file_listing_reports") {
+    Some(reports) =>
+      match @json.object_field(reports, "rows") {
+        Some(@json.Array(rows)) =>
+          @json.array_count(rows) * FILE_LISTING_REPORT_ROW_NODES
+        _ => return false
+      }
+    None => 0
+  }
+  nodes - report_nodes <= COMPLETED_SOURCE_EVIDENCE_MAX_NODES
+}
+
+///|
+pub fn admit_completed_source_observation(
+  wire : String,
+) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
+  admit_run_evidence_value(
+    "source_evidence",
+    wire,
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+    COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
+  ).bind(finish_completed_source_observation)
+}
+
+///|
+fn finish_completed_source_observation(
+  source : RunEvidenceValue,
+) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
+  if completed_source_observation_within_limits(source) {
+    Ok(source)
+  } else {
+    Err(RunEvidenceEncoding)
+  }
 }
 
 ///|
@@ -68,21 +107,27 @@ pub fn advance_completed_file_listing_report_bytes(
   row : CompletedFileListingReportRow,
 ) -> Result[Int32, RunEvidenceValueIssue] {
   if previous_bytes < 0 ||
-    previous_bytes >= COMPLETED_SOURCE_EVIDENCE_MAX_BYTES ||
-    row.row_ordinal < 0 ||
-    row.row_ordinal >= completed_file_listing_report_count_limit() {
+    previous_bytes > COMPLETED_SOURCE_EVIDENCE_MAX_BYTES ||
+    row.row_ordinal < 0 {
     return Err(RunEvidenceEncoding)
   }
   let separator = if row.row_ordinal == 0 { 0 } else { 1 }
+  let remaining = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES -
+    previous_bytes -
+    separator
+  if remaining <= 0 {
+    return Err(FileListingEvidenceCapacity)
+  }
   try {
     let writer = @encode.measuring_writer(
-      COMPLETED_SOURCE_EVIDENCE_MAX_BYTES - previous_bytes - separator,
+      remaining,
       FILE_LISTING_REPORT_ROW_NODES,
       1,
     )
     emit_completed_file_listing_report_row(writer, row)
     Ok(previous_bytes + separator + @encode.finish_measurement(writer))
   } catch {
+    @encode.OutputLimit => Err(FileListingEvidenceCapacity)
     _ => Err(RunEvidenceEncoding)
   }
 }
@@ -99,27 +144,6 @@ pub fn seal_completed_file_listing_observation(
   if row_count < 0 || row_count != rows.length() {
     return Err(RunEvidenceReferenceMismatch("file_listing_reports.row_count"))
   }
-  if rows.length() > completed_file_listing_report_count_limit() {
-    return Err(RunEvidenceEncoding)
-  }
-  for index, row in rows {
-    if row.row_ordinal != index || !valid_contract_cid(row.resource_ref_cid) {
-      return Err(RunEvidenceReferenceMismatch("file_listing_reports.row"))
-    }
-    match (row.reported_media_type, row.media_type) {
-      (None, None) => ()
-      (Some(reported), Some(projected)) =>
-        // Preserve the separate finite media-type projection allowance.
-        if @contract.normalize_content_media_type_case(reported, 16384) !=
-          Ok(projected) {
-          return Err(
-            RunEvidenceReferenceMismatch("file_listing_reports.media_type"),
-          )
-        }
-      _ =>
-        return Err(RunEvidenceReferenceMismatch("file_listing_reports.report"))
-    }
-  }
   seal_completed_source_observation_owned(fields, Some(rows))
 }
 
@@ -135,11 +159,20 @@ fn seal_completed_source_observation_owned(
     Some(fields.source_contract_cid) {
     return Err(RunEvidenceReferenceMismatch("source_input"))
   }
-  let writer = @encode.writer(
-    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
-    COMPLETED_SOURCE_EVIDENCE_MAX_NODES,
-    COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
-  ) catch {
+  let nodes = if listing is Some(_) {
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES
+  } else {
+    COMPLETED_SOURCE_EVIDENCE_MAX_NODES
+  }
+  // The final seal adds one comma and its canonical digest member. Reserve
+  // that member inside the existing report byte budget before writing.
+  let bytes = if listing is Some(_) {
+    let seal_bytes = 1 + "\"source_evidence_cid\":\"sha256:\"".length() + 64
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES - seal_bytes
+  } else {
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES
+  }
+  let writer = @encode.writer(bytes, nodes, COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH) catch {
     _ => return Err(RunEvidenceEncoding)
   }
   let body = try {
@@ -182,7 +215,24 @@ fn seal_completed_source_observation_owned(
       @encode.number_value(writer, rows.length().to_double())
       @encode.key(writer, "rows")
       @encode.begin_array(writer)
-      for row in rows {
+      for index, row in rows {
+        if row.row_ordinal != index || !valid_contract_cid(row.resource_ref_cid) {
+          return Err(RunEvidenceReferenceMismatch("file_listing_reports.row"))
+        }
+        match (row.reported_media_type, row.media_type) {
+          (None, None) => ()
+          (Some(reported), Some(projected)) =>
+            if @contract.normalize_content_media_type_case(reported, 16384) !=
+              Ok(projected) {
+              return Err(
+                RunEvidenceReferenceMismatch("file_listing_reports.media_type"),
+              )
+            }
+          _ =>
+            return Err(
+              RunEvidenceReferenceMismatch("file_listing_reports.report"),
+            )
+        }
         emit_completed_file_listing_report_row(writer, row)
       }
       @encode.end_array(writer)
@@ -191,15 +241,17 @@ fn seal_completed_source_observation_owned(
     @encode.end_object(writer)
     @encode.finish(writer)
   } catch {
+    @encode.OutputLimit if listing is Some(_) =>
+      return Err(FileListingEvidenceCapacity)
     _ => return Err(RunEvidenceEncoding)
   }
   seal_run_evidence_value(
     "source_evidence",
     body,
     COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
-    COMPLETED_SOURCE_EVIDENCE_MAX_NODES,
+    nodes,
     COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
-  )
+  ).bind(finish_completed_source_observation)
 }
 
 ///|

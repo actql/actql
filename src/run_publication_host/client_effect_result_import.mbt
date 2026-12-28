@@ -250,6 +250,7 @@ fn issue_imported_client_effect_local_invocation_body(
   max_nodes : Int32,
   max_depth : Int32,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  source_observation~ : @publication.RunEvidenceValue? = None,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {
     return Err(ForeignCapturedInput)
@@ -299,6 +300,9 @@ fn issue_imported_client_effect_local_invocation_body(
     // position. No ordering or name supplied by the caller can relabel it.
     seen[interface.input_name] = true
     cids.push(observation.cid)
+  }
+  if source_observation is Some(observation) {
+    cids.push(@publication.run_evidence_value_identity(observation))
   }
   cids.sort_by(@canonical_value.compare_utf16)
   issue_client_local_unit_invocation(

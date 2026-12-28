@@ -17,6 +17,7 @@ fn bounded_join_fixture(
   left_current~ : (() -> Bool)? = None,
   right_current~ : (() -> Bool)? = None,
   supplied_right~ : Bool = false,
+  synchronous_join~ : Bool = false,
   prefix_with_later_input~ : Bool = false,
   join_keys~ : String = "[{\"left\":\"id\",\"right\":\"id\"}]",
 ) -> (@bounded.Control, BoundedJoinExecution, Array[ProducerRead]) raise {
@@ -158,6 +159,7 @@ fn bounded_join_fixture(
       1,
       rows,
       right_current.unwrap_or(() => true),
+      synchronous_join~,
     ).unwrap()
     trusted_output_supplied_relation_input(read)
   } else {
@@ -183,8 +185,9 @@ fn bounded_join_fixture(
 fn finish_bounded_join_test(
   execution : BoundedJoinExecution,
   quantum~ : Int32 = 1,
+  from_work~ : Int64 = 0L,
 ) -> Result[CompletedOutput, BoundedJoinIssue] raise {
-  let mut previous_work = 0L
+  let mut previous_work = from_work
   for _ in 0..<100000 {
     match advance_bounded_join(execution, quantum).unwrap() {
       BoundedJoinContinue(work~, ..) => {

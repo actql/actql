@@ -1,0 +1,455 @@
+///|
+/// Bind the installed content lookup to the same Run, checked listing and
+/// adopted Project reader before borrowing the physical content port.
+async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_read(
+  self : Self,
+  selected : NativeLocalEffectKeyedFileOriginal,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  policy : NativeLocalRunPolicyBinding,
+  run : @local.ClientInstalledManagedRun,
+  start : NativeClientWorkFirstStart,
+  access : NativeLocalRelationOriginalAccess,
+  retention : @publication.PublicationContract,
+  listing_completed : String,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+) -> Unit raise Error {
+  let unavailable = NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+  let site = selected.site
+  let limits = site.limits.page
+  let request = self.first.request
+  guard self.lookup is None &&
+    !self.acquisition.captured_inputs.is_empty() &&
+    journal.opening is JournalAcquired(host) else {
+    raise unavailable
+  }
+  let (principal, connection) = policy.subjects()
+  let publisher = match
+    host.bind_original_run_publisher(
+      operation,
+      principal,
+      connection,
+      request,
+      self.first.definition,
+      policy.run_installation_name(),
+      store,
+      sdk_policy=policy.sdk_publication_store().map(_ => policy),
+    ) {
+    Ok(original) => original
+    Err(issue) => raise FileEffectPublisherUnavailable(issue)
+  }
+  let exact = {
+    ..access,
+    source: RegisteredEffectKeyedSource({
+      resource: site.resource,
+      authority: site.authority,
+    }),
+  }
+  let stopped = Ref(false)
+  let borrowed : Ref[NativeLocalJournalOriginalResources?] = Ref(None)
+  let borrowed_current = (original : NativeLocalJournalOriginalResources) => {
+    !stopped.val &&
+    (ports.owner_current)() &&
+    journal.original_resources is Some(active) &&
+    physical_equal(active, original) &&
+    operation.bridge is Some(bridge) &&
+    exact.base.matches_original_read_flight(original, bridge) &&
+    journal.check_original_read_lifetime() is Ok(_)
+  }
+  let current = () => {
+    if stopped.val {
+      return false
+    }
+    if borrowed.val is Some(original) {
+      return borrowed_current(original)
+    }
+    exact.require_registered_effect_current(start, ports.owner_current) is Ok(_)
+  }
+  let http = exact
+    .source_read_scope(grant => {
+      self.acquisition.returned_source_credentials.push(grant)
+    })
+    .values_http_access(start.effect_work_start(), current)
+  let yield_turn = async fn() noraise {
+    @async.sleep(0)
+    current()
+  }
+  let captured_inputs = self.acquisition.captured_inputs
+  let captures = captured_inputs.filter_map(
+    @rows.row_captured_input_live_capture,
+  )
+  let sources = captured_inputs.filter_map(@rows.row_captured_input_source)
+  guard captures.length() == captured_inputs.length() &&
+    sources.length() == captured_inputs.length() else {
+    raise unavailable
+  }
+  let left = if captures.length() == 1 {
+    None
+  } else {
+    Some(
+      self.capture_effect_keyed_prefix(
+        journal,
+        run,
+        site.acquisition,
+        sources,
+        current,
+        ports,
+        limits.max_nodes,
+        limits.max_bytes,
+      ),
+    )
+  }
+  let (lookup, ledger, original) = ports.with_request(journal, () => {
+    let prepared = self._retained_prepared
+    guard @local.installed_effect_keyed_input_work_limit(run, prepared, request)
+      is Ok(work) else {
+      raise unavailable
+    }
+    let lookup = match
+      @local.start_installed_effect_keyed_capture_input(
+        run,
+        prepared,
+        request,
+        selected.compiled,
+        self.first.definition,
+        selected.graph,
+        site.acquisition,
+        captures,
+        limits.max_nodes,
+        limits.max_bytes,
+        limits.max_bytes,
+        work,
+        left~,
+      ) {
+      Ok(lookup) => lookup
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    }
+    self.lookup = Some(lookup)
+    let ledger = match
+      @local.installed_effect_source_acquisition_ledger(run, prepared, request) {
+      Ok(ledger) => ledger
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    }
+    let original = match
+      @local.installed_effect_keyed_original(run, prepared, request) {
+      Ok(owner) => owner
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    }
+    let held = match
+      self.first.collect_file_effect_source_evidence(
+        run,
+        self._retained_plan,
+        @strategy.checked_effect_computation_graph(
+          @host.prepared_client_effect_computation_graph(prepared),
+        ),
+        self.acquisition.captured_inputs,
+        self.acquisition.input_originals,
+        listing_completed,
+        evidence => self.direct_sources = Some(evidence),
+      ) {
+      Ok(value) => value
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
+    }
+    guard held.identities.length() == held.logicals.length() &&
+      held.identities.length() == held.observations.length() &&
+      @publication.result_retention_source_terms(retention)
+      is Some(
+        (contract, available, deletion, metadata_deletion, metadata, clock),
+      ) else {
+      raise unavailable
+    }
+    let bounds = @host.client_standard_effect_computation_limits().effects
+    for index, identity in held.identities {
+      match
+        @host.prepare_client_effect_keyed_generic_source_metadata(
+          original,
+          lookup,
+          identity,
+          held.logicals[index],
+          held.observations[index],
+          contract,
+          available,
+          deletion,
+          metadata_deletion,
+          metadata,
+          clock,
+          bounds.max_admission_text_bytes,
+          bounds.max_admission_nodes,
+          bounds.max_admission_depth,
+          index~,
+        ) {
+        Ok(_) => ()
+        Err(issue) =>
+          raise NativeLocalFileEffectAcquisitionIssue::KeyedSource(
+            KeyedSource(issue),
+          )
+      }
+    }
+    (lookup, ledger, original)
+  })
+  let driven = operation.with_original_controlled_work(
+    publisher.namespace_id,
+    @host.client_request_authority_scope_cid(request),
+    start.definition_cid,
+    async fn() -> Result[Unit, Error] noraise {
+      drive_site_keyed_input(
+        site,
+        selected.compiled,
+        publisher,
+        captures,
+        sources,
+        lookup,
+        ledger,
+        31,
+        current,
+        http,
+        yield_turn,
+        close => self.acquisition.site_returns.push(close),
+      ).map_err(issue => {
+        match issue {
+          SiteReadFailure(failure) =>
+            NativeLocalFileEffectAcquisitionIssue::SiteRefused(failure)
+          _ => NativeLocalFileEffectAcquisitionIssue::KeyedSource(issue)
+        }
+      })
+    },
+    issue => NativeLocalDirectFileEffectIssue::Store(issue),
+    stop=Some(() => stopped.val = true),
+  )
+  match driven {
+    Ok(_) => {
+      guard current() else {
+        raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
+      }
+    }
+    Err(issue) => raise issue
+  }
+  let with_response_read = (observe : () -> Unit) => {
+    guard borrowed.val is None && !stopped.val && (ports.owner_current)() else {
+      return false
+    }
+    exact.base.with_start_current(
+      start,
+      () => {
+        guard journal.original_resources is Some(original) &&
+          borrowed_current(original) else {
+          return false
+        }
+        borrowed.val = Some(original)
+        defer {
+          borrowed.val = None
+        }
+        observe()
+        borrowed_current(original)
+      },
+      source=exact.source,
+      observe_fresh_run=true,
+    )
+    is Ok(true) &&
+    !stopped.val &&
+    (ports.owner_current)()
+  }
+  ports.with_request(journal, () => {
+    guard @host.bind_client_effect_keyed_response_read(
+      original, lookup, with_response_read,
+    ) else {
+      raise unavailable
+    }
+    let bounds = @host.client_standard_effect_computation_limits().effects
+    match
+      @host.finish_client_effect_keyed_generic_publication_input(
+        original,
+        lookup,
+        (ports.clock)(),
+        bounds.max_admission_text_bytes,
+        bounds.max_admission_nodes,
+        bounds.max_admission_depth,
+      ) {
+      Ok(_) => ()
+      Err(issue) =>
+        raise NativeLocalFileEffectAcquisitionIssue::KeyedSource(
+          KeyedSource(issue),
+        )
+    }
+    if self.effect_capture is Some(captured) {
+      match
+        @local.bind_installed_effect_managed_keyed_source_host(
+          run, captured, lookup,
+        ) {
+        Ok(_) => ()
+        Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+      }
+    }
+  })
+}
+
+///|
+async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  keyed : @host.ClientKeyedAcquisition,
+  sources : Array[@execution_query.CapturedInputSource],
+  current : () -> Bool,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> @host.ClientKeyedLeftRead raise Error {
+  let unavailable = NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+  let prefix = ports.with_request(journal, () => {
+    let (host, captured, _) = match
+      @local.open_installed_effect_managed_deferred_keyed_host(
+        run,
+        self.first.bound,
+        sources,
+      ) {
+      Ok(Some(value)) => value
+      Ok(None) => raise unavailable
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    }
+    self.effect_host = Some(host)
+    self.effect_capture = Some(captured)
+    match
+      @local.start_installed_effect_keyed_prefix(
+        run,
+        self._retained_prepared,
+        self.first.request,
+        captured,
+        keyed,
+      ) {
+      Ok(value) => value
+      Err(_) => raise unavailable
+    }
+  })
+  while true {
+    guard current() else {
+      raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
+    }
+    let advanced = ports.with_request(journal, () => {
+      @local.advance_installed_effect_keyed_prefix(prefix, 1024)
+    })
+    match advanced {
+      Ok(@compute_local.Continue(..)) => @async.sleep(0)
+      Ok(@compute_local.Complete(output, ..)) =>
+        return ports.with_request(journal, () => {
+          guard current() else {
+            raise NativeLocalDirectFileEffectIssue::Authority(
+              AuthorizationDenied,
+            )
+          }
+          match
+            @local.complete_installed_effect_keyed_prefix(
+              prefix,
+              output,
+              self.acquisition.captured_inputs,
+              max_entries,
+              max_name_bytes,
+            ) {
+            Ok(value) => value
+            Err(issue) =>
+              raise NativeLocalFileEffectAcquisitionIssue::KeyedSource(
+                KeyedSource(issue),
+              )
+          }
+        })
+      _ => raise unavailable
+    }
+  } nobreak {
+    raise unavailable
+  }
+}
+
+///|
+fn NativeLocalFileEffectWork::issue_keyed_file_source_evidence(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  lookup : @host.ClientKeyedLookupInput,
+  started : String,
+  completed : String,
+) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
+  let first = self.first
+  let plan = self._retained_plan
+  let prepared = self._retained_prepared
+  let request = first.request
+  guard self.keyed_file is Some(_) &&
+    self.direct_sources is Some(held) &&
+    held.keyed_publication is None &&
+    @local.installed_effect_keyed_original(run, prepared, request)
+    is Ok(original) &&
+    @host.client_effect_keyed_generic_completed_observation(original, lookup)
+    is Some(source_observation) else {
+    return Err(Coverage)
+  }
+  match first.retain_original_operation_controls(run, plan) {
+    Ok(_) => ()
+    Err(issue) => return Err(Installed(issue))
+  }
+  let bounds = @host.client_standard_effect_computation_limits().effects
+  if held.captures.length() > 1 {
+    guard @host.prepared_client_effect_publication_data_policy_cid(prepared)
+      is Some(policy) else {
+      return Err(Coverage)
+    }
+    return @local.issue_installed_effect_direct_sources_invocation(
+        run,
+        prepared,
+        request,
+        plan,
+        first.bound,
+        captured,
+        first.materials.compilation,
+        @host.client_effect_allowed_run_admission(first.allowed),
+        first.definition,
+        held.captures,
+        held.identities,
+        held.observations,
+        held.logicals,
+        @host.client_request_authority_scope_cid(request),
+        policy,
+        started,
+        completed,
+        bounds.max_admission_text_bytes,
+        bounds.max_admission_nodes,
+        bounds.max_admission_depth,
+        keyed=Some(lookup),
+      )
+      .map(publication => {
+        let observation = @host.client_effect_direct_sources_publication_observation(
+          publication,
+        )
+        let invocation = @host.client_effect_direct_sources_publication_invocation(
+          publication,
+        )
+        held._retained_publication = Some(publication)
+        held.observations.push(source_observation)
+        held.keyed_publication = Some((lookup, observation, invocation))
+        held
+      })
+      .map_err(issue => Invocation(issue))
+  }
+  @local.issue_installed_effect_keyed_invocation(
+    run,
+    prepared,
+    request,
+    plan,
+    first.bound,
+    captured,
+    first.materials.compilation,
+    @host.client_effect_allowed_run_admission(first.allowed),
+    first.definition,
+    lookup,
+    started,
+    completed,
+    bounds.max_admission_text_bytes,
+    bounds.max_admission_nodes,
+    bounds.max_admission_depth,
+  )
+  .map(pair => {
+    held.observations.push(source_observation)
+    held.keyed_publication = Some((lookup, pair.0, pair.1))
+    held
+  })
+  .map_err(issue => Invocation(issue))
+}

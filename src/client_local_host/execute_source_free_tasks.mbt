@@ -2,7 +2,7 @@
 /// Maximum completed row work between durable observations during Whole
 /// File transfer. Acquisition uses the same budget for its bounded advances.
 pub fn whole_file_current_work() -> Int32 {
-  1024
+  @bounded.current_work_interval()
 }
 
 ///|

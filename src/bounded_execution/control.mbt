@@ -19,6 +19,12 @@ struct Reader {
 }
 
 ///|
+/// Maximum synchronous work between current-authorization observations.
+pub fn current_work_interval() -> Int32 {
+  1024
+}
+
+///|
 pub fn control() -> Control {
   { reason: None, }
 }

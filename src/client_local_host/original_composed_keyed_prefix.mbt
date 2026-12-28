@@ -821,10 +821,7 @@ pub fn start_installed_original_composed_keyed_host_prefix(
         is Some(node) &&
         @lower.node_input_target(node, 0) is Some(@pipeline.Step(left)) &&
         @execution.select_generated_sequence_prefix(input_prefix, left)
-        is Some(sequence) &&
-        @local.local_bounded_relation_provider(execution, measurement, sequence)
-        is Some(provider) &&
-        @local.managed_provider_capacity(provider, sequence) is Some(capacity) else {
+        is Some(sequence) else {
         return Err(Unavailable)
       }
       let (original, captures, sources) = match
@@ -843,47 +840,13 @@ pub fn start_installed_original_composed_keyed_host_prefix(
       if !physical_equal(original, ledger) {
         return Err(Unavailable)
       }
-      // The existing controller quote includes the retained input/read vectors.
-      // Provider rows and execution overlap use its actual original capacity.
-      guard composed_keyed_root_control_bytes([sequence]) is Some(control) else {
-        return Err(Unavailable)
-      }
-      guard @execution.execution_capacity_inventory(
-          [
-            {
-              unit: QuotedBytes,
-              count: @execution.execution_capacity_retained_bytes(capacity),
-              copies: 1,
-            },
-            { unit: QuotedBytes, count: control, copies: 1, },
-          ],
-          [
-            {
-              unit: QuotedBytes,
-              count: @execution.execution_capacity_execution_bytes(capacity),
-              copies: 1,
-            },
-            { unit: QuotedBytes, count: control, copies: 1, },
-          ],
-          @execution.RetainedAlongsideExecution,
-        )
-        is Some(backing) else {
-        return Err(Unavailable)
-      }
-      let reservation = match
-        @resources.reserve_attempt(
-          ledger,
-          0L,
-          @execution.execution_capacity_retained_bytes(backing),
-          @execution.execution_capacity_execution_bytes(backing),
-          quantities=@resources.quantity_neutral_amounts(ledger),
+      let (prefix, provider, capacity, control) = match
+        reserve_original_composed_keyed_host_prefix(
+          owner, ledger, sequence, execution, measurement,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(Physical(issue))
+        Err(issue) => return Err(issue)
       }
-      let prefix = serialization_prefix_reservation(ledger, reservation)
-      prefix.pending_start = true
-      owner.serialization_prefix = Some(prefix)
       let inputs = match
         @publication_host.prepare_client_original_composed_keyed_inputs(
           scope,
@@ -949,6 +912,71 @@ pub fn start_installed_original_composed_keyed_host_prefix(
     },
     () => owner.source_free_opening = false,
   )
+}
+
+///|
+fn reserve_original_composed_keyed_host_prefix(
+  owner : ClientInstalledManagedRun,
+  ledger : @resources.Ledger,
+  sequence : @execution.GeneratedSequence,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+) -> Result[
+  (
+    ClientSerializationPrefix,
+    @local.ManagedProvider,
+    @execution.ExecutionCapacity,
+    Int64,
+  ),
+  ClientSerializationPrefixIssue,
+] {
+  guard @local.local_bounded_relation_provider(execution, measurement, sequence)
+    is Some(provider) &&
+    @local.managed_provider_capacity(provider, sequence) is Some(capacity) else {
+    return Err(Unavailable)
+  }
+  // The existing controller quote includes the retained input/read vectors.
+  // Provider rows and execution overlap use its actual original capacity.
+  guard composed_keyed_root_control_bytes([sequence]) is Some(control) else {
+    return Err(Unavailable)
+  }
+  guard @execution.execution_capacity_inventory(
+      [
+        {
+          unit: QuotedBytes,
+          count: @execution.execution_capacity_retained_bytes(capacity),
+          copies: 1,
+        },
+        { unit: QuotedBytes, count: control, copies: 1, },
+      ],
+      [
+        {
+          unit: QuotedBytes,
+          count: @execution.execution_capacity_execution_bytes(capacity),
+          copies: 1,
+        },
+        { unit: QuotedBytes, count: control, copies: 1, },
+      ],
+      @execution.RetainedAlongsideExecution,
+    )
+    is Some(backing) else {
+    return Err(Unavailable)
+  }
+  let reservation = match
+    @resources.reserve_attempt(
+      ledger,
+      0L,
+      @execution.execution_capacity_retained_bytes(backing),
+      @execution.execution_capacity_execution_bytes(backing),
+      quantities=@resources.quantity_neutral_amounts(ledger),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  let prefix = serialization_prefix_reservation(ledger, reservation)
+  prefix.pending_start = true
+  owner.serialization_prefix = Some(prefix)
+  Ok((prefix, provider, capacity, control))
 }
 
 ///|

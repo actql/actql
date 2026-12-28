@@ -41,3 +41,22 @@ pub fn result_retention_capture_bounds(
   }
   Some((available, deletion, ceiling, metadata))
 }
+
+///|
+/// Borrow the installed retention original needed to issue Source payload
+/// retention with its checked Source policy. The original deadlines are fixed.
+pub fn result_retention_source_terms(
+  retention : PublicationContract,
+) -> (String, String, String, String, String, String)? {
+  guard result_retention_intervals_valid(retention) &&
+    contract_string(retention, "retention_contract_cid") is Some(contract) &&
+    contract_string(retention, "available_until") is Some(available) &&
+    contract_string(retention, "delete_by") is Some(deletion) &&
+    contract_string(retention, "metadata_delete_by") is Some(metadata_deletion) &&
+    contract_string(retention, "metadata_retention_policy_cid")
+    is Some(metadata) &&
+    contract_string(retention, "clock_contract_cid") is Some(clock) else {
+    return None
+  }
+  Some((contract, available, deletion, metadata_deletion, metadata, clock))
+}

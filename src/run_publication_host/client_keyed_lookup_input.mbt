@@ -71,6 +71,7 @@ struct ClientKeyedLookupInput {
   mut selected_index : Int32?
   mut completed : @execution.CapturedRows?
   mut read : @execution.SuppliedRelationRead?
+  mut with_response_read : ((() -> Unit) -> Bool)?
   mut holding : @resources.Holding?
   mut identity : String?
   mut publication_identity : ClientKeyedLookupRequestIdentity?
@@ -100,8 +101,10 @@ fn keyed_lookup_layout_capacity(
       // original phase, built/settled/Result/Some records, four metadata array
       // headers and bounded callback captures (12H/32R/16W). Payload/extent
       // backing remains separately admitted before construction.
-      record_headers: 14L,
-      reference_slots: 41L,
+      // The synchronous response Read retains one optional loan callback and
+      // uses a transient result cell while checking the captured responses.
+      record_headers: 17L,
+      reference_slots: 48L,
       scalar_words: 20L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -286,6 +289,7 @@ fn start_client_keyed_lookup_input_owned(
     selected_index: None,
     completed: None,
     read: None,
+    with_response_read: None,
     holding: None,
     identity: None,
     publication_identity: None,
@@ -1044,20 +1048,36 @@ fn keyed_lookup_supplied_read(
         !state.closed &&
         state.left.lookup_issue is None &&
         client_keyed_left_available(state.left) &&
-        state.known.all(entry => {
-          entry.1
-          .map(@execution.supplied_relation_read_available)
-          .unwrap_or(false)
-        }) &&
+        keyed_lookup_responses_current(state) &&
         !state.closed &&
         state.left.lookup_issue is None
       },
+      synchronous_join=state.with_response_read is Some(_),
     ) {
     Ok(read) => read
     Err(issue) => return Err(Read(issue))
   }
   state.read = Some(read)
   Ok(read)
+}
+
+///|
+fn keyed_lookup_responses_current(state : ClientKeyedLookupInput) -> Bool {
+  let observe = () => {
+    state.known.all(entry => {
+      entry.1.map(@execution.supplied_relation_read_available).unwrap_or(false)
+    })
+  }
+  match state.with_response_read {
+    Some(with_read) if !state.known.is_empty() => {
+      let mut observed = None
+      let returned = with_read(() => {
+        observed = Some(observed is None && observe())
+      })
+      returned && observed is Some(true)
+    }
+    _ => observe()
+  }
 }
 
 ///|
@@ -1157,8 +1177,20 @@ pub fn client_keyed_lookup_dag_matches(
     KeyedPure(value) => value
     KeyedEffect(value) => client_effect_program_view(value)
   }
-  physical_equal(@strategy.captured_dag_graph(run), prepared.graph) &&
-  physical_equal(@strategy.captured_dag_ledger(run), lookup.ledger)
+  physical_equal(@strategy.captured_dag_ledger(run), lookup.ledger) &&
+  (
+    physical_equal(@strategy.captured_dag_graph(run), prepared.graph) ||
+    (
+      lookup.left.composed is Some(original) &&
+      original.origin is SourceEffectOrigin(_) &&
+      original.host is Some(host) &&
+      @strategy.captured_effect_run_matches_preparation(
+        host,
+        run,
+        prepared.graph,
+      )
+    )
+  )
 }
 
 ///|
@@ -1258,6 +1290,7 @@ pub fn client_keyed_lookup_input_identity(
 /// Invalidate reads without reclaiming capacity before physical child cleanup.
 pub fn stop_client_keyed_lookup_input(state : ClientKeyedLookupInput) -> Unit {
   state.closed = true
+  state.with_response_read = None
   if state.preparation is Some(preparation) {
     cancel_client_keyed_row_request(preparation)
     state.preparation = None

@@ -382,9 +382,21 @@ fn client_effect_keyed_composed_original_current(
     // The original above already checked this exact immutable acquisition's
     // graph/Effect association. Reuse that proof only for the same pointer.
     physical_equal(value.keyed, bound.keyed) &&
-    value.prefix is None &&
+    value.producers is NoProducers else {
+    return false
+  }
+  if value.host is Some(host) {
+    return client_effect_keyed_composed_host_matches(bound, host, value.sources) &&
+      client_composed_keyed_original_prefix_available(value) &&
+      client_composed_keyed_original_output(value) is Some(_) &&
+      @row_host.row_captured_inputs_borrowed_available(
+        value.captures,
+        bound.ledger,
+      ) &&
+      @resources.original_ledger_inventory_available(bound.identity)
+  }
+  guard value.prefix is None &&
     value.completed is None &&
-    value.producers is NoProducers &&
     value.sources is [source] &&
     value.inputs is [(_, _, _)] &&
     value.direct_output is Some(_) else {

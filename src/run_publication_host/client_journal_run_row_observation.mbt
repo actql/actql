@@ -55,7 +55,7 @@ pub fn[Record] match_client_journal_run_row(
     original is Some(value) &&
     value.key == key &&
     value.revision == revision &&
-    value.body == body {
+    (physical_equal(value.body, body) || value.body == body) {
     original
   } else {
     None

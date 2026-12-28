@@ -73,6 +73,8 @@ pub fn bind_captured_effect_command_target(CapturedEffectInputs, Int32, @check_e
 
 pub fn bind_captured_effect_completed_keyed_input(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
 
+pub fn bind_captured_effect_completed_keyed_source_input(CapturedEffectRunDAG, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
+
 pub fn bind_captured_effect_input_current(CapturedDAG, () -> Bool) -> Bool
 
 pub fn[T] bind_captured_effect_local_result_managed_export(CapturedEffectInputs, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
@@ -824,6 +826,8 @@ pub fn next_captured_task(CapturedDAG) -> Int32?
 pub fn next_dependency_ready_task(@physical_strategy.CheckedDAG, (Int32) -> Bool, first_task? : Int32) -> Int32?
 
 pub fn open_captured_dag(@physical_strategy.CheckedDAG, @execution_query.CapturedInputSource, @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows], supplied_reads? : Array[(Int32, Int32, @execution_relation.SuppliedRelationRead)]) -> Result[CapturedDAG, RunIssue]
+
+pub fn open_captured_effect_deferred_keyed_source_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int32) -> Result[CapturedEffectRunDAG, RunIssue]
 
 pub fn open_captured_effect_keyed_source_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int32, @execution_relation.SuppliedRelationRead) -> Result[CapturedEffectRunDAG, RunIssue]
 

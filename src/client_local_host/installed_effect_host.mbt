@@ -610,7 +610,22 @@ fn open_installed_effect_managed_host_original(
     (!whole || keyed is Some(_) || deferred_keyed) {
     return Err(ForeignOriginal)
   }
-  let opened = if plan.model is None && keyed is Some(lookup) {
+  let opened = if deferred_keyed && plan.model is None {
+    guard !whole &&
+      plan.keyed_original is Some(original) &&
+      @publication_host.client_effect_keyed_original_current(original) &&
+      @publication_host.client_effect_keyed_original_coordinates(original)
+      is Some((_, task, _)) &&
+      sources.length() == first else {
+      return Err(ForeignOriginal)
+    }
+    @strategy.open_captured_effect_deferred_keyed_source_run_dag(
+      checked,
+      Array::makei(first, index => (index, sources[index])),
+      ledger,
+      task,
+    )
+  } else if plan.model is None && keyed is Some(lookup) {
     guard !whole &&
       plan.keyed_original is Some(original) &&
       @publication_host.client_effect_keyed_lookup_matches_parent(
@@ -809,6 +824,34 @@ pub fn open_installed_effect_managed_deferred_keyed_host(
       )
     },
     () => owner.source_free_opening = false,
+  )
+}
+
+///|
+pub fn bind_installed_effect_managed_keyed_source_host(
+  owner : ClientInstalledManagedRun,
+  host : @strategy.CapturedEffectRunDAG,
+  lookup : @publication_host.ClientKeyedLookupInput,
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  guard !owner.source_free_opening &&
+    owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
+    plan.keyed_original is Some(original) &&
+    plan.model is None &&
+    owner.source_free_captured is Some(run) &&
+    physical_equal(run, @strategy.captured_effect_run_dag(host)) &&
+    require_installed_managed_run(owner) is Ok(ledger) &&
+    @publication_host.client_effect_keyed_lookup_matches_parent(
+      lookup, original, ledger,
+    ) &&
+    @publication_host.client_keyed_lookup_dag_matches(lookup, run) &&
+    @publication_host.client_effect_keyed_original_coordinates(original)
+    is Some((_, task, _)) &&
+    @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
+    return Err(ForeignOriginal)
+  }
+  @strategy.bind_captured_effect_completed_keyed_source_input(host, task, read).map_err(_ => {
+      ForeignOriginal
+    },
   )
 }
 

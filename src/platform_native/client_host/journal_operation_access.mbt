@@ -88,6 +88,7 @@ fn standalone_journal_access(
       read_bounded: (table, key, size) => {
         database.read_with_body_limit(table, key, size)
       },
+      match_run_row: None,
       observe_scan_body_extent: (table, key) => {
         database.observe_scan_body_extent(table, key)
       },

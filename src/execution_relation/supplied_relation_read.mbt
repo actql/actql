@@ -7,16 +7,20 @@ struct SuppliedRelationRead {
   input_index : Int32
   rows : CapturedRows
   available : () -> Bool
+  synchronous_join : Bool
 }
 
 ///|
 /// Bind immutable captured rows to their exact checked Local input position.
 /// The Host owns the liveness predicate and may only narrow access over time.
+/// Its sealed rows may opt into bounded JOIN admission, which checks that
+/// predicate at synchronous work boundaries and after funding callbacks.
 pub fn prepare_supplied_relation_read(
   receiver : @lower.BoundPrepared,
   input_index : Int32,
   rows : CapturedRows,
   available : () -> Bool,
+  synchronous_join~ : Bool = false,
 ) -> Result[SuppliedRelationRead, ProducerReadIssue] {
   if !available() {
     return Err(ProducerUnavailable)
@@ -40,6 +44,7 @@ pub fn prepare_supplied_relation_read(
     input_index,
     rows,
     available,
+    synchronous_join,
   })
 }
 

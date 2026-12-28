@@ -425,6 +425,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     physical_equal(original, prepared) else {
     stop("LocalBusinessOriginalUnavailable")
   }
+  let effect_site = self.original.file.effect_source_site(self.site)
   let source_inputs = self.original.with_business_request(self.capture, () => {
     local_project_effect_sources(
       prepared,
@@ -433,10 +434,10 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
         self.original.file.declared_sources()
       }),
       registered_site_available=registered_effect is Some(_) &&
-        self.site is Some(_),
+        effect_site is Some(_),
       registered_source_available=registered_effect is Some(_) &&
         (
-          self.site is Some(_) ||
+          effect_site is Some(_) ||
           self.configuration.sources.resident() is Some(_)
         ),
     )

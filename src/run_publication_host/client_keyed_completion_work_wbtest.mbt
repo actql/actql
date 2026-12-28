@@ -37,6 +37,8 @@ fn exercise_generic_keyed_dependency_collection(
   lookup_decoded_bytes? : Int32,
   observed_budget? : KeyedObservedBudget,
   quantum~ : Int32 = 31,
+  work_limit~ : Int32 = 1000000,
+  borrowed_responses~ : Bool = false,
 ) -> (String, Int64)? raise {
   let resources = Array::makei(count, index => {
     let cid = "sha256:" +
@@ -57,7 +59,7 @@ fn exercise_generic_keyed_dependency_collection(
   let (lookup, cleanup, declaration) = keyed_work_original_fixture(
     listing,
     count,
-    1000000,
+    work_limit,
     completion=true,
     lookup_total_bytes?=observed_budget.bind(budget => {
       match budget {
@@ -85,6 +87,11 @@ fn exercise_generic_keyed_dependency_collection(
     original.origin is SourceEffectOrigin(parent) else {
     fail("original parent")
   }
+  let visits = Ref(0)
+  let loans = Ref(0)
+  let active = Ref(false)
+  let permitted = Ref(true)
+  let return_confirmed = Ref(true)
   let child_limits : @row_host.RowKeyedLimits = {
     page: { max_bytes: 4096, max_nodes: 1000, max_depth: 32, max_rows: 1, },
     retention: {
@@ -120,7 +127,12 @@ fn exercise_generic_keyed_dependency_collection(
       @row_host.start_accounted_keyed_row_acquisition(
         selected,
         "component-keyed-response",
-        _ => true,
+        _ => {
+          if active.val {
+            visits.val += 1
+          }
+          true
+        },
         lookup.ledger,
         8192L,
         4096L,
@@ -294,6 +306,22 @@ fn exercise_generic_keyed_dependency_collection(
     )
     assert_eq(lookup.left.decoded_bytes, 49152L)
   }
+  if borrowed_responses {
+    let borrow = (observe : () -> Unit) => {
+      loans.val += 1
+      if active.val || !permitted.val {
+        return false
+      }
+      active.val = true
+      defer {
+        active.val = false
+      }
+      observe()
+      return_confirmed.val
+    }
+    assert_true(bind_client_effect_keyed_response_read(parent, lookup, borrow))
+    assert_false(bind_client_effect_keyed_response_read(parent, lookup, borrow))
+  }
   let before = client_keyed_lookup_input_work(lookup)
   let result = finish_client_effect_keyed_generic_publication_input(
     parent, lookup, "2026-11-15T00:00:02.000Z", 1000000, 100000, 100,
@@ -321,6 +349,30 @@ fn exercise_generic_keyed_dependency_collection(
   assert_true(state.bodies is Some(bodies) && !bodies.is_empty())
   assert_true(input_work <= 1000000L)
   assert_true(lookup.identity_work <= 1000000L)
+  if borrowed_responses {
+    let read = result.unwrap()
+    visits.val = 0
+    loans.val = 0
+    assert_true(@execution.supplied_relation_read_available(read))
+    assert_eq(loans.val, 1)
+    assert_eq(visits.val, count)
+    assert_false(active.val)
+    permitted.val = false
+    assert_false(@execution.supplied_relation_read_available(read))
+    assert_eq(loans.val, 2)
+    assert_eq(visits.val, count)
+    permitted.val = true
+    return_confirmed.val = false
+    assert_false(@execution.supplied_relation_read_available(read))
+    assert_eq(loans.val, 3)
+    assert_eq(visits.val, 2 * count)
+    return_confirmed.val = true
+    @row_host.close_accounted_row_run(children.pop().unwrap()).unwrap()
+    assert_false(@execution.supplied_relation_read_available(read))
+    assert_eq(loans.val, 4)
+    assert_eq(visits.val, 3 * count - 1)
+    assert_false(active.val)
+  }
   for child in children {
     @row_host.close_accounted_row_run(child).unwrap()
   }
@@ -336,7 +388,12 @@ fn exercise_generic_keyed_dependency_collection(
 
 ///|
 test "generic captured 101 Ref lookup completes dependency closure within the original work bound" {
-  exercise_generic_keyed_dependency_collection(101) |> ignore
+  let ordinary = exercise_generic_keyed_dependency_collection(101).unwrap()
+  let installed = exercise_generic_keyed_dependency_collection(
+    101,
+    work_limit=2147483647,
+  ).unwrap()
+  assert_eq(installed, ordinary)
 }
 
 ///|
@@ -405,4 +462,14 @@ test "keyed assembly retains the same rows identity and logical work across quan
       fine,
     )
   }
+}
+
+///|
+test "keyed retained response availability checks one original loan and every child" {
+  let ordinary = exercise_generic_keyed_dependency_collection(2).unwrap()
+  let borrowed = exercise_generic_keyed_dependency_collection(
+    2,
+    borrowed_responses=true,
+  ).unwrap()
+  assert_eq(borrowed, ordinary)
 }

@@ -6,6 +6,7 @@ priv enum NativeLocalWorkSourceOriginal {
   SourceFree
   ResidentSourceRefs(Array[String])
   RegisteredEffectSources(Array[NativeLocalEffectSiteSource])
+  RegisteredEffectKeyedSource(NativeLocalSiteReadMetadata)
   ManagedRelationFiles(
     @local.ClientInstalledManagedRun,
     Array[NativeRelationFileQuerySource],
@@ -80,6 +81,23 @@ fn NativeLocalValuesOriginalAccess::routing_issue(
 }
 
 ///|
+fn NativeLocalValuesOriginalAccess::matches_original_read_flight(
+  self : Self,
+  original : NativeLocalJournalOriginalResources,
+  bridge : @sqlite.NativeStoreOperationOriginal,
+) -> Bool {
+  let receiver = self.operation.receiver
+  match original.store_operation {
+    Some(active) =>
+      physical_equal(active, receiver) &&
+      receiver.phase == StoreRouteRead &&
+      bridge.pending_scope() is Ok(true)
+    None =>
+      receiver.phase == StoreRouteIdle && bridge.pending_scope() is Ok(false)
+  }
+}
+
+///|
 // Only these closed Work operations call this helper. The C flight excludes
 // reentry; current predicates inside this operation use the direct same-Read
 // material below instead of attempting another flight or borrowing Allow.
@@ -114,16 +132,7 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
       original.read,
     )
     is Ok(@arena.ReadEntered) {
-    let same_flight = match original.store_operation {
-      Some(active) =>
-        physical_equal(active, self.operation.receiver) &&
-        self.operation.receiver.phase == StoreRouteRead &&
-        bridge.pending_scope() is Ok(true)
-      None =>
-        self.operation.receiver.phase == StoreRouteIdle &&
-        bridge.pending_scope() is Ok(false)
-    }
-    if !same_flight ||
+    if !self.matches_original_read_flight(original, bridge) ||
       !(original.active_phase is Some(@arena.HostRead)) ||
       !(original.host.observe_domain_retained_execution_scope(execution)
       is Ok(@resources.RetainedReadUnentered)) {
@@ -466,6 +475,17 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
   observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
+  self.with_start_current(start, () => (), source~, observe_fresh_run~)
+}
+
+///|
+fn[T] NativeLocalValuesOriginalAccess::with_start_current(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  use_read : () -> T,
+  source~ : NativeLocalWorkSourceOriginal,
+  observe_fresh_run~ : Bool,
+) -> Result[T, NativeClientValuesWorkIssue] {
   self.in_original_read(
     (operations, current) => {
       start
@@ -477,6 +497,7 @@ fn NativeLocalValuesOriginalAccess::require_start_current(
         observe_fresh_run~,
       )
       .map_err(issue => issue.values_start_issue())
+      .map(_ => use_read())
     },
     source~,
   )
@@ -1191,6 +1212,16 @@ fn authorize_native_local_work_source(
       }
       Ok(())
     }
+    RegisteredEffectKeyedSource(original) =>
+      authorize(
+        {
+          principal,
+          connection: original.authority.connection,
+          resource: original.resource,
+          operation: "read",
+        },
+        Some(original.authority),
+      )
     ManagedRelationFiles(_, sources) =>
       NativeLocalManagedFileSources::Query(sources).authorize(
         principal, connection, authorize,

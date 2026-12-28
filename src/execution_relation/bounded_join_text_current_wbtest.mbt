@@ -1,9 +1,12 @@
 ///|
-fn reach_join_input_text(execution : BoundedJoinExecution) -> Unit raise {
+fn reach_join_input_text(
+  execution : BoundedJoinExecution,
+  min_text~ : Int32 = 256,
+) -> Unit raise {
   for _ in 0..<10000 {
     if execution.state.phase is ChargeInput &&
       execution.state.input_scan.frames.last() is Some(ScanText(text, index)) &&
-      text.length() - index > 256 {
+      text.length() - index > min_text {
       return
     }
     assert_true(
@@ -206,4 +209,111 @@ test "input text rejects malformed UTF16 and byte exhaustion without leaking its
     assert_true(cleanup_bounded_join(execution).unwrap())
     assert_eq(scan.workspace.live, 0)
   }
+}
+
+///|
+test "supplied join checks admitted input by synchronous work rather than rows" {
+  let interval = @bounded.current_work_interval()
+  let per_cell = []
+  for (count, key_length) in [(8, 380), (32, 96)] {
+    let rows = Array::makei(count, i => {
+      let id = if i == 0 {
+        "match"
+      } else {
+        "x".repeat(key_length) + i.to_string()
+      }
+      "{\"id\":\"" + id + "\",\"v\":20}"
+    })
+    let total_work = []
+    for synchronous_join in [false, true] {
+      let calls = Ref(0)
+      let (_, execution, _) = bounded_join_fixture(
+        left_rows="[{\"id\":\"match\",\"v\":10}]",
+        right_rows="[" + rows.join(",") + "]",
+        key_type="string",
+        supplied_right=true,
+        synchronous_join~,
+        right_current=Some(() => {
+          calls.val += 1
+          true
+        }),
+      )
+      reach_join_input_text(execution, min_text=64)
+      calls.val = 0
+      guard advance_bounded_join(execution, 2 * interval).unwrap()
+        is BoundedJoinContinue(work~, ..) else {
+        fail("join did not return the work interval")
+      }
+      if synchronous_join {
+        // Entry, the shared end/start of the two work intervals, and return.
+        assert_eq(calls.val, 3)
+      } else {
+        per_cell.push(calls.val)
+      }
+      let output = finish_bounded_join_test(
+        execution,
+        quantum=2 * interval,
+        from_work=work,
+      ).unwrap()
+      assert_eq(completed_row_count(output), 1)
+      assert_true(completed_cell(output, 0, 1) is Some(Number(10)))
+      assert_true(completed_cell(output, 0, 2) is Some(Number(20)))
+      total_work.push(execution.state.control.remaining)
+      assert_true(cleanup_bounded_join(execution).unwrap())
+    }
+    assert_eq(total_work[0], total_work[1])
+  }
+  assert_true(per_cell[0] > 3 && per_cell[1] > per_cell[0])
+}
+
+///|
+test "supplied join refuses revocation at the work boundary or after reservation" {
+  let interval = @bounded.current_work_interval()
+  let row = "[{\"id\":\"" + "x".repeat(4 * interval) + "\",\"v\":20}]"
+  let calls = Ref(0)
+  let live = Ref(true)
+  let (_, execution, _) = bounded_join_fixture(
+    left_rows=row,
+    right_rows=row,
+    key_type="string",
+    supplied_right=true,
+    synchronous_join=true,
+    right_current=Some(() => {
+      calls.val += 1
+      live.val || calls.val == 1
+    }),
+  )
+  reach_join_input_text(execution)
+  calls.val = 0
+  live.val = false
+  let before = execution.state.control.remaining
+  assert_true(
+    advance_bounded_join(execution, 2 * interval).unwrap()
+    is BoundedJoinFailed(InvalidExecution, ..),
+  )
+  assert_eq(calls.val, 2)
+  assert_eq(before - execution.state.control.remaining, interval)
+  assert_true(execution.state.rows.val is None)
+  assert_true(cleanup_bounded_join(execution).unwrap())
+
+  let approved = Ref(true)
+  let armed = Ref(false)
+  let reserves = Ref(0)
+  let (_, execution, _) = bounded_join_fixture(
+    supplied_right=true,
+    synchronous_join=true,
+    right_current=Some(() => approved.val),
+    reserve=Some(_ => {
+      if armed.val {
+        reserves.val += 1
+        approved.val = false
+      }
+      Ok(())
+    }),
+  )
+  armed.val = true
+  assert_true(finish_bounded_join_test(execution, quantum=interval) is Err(_))
+  assert_eq(reserves.val, 1)
+  assert_true(execution.state.rows.val is None)
+  assert_true(cleanup_bounded_join(execution).unwrap())
 }

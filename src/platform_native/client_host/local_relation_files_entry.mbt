@@ -110,6 +110,36 @@ fn NativeLocalSiteReadRequest::http_access(
 }
 
 ///|
+fn NativeLocalSiteReadRequest::begin_original_row_read(
+  self : Self,
+  declaration : @rows.RowDeclaration,
+) -> Result[
+  @local.ClientInstalledOriginalSourceRead,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  match self.occurrence {
+    QuerySourceRead(program, slot) =>
+      @local.begin_installed_original_source_read(
+        self.owner,
+        program,
+        self.identity,
+        declaration,
+        slot.occurrence,
+        coordinates=Some((slot.subject.stage, slot.subject.input, slot.task)),
+      )
+    EffectSourceRead(prepared, index, coordinates, _) =>
+      @local.begin_installed_effect_original_source_read(
+        self.owner,
+        prepared,
+        self.identity,
+        declaration,
+        index,
+        coordinates,
+      )
+  }
+}
+
+///|
 fn NativeLocalRelationOriginalAccess::source_read_scope(
   self : Self,
   retain : (@credential_resource.NativeReturnedSourceReadGrant) -> Unit,
@@ -341,19 +371,20 @@ pub(all) struct NativeLocalSiteReadOutcome {
 /// content custody, while the Site owns the credential use and physical read.
 pub(all) struct NativeLocalSiteKeyedRequest {
   source : String
-  prepared : @host.PreparedClientProgram
   acquisition : @host.ClientKeyedAcquisition
   request : @host.ClientKeyedRequest
   request_identity : @host.ClientRequestIdentity
   declaration : @rows.RowDeclaration
   page_bytes : Int32
   http_access : NativeLocalHttpSourceAccess
-  managed : @local.ClientInstalledManagedRun
   ledger : @resources.Ledger
   current : () -> Bool
   locate : async () -> Result[String, String] noraise
   charge_verification : (Int32) -> Result[Unit, String]
-  capture_content : (Bytes, String, String, String) -> Result[String, String]
+  capture_content : (Bytes, String, String, String) -> Result[
+    String,
+    NativeLocalSourceReadFailure,
+  ]
   issuer : @values.ReferenceIssuer
 }
 

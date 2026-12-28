@@ -5,7 +5,13 @@
 struct ClientKeyedFileLocator {
   lookup : ClientKeyedLookupInput
   request : ClientKeyedRequest
-  cursor : @query.CapturedFileLocator
+  mut cursor : @query.CapturedFileLocator
+  listings : (
+    Array[@query.CapturedInputSource],
+    Array[@execution.SuppliedRelationRead?],
+  )?
+  mut position : Int32
+  mut located : String?
 }
 
 ///|
@@ -34,6 +40,23 @@ pub fn start_client_keyed_file_locator(
   source : @query.CapturedInputSource,
   read : @execution.SuppliedRelationRead,
 ) -> Result[ClientKeyedFileLocator, ClientKeyedRequestIssue] {
+  prepare_client_keyed_file_locator(lookup, request, source, read).map(cursor => {
+    lookup,
+    request,
+    cursor,
+    listings: None,
+    position: 0,
+    located: None,
+  })
+}
+
+///|
+fn prepare_client_keyed_file_locator(
+  lookup : ClientKeyedLookupInput,
+  request : ClientKeyedRequest,
+  source : @query.CapturedInputSource,
+  read : @execution.SuppliedRelationRead,
+) -> Result[@query.CapturedFileLocator, ClientKeyedRequestIssue] {
   if !client_keyed_file_locator_available(lookup, request) ||
     !client_keyed_left_source_matches(lookup.left, source) {
     return Err(Assembly("invalid_file_locator_request"))
@@ -57,7 +80,7 @@ pub fn start_client_keyed_file_locator(
     is Some(cursor) else {
     return Err(Assembly("file_locator_unavailable"))
   }
-  Ok({ lookup, request, cursor, })
+  Ok(cursor)
 }
 
 ///|
@@ -74,29 +97,22 @@ pub fn start_client_composed_keyed_file_locator(
     client_composed_keyed_original_current(original) else {
     return Err(Assembly("invalid_file_locator_request"))
   }
-  let mut selected = None
   for index, source in sources {
-    if !physical_equal(source, original.sources[index]) {
+    if !physical_equal(source, original.sources[index]) || reads[index] is None {
       return Err(ForeignLeft)
     }
-    guard reads[index] is Some(read) else { continue }
-    match start_client_keyed_file_locator(lookup, request, source, read) {
-      Ok(locator) => {
-        if selected is Some(previous) {
-          cancel_client_keyed_file_locator(previous)
-          cancel_client_keyed_file_locator(locator)
-          return Err(Assembly("ambiguous_file_locator"))
-        }
-        selected = Some(locator)
-      }
-      Err(Assembly("file_locator_unavailable")) => ()
-      Err(issue) => return Err(issue)
-    }
   }
-  match selected {
-    Some(value) => Ok(value)
-    None => Err(Assembly("file_locator_unavailable"))
+  guard sources.get(0) is Some(source) && reads[0] is Some(read) else {
+    return Err(ForeignLeft)
   }
+  prepare_client_keyed_file_locator(lookup, request, source, read).map(cursor => {
+    lookup,
+    request,
+    cursor,
+    listings: Some((sources, reads)),
+    position: 0,
+    located: None,
+  })
 }
 
 ///|
@@ -104,6 +120,17 @@ pub fn cancel_client_keyed_file_locator(
   cursor : ClientKeyedFileLocator,
 ) -> Unit {
   @query.cancel_captured_file_locator(cursor.cursor)
+  cursor.located = None
+}
+
+///|
+fn fail_client_keyed_file_locator(
+  cursor : ClientKeyedFileLocator,
+  issue : ClientKeyedRequestIssue,
+) -> Result[String?, ClientKeyedRequestIssue] {
+  cancel_client_keyed_file_locator(cursor)
+  ignore(keyed_lookup_fail(cursor.lookup.left, issue))
+  Err(issue)
 }
 
 ///|
@@ -121,15 +148,47 @@ pub fn advance_client_keyed_file_locator(
     return Err(LookupLimit("work"))
   }
   match @query.advance_captured_file_locator(cursor.cursor) {
-    CapturedFileLocatorContinue => Ok(None)
-    CapturedFileLocatorComplete(path) => Ok(Some(path))
-    CapturedFileLocatorFailed => {
-      keyed_lookup_fail(
-        cursor.lookup.left,
+    CapturedFileLocatorContinue => return Ok(None)
+    CapturedFileLocatorComplete(path) => {
+      if cursor.located is Some(_) {
+        return fail_client_keyed_file_locator(
+          cursor,
+          Assembly("ambiguous_file_locator"),
+        )
+      }
+      cursor.located = Some(path)
+    }
+    CapturedFileLocatorAbsent => ()
+    CapturedFileLocatorFailed =>
+      return fail_client_keyed_file_locator(
+        cursor,
         Assembly("file_locator_unavailable"),
       )
-      |> ignore
-      Err(Assembly("file_locator_unavailable"))
+  }
+  if cursor.listings is Some((sources, reads)) {
+    cursor.position += 1
+    if cursor.position < sources.length() {
+      guard reads[cursor.position] is Some(read) else {
+        return Err(ForeignLeft)
+      }
+      return prepare_client_keyed_file_locator(
+        cursor.lookup,
+        cursor.request,
+        sources[cursor.position],
+        read,
+      ).map(next => {
+        cursor.cursor = next
+        None
+      })
     }
   }
+  let located = cursor.located
+  cancel_client_keyed_file_locator(cursor)
+  guard located is Some(path) else {
+    return fail_client_keyed_file_locator(
+      cursor,
+      Assembly("file_locator_unavailable"),
+    )
+  }
+  Ok(Some(path))
 }

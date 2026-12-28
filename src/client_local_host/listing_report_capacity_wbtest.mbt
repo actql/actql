@@ -4,11 +4,13 @@
 // or an adopted installed Node physical profile.
 fn listing_report_acquisition_fixture(
   listing_bytes~ : Int64 = 32768L,
+  listing_maximum~ : Int64 = 3L,
   listing_duration_ms~ : Int64? = Some(10000L),
 ) -> @row_source_host.RowAcquisition raise {
   let (declaration, _, _, _, _, _, requirement) = original_keyed_run_fixture(
     selector_free=true,
     listing_bytes~,
+    listing_maximum~,
     listing_duration_ms~,
   )
   let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
@@ -310,4 +312,111 @@ test "failed listing retires the one attempt and preserves both physical page ch
   assert_eq(usage.attempts, 1)
   assert_eq(usage.transferred_bytes, received)
   assert_false(@resources.ledger_usage_has_pending_resources(usage))
+}
+
+///|
+test "synchronous Project listing return drains all reports only after original transport ACK" {
+  let count = 101
+  let acquisition = listing_report_acquisition_fixture(
+    listing_bytes=1000000L,
+    listing_maximum=count.to_int64(),
+  )
+  let rows = Array::makei(count, index => {
+    let name = "row-" + index.to_string() + ".jsonl"
+    let reference : Json = {
+      "$actql_ref": "resource",
+      "authority_scope_cid": "sha256:" + "b".repeat(64),
+      "boundary_cid": "sha256:" + "c".repeat(64),
+      "identity_cid": "sha256:" + @sha.hex(@utf8.encode(name)),
+      "provider_identity_cid": "sha256:" + "a".repeat(64),
+      "provider_namespace": "file-fixture",
+      "resource_kind": "file",
+      "version": "actql-resource-ref/0.1",
+    }
+    (
+      {
+        "resource": reference,
+        "name": name,
+        "path": name,
+        "version": "v1",
+        "media_type": Json::null(),
+        "size_bytes": 9,
+        "modified_at": Json::null(),
+      } : Json)
+  })
+  let body = @utf8.encode(
+    (
+      {
+        "items": rows,
+        "request_token": Json::null(),
+        "next_token": Json::null(),
+      } : Json).stringify(),
+  )
+  let extent = body.length().to_int64()
+  let report = @row_source_host.row_listing_report_inventory(
+    count.to_int64(),
+    extent,
+    extent,
+  )
+  let capacity = @row_source_host.row_acquisition_listing_capacity(
+    acquisition, report,
+  ).unwrap()
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: extent,
+    retained_bytes: @execution.execution_capacity_retained_bytes(capacity),
+    execution_bytes: @execution.execution_capacity_execution_bytes(capacity) +
+    extent,
+  }).unwrap()
+  let run = @row_source_host.start_accounted_listing_row_acquisition(
+    acquisition,
+    report,
+    "project-listing-return",
+    _ => true,
+    ledger,
+    extent,
+    extent,
+  ).unwrap()
+  let issuer = @admitted.bind_reference_issuer((_, _) => true, _ => true)
+  @row_source_host.begin_row_run(
+    run,
+    body.length(),
+    count,
+    count,
+    reference_issuer=Some(issuer),
+  ).unwrap()
+  let original = @row_source_host.borrow_row_run_responses(run, acquisition).unwrap()
+  let stopped = Ref(false)
+  @row_source_host.bind_row_run_response_borrow_cleanup(original, () => {
+    stopped.val
+  }).unwrap()
+  @row_source_host.begin_row_run_listing_request(run, None, 0L).unwrap()
+  @row_source_host.begin_row_run_listing_page(run, body, 0L).unwrap()
+  let mut accepted = 0
+  for _ in 0..<10000 {
+    match @row_source_host.advance_row_run_listing_page(run, 64, 0L).unwrap() {
+      @row_source_host.ListingPageContinue(_) => ()
+      @row_source_host.ListingPageComplete(rows~, ..) => {
+        accepted = rows
+        break
+      }
+    }
+  }
+  assert_eq(accepted, count)
+  @row_source_host.finish_row_run(run).unwrap()
+  assert_true(
+    @row_source_host.close_accounted_row_run(run, finish_listing=true)
+    is Err(@row_source_host.Evidence(@row_source_host.UnverifiedTransport)),
+  )
+  let pending = @resources.ledger_usage(ledger)
+  assert_true(pending.reserved_execution_bytes > 0L)
+  assert_eq(pending.attempts, 1)
+  stopped.val = true
+  @row_source_host.close_accounted_row_run(run, finish_listing=true).unwrap()
+  let settled = @resources.ledger_usage(ledger)
+  assert_false(@resources.ledger_usage_has_pending_resources(settled))
+  assert_eq(settled.attempts, 1)
+  assert_eq(settled.transferred_bytes, extent)
 }

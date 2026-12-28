@@ -66,6 +66,7 @@ fn client_effect_keyed_source_host_matches(
   guard client_effect_keyed_source_completed(parent, lookup) &&
     client_keyed_acquisition_coordinates(parent.keyed) is Some((_, task, _)) &&
     lookup.read is Some(read) &&
+    parent.keyed.composed_model_input_slot() is Some(input) &&
     client_keyed_lookup_dag_matches(
       lookup,
       @strategy.captured_effect_run_dag(host),
@@ -75,7 +76,7 @@ fn client_effect_keyed_source_host_matches(
   @strategy.captured_effect_keyed_supplied_input_matches(
     @strategy.captured_effect_run_dag(host),
     task,
-    @acquisition.keyed_join_input(parent.keyed.binding.join),
+    input,
     read,
   )
 }
@@ -126,10 +127,12 @@ fn emit_client_effect_keyed_observation(
   @encode.key(writer, "source_evidence_cids")
   @encode.begin_array(writer)
   if parent.generic is Some(state) && state.completed is Some(completed) {
-    @encode.string_value(
-      writer,
-      @publication.run_evidence_value_identity(state.source.observation),
-    )
+    for source in state.sources {
+      @encode.string_value(
+        writer,
+        @publication.run_evidence_value_identity(source.observation),
+      )
+    }
     @encode.string_value(
       writer,
       @publication.run_evidence_value_identity(completed.observation.source),
@@ -420,6 +423,7 @@ fn client_effect_keyed_source_unit_current(
     client_keyed_acquisition_coordinates(value.parent.keyed)
     is Some((_, task, _)) &&
     value.lookup.read is Some(read) &&
+    value.parent.keyed.composed_model_input_slot() is Some(input) &&
     value.lookup.holding is Some(holding) &&
     client_keyed_lookup_dag_matches(
       value.lookup,
@@ -430,7 +434,7 @@ fn client_effect_keyed_source_unit_current(
   @strategy.captured_effect_completed_input_matches(
     value.host,
     task,
-    @acquisition.keyed_join_input(value.parent.keyed.binding.join),
+    input,
     read,
     custody_current=() => @execution.supplied_relation_read_available(read),
   ) &&
