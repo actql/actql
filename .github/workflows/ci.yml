@@ -1479,6 +1479,23 @@ jobs:
           grep -Fx '# pass 2' "$evidence"
           grep -Fx '# skipped 0' "$evidence"
 
+      - name: Exercise a signed Salesforce Query UPDATE from the installed CLI
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+          ACTQL_TEST_NATIVE_LOCAL_SOURCE_SHA: ${{ github.sha }}
+          ACTQL_TEST_SALESFORCE_NATIVE_ENTRY: '1'
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/phase2-salesforce-query-cli.tap"
+          node --import ./scripts/fixtures/packed-salesforce-query-model-imports.mjs \
+            --test --test-concurrency=1 \
+            --test-name-pattern '^adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result$' \
+            adapters/connectors/salesforce/test/adopted-salesforce-effect-approval.test.mjs 2>&1 | tee "$evidence"
+          grep -Fx '# tests 1' "$evidence"
+          grep -Fx '# pass 1' "$evidence"
+          grep -Fx '# skipped 0' "$evidence"
       - name: Exercise a signed Salesforce Query and Model UPDATE from the installed CLI
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}
         env:
