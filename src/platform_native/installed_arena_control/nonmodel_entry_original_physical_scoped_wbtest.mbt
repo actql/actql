@@ -707,7 +707,7 @@ fn nonmodel_fixed_constructor_phases(
     entry.prepare_constructor_in_entered_scope(invalid_retention, 262144L, 256L)
     is Err(
       Domain(
-        @bootstrap.Accounting(@resources.Resource(@resources.InvalidLimits)),
+        @bootstrap.Accounting(@resources.Resource(@resources.RetentionLimit)),
       ),
     ),
   )

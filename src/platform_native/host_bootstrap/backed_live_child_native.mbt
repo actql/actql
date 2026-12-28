@@ -517,11 +517,14 @@ pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_working(
     Err(issue) => return Err(Accounting(issue))
     Ok(value) => value
   }
-  if retained < 0L ||
-    execution < 0L ||
-    retained > limits.retained_bytes ||
-    execution > limits.execution_bytes {
+  if retained < 0L || execution < 0L {
     return Err(Accounting(@resources.Resource(@resources.InvalidLimits)))
+  }
+  if retained > limits.retained_bytes {
+    return Err(Accounting(@resources.Resource(@resources.RetentionLimit)))
+  }
+  if execution > limits.execution_bytes {
+    return Err(Accounting(@resources.Resource(@resources.ExecutionLimit)))
   }
   self.prepare_backed_read_working(
     original,

@@ -487,6 +487,24 @@ test "unsent revalidation closes only the current claim without entered or unkno
   assert_true(cancelled.state.status is Cancelled)
   assert_true(cancelled.resume_intent is Some({ state: ResumeCompleted, .. }))
   assert_eq(cancelled.effect_ledger.map(entry => entry.cid), [prepared.cid])
+  guard client_effect_unsent_capacity_successor(
+      unsent, "original-intent", claim, now,
+    )
+    is Ok((ClosedUnsentEffect(_), Some(capacity_failed))) else {
+    fail("the returned unsent claim must retain its capacity failure")
+  }
+  assert_true(capacity_failed.state.status is Failed)
+  assert_true(capacity_failed.state.wire.contains("ACTQL_E_EXECUTION_LIMIT"))
+  assert_true(
+    capacity_failed.resume_intent is Some({ state: ResumeCompleted, .. }),
+  )
+  assert_eq(capacity_failed.effect_ledger.map(entry => entry.cid), [
+    prepared.cid,
+  ])
+  assert_true(
+    client_effect_unsent_capacity_successor(unsent, "other-intent", claim, now)
+    is Err(ResumeFenceStale),
+  )
   for
     retained in [
       { ..original, effect_ledger: [prepared, dispatching], },
@@ -502,6 +520,12 @@ test "unsent revalidation closes only the current claim without entered or unkno
     assert_true(
       client_effect_unsent_checkpoint_successor(
         retained, "original-intent", claim, now, true, false,
+      )
+      is Ok((EffectAlreadyEntered, None)),
+    )
+    assert_true(
+      client_effect_unsent_capacity_successor(
+        retained, "original-intent", claim, now,
       )
       is Ok((EffectAlreadyEntered, None)),
     )

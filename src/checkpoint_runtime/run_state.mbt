@@ -526,3 +526,25 @@ pub fn issue_revalidation_failed_run_state(
     revalidation_failed=true,
   ).map(state => state.wire)
 }
+
+///|
+/// Failure before any approved Effect dispatch, with the original selected
+/// application budget exhausted and no Result publication.
+pub fn issue_unsent_effect_capacity_run_state(
+  run_id : String,
+  updated_at : String,
+  declared_results : Array[String],
+  limits : WireLimits,
+) -> Result[String, RunStateWireIssue] {
+  lifecycle_run_state_body(
+    run_id,
+    Failed,
+    updated_at,
+    declared_results,
+    None,
+    limits,
+    terminal_error=(
+      "ACTQL_E_EXECUTION_LIMIT", "Applying the approved Effect exceeded its execution capacity.",
+    ),
+  )
+}

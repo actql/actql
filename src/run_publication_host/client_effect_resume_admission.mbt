@@ -784,6 +784,14 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
 }
 
 ///|
+priv enum ClientUnsentEffectExit {
+  CancelledEffectExit
+  RevalidationEffectExit
+  FailedEffectExit
+  CapacityEffectExit
+}
+
+///|
 /// Prepare the terminal Checkpoint from the same fenced, unsent rows.
 /// The caller owns validation of current authority and the exact custody Write.
 pub fn client_effect_unsent_checkpoint_successor(
@@ -793,6 +801,50 @@ pub fn client_effect_unsent_checkpoint_successor(
   now_ms : Int64,
   cancelled : Bool,
   revalidation : Bool,
+) -> Result[
+  (ClientEffectUnsentRefusal, ClientCheckpointJournalRecord?),
+  ClientEffectResolutionOriginalIssue,
+] {
+  let exit = if cancelled {
+    CancelledEffectExit
+  } else if revalidation {
+    RevalidationEffectExit
+  } else {
+    FailedEffectExit
+  }
+  client_effect_unsent_checkpoint_exit(
+    checkpoint, intent_id, claim, now_ms, exit,
+  )
+}
+
+///|
+/// Use the same unsent claim and terminal fence for a proved application
+/// capacity refusal. This is separate from revalidation and cancellation.
+pub fn client_effect_unsent_capacity_successor(
+  checkpoint : ClientCheckpointJournalRecord,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  now_ms : Int64,
+) -> Result[
+  (ClientEffectUnsentRefusal, ClientCheckpointJournalRecord?),
+  ClientEffectResolutionOriginalIssue,
+] {
+  client_effect_unsent_checkpoint_exit(
+    checkpoint,
+    intent_id,
+    claim,
+    now_ms,
+    CapacityEffectExit,
+  )
+}
+
+///|
+fn client_effect_unsent_checkpoint_exit(
+  checkpoint : ClientCheckpointJournalRecord,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  now_ms : Int64,
+  exit : ClientUnsentEffectExit,
 ) -> Result[
   (ClientEffectUnsentRefusal, ClientCheckpointJournalRecord?),
   ClientEffectResolutionOriginalIssue,
@@ -814,30 +866,25 @@ pub fn client_effect_unsent_checkpoint_successor(
     return Err(InvalidOriginal)
   }
   let limits = client_checkpoint_journal_limits()
-  let state_wire = if cancelled {
-    @checkpoint.issue_waiting_exit_run_state(
-      checkpoint.state.run_id,
-      at,
-      checkpoint.declared_results,
-      [],
-      limits,
-    )
-  } else if revalidation {
-    @checkpoint.issue_revalidation_failed_run_state(
-      checkpoint.state.run_id,
-      at,
-      checkpoint.declared_results,
-      [],
-      limits,
-    )
-  } else {
-    @checkpoint.issue_lifecycle_run_state(
-      checkpoint.state.run_id,
-      Failed,
-      at,
-      checkpoint.declared_results,
-      limits,
-    )
+  let run_id = checkpoint.state.run_id
+  let results = checkpoint.declared_results
+  let state_wire = match exit {
+    CancelledEffectExit =>
+      @checkpoint.issue_waiting_exit_run_state(run_id, at, results, [], limits)
+    RevalidationEffectExit =>
+      @checkpoint.issue_revalidation_failed_run_state(
+        run_id,
+        at,
+        results,
+        [],
+        limits,
+      )
+    FailedEffectExit =>
+      @checkpoint.issue_lifecycle_run_state(run_id, Failed, at, results, limits)
+    CapacityEffectExit =>
+      @checkpoint.issue_unsent_effect_capacity_run_state(
+        run_id, at, results, limits,
+      )
   }
   state_wire
   .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))

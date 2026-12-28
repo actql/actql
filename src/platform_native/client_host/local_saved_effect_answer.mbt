@@ -12,9 +12,22 @@ struct NativeLocalSavedEffectAnswer {
   mut _retained_publisher : NativeLocalPublisherBinding?
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
   mut registered_terminal : RegisteredEffectTerminalObservation?
-  mut registered_cancellation : (NativeClientEffectResumeClaim, String)?
+  mut registered_unsent_stop : NativeRegisteredUnsentEffectStop?
   mut rejected_review : (NativeLocalCheckpointSelection, String)?
   mut failed : Bool
+}
+
+///|
+priv enum NativeRegisteredUnsentEffectStopReason {
+  CancelledRegisteredEffect
+  RegisteredEffectApplicationCapacity
+}
+
+///|
+priv struct NativeRegisteredUnsentEffectStop {
+  claim : NativeClientEffectResumeClaim
+  binding : String
+  reason : NativeRegisteredUnsentEffectStopReason
 }
 
 ///|
@@ -76,7 +89,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     _retained_publisher: None,
     _retained_publication_service: None,
     registered_terminal: None,
-    registered_cancellation: None,
+    registered_unsent_stop: None,
     rejected_review: None,
     failed: false,
   }
@@ -502,13 +515,31 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       registered.application_capacity() is Some(capacity) else {
       return Err(SavedEffectAnswerAdoption(ConfigurationLimit))
     }
+    let mut capacity_refused = false
     work.enter_application(
       capacity,
       0L,
       execution,
       action => self.in_business(journal, action),
-      _ => self.failed = true,
-    )
+      issue => {
+        if approval.is_registered_store_set() &&
+          issue
+          is Entry(
+            Resource(RetentionLimit | ExecutionLimit)
+            | Domain(Accounting(Resource(RetentionLimit | ExecutionLimit))),
+          ) {
+          capacity_refused = true
+        } else {
+          self.failed = true
+        }
+      },
+    ) catch {
+      SavedEffectApplicationInterrupted(_) if capacity_refused =>
+        return self.retain_pending_registered_capacity_refusal(
+          operation, continuation,
+        )
+      issue => raise issue
+    }
     claim_saved_effect_application(
       operation,
       continuation,
@@ -538,7 +569,11 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
         // says nothing about dispatch or whether the transport has returned.
         if continuation.action is Some(Claimed(claim)) &&
           continuation.record.publication_binding is Some(binding) {
-          self.registered_cancellation = Some((claim, binding))
+          self.registered_unsent_stop = Some({
+            claim,
+            binding,
+            reason: CancelledRegisteredEffect,
+          })
         }
         Ok(None)
       }),
@@ -573,6 +608,73 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
     Ok(terminal.state())
   } catch {
     NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
+    SavedEffectApplicationAdmission(issue) =>
+      Err(SavedEffectAnswerApplication(issue))
+    _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))
+  }
+}
+
+///|
+// Keep only the exact signed claim here. The returned Work observer
+// checks the independent unsent ledger and persists the terminal state.
+fn NativeLocalSavedEffectAnswer::retain_pending_registered_capacity_refusal(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  continuation : NativeLocalEffectResumeOriginal,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] {
+  try {
+    claim_saved_effect_application(operation, continuation, _ => {
+      self.failed = true
+    })
+    guard continuation.action is Some(Claimed(claim)) &&
+      continuation.record.publication_binding is Some(binding) else {
+      return Err(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    operation.with_original_checkpoint_read(
+      _ => {
+        operation.receiver.capture
+        .with_original_journal_queries((host, queries) => {
+          let journal = claim.journal
+          guard physical_equal(host.journal, journal) else {
+            return Err(CustodyLost)
+          }
+          let reads = Some(queries.operation_access().reads)
+          journal
+          .transaction_with_reads(
+            () => {
+              journal
+              .saved_run_state_locked(
+                continuation.reference,
+                claim.request,
+                reads~,
+              )
+              .bind(pair => restore_native_saved_run_state(pair.0, pair.1))
+              .bind(pair => {
+                guard pair.0 is Some(state) else { return Err(CustodyLost) }
+                Ok(state)
+              })
+            },
+            reads~,
+          )
+          .map_err(issue => Journal(issue))
+        })
+        .map_err(issue => SavedEffectAnswerAdoption(issue))
+        .map(state => {
+          self.registered_unsent_stop = Some({
+            claim,
+            binding,
+            reason: RegisteredEffectApplicationCapacity,
+          })
+          state
+        })
+      },
+      issue => SavedEffectAnswerStoreOperation(issue),
+      issue => {
+        self.failed = true
+        SavedEffectAnswerStoreOperation(issue)
+      },
+    )
+  } catch {
     SavedEffectApplicationAdmission(issue) =>
       Err(SavedEffectAnswerApplication(issue))
     _ => Err(SavedEffectAnswerAdoption(TransactionUnknown))

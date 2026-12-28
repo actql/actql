@@ -321,9 +321,9 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
   selected : NativeLocalCheckpointSelection,
   configured_reviewer : (String, () -> Bytes?)?,
 ) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
-  let cancellation = self.registered_cancellation
+  let unsent = self.registered_unsent_stop
   let terminal = self.registered_terminal
-  guard cancellation is Some(_) || terminal is Some(_) else { return Ok(None) }
+  guard unsent is Some(_) || terminal is Some(_) else { return Ok(None) }
   guard self.application is None else {
     return Err(OriginalResourceScopePending)
   }
@@ -359,12 +359,11 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
         let current = () => {
           authority.current_for(host.journal, selected.request)
         }
-        let saved = match (cancellation, terminal) {
-          (Some((claim, binding)), _) =>
-            host.journal.retain_returned_unsent_effect_cancellation(
+        let saved = match (unsent, terminal) {
+          (Some(stop), _) =>
+            host.journal.retain_returned_unsent_effect_stop(
               selected,
-              claim,
-              binding,
+              stop,
               capture.max_snapshot_bytes.to_int(),
               current,
               operations,
@@ -389,17 +388,17 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
 
 ///|
 /// The original Work, physical transport and Store have acknowledged return.
-/// Close only that application's cancelled claim, under the original Run's
-/// cancellation and the independent untouched Ledger in one Write.
-fn NativeClientRunJournal::retain_returned_unsent_effect_cancellation(
+/// Close its exact claim only while the independent Effect ledger proves
+/// that no dispatch was entered and no publication was committed.
+fn NativeClientRunJournal::retain_returned_unsent_effect_stop(
   self : Self,
   selected : NativeLocalCheckpointSelection,
-  claim : NativeClientEffectResumeClaim,
-  binding : String,
+  stop : NativeRegisteredUnsentEffectStop,
   max_record_bytes : Int32,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSavedRunState?, NativeClientRunJournalIssue] {
+  let { claim, binding, reason, } = stop
   guard physical_equal(self, claim.journal) &&
     claim.request == selected.request &&
     claim.checkpoint_cid == selected.checkpoint_cid else {
@@ -424,28 +423,47 @@ fn NativeClientRunJournal::retain_returned_unsent_effect_cancellation(
         checkpoint.resolution_cid == Some(claim.resolution_cid) else {
         return Err(CustodyLost)
       }
-      guard run.cancellation_head is Some(head) &&
-        head.observed_revision == run.revision &&
-        !checkpoint.settlement_only &&
+      guard !checkpoint.settlement_only &&
         checkpoint.source_read_entered_generation is None else {
         return Ok(None)
       }
       let now = @env.now().reinterpret_as_int64()
-      let next = match
-        @host.client_effect_unsent_checkpoint_successor(
-          checkpoint,
-          claim.intent_id,
-          claim.claim,
-          now,
-          true,
-          false,
-        ) {
+      let successor = match reason {
+        CancelledRegisteredEffect => {
+          guard run.cancellation_head is Some(head) &&
+            head.observed_revision == run.revision else {
+            return Ok(None)
+          }
+          @host.client_effect_unsent_checkpoint_successor(
+            checkpoint,
+            claim.intent_id,
+            claim.claim,
+            now,
+            true,
+            false,
+          )
+        }
+        RegisteredEffectApplicationCapacity => {
+          guard !run.cancellation_requested() else { return Ok(None) }
+          @host.client_effect_unsent_capacity_successor(
+            checkpoint,
+            claim.intent_id,
+            claim.claim,
+            now,
+          )
+        }
+      }
+      let next = match successor {
         Ok((ClosedUnsentEffect(_), Some(value))) => value
         Ok(_) | Err(ResumeFenceStale) => return Ok(None)
         Err(_) => return Err(CustodyLost)
       }
-      self
-      .confirmed_save_cancellation(run, namespace_id, operations.reads)
+      let ready = match reason {
+        CancelledRegisteredEffect =>
+          self.confirmed_save_cancellation(run, namespace_id, operations.reads)
+        RegisteredEffectApplicationCapacity => Ok(())
+      }
+      ready
       .bind(_ => {
         confirm_unsent_effect_without_save(
           self.database,

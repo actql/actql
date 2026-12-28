@@ -278,7 +278,7 @@ pub fn NativeLocalSavedEffectAnswer::has_returned_registered_unsent_refusal(
   stopped : NativeClientSavedRunState,
 ) -> Bool {
   self.application is None &&
-  self.registered_cancellation is None &&
+  self.registered_unsent_stop is None &&
   self.registered_terminal is Some(RegisteredUnsentRefusal(terminal)) &&
   terminal.control_revision < 9007199254740991L &&
   stopped.control_revision == terminal.control_revision + 1L

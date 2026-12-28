@@ -74,6 +74,8 @@ pub fn issue_lifecycle_run_state(String, @run_publication.RunOutcomeStatus, Stri
 
 pub fn issue_revalidation_failed_run_state(String, String, Array[String], Array[String], WireLimits) -> Result[String, RunStateWireIssue]
 
+pub fn issue_unsent_effect_capacity_run_state(String, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
+
 pub fn issue_waiting_exit_run_state(String, String, Array[String], Array[String], WireLimits) -> Result[String, RunStateWireIssue]
 
 pub fn issue_waiting_run_state(PersistedCheckpoint, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]

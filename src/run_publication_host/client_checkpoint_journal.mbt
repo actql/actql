@@ -737,10 +737,18 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     client_checkpoint_is_revalidation_failure(
       state, updated_at, declared_results, limits,
     )
+  let refused_effect_capacity = companion_effect &&
+    effect_authorization is None &&
+    state.status == Failed &&
+    @checkpoint.issue_unsent_effect_capacity_run_state(
+      run_id, updated_at, declared_results, limits,
+    ) ==
+    Ok(state_wire)
   let retained_failed_effect = companion_effect &&
     effect_authorization is None &&
     state.status == Failed &&
     !refused_effect_revalidation &&
+    !refused_effect_capacity &&
     unknown_effects.is_empty() &&
     !empty_ledger
   let retained_cancelled_effect = effect_set &&
@@ -774,6 +782,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           retained_failed_effect ||
           retained_cancelled_effect ||
           refused_effect_revalidation ||
+          refused_effect_capacity ||
           (
             effect_authorization is Some(_) &&
             (
@@ -966,12 +975,14 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             (
               effect_authorization is Some(_) ||
               refused_effect_revalidation ||
+              refused_effect_capacity ||
               retained_failed_effect
             ) &&
             !settlement_only &&
             unknown_effects.is_empty() &&
             (companion || empty_ledger) {
             if refused_effect_revalidation ||
+              refused_effect_capacity ||
               (
                 (
                   artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
@@ -1051,6 +1062,13 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     state.status == Cancelled &&
     resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) &&
     !effect_ledger.all(entry => entry.state is @effect.Prepared) {
+    return Err(invalid)
+  }
+  if refused_effect_capacity &&
+    (
+      source_read_entered_generation is Some(_) ||
+      !effect_ledger.all(entry => entry.state is @effect.Prepared)
+    ) {
     return Err(invalid)
   }
   if refused_effect_revalidation &&
