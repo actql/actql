@@ -88,6 +88,7 @@ pub fn[I] original_failed_query_documents(
 pub fn[I] original_checked_input_visible(
   owner : ClientRequestPreparation[I],
   site_visible : ((String, String, String, String) -> Bool)?,
+  structured_order~ : Bool = false,
 ) -> Bool {
   guard owner.phase == ProgramCheck &&
     owner.program_check is Some(check) &&
@@ -103,11 +104,16 @@ pub fn[I] original_checked_input_visible(
     return false
   }
   if inputs.external_inputs == 0 {
-    return true
+    return !structured_order
   }
   guard site_visible is Some(visible) &&
     @checked.diagnostic_cause(diagnostic) is Source(issue) &&
-    @checked.source_diagnostic_is_unknown_view_field(issue) &&
+    (if structured_order {
+      owner.query_syntax is None &&
+      @checked.source_diagnostic_is_unresolved_order(issue)
+    } else {
+      @checked.source_diagnostic_is_unknown_view_field(issue)
+    }) &&
     check.check_registry is Some(registry) &&
     @checked.parsed_check_source_resolution(registry) is Some(resolved) &&
     @sourceviews.count(resolved) > 0 else {

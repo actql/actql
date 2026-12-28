@@ -111,6 +111,46 @@ fn registration_parent_fixture(
 }
 
 ///|
+test "a structured unresolved order discloses only the original visible Source" {
+  let declaration = pure_provider_declaration()
+  let environment = pure_provider_environment(declaration)
+  let view = declaration.views[0]
+  let text =
+    #|{"version":"actql/0.1","id":"keyless_order","stages":[{"id":"scan","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"sort":[{"field":"id","dir":"asc","nulls":"last"}],"as":"ordered"},{"take":{"count":1,"offset":0},"as":"picked"}],"results":{"rows":{"from":"picked","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"scan","result":"rows"}}}}
+  let (parent, child, _, _) = registration_parent_fixture(
+    text~,
+    environment=Some(environment),
+  )
+  guard finish_program_check_preparation(child) is @checked.Rejected(diagnostic) else {
+    fail("expected a rejected order")
+  }
+  guard @checked.diagnostic_cause(diagnostic) is Source(issue) else {
+    fail("expected the original Source diagnostic")
+  }
+  assert_true(@checked.source_diagnostic_is_unresolved_order(issue))
+  let visible = (connector, resource, name, cid) => {
+    "connector://\{connector}/\{resource}#\{name}" == view.source_ref &&
+    cid == view.view_cid
+  }
+  assert_true(
+    original_checked_input_visible(parent, Some(visible), structured_order=true),
+  )
+  assert_false(original_checked_input_visible(parent, Some(visible)))
+  assert_false(
+    original_checked_input_visible(parent, None, structured_order=true),
+  )
+  assert_false(
+    original_checked_input_visible(
+      parent,
+      Some((_, _, _, cid) => cid != view.view_cid),
+      structured_order=true,
+    ),
+  )
+  clear_program_check_preparation(child)
+  abort_request_preparation_after_cleanup(parent).unwrap()
+}
+
+///|
 test "original Request parent funds Source entry across both one-byte-short boundaries and preserves transferred custody" {
   assert_eq(program_check_source_entry_bytes, 2208L)
   assert_eq(program_check_source_retained_bytes, 1200L)

@@ -991,6 +991,8 @@ pub fn source_declarations_diagnostic(@stage_parameters.Issue) -> CheckDiagnosti
 
 pub fn source_diagnostic_is_unknown_view_field(SourceFailure) -> Bool
 
+pub fn source_diagnostic_is_unresolved_order(SourceFailure) -> Bool
+
 pub fn source_egress_axis_at(SourceExecution, Int32) -> SourceEgressAxis?
 
 pub fn source_egress_axis_count(SourceExecution) -> Int32
