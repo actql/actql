@@ -13,7 +13,7 @@ node --test adapters/connectors/duckdb/node/test/native-file-values.test.mjs ada
 ```
 
 All 25 tests passed with the installed pinned DuckDB Node `1.5.5-r.4` and Node
-`v22.23.2`. The five added tests use the product `withComputeDatabase` path, exact
+`v22.23.2`. The five added tests use the `withComputeDatabase` fixture over the physical session, exact
 file grants, disabled general external access, one thread, bounded native vector
 transport, and explicit DOUBLE/VARCHAR/BOOLEAN columns. They use the same native
 SQL conversion shape, not the MoonBit SQL-generation entry point. They do not

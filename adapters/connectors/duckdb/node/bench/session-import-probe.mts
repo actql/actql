@@ -1,6 +1,6 @@
 // Real transport comparison; not the registered full ActQL performance gate.
 import assert from 'node:assert/strict';
-import {withComputeDatabase} from '../session.mjs';
+import {withComputeDatabase} from '../test/compute-database.fixture.mjs';
 
 const rows = Number(process.env.ACTQL_IMPORT_PROBE_ROWS ?? 10000);
 const rounds = Number(process.env.ACTQL_IMPORT_PROBE_ROUNDS ?? 3);

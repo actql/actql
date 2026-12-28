@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { type DuckDBCapacityRuntime, computePhysicalCapacity as quoteCapacity, sourceTransportLimits } from '../physical-capacity.mjs';
-import { provisionComputeDatabase, validateLimits } from '../session.mjs';
+import {validateLimits} from '../session.mjs';
+import {provisionComputeDatabase} from './compute-database.fixture.mjs';
 
 type TransportLimits = Parameters<typeof quoteCapacity>[0];
 const build = new URL('../../../../../_build/js/release/build/', import.meta.url);

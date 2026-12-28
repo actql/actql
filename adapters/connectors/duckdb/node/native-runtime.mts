@@ -16,11 +16,6 @@ async function requireDuckDBDependency() {
   }
 }
 
-export async function loadDuckDBSession() {
-  await requireDuckDBDependency();
-  return import('./session.mjs');
-}
-
 export async function loadDuckDBCooperativeRuntime() {
   await requireDuckDBDependency();
   const [{bindCooperativeDuckDBRead}, {bindCooperativeDuckDBCompute}] = await Promise.all([

@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { fork, spawnSync, type ChildProcess } from 'node:child_process';
 import { DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection } from '@duckdb/node-api';
-import { withAdmittedSourceDatabase, withComputeDatabase, DuckDBTransportError } from '../session.mjs';
+import { withAdmittedSourceDatabase, DuckDBTransportError } from '../session.mjs';
+import {withComputeDatabase} from './compute-database.fixture.mjs';
 import {bindCooperativeDuckDBCompute} from '../cooperative-compute.mjs';
 import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../physical-capacity.mjs';
 import {physicalJsonScalarBytes} from '../physical-values.mjs';
@@ -50,9 +51,11 @@ test('selected DuckDB Source loads the pinned Session without the Compute Host',
       if (specifier === '@duckdb/node-api') physicalDependency = true;
       return module;
     }});
-    const {loadDuckDBSession} = await import(${JSON.stringify(loader)});
-    const session = await loadDuckDBSession();
-    assert.equal(typeof session.withAdmittedSourceDatabase, 'function');
+    const {loadInstalledEngine} = await import(${JSON.stringify(loader)});
+    assert.equal(physicalDependency, false);
+    const engine = await loadInstalledEngine();
+    assert.equal(typeof engine.read, 'function');
+    assert.equal(typeof engine.compute, 'function');
     assert.equal(physicalDependency, true);
   `], {encoding: 'utf8', timeout: 30000});
   assert.equal(child.status, 0, child.stdout + child.stderr);
@@ -302,6 +305,38 @@ test('cooperative Compute retains the receiver and rollback failures through phy
   assert.match(observation.cleanup ?? '', /rollback failed/);
   assert.equal(observation.release(), true);
   assert.equal(rollbacks, 1);
+});
+
+test('cooperative cancellation rolls back once and retries only the original database close', async t => {
+  const controller = new AbortController();
+  const run = t.mock.method(DuckDBConnection.prototype, 'run');
+  const close = DuckDBInstance.prototype.closeSync;
+  const returned: DuckDBInstance[] = [];
+  t.mock.method(DuckDBInstance.prototype, 'closeSync', function (this: DuckDBInstance) {
+    returned.push(this);
+    if (returned.length === 1) throw new Error('close pending');
+    return close.call(this);
+  });
+  let starts = 0;
+  const compute = bindCooperativeDuckDBCompute(limits, controller.signal);
+  const observation = await compute(BigInt(limits.memoryBytes), 128, 4096, () => true,
+    async begin => {
+      assert.equal(await begin(), true);
+      controller.abort();
+      return true;
+    }, () => true, () => { starts++; return true; });
+  assert.equal(observation.completed, false);
+  assert.equal(observation.stopped, false);
+  assert.match(observation.cleanup ?? '', /close pending/u);
+  assert.equal(observation.release(), false);
+  assert.equal(observation.release(), false);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(observation.release(), true);
+  assert.equal(observation.release(), true);
+  assert.equal(starts, 1);
+  assert.equal(returned.length, 2);
+  assert.equal(returned[0], returned[1]);
+  assert.deepEqual(run.mock.calls.map(call => call.arguments[0]), ['BEGIN TRANSACTION', 'ROLLBACK']);
 });
 
 test('reused INSERT keeps exact payloads and transfer charges without repeated preparation', async () => {

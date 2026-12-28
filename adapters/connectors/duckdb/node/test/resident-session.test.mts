@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DuckDBAppender, DuckDBConnection} from '@duckdb/node-api';
-import { provisionComputeDatabase } from '../session.mjs';
+import {provisionComputeDatabase} from './compute-database.fixture.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';
 import type {SourceChunk, SourceSession} from '../source-acquisition.mjs';

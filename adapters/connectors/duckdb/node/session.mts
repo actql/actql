@@ -2,7 +2,7 @@
 // this is not a Program SQL API, semantic verifier or completion issuer.
 import { realpath, stat, lstat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
-import { DuckDBInstance, StatementType } from '@duckdb/node-api';
+import { type DuckDBInstance, StatementType } from '@duckdb/node-api';
 import type {DuckDBConnection, DuckDBAppender, DuckDBPreparedStatement} from '@duckdb/node-api';
 import { bindPhysicalValue, exportPhysicalValue, physicalJsonScalarBytes, physicalType } from './physical-values.mjs';
 import type {PhysicalField as Field, PhysicalParameter, PhysicalScalar, PhysicalType} from './physical-values.mjs';
@@ -13,17 +13,17 @@ import {duckdbOperationReadPolicy, duckdbOperationFetch, duckdbOperationSessionP
   duckdbOperationAppendPolicy, duckdbOperationFlushThen, duckdbOperationCancellationWait,
   duckdbOperationFrameRows, duckdbOperationFrameRowLimit, duckdbOperationFrameRefusal} from './operation-runtime.mjs';
 import {assertBoundedVectorRuntime, boundedVectorItem, boundedVectorItemFits} from './bounded-vector.mjs';
-import environmentContract from '../environment-contract.json' with {type: 'json'};
+import {createInstance} from './physical-instance.mjs';
 export { DuckDBTransportError, validateLimits } from './configuration.mjs';
 
-type Limits = Parameters<typeof validateLimits>[0];
+export type Limits = Parameters<typeof validateLimits>[0];
 export type ValidatedLimits = Limits & Parameters<typeof boundedTransport>[0] & Readonly<Record<'maxRows' | 'maxCells' | 'maxTransportBytes' |
   'maxSqlBytes' | 'maxParameters' | 'maxColumns' | 'memoryBytes' | 'threads', number>>;
-type Settlement = {settled(confirmed: boolean): void};
-type Accounting = Settlement & {started(): void; chargeTransfer(bytes: number): void};
+export type Settlement = {settled(confirmed: boolean): void};
+export type Accounting = Settlement & {started(): void; chargeTransfer(bytes: number): void};
 type CleanupStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
-type CleanupHandle = Readonly<{status(): CleanupStatus; retry(): Promise<CleanupStatus>}>;
-type CleanupFailure = Readonly<{code?: string; cleanupErrors?: readonly unknown[];
+export type CleanupHandle = Readonly<{status(): CleanupStatus; retry(): Promise<CleanupStatus>}>;
+export type CleanupFailure = Readonly<{code?: string; cleanupErrors?: readonly unknown[];
   cleanupPending?: boolean; cleanupHandle?: CleanupHandle}>;
 type TransportFailure = DuckDBTransportError & {
   primaryFailure: unknown;
@@ -63,8 +63,8 @@ type Session = Readonly<{
   usage(): Usage;
 }>;
 type TransactionBoundary = () => Promise<boolean>;
-type CooperativeSessionBody = (begin: TransactionBoundary, session: Session, commit: TransactionBoundary) => Promise<boolean>;
-type SessionBody<Value> = (session: Session) => Value | Promise<Value>;
+export type CooperativeSessionBody = (begin: TransactionBoundary, session: Session, commit: TransactionBoundary) => Promise<boolean>;
+export type SessionBody<Value> = (session: Session) => Value | Promise<Value>;
 type SharedDatabase = Readonly<{instance: DuckDBInstance}>;
 
 export function observePhysicalCleanup(handle: Readonly<{status(): {pending: boolean}; retry(): unknown}> | undefined,
@@ -91,7 +91,7 @@ export async function resolveLocalSourceFile(path: string) {
 
 // A caller's cancellation deadline is not native settlement. Keep observing the
 // original operation and retain its cleanup responsibility after returning early.
-async function cancellationBoundary<Value>(start: (limits: Limits) => Promise<Value>, limits: Limits,
+export async function cancellationBoundary<Value>(start: (limits: Limits) => Promise<Value>, limits: Limits,
   signal?: AbortSignal, accounting?: Settlement) {
   limits = validateLimits(limits);
   if (limits.cancelWaitMs === undefined || !signal) return start(limits);
@@ -138,7 +138,7 @@ async function cancellationBoundary<Value>(start: (limits: Limits) => Promise<Va
   throw failure;
 }
 
-async function usingSession<Value>(path: string, readonly: boolean, suppliedLimits: Limits,
+export async function usingSession<Value>(path: string, readonly: boolean, suppliedLimits: Limits,
   body: SessionBody<Value> | {run: CooperativeSessionBody}, signal?: AbortSignal,
   accounting?: Accounting, shared?: SharedDatabase, inputFiles: readonly string[] = []) {
   const limits = validateLimits(suppliedLimits) as ValidatedLimits;
@@ -672,115 +672,10 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
   return Object.freeze({ value: result, usage: Object.freeze({ ...budget.usage(), ...usage }) });
 }
 
-function createInstance(path: string, readonly: boolean, limits: Limits, inputFiles: readonly string[] = []) {
-  return DuckDBInstance.create(path, {
-    ...environmentContract.settings,
-    access_mode: readonly ? 'READ_ONLY' : 'READ_WRITE',
-    threads: String(limits.threads), memory_limit: `${limits.memoryBytes}B`,
-    enable_external_access: inputFiles.length ? 'true' : 'false',
-  });
-}
-
-// Trusted resource-provider operation, not candidate enumeration. The caller
-// must reserve the DB capacity before calling. Each task has its own connection,
-// transaction, cancellation scope, transfer budget and scratch accounting.
-// No source grant or arbitrary existing instance can be attached here.
-export async function provisionComputeDatabase(suppliedLimits: Limits, accounting: Settlement & {started(): void}) {
-  const limits = validateLimits(suppliedLimits) as ValidatedLimits;
-  accounting.started();
-  let instance: DuckDBInstance | undefined;
-  try {
-    instance = await createInstance(':memory:', false, limits);
-  } catch (error) {
-    accounting.settled(true);
-    throw error;
-  }
-  let closing = false;
-  let busy = false;
-  let pendingCleanup: CleanupHandle | undefined;
-  const status = () => Object.freeze({
-    live: instance !== undefined && !closing,
-    pending: instance !== undefined,
-    busy,
-  });
-  const close = async () => {
-    closing = true;
-    if (busy) {
-      accounting.settled(false);
-      throw new DuckDBTransportError('CleanupInProgress');
-    }
-    try {
-      if (pendingCleanup) {
-        const state = await pendingCleanup.retry();
-        if (state.pending) {
-          accounting.settled(false);
-          return status();
-        }
-        pendingCleanup = undefined;
-      }
-      instance?.closeSync();
-      instance = undefined;
-      accounting.settled(true);
-      return status();
-    } catch (error) {
-      accounting.settled(false);
-      throw error;
-    }
-  };
-  return Object.freeze({
-    status,
-    close,
-    memoryBytes: limits.memoryBytes,
-    threads: limits.threads,
-    async run<Value>(taskLimits: Limits, body: SessionBody<Value>, signal?: AbortSignal, taskAccounting?: Accounting) {
-      taskLimits = validateLimits(taskLimits);
-      if (!instance || closing || pendingCleanup) throw new DuckDBTransportError('SessionClosed');
-      if (busy) throw new DuckDBTransportError('ConcurrentCommand');
-      if (taskLimits.memoryBytes !== limits.memoryBytes || taskLimits.threads !== limits.threads) {
-        throw new DuckDBTransportError('EnvironmentMismatch');
-      }
-      busy = true;
-      // busy tracks actual native settlement, not the cancellation deadline.
-      return cancellationBoundary(async fixedLimits => {
-        try {
-          return await usingSession(':memory:', false, fixedLimits, body, signal,
-            taskAccounting, { instance } as SharedDatabase);
-        } catch (error) {
-          if ((error as CleanupFailure | null | undefined)?.cleanupPending) {
-            pendingCleanup = (error as CleanupFailure).cleanupHandle;
-            closing = true;
-          }
-          throw error;
-        } finally {
-          busy = false;
-        }
-      }, taskLimits, signal, taskAccounting);
-    },
-  });
-}
-
 // Physical port for a trusted Host that has already admitted the exact Source
 // and claimed its read. The operation observes settlement on this connection.
 export function withAdmittedSourceDatabase<Value>(databasePath: string, limits: Limits,
   body: SessionBody<Value>, signal?: AbortSignal, accounting?: Accounting) {
   return cancellationBoundary(fixedLimits => usingSession(databasePath, true, fixedLimits, body, signal, accounting),
     limits, signal, accounting);
-}
-
-export async function withComputeDatabase<Value>(limits: Limits, body: SessionBody<Value>, signal?: AbortSignal,
-  accounting?: Accounting, suppliedFiles: readonly string[] = []) {
-  // Trusted transport wiring, never a Program path. Freeze before any await;
-  // admit exact files only, not directories, globs, URLs or external access.
-  if (!Array.isArray(suppliedFiles) || suppliedFiles.length > 2 || suppliedFiles.some(path =>
-    typeof path !== 'string' || !isAbsolute(path) || /[\u0000*?\[\]]/.test(path) ||
-    Buffer.byteLength(path, 'utf8') > limits.maxSqlBytes!)) throw new DuckDBTransportError('InvalidInputFileGrant');
-  const inputFiles = Object.freeze([...new Set(suppliedFiles)]);
-  return cancellationBoundary(fixedLimits => usingSession(':memory:', false, fixedLimits, body, signal, accounting,
-    undefined, inputFiles), limits, signal, accounting);
-}
-
-export function withCooperativeComputeDatabase(limits: Limits, body: CooperativeSessionBody, signal: AbortSignal | undefined,
-  accounting: Accounting) {
-  return cancellationBoundary(fixedLimits => usingSession<void>(':memory:', false, fixedLimits, {run: body},
-    signal, accounting), limits, signal, accounting);
 }

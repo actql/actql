@@ -647,7 +647,7 @@ waives the requirement-owned acquisition guards.
 The common Host binds the adopted Source, evaluates access and claims the read
 before the physical DuckDB session opens. The Node port resolves the selected
 file and passes it to `withAdmittedSourceDatabase` for a fresh read-only
-transaction. `withComputeDatabase` opens a separate in-memory database.
+transaction. `withCooperativeComputeDatabase` opens a separate in-memory database.
 Their callbacks receive a command operation. The trusted MoonBit adapter
 generates the SQL, and the Node port restricts statement kinds and disables
 external access.

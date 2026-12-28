@@ -20,7 +20,7 @@ test('ordinary Local imports and DuckDB configuration load no physical runtime',
     registerHooks({resolve(specifier, context, next) {
       const resolved = next(specifier, context);
       assert.equal(resolved.url.includes('node_modules/@duckdb/'), false);
-      for (const name of ['host', 'session', 'physical-values', 'physical-appender', 'bounded-vector']) {
+      for (const name of ['host', 'session', 'physical-instance', 'physical-values', 'physical-appender', 'bounded-vector']) {
         assert.equal(resolved.url.endsWith('/duckdb/node/' + name + '.mjs'), false);
       }
       return resolved;
@@ -45,10 +45,10 @@ test('selected DuckDB reports an incomplete standard Node installation', async t
   child(`
     import assert from 'node:assert/strict';
     import {createRequire} from 'node:module';
-    import {loadDuckDBCooperativeRuntime, loadDuckDBSession} from './native-runtime.mjs';
+    import {loadDuckDBCooperativeRuntime, loadInstalledEngine} from './native-runtime.mjs';
     assert.throws(() => createRequire(import.meta.url).resolve('@duckdb/node-api'),
       {code: 'MODULE_NOT_FOUND'});
-    for (const load of [loadDuckDBCooperativeRuntime, loadDuckDBSession]) {
+    for (const load of [loadDuckDBCooperativeRuntime, loadInstalledEngine]) {
       await assert.rejects(load(), error => {
         assert.equal(error.code, 'DuckDBDependencyUnavailable');
         assert.match(error.message, /reinstall the standard Node package/u);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DuckDBDataChunk, DuckDBVarCharVector, DuckDBPreparedStatement} from '@duckdb/node-api';
 import sdk from '@duckdb/node-api/package.json' with {type: 'json'};
 import {boundedVectorItem, assertBoundedVectorRuntime} from '../bounded-vector.mjs';
-import {withComputeDatabase} from '../session.mjs';
+import {withComputeDatabase} from './compute-database.fixture.mjs';
 import {validateLimits} from '../configuration.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';

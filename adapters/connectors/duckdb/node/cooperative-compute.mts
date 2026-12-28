@@ -1,5 +1,5 @@
 import {sourceTransportLimits} from './physical-capacity.mjs';
-import {observePhysicalCleanup, withCooperativeComputeDatabase} from './session.mjs';
+import {cancellationBoundary, observePhysicalCleanup, usingSession, type Accounting, type CooperativeSessionBody} from './session.mjs';
 import {sourceFieldsFrame, type SourceLimits} from './source-acquisition.mjs';
 import {DuckDBTransportError} from './configuration.mjs';
 
@@ -7,6 +7,12 @@ type PhysicalStatement = Readonly<{sql: string; parameters: readonly string[]}>;
 type PhysicalCommand = (statement: PhysicalStatement, insert: boolean, fields: (wire: string) => boolean,
   chunk: (rows: number, wire: string) => boolean) => Promise<boolean>;
 type PhysicalBoundary = () => Promise<boolean>;
+
+function withCooperativeComputeDatabase(limits: SourceLimits, body: CooperativeSessionBody, signal: AbortSignal | undefined,
+  accounting: Accounting) {
+  return cancellationBoundary(fixedLimits => usingSession<void>(':memory:', false, fixedLimits, {run: body},
+    signal, accounting), limits, signal, accounting);
+}
 
 function diagnostic(cause: unknown): string | undefined {
   if (cause instanceof Error) return cause.message;

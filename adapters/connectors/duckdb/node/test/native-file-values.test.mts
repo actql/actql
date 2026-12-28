@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {withComputeDatabase} from '../session.mjs';
+import {withComputeDatabase} from './compute-database.fixture.mjs';
 import type {PhysicalScalar} from '../physical-values.mjs';
 
 type NativeRow = Record<string, PhysicalScalar>;
