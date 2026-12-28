@@ -323,3 +323,81 @@ fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
     refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
   }
 }
+
+///|
+// The saved Model borrowed these Query Results from this same captured DAG.
+// Reuse their producer custody and the original member's construction fund.
+fn NativeLocalFileEffectWork::prepare_restored_model_effect_source_imports(
+  self : Self,
+  held : NativeLocalEffectProposals,
+  consumer : Int32,
+  max_work : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise Error {
+  let prepared = self._retained_prepared
+  let program = @checked.effect_program_static_checked_computation(
+    @host.prepared_client_effect_computation_candidate(prepared),
+  )
+  guard held.construction is Some(construction) &&
+    self.effect_capture is Some(captured) &&
+    @checked.unit_result_import_count(program, consumer) is Some(count) &&
+    count > 0 &&
+    count <= max_work &&
+    held.import_observations.is_empty() else {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  }
+  let inventory = @execution.preparation_array_representation(
+      1L,
+      count.to_int64(),
+      true,
+    )
+    .bind(@execution.preparation_representation_cost)
+    .bind(bytes => @execution.execution_capacity(bytes, bytes))
+  if !construction.prepare_body(report, inventory) {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  }
+  for index in 0..<count {
+    let edge = @strategy.capture_effect_result_import(
+        held.inputs,
+        consumer,
+        index,
+        max_work,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Capture(issue))
+      .require_native_local_effect_proposal(report)
+    let producer = @strategy.captured_effect_result_import_producer(edge)
+    let stage = @strategy.captured_effect_local_result_stage(producer)
+    let interface = @strategy.captured_effect_result_import_interface(edge)
+    guard self.retained_model_source_unit(stage) is Some(unit) &&
+      unit.original is Some(AcquiredSource(_)) &&
+      unit.manifest is Some(manifest) &&
+      unit.results.length() <= max_work &&
+      @strategy.captured_effect_local_unit_inputs_match_inputs(
+        unit.inputs,
+        held.inputs,
+      ) &&
+      retained_effect_model_unit_result(captured, unit, interface.result_name)
+      is Some(result) &&
+      result.artifact is Some(artifact) else {
+      raise NativeLocalEffectProposalStop::ImportsUnavailable
+    }
+    observe_native_local_effect_result_import(
+      held,
+      held.import_observations,
+      prepared,
+      edge,
+      manifest,
+      artifact,
+      report,
+    )
+  }
+  held.imports = Some(
+    prepare_native_local_effect_result_imports(
+      held,
+      prepared,
+      consumer,
+      held.import_observations,
+      report,
+    ),
+  )
+}

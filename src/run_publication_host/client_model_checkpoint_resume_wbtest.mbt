@@ -140,10 +140,15 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     claimant: "original-model-host",
     generation: 3L,
   }
+  let binding : @checkpoint.ResumeBinding = {
+    authorization_context_cid: "sha256:" + "4".repeat(64),
+    environment_binding_cid: "sha256:" + "5".repeat(64),
+  }
   let lease : ClientModelResumeLease = {
     claim,
     intent_id: "sha256:" + "6".repeat(64),
     lease_expires_ms: start + 60000L,
+    binding,
     run_revision: 5L,
     checkpoint_cid: artifact.checkpoint_cid,
     scope_cid: artifact.checkpoint.required_artifact_cid,
@@ -178,10 +183,7 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     source_read_entered_generation: None,
     settlement_only: false,
     effect_ledger: [],
-    binding: {
-      authorization_context_cid: "sha256:" + "4".repeat(64),
-      environment_binding_cid: "sha256:" + "5".repeat(64),
-    },
+    binding,
     effect_authorization: None,
   }
   let run : ClientRunJournalEncoding = {

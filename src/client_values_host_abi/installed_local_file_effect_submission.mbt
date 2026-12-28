@@ -8,6 +8,88 @@ priv enum InstalledLocalFileEffectOrigin {
 }
 
 ///|
+fn InstalledLocalSubmission::file_effect_ports(
+  self : Self,
+  arena : @installed_arena.InstalledArenaHost,
+  execution : @installed_arena.InstalledArenaRetainedExecution,
+  root_primitives : @local_filesystem.LocalRootPrimitives,
+  open_store : () -> (
+    @installed_host.NativeLocalStoreOperation,
+    @local_store.Store,
+  ) raise Error,
+  clock : () -> String,
+  report_proposal : (@installed_host.NativeLocalEffectProposalIssue) -> Unit,
+  report_target : (@installed_host.NativeLocalFileEffectTargetIssue) -> Unit,
+) -> @installed_host.NativeLocalFileEffectPorts[
+  @installed_arena.InstalledLocalRequestScopeIssue,
+] {
+  let current = () => self.connection.is_open()
+  {
+    arena,
+    execution,
+    root_primitives: Some(root_primitives),
+    open_store,
+    owner_current: current,
+    execution_current: current,
+    clock,
+    enter_request: () => self.scope.enter().map(_ => self.entered = true),
+    leave_request: () => self.scope.leave().map(_ => self.entered = false),
+    request_scope_error: issue => {
+      InstalledLocalSubmissionStop(
+        installed_local_request_preparation_scope_issue(issue),
+      )
+    },
+    request_body_error: (issue, returned) => {
+      match returned {
+        Err(LeavePreparation(_) as failure) =>
+          InstalledLocalSubmissionStop(
+            installed_local_request_preparation_scope_issue(failure),
+          )
+        _ => issue
+      }
+    },
+    report_proposal,
+    report_target,
+  }
+}
+
+///|
+fn InstalledLocalSubmission::bind_file_effect_target(
+  self : Self,
+  plan : @installed_host.NativeRegisteredEffectPlan,
+  site : NodeConfiguredHttpsSite,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  owner : InstalledLocalRuntime,
+) -> Result[
+  @installed_host.NativeLocalRegisteredEffectTarget,
+  InstalledLocalSubmissionIssue,
+] {
+  let close_key = @installed_host.NativeLocalHttpSourceCleanup::new()
+  let target = if plan.uses_http() {
+    let transport_owner : InstalledRegisteredEffectWork = {
+      site,
+      active: false,
+      transport: None,
+      returning: None,
+    }
+    plan.bind_transport(
+      runtime,
+      transport_owner.create_transport(journal, owner).capture_transport(),
+      close_key,
+      owner.diagnostic_ceiling,
+    )
+  } else {
+    guard plan.bind_project_file_store(close_key) is Some(target) else {
+      return Err(UnsupportedProfile)
+    }
+    target
+  }
+  self.registered_target = Some(target)
+  Ok(target)
+}
+
+///|
 async fn InstalledLocalSubmission::run_file_effect(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -25,6 +107,7 @@ async fn InstalledLocalSubmission::run_file_effect(
   adopted_sources : @installed_host.NativeLocalInstalledSources?,
   preparation : @installed_host.NativeClientSubmittedPreparation,
   prepared : @host.PreparedClientEffectComputation,
+  environment : @checked.CheckEnvironment,
   scope : String,
   observed_at : String,
   now : Double,
@@ -298,31 +381,18 @@ async fn InstalledLocalSubmission::run_file_effect(
     let project_issue = issue => {
       installed_local_file_effect_issue(issue, proposal, target)
     }
-    let current = () => self.connection.is_open()
     let registered_target : @installed_host.NativeLocalRegisteredEffectTarget? = match
       registered_plan {
       Some(plan) => {
-        let close_key = @installed_host.NativeLocalHttpSourceCleanup::new()
-        let target = if plan.uses_http() {
-          let transport_owner : InstalledRegisteredEffectWork = {
-            site: physical.site_request,
-            active: false,
-            transport: None,
-            returning: None,
-          }
-          plan.bind_transport(
+        let target = require_installed_local_submission(
+          self.bind_file_effect_target(
+            plan,
+            physical.site_request,
             runtime,
-            transport_owner.create_transport(journal, owner).capture_transport(),
-            close_key,
-            owner.diagnostic_ceiling,
-          )
-        } else {
-          guard plan.bind_project_file_store(close_key) is Some(target) else {
-            return Err(UnsupportedProfile)
-          }
-          target
-        }
-        self.registered_target = Some(target)
+            journal,
+            owner,
+          ),
+        )
         Some(target)
       }
       None => None
@@ -337,6 +407,20 @@ async fn InstalledLocalSubmission::run_file_effect(
       SubmittedEffect(_, _) => owner.evaluation
       ResumedTargetRead(_) => None
     }
+    let approval = if !mock &&
+      models.length() == 1 &&
+      origin is SubmittedEffect(_, _) &&
+      adopted_sources.bind(original => original.resident()) is Some(_) {
+      require_installed_local_submission(
+        journal
+        .selected_sdk_model_submission_approval_in_original_read(
+          environment, true,
+        )
+        .map_err(issue => ModelApproval(issue)),
+      )
+    } else {
+      None
+    }
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
       files: if mock {
         sources.bind(files => files.listings)
@@ -345,6 +429,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       },
       adoption_cid: host.adoption_cid(),
       models: self.model.work,
+      approval,
       select_evaluation: self.model.evaluation.map(_ => {
         work => self.model.select_evaluation(work)
       }),
@@ -360,11 +445,11 @@ async fn InstalledLocalSubmission::run_file_effect(
       managed,
       sources.map(value => value.effect_writes).unwrap_or([]),
       max_bytes,
-      {
+      self.file_effect_ports(
         arena,
         execution,
-        root_primitives: Some(root_primitives),
-        open_store: fn() raise Error {
+        root_primitives,
+        fn() raise Error {
           let store = require_installed_local_submission(
             self.publication_store.open(
               runtime,
@@ -376,32 +461,14 @@ async fn InstalledLocalSubmission::run_file_effect(
           )
           (self.publication_store.operation.unwrap(), store)
         },
-        owner_current: current,
-        execution_current: current,
-        clock: () => {
+        () => {
           @values.epoch_milliseconds_timestamp(
             @env.now().to_double().to_int64(),
           ).unwrap_or(observed_at)
         },
-        enter_request: () => self.scope.enter().map(_ => self.entered = true),
-        leave_request: () => self.scope.leave().map(_ => self.entered = false),
-        request_scope_error: issue => {
-          InstalledLocalSubmissionStop(
-            installed_local_request_preparation_scope_issue(issue),
-          )
-        },
-        request_body_error: (issue, returned) => {
-          match returned {
-            Err(LeavePreparation(_) as failure) =>
-              InstalledLocalSubmissionStop(
-                installed_local_request_preparation_scope_issue(failure),
-              )
-            _ => issue
-          }
-        },
-        report_proposal: issue => if proposal is None { proposal = Some(issue) },
-        report_target: issue => if target is None { target = Some(issue) },
-      },
+        issue => if proposal is None { proposal = Some(issue) },
+        issue => if target is None { target = Some(issue) },
+      ),
       model~,
       registered~,
       target_recovery~,

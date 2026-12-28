@@ -387,7 +387,7 @@ pub fn NativeClientMockModelWork::prepare_local_observation(
     return Err(ForeignOriginal)
   }
   self.local_use = Some(held)
-  guard @infer.borrow_original_live_model_relations(
+  guard @infer.borrow_original_model_observation_relations(
       held,
       self.compiled,
       self.definition,
@@ -693,6 +693,7 @@ pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
   max_nodes : Int32,
   max_depth : Int32,
   imports~ : @host.ClientEffectImportedEvidence? = None,
+  saved_import_originals~ : @host.ClientEffectSavedModelImportOriginals? = None,
   before_inventory~ : ((Int64) -> Bool)? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
@@ -743,6 +744,7 @@ pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
     max_nodes,
     max_depth,
     imports~,
+    saved_import_originals~,
     before_body=funded,
   )
   if self.closing ||

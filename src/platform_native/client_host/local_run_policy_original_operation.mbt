@@ -696,6 +696,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
   ],
   NativeLocalAdoptionIssue,
 ] {
+  guard self.issued is Some(issued) else { return Err(Journal(CustodyLost)) }
   journal.accept_issued_effect_policy_run_in_original_read(
     binding,
     reference,
@@ -703,7 +704,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
     self.request,
     self.allowed,
     self.definition,
-    self.issued,
+    issued,
     retention,
     issued_at,
     now,

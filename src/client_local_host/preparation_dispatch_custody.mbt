@@ -987,6 +987,7 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_body_keys~ : Map[String, String]? = None,
 ) -> Result[Array[(String, String, String)], ClientEffectUnitPreparationIssue] {
   if value.effect_operation_opening || value.effect_operation_closing {
     return Err(Run(AlreadyBound))
@@ -1031,7 +1032,8 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
     }
     for (role, cid) in references {
       let key = role + "\u0000" + cid
-      if seen.contains(key) {
+      if seen.contains(key) ||
+        retained_body_keys.map_or(false, keys => keys.contains(key)) {
         continue
       }
       let (body, bytes) = match

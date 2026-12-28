@@ -120,6 +120,8 @@ pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I,
 
 pub fn[I] admit_request_query_acquisition_contracts(ClientRequestPreparation[I], I, String, String) -> (@query_planning.QueryEvidenceContracts, @run_publication_host.ClientDirectAcquisitionOccurrences) raise ClientRequestProgramPlanIssue
 
+pub fn[I] adopt_request_recovered_effect_model_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledEffectManagedPlan, @physical_resources.QuantityAmounts, (Array[@run_publication_host.ClientModelReadScope]) -> Unit) -> Result[ClientInstalledManagedRun, ClientEffectRequestAdoptionIssue]
+
 pub fn advance_client_infer_input(ClientInferInputExecution, Int32) -> Result[ClientInferInputPoll, ClientInferInputIssue]
 
 pub fn advance_client_original_composed_keyed_prefix(ClientOriginalComposedKeyedPrefix, Int32) -> Result[@local.ManagedProviderPoll, @connector_sdk.FixedComputeIssue]
@@ -674,7 +676,7 @@ pub fn export_client_content_generation_output(@run_publication_host.ClientSeria
 
 pub fn export_client_infer_retained_input(@execution_relation.CompletedOutput, String) -> Result[ClientInferRetainedInputExport, ClientInferRetainedInputIssue]
 
-pub fn export_client_source_capture(@execution_query.CapturedInputSource, @query_planning.QueryRequirement, String) -> Result[ClientSourceCaptureExport, ClientSourceCaptureIssue]
+pub fn export_client_source_capture(@execution_query.CapturedInputSource, @query_planning.QueryRequirement, String, fund? : ((Int64, Int64) -> Bool)?) -> Result[ClientSourceCaptureExport, ClientSourceCaptureIssue]
 
 pub fn export_client_whole_source_capture(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, fund_rows? : ((Int32, Int32) -> Bool)?) -> Result[(Array[String], String, String, Array[String]), ClientSourceCaptureIssue]
 
@@ -1230,6 +1232,8 @@ pub fn[I] lower_request_published_query(ClientRequestPreparation[I], I, @client_
 
 pub fn mark_installed_effect_operation_transfer_uncertain(ClientInstalledEffectOperationBorrow, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
+pub fn model_recovery_snapshot_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn observe_installed_managed_run_cleanup(ClientInstalledManagedRun, (@physical_resources.LedgerUsage) -> Unit) -> Unit
 
 pub fn observe_installed_managed_run_retirement(ClientInstalledManagedRun, (@physical_resources.Ledger) -> Unit) -> Unit
@@ -1408,7 +1412,7 @@ pub fn prepare_installed_effect_model_source_unit(ClientInstalledManagedRun, Cli
 
 pub fn prepare_installed_effect_model_source_unit_artifact(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @run_publication_host.ClientEffectCombinedSourceUnit, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], ClientEffectUnitPreparationIssue]
 
-pub fn prepare_installed_effect_model_source_unit_catalog(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectSourceUnitInputs, @run_publication_host.ClientEffectCombinedSourceUnit, Int32, Int32, Int32) -> Result[Array[(String, String, String)], ClientEffectUnitPreparationIssue]
+pub fn prepare_installed_effect_model_source_unit_catalog(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectSourceUnitInputs, @run_publication_host.ClientEffectCombinedSourceUnit, Int32, Int32, Int32, retained_body_keys? : Map[String, String]?) -> Result[Array[(String, String, String)], ClientEffectUnitPreparationIssue]
 
 pub fn prepare_installed_effect_model_unit_manifest(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]], Int32, Int32, Int32) -> Result[@run_publication_host.ClientEffectLocalManifest, ClientEffectUnitPreparationIssue]
 
@@ -1997,6 +2001,8 @@ pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I
 pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, whole_model? : Bool) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) raise ClientRequestProgramPlanIssue
+
+pub fn[I] reserve_request_model_recovery_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, () -> @execution_relation.ExecutionCapacity?) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, (Int32) -> String, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 

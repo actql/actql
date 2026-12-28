@@ -1131,10 +1131,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       registered=registered.map(select => (runtime, select)),
     )
     .bind(plan => {
-      let graphs = plan.materials.compilation.infers
+      let graphs = plan.graphs
       let captured = settled.preceding.length() + 1
       if graphs.length() > 1 &&
-        @host.prepared_client_has_checked_sources(plan.materials.prepared) {
+        @host.prepared_client_has_checked_sources(plan.compiled.owner) {
         guard file_admission is Some(_) &&
           cancellation is None &&
           settled.overrun is None &&
@@ -1196,7 +1196,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         guard settled_only &&
           graphs.length() == 1 &&
           settled.overrun is Some(_) &&
-          !@host.prepared_client_has_checked_sources(plan.materials.prepared) else {
+          !@host.prepared_client_has_checked_sources(plan.compiled.owner) else {
           return Ok(ModelUnchanged)
         }
       }
@@ -1312,7 +1312,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         )
       }
       // The exclusive snapshot authenticated the original call census.
-      if @host.prepared_client_has_checked_sources(plan.materials.prepared) &&
+      if @host.prepared_client_has_checked_sources(plan.compiled.owner) &&
         file_admission is None {
         return Ok(ModelUnchanged)
       }

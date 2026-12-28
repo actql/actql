@@ -789,6 +789,12 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     target_capture=Some((node_claim.effect_capture_original().unwrap(), [])),
   )
   assert_true(unauthorized_replacement is Err(ReplacementOriginalChanged))
+  verify_model_effect_checkpoint_replacement(
+    claimed,
+    node_claim.effect_capture_original().unwrap(),
+    target_waiting,
+    artifact,
+  )
   assert_true(
     node_claim.prepare_effect_waiting(target, resume_binding, at)
     is Err(Checkpoint(UnsupportedReview)),
@@ -2018,6 +2024,215 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
 
 ///|
 // The portable Common fixture checks DATA binding without a physical signer.
+fn verify_model_effect_checkpoint_replacement(
+  run : ClientRunJournalEncoding,
+  capture : ClientEffectCaptureOriginal,
+  waiting : ClientCheckpointJournalRecord,
+  effect : @checkpoint.SealedCheckpoint,
+) -> Unit raise {
+  let limits = client_checkpoint_journal_limits()
+  let at = effect.checkpoint.created_at
+  let expires = effect.checkpoint.expires_at
+  let now = @values.timestamp_epoch_milliseconds(at).unwrap()
+  let model = @checkpoint.seal_checkpoint(
+    {
+      ..effect.checkpoint,
+      checkpoint_id: "original-model-before-effect",
+      phase: @checkpoint.Preflight,
+      kind: @checkpoint.ModelInvocation,
+      requirements: [@checkpoint.InvocationScopeApproved],
+    },
+    limits,
+  ).unwrap()
+  let scope = model.checkpoint.required_artifact_cid
+  let (unattested, _) = preflight_resume_test_approval(
+    model, "model_invocation", scope, expires, limits,
+  )
+  // The Journal consumes an already-attested approval. Use the canonical
+  // storage envelope with a fixture signature for this transition test.
+  guard @json.parse(unattested) is Object(wrapper) &&
+    wrapper["resolution"] is Object(resolution) else {
+    fail("Original Model approval fixture")
+  }
+  ignore(resolution.remove("resolution_cid"))
+  resolution["resolution_cid"] = Json::string(
+    client_effect_read_cid(Json::object(resolution)).unwrap(),
+  )
+  ignore(wrapper.remove("verified_resolution_cid"))
+  wrapper["host_attestation"] = Json::object({
+    "scheme": Json::string("ed25519-v1"),
+    "host_key_id": Json::string("fixture-model-host"),
+    "signature": Json::string("A".repeat(86) + "=="),
+  })
+  wrapper["verified_resolution_cid"] = Json::string(
+    client_effect_read_cid(Json::object(wrapper)).unwrap(),
+  )
+  let proof = @canonical.stringify_value(
+    client_effect_read_value(Json::object(wrapper)).unwrap(),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  let approval = @checkpoint.inspect_stored_checkpoint_decision(proof, limits).unwrap().approval.unwrap()
+  let effect_binding = client_effect_waiting_resume_binding(
+    run.request,
+    capture.materials.prepared,
+  )
+  let execution_context = @publication.run_publication_execution_context(
+    capture.materials.allowed.admission,
+  )
+  let model_binding = model_checkpoint_resume_binding(execution_context, {
+    authorization_context_cid: "sha256:" + "9".repeat(64),
+    environment_binding_cid: "sha256:" + "a".repeat(64),
+  })
+  let reconstructed = model_checkpoint_resume_binding(
+    execution_context, effect_binding,
+  )
+  assert_eq(
+    reconstructed.authorization_context_cid,
+    model_binding.authorization_context_cid,
+  )
+  assert_true(
+    reconstructed.environment_binding_cid !=
+    model_binding.environment_binding_cid,
+  )
+  let claim : @checkpoint.ResumeClaim = {
+    claimant: "original-model-host",
+    generation: 1L,
+  }
+  let lease : ClientModelResumeLease = {
+    claim,
+    binding: model_binding,
+    intent_id: @checkpoint.resume_intent_id(
+      model.checkpoint_cid,
+      approval.resolution_cid,
+      limits,
+    ).unwrap(),
+    lease_expires_ms: now + 60000L,
+    run_revision: 4L,
+    checkpoint_cid: model.checkpoint_cid,
+    scope_cid: scope,
+    resolution_cid: approval.resolution_cid,
+    verified_resolution_cid: approval.verified_resolution_cid,
+    grant_expires_ms: @values.timestamp_epoch_milliseconds(expires).unwrap(),
+  }
+  let original : ClientCheckpointJournalRecord = {
+    ..waiting,
+    artifact: model,
+    state: @checkpoint.admit_run_state_wire(
+      @checkpoint.issue_lifecycle_run_state(
+        @publication.run_definition_run_id(run.definition).unwrap(),
+        @publication.Resuming,
+        at,
+        waiting.declared_results,
+        limits,
+      ).unwrap(),
+      limits,
+    ).unwrap(),
+    resolution_cid: Some(approval.resolution_cid),
+    verified_wire: Some(proof),
+    resume_intent_id: Some(lease.intent_id),
+    resume_intent: Some({
+      state: @checkpoint.ResumeClaimed,
+      claimant: claim.claimant,
+      generation: claim.generation,
+      lease_expires_ms: lease.lease_expires_ms,
+    }),
+    binding: model_binding,
+    effect_authorization: None,
+  }
+  let original_wire = client_checkpoint_journal_row_body(original).unwrap()
+  assert_true(
+    decode_client_checkpoint_journal_row_and_approval(
+      original_wire,
+      run.definition,
+      client_effect_ledger_wire_limits(),
+    )
+    is Ok(_),
+  )
+  assert_true(run.effect_material_originals is Some(_))
+  let before = inventory_row(
+    client_request_scope_cid(run.request),
+    encode_effect_checkpoint_on_run(run, None, None, original, None).unwrap(),
+    revision=lease.run_revision,
+  )
+  let locator : ClientJournalPhysicalRow = {
+    key: client_checkpoint_locator_key(
+      client_request_authority_scope_cid(run.request),
+      model.checkpoint.checkpoint_id,
+    ),
+    revision: 0L,
+    body: client_checkpoint_locator_body(run.request, model, 2L).unwrap(),
+  }
+  let captured = {
+    ..capture,
+    model_effect_packet_wire: run.effect_material_originals,
+  }
+  fn replace(binding, next_binding, acknowledged) {
+    prepare_client_checkpoint_replacement(
+      before,
+      locator,
+      claim,
+      binding,
+      capture.publication.body,
+      now,
+      effect,
+      at,
+      (_, _, _) => true,
+      _ => Ok(()),
+      model_lease=Some(acknowledged),
+      next_binding=Some(next_binding),
+      target_capture=Some((captured, [])),
+    )
+  }
+  let next = match replace(model_binding, effect_binding, lease) {
+    Ok(value) => value
+    Err(ReplacementOriginalChanged) =>
+      fail("Original Model or Effect binding changed")
+    Err(ReplacementLeaseEnded) => fail("Original Model lease ended")
+    Err(ReplacementCapacityExceeded) =>
+      fail("Checkpoint replacement capacity exceeded")
+    Err(ReplacementWaiting(_)) => fail("Next Checkpoint waiting was rejected")
+    Err(ReplacementEffect(_)) => fail("Next Effect waiting was rejected")
+  }
+  let plan = next.write_plan(now).unwrap()
+  assert_eq(plan.guards.length(), 2)
+  let original_guard = plan.guards[0].row
+  assert_eq(
+    (original_guard.key, original_guard.revision, original_guard.body),
+    (before.key, before.revision, before.body),
+  )
+  let locator_guard = plan.guards[1].row
+  assert_eq(
+    (locator_guard.key, locator_guard.revision, locator_guard.body),
+    (locator.key, locator.revision, locator.body),
+  )
+  assert_eq(next.next.artifact, effect)
+  assert_eq(next.next.binding, effect_binding)
+  assert_true(next.next.resolution_cid is None)
+  assert_true(next.next.effect_ledger.is_empty())
+  assert_true(
+    replace(reconstructed, effect_binding, lease)
+    is Err(ReplacementOriginalChanged),
+  )
+  assert_true(
+    replace(model_binding, effect_binding, { ..lease, binding: reconstructed, })
+    is Err(ReplacementOriginalChanged),
+  )
+  assert_true(
+    replace(
+      model_binding,
+      {
+        ..effect_binding,
+        environment_binding_cid: reconstructed.environment_binding_cid,
+      },
+      lease,
+    )
+    is Err(ReplacementOriginalChanged),
+  )
+}
+
+///|
 fn reject_first_effect_fixture(
   artifact : @checkpoint.SealedCheckpoint,
   definition_cid : String,

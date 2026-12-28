@@ -94,6 +94,7 @@ pub fn prepare_client_checkpoint_replacement(
     Ok(locator.body) &&
     previous.state.status == @publication.Resuming &&
     previous.binding == binding &&
+    model_lease.map_or(true, lease => lease.binding == previous.binding) &&
     !previous.settlement_only &&
     previous.unknown_effects.is_empty() &&
     previous.resume_intent is Some(intent) else {
@@ -160,12 +161,13 @@ pub fn prepare_client_checkpoint_replacement(
           model_lease is Some(_) &&
           capture.model_effect_packet_wire is Some(_) &&
           run.effect_material_originals == capture.model_effect_packet_wire &&
-          next_binding is Some(effect_binding) &&
-          model_checkpoint_resume_binding(
-            binding.authorization_context_cid,
-            effect_binding,
-          ) ==
-          binding
+          next_binding ==
+          Some(
+            client_effect_waiting_resume_binding(
+              capture.request,
+              capture.materials.prepared,
+            ),
+          )
         )
       ) &&
       approval is Some(decision) &&

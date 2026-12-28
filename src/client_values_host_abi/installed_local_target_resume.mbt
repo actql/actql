@@ -199,6 +199,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
       context.source,
       preparation,
       effect,
+      environment,
       scope,
       at,
       now,

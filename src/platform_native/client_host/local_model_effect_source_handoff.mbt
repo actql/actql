@@ -146,6 +146,7 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
       run,
       self.acquisition.captured_inputs,
       self.acquisition.catalog_captures,
+      restored=self.acquisition.restored_queries,
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
@@ -164,6 +165,16 @@ fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
     .require_original_effect_model_source_input()
   self.effect_host = Some(host)
   self.effect_capture = Some(captured)
+  for query in self.acquisition.restored_queries {
+    guard @local.retain_accounted_client_source_capture_task(
+        query.capture,
+        @strategy.captured_effect_run_dag(captured),
+        query.task,
+      )
+      is Ok(_) else {
+      refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+    }
+  }
   captured
 }
 

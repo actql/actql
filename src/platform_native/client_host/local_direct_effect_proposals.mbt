@@ -652,6 +652,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         run,
         acquisition.captured_inputs,
         acquisition.catalog_captures,
+        restored=acquisition.restored_queries,
       )
       is Ok(sources) &&
       sources.length() == count else {

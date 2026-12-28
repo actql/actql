@@ -42,12 +42,67 @@ pub struct NativeLocalEffectCompilation {
   request : @host.ClientRequestIdentity
   allowed : @host.ClientEffectAllowedRun
   definition : @publication.PublicationContract
-  issued : @host.ClientEffectIssuedNormalizationMaterials
+  issued : @host.ClientEffectIssuedNormalizationMaterials?
+  materials_wire : String
   materials : @host.ClientEffectRunMaterials
   bound : @host.PreparedClientEffectRun
   model_compiled : @host.ClientCompiledRun?
   _retained_sources : Array[LocalProjectMockEffectSourceInput]
   _retained_models : Array[NativeLocalEffectModelInput]
+}
+
+///|
+/// Lend the already restored Effect compiler to its acknowledged Model Work.
+/// There is no first-admission material on this continuation.
+fn restore_native_local_effect_model_compilation(
+  saved : @host.ClientModelResumePreparationOriginal,
+  materials : @host.ClientEffectRunMaterials,
+  work : NativeClientMockModelWork,
+) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
+  let compiled = work.compiled
+  let definition = saved.definition
+  guard saved.effect is Some(effect) &&
+    work.claimed_model_resume() is Some(_) &&
+    work.provider_role is PortableHttp(http) &&
+    physical_equal(materials.run_definition, definition) &&
+    physical_equal(work.definition, definition) &&
+    @host.client_request_identity_relation(work.request, saved.request)
+    is SameRequest &&
+    @host.client_compiled_run_matches_effect(
+      compiled,
+      materials.prepared,
+      materials.compilation,
+    ) &&
+    materials.compilation.compiled.infers is [original] &&
+    physical_equal(original, work.graph) &&
+    @host.client_effect_normalization_materials_cid(materials) ==
+    Some(effect.materials.materials_cid) &&
+    @host.bind_client_effect_compiled_run(
+      materials.prepared,
+      materials.allowed,
+      definition,
+    )
+    is Ok(bound) else {
+    return Err(ModelWorkUnavailable)
+  }
+  Ok({
+    request: work.request,
+    allowed: materials.allowed,
+    definition,
+    issued: None,
+    materials_wire: effect.materials.materials_wire,
+    materials,
+    bound,
+    model_compiled: Some(compiled),
+    _retained_sources: [],
+    _retained_models: [
+      {
+        graph: original,
+        provider: HttpModel(http.installation),
+        _retained_limits: work._retained_limits,
+      },
+    ],
+  })
 }
 
 ///|
@@ -402,7 +457,10 @@ pub fn compile_native_local_effect(
     request,
     allowed,
     definition,
-    issued,
+    issued: Some(issued),
+    materials_wire: @host.client_effect_issued_normalization_materials_wire(
+      issued,
+    ),
     materials,
     bound,
     model_compiled,

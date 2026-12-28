@@ -101,6 +101,7 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
       .handoff_original_model_target(
         target,
         now,
+        ports,
         _ => Ok(()),
         configured_reviewer~,
       )
@@ -287,6 +288,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         let result = self.handoff_original_model_target(
           target,
           now,
+          ports,
           original => {
             guard self.original.journal is Some(journal) else {
               return Err(Adoption(Closed))
@@ -334,6 +336,7 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
   self : Self,
   selected : @installed_host.NativeLocalCheckpointSelection,
   now : () -> Double,
+  ports : InstalledLocalCheckpointPorts,
   observe_reconciliation : (InstalledLocalModelResumeOriginal) -> Result[
     Unit,
     InstalledLocalRuntimeIssue,
@@ -344,10 +347,14 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
     self.handoff_retained_original_model(
       selected,
       now,
+      ports,
       observe_reconciliation,
       configured_reviewer~,
     ) {
-    Ok(@installed_host.OriginalModelResumeReady(_)) => ()
+    Ok(
+      @installed_host.OriginalModelResumeReady(_)
+      | @installed_host.OriginalEffectModelResumeReady,
+    ) => ()
     Ok(
       @installed_host.OriginalModelResumeStopped(_)
       | @installed_host.OriginalModelResumeNotClaimed(_),
@@ -389,10 +396,12 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     Ok(work) => self.publish_original_model_work(submission, work)
     Err(issue) => Err(issue)
   }
-  let closed = submission
-    .finish_original_model_transport()
-    .bind(_ => submission.close())
-    .map_err(issue => Submission(issue))
+  let closed = if submission.effect_work is Some(_) {
+    submission.close_after_physical_children()
+  } else {
+    submission.finish_original_model_transport().bind(_ => submission.close())
+  }
+  let closed = closed.map_err(issue => Submission(issue))
   match closed {
     Ok(_) => self.original.forget_submission(submission)
     Err(_) =>

@@ -6,6 +6,7 @@ pub(all) enum NativeLocalSignedCheckpointSelection {
   ActiveSignedCheckpoint(NativeLocalCheckpointSelection)
   PreparationSignedCheckpoint(NativeLocalPreparationSelection)
   RecordedSignedCheckpoint(NativeLocalSavedEffectAnswerResult)
+  ArchivedSignedModelCheckpoint(@host.ClientClosedModelCheckpointOriginal)
   AnswerCheckpointCidMismatch
 }
 
@@ -16,16 +17,22 @@ priv enum NativeLocalRecordedEffect {
 }
 
 ///|
-/// Select an archived read only by rejoining the authenticated locator to
+priv enum NativeLocalArchivedAnswer {
+  ArchivedReadOriginal(@host.ClientEffectClosedOriginal)
+  ArchivedModelOriginal(@host.ClientClosedModelCheckpointOriginal)
+}
+
+///|
+/// Select an archived answer only by rejoining the authenticated locator to
 /// its Run and submitted originals under the current RunRead.
-fn NativeLocalJournalCapture::archived_read_answer(
+fn NativeLocalJournalCapture::archived_checkpoint_answer(
   self : Self,
   principal : String,
   connection : String,
   namespace_id : String,
   id : String,
   cid : String,
-) -> Result[@host.ClientEffectClosedOriginal?, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalArchivedAnswer?, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((host, queries) => {
     let material = match
       self.current_original_adoption_material(host, queries) {
@@ -46,57 +53,76 @@ fn NativeLocalJournalCapture::archived_read_answer(
     let reads = queries.access()
     queries.with_original_journal_snapshot(reads, () => {
       guard current() else { return Err(Journal(AuthorizationDenied)) }
-      let locator = match
-        client_journal_read(
-          host.database,
-          "client_checkpoint_id_index",
-          @host.client_checkpoint_locator_key(scope, id),
-          reads=Some(reads),
-        ) {
-        Ok(Some(value)) => value
-        Ok(None) => return Ok(None)
-        Err(issue) => return Err(Journal(issue))
-      }
-      guard @host.decode_client_checkpoint_locator(locator) is Ok(location) &&
-        location.checkpoint_id == id &&
-        @host.client_request_authority_scope_cid(location.request) == scope else {
-        return Err(CustodyLost)
-      }
-      guard location.is_archived() && location.checkpoint_cid == cid else {
-        return Ok(None)
-      }
-      let run = match
-        host.journal.retained(location.request, reads=Some(reads)) {
-        Ok(Some(value)) => value
-        Ok(None) => return Err(CustodyLost)
-        Err(issue) => return Err(Journal(issue))
-      }
-      guard run.publication_binding is Some(binding) &&
-        @publication.run_definition_namespace(run.definition) ==
-        Some(namespace_id) else {
-        return Err(CustodyLost)
-      }
-      match
-        self.read_checkpoint_at_locator(
-          host,
-          queries,
-          namespace_id,
-          scope,
-          binding,
-          locator,
-          retain_output=true,
-        ) {
-        Ok(Some(TargetReadReview(ClosedEffect(closed)))) if closed.current
-          is None &&
-          closed.request == location.request &&
-          closed.checkpoint.artifact.checkpoint_cid == cid &&
-          closed.checkpoint.verified_wire is Some(_) &&
-          current() => Ok(Some(closed))
-        Ok(_) => Ok(None)
-        Err(issue) => Err(Journal(issue))
-      }
+      self
+      .read_archived_checkpoint_answer_in_snapshot(
+        host, queries, namespace_id, scope, id, cid,
+      )
+      .map(value => if value is Some(_) && current() { value } else { None })
     })
   })
+}
+
+///|
+fn NativeLocalJournalCapture::read_archived_checkpoint_answer_in_snapshot(
+  self : Self,
+  host : NativeLocalHostConnection,
+  queries : NativeLocalJournalReadQueries,
+  namespace_id : String,
+  scope : String,
+  id : String,
+  cid : String,
+) -> Result[NativeLocalArchivedAnswer?, NativeLocalAdoptionIssue] {
+  let reads = queries.access()
+  let locator = match
+    client_journal_read(
+      host.database,
+      "client_checkpoint_id_index",
+      @host.client_checkpoint_locator_key(scope, id),
+      reads=Some(reads),
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(Journal(issue))
+  }
+  guard @host.decode_client_checkpoint_locator(locator) is Ok(location) &&
+    location.checkpoint_id == id &&
+    @host.client_request_authority_scope_cid(location.request) == scope else {
+    return Err(CustodyLost)
+  }
+  guard location.is_archived() && location.checkpoint_cid == cid else {
+    return Ok(None)
+  }
+  let run = match host.journal.retained(location.request, reads=Some(reads)) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(CustodyLost)
+    Err(issue) => return Err(Journal(issue))
+  }
+  guard run.publication_binding is Some(binding) &&
+    @publication.run_definition_namespace(run.definition) == Some(namespace_id) else {
+    return Err(CustodyLost)
+  }
+  match
+    self.read_checkpoint_at_locator(
+      host,
+      queries,
+      namespace_id,
+      scope,
+      binding,
+      locator,
+      retain_output=true,
+    ) {
+    Ok(Some(TargetReadReview(ClosedEffect(closed)))) if closed.current is None &&
+      closed.request == location.request &&
+      closed.checkpoint.artifact.checkpoint_cid == cid &&
+      closed.checkpoint.verified_wire is Some(_) =>
+      Ok(Some(ArchivedReadOriginal(closed)))
+    Ok(Some(ClosedModelReview(closed))) if closed.request == location.request &&
+      closed.checkpoint.artifact.checkpoint_cid == cid &&
+      closed.checkpoint.verified_wire is Some(_) =>
+      Ok(Some(ArchivedModelOriginal(closed)))
+    Ok(_) => Ok(None)
+    Err(issue) => Err(Journal(issue))
+  }
 }
 
 ///|
@@ -194,10 +220,13 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
     })
   }
   match
-    self.archived_read_answer(
+    self.archived_checkpoint_answer(
       principal, connection, namespace_id, id, checkpoint_cid,
     ) {
-    Ok(Some(closed)) => return recorded(ArchivedTargetRecord(closed))
+    Ok(Some(ArchivedReadOriginal(closed))) =>
+      return recorded(ArchivedTargetRecord(closed))
+    Ok(Some(ArchivedModelOriginal(closed))) =>
+      return Ok(Some(ArchivedSignedModelCheckpoint(closed)))
     Ok(None) => ()
     Err(issue) => return Err(issue)
   }

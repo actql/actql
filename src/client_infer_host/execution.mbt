@@ -1411,7 +1411,24 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
       let result_inputs = []
       for original in active.result_artifacts {
         let input = match original {
-          EffectResult(index, artifact, manifest) =>
+          EffectResult(index, artifact, manifest) => {
+            if active.saved_call_scope is Some(saved) {
+              let count = @publication_host.client_infer_occurrence_result_import_count(
+                active.occurrence,
+              )
+              guard active.result_artifacts.length() == count &&
+                @publication_host.client_infer_saved_effect_result_artifact_matches(
+                  saved,
+                  active.occurrence,
+                  plan,
+                  index,
+                  artifact,
+                  manifest,
+                ) else {
+                return fail(active, CallScope(@publication_host.ForeignInput))
+              }
+              continue
+            }
             @input.client_infer_completed_result_artifact_input(
               active.input,
               active.occurrence,
@@ -1421,6 +1438,7 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
               manifest,
               sources=active.composed_sources,
             )
+          }
           WholeResult(index, artifact, manifest, reader) =>
             @input.client_infer_completed_whole_result_artifact_input(
               active.input,

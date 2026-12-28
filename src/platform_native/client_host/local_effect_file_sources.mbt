@@ -302,6 +302,49 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
 ] {
+  self
+  .prepare_registered_file_effect_plan(
+    first, query_contracts, contracts, assets, model_work, catalog_readers, site,
+  )
+  .bind(selected => {
+    first.adopt_effect_work_in_original_read(
+      parent,
+      input,
+      body,
+      selected.plan,
+      [],
+      work => {
+        work.acquisition.catalog_queries.append(selected.catalog)
+        work.acquisition.registered_site = selected.site
+        work.store_content = selected.content
+        retain(work)
+      },
+      body_returned,
+      keyed=selected.keyed.map(site => (site, contracts)),
+    )
+  })
+}
+
+///|
+priv struct NativeRegisteredFileEffectPlan {
+  plan : @local.ClientInstalledEffectManagedPlan
+  catalog : Array[NativeLocalEffectCatalogQuery]
+  site : NativeLocalRegisteredEffectSourcePorts?
+  content : NativeFileEffectContent?
+  keyed : NativeLocalSiteKeyedPlan?
+}
+
+///|
+fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
+  self : Self,
+  first : NativeLocalEffectCompilation,
+  query_contracts : (String, String)?,
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  model_work : Array[NativeClientMockModelWork],
+  catalog_readers : NativeLocalRequestSourceReaders?,
+  site : (NativeLocalSiteSources, () -> Bool)?,
+) -> Result[NativeRegisteredFileEffectPlan, NativeLocalFileEffectAdoptionIssue] {
   let model = if first._retained_models.is_empty() {
     None
   } else {
@@ -442,21 +485,75 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     guard @resident.check_resident_source_installation_limits(demands) is Ok(_) else {
       return Err(Plan(InsufficientCapacity))
     }
-    first.adopt_effect_work_in_original_read(
+    Ok({ plan, catalog, site: selected_site, content: content_work, keyed, })
+  })
+}
+
+///|
+/// Adopt the selected installed Effect Plan on the Model's original
+/// recovery Request. Catalog selection lends checked input capacity only.
+pub fn[I] NativeRegisteredEffectPlan::adopt_resumed_model_work(
+  self : Self,
+  saved : @host.ClientModelResumePreparationOriginal,
+  materials : @host.ClientEffectRunMaterials,
+  model : NativeClientMockModelWork,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  query_contracts : (String, String),
+  contracts : @local.ClientInstalledSequenceContracts,
+  assets : @host.ClientLocalProductAssets,
+  readers : NativeLocalRequestSourceReaders,
+  retain : (NativeLocalFileEffectWork) -> Unit,
+) -> Result[
+  (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
+  NativeLocalFileEffectAdoptionIssue,
+] {
+  guard restore_native_local_effect_model_compilation(saved, materials, model)
+    is Ok(first) &&
+    native_model_plan_quantities([model.graph]) is Some(quantities) else {
+    return Err(ModelBounds)
+  }
+  // The registered scheduler observes an empty HTTP Work slot while it
+  // selects the Plan. Fill that same slot with the claimed Work before use.
+  let captures : Array[NativeClientMockModelWork] = []
+  self
+  .prepare_registered_file_effect_plan(
+    first,
+    Some(query_contracts),
+    contracts,
+    assets,
+    captures,
+    Some(readers),
+    None,
+  )
+  .bind(selected => {
+    guard !selected.catalog.is_empty() &&
+      selected.site is None &&
+      selected.content is None else {
+      return Err(Plan(ForeignOriginal))
+    }
+    let work = NativeLocalFileEffectWork::new(
+      first,
+      materials.prepared,
+      selected.plan,
+      [],
+    )
+    work.resumed_model = Some(saved)
+    retain(work)
+    captures.push(model)
+    @local.adopt_request_recovered_effect_model_run(
       parent,
       input,
-      body,
-      plan,
-      [],
-      work => {
-        work.acquisition.catalog_queries.append(catalog)
-        work.acquisition.registered_site = selected_site
-        work.store_content = content_work
-        retain(work)
-      },
-      body_returned,
-      keyed=keyed.map(site => (site, contracts)),
+      first.request,
+      first.definition,
+      materials,
+      model.compiled,
+      selected.plan,
+      quantities,
+      scopes => work.scopes = Some(scopes),
     )
+    .map_err(issue => NativeLocalFileEffectAdoptionIssue::Adoption(issue))
+    .map(managed => (work, managed))
   })
 }
 
@@ -467,6 +564,7 @@ pub struct NativeLocalFileEffectSources {
   catalog_captures : Array[
     (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
   ]
+  restored_queries : Array[NativeRecoveredEffectQuery]
   sources : Array[@row_file.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
   returned_source_credentials : Array[
@@ -486,6 +584,7 @@ pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
     registered_site: None,
     catalog_queries: [],
     catalog_captures: [],
+    restored_queries: [],
     sources: [],
     site_returns: [],
     returned_source_credentials: [],
@@ -494,6 +593,45 @@ pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
     captured_inputs: [],
     input_originals: [],
   }
+}
+
+///|
+/// Lend only the captures in this Model's acknowledged claim. The capture
+/// receipts are retained alongside the original managed source returns.
+pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  saved : @host.ClientModelResumePreparationOriginal,
+  model : NativeClientMockModelWork,
+  current : () -> Bool,
+) -> Result[Unit, @local.ClientSourceCaptureIssue] {
+  let acquisition = self.acquisition
+  guard self.read_lifetime.is_live() &&
+    acquisition.captured_inputs.is_empty() &&
+    acquisition.catalog_captures.is_empty() &&
+    acquisition.restored_queries.is_empty() &&
+    model.claimed_model_resume() is Some(claim) &&
+    model.request == self.first.request &&
+    physical_equal(model.definition, self.first.definition) &&
+    physical_equal(model.graph, self.model_graph()) else {
+    return Err(BindingMismatch)
+  }
+  claim.restore_effect_queries(
+    run,
+    self.first.request,
+    saved,
+    self.first.materials,
+    () => self.read_lifetime.is_live() && current(),
+    query => {
+      acquisition.restored_queries.push(query)
+      acquisition.site_returns.push(() => {
+        @local.close_accounted_client_source_capture(
+          query.capture,
+          quantum=@local.whole_file_current_work(),
+        )
+      })
+    },
+  )
 }
 
 ///|
@@ -1060,6 +1198,8 @@ pub fn NativeLocalFileEffectSources::release_capture_aliases(
   self.input_originals.shrink_to_fit()
   self.catalog_captures.clear()
   self.catalog_captures.shrink_to_fit()
+  self.restored_queries.clear()
+  self.restored_queries.shrink_to_fit()
   self.catalog_queries.clear()
   self.catalog_queries.shrink_to_fit()
 }
@@ -1112,6 +1252,7 @@ fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
   catalog : Array[
     (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
   ],
+  restored~ : Array[NativeRecoveredEffectQuery] = [],
 ) -> Result[
   Array[@execution_query.CapturedInputSource],
   @local.ClientInstalledManagedRunIssue,
@@ -1123,7 +1264,35 @@ fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
     }
     sources.push(source)
   }
-  if !catalog.is_empty() {
+  if !restored.is_empty() {
+    guard catalog.is_empty() &&
+      captured_inputs.is_empty() &&
+      @local.installed_effect_source_acquisition_ledger(
+        run,
+        self.materials.prepared,
+        self.request,
+      )
+      is Ok(ledger) else {
+      return Err(ForeignOriginal)
+    }
+    for index, query in restored {
+      guard query.task == index &&
+        physical_equal(query.ledger, ledger) &&
+        @local.installed_effect_managed_registered_query_capture(
+          run,
+          self.materials.prepared,
+          self.request,
+          index,
+        )
+        is Ok((requirement, _)) &&
+        physical_equal(requirement, query.requirement) &&
+        @local.accounted_client_source_capture_source(query.capture)
+        is Some(source) else {
+        return Err(ForeignOriginal)
+      }
+      sources.push(source)
+    }
+  } else if !catalog.is_empty() {
     guard captured_inputs.is_empty() else { return Err(ForeignOriginal) }
     let ledger = match
       @local.installed_effect_source_acquisition_ledger(

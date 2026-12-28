@@ -296,6 +296,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
   self : Self,
   selected : @installed_host.NativeLocalCheckpointSelection,
   now : () -> Double,
+  ports : InstalledLocalCheckpointPorts,
   observe_reconciliation : (InstalledLocalModelResumeOriginal) -> Result[
     Unit,
     InstalledLocalRuntimeIssue,
@@ -375,17 +376,17 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               claimant,
               clock,
             },
-            project_selection => {
+            saved => {
               journal
               .adopted_sdk_model_recovery_approval_in_original_read(
                 original.policy,
-                project_selection~,
+                saved,
               )
               .map_err(issue => ModelApproval(issue))
             },
             (plan, index, prefix, suffix) => {
               submission.original_model_provider(
-                plan.materials.compilation.infers[index],
+                plan.graphs[index],
                 plan.bounds[index],
                 index,
                 prefix,
@@ -424,6 +425,21 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 self.original.project_files,
               ),
             ),
+            adopt_effect=Some((saved, materials, work) => {
+              original.prepare_scheduled_effect_work(
+                self.original,
+                runtime,
+                journal,
+                selected,
+                assets,
+                contracts,
+                ports,
+                saved,
+                materials,
+                work,
+                clock,
+              )
+            }),
           )
           .map_err(issue => Submission(issue))
           .bind(resumed => {
@@ -454,6 +470,16 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                   resumed
                 })
               @installed_host.OriginalModelResumeStopped(_) => Ok(resumed)
+              @installed_host.OriginalEffectModelResumeReady => {
+                submission.model.resume_reference = Some({
+                  namespace_id: original.installation.namespace_id,
+                  scope: @host.client_request_authority_scope_cid(
+                    selected.request(),
+                  ),
+                  definition_cid: selected.run_definition_cid(),
+                })
+                Ok(resumed)
+              }
               @installed_host.OriginalModelResumeNotClaimed(reason) =>
                 if reason is @host.ModelClaimNeedsObservation {
                   observe_reconciliation(original).map(_ => resumed)
@@ -473,7 +499,11 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
     ignore(journal.return_original_read_metadata(metadata))
     return observed
   }
-  if observed is Ok(@installed_host.OriginalModelResumeReady(_)) &&
+  if observed
+    is Ok(
+      @installed_host.OriginalModelResumeReady(_)
+      | @installed_host.OriginalEffectModelResumeReady,
+    ) &&
     submission.model.ready is Some(_) {
     return observed
   }
@@ -482,10 +512,152 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
     self.original.forget_submission(submission)
   }
   match observed {
-    Ok(@installed_host.OriginalModelResumeReady(_)) =>
-      Err(Submission(Configuration))
+    Ok(
+      @installed_host.OriginalModelResumeReady(_)
+      | @installed_host.OriginalEffectModelResumeReady,
+    ) => Err(Submission(Configuration))
     _ => observed.bind(resumed => cleanup.map(_ => resumed))
   }
+}
+
+///|
+/// Adopt the original registered Effect Plan using the same scoped Store
+/// and physical providers already lent by the checkpoint entry.
+fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
+  self : Self,
+  owner : InstalledLocalRuntime,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+  selected : @installed_host.NativeLocalCheckpointSelection,
+  assets : @host.ClientLocalProductAssets,
+  contracts : @client.ClientInstalledSequenceContracts,
+  ports : InstalledLocalCheckpointPorts,
+  saved : @host.ClientModelResumePreparationOriginal,
+  materials : @host.ClientEffectRunMaterials,
+  model : @installed_host.NativeClientMockModelWork,
+  clock : () -> String,
+) -> Result[Unit, InstalledLocalSubmissionIssue] {
+  let submission = self.submission
+  guard submission.model.ready is None &&
+    submission.parent is Some(parent) &&
+    submission.scope.original_execution() is Some((arena, execution)) &&
+    runtime.query_contract_assets() is Ok(Some(query_contracts)) &&
+    saved.retention is Some(retention) &&
+    self.installation.store_record_bytes > 0L &&
+    self.installation.store_record_bytes <= 2147483647L else {
+    return Err(Configuration)
+  }
+  let adopted = match journal.adopted_sdk_source_in_original_read() {
+    Ok(Some(context)) if context.source.bind(source => source.resident())
+      is Some(_) => context.source
+    Ok(_) => return Err(UnsupportedProfile)
+    Err(issue) => return Err(Journal(issue))
+  }
+  let sizing = if ports.site.has_create_transport() {
+    Some(ports.site.registered_create_sizing())
+  } else {
+    None
+  }
+  let (principal, _) = self.policy.subjects()
+  let registered = match
+    journal.prepare_registered_effect_in_original_read(
+      materials.prepared,
+      sizing,
+      store_principal=Some(principal),
+    ) {
+    Ok(Some(plan)) => plan
+    Ok(None) => return Err(UnsupportedProfile)
+    Err(issue) => return Err(Journal(issue))
+  }
+  let readers = submission.file.request_source_readers(
+    adopted,
+    journal,
+    None,
+    declarations=None,
+    cooperative=Some(registration => {
+      @engine.installed_engine_read(ports.engine, registration)
+    }),
+  )
+  let (work, managed) = match
+    submission.with_request_preparation(journal, () => {
+      registered
+      .adopt_resumed_model_work(
+        saved,
+        materials,
+        model,
+        parent,
+        self.input,
+        query_contracts,
+        contracts,
+        assets,
+        readers,
+        work => submission.effect_work = Some(work),
+      )
+      .map(adopted => {
+        submission.managed = Some(adopted.1)
+        submission.parent = None
+        adopted
+      })
+      .map_err(issue => {
+        match issue {
+          Plan(cause) | ModelScope(cause) => Managed(cause)
+          Body(cause) => RequestBody(cause)
+          _ => PublicationUnavailable
+        }
+      })
+    }) {
+    Ok(adopted) => adopted
+    Err(issue) => return Err(issue)
+  }
+  let target = match
+    submission.bind_file_effect_target(
+      registered,
+      ports.site,
+      runtime,
+      journal,
+      owner,
+    ) {
+    Ok(target) => target
+    Err(issue) => return Err(issue)
+  }
+  let installation = { ..self.installation, retention, }
+  submission.model.ready = Some(async fn(_now, _yield_turn) noraise {
+    let mut proposal = None
+    let mut target_issue = None
+    let physical = submission.file_effect_ports(
+      arena,
+      execution,
+      owner.root_primitives,
+      () => (self.operation, self.store),
+      clock,
+      issue => if proposal is None { proposal = Some(issue) },
+      issue => if target_issue is None { target_issue = Some(issue) },
+    )
+    work.run_resumed_model_in_original_read(
+      journal,
+      managed,
+      self.policy,
+      self.operation,
+      self.store,
+      installation,
+      saved,
+      model,
+      physical,
+      { target, stop: ports.site.stop_port().unwrap_or(() => ()), },
+      selected.reference(),
+      installation.store_record_bytes.to_int(),
+      async fn(model, operation, _) raise Error {
+        model.await_cooperative_file_effect_http(operation)
+      },
+    ) catch {
+      issue =>
+        return Err(
+          installed_local_file_effect_issue(issue, proposal, target_issue),
+        )
+    }
+    Ok(@installed_host.WaitingOriginalEffectReview)
+  })
+  Ok(())
 }
 
 ///|
@@ -517,7 +689,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_work(
         principal,
         connection,
         execution.request_identity(),
-        execution.plan.materials.prepared,
+        execution.plan.compiled.owner,
         publication.run,
       ) {
       Ok((entry, generations)) =>
@@ -621,7 +793,9 @@ fn installed_model_resume_issue(
     ResumeJournal(cause) => Journal(cause)
     ResumeStore(cause) => StoreOperation(cause)
     ResumeHttp(cause) => ModelWork(Transport(cause))
-    ResumeRequest(@client.Preparation(cause)) => Request(cause)
+    ResumeRequest(@installed_host.SavedTaskRecovery(@client.Preparation(cause)))
+    | ResumeRequest(@installed_host.SavedEffectPreparation(cause)) =>
+      Request(cause)
     ResumeRequest(_)
     | ResumeAdmission(@installed_host.RecoveredModelQuantities) =>
       PublicationUnavailable
@@ -660,7 +834,7 @@ fn InstalledLocalSubmission::whole_model_admission(
       recovery,
       (index, prefix, suffix) => {
         self.original_model_provider(
-          recovery.plan.materials.compilation.infers[index],
+          recovery.plan.graphs[index],
           recovery.plan.bounds[index],
           index,
           prefix,
@@ -834,7 +1008,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
     },
     (plan, index, prefix, suffix) => {
       submission.original_model_provider(
-        plan.materials.compilation.infers[index],
+        plan.graphs[index],
         plan.bounds[index],
         index,
         prefix,

@@ -16,6 +16,7 @@ struct NativeLocalEffectReview {
   mut checkpoint_confirmed : Bool
   mut waiting_attempted : Bool
   mut waiting : NativeClientRunRecord?
+  mut prior_waiting_revision : Int64?
   mut _retained_display_constructor_bytes : Int64
 }
 
@@ -160,7 +161,7 @@ priv enum NativeEffectWaitingMaterial {
 /// The caller can use the waiting projection after this Journal loan returns.
 fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   self : Self,
-  first : NativeClientWorkFirstStart,
+  origin : NativeEffectReviewOrigin,
   definition : @publication.PublicationContract,
   namespace_id : String,
   principal : String,
@@ -177,6 +178,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   retained_metadata : Int64,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
+  let request = origin.request()
   try {
     let saved : NativeLocalEffectReview = {
       _retained_store: store,
@@ -195,6 +197,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       checkpoint_confirmed: false,
       waiting_attempted: false,
       waiting: None,
+      prior_waiting_revision: None,
       _retained_display_constructor_bytes: 0L,
     }
     retain(saved)
@@ -248,12 +251,9 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
         )
       }
       BeforeRead(waiting) => {
-        guard waiting.matches_run(
-            first.request,
-            allowed,
-            definition,
-            checkpoint,
-            resume_binding,
+        guard origin is StartedEffectReview(_) &&
+          waiting.matches_run(
+            request, allowed, definition, checkpoint, resume_binding,
           ) &&
           waiting.review.continuation() == continuation_wire else {
           return Err(ForeignOriginal)
@@ -300,7 +300,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
         let operations = queries.operation_access()
         let write = borrowed.rows
         let record = match
-          host.journal.retained(first.request, reads=Some(operations.reads)) {
+          host.journal.retained(request, reads=Some(operations.reads)) {
           Ok(Some(value)) => value
           Ok(None) => return Err(Journal(CustodyLost))
           Err(issue) => return Err(Journal(issue))
@@ -314,14 +314,21 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           Ok(value) => value
           Err(issue) => return Err(Journal(issue))
         }
-        if !physical_equal(first.journal, host.journal) ||
-          first.definition_cid !=
+        let owns = match origin {
+          StartedEffectReview(first) =>
+            physical_equal(first.journal, host.journal) &&
+            record.revision >= first.observed_revision &&
+            first.owns_execution(record)
+          ResumedModelEffectReview(claim, _, _) =>
+            claim.permits_entry &&
+            claim.owns_recorded_model_response(record, current_time())
+        }
+        if !owns ||
+          origin.definition_cid() !=
           @publication.publication_contract_identity(definition) ||
-          record.revision < first.observed_revision ||
           !record.dispatch_reserved ||
           !record.physical_start_claimed ||
           record.cancellation_requested() ||
-          !first.owns_execution(record) ||
           record.effect_material_originals is None ||
           record.publication_binding != Some(store_binding) ||
           (expected_authority is Some(original) && authority != original) ||
@@ -329,7 +336,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           @publication.publication_contract_identity(definition) {
           return Err(Journal(ForeignRun))
         }
-        let scope = @host.client_request_authority_scope_cid(first.request)
+        let scope = @host.client_request_authority_scope_cid(request)
         let current = () => {
           if !owner_current() {
             return false
@@ -341,7 +348,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
               // cached Read decision without changing the original owner.
               write.authority.capture is Some(capture) &&
               physical_equal(capture, self) &&
-              write.authority.current_for(host.journal, first.request)
+              write.authority.current_for(host.journal, request)
             None =>
               self.original_submit_allowed(
                 host, material, principal, connection, scope,
@@ -380,7 +387,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                 () => if current() { Ok(()) } else { Err(AuthorizationDenied) },
                 checkpoint_owner=Some(
                   (
-                    @host.client_request_scope_cid(first.request),
+                    @host.client_request_scope_cid(request),
                     checkpoint.checkpoint_cid,
                   ),
                 ),
@@ -433,35 +440,57 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             .map_err(issue => PublicationObservation(issue))
           }
           let waiting = match
-            (if first.target_claim is Some(claim) {
-              self.wait_after_target_read(
-                host,
-                queries,
-                namespace_id,
-                store_binding,
-                first,
-                claim,
-                persisted,
-                resume_binding,
-                target,
-                current_time(),
-                current,
-                stage,
-              )
-            } else {
-              host.journal.wait_effect_checkpoint_with_operations(
-                first.request,
-                allowed,
-                persisted,
-                record.revision,
-                resume_binding,
-                [],
-                current_time(),
-                current,
-                operations~,
-                target~,
-                stage_review=Some(stage),
-              )
+            (match origin {
+              StartedEffectReview(first) if first.target_claim is Some(claim) =>
+                self.wait_after_target_read(
+                  host,
+                  queries,
+                  namespace_id,
+                  store_binding,
+                  first,
+                  claim,
+                  persisted,
+                  resume_binding,
+                  target,
+                  current_time(),
+                  current,
+                  stage,
+                )
+              StartedEffectReview(_) =>
+                host.journal.wait_effect_checkpoint_with_operations(
+                  request,
+                  allowed,
+                  persisted,
+                  record.revision,
+                  resume_binding,
+                  [],
+                  current_time(),
+                  current,
+                  operations~,
+                  target~,
+                  stage_review=Some(stage),
+                )
+              ResumedModelEffectReview(claim, preparation, restored) =>
+                self
+                .wait_after_effect_model(
+                  host,
+                  queries,
+                  namespace_id,
+                  (authority, device, inode),
+                  claim,
+                  preparation,
+                  restored,
+                  persisted,
+                  resume_binding,
+                  current_time,
+                  current,
+                  stage,
+                )
+                .map(pair => {
+                  let (waiting, prior) = pair
+                  saved.prior_waiting_revision = Some(prior)
+                  waiting
+                })
             }) {
             Ok(value) => value
             Err(issue) => {
@@ -491,6 +520,175 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   } catch {
     NativeMockModelStop(issue) => Err(issue)
   }
+}
+
+///|
+/// Archive the original Model checkpoint and install the separate Effect
+/// review in the same write. The current Model lease never grants Effect I/O.
+fn NativeLocalJournalCapture::wait_after_effect_model(
+  self : Self,
+  host : NativeLocalHostConnection,
+  queries : NativeLocalJournalReadQueries,
+  namespace_id : String,
+  store_identity : (String, UInt64, UInt64),
+  claim : NativeClaimedModelResume,
+  preparation : @host.ClientModelResumePreparationOriginal,
+  restored : @host.ClientEffectRunMaterials,
+  persisted : @checkpoint.PersistedCheckpoint,
+  next_binding : @checkpoint.ResumeBinding,
+  clock : () -> String,
+  current : () -> Bool,
+  stage : () -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[(NativeClientRunRecord, Int64), NativeClientRunJournalIssue] {
+  let (authority, device, inode) = store_identity
+  let request = claim.original.request
+  let definition = preparation.definition
+  let scope = @host.client_request_authority_scope_cid(request)
+  let definition_cid = @publication.publication_contract_identity(definition)
+  guard claim.permits_entry &&
+    claim.selected.run_definition_cid() == definition_cid &&
+    @host.select_client_local_node_values_publication_binding(
+      definition, namespace_id, authority, device, inode,
+    )
+    is Some(publication) &&
+    @host.client_local_node_values_publication_binding_originals(
+      publication, definition,
+    )
+    is Some((_, store_binding)) else {
+    return Err(CustodyLost)
+  }
+  let reads = Some(queries.access())
+  host.journal.transaction_with_reads(
+    () => {
+      guard current() else { return Err(AuthorizationDenied) }
+      let locator_key = @host.client_checkpoint_locator_key(
+        scope,
+        claim.selected.checkpoint_id(),
+      )
+      let locator = match
+        client_journal_read(
+          host.database,
+          "client_checkpoint_id_index",
+          locator_key,
+          reads~,
+        ) {
+        Ok(Some(locator)) => locator
+        Ok(None) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+      let before = match
+        client_journal_read(
+          host.database,
+          "client_runs",
+          @host.client_request_scope_cid(request),
+          reads~,
+        ) {
+        Ok(Some(before)) => before
+        Ok(None) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+      let original = match
+        self.read_checkpoint_at_locator(
+          host,
+          queries,
+          namespace_id,
+          scope,
+          store_binding,
+          locator,
+          retain_output=true,
+        ) {
+        Ok(Some(ClosedModelReview(original))) => original
+        Ok(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+      let at = clock()
+      guard @values.timestamp_epoch_milliseconds(at) is Some(now) &&
+        original.checkpoint.artifact.checkpoint_cid ==
+        claim.selected.checkpoint_cid() else {
+        return Err(CustodyLost)
+      }
+      let capture = match host.configured_https_policy {
+        Some(policy) =>
+          original.effect_capture_original(
+            claim.lease,
+            now,
+            preparation,
+            restored,
+            publication,
+            policy,
+          )
+        None =>
+          original.effect_capture_from_local_original(
+            claim.lease,
+            now,
+            preparation,
+            restored,
+            publication,
+            scope,
+          )
+      }
+      guard capture is Some(capture) else { return Err(CustodyLost) }
+      let replacement = match
+        @host.prepare_client_checkpoint_replacement(
+          before,
+          locator,
+          claim.lease.claim,
+          claim.lease.binding,
+          store_binding,
+          now,
+          persisted.artifact,
+          at,
+          (bytes, nodes, depth) => {
+            self.prepare_model_entry_construction(
+              Some(bytes),
+              nodes~,
+              depth~,
+              retain_output=true,
+            )
+            is Ok(_)
+          },
+          value => queries.prepare_run_decode(value),
+          model_lease=Some(claim.lease),
+          next_binding=Some(next_binding),
+          target_capture=Some((capture, [])),
+        ) {
+        Ok(replacement) => replacement
+        Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)
+        Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
+        Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
+      }
+      match stage() {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+      guard current() &&
+        @values.timestamp_epoch_milliseconds(clock()) is Some(now) &&
+        replacement.write_plan(now) is Ok(plan) else {
+        return Err(AuthorizationDenied)
+      }
+      if queries.stage_journal_write_plan(plan)
+        is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {
+        return Err(issue)
+      }
+      guard current() &&
+        @values.timestamp_epoch_milliseconds(clock()) is Some(now) &&
+        replacement.write_plan(now) is Ok(_) else {
+        return Err(AuthorizationDenied)
+      }
+      match host.journal.retained(request, reads~) {
+        Ok(Some(record)) if record.revision == before.revision + 1L &&
+          record.checkpoint is Some(saved) &&
+          saved.artifact == replacement.next.artifact &&
+          saved.binding == next_binding &&
+          saved.state == replacement.next.state &&
+          saved.effect_authorization == replacement.next.effect_authorization =>
+          Ok((record, replacement.prior_waiting_revision))
+        Ok(_) => Err(CustodyLost)
+        Err(issue) => Err(issue)
+      }
+    },
+    reads~,
+  )
 }
 
 ///|

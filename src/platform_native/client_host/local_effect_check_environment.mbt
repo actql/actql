@@ -427,7 +427,36 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
             fund,
           )
           match declared {
-            Ok(Some(declaration)) => mutation_declarations.push(declaration)
+            Ok(Some((rows, mappings, connection))) => {
+              // An existing adopted Source alias may name this exact Site's
+              // visible target. The ordinary publication binds the Mapping
+              // only after matching the alias's checked view and schema.
+              if host.session.source_originals is Some(sources) &&
+                sources.https_site() is Some(source) &&
+                source.sites.any(selected => {
+                  selected.site_file == document.site_file &&
+                  selected.connector_id == Some(rows.connector_id) &&
+                  selected.profile_version == Some(registration.source_profile) &&
+                  !selected.query_aliases.is_empty()
+                }) {
+                guard native_linked_target_inventory_cost(mappings.length())
+                  is Some(cost) &&
+                  fund(cost, cost) else {
+                  return Err(ConfigurationLimit)
+                }
+                linked_targets[mutation_declarations.length()] = {
+                  capture: self,
+                  manifest_cid: host.session.settings.manifest_cid,
+                  principal: document.principal,
+                  connection,
+                  site_file: document.site_file,
+                  declaration: rows,
+                  mappings: Array(capacity=mappings.length()),
+                  targets: Map([]),
+                }
+              }
+              mutation_declarations.push((rows, mappings))
+            }
             Ok(None) => ()
             Err(issue) => return Err(issue)
           }

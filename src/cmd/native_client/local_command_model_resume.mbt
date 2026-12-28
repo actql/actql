@@ -297,7 +297,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   ) {
     self.configured_native_model_provider(
       business,
-      plan.materials.compilation.infers[index],
+      plan.graphs[index],
       plan.bounds[index],
       index,
       prefix,
@@ -380,7 +380,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       (index, prefix, suffix) => {
         self.configured_native_model_provider(
           business,
-          recovery.plan.materials.compilation.infers[index],
+          recovery.plan.graphs[index],
           recovery.plan.bounds[index],
           index,
           prefix,
@@ -407,11 +407,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           runtime,
           checkpoint,
           request,
-          project_selection => {
+          saved => {
+            let project_selection = saved.project_source_selection
             let approval = if configuration.adopted_sdk() is Some(adopted) {
               capture.adopted_sdk_model_recovery_approval_in_original_read(
                 adopted.policy,
-                project_selection~,
+                saved,
               )
             } else {
               guard configuration.model_authorization is Some(authorization) else {
@@ -538,6 +539,8 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       )
       match resumed {
         @local_host.OriginalModelResumeReady(execution) => execution
+        @local_host.OriginalEffectModelResumeReady =>
+          stop("LocalOriginalModelExecutionUnavailable")
         @local_host.OriginalModelResumeStopped(state) => return Some(state)
         @local_host.OriginalModelResumeNotClaimed(_) =>
           stop("LocalOriginalModelClaimUnavailable")
@@ -617,7 +620,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       capture,
       principal,
       connection,
-      plan.materials.prepared,
+      plan.compiled.owner,
       plan.compiled,
       definition,
       execution.request_identity(),
@@ -716,7 +719,10 @@ fn local_original_model_resume_issue(
     ResumeJournal(cause) => CommandAdoption(cause)
     ResumeStore(cause) => CommandStoreOperation(cause)
     ResumeHttp(cause) => CommandBusinessModelHttp(cause)
-    ResumeRequest(@local_values.Preparation(cause)) =>
+    ResumeRequest(
+      @local_host.SavedTaskRecovery(@local_values.Preparation(cause)),
+    )
+    | ResumeRequest(@local_host.SavedEffectPreparation(cause)) =>
       CommandRequestPreparation(cause)
     ResumeAdmission(@local_host.RecoveredModelScopes(cause)) =>
       CommandBusinessModelPlan(cause)

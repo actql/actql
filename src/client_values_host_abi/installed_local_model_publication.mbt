@@ -37,8 +37,13 @@ async fn InstalledLocalSdkLease::publish_original_model_work(
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   guard self.original.journal is Some(journal) &&
     self.original.submission_slot(submission) is Some(_) &&
-    physical_equal(submission.connection, self.connection) &&
-    submission.model.publication is Some(publication) &&
+    physical_equal(submission.connection, self.connection) else {
+    return Err(Submission(Configuration))
+  }
+  if work is @installed_host.WaitingOriginalEffectReview {
+    return Ok(())
+  }
+  guard submission.model.publication is Some(publication) &&
     submission.model.resume_reference is Some(reference) &&
     submission.publication_store.operation is Some(operation) else {
     return Err(Submission(Configuration))

@@ -44,6 +44,76 @@ test "saved Model Project refusal cannot open an installed File source" {
 }
 
 ///|
+test "saved Effect Model Query holdings keep the original Run and occurrence" {
+  let definition = "sha256:" + "1".repeat(64)
+  let requirement = "sha256:" + "2".repeat(64)
+  let body = (index, rows) => {
+    @utf8.encode(
+      (
+        $|{"binding":"\{definition}/\{index}","completed_at":"2026-12-28T00:00:01.000Z","descriptor":"original descriptor","input_logical":"original logical","requirement_cid":"\{requirement}","rows":\{rows},"source_evidence":"original Source evidence","started_at":"2026-12-28T00:00:00.000Z","version":"actql-model-query-source-capture/0.1"}
+      ),
+    )
+  }
+  let first = body(
+    0,
+    (
+      #|["first"]
+    ),
+  )
+  let second = body(
+    1,
+    (
+      #|["second"]
+    ),
+  )
+  let fund = (bytes, nodes, depth) => bytes > 0 && nodes > 0 && depth == 2
+  let left = read_waiting_effect_query_source(first, definition + "/0", 1, fund).unwrap()
+  let right = read_waiting_effect_query_source(
+    second,
+    definition + "/1",
+    1,
+    fund,
+  ).unwrap()
+  assert_eq(left.binding, definition + "/0")
+  assert_eq(left.requirement_cid, requirement)
+  assert_eq(left.rows, ["first"])
+  assert_eq(right.rows, ["second"])
+  assert_eq(right.descriptor, "original descriptor")
+  assert_eq(right.logical, "original logical")
+  assert_eq(right.evidence, "original Source evidence")
+  assert_eq(right.started, "2026-12-28T00:00:00.000Z")
+  assert_eq(right.completed, "2026-12-28T00:00:01.000Z")
+  assert_true(
+    read_waiting_effect_query_source(second, definition + "/0", 1, fund)
+    is Err(CustodyLost),
+  )
+  assert_true(
+    read_waiting_effect_query_source(
+      first,
+      "sha256:" + "3".repeat(64) + "/0",
+      1,
+      fund,
+    )
+    is Err(CustodyLost),
+  )
+  assert_true(
+    read_waiting_effect_query_source(first, definition + "/0", 1, (_, _, _) => {
+      false
+    })
+    is Err(CapacityExceeded),
+  )
+  assert_true(
+    read_waiting_effect_query_source(
+      body(0, "[42]"),
+      definition + "/0",
+      1,
+      fund,
+    )
+    is Err(CustodyLost),
+  )
+}
+
+///|
 #cfg(target="js")
 test "saved Model borrows only the single HTTPS Site of the adopted operator Read" {
   let (path, sources, originals) = funded_adoption_settings_fixture(

@@ -2,7 +2,7 @@
 pub(all) enum NativeOriginalModelResumeIssue {
   ResumeJournal(NativeLocalAdoptionIssue)
   ResumeStore(NativeLocalStoreOperationIssue)
-  ResumeRequest(@local.ClientRequestModelRecoveryMaterialsIssue)
+  ResumeRequest(NativeSavedModelCompilerIssue)
   ResumeHttp(NativeClientModelHttpIssue)
   ResumePlan(NativeSavedModelWorkIssue)
   ResumeAdmission(NativeRecoveredModelAdmissionIssue)
@@ -59,6 +59,7 @@ pub fn NativeOriginalModelResumeExecution::request_identity(
 ///|
 pub enum NativeOriginalModelResumeStart {
   OriginalModelResumeReady(NativeOriginalModelResumeExecution)
+  OriginalEffectModelResumeReady
   OriginalModelResumeStopped(String)
   OriginalModelResumeNotClaimed(@host.ClientModelResumeClaim)
 }
@@ -72,7 +73,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   runtime : NativeLocalPackagedRuntime,
   selected : NativeLocalCheckpointSelection,
   request : NativeOriginalModelResumeRequest[Input],
-  approval : (String?) -> Result[NativeLocalModelApproval, Issue],
+  approval : (@host.ClientModelResumePreparationOriginal) -> Result[
+    NativeLocalModelApproval,
+    Issue,
+  ],
   provider : (
     NativeOriginalModelHttpRecoveryPlan,
     Int32,
@@ -96,6 +100,11 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
     (NativeLocalModelReadOwnership) -> Unit,
     (@local.ClientInstalledManagedRun) -> Unit,
   ) -> Result[@local.ClientInstalledManagedRun, Issue])? = None,
+  adopt_effect~ : ((
+    @host.ClientModelResumePreparationOriginal,
+    @host.ClientEffectRunMaterials,
+    NativeClientMockModelWork,
+  ) -> Result[Unit, Issue])? = None,
 ) -> Result[NativeOriginalModelResumeStart, Issue] {
   guard request.store_record_bytes > 0L &&
     request.store_record_bytes <= 2147483647L else {
@@ -140,7 +149,25 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
             operation
             .finish_original_business(compiled, store_issue)
             .bind(prepared => {
-              if @host.prepared_client_has_checked_sources(prepared.0.prepared) &&
+              if prepared.0 is EffectMaterials(materials) &&
+                (
+                  adopt_effect is None ||
+                  !(materials.compilation.compiled.infers is [graph] &&
+                  @host.select_client_effect_composed_model_keyed_acquisition(
+                    materials.prepared,
+                    graph,
+                  )
+                  is Ok(None)) ||
+                  @host.prepared_client_uses_graph_carrier(prepared.2.owner) ||
+                  @host.prepared_client_has_graph_task_output(prepared.2.owner)
+                ) {
+                @host.clear_prepared_client_effect_custody_after_cleanup(
+                  materials.prepared,
+                )
+                Err(issue(ResumeFileUnavailable))
+              } else if @host.prepared_client_has_checked_sources(
+                  prepared.2.owner,
+                ) &&
                 file_admission is None {
                 Err(issue(ResumeFileUnavailable))
               } else {
@@ -168,6 +195,37 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         return Ok(OriginalModelResumeStopped(state))
       OriginalModelNotClaimed(reason) =>
         return Ok(OriginalModelResumeNotClaimed(reason))
+    }
+    if recovery.plan.materials is EffectMaterials(materials) {
+      guard adopt_effect is Some(adopt) else {
+        return Err(issue(ResumeFileUnavailable))
+      }
+      return self
+        .attach_original_model_http_resume_in_original_read(
+          runtime,
+          recovery.plan,
+          selected.request(),
+          recovery.original.definition,
+          CheckpointOwner(claim),
+          operation,
+          store,
+          principal,
+          connection,
+          request.namespace_id,
+          request.clock,
+          retain_work,
+          request.account_source,
+          native_http_diagnostic_ceiling,
+        )
+        .map_err(cause => issue(ResumeWork(cause)))
+        .bind(result => {
+          guard result is (0, [work]) else {
+            return Err(issue(ResumeFileUnavailable))
+          }
+          adopt(recovery.original, materials, work).map(_ => {
+            OriginalEffectModelResumeReady
+          })
+        })
     }
     self
     .prepare_original_model_completion_work(
@@ -244,7 +302,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
     retain_reads(reads)
   }
   let admitted = if @host.prepared_client_has_checked_sources(
-      plan.materials.prepared,
+      plan.compiled.owner,
     ) {
     guard file_admission is Some(admit) else {
       return Err(issue(ResumeFileUnavailable))
@@ -459,7 +517,7 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
     principal,
     connection,
     self.request,
-    plan.materials.prepared,
+    plan.compiled.owner,
     plan.compiled,
     self.original.definition,
     self.contracts,
@@ -489,6 +547,7 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
 ///|
 pub(all) enum NativeCompletedOriginalModelWork {
   WaitingOriginalModel(String)
+  WaitingOriginalEffectReview
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal
@@ -680,7 +739,7 @@ async fn NativeOriginalModelResumeExecution::open_whole_file_work(
   match
     host.journal.validate_prepared_run_binding(
       self.request,
-      plan.materials.prepared,
+      plan.compiled.owner,
       plan.compiled,
       self.original.definition,
     ) {
@@ -754,7 +813,7 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
   if self.requirements is None &&
     host.journal.validate_prepared_run_binding(
       self.request,
-      plan.materials.prepared,
+      plan.compiled.owner,
       plan.compiled,
       saved.definition,
     )
@@ -781,7 +840,7 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
   .bind(publisher => {
     retain(publisher)
     @host.prepared_client_authoring_context_evidence(
-      plan.materials.prepared,
+      plan.compiled.owner,
       plan.authoring,
       65536,
       8192,
@@ -806,7 +865,7 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
           operation: self.operation,
           models: self.works,
           awaiting_http_stop: None,
-          graphs: plan.materials.compilation.infers,
+          graphs: plan.graphs,
           result_payload_bytes,
           authoring,
           intent,

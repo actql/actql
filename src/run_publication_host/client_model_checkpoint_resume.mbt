@@ -102,6 +102,7 @@ pub struct ClientModelResumePreparationOriginal {
   intent : ClientSubmittedIntent
   materials_wire : String
   effect : ClientEffectResumeSubmission?
+  effect_retained_input : ClientEffectRetainedSubmissionInput?
   priv effect_packet_wire : String?
   result_policy : @publication.CapturedEffectDependencyBody
   retention : @publication.PublicationContract?
@@ -138,6 +139,22 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
       (None, Some(packet)) => packet.materials_wire
       _ => return Err(custody_lost)
     }
+    let effect_retained_input = if material is Some(packet) &&
+      client_request_input_cid(run.request) !=
+      source_free_caller_input_intent_cid() {
+      match
+        prepare_client_effect_retained_submission_input(
+          original.record.reference,
+          original.record.intent,
+          run.request,
+          packet.run_definition_cid,
+        ) {
+        Ok(input) => Some(input)
+        Err(_) => return Err(custody_lost)
+      }
+    } else {
+      None
+    }
     let original_policy = match saved_policy {
       None => None
       Some(wire) => {
@@ -170,6 +187,7 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(
         intent: original.record.intent,
         materials_wire,
         effect,
+        effect_retained_input,
         effect_packet_wire: run.effect_material_originals,
         result_policy,
         retention: original_policy.map(details => details.retention),
@@ -186,6 +204,7 @@ pub struct ClientModelResumeLease {
   claim : @checkpoint.ResumeClaim
   intent_id : String
   lease_expires_ms : Int64
+  binding : @checkpoint.ResumeBinding
   priv run_revision : Int64
   priv checkpoint_cid : String
   priv scope_cid : String
@@ -998,6 +1017,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
         claim,
         intent_id,
         lease_expires_ms,
+        binding: checkpoint.binding,
         run_revision: row.revision + 1L,
         checkpoint_cid: checkpoint.artifact.checkpoint_cid,
         scope_cid: checkpoint.artifact.checkpoint.required_artifact_cid,
@@ -1171,6 +1191,7 @@ pub fn[E] read_client_settled_model_preparation(
         intent: snapshot.record.intent,
         materials_wire,
         effect: None,
+        effect_retained_input: None,
         effect_packet_wire: None,
         result_policy,
         retention: Some(details.retention),

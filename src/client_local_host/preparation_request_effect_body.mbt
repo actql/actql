@@ -641,6 +641,75 @@ pub fn[I] complete_and_adopt_request_effect_run(
 }
 
 ///|
+/// Transfer this recovery Request to its checked Effect Plan. Its working
+/// reservation already owns restoration of the authenticated compiler. The
+/// ordinary Effect Scope and managed adoption still own their reservations.
+pub fn[I] adopt_request_recovered_effect_model_run(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  materials : @publication_host.ClientEffectRunMaterials,
+  compiled : @publication_host.ClientCompiledRun,
+  plan : ClientInstalledEffectManagedPlan,
+  quantities : @resources.QuantityAmounts,
+  retain_scopes : (Array[@publication_host.ClientModelReadScope]) -> Unit,
+) -> Result[ClientInstalledManagedRun, ClientEffectRequestAdoptionIssue] {
+  let refusal = ClientEffectRequestAdoptionIssue::Preparation(ForeignOriginal)
+  guard physical_equal(plan.request, request) &&
+    physical_equal(plan.prepared, materials.prepared) &&
+    physical_equal(materials.run_definition, definition) &&
+    materials.request is Some(original_request) &&
+    @publication_host.client_request_identity_relation(
+      original_request, request,
+    )
+    is SameRequest &&
+    @publication_host.client_compiled_run_matches_effect(
+      compiled,
+      materials.prepared,
+      materials.compilation,
+    ) &&
+    @publication_host.check_client_compiled_run_definition(compiled, definition)
+    is Ok(_) &&
+    plan.model is Some(model) &&
+    physical_equal(model.compiled, compiled) &&
+    physical_equal(model.definition, definition) &&
+    owner.program_capacity is None &&
+    owner.effect_capacity is None &&
+    owner.effect_plan is None &&
+    owner.program_domain_quote is None else {
+    return Err(refusal)
+  }
+  match request_model_recovery_ledger(owner, input, request, definition) {
+    Err(issue) => return Err(Preparation(issue))
+    Ok(_) => ()
+  }
+  owner.phase = Selecting
+  let continuation = match
+    @resources.continue_preparation_capacity(owner.capacity, input) {
+    Err(issue) => {
+      owner.phase = ModelRecovery
+      return Err(Preparation(Capacity(issue)))
+    }
+    Ok(continuation) => continuation
+  }
+  owner.compiled_effect = Some(materials.prepared)
+  owner.effect_capacity = Some(continuation)
+  owner.phase = EffectPlanReserved
+  prepare_request_effect_models_read_scopes(
+    owner,
+    input,
+    plan,
+    quantity_limits=Some(quantities),
+  )
+  .map_err(issue => Adoption(issue))
+  .bind(scopes => {
+    retain_scopes(scopes)
+    complete_and_adopt_request_effect_run(owner, input, plan, request, scopes)
+  })
+}
+
+///|
 /// The existing Effect Run adopts this SAME initial admission and original
 /// Plan body. Existing current permission, dispatch and retirement duties stay.
 pub fn[I] begin_request_effect_managed_run(

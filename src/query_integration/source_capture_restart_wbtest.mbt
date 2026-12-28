@@ -44,6 +44,7 @@ fn source_restart_requirement(
 fn source_restart_export(
   route : @mock.QueryRealization,
   binding : String,
+  fund~ : ((Int64, Int64) -> Bool)? = None,
 ) -> (@client_local_host.ClientSourceCaptureExport, @query.CapturedInputSource) raise {
   let (requirement, sequence) = source_restart_requirement()
   let (query_body, evidence_body) = query_evidence_test_bodies()
@@ -66,7 +67,10 @@ fn source_restart_export(
   ).unwrap()
   let source = @mock.mock_captured_source(issuer, attempt, observation).unwrap()
   let exported = @client_local_host.export_client_source_capture(
-    source, requirement, binding,
+    source,
+    requirement,
+    binding,
+    fund~,
   ).unwrap()
   @mock.close_mock_query_issuer(issuer)
   assert_false(@query.captured_source_available(source))
@@ -118,6 +122,38 @@ test "durable source bridge restores exact Native and Broad values under fresh c
     assert_false(@client_local_host.close_client_source_capture(owner))
     assert_false(@query.captured_source_available(restored))
   }
+}
+
+///|
+test "durable Query export funds the measured rows before restoring the same capture" {
+  let binding = "run-a/task-0/input-0/attempt-1/native/table-a/generation-1"
+  let measured_workspace = Ref(0L)
+  let (exported, _) = source_restart_export(
+    @mock.NativeQuery,
+    binding,
+    fund=Some((retained, working) => {
+      if retained == 0L {
+        measured_workspace.val = Int64::max(measured_workspace.val, working)
+      }
+      working >= retained
+    }),
+  )
+  assert_true(measured_workspace.val > 0L)
+  let (requirement, _) = source_restart_requirement()
+  let restored = source_restart_ok(
+    @client_local_host.restore_client_source_capture(
+      requirement,
+      @client_local_host.client_source_capture_export_requirement(exported),
+      binding,
+      @client_local_host.client_source_capture_export_binding(exported),
+      @client_local_host.client_source_capture_export_descriptor(exported),
+      @client_local_host.client_source_capture_export_rows(exported),
+      () => true,
+    ),
+  )
+  let source = @client_local_host.client_source_capture_source(restored).unwrap()
+  assert_eq(@query.captured_source_row_count(source), Some(2))
+  assert_true(@client_local_host.close_client_source_capture(restored))
 }
 
 ///|

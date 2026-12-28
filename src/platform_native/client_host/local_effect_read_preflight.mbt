@@ -169,7 +169,7 @@ fn NativeLocalFileEffectWork::wait_for_target_read(
   }
   match
     capture.save_effect_review_original_in_scope(
-      start,
+      StartedEffectReview(start),
       definition,
       namespace_id,
       principal,

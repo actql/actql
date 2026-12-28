@@ -1402,6 +1402,7 @@ async fn InstalledLocalSubmission::run_computation(
         adopted_sources,
         preparation,
         effect,
+        environment,
         scope,
         observed_at,
         now,

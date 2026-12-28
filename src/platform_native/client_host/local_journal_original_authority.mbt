@@ -561,6 +561,55 @@ pub fn NativeLocalJournalCapture::require_effect_source_in_original_read(
 }
 
 ///|
+/// A Model claim may identify the active Run but cannot authorize a Target
+/// read. Lend the same current Account decision as the first-start path.
+fn NativeLocalJournalCapture::require_resumed_effect_source_in_original_read(
+  self : Self,
+  claim : NativeClaimedModelResume,
+  principal : String,
+  control_connection : String,
+  source_connection : String,
+  resource : String,
+  clock : () -> String,
+  owner_current : () -> Bool,
+  https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.with_local_effect_start_authority(
+    claim.original.request,
+    principal,
+    control_connection,
+    owner_current,
+    Some((source_connection, resource)),
+    (journal, operations, current) => {
+      guard current() else { return Err(Journal(AuthorizationDenied)) }
+      require_resumed_effect_model_progress(
+        journal,
+        operations.reads,
+        claim,
+        clock(),
+      )
+    },
+    https_write~,
+  )
+}
+
+///|
+fn require_resumed_effect_model_progress(
+  journal : NativeClientRunJournal,
+  reads : NativeClientJournalReadAccess,
+  claim : NativeClaimedModelResume,
+  at : String,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  match journal.retained(claim.original.request, reads=Some(reads)) {
+    Ok(Some(run)) if claim.permits_entry &&
+      !run.cancellation_requested() &&
+      claim.owns_recorded_model_response(run, at) => Ok(())
+    Ok(_) => Err(Journal(AuthorizationDenied))
+    Err(issue) => Err(Journal(issue))
+  }
+}
+
+///|
 /// The same adopted configuration/caller scope under the original Read. This
 /// observes identity only; it issues no Submission, execution supply or grant.
 pub fn NativeLocalJournalCapture::authority_scope_cid_in_original_read(

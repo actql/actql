@@ -215,6 +215,20 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
           }
         }
+        let saved_import_originals = if has_result_imports &&
+          held.imports is None &&
+          work.local_observation is Some(original) &&
+          original.held.owner.saved_call_scope is Some(_) {
+          self.prepare_restored_model_effect_source_imports(
+            held,
+            model_unit,
+            work._retained_limits.output_work,
+            report,
+          )
+          Some(@host.RetainedResultOriginals)
+        } else {
+          None
+        }
         let acquired = {
           let mut inventory_workspace = 0L
           let before_inventory = if measured {
@@ -258,6 +272,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             1024,
             20,
             imports=held.imports,
+            saved_import_originals~,
             before_inventory~,
             before_body~,
           )

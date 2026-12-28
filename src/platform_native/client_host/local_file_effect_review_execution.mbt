@@ -180,6 +180,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     },
     preview => {
       self.prepare_model_effect_dependency_inventory(
+        run,
         proposals,
         materials,
         preview,
@@ -192,9 +193,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     ports,
     registered_targets~,
   )
-  guard work.first_start is Some(first) &&
-    self.source_start is Some(start) &&
-    physical_equal(first, start) &&
+  let owns = match self.resumed_model {
+    None =>
+      work.first_start is Some(first) &&
+      self.source_start is Some(start) &&
+      physical_equal(first, start)
+    Some(_) =>
+      self.source_start is None &&
+      work.claimed_model_resume() is Some(_) &&
+      work.require_effect_read_progress_in_original_read() is Ok(_)
+  }
+  guard owns &&
     models.last() is Some(last) &&
     last.local_observation is Some(_) &&
     models.all(model => {
@@ -271,6 +280,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
     journal, proposals, preview, captures, ports, progress, registered,
   )
   if commit_route is ApplyWithCurrentAccount(account_cid) {
+    guard self.resumed_model is None else {
+      raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
+    }
     self.apply_and_publish_direct_effect(
       journal, operation, store, installation, policy, reference, run, account_cid,
       registered, installations, connector_recovery, ports, current,

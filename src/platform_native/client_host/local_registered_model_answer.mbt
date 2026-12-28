@@ -1192,6 +1192,39 @@ pub fn NativeLocalJournalCapture::resolve_signed_model_checkpoint(
 }
 
 ///|
+/// Reobserve the archived signed answer with the original Reviewer and Host
+/// proofs. An archived Checkpoint has no continuation to enter.
+pub fn NativeLocalJournalCapture::resolve_archived_signed_model_checkpoint(
+  self : Self,
+  recorded : @host.ClientClosedModelCheckpointOriginal,
+  authorization : NativeLocalModelAuthorizationOriginal,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  resolution_wire : String,
+  approval_wire : String?,
+) -> Result[
+  @host.ClientConfiguredCheckpointReply,
+  NativeLocalRegisteredModelAnswerIssue,
+] {
+  guard @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+    is Some(at) else {
+    return Err(RegisteredModelAnswerUnavailable)
+  }
+  let (fund, _) = self.model_review_funding()
+  self.observe_recorded_model_answer(
+    recorded,
+    authorization,
+    principal,
+    connection,
+    ResolveSignedModelAnswer(resolution_wire, approval_wire),
+    at,
+    fund,
+    archived_namespace=Some(namespace_id),
+  )
+}
+
+///|
 fn NativeLocalJournalCapture::model_review_funding(
   self : Self,
 ) -> (
@@ -1485,6 +1518,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
   input : NativeLocalRegisteredModelAnswerInput,
   at : String,
   fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
+  archived_namespace~ : String? = None,
 ) -> Result[
   @host.ClientConfiguredCheckpointReply,
   NativeLocalRegisteredModelAnswerIssue,
@@ -1590,19 +1624,50 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
       if !current() {
         return Err(Journal(AuthorizationDenied))
       }
-      let live = match host.journal.retained(recorded.request, reads~) {
-        Ok(Some(value)) => value
-        Ok(None) => return Err(Journal(CustodyLost))
-        Err(issue) => return Err(Journal(issue))
+      let (actual, run_definition_cid) = match archived_namespace {
+        Some(namespace_id) => {
+          let scope = @host.client_request_authority_scope_cid(recorded.request)
+          let id = recorded.checkpoint.artifact.checkpoint.checkpoint_id
+          let original = match
+            self.read_archived_checkpoint_answer_in_snapshot(
+              host,
+              queries,
+              namespace_id,
+              scope,
+              id,
+              answer.checkpoint_cid,
+            ) {
+            Ok(Some(ArchivedModelOriginal(value))) => value
+            Ok(_) => return Err(Journal(CustodyLost))
+            Err(issue) => return Err(issue)
+          }
+          guard @host.client_request_identity_relation(
+              original.request,
+              recorded.request,
+            )
+            is SameRequest &&
+            original.checkpoint.artifact.checkpoint.run_definition_cid()
+            is Some(run_definition_cid) else {
+            return Err(Journal(CustodyLost))
+          }
+          (original.checkpoint, run_definition_cid)
+        }
+        None => {
+          let live = match host.journal.retained(recorded.request, reads~) {
+            Ok(Some(value)) => value
+            Ok(None) => return Err(Journal(CustodyLost))
+            Err(issue) => return Err(Journal(issue))
+          }
+          guard live.checkpoint is Some(actual) else {
+            return Err(Journal(CustodyLost))
+          }
+          (actual, @publication.publication_contract_identity(live.definition))
+        }
       }
-      guard live.checkpoint is Some(actual) &&
-        actual.artifact.checkpoint_cid == answer.checkpoint_cid &&
+      guard actual.artifact.checkpoint_cid == answer.checkpoint_cid &&
         actual.verified_wire == Some(wire) else {
         return Err(Journal(CustodyLost))
       }
-      let run_definition_cid = @publication.publication_contract_identity(
-        live.definition,
-      )
       let external_reviewer = match input {
         SignRegisteredModelAnswer(_, _) => None
         ResolveSignedModelAnswer(_, _) =>
@@ -1746,7 +1811,8 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
             @host.ClientConfiguredCheckpointReply::ExpiredCheckpointAnswer,
           )
       }
-      let pending_resume = if actual.state.status == @publication.Resuming {
+      let pending_resume = if archived_namespace is None &&
+        actual.state.status == @publication.Resuming {
         Some((actual.artifact.checkpoint.checkpoint_id, run_definition_cid))
       } else {
         None

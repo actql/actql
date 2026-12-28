@@ -10,24 +10,65 @@ pub fn[I] reserve_request_model_recovery_snapshot(
   nodes : Int32,
   depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
+  reserve_request_model_recovery_construction(
+    owner,
+    input,
+    request,
+    definition,
+    () => model_recovery_snapshot_capacity(bytes, nodes, depth),
+  )
+}
+
+///|
+/// The saved Source snapshot has the same parser layout before and after the
+/// recovery Request transfers its construction custody to the managed Plan.
+pub fn model_recovery_snapshot_capacity(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard program_artifact_parse_layout((bytes, nodes, depth)) is Some(geometry) &&
+    @execution.preparation_representation_cost(geometry.value) is Some(retained) &&
+    @execution.preparation_representation_cost(geometry.temporary)
+    is Some(scratch) &&
+    @execution.checked_preparation_add_product(retained, scratch, 1L)
+    is Some(execution) else {
+    return None
+  }
+  @execution.execution_capacity(retained, execution)
+}
+
+///|
+/// Charge the retained and working construction on the same recovery Request.
+/// The capacity describes constructor overlap, not a physical Source grant.
+pub fn[I] reserve_request_model_recovery_construction(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  measure : () -> @execution.ExecutionCapacity?,
+) -> Result[Unit, ClientRequestPreparationIssue] {
   match request_model_recovery_ledger(owner, input, request, definition) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard program_artifact_parse_layout((bytes, nodes, depth)) is Some(geometry) &&
-    @execution.preparation_representation_cost(geometry.value) is Some(retained) &&
-    @execution.preparation_representation_cost(geometry.temporary)
-    is Some(scratch) else {
-    return Err(Policy)
-  }
+  guard measure() is Some(extent) else { return Err(Policy) }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
     Err(issue) => return Err(Capacity(issue))
     Ok(value) => value
   }
-  guard @execution.checked_preparation_add_product(r, retained, 1L)
+  guard @execution.checked_preparation_add_product(
+      r,
+      @execution.execution_capacity_retained_bytes(extent),
+      1L,
+    )
     is Some(next_r) &&
-    @execution.checked_preparation_add_product(next_r, scratch, 1L)
+    @execution.checked_preparation_add_product(
+      r,
+      @execution.execution_capacity_execution_bytes(extent),
+      1L,
+    )
     is Some(next_e) else {
     return Err(Policy)
   }

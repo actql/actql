@@ -28,6 +28,130 @@ pub fn NativeClaimedModelResume::source_captures(
 }
 
 ///|
+/// The same retained Source evidence travels with the accounted receiver. It
+/// still needs a logical identity from that receiver before binding to Model.
+pub struct NativeRecoveredEffectQuery {
+  capture : @local.ClientAccountedSourceCapture
+  ledger : @resources.Ledger
+  task : Int32
+  requirement : @planning.QueryRequirement
+  evidence : String
+  logical : String
+  started : String
+  completed : String
+}
+
+///|
+/// Restore an authenticated Query holding through the original receiving
+/// Request. The adopted Plan supplies the checked Query capacities in order.
+/// The caller retains each successful receipt before a later one can refuse.
+fn NativeClaimedModelResume::restore_effect_queries(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  request : @host.ClientRequestIdentity,
+  saved : @host.ClientModelResumePreparationOriginal,
+  materials : @host.ClientEffectRunMaterials,
+  current : () -> Bool,
+  retain : (NativeRecoveredEffectQuery) -> Unit,
+) -> Result[Unit, @local.ClientSourceCaptureIssue] {
+  let definition = saved.definition
+  let run_cid = @publication.publication_contract_identity(definition)
+  let bodies = self.source_captures()
+  let prepared = materials.prepared
+  guard self.permits_entry &&
+    @host.client_request_identity_relation(self.original.request, request)
+    is SameRequest &&
+    self.original.input.receipt.run_definition_cid == run_cid &&
+    saved.effect is Some(effect) &&
+    physical_equal(effect.definition, definition) &&
+    physical_equal(materials.run_definition, definition) &&
+    @host.client_request_identity_relation(effect.request, request)
+    is SameRequest &&
+    materials.request is Some(material_request) &&
+    @host.client_request_identity_relation(material_request, request)
+    is SameRequest &&
+    @host.client_effect_normalization_materials_cid(materials) ==
+    Some(effect.materials.materials_cid) &&
+    !bodies.is_empty() &&
+    current() &&
+    @local.installed_effect_managed_operation_plan(run, prepared, request)
+    is Ok(plan) &&
+    @local.installed_effect_source_acquisition_ledger(run, prepared, request)
+    is Ok(ledger) &&
+    @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
+    is Ok(Some(occurrences)) &&
+    @host.client_direct_acquisition_occurrence_count(occurrences) ==
+    bodies.length() else {
+    return Err(BindingMismatch)
+  }
+  for index, body in bodies {
+    let binding = run_cid + "/" + index.to_string()
+    guard @local.installed_effect_managed_registered_query_capture(
+        run, prepared, request, index,
+      )
+      is Ok((requirement, capacity)) &&
+      @host.client_direct_acquisition_occurrence_at(occurrences, index)
+      is Some((_, _, task)) &&
+      task == index &&
+      current() else {
+      return Err(BindingMismatch)
+    }
+    let query = match
+      read_waiting_effect_query_source(
+        body,
+        binding,
+        @planning.query_requirement_guards(requirement).max_rows,
+        (bytes, nodes, depth) => {
+          @local.model_recovery_snapshot_capacity(bytes, nodes, depth)
+          is Some(extent) &&
+          @local.reserve_effect_unit_publication_capacity(
+            run, plan, request, extent,
+          )
+          is Ok(_)
+        },
+      ) {
+      Ok(query) => query
+      Err(CapacityExceeded) => return Err(CustodyUnavailable)
+      Err(_) => return Err(BindingMismatch)
+    }
+    guard @planning.query_requirement_cid(requirement) == query.requirement_cid &&
+      current() else {
+      return Err(BindingMismatch)
+    }
+    match
+      @local.restore_accounted_client_source_capture(
+        requirement,
+        query.requirement_cid,
+        binding,
+        query.binding,
+        query.descriptor,
+        query.rows,
+        ledger,
+        capacity,
+        current,
+      ) {
+      Ok(capture) =>
+        retain({
+          capture,
+          ledger,
+          task,
+          requirement,
+          evidence: query.evidence,
+          logical: query.logical,
+          started: query.started,
+          completed: query.completed,
+        })
+      Err(issue) => return Err(issue)
+    }
+  }
+  if current() {
+    Ok(())
+  } else {
+    Err(CustodyUnavailable)
+  }
+}
+
+///|
 pub enum NativeModelResumeReadiness {
   NativeModelReady(NativeClaimedModelResume)
   NativeModelStopOnly(NativeClaimedModelResume)
@@ -388,10 +512,27 @@ pub enum NativeSavedModelWorkIssue {
 }
 
 ///|
+/// Preserve the original compiler family and its retained publication owner.
+pub enum NativeSavedModelMaterials {
+  TaskMaterials(@host.ClientTaskRunMaterials)
+  EffectMaterials(@host.ClientEffectRunMaterials)
+}
+
+///|
+pub suberror NativeSavedModelCompilerIssue {
+  SavedTaskRecovery(@local.ClientRequestModelRecoveryMaterialsIssue)
+  SavedEffectPreparation(@local.ClientRequestPreparationIssue)
+  SavedEffectMaterials(@host.ClientEffectRunMaterialsIssue)
+  SavedEffectCompilation(@host.ClientCompiledRunIssue)
+  SavedEffectAuthoring(@local.ClientRequestAuthoringIssue)
+}
+
+///|
 pub struct NativeSavedModelWorkPreparation[Providers] {
-  materials : @host.ClientTaskRunMaterials
+  materials : NativeSavedModelMaterials
   authoring : @host.ClientAuthoringContextPreparation
   compiled : @host.ClientCompiledRun
+  graphs : Array[@host.ClientInferPlanGraph]
   bounds : Array[@infer.Limits]
   preparation : NativeClientSubmittedPreparation
   providers : Providers
@@ -407,11 +548,16 @@ pub fn[Input] prepare_native_saved_model_request(
   definition_cid : String,
   saved : @host.ClientModelResumePreparationOriginal,
 ) -> (
-  @host.ClientTaskRunMaterials,
+  NativeSavedModelMaterials,
   @host.ClientAuthoringContextPreparation,
   @host.ClientCompiledRun,
-) raise @local.ClientRequestModelRecoveryMaterialsIssue {
-  @local.prepare_installed_saved_model_recovery(
+) raise NativeSavedModelCompilerIssue {
+  if saved.effect is Some(effect) {
+    return prepare_native_saved_effect_model_request(
+      owner, input, request, definition_cid, saved, effect,
+    )
+  }
+  let (materials, authoring, compiled) = @local.prepare_installed_saved_model_recovery(
     owner,
     input,
     request,
@@ -420,7 +566,181 @@ pub fn[Input] prepare_native_saved_model_request(
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     native_local_request_compilation_manifests(),
+  ) catch {
+    issue => raise SavedTaskRecovery(issue)
+  }
+  (TaskMaterials(materials), authoring, compiled)
+}
+
+///|
+/// Borrow the authenticated Effect packet only inside the existing recovery
+/// Request. Its payload never supplies the expected Request or Run identity.
+fn[Input] prepare_native_saved_effect_model_request(
+  owner : @local.ClientRequestPreparation[Input],
+  input : Input,
+  request : @host.ClientRequestIdentity,
+  definition_cid : String,
+  saved : @host.ClientModelResumePreparationOriginal,
+  effect : @host.ClientEffectResumeSubmission,
+) -> (
+  NativeSavedModelMaterials,
+  @host.ClientAuthoringContextPreparation,
+  @host.ClientCompiledRun,
+) raise NativeSavedModelCompilerIssue {
+  let definition = saved.definition
+  let packet = effect.materials
+  let policy_cid = @publication.captured_effect_dependency_body_cid(
+    saved.result_policy,
   )
+  let policy_wire = @publication.captured_effect_dependency_body_json(
+    saved.result_policy,
+  )
+  guard @host.client_request_identity_relation(saved.request, request)
+    is SameRequest &&
+    @host.client_request_identity_relation(effect.request, request)
+    is SameRequest &&
+    physical_equal(effect.definition, definition) &&
+    @publication.publication_contract_identity(definition) == definition_cid &&
+    packet.run_definition_cid == definition_cid &&
+    packet.request_scope_cid == @host.client_request_scope_cid(request) &&
+    packet.intent_cid == @host.client_submitted_intent_cid(saved.intent) &&
+    packet.materials_wire == saved.materials_wire &&
+    effect.result_policy is Some(policy) &&
+    policy.cid == policy_cid &&
+    policy.wire == policy_wire else {
+    raise SavedEffectPreparation(ForeignOriginal)
+  }
+  match
+    @local.reserve_client_model_recovery_original_bodies(
+      () => saved.materials_wire,
+      () => policy_wire,
+      () => @publication.publication_contract_json(definition),
+      (count, body, containers) => {
+        @local.reserve_request_model_recovery_materials(
+          owner, input, request, definition, count, body, containers,
+        )
+      },
+    ) {
+    Ok(_) => ()
+    Err(issue) => raise SavedEffectPreparation(issue)
+  }
+  let effects = saved_effect_computation_limits
+  let configuration = effects.program.checking.compilation
+  let limits : @host.ClientValuesRunMaterialsLimits = {
+    preparation: effects.program,
+    sequence: @host.client_standard_values_sequence_limits(),
+    max_sequence_steps: configuration.structure.steps,
+    max_sequence_work: configuration.work,
+    max_evidence_bytes: configuration.artifacts.bytes,
+    max_evidence_nodes: configuration.artifacts.nodes,
+    max_evidence_depth: configuration.artifacts.depth,
+  }
+  let manifests = native_local_request_compilation_manifests()
+  let charge = extent => {
+    @local.reserve_request_model_recovery_construction(
+      owner,
+      input,
+      request,
+      definition,
+      () => Some(extent),
+    )
+    is Ok(_)
+  }
+  let restored = match
+    restore_original_effect_material_packet(
+      {
+        request,
+        definition,
+        materials_wire: saved.materials_wire,
+        materials_cid: packet.materials_cid,
+      },
+      { text_time: false, veca: false, },
+      { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+      manifests,
+      limits,
+      effects,
+      retained_submission_input=saved.effect_retained_input,
+      before_compilation=Some(construction => {
+        fund_saved_effect_model_compiler(
+          construction, manifests, limits, charge,
+        )
+      }),
+    ) {
+    Ok(value) => { ..value, run_definition: definition, }
+    Err(issue) => raise SavedEffectMaterials(issue)
+  }
+  // No Work has taken custody until the compiler and authoring view agree.
+  let handed_off = Ref(false)
+  defer (if !handed_off.val {
+    @host.clear_prepared_client_effect_custody_after_cleanup(restored.prepared)
+  })
+  let graph = @strategy.checked_effect_computation_graph(
+    @host.prepared_client_effect_computation_graph(restored.prepared),
+  )
+  let compiled = if @strategy.graph_source_free_inputs_complete(graph) {
+    @host.client_effect_allowed_infer_run_with_policy_body(
+      restored.allowed,
+      Some(policy_cid),
+      Some(policy_wire),
+      65536,
+      8192,
+      64,
+    )
+  } else {
+    @host.client_effect_allowed_infer_run(restored.allowed)
+  }
+  let compiled = match compiled {
+    Ok(value) => value
+    Err(issue) => raise SavedEffectCompilation(issue)
+  }
+  guard @host.client_compiled_run_infer_observation_policy(compiled) ==
+    Some(policy_cid) else {
+    raise SavedEffectPreparation(ForeignOriginal)
+  }
+  let authoring = @local.prepare_request_model_recovery_authoring_context(
+    owner,
+    input,
+    request,
+    definition,
+    compiled.owner,
+    compiled,
+    limits.preparation,
+  ) catch {
+    issue => raise SavedEffectAuthoring(issue)
+  }
+  handed_off.val = true
+  (EffectMaterials(restored), authoring, compiled)
+}
+
+///|
+fn fund_saved_effect_model_compiler(
+  input : @host.ClientEffectCompilationConstructionInput,
+  manifests : @host.ClientCompilationManifests,
+  limits : @host.ClientValuesRunMaterialsLimits,
+  charge : (@execution.ExecutionCapacity) -> Bool,
+) -> Result[Unit, @host.ClientEffectRunMaterialsIssue] {
+  let bounds : @host.ClientPureCompilationLimits = {
+    max_facts: limits.max_sequence_steps,
+    max_witnesses: limits.max_sequence_work,
+    max_wire_bytes: limits.max_evidence_bytes,
+    max_nodes: limits.max_evidence_nodes,
+    max_depth: limits.max_evidence_depth,
+  }
+  guard @host.prepared_client_effect_measurement_storage(input, bounds)
+    is Ok(storage) &&
+    @execution.preparation_representation_cost(storage) is Some(bytes) &&
+    @execution.execution_capacity(0L, bytes) is Some(metadata) &&
+    charge(metadata) &&
+    @host.measure_prepared_client_effect_compilation_construction(
+      input, manifests, bounds,
+    )
+    is Ok(measured) &&
+    @local.request_model_recovery_effect_compiler_capacity(measured)
+    is Some(capacity) &&
+    charge(capacity) else {
+    return Err(Compilation(Encoding))
+  }
+  Ok(())
 }
 
 ///|
@@ -433,7 +753,7 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
   result_policy_cid : String,
   compile : () -> Result[
     (
-      @host.ClientTaskRunMaterials,
+      NativeSavedModelMaterials,
       @host.ClientAuthoringContextPreparation,
       @host.ClientCompiledRun,
     ),
@@ -448,9 +768,8 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
     let saved_policy = @publication.captured_effect_dependency_body_cid(
       saved.result_policy,
     )
-    let policy = if @host.prepared_client_has_checked_sources(
-        materials.prepared,
-      ) {
+    let policy = if materials is EffectMaterials(_) ||
+      @host.prepared_client_has_checked_sources(compiled.owner) {
       @host.client_compiled_run_infer_observation_policy(compiled)
     } else {
       Some(result_policy_cid)
@@ -458,7 +777,10 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
     guard policy == Some(saved_policy) else {
       return Err(issue(SavedModelResultPolicyChanged))
     }
-    let graphs = materials.compilation.infers
+    let graphs = match materials {
+      TaskMaterials(original) => original.compilation.infers
+      EffectMaterials(original) => original.compilation.compiled.infers
+    }
     guard !graphs.is_empty() && fund_bounds(graphs.length()) else {
       return Err(issue(SavedModelGraphUnavailable))
     }
@@ -477,6 +799,7 @@ pub fn[Providers, Issue] prepare_native_saved_model_work(
           materials,
           authoring,
           compiled,
+          graphs,
           bounds,
           preparation,
           providers: installed,
@@ -518,10 +841,13 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   result_policy_cid : String,
   configured : ArrayView[LocalModelHttpInstallationSettings],
   claimant : String,
-  approval : (String?) -> Result[NativeLocalModelApproval, Issue],
+  approval : (@host.ClientModelResumePreparationOriginal) -> Result[
+    NativeLocalModelApproval,
+    Issue,
+  ],
   compile : () -> Result[
     (
-      @host.ClientTaskRunMaterials,
+      NativeSavedModelMaterials,
       @host.ClientAuthoringContextPreparation,
       @host.ClientCompiledRun,
     ),
@@ -537,7 +863,7 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery],
   Issue,
 ] {
-  approval(saved.project_source_selection).bind(approved => {
+  approval(saved).bind(approved => {
     self
     .prepare_original_model_recovery_plan(
       saved,
@@ -568,7 +894,7 @@ fn[Issue] NativeLocalJournalCapture::prepare_original_model_recovery_plan(
   configured : ArrayView[LocalModelHttpInstallationSettings],
   compile : () -> Result[
     (
-      @host.ClientTaskRunMaterials,
+      NativeSavedModelMaterials,
       @host.ClientAuthoringContextPreparation,
       @host.ClientCompiledRun,
     ),
@@ -632,7 +958,7 @@ fn[Providers] NativeSavedModelWorkPreparation::claimed_occurrence(
   input : @host.ClientModelResumeInputOriginal,
 ) -> (Int32, @host.ClientInferPlanGraph, @infer.Limits)? {
   let scope = @publication.model_invocation_scope_boundary(input.scope)
-  for index, graph in self.materials.compilation.infers {
+  for index, graph in self.graphs {
     if @host.client_infer_occurrence_coordinates(graph.occurrence).0.to_int64() ==
       scope.task_index {
       return self.bounds.get(index).map(bounds => (index, graph, bounds))
@@ -684,7 +1010,7 @@ fn NativeLocalJournalCapture::attach_original_model_http_resume_in_original_read
     @host.client_infer_plan_graph_barrier_cid(graph) else {
     return Err(ForeignOriginal)
   }
-  let graphs = plan.materials.compilation.infers
+  let graphs = plan.graphs
   let installations = Array(capacity=graphs.length())
   for index, graph in graphs {
     guard plan.providers.0.get(index) is Some(selector) else {
@@ -900,8 +1226,9 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
   (@local.ClientInstalledManagedRun, @local.ClientLocalRequirements),
   NativeRecoveredModelAdmissionIssue,
 ] {
-  let graphs = prepared.materials.compilation.infers
-  guard native_model_plan_quantities(graphs) is Some(quantities) else {
+  let graphs = prepared.graphs
+  guard prepared.materials is TaskMaterials(materials) &&
+    native_model_plan_quantities(graphs) is Some(quantities) else {
     return Err(RecoveredModelQuantities)
   }
   prepare_native_recovered_model_read_scopes(
@@ -909,7 +1236,7 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
     input,
     request,
     definition,
-    prepared.materials,
+    materials,
     prepared.compiled,
     prepared.bounds,
     quantities,
@@ -930,7 +1257,7 @@ pub fn[Input, Providers] admit_original_recovered_model_work(
         input,
         request,
         definition,
-        prepared.materials,
+        materials,
         prepared.compiled,
         contracts,
         scopes,
@@ -964,8 +1291,9 @@ fn[T] require_native_model_provider_original(
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
-  project_selection~ : String? = None,
+  saved : @host.ClientModelResumePreparationOriginal,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  let project_selection = saved.project_source_selection
   self
   .adopted_sdk_model_authorization_in_original_read()
   .map_err(issue => ModelAuthorizationAdoption(issue))
@@ -1054,10 +1382,43 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       })
     }
     request_environment().bind(context => {
-      guard context.source is Some(sources) && sources.originals.length() == 1 else {
+      guard context.source is Some(sources) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
-      let selected_source = sources.originals[0]
+      let selected_source = match sources.originals {
+        [original] => original
+        // The saved Effect can share its selected resident Source with a
+        // Published Site that contributes only the checked target aliases.
+        // Claiming still rechecks the signed Model scope with this binding.
+        [Resident(_) as original, HttpsSite(site)] if saved.effect
+          is Some(effect) &&
+          @host.client_request_identity_relation(effect.request, saved.request)
+          is @host.SameRequest &&
+          effect.materials.run_definition_cid ==
+          @publication.publication_contract_identity(saved.definition) &&
+          @publication.publication_contract_effect_target_selections_cid(
+            saved.definition,
+          )
+          is Some(_) &&
+          context.registered_effect is Some(checked) &&
+          site.sites.all(selected => {
+            checked.linked
+            .iter()
+            .any(pair => {
+              let (_, binding) = pair
+              selected.query_aliases.any(entry => {
+                entry.linked_target(
+                  selected,
+                  binding.site_file,
+                  binding.declaration,
+                  binding.targets,
+                )
+                is Some(_)
+              })
+            })
+          }) => original
+        _ => return Err(ModelAuthorizationSourceBindingRequired)
+      }
       let (name, body) = selected_source.original_configuration()
       guard settings.source_file == Some(name) else {
         return Err(ModelAuthorizationSourceBindingRequired)
@@ -1278,16 +1639,31 @@ pub fn native_saved_model_command_preparation(
     ) {
     return Err(ForeignRun)
   }
-  guard original.effect is None &&
-    compiled.compilation is @host.Tasks(_) &&
-    @host.client_compiled_run_has_infers(compiled) &&
+  guard @host.client_compiled_run_has_infers(compiled) &&
     @host.check_client_compiled_run_definition(compiled, original.definition)
     is Ok(_) else {
     return Err(ForeignRun)
   }
+  let preparation : NativeClientPreparation = match
+    (original.effect, compiled.compilation) {
+    (None, @host.Tasks(_)) => Computation(compiled.owner)
+    (Some(effect), @host.Effects(allowed)) if selected is Some(_) => {
+      guard physical_equal(original.definition, effect.definition) &&
+        @host.client_request_identity_relation(original.request, effect.request)
+        is SameRequest &&
+        effect.materials.intent_cid ==
+        @host.client_submitted_intent_cid(original.intent) else {
+        return Err(ForeignRun)
+      }
+      EffectComputation(
+        @host.client_effect_compilation_owner(allowed.compilation),
+      )
+    }
+    _ => return Err(ForeignRun)
+  }
   Ok({
     intent_cid: @host.client_submitted_intent_cid(original.intent),
-    preparation: Computation(compiled.owner),
+    preparation,
     lowered_effect_query: false,
   })
 }

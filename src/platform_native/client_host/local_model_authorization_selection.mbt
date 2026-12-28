@@ -219,26 +219,53 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
   project_selection~ : String? = None,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
+  .selected_sdk_model_submission_approval_in_original_read(
+    environment,
+    requires_source_installation,
+    project_selection~,
+  )
+  .bind(approval => {
+    match approval {
+      Some(value) => Ok(value)
+      None => Err(ModelAuthorizationOriginalChanged)
+    }
+  })
+}
+
+///|
+/// An Effect can use the selected Model approval only when its adopted
+/// installation provides one. A foreign configured original still refuses.
+pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_original_read(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+  requires_source_installation : Bool,
+  project_selection~ : String? = None,
+) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
+  self
   .adopted_sdk_model_authorization_in_original_read()
   .map_err(issue => ModelAuthorizationAdoption(issue))
   .bind(original => {
-    guard original is Some((settings, authorization)) else {
-      return Err(ModelAuthorizationOriginalChanged)
-    }
+    guard original is Some((settings, authorization)) else { return Ok(None) }
     if project_selection is Some(cid) {
-      return self.project_file_model_approval_in_original_read(
-        settings, authorization, environment, cid,
-      )
+      return self
+        .project_file_model_approval_in_original_read(
+          settings, authorization, environment, cid,
+        )
+        .map(value => Some(value))
     }
     if !requires_source_installation && settings.source_file is None {
-      return self.source_free_model_approval_in_original_read(
-        settings, authorization, environment,
-      )
+      return self
+        .source_free_model_approval_in_original_read(
+          settings, authorization, environment,
+        )
+        .map(value => Some(value))
     }
     if requires_source_installation {
-      return self.selected_source_model_approval_in_original_read(
-        settings, authorization, environment,
-      )
+      return self
+        .selected_source_model_approval_in_original_read(
+          settings, authorization, environment,
+        )
+        .map(value => Some(value))
     }
     Err(ModelAuthorizationSourceBindingRequired)
   })

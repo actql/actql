@@ -782,7 +782,7 @@ fn native_mock_readme_request_payload(
               }
               if effect_material_restore {
                 let wire = @run_host.client_effect_issued_normalization_materials_wire(
-                  compiled.issued,
+                  compiled.issued.unwrap(),
                 )
                 let read_with_policies = (candidate : String, reverify : Bool) => {
                   @run_host.admit_client_effect_run_materials(

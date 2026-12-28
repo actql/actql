@@ -59,12 +59,10 @@ pub fn prepare_client_effect_waiting_step(
     is Ok(binding) else {
     return Err(ForeignOriginal)
   }
-  let resume_binding : @checkpoint.ResumeBinding = {
-    authorization_context_cid: client_request_authority_scope_cid(request),
-    environment_binding_cid: prepared_client_effect_computation_environment_cid(
-      materials.prepared,
-    ),
-  }
+  let resume_binding = client_effect_waiting_resume_binding(
+    request,
+    materials.prepared,
+  )
   prepare_claimed_effect_waiting(
     request,
     materials,
@@ -79,6 +77,19 @@ pub fn prepare_client_effect_waiting_step(
     before_checkpoint,
     before_encode,
   )
+}
+
+///|
+fn client_effect_waiting_resume_binding(
+  request : ClientRequestIdentity,
+  prepared : PreparedClientEffectComputation,
+) -> @checkpoint.ResumeBinding {
+  {
+    authorization_context_cid: client_request_authority_scope_cid(request),
+    environment_binding_cid: prepared_client_effect_computation_environment_cid(
+      prepared,
+    ),
+  }
 }
 
 ///|

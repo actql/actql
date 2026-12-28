@@ -541,8 +541,9 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
       .retain_restored_model_unknown(publisher, reference)
       .map_err(issue => refuse(TerminalRetention(issue)))
     }
-    WaitingOriginalModel(_) | DeferredOriginalFileModelRefusal =>
-      Err(refuse(TerminalMissing))
+    WaitingOriginalModel(_)
+    | WaitingOriginalEffectReview
+    | DeferredOriginalFileModelRefusal => Err(refuse(TerminalMissing))
     CompletedOriginalModelValues(values, policy) =>
       self.publish_completed_original_model_values(
         operation, publisher, reference, run, values, models, graphs, policy, result_payload_bytes,

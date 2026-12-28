@@ -84,7 +84,10 @@ test "File Effect Model stop binds the original packet in the terminal Read" {
     request,
     allowed,
     definition,
-    issued,
+    issued: Some(issued),
+    materials_wire: @host.client_effect_issued_normalization_materials_wire(
+      issued,
+    ),
     materials,
     bound,
     model_compiled: None,

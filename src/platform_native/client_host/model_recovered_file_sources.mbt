@@ -150,6 +150,9 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   @local.ClientInstalledManagedRun,
   NativeInstalledWholeModelResumeIssue,
 ] {
+  guard recovery.plan.materials is TaskMaterials(materials) else {
+    return Err(WholeModelFile(RecoveredFileSelection))
+  }
   let (principal, _) = request.subjects
   let operation = request.operation
   let selected = select_native_recovered_model_source(
@@ -177,7 +180,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
           guard prepared is Some(_) &&
             self.project_site is Some(original) &&
             original.supplies_model_input(
-              recovery.plan.materials.prepared,
+              recovery.plan.compiled.owner,
               project_listing_only=true,
             ) else {
             return Err(WholeModelFile(RecoveredFileSelection))
@@ -213,10 +216,9 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
             .map(declarations => DeclaredModelSource(declarations))
           Resident(source) => Ok(ResidentModelSource(source))
           HttpsSite(_) => {
-            guard native_file_model_content(recovery.plan.materials.compilation)
-              is Some(_) &&
+            guard native_file_model_content(materials.compilation) is Some(_) &&
               site is Some(original) &&
-              original.supplies_model_input(recovery.plan.materials.prepared) else {
+              original.supplies_model_input(recovery.plan.compiled.owner) else {
               return Err(WholeModelFile(RecoveredFileSelection))
             }
             Ok(SiteModelSource(original))
@@ -266,7 +268,9 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
 ] {
   let { parent, input, contracts, .. } = original
   let { request, definition, plan: prepared, owner, .. } = recovery
-  let materials = prepared.materials
+  guard prepared.materials is TaskMaterials(materials) else {
+    return Err(RecoveredFileSelection)
+  }
   let content = native_file_model_content(materials.compilation)
   let program = materials.prepared
   let graphs = materials.compilation.infers

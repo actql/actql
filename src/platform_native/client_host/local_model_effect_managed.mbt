@@ -27,6 +27,10 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
   let { sequence, sources, consumer, held, .. } = prepared
   let limits = work._retained_limits
   let (body, retained, execution) = funding
+  // The resumed DAG still owns the restored Query evidence. The claimed
+  // Model opens its authenticated input without borrowing the live ports.
+  let restored = self.resumed_model is Some(_) &&
+    work.claimed_model_resume() is Some(_)
   require_model_effect_step(
     work.open(
       sequence,
@@ -35,9 +39,9 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
       execution,
       limits.mapping.logical.max_live_value_bytes,
       limits.identity.wire.max_bytes.to_int64(),
-      sources~,
+      sources=if restored { None } else { sources },
       input_body_read=Some(body),
-      inputs~,
+      inputs=if restored { [] } else { inputs },
       prior_input_work=0L,
     ),
   )
@@ -74,6 +78,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   ) -> Unit raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   capture_keyed : ((@strategy.CapturedEffectRunDAG) -> Unit raise Error)?,
+  waiting : ((NativeClientMockModelWork, (Error) -> Unit) -> Result[
+    @local.LocalScheduledModelStep,
+    @local.LocalValuesExecutionIssue,
+  ])?,
 ) -> Unit raise Error {
   guard models.get(0) is Some(first) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
@@ -103,7 +111,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   let report = issue => if failure is None { failure = Some(issue) }
   let drivers = models.map(work => {
     work.schedule_effect_model_in_original_read(
-      journal, operation, store, record_bytes, await_io, ports, report,
+      journal,
+      operation,
+      store,
+      record_bytes,
+      await_io,
+      ports,
+      report,
+      () => {
+        match waiting {
+          Some(save) => save(work, report)
+          None => Ok(@local.ModelYield)
+        }
+      },
     )
   })
   defer (for work in models {
@@ -431,6 +451,10 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
   ) -> Unit raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   report : (Error) -> Unit,
+  waiting : () -> Result[
+    @local.LocalScheduledModelStep,
+    @local.LocalValuesExecutionIssue,
+  ],
 ) -> @local.LocalScheduledModelDriver {
   let (task, stage, step) = @host.client_infer_occurrence_coordinates(
     self.graph.occurrence,
@@ -499,7 +523,7 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
             }),
           )
         },
-        () => Ok(@local.ModelYield),
+        waiting,
         () => {
           // The managed driver erases provider failures to ComputeUnsupported.
           // Only this stopped Model's acknowledged settlement supplies a cause.

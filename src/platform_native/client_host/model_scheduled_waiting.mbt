@@ -1,4 +1,68 @@
 ///|
+/// Save the Model's original Checkpoint while borrowing its entered Store Read.
+/// The caller retains the confirmed wait and owns the surrounding cleanup.
+fn NativeClientMockModelWork::save_scheduled_model_waiting(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  accepted : NativeClientSubmittedIntentRecord,
+  connection : String,
+  approval : NativeLocalModelApproval,
+  source_captures : () -> Result[
+    Array[@publication_store.NativeModelWaitingSourceCapture],
+    @local.LocalValuesExecutionIssue,
+  ],
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+  operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+  confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
+  in_original_read~ : Bool = false,
+  previous~ : NativeClaimedModelResume? = None,
+) -> Result[NativeConfirmedModelWaiting, @local.LocalValuesExecutionIssue] {
+  let save = () => {
+    source_captures().bind(captures => {
+      match
+        self.save_original_model_waiting(
+          accepted,
+          store,
+          connection,
+          approval.authorities,
+          approval.limits,
+          approval.binding,
+          captures,
+          previous~,
+        ) {
+        Ok((waiting, returned)) => {
+          if returned is Some(issue) {
+            confirmation_issue(issue) |> ignore
+          }
+          Ok(waiting)
+        }
+        Err(WaitingWrite(issue)) => Err(model_issue(issue))
+        Err(WaitingConfirmation(issue)) => Err(confirmation_issue(issue))
+      }
+    })
+  }
+  if in_original_read {
+    // The File Effect returns its Request turn before this callback. Lend
+    // the Read it already holds instead of returning a Business it never took.
+    let receiver = operation.receiver
+    guard self.owns_original_model_store(operation) else {
+      return Err(operation_issue(StoreOperationForeignOriginal))
+    }
+    guard receiver.capture.read_operation.is_entered() &&
+      receiver.originals(receiver.library, false) is Ok((_, original)) &&
+      receiver.holds_original_work_read(original) else {
+      return Err(operation_issue(StoreOperationUnavailable))
+    }
+    return receiver.capture
+      .check_current_in_original_read()
+      .map_err(issue => operation_issue(StoreOperationCapture(issue)))
+      .bind(_ => save())
+  }
+  self.with_scheduled_model_original_read(operation, save, operation_issue)
+}
+
+///|
 /// Advance the original Model and park it on the stored checkpoint when the
 /// admitted decision requires approval.
 fn NativeClientMockModelWork::original_model_wait_driver(
@@ -33,31 +97,17 @@ fn NativeClientMockModelWork::original_model_wait_driver(
         }
     }
     self
-    .with_scheduled_model_original_read(
+    .save_scheduled_model_waiting(
       operation,
-      () => {
-        match
-          self.save_original_model_waiting(
-            accepted,
-            store,
-            connection,
-            approval.authorities,
-            approval.limits,
-            approval.binding,
-            source_captures,
-            previous~,
-          ) {
-          Ok((waiting, returned)) => {
-            if returned is Some(issue) {
-              confirmation_issue(issue) |> ignore
-            }
-            Ok(waiting)
-          }
-          Err(WaitingWrite(issue)) => Err(model_issue(issue))
-          Err(WaitingConfirmation(issue)) => Err(confirmation_issue(issue))
-        }
-      },
+      store,
+      accepted,
+      connection,
+      approval,
+      () => Ok(source_captures),
+      model_issue,
       operation_issue,
+      confirmation_issue,
+      previous~,
     )
     .bind(waiting => {
       if retain_waiting_stop is Some(retain) {

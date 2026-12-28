@@ -114,7 +114,15 @@ test "installed invocation binding keeps original Model outcomes distinct from i
     ).unwrap()
     let outcomes = invocation_binding_original_model_outcomes(binding).unwrap()
     let filtered = invocation_binding_output(binding).unwrap()
+    let (_, effect_outcomes) = borrow_original_model_observation_relations(
+      binding.output_use,
+      original.compiled,
+      original.definition,
+      active.plan.unwrap(),
+    ).unwrap()
     assert_eq(@relation.completed_column_count(outcomes), 3)
+    assert_eq(@relation.completed_column_count(effect_outcomes), 3)
+    assert_true(@relation.completed_output_available(effect_outcomes))
     assert_eq(@relation.completed_column_count(filtered), 2)
     let mut retained = @relation.execution_capacity_retained_bytes(start)
     let mut workspace = @relation.execution_capacity_execution_bytes(start)
@@ -246,6 +254,7 @@ test "installed invocation binding keeps original Model outcomes distinct from i
     assert_true(original_local_model_observation_body(projected) is Some(_))
     if restored_input {
       current.val = false
+      assert_false(@relation.completed_output_available(effect_outcomes))
       assert_true(invocation_binding_original_model_outcomes(binding) is None)
       assert_true(
         invocation_binding_original_model_identity_start_capacity(binding)

@@ -272,6 +272,7 @@ pub fn export_client_source_capture(
   source : @query.CapturedInputSource,
   requirement : @planning.QueryRequirement,
   binding : String,
+  fund~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[ClientSourceCaptureExport, ClientSourceCaptureIssue] {
   if binding.is_empty() || binding.length() > 262144 {
     return Err(BindingMismatch)
@@ -282,6 +283,26 @@ pub fn export_client_source_capture(
   }
   guard @query.captured_source_row_count(source) is Some(row_count) else {
     return Err(CustodyUnavailable)
+  }
+  if fund is Some(reserve) {
+    guard @query.captured_source_cell_identity_start_capacity(source)
+      is Some(start) &&
+      @execution.preparation_array_representation(
+        1L,
+        row_count.to_int64(),
+        true,
+      )
+      is Some(entries) &&
+      @execution.preparation_representation_cost(entries) is Some(rows) &&
+      @execution.checked_preparation_add_product(
+        @execution.execution_capacity_execution_bytes(start),
+        rows,
+        1L,
+      )
+      is Some(working) &&
+      reserve(rows, working) else {
+      return Err(CustodyUnavailable)
+    }
   }
   let stream = match
     @query.prepare_captured_source_relation_export(
@@ -301,11 +322,66 @@ pub fn export_client_source_capture(
     Ok(value) => value
     Err(issue) => return Err(Capture(issue))
   }
-  let rows : Array[String] = []
+  let rows : Array[String] = match fund {
+    Some(_) => Array(capacity=row_count)
+    None => []
+  }
+  let mut writer_workspace = 0L
+  let before_write = fund.map(reserve => {
+    (capacity : @execution.ExecutionCapacity) => {
+      writer_workspace = @execution.execution_capacity_execution_bytes(capacity)
+      reserve(0L, writer_workspace)
+    }
+  })
+  let before_decode = fund.map(reserve => {
+    (bytes, nodes, depth) => {
+      guard installed_effect_capture_row_decode_workspace(bytes, nodes, depth)
+        is Some(decoder) &&
+        @execution.preparation_representation_cost({
+          record_headers: 1L,
+          reference_slots: 0L,
+          scalar_words: 2L,
+          owned_utf16_units: bytes.to_int64(),
+          owned_wire_bytes: 0L,
+        })
+        is Some(row) &&
+        @execution.checked_preparation_add_product(
+          writer_workspace,
+          @execution.execution_capacity_execution_bytes(decoder),
+          1L,
+        )
+        is Some(decoding) &&
+        @execution.checked_preparation_add_product(decoding, row, 1L)
+        is Some(peak) else {
+        return false
+      }
+      reserve(row, peak)
+    }
+  })
+  let fund_references = fund.map(reserve => {
+    (retained, workspace) => {
+      guard @execution.checked_preparation_add_product(
+          writer_workspace, workspace, 1L,
+        )
+        is Some(coheld) &&
+        @execution.checked_preparation_add_product(coheld, retained, 1L)
+        is Some(peak) else {
+        return false
+      }
+      reserve(retained, peak)
+    }
+  })
   while true {
     match
       @execution.next_completed_output_export_canonical_row(
-        stream, 100000, 100, 1000000,
+        stream,
+        100000,
+        100,
+        1000000,
+        before_measure=before_write,
+        before_emit=before_write,
+        before_decode~,
+        fund_references~,
       ) {
       Ok(Some((_, batch, _))) => rows.push(batch[1:].to_owned())
       Ok(None) => break
@@ -315,30 +391,46 @@ pub fn export_client_source_capture(
       }
     }
   }
-  let (receipt, _) = match @execution.finish_completed_output_export(stream) {
+  let (receipt, _) = match
+    @execution.finish_completed_relation_export(
+      stream,
+      before_finish=before_write,
+    ) {
     Ok(value) => value
     Err(issue) => {
       @execution.cancel_completed_output_export(stream)
       return Err(Export(issue))
     }
   }
+  defer @execution.cancel_completed_relation_export_receipt(receipt)
+  if fund is Some(reserve) {
+    guard @execution.completed_relation_export_retained_capacity(receipt)
+      is Some(metadata) &&
+      installed_effect_canonical_body_capacity(8192, 128, 8) is Some(descriptor) &&
+      @execution.checked_preparation_add_product(
+        @execution.execution_capacity_execution_bytes(metadata),
+        @execution.execution_capacity_execution_bytes(descriptor),
+        1L,
+      )
+      is Some(working) &&
+      reserve(@execution.execution_capacity_retained_bytes(descriptor), working) else {
+      return Err(CustodyUnavailable)
+    }
+  }
   // A representation conversion preserves the real completion identity. Its
   // liveness is bounded by the original capture while its descriptor is issued.
   let handle = @execution.retain_admitted_output_stream(
-    @execution.completed_export_content(receipt),
+    @execution.completed_relation_export_content(receipt),
     (),
     fn() { @query.captured_source_available(source) },
   )
   let retained = match
-    @execution.bind_completed_output_export(
+    @execution.bind_completed_relation_export(
       receipt,
       @execution.retained_output_material(handle),
     ) {
     Ok(value) => value
-    Err(issue) => {
-      @execution.cancel_completed_export_receipt(receipt)
-      return Err(Export(issue))
-    }
+    Err(issue) => return Err(Export(issue))
   }
   let evidence = match
     @execution.retain_completion_evidence(retained, 100, columns) {

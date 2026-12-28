@@ -239,7 +239,8 @@ pub fn ClientEffectClosedOriginal::target_capture_original(
     retained,
     restored,
     selected,
-    installed,
+    installed.authority_scope_cid,
+    installed.account,
     None,
   )
 }
@@ -255,6 +256,51 @@ pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(
   restored : ClientEffectRunMaterials,
   selected : ClientLocalNodeValuesPublicationBinding,
   installed : ClientLocalNodeValuesInstalledPolicy,
+) -> ClientEffectCaptureOriginal? {
+  self.select_model_effect_capture(
+    lease,
+    clock,
+    preparation,
+    restored,
+    selected,
+    installed.authority_scope_cid,
+    installed.account,
+  )
+}
+
+///|
+/// The native Local Read supplies its original configuration's authority
+/// scope. The caller checks current submit/read authority before publication.
+pub fn ClientClosedModelCheckpointOriginal::effect_capture_from_local_original(
+  self : Self,
+  lease : ClientModelResumeLease,
+  clock : Int64,
+  preparation : ClientModelResumePreparationOriginal,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  authority_scope_cid : String,
+) -> ClientEffectCaptureOriginal? {
+  self.select_model_effect_capture(
+    lease,
+    clock,
+    preparation,
+    restored,
+    selected,
+    authority_scope_cid,
+    OriginalConfiguration,
+  )
+}
+
+///|
+fn ClientClosedModelCheckpointOriginal::select_model_effect_capture(
+  self : Self,
+  lease : ClientModelResumeLease,
+  clock : Int64,
+  preparation : ClientModelResumePreparationOriginal,
+  restored : ClientEffectRunMaterials,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  authority_scope_cid : String,
+  account : ClientLocalNodePolicyAccount,
 ) -> ClientEffectCaptureOriginal? {
   guard self.current is Some((_, (run, _, _))) &&
     self.approval is Some(approval) &&
@@ -277,7 +323,8 @@ pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(
     retained,
     restored,
     selected,
-    installed,
+    authority_scope_cid,
+    account,
     preparation.effect_packet_wire,
   )
 }
@@ -288,12 +335,12 @@ fn bind_resumed_effect_capture(
   retained : ClientEffectResumeSubmission,
   restored : ClientEffectRunMaterials,
   selected : ClientLocalNodeValuesPublicationBinding,
-  installed : ClientLocalNodeValuesInstalledPolicy,
+  authority_scope_cid : String,
+  account : ClientLocalNodePolicyAccount,
   model_effect_packet_wire : String?,
 ) -> ClientEffectCaptureOriginal? {
   guard run.publication_binding == Some(selected.body) &&
-    installed.authority_scope_cid ==
-    client_request_authority_scope_cid(run.request) &&
+    authority_scope_cid == client_request_authority_scope_cid(run.request) &&
     client_request_identity_relation(run.request, retained.request) ==
     SameRequest &&
     restored.original_materials_cid == Some(retained.materials.materials_cid) &&
@@ -308,7 +355,7 @@ fn bind_resumed_effect_capture(
     request: run.request,
     materials: restored,
     publication: selected,
-    account: installed.account,
+    account,
     model_effect_packet_wire,
   })
 }

@@ -346,10 +346,9 @@ fn restored_model_observation_scope_current(
 }
 
 ///|
-// A restored, still-live physical Model needs its original unfiltered
-// relations too. Keep the public live-only entrance unchanged; this private
-// observation projection adds the existing authenticated Saved scope fence.
-fn borrow_original_model_observation_relations(
+/// Borrow a physical Model's original relations for its observation issuer.
+/// A restored Model must still hold its authenticated original CallScope.
+pub fn borrow_original_model_observation_relations(
   held : OutputUse,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,

@@ -31,6 +31,51 @@ fn client_infer_result_artifact_original_cids(
 }
 
 ///|
+/// Check the actual producer against the historical import in the same Run.
+/// The saved Model input already carries the proof of its completed prefix.
+pub fn client_infer_saved_effect_result_artifact_matches(
+  saved : ClientInferSavedCallScope,
+  occurrence : ClientInferOccurrence,
+  plan : ClientInferPlanGraph,
+  import_index : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+  manifest : ClientEffectLocalManifest,
+) -> Bool {
+  let owner = artifact.invocation.owner
+  let program = @checked.effect_program_static_checked_computation(
+    owner.candidate,
+  )
+  guard client_infer_saved_call_scope_matches_occurrence(
+      saved, occurrence, plan,
+    ) &&
+    saved.compiled.compilation is Effects(allowed) &&
+    physical_equal(allowed.compilation.owner, owner) &&
+    client_effect_local_artifact_run_definition_cid(artifact) ==
+    Some(@publication.publication_contract_identity(saved.definition)) &&
+    @checked.unit_result_import_at(program, occurrence.stage, import_index)
+    is Some(interface) &&
+    artifact.source is ResultSource(_, definition) &&
+    interface.producer_unit_definition_cid == definition.unit_definition_cid &&
+    interface.result_name == definition.result_name &&
+    artifact.invocation.unit < occurrence.stage &&
+    client_effect_local_artifact_matches_computation(artifact, owner) &&
+    client_effect_local_manifest_matches(
+      manifest,
+      owner,
+      artifact.invocation,
+      manifest.artifacts,
+    ) &&
+    manifest.artifacts.any(original => physical_equal(original, artifact)) else {
+    return false
+  }
+  let artifact_cid = client_effect_local_result_artifact_cid(artifact)
+  saved.result_inputs.any(original => {
+    original == (interface.input_name, artifact_cid, manifest.cid)
+  }) &&
+  (saved.available)()
+}
+
+///|
 /// Bind an actual checked Result import before Model dispatch. Equal rows,
 /// raw Source identities or another read of that producer are not substitutes
 /// for the inputs retained by this completed prefix's original provider.

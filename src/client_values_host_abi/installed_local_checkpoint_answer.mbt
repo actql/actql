@@ -681,6 +681,38 @@ fn resolve_installed_checkpoint_in_original_read(
     }
     Ok(Some(RecordedSignedCheckpoint(result))) =>
       return Ok(installed_saved_effect_reply(result, checkpoint_cid))
+    Ok(Some(ArchivedSignedModelCheckpoint(recorded))) => {
+      guard access is AnswerWork(_) else {
+        return Err(Adoption(OriginalResourceScopePending))
+      }
+      if configured_reviewer is Some((authenticated, _)) &&
+        authenticated != principal {
+        return Err(Adoption(Journal(AuthorizationDenied)))
+      }
+      let authorization = match
+        installed_model_checkpoint_authorization(journal, principal, connection) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let answer = journal
+        .resolve_archived_signed_model_checkpoint(
+          recorded,
+          authorization,
+          principal,
+          connection,
+          installation.namespace_id,
+          resolution_wire,
+          approval_wire,
+        )
+        .map_err(issue => InstalledLocalRuntimeIssue::CheckpointAnswer(issue))
+      return project_installed_model_checkpoint_answer(checkpoint_cid, answer, reply => {
+        guard reply.model_resume_target() is None &&
+          reply.client_resolution_wire(checkpoint_cid) is Some(wire) else {
+          return Err(Adoption(CustodyLost))
+        }
+        Ok({ wire, target: None, })
+      })
+    }
     Ok(Some(ActiveSignedCheckpoint(active))) => Ok(Some(active))
     Ok(None) => Ok(None)
     Err(issue) => Err(issue)
@@ -721,11 +753,9 @@ fn resolve_installed_checkpoint_in_original_read(
       )
     }
     let authorization = match
-      journal.adopted_sdk_model_authorization_in_original_read() {
-      Ok(Some((settings, authorization))) if settings.principal == principal &&
-        settings.connection == connection => authorization
-      Ok(_) => return Err(Adoption(CustodyLost))
-      Err(issue) => return Err(Adoption(issue))
+      installed_model_checkpoint_authorization(journal, principal, connection) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     work.with_store(original, runtime, journal, installation, store => {
       let answer = journal.resolve_signed_model_checkpoint(
@@ -741,6 +771,23 @@ fn resolve_installed_checkpoint_in_original_read(
       installed_model_checkpoint_answer_read_reply(answer, may_have_answered)
     })
   })
+}
+
+///|
+fn installed_model_checkpoint_authorization(
+  journal : @installed_host.NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+) -> Result[
+  @installed_host.NativeLocalModelAuthorizationOriginal,
+  InstalledLocalRuntimeIssue,
+] {
+  match journal.adopted_sdk_model_authorization_in_original_read() {
+    Ok(Some((settings, authorization))) if settings.principal == principal &&
+      settings.connection == connection => Ok(authorization)
+    Ok(_) => Err(Adoption(CustodyLost))
+    Err(issue) => Err(Adoption(issue))
+  }
 }
 
 ///|
@@ -792,8 +839,31 @@ fn answer_selected_model_checkpoint(
       )
     Err(issue) => return Err(Adoption(issue))
   }
-  let reply = match answer(selected) {
-    Ok(reply) => reply
+  project_installed_model_checkpoint_answer(checkpoint_cid, answer(selected), reply => {
+    selected
+    .project_configured_answer(reply)
+    .map_err(issue => Adoption(issue))
+    .map(value => {
+      wire: value.0,
+      target: value.1.map(target => AnsweredRun(target)),
+    })
+  })
+}
+
+///|
+fn project_installed_model_checkpoint_answer(
+  checkpoint_cid : String,
+  answer : Result[
+    @host.ClientConfiguredCheckpointReply,
+    InstalledLocalRuntimeIssue,
+  ],
+  project : (@host.ClientConfiguredCheckpointReply) -> Result[
+    InstalledLocalCheckpointAnswer,
+    InstalledLocalRuntimeIssue,
+  ],
+) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+  match answer {
+    Ok(reply) => project(reply)
     Err(CheckpointAnswer(@installed_host.RegisteredModelAnswerNotFound)) =>
       return Ok(
         refused_installed_model_checkpoint_answer(
@@ -819,13 +889,6 @@ fn answer_selected_model_checkpoint(
       )
     Err(issue) => return Err(issue)
   }
-  selected
-  .project_configured_answer(reply)
-  .map_err(issue => Adoption(issue))
-  .map(value => {
-    wire: value.0,
-    target: value.1.map(target => AnsweredRun(target)),
-  })
 }
 
 ///|

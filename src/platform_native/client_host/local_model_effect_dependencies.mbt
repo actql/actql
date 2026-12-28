@@ -4,6 +4,7 @@
 // missing evidence nor turns metadata into a physical Store holding.
 fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   self : Self,
+  run : @local.ClientInstalledManagedRun,
   proposals : NativeLocalEffectProposals,
   materials : @host.ClientEffectRunMaterials,
   preview : NativeLocalEffectPreview,
@@ -236,10 +237,33 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
         @host.client_effect_local_manifest_json(manifest),
       )
       match original {
-        AcquiredSource(combined) =>
+        AcquiredSource(combined) => {
+          guard @strategy.captured_effect_local_unit_inputs_match_inputs(
+            unit.inputs,
+            proposals.inputs,
+          ) else {
+            raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+          }
           append_originals(
             @host.client_effect_combined_source_unit_dependency_bodies(combined),
           )
+          let catalog = @local.prepare_installed_effect_model_source_unit_catalog(
+              run,
+              self._retained_plan,
+              self.first.request,
+              @host.client_effect_combined_source_unit_original_inputs(combined),
+              combined,
+              remaining,
+              max_nodes,
+              max_depth,
+              retained_body_keys=Some(seen),
+            )
+            .map_err(issue => {
+              NativeLocalEffectProposalIssue::UnitPublication(issue)
+            })
+            .require_native_local_effect_proposal(report)
+          append_originals(catalog)
+        }
         ComputedValues(scope) =>
           append(
             "acquisition_scope",

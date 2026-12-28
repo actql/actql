@@ -9,7 +9,7 @@ pub fn issue_original_local_model_acquired_evidence(
   max_nodes : Int32,
   max_depth : Int32,
   imports~ : @publication_host.ClientEffectImportedEvidence? = None,
-  source_originals~ : Array[@publication_host.ClientEffectAcquiredEvidence] = [],
+  saved_import_originals~ : @publication_host.ClientEffectSavedModelImportOriginals? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   @publication_host.ClientEffectModelAcquiredEvidence,
@@ -34,8 +34,9 @@ pub fn issue_original_local_model_acquired_evidence(
       value.held.owner.saved_call_scope,
       value.held.owner.composed_sources,
       imports,
+      saved_import_originals,
     ) {
-    (Some(saved), None, Some(original)) =>
+    (Some(saved), None, Some(original), Some(originals)) =>
       @publication_host.issue_restored_model_client_effect_imported_evidence(
         value.issued.state.compiled,
         scope,
@@ -46,10 +47,10 @@ pub fn issue_original_local_model_acquired_evidence(
         max_nodes,
         max_depth,
         original,
-        source_originals,
+        originals,
         before_body=funded,
       )
-    (None, Some(sources), _) =>
+    (None, Some(sources), _, None) =>
       @publication_host.issue_single_model_client_effect_acquired_evidence(
         value.issued.state.compiled,
         scope,
@@ -62,7 +63,7 @@ pub fn issue_original_local_model_acquired_evidence(
         imports~,
         before_body=funded,
       )
-    (None, None, None) if source_originals.is_empty() =>
+    (None, None, None, None) =>
       @publication_host.issue_source_free_model_client_effect_evidence(
         value.issued.state.compiled,
         scope,
@@ -216,7 +217,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
   max_nodes : Int32,
   max_depth : Int32,
   imports~ : @publication_host.ClientEffectImportedEvidence? = None,
-  source_originals~ : Array[@publication_host.ClientEffectAcquiredEvidence] = [],
+  saved_import_originals~ : @publication_host.ClientEffectSavedModelImportOriginals? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
   parent_ledger~ : @resources.Ledger? = None,
 ) -> Result[
@@ -237,8 +238,13 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     return Err(Invocation(ForeignCapturedInput))
   }
   let result = match
-    (held.owner.saved_call_scope, held.owner.composed_sources, imports) {
-    (Some(saved), None, Some(original)) =>
+    (
+      held.owner.saved_call_scope,
+      held.owner.composed_sources,
+      imports,
+      saved_import_originals,
+    ) {
+    (Some(saved), None, Some(original), Some(originals)) =>
       @publication_host.issue_restored_model_client_effect_imported_evidence(
         compiled,
         scope,
@@ -249,10 +255,10 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
         max_nodes,
         max_depth,
         original,
-        source_originals,
+        originals,
         before_body~,
       )
-    (None, Some(sources), _) =>
+    (None, Some(sources), _, None) =>
       @publication_host.issue_single_model_client_effect_acquired_evidence(
         compiled,
         scope,

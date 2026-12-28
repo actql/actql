@@ -917,6 +917,8 @@ pub fn client_effect_combined_source_unit_invocation(ClientEffectCombinedSourceU
 
 pub fn client_effect_combined_source_unit_matches_inputs(ClientEffectCombinedSourceUnit, ClientEffectSourceUnitInputs) -> Bool
 
+pub fn client_effect_combined_source_unit_original_inputs(ClientEffectCombinedSourceUnit) -> ClientEffectSourceUnitInputs
+
 pub fn client_effect_command_content_current(ClientEffectCommandContent) -> Bool
 
 pub fn client_effect_command_content_matches(ClientEffectCommandContent, PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, String) -> Bool
@@ -1474,6 +1476,8 @@ pub fn client_infer_saved_call_scope_matches_occurrence(ClientInferSavedCallScop
 pub fn client_infer_saved_call_scope_matches_originals(ClientInferSavedCallScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferOccurrence, ClientInferPlanGraph) -> Bool
 
 pub fn client_infer_saved_call_scope_matches_run(ClientInferSavedCallScope, ClientCompiledRun, @run_publication.PublicationContract) -> Bool
+
+pub fn client_infer_saved_effect_result_artifact_matches(ClientInferSavedCallScope, ClientInferOccurrence, ClientInferPlanGraph, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Bool
 
 pub fn client_infer_saved_source_originals(ClientInferSavedCallScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferOccurrence, ClientInferPlanGraph) -> Result[Array[(@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue)], ClientInferCallScopeIssue]
 
@@ -3341,7 +3345,7 @@ pub fn issue_prepared_client_values_plan_graph(PreparedClientProgram, @lowering_
 
 pub fn issue_prepared_source_free_client_bound_template(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientBoundTemplateIssue]
 
-pub fn issue_restored_model_client_effect_imported_evidence(ClientCompiledRun, ClientInferCallScope, ClientInferSavedCallScope, @run_publication.CapturedEffectDependencyBody, @run_publication.PublicationContract, Int32, Int32, Int32, ClientEffectImportedEvidence, Array[ClientEffectAcquiredEvidence], before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectModelAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
+pub fn issue_restored_model_client_effect_imported_evidence(ClientCompiledRun, ClientInferCallScope, ClientInferSavedCallScope, @run_publication.CapturedEffectDependencyBody, @run_publication.PublicationContract, Int32, Int32, Int32, ClientEffectImportedEvidence, ClientEffectSavedModelImportOriginals, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectModelAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
 
 pub fn issue_sdk_run_model_raw_capture_policy(ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfile, Bytes, ClientRequestIdentity, ClientInferDispatchAdmission, @run_publication.BoundModelInvocationScope, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, String, String, String, whole_sources? : ClientInferComposedSources?) -> Result[@run_publication.BoundModelRawCapturePolicy, ClientModelRawCaptureIssue]
 
@@ -5206,6 +5210,7 @@ pub struct ClientClosedModelCheckpointOriginal {
 }
 pub fn ClientClosedModelCheckpointOriginal::authorize_model_resume(Self, @checkpoint_runtime.ModelInvocationGrant, ClientModelResumeLease, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[@execution_authorization.RuntimeAction, ClientEffectResolutionOriginalIssue]
 pub fn ClientClosedModelCheckpointOriginal::direct_effect_predecessor(Self, ClientModelResumeLease, Int64) -> Result[ClientDirectEffectPredecessor, ClientEffectResumeAdmissionIssue]
+pub fn ClientClosedModelCheckpointOriginal::effect_capture_from_local_original(Self, ClientModelResumeLease, Int64, ClientModelResumePreparationOriginal, ClientEffectRunMaterials, ClientLocalNodeValuesPublicationBinding, String) -> ClientEffectCaptureOriginal?
 pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(Self, ClientModelResumeLease, Int64, ClientModelResumePreparationOriginal, ClientEffectRunMaterials, ClientLocalNodeValuesPublicationBinding, ClientLocalNodeValuesInstalledPolicy) -> ClientEffectCaptureOriginal?
 pub fn ClientClosedModelCheckpointOriginal::model_recovery_authority_cid(Self, @checkpoint_runtime.ModelInvocationGrant, ClientCompiledRun) -> Result[String, ClientEffectResolutionOriginalIssue]
 pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(Self, ClientModelResumeLease, String, Int64) -> (ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumedApproval)?
@@ -6407,6 +6412,11 @@ pub struct ClientEffectSavedFileTerminal {
 }
 pub fn ClientEffectSavedFileTerminal::receipt_cid(Self) -> String
 pub fn ClientEffectSavedFileTerminal::rows(Self) -> Array[ClientEffectFileJournalWrite]
+
+pub(all) enum ClientEffectSavedModelImportOriginals {
+  DirectSourceOriginals(Array[ClientEffectAcquiredEvidence])
+  RetainedResultOriginals
+}
 
 pub struct ClientEffectSavedResponseRead {
   member_index : Int32
@@ -8474,6 +8484,7 @@ pub struct ClientModelResumeLease {
   claim : @checkpoint_runtime.ResumeClaim
   intent_id : String
   lease_expires_ms : Int64
+  binding : @checkpoint_runtime.ResumeBinding
   // private fields
 }
 pub fn ClientModelResumeLease::authorize_observed_model_resume(Self, ClientCheckpointJournalRecord, @checkpoint_runtime.ModelInvocationGrant, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[@execution_authorization.RuntimeAction, ClientEffectResolutionOriginalIssue]
@@ -8490,6 +8501,7 @@ pub struct ClientModelResumePreparationOriginal {
   intent : ClientSubmittedIntent
   materials_wire : String
   effect : ClientEffectResumeSubmission?
+  effect_retained_input : ClientEffectRetainedSubmissionInput?
   result_policy : @run_publication.CapturedEffectDependencyBody
   retention : @run_publication.PublicationContract?
   project_source_selection : String?

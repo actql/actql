@@ -283,7 +283,7 @@ test "Native shared-file UPDATE retains both Source completions through original
   let materials = @run_host.bind_prepared_client_effect_original_materials(
     original.allowed,
     original.definition,
-    original.issued,
+    original.issued.unwrap(),
     request=Some(original.request),
   ).unwrap()
   let journal = @publication.run_evidence_value_json(
@@ -316,7 +316,7 @@ test "CLI first Effect compilation retains original create profile and exact nor
   let materials = @run_host.bind_prepared_client_effect_original_materials(
     original.allowed,
     original.definition,
-    original.issued,
+    original.issued.unwrap(),
     request=Some(original.request),
   ).unwrap()
   let bound = @run_host.bind_client_effect_compiled_run(
@@ -360,7 +360,7 @@ test "CLI first Effect binding remains the nominal owner through Local Values Co
   let materials = @run_host.bind_prepared_client_effect_original_materials(
     original.allowed,
     original.definition,
-    original.issued,
+    original.issued.unwrap(),
     request=Some(original.request),
   ).unwrap()
   let bound = @run_host.bind_client_effect_compiled_run(
@@ -450,7 +450,7 @@ test "CLI first Effect materials reject replacement physical compilation with id
   let materials = @run_host.bind_prepared_client_effect_original_materials(
     original.allowed,
     original.definition,
-    original.issued,
+    original.issued.unwrap(),
     request=Some(original.request),
   ).unwrap()
   let replacement = local_effect_prefix_fixture_original(
@@ -460,7 +460,7 @@ test "CLI first Effect materials reject replacement physical compilation with id
     @run_host.bind_prepared_client_effect_original_materials(
       replacement.allowed,
       replacement.definition,
-      original.issued,
+      original.issued.unwrap(),
       request=Some(replacement.request),
     )
     is Err(_),
@@ -468,7 +468,7 @@ test "CLI first Effect materials reject replacement physical compilation with id
   let same = @run_host.bind_prepared_client_effect_original_materials(
     original.allowed,
     original.definition,
-    original.issued,
+    original.issued.unwrap(),
     request=Some(original.request),
   ).unwrap()
   assert_true(physical_equal(same.compilation, materials.compilation))
@@ -485,7 +485,7 @@ test "CLI first Effect materials reject another original request without changin
   let materials = @run_host.bind_prepared_client_effect_original_materials(
     original.allowed,
     original.definition,
-    original.issued,
+    original.issued.unwrap(),
     request=Some(original.request),
   ).unwrap()
   guard @local_host.native_client_submitted_preparation(preparation)
@@ -502,7 +502,7 @@ test "CLI first Effect materials reject another original request without changin
     @run_host.bind_prepared_client_effect_original_materials(
       original.allowed,
       original.definition,
-      original.issued,
+      original.issued.unwrap(),
       request=Some(foreign),
     )
     is Err(_),
@@ -594,7 +594,7 @@ test "CLI first update compilation uses the distinct audited profile without cha
   let materials = @run_host.bind_prepared_client_effect_original_materials(
     original.allowed,
     original.definition,
-    original.issued,
+    original.issued.unwrap(),
     request=Some(original.request),
   ).unwrap()
   assert_eq(

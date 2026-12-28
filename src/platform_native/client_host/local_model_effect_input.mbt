@@ -48,7 +48,8 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   let (base_retained, base_execution) = model_effect_initial_read_extent(
     limits,
     self.acquisition.captured_inputs.length() +
-    self.acquisition.catalog_captures.length(),
+    self.acquisition.catalog_captures.length() +
+    self.acquisition.restored_queries.length(),
   ).unwrap_or_else(() => {
     refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   })
@@ -87,11 +88,26 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   })
   let authority = @host.client_request_authority_scope_cid(first.request)
   let occurrence = graph.occurrence
-  let sources = if self.acquisition.catalog_captures.is_empty() {
+  let sources = if self.acquisition.catalog_captures.is_empty() &&
+    self.acquisition.restored_queries.is_empty() {
     self.prepare_model_effect_row_sources(
       held, plan, authority, occurrence, started_at, completed_at,
     )
   } else {
+    let (started_at, completed_at) = match
+      self.acquisition.restored_queries.get(0) {
+      None => (started_at, completed_at)
+      Some(original) => {
+        guard self.acquisition.restored_queries.all(query => {
+            query.started == original.started &&
+            query.completed == original.completed
+          }) &&
+          original.completed <= completed_at else {
+          refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
+        }
+        (original.started, original.completed)
+      }
+    }
     let requirements = self.prepare_model_effect_catalog_sources(
       held, run, plan, completed_at,
     )

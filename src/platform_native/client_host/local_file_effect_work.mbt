@@ -6,6 +6,7 @@ pub(all) struct NativeLocalFileEffectWork {
   _retained_plan : @local.ClientInstalledEffectManagedPlan
   _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
   mut source_start : NativeClientWorkFirstStart?
+  mut resumed_model : @host.ClientModelResumePreparationOriginal?
   priv mut store_content : NativeFileEffectContent?
   priv mut keyed_file : NativeLocalEffectKeyedFileOriginal?
   mut scopes : Array[@host.ClientModelReadScope]?
@@ -62,6 +63,7 @@ pub fn NativeLocalFileEffectWork::new(
     _retained_plan: plan,
     _retained_import_recipes: capture_recipes,
     source_start: None,
+    resumed_model: None,
     store_content: None,
     keyed_file: None,
     scopes: None,
@@ -350,7 +352,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       return None
     }
     Some({
-      first,
+      origin: StartedEffectReview(first),
       namespace_id: installation.namespace_id,
       principal,
       current_time,
@@ -366,6 +368,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
     connection,
     max_bytes,
     https_write~,
+    resumed=self.resumed_model.map(saved => (saved, self.first.materials)),
   )
   if saved is Ok(_) && models.last() is Some(model) {
     guard self.source_review is None && model.effect_review is Some(original) else {

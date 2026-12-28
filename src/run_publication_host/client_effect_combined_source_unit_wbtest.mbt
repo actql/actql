@@ -578,6 +578,19 @@ fn combined_source_unit_completed_fixture(
     }
     assert_true(bodies.length() > 0)
     assert_eq(bodies.length(), geometries.length())
+    let sources = bodies.filter(body => body.0 == "source_contract")
+    assert_false(sources.is_empty())
+    for (_, cid, wire) in sources {
+      assert_true(bodies.contains(("source_view_contract", cid, wire)))
+      assert_eq(
+        @publication.captured_effect_dependency_body_cid(
+          @publication.admit_catalog_effect_dependency_body(
+            "source_contract", wire, 100000, 10000, 100,
+          ).unwrap(),
+        ),
+        cid,
+      )
+    }
     for index in 0..<bodies.length() {
       assert_eq(@utf8.encode(bodies[index].2).length(), geometries[index].0)
       assert_true(geometries[index].1 > 0 && geometries[index].2 > 0)
@@ -1751,7 +1764,62 @@ fn combined_source_unit_completed_fixture(
           client_infer_call_scope_snapshot(rebound).unwrap(),
           original_snapshot,
         )
+        let retained_manifest = manifest.unwrap()
+        assert_true(
+          saved_model_retained_result_matches(
+            rebound, restored, 0, artifact, retained_manifest,
+          ),
+        )
+        assert_false(
+          saved_model_retained_result_matches(
+            scope, restored, 0, artifact, retained_manifest,
+          ),
+        )
+        assert_false(
+          saved_model_retained_result_matches(
+            rebound, restored, 1, artifact, retained_manifest,
+          ),
+        )
+        assert_true(
+          client_infer_saved_effect_result_artifact_matches(
+            restored,
+            occurrence,
+            infers[0],
+            0,
+            artifact,
+            retained_manifest,
+          ),
+        )
         if saved_artifact_controls {
+          let (name, artifact_cid, manifest_cid) = restored.result_inputs[0]
+          let wrong_cid = "sha256:" + "0".repeat(64)
+          for
+            entry in [
+              (name, wrong_cid, manifest_cid),
+              (name, artifact_cid, wrong_cid),
+            ] {
+            let result_inputs = restored.result_inputs.copy()
+            result_inputs[0] = entry
+            let different = { ..restored, result_inputs, }
+            assert_false(
+              client_infer_saved_effect_result_artifact_matches(
+                different,
+                occurrence,
+                infers[0],
+                0,
+                artifact,
+                retained_manifest,
+              ),
+            )
+            let rebound_different = restore_client_infer_call_scope(
+              different, input, model_receipt,
+            ).unwrap()
+            assert_false(
+              saved_model_retained_result_matches(
+                rebound_different, different, 0, artifact, retained_manifest,
+              ),
+            )
+          }
           let canonical = (value : Json) => {
             @canonical.stringify_value(
               @canonical.from_json(value, 100000, 100, 1000000),
@@ -1793,6 +1861,21 @@ fn combined_source_unit_completed_fixture(
             )
           }
           saved_available.val = false
+          assert_false(
+            saved_model_retained_result_matches(
+              rebound, restored, 0, artifact, retained_manifest,
+            ),
+          )
+          assert_false(
+            client_infer_saved_effect_result_artifact_matches(
+              restored,
+              occurrence,
+              infers[0],
+              0,
+              artifact,
+              retained_manifest,
+            ),
+          )
           assert_false(client_infer_call_scope_generation_available(rebound))
           assert_true(
             client_infer_call_scope_snapshot(rebound) is Err(ForeignInput),

@@ -118,8 +118,37 @@ fn NativeLocalJournalCapture::prepare_direct_effect_continuation_wire(
 }
 
 ///|
+pub enum NativeEffectReviewOrigin {
+  StartedEffectReview(NativeClientWorkFirstStart)
+  ResumedModelEffectReview(
+    NativeClaimedModelResume,
+    @host.ClientModelResumePreparationOriginal,
+    @host.ClientEffectRunMaterials,
+  )
+}
+
+///|
+fn NativeEffectReviewOrigin::request(
+  self : Self,
+) -> @host.ClientRequestIdentity {
+  match self {
+    StartedEffectReview(first) => first.request
+    ResumedModelEffectReview(claim, _, _) => claim.original.request
+  }
+}
+
+///|
+fn NativeEffectReviewOrigin::definition_cid(self : Self) -> String {
+  match self {
+    StartedEffectReview(first) => first.definition_cid
+    ResumedModelEffectReview(claim, _, _) =>
+      claim.original.input.receipt.run_definition_cid
+  }
+}
+
+///|
 pub(all) struct NativeLocalDirectEffectReviewOwner {
-  first : NativeClientWorkFirstStart
+  origin : NativeEffectReviewOrigin
   namespace_id : String
   principal : String
   current_time : () -> String
@@ -146,6 +175,10 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
   connection : String,
   max_bytes : Int32,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
+  resumed~ : (
+    @host.ClientModelResumePreparationOriginal,
+    @host.ClientEffectRunMaterials,
+  )? = None,
 ) -> Result[
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,
@@ -164,6 +197,7 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
         connection,
         max_bytes,
         https_write~,
+        resumed~,
       )
     }
     [] => {
@@ -190,6 +224,10 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
   connection : String,
   max_bytes : Int32,
   https_write~ : NativeLocalConfiguredHttpsWrite?,
+  resumed~ : (
+    @host.ClientModelResumePreparationOriginal,
+    @host.ClientEffectRunMaterials,
+  )? = None,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
@@ -199,9 +237,26 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
     !starter.closed &&
     starter.request == self.request &&
     physical_equal(starter.definition, self.definition) &&
-    starter.first_start is Some(first) &&
     self.local_observation is Some(_) else {
     return Err(ForeignOriginal)
+  }
+  let origin = match resumed {
+    None => {
+      guard starter.first_start is Some(first) else {
+        return Err(ForeignOriginal)
+      }
+      StartedEffectReview(first)
+    }
+    Some((saved, materials)) => {
+      guard physical_equal(self, starter) &&
+        self.claimed_model_resume() is Some(claim) &&
+        physical_equal(saved.definition, self.definition) &&
+        @host.client_request_identity_relation(saved.request, self.request)
+        is SameRequest else {
+        return Err(ForeignOriginal)
+      }
+      ResumedModelEffectReview(claim, saved, materials)
+    }
   }
   self.advancing = true
   defer {
@@ -209,7 +264,7 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
   }
   self.capture.save_original_effect_review_in_original_read(
     {
-      first,
+      origin,
       namespace_id: self.namespace_id,
       principal: self.principal,
       current_time: self.current_time,
@@ -240,7 +295,8 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
   model~ : NativeClientMockModelWork? = None,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
-  let { first, namespace_id, principal, current_time, owner_current, retain, } = owner
+  let { origin, namespace_id, principal, current_time, owner_current, retain, } = owner
+  let request = origin.request()
   let policy = @host.client_standard_effect_computation_limits().effects
   let max_nodes = policy.max_admission_nodes
   let max_depth = policy.max_admission_depth
@@ -297,8 +353,8 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       return Err(ForeignOriginal)
     }
     let definition = materials.run_definition
-    if materials.request != Some(first.request) ||
-      first.definition_cid !=
+    if materials.request != Some(request) ||
+      origin.definition_cid() !=
       @publication.publication_contract_identity(definition) {
       return Err(ForeignOriginal)
     }
@@ -319,7 +375,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     )
     let review = mock_model_require(
       self.project_saved_effect_review(
-        first.request,
+        request,
         preview_identity,
         review_wire,
         (max_bytes, max_nodes, max_depth),
@@ -330,7 +386,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     let measure = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
     original.emit_continuation(
       measure,
-      first.request,
+      request,
       Some(review_projection_cid),
       preview_wire_cid,
     )
@@ -356,7 +412,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     let writer = @encode.writer(bytes, nodes, depth)
     original.emit_continuation(
       writer,
-      first.request,
+      request,
       Some(review_projection_cid),
       preview_wire_cid,
     )
@@ -411,7 +467,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       owned_wire_bytes: 0L,
     }).unwrap()
     self.save_effect_review_original_in_scope(
-      first,
+      origin,
       definition,
       namespace_id,
       principal,
@@ -436,7 +492,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       continuation,
       {
         authorization_context_cid: @host.client_request_authority_scope_cid(
-          first.request,
+          request,
         ),
         environment_binding_cid: @host.prepared_client_effect_computation_environment_cid(
           materials.prepared,

@@ -128,7 +128,10 @@ fn NativeLocalPublishedEffectSites::declaration(
   environment : @installed_effect.InstalledHttpEffectPublicationEnvironment,
   visible : (String, String) -> Bool,
   fund : (Int64, Int64) -> Bool,
-) -> Result[(@rows.RowDeclaration, Array[String])?, NativeLocalAdoptionIssue] {
+) -> Result[
+  (@rows.RowDeclaration, Array[String], String)?,
+  NativeLocalAdoptionIssue,
+] {
   let original = match
     adopted_published_effect_original(
       environment,
@@ -167,7 +170,11 @@ fn NativeLocalPublishedEffectSites::declaration(
       None => sites[connector] = [entry]
     }
   }
-  Ok(result.visible)
+  Ok(
+    result.visible.map(visible => {
+      (visible.0, visible.1, original.site.connection)
+    }),
+  )
 }
 
 ///|

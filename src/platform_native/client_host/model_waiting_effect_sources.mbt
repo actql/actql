@@ -1,0 +1,321 @@
+///|
+/// Retain the same installed Query acquisitions on the Model checkpoint's
+/// existing Source holdings. This read never enters a provider or reads a new
+/// Result. Source and logical evidence remain bound to the checked occurrence.
+fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  started : String,
+  completed : String,
+) -> Result[
+  Array[@publication_store.NativeModelWaitingSourceCapture],
+  NativeClientMockModelIssue,
+] {
+  let prepared = self._retained_prepared
+  let request = self.first.request
+  let originals = self.acquisition.catalog_captures
+  guard self.model_read is Some(held) &&
+    !originals.is_empty() &&
+    self.acquisition.captured_inputs.is_empty() &&
+    originals.length() == held.captures.length() &&
+    originals.length() == held.identities.length() &&
+    originals.length() == held.observations.length() &&
+    originals.length() == held.logicals.length() &&
+    self.read_lifetime.is_live() &&
+    @local.installed_effect_source_acquisition_ledger(run, prepared, request)
+    is Ok(ledger) else {
+    return Err(ForeignOriginal)
+  }
+  guard @execution.preparation_array_representation(
+      1L,
+      originals.length().to_int64(),
+      true,
+    )
+    is Some(array) &&
+    @execution.preparation_representation_cost(array) is Some(controls) &&
+    journal.fund_saved_result_read_metadata(controls, controls) else {
+    return Err(Start(FileWorkControlQuote))
+  }
+  let captures = Array(capacity=originals.length())
+  let domain = @publication.publication_contract_identity(self.first.definition)
+  for index, (acquired, requirement) in originals {
+    guard acquired.original_capture(ledger) is Ok((task, source, _)) &&
+      task == index &&
+      physical_equal(held.captures[index], source) &&
+      @execution_query.captured_source_relation_identity_matches_source(
+        held.identities[index],
+        source,
+      ) &&
+      @local.installed_effect_managed_registered_query_capture(
+        run, prepared, request, index,
+      )
+      is Ok((selected, _)) &&
+      physical_equal(selected, requirement) else {
+      return Err(ForeignOriginal)
+    }
+    let binding = domain + "/" + index.to_string()
+    let original = match
+      @local.export_client_source_capture(
+        source,
+        requirement,
+        binding,
+        fund=Some((retained, working) => {
+          journal.fund_saved_result_read_metadata(
+            retained,
+            working,
+            retain_output=retained > 0L,
+          )
+        }),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(SourceCapture(issue))
+    }
+    let capture = match
+      encode_waiting_effect_query_source(
+        journal,
+        original,
+        held.observations[index],
+        held.logicals[index],
+        started,
+        completed,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    captures.push(capture)
+  }
+  Ok(captures)
+}
+
+///|
+/// Store the existing Query export and the original evidence bytes together in
+/// one private Source holding. The model continuation signs the holding CID.
+fn encode_waiting_effect_query_source(
+  journal : NativeLocalJournalCapture,
+  original : @local.ClientSourceCaptureExport,
+  evidence : @publication.RunEvidenceValue,
+  logical : @publication.RunEvidenceValue,
+  started : String,
+  completed : String,
+) -> Result[
+  @publication_store.NativeModelWaitingSourceCapture,
+  NativeClientMockModelIssue,
+] {
+  let rows = @local.client_source_capture_export_rows(original)
+  let emit = fn(writer) raise {
+    @encode.begin_object(writer)
+    for
+      (key, value) in [
+        ("binding", @local.client_source_capture_export_binding(original)),
+        ("completed_at", completed),
+        ("descriptor", @local.client_source_capture_export_descriptor(original)),
+        ("input_logical", @publication.run_evidence_value_json(logical)),
+        (
+          "requirement_cid",
+          @local.client_source_capture_export_requirement(original),
+        ),
+      ] {
+      @encode.key(writer, key)
+      @encode.string_value(writer, value)
+    }
+    @encode.key(writer, "rows")
+    @encode.begin_array(writer)
+    for row in rows {
+      @encode.string_value(writer, row)
+    }
+    @encode.end_array(writer)
+    for
+      (key, value) in [
+        ("source_evidence", @publication.run_evidence_value_json(evidence)),
+        ("started_at", started),
+        ("version", MODEL_EFFECT_QUERY_CAPTURE_VERSION),
+      ] {
+      @encode.key(writer, key)
+      @encode.string_value(writer, value)
+    }
+    @encode.end_object(writer)
+  }
+  let limit = @publication.SourceCapture.limit()
+  let nodes = limit.min(20 + rows.length())
+  try {
+    let meter = @encode.measuring_writer(limit, nodes, 2)
+    emit(meter)
+    let bytes = @encode.finish_measurement(meter).to_int64()
+    // The live exported rows and descriptor are already funded in this Read.
+    if !journal.fund_saved_result_read_metadata(bytes * 2L, bytes * 6L) {
+      return Err(Start(FileWorkControlQuote))
+    }
+    let writer = @encode.writer(limit, nodes, 2)
+    emit(writer)
+    @publication_store.prepare_native_model_waiting_source_capture(
+      @utf8.encode(@encode.finish(writer)),
+    ).map_err(issue => Store(issue))
+  } catch {
+    _ => Err(Start(FileWorkControlQuote))
+  }
+}
+
+///|
+const MODEL_EFFECT_QUERY_CAPTURE_VERSION = "actql-model-query-source-capture/0.1"
+
+///|
+/// The authenticated holding from the waiting Model. Its row receiver and
+/// checked Query must still be bound before it can supply Model input.
+priv struct NativeWaitingEffectQuerySource {
+  binding : String
+  requirement_cid : String
+  descriptor : String
+  rows : Array[String]
+  evidence : String
+  logical : String
+  started : String
+  completed : String
+}
+
+///|
+fn read_waiting_effect_query_source(
+  body : Bytes,
+  binding : String,
+  max_rows : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[NativeWaitingEffectQuerySource, NativeClientRunJournalIssue] {
+  let maximum = @publication.SourceCapture.limit()
+  guard max_rows >= 0 && body.length() > 0 && body.length() <= maximum else {
+    return Err(CustodyLost)
+  }
+  let nodes = Int64::min(max_rows.to_int64() + 20L, body.length().to_int64()).to_int()
+  guard fund(body.length(), nodes, 2) else { return Err(CapacityExceeded) }
+  guard @source.parse_json_bytes_preserving(body, {
+      max_input_bytes: maximum,
+      max_nodes: nodes,
+      max_depth: 2,
+    })
+    is Ok(source) &&
+    @decode.admit(source, {
+      max_nodes: nodes,
+      max_depth: 2,
+      max_string_bytes: maximum,
+      max_total_string_bytes: maximum,
+    })
+    is Ok(cursor) &&
+    @decode.closed_object(cursor, [
+      "binding", "completed_at", "descriptor", "input_logical", "requirement_cid",
+      "rows", "source_evidence", "started_at", "version",
+    ])
+    is Ok(fields) &&
+    epoch_text(fields, "version") == Some(MODEL_EFFECT_QUERY_CAPTURE_VERSION) &&
+    epoch_text(fields, "binding") == Some(binding) &&
+    epoch_text(fields, "requirement_cid") is Some(requirement_cid) &&
+    epoch_text(fields, "descriptor") is Some(descriptor) &&
+    epoch_text(fields, "source_evidence") is Some(evidence) &&
+    epoch_text(fields, "input_logical") is Some(logical) &&
+    epoch_text(fields, "started_at") is Some(started) &&
+    epoch_text(fields, "completed_at") is Some(completed) &&
+    @values.timestamp_epoch_milliseconds(started) is Some(started_ms) &&
+    @values.timestamp_epoch_milliseconds(completed) is Some(completed_ms) &&
+    completed_ms >= started_ms &&
+    @decode.lookup(fields, "rows") is Some(items) &&
+    @decode.elements(items) is Ok(items) &&
+    items.length() <= max_rows else {
+    return Err(CustodyLost)
+  }
+  let rows = Array(capacity=items.length())
+  for item in items {
+    guard @decode.text(item) is Ok(row) else { return Err(CustodyLost) }
+    rows.push(row)
+  }
+  Ok({
+    binding,
+    requirement_cid,
+    descriptor,
+    rows,
+    evidence,
+    logical,
+    started,
+    completed,
+  })
+}
+
+///|
+fn NativeLocalFileEffectWork::save_effect_model_waiting(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  work : NativeClientMockModelWork,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  accepted : NativeClientSubmittedIntentRecord,
+  policy : NativeLocalRunPolicyBinding,
+  approval : NativeLocalModelApproval,
+  started : String,
+  completed : String,
+  report : (Error) -> Unit,
+) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
+  guard work.awaiting_model_approval() &&
+    physical_equal(work.graph, self.model_graph()) &&
+    physical_equal(work.definition, self.first.definition) &&
+    work.request == self.first.request &&
+    operation.receiver.run_stop_after_return is None &&
+    run_observation_store_binding(store, work.namespace_id) is Ok(store_binding) else {
+    return Err(@local.Fenced)
+  }
+  let model_issue = issue => {
+    report(
+      NativeLocalFileEffectModelIssue::Step(
+        "LocalOriginalModelExecutionUnavailable", issue,
+      ),
+    )
+    @local.Fenced
+  }
+  let journal_issue = issue => {
+    report(NativeLocalFileEffectModelIssue::Retention(issue))
+    @local.Fenced
+  }
+  let (_, connection) = policy.subjects()
+  let journal = work.capture
+  work
+  .save_scheduled_model_waiting(
+    operation,
+    store,
+    accepted,
+    connection,
+    approval,
+    () => {
+      self
+      .capture_waiting_effect_query_sources(journal, run, started, completed)
+      .map_err(model_issue)
+    },
+    model_issue,
+    issue => {
+      report(NativeLocalDirectFileEffectIssue::Store(issue))
+      @local.Fenced
+    },
+    journal_issue,
+    in_original_read=true,
+  )
+  .bind(waiting => {
+    operation.receiver.run_stop_after_return = Some(() => {
+      journal
+      .retain_waiting_checkpoint_stop_after_return(
+        accepted.reference,
+        {
+          request: work.request,
+          definition_cid: @publication.publication_contract_identity(
+            work.definition,
+          ),
+          store_binding,
+          revision: waiting.revision,
+          checkpoint_cid: waiting.projection.0,
+          state_wire: waiting.projection.2.wire,
+          kind: @checkpoint.ModelInvocation,
+          prior_waiting_revision: None,
+        },
+        policy.subjects(),
+        policy.configured_https_write().map(pair => pair.1),
+        self.acquisition.returned_source_credentials,
+      )
+      .map(_ => None)
+    })
+    Err(@local.ModelApprovalPending(waiting.projection.2.wire))
+  })
+}

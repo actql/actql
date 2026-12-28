@@ -996,6 +996,14 @@ pub fn client_effect_combined_source_unit_matches_inputs(
 }
 
 ///|
+/// Borrow the admitted input owner already held by this completed Source Unit.
+pub fn client_effect_combined_source_unit_original_inputs(
+  value : ClientEffectCombinedSourceUnit,
+) -> ClientEffectSourceUnitInputs {
+  value.original
+}
+
+///|
 /// Borrow the public Named Result provenance from this same final Source Unit.
 /// A pre-consumer Unit, a different Result or a different Run cannot lend it.
 pub fn client_effect_combined_source_public_result_evidence_refs(

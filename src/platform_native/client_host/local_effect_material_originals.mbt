@@ -124,12 +124,9 @@ fn confirm_stopped_file_effect_materials(
       let definition = @publication.publication_contract_identity(
         effect.definition,
       )
-      let materials = @host.client_effect_issued_normalization_materials_wire(
-        effect.issued,
-      )
       if packet.run_definition_cid == definition &&
         packet.materials_cid == materials_cid &&
-        packet.materials_wire == materials {
+        packet.materials_wire == effect.materials_wire {
         Ok(())
       } else {
         Err(CustodyLost)
