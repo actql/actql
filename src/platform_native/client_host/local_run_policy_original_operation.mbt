@@ -649,6 +649,35 @@ fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
 }
 
 ///|
+/// Borrow the Result Policy already compiled for the registered File Model's
+/// original Graph and sequence.
+fn NativeLocalEffectCompilation::registered_graph_model_result_policy(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+) -> @publication.CapturedEffectDependencyBody? {
+  let compilation = self.allowed.compilation
+  guard self._retained_sources.is_empty() &&
+    self._retained_models is [selected] &&
+    self.model_compiled is Some(model) &&
+    @host.client_compiled_run_matches_effect(
+      model,
+      self.materials.prepared,
+      compilation,
+    ) &&
+    @host.client_effect_compilation_infer_originals(compilation)
+    is Some([(graph, _)]) &&
+    physical_equal(graph, selected.graph) &&
+    (
+      @host.prepared_client_uses_graph_carrier(model.owner) ||
+      @host.prepared_client_has_graph_task_output(model.owner)
+    ) &&
+    @local.prepared_installed_effect_model_sequence(plan, graph) is Ok(_) else {
+    return None
+  }
+  @host.client_compiled_run_source_free_result_policy_body(model)
+}
+
+///|
 /// Accept the retained Effect compilation under the selected finite Policy.
 pub fn NativeLocalEffectCompilation::accept_in_original_read(
   self : Self,
@@ -689,6 +718,9 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
         )
       })
       .unwrap_or_else(() => self.is_source_free_create()),
+    model_result_policy=registered_plan.bind(plan => {
+      self.registered_graph_model_result_policy(plan)
+    }),
   )
 }
 
@@ -709,6 +741,7 @@ fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(
   issued_at : String,
   now : Double,
   source_free~ : Bool = false,
+  model_result_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[
   Result[
     NativeClientSubmittedIntentRecord,
@@ -723,7 +756,7 @@ fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  self.accept_submitted_effect_material_original_in_original_read(
+  self.accept_submitted_effect_material_with_policy_in_original_read(
     binding.principal,
     binding.connection,
     binding.scope,
@@ -740,6 +773,7 @@ fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(
     } else {
       None
     },
+    model_result_policy~,
   )
 }
 

@@ -54,10 +54,21 @@ fn NativeLocalHostConnection::select_effect_values_policy_originals(
   run_file : String,
   reads~ : NativeClientJournalReadAccess? = None,
   capture~ : NativeLocalJournalCapture? = None,
+  model_result_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[
   (String, NativeLocalEffectValuesPolicySelection?),
   NativeClientRunJournalIssue,
 ] {
+  let matches_model_result_policy = body => {
+    match model_result_policy {
+      None => true
+      Some(expected) =>
+        @publication.captured_effect_dependency_body_cid(body) ==
+        @publication.captured_effect_dependency_body_cid(expected) &&
+        @publication.captured_effect_dependency_body_json(body) ==
+        @publication.captured_effect_dependency_body_json(expected)
+    }
+  }
   let original = match self.journal.retained_submission(reference, reads~) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)
@@ -81,7 +92,8 @@ fn NativeLocalHostConnection::select_effect_values_policy_originals(
       return Err(CustodyLost)
     }
     match native_effect_values_policy_body(wire) {
-      Ok(_) => Ok((wire, None))
+      Ok(body) if matches_model_result_policy(body) => Ok((wire, None))
+      Ok(_) => Err(CustodyLost)
       Err(issue) => Err(issue)
     }
   } else {
@@ -93,6 +105,9 @@ fn NativeLocalHostConnection::select_effect_values_policy_originals(
       local_run_policy_run_fields(file.body),
     ) catch {
       LocalReadPolicyStop(_) => return Err(CustodyLost)
+    }
+    if !matches_model_result_policy(body) {
+      return Err(CustodyLost)
     }
     let wire = match @host.encode_client_source_free_policy_originals(body) {
       Ok(value) => value

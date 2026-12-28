@@ -183,6 +183,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
   )?,
   capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
+  model_result_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[
   NativeClientSubmittedIntentRecord,
   NativeClientSubmittedEffectMaterialsIssue,
@@ -308,12 +309,13 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
       let graph = @strategy.checked_effect_computation_graph(
         @host.prepared_client_effect_computation_graph(prepared),
       )
-      // The existing Work retains Values-family admission and actual funding.
-      // This finite metadata connection does not claim that those are present.
+      // The registered File Model borrows its policy from the original Plan.
+      // Values and Store Content still select their own eligible preparations.
       if !@strategy.graph_source_free_inputs_complete(graph) ||
         @strategy.graph_captured_prefix(graph) != 0 ||
         (
           !store_content &&
+          model_result_policy is None &&
           !native_effect_values_policy_tasks(
             allowed,
             graph,
@@ -333,6 +335,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
           file,
           reads=Some(operations.reads),
           capture~,
+          model_result_policy~,
         ) {
         Ok((wire, selection)) => (Some(wire), selection)
         Err(issue) => return Err(Journal(issue))
@@ -433,6 +436,49 @@ pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_o
   ],
   NativeLocalAdoptionIssue,
 ] {
+  self.accept_submitted_effect_material_with_policy_in_original_read(
+    principal,
+    connection,
+    expected_scope,
+    reference,
+    preparation,
+    request,
+    allowed,
+    definition,
+    issued,
+    now,
+    local_policy~,
+    source_free_run_file~,
+    model_result_policy=None,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::accept_submitted_effect_material_with_policy_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  expected_scope : String,
+  reference : NativeClientSubmissionReference,
+  preparation : NativeClientSubmittedPreparation,
+  request : @host.ClientRequestIdentity,
+  allowed : @host.ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  issued : @host.ClientEffectIssuedNormalizationMaterials,
+  now : Double,
+  local_policy~ : (
+    NativeLocalRunPolicyBinding,
+    @host.ClientLocalRunPolicyOriginal,
+  )?,
+  source_free_run_file~ : String?,
+  model_result_policy~ : @publication.CapturedEffectDependencyBody?,
+) -> Result[
+  Result[
+    NativeClientSubmittedIntentRecord,
+    NativeClientSubmittedEffectMaterialsIssue,
+  ],
+  NativeLocalAdoptionIssue,
+] {
   self.with_current_adoption_material_in_original_read((
     host,
     _material,
@@ -457,6 +503,7 @@ pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_o
         local_policy,
         capture=Some(self),
         operations~,
+        model_result_policy~,
       ),
     )
   })
