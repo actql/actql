@@ -136,7 +136,7 @@ test('the Workerd Effect port lends only the original request and returns its re
           const duplicate = await refuses(() => transport.invoke());
           return Response.json({invalid, deadline, revocation, cancelledAfterLoan, beforePrepare, afterPrepare, scoped, expires,
             status: response.status, requestId: response.headers.get('x-request-id'),
-            receipt, closed, duplicate, fetches});
+            receipt, closed, duplicate, fetches, sizing: site.effectHttpSizing});
         } finally {globalThis.fetch = fetch;}
       }};
     `},
@@ -182,6 +182,7 @@ test('the Workerd Effect port lends only the original request and returns its re
         secretPath: 'EFFECT_TOKEN', expiresAtMilliseconds: expires,
       }],
       status: 201, requestId: 'fixture-receipt', receipt: 'original fixture response',
+      sizing: {response_header_bytes: 16_384, response_read_quantum: 16_384, max_reads: 256},
       closed: true, duplicate: true, fetches: 1,
     });
     assert.deepEqual(visits, [{

@@ -1,6 +1,4 @@
 import {maxHeaderSize} from 'node:http';
 
-// Node's physical header bound and the response reader's quantum are sizing
-// inputs for the existing transport, independent of credential authorization.
+// Node's physical header bound is a sizing input for the transport.
 export const httpsCredentialResponseHeaderByteLimit = maxHeaderSize;
-export const httpsCredentialResponseReadQuantum = 16_384;

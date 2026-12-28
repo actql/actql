@@ -62,7 +62,7 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
   assert.deepEqual(f.server.seen(), [], 'prepare performs no HTTP');
   assert.equal(maxResponseBytes, 4096);
   assert.equal(readQuantum, 4096);
-  assert.ok(maxReads >= 1);
+  assert.equal(maxReads, 256);
 
   const response = await transport.invoke();
   assert.equal(response.status, 200);

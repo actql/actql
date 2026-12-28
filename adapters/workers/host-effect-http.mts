@@ -1,4 +1,4 @@
-import {effectHttpOriginal, validCredentialGrantCid} from '@actql/client-wire';
+import {effectHttpOriginal, effectHttpReadLimits, validCredentialGrantCid} from '@actql/client-wire';
 import type {InstalledSdkPorts} from '../host-common/installed-sdk-port.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareWorkerdFetch, type workerdHttp} from './host-http.mjs';
@@ -13,7 +13,7 @@ type EffectCredentialSelection = Readonly<{
 export type WorkerdEffectSecret = (selection: EffectCredentialSelection, signal: AbortSignal) =>
   string | undefined | Promise<string | undefined>;
 
-const effectHttpSizing = Object.freeze({response_header_bytes: 16_384, response_read_quantum: 16_384, max_reads: 256});
+const effectHttpSizing = Object.freeze({response_header_bytes: 16_384, ...effectHttpReadLimits()});
 
 function refuse(code: string): never {
   throw Object.assign(new Error(code), {code});

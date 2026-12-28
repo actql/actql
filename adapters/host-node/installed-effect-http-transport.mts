@@ -1,7 +1,6 @@
-import {credentialHttpRequestHeaderLimit, effectHttpOriginal, validCredentialGrantCid} from '@actql/client-wire';
-import {
-  httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum,
-} from '../host-common/node-http-request-validation.mjs';
+import {credentialHttpRequestHeaderLimit, effectHttpOriginal, effectHttpReadLimits,
+  validCredentialGrantCid} from '@actql/client-wire';
+import {httpsCredentialResponseHeaderByteLimit} from '../host-common/node-http-request-validation.mjs';
 import {
   bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits,
 } from './original-model-http-transport.mjs';
@@ -33,8 +32,7 @@ type PreparedTransport = Pick<Awaited<ReturnType<ReturnType<typeof bindOriginalU
 
 export const installedEffectHttpSizing = Object.freeze({
   response_header_bytes: httpsCredentialResponseHeaderByteLimit,
-  response_read_quantum: httpsCredentialResponseReadQuantum,
-  max_reads: standardOriginalModelAcquisitionLimits.maxReads,
+  ...effectHttpReadLimits(),
 });
 
 export type InstalledEffectHttpExchange = Readonly<{
@@ -71,8 +69,8 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
   const ca = trust === undefined ? undefined : Buffer.from(trust.buffer, trust.byteOffset, trust.byteLength);
   const endpoint = origin + path;
   const maxHeaderBytes = httpsCredentialResponseHeaderByteLimit;
-  const readQuantum = Math.min(maxResponseBytes, httpsCredentialResponseReadQuantum);
-  const maxReads = standardOriginalModelAcquisitionLimits.maxReads;
+  const readQuantum = Math.min(maxResponseBytes, installedEffectHttpSizing.response_read_quantum);
+  const maxReads = installedEffectHttpSizing.max_reads;
   const responseLimits = {maxBytes: maxResponseBytes, maxChunkBytes: readQuantum, maxChunks: maxReads,
     observedHeaders: request.responseHeaders, maxHeaderBytes};
   const prepare = async (url: string, secretPath: string, expiresAt: number, verb: string,

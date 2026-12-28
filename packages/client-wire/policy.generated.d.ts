@@ -82,6 +82,9 @@ export declare function registeredSdkRequestHeaderCountValid(count: number): boo
 export declare function registeredSdkCredentialWirePositionValid(header: string, prefix: string,
   placeholder: string, maximum: number): boolean;
 export declare function validCredentialGrantCid(cid: string): boolean;
+export declare function effectHttpReadLimits(): Readonly<{
+  response_read_quantum: number; max_reads: number;
+}>;
 export declare function effectHttpOriginal(origin: string, resourceOrigin: string, path: string, method: string,
   environment: string | undefined, siteKey: string, body: string, limit: number,
   headers: readonly (readonly [string, string])[], authenticationName?: string, authenticationPrefix?: string): Readonly<{

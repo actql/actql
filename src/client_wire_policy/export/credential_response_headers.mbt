@@ -46,3 +46,24 @@ pub fn own_credential_response_header_names(
 pub fn credential_http_request_header_limit() -> Int32 {
   @http.CREDENTIAL_MAX_REQUEST_HEADER_COUNT
 }
+
+///|
+pub struct EffectHttpReadLimits {
+  response_read_quantum : Int32
+  max_reads : Int32
+}
+
+///|
+extern "js" fn freeze_effect_http_read_limits(
+  limits : EffectHttpReadLimits,
+) -> EffectHttpReadLimits = "Object.freeze"
+
+///|
+/// Shared response pull limits for the installed Effect ports.
+#export_name("effectHttpReadLimits")
+pub fn effect_http_read_limits() -> EffectHttpReadLimits {
+  freeze_effect_http_read_limits({
+    response_read_quantum: 16384,
+    max_reads: 256,
+  })
+}

@@ -40,6 +40,8 @@ pub fn default_owner_wire_request(WireValue, WireValue, WireValue) -> WireValue
 
 pub fn effect_http_original(String, String, String, String, String?, String, String, Double, FixedArray[FixedArray[String]], String?, String?) -> EffectHttpOriginalBinding?
 
+pub fn effect_http_read_limits() -> EffectHttpReadLimits
+
 pub fn fit_owner_projection(WireValue, WireValue, Int32, (Int32, Bool, Bool, (String) -> Double) -> Bool, () -> Double, () -> Unit, () -> Unit) -> Bool
 
 pub fn host_observation_profile(FixedArray[String]) -> @client_wire_policy.HostObservationProfile
@@ -150,6 +152,11 @@ pub struct EffectHttpPreparedBinding {
   physical : WireValue
   assertCurrent : (() -> Unit) -> Unit
   authorize : (() -> Double, (String, Double) -> WireValue, () -> Unit) -> WireValue
+}
+
+pub struct EffectHttpReadLimits {
+  response_read_quantum : Int32
+  max_reads : Int32
 }
 
 pub(all) struct HttpReadShapes {

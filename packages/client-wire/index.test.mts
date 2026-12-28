@@ -3,7 +3,7 @@ import './workspace-binding.test.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
-import {admitAttachedRun, effectHttpOriginal, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
+import {admitAttachedRun, effectHttpOriginal, effectHttpReadLimits, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
   checkpointLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
   validCheckpointPage, validCheckOutcome,
   validCheckpointReview, validClientAdmission, validClientBody,
@@ -25,6 +25,14 @@ const connection = Object.freeze({mode: 'remote', owner: 'remote',
 const ref = Object.freeze({namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`});
+
+test('the installed Effect ports borrow immutable response read limits', () => {
+  const limits = effectHttpReadLimits();
+  assert.deepEqual({...limits}, {response_read_quantum: 16_384, max_reads: 256});
+  assert.equal(Reflect.set(limits, 'response_read_quantum', 1), false);
+  assert.equal(Reflect.set(limits, 'max_reads', 1), false);
+  assert.deepEqual({...effectHttpReadLimits()}, {response_read_quantum: 16_384, max_reads: 256});
+});
 
 test('the original Effect preparation returns only the live milliseconds', () => {
   const origin = 'https://owned-effect-fixture.invalid';
