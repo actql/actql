@@ -2069,6 +2069,8 @@ fn local_file_row_failure_message(issue : @execution.RowIssue) -> String {
       local_file_evaluation_kind_failure_message(original.kind)
     Comparison(original) | Aggregation(original) =>
       local_file_scalar_failure_message(original)
+    Signed64SumOutOfRange =>
+      @execution.row_failure_diagnostic_cause(issue).unwrap()
     DedupeTopTie(_, _) =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-row-dedupe-top-tie"
     DedupeIdentityCollision =>
