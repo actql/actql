@@ -534,3 +534,96 @@ test "managed page scan returns actual original body after severing its scanner 
   @execution.cancel_completed_relation_export_receipt(receipt)
   partial.receipt = None
 }
+
+///|
+test "keyed identity scan preserves original body and work after a scratch slice refusal" {
+  let mut expected : (String, Int64)? = None
+  for
+    refusal in [
+      None,
+      Some(@resources.ExecutionLimit),
+      Some(@resources.RetentionLimit),
+      Some(@resources.ForeignOwner),
+    ] {
+    let (lookup, cleanup) = keyed_wire_usage_fixture()
+    defer assert_true(cleanup())
+    let original = lookup.left.composed.unwrap()
+    let rows = @execution.finish_admitted_input(lookup.input.unwrap()).unwrap()
+    lookup.completed = Some(rows)
+    let read = keyed_lookup_supplied_read(lookup).unwrap()
+    keyed_lookup_body_grow(
+      lookup,
+      lookup.retained_bytes,
+      lookup.execution_bytes,
+      1024L,
+      @execution.supplied_source_input_capture_capacity(rows),
+    ).unwrap()
+    let output = @execution.capture_generated_supplied_source_input(
+      original.sequence,
+      read,
+      lookup.max_work,
+      lookup.max_bytes,
+    ).unwrap()
+    let start = @execution.completed_relation_identity_scan_start_construction_capacity(
+      output,
+      retain_body=true,
+    ).unwrap()
+    let attempts = Ref(0)
+    let blocked = Ref(false)
+    let fallback_checked : Ref[Bool?] = Ref(None)
+    let result = with_keyed_body_construction(
+      lookup,
+      start,
+      1024L,
+      grow => {
+        scan_keyed_lookup_identity_bodies(lookup, output, read, capacity => {
+          attempts.val += 1
+          if refusal is Some(issue) {
+            let scan = lookup.identity_scan.unwrap()
+            let next = @execution.completed_relation_identity_scan_next_construction_capacity(
+              scan,
+            ).unwrap()
+            let same = @execution.execution_capacity_execution_bytes(capacity) ==
+              @execution.execution_capacity_execution_bytes(next) &&
+              @execution.execution_capacity_retained_bytes(capacity) ==
+              @execution.execution_capacity_retained_bytes(next)
+            if !blocked.val && (!same || issue is @resources.ForeignOwner) {
+              blocked.val = true
+              return Err(Physical(issue))
+            }
+            if blocked.val && fallback_checked.val is None {
+              fallback_checked.val = Some(same)
+            }
+          }
+          grow(capacity)
+        })
+      },
+      value => {
+        lookup.identity_bodies = Some((value.1, "original-schema"))
+        Ok(())
+      },
+      value => keyed_identity_retained_capacity(value.0, value.1),
+    )
+    if refusal is Some(@resources.ForeignOwner) {
+      assert_true(result is Err(Physical(@resources.ForeignOwner)))
+      assert_eq(attempts.val, 1)
+      assert_true(lookup.identity_receipt is None)
+    } else {
+      let settled = result.unwrap()
+      assert_true(
+        @execution.completed_relation_export_matches_output(
+          settled.value.0,
+          output,
+        ),
+      )
+      let observed = (settled.value.1, lookup.identity_work)
+      if refusal is Some(_) {
+        assert_true(blocked.val)
+        assert_eq(fallback_checked.val, Some(true))
+        assert_eq(Some(observed), expected)
+      } else {
+        expected = Some(observed)
+      }
+    }
+  }
+}
