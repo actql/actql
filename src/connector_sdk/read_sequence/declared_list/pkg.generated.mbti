@@ -14,6 +14,8 @@ import {
 // Values
 pub fn accept_page(@read_sequence.ReadSequence, Page) -> @read_sequence.Step
 
+pub fn admit_external_rest_list_definitions(Bytes) -> Result[Array[RestListDefinition], RestListDefinitionIssue]
+
 pub fn admit_original_cell(String, @decode_core.Cursor?, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue]
 
 pub fn admit_response(Bytes, Int32, Int32, Int32, keys? : ResponseKeys) -> Result[PageInput, ListIssue]

@@ -18,8 +18,8 @@ fn local_connector_package_command(
     trim_newline=false,
   ).unwrap_or_else(() => stop("ConnectorDefinitionUnavailable"))
   let original = @utf8.encode(body)
-  guard @rest_list.admit_rest_list_definition(original, external=true)
-    is Ok(definition) else {
+  guard @rest_list.admit_external_rest_list_definitions(original)
+    is Ok([definition, ..]) else {
     stop("InvalidRestConnectorDefinition")
   }
   let authored_name = "@actql-connectors/" +

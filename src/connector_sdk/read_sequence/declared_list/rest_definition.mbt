@@ -28,6 +28,14 @@ priv suberror InvalidRestList {
 }
 
 ///|
+priv struct RestListDocument {
+  connector : String
+  origin : String
+  transform : String?
+  sources : @decode.Cursor
+}
+
+///|
 fn rest_definition_required(
   object : @decode.ObjectView,
   name : String,
@@ -301,6 +309,62 @@ pub fn admit_rest_list_definition(
   derived~ : (String) -> ColumnProjection? = _ => None,
   external~ : Bool = false,
 ) -> Result[RestListDefinition, RestListDefinitionIssue] {
+  try {
+    let document = read_rest_list_document(bytes, external)
+    let resource = match resource {
+      Some(name) => name
+      None => {
+        guard @decode.object_length(document.sources) is Some(1) &&
+          @decode.field_at(document.sources, 0) is Some((name, _)) else {
+          raise InvalidRestList(InvalidResource)
+        }
+        name
+      }
+    }
+    guard @decode.open_object(document.sources) is Ok(sources) else {
+      raise InvalidRestList(InvalidResource)
+    }
+    Ok(
+      read_rest_list_source(
+        document,
+        resource,
+        rest_definition_required(sources, resource, InvalidResource),
+        derived,
+      ),
+    )
+  } catch {
+    InvalidRestList(issue) => Err(issue)
+  }
+}
+
+///|
+/// Admit every source of an external definition before it can be installed.
+pub fn admit_external_rest_list_definitions(
+  bytes : Bytes,
+) -> Result[Array[RestListDefinition], RestListDefinitionIssue] {
+  try {
+    let document = read_rest_list_document(bytes, true)
+    guard @decode.object_length(document.sources) is Some(count) && count > 0 else {
+      raise InvalidRestList(InvalidResource)
+    }
+    let definitions = []
+    for index in 0..<count {
+      guard @decode.field_at(document.sources, index) is Some((name, source)) else {
+        raise InvalidRestList(InvalidResource)
+      }
+      definitions.push(read_rest_list_source(document, name, source, _ => None))
+    }
+    Ok(definitions)
+  } catch {
+    InvalidRestList(issue) => Err(issue)
+  }
+}
+
+///|
+fn read_rest_list_document(
+  bytes : Bytes,
+  external : Bool,
+) -> RestListDocument raise InvalidRestList {
   let max_bytes = 65536
   let max_nodes = 4096
   let max_depth = 32
@@ -328,107 +392,103 @@ pub fn admit_rest_list_definition(
       },
     )
     is Ok(root) else {
-    return Err(InvalidDocument)
+    raise InvalidRestList(InvalidDocument)
   }
-  try {
-    guard rest_definition_text(root, "version", InvalidConnector) ==
-      "actql-rest-connector/0.1" &&
-      @decode.closed_object(
-        rest_definition_required(root, "auth", InvalidConnector),
-        ["kind"],
-      )
-      is Ok(auth) &&
-      rest_definition_text(auth, "kind", InvalidConnector) == "bearer" else {
+  guard rest_definition_text(root, "version", InvalidConnector) ==
+    "actql-rest-connector/0.1" &&
+    @decode.closed_object(
+      rest_definition_required(root, "auth", InvalidConnector),
+      ["kind"],
+    )
+    is Ok(auth) &&
+    rest_definition_text(auth, "kind", InvalidConnector) == "bearer" else {
+    raise InvalidRestList(InvalidConnector)
+  }
+  let connector = rest_definition_text(root, "id", InvalidConnector)
+  let origin = rest_definition_text(root, "origin", InvalidConnector)
+  guard @http.rest_get_parameter_valid(connector) &&
+    @http.rest_https_origin_valid(origin) else {
+    raise InvalidRestList(InvalidConnector)
+  }
+  if @decode.lookup(root, "connection") is Some(connection) {
+    guard @decode.open_object(connection) is Ok(_) else {
       raise InvalidRestList(InvalidConnector)
     }
-    let connector = rest_definition_text(root, "id", InvalidConnector)
-    let origin = rest_definition_text(root, "origin", InvalidConnector)
-    guard @http.rest_get_parameter_valid(connector) &&
-      @http.rest_https_origin_valid(origin) else {
-      raise InvalidRestList(InvalidConnector)
-    }
-    if @decode.lookup(root, "connection") is Some(connection) {
-      guard @decode.open_object(connection) is Ok(_) else {
+  }
+  let transform = match @decode.lookup(root, "transform") {
+    None => None
+    Some(value) => {
+      guard @decode.text(value) is Ok(path) && valid_rest_transform_path(path) else {
         raise InvalidRestList(InvalidConnector)
       }
+      Some(path)
     }
-    let transform = match @decode.lookup(root, "transform") {
-      None => None
-      Some(value) => {
-        guard @decode.text(value) is Ok(path) && valid_rest_transform_path(path) else {
-          raise InvalidRestList(InvalidConnector)
-        }
-        Some(path)
-      }
-    }
-    let sources = rest_definition_required(root, "sources", InvalidResource)
-    let resource = match resource {
-      Some(name) => name
-      None => {
-        guard @decode.object_length(sources) is Some(1) &&
-          @decode.field_at(sources, 0) is Some((name, _)) else {
-          raise InvalidRestList(InvalidResource)
-        }
-        name
-      }
-    }
-    guard @http.rest_get_parameter_valid(resource) &&
-      @decode.open_object(sources) is Ok(sources) &&
-      @decode.closed_object(
-        rest_definition_required(sources, resource, InvalidResource),
-        [
-          "read", "pagination", "fields", "operation", "uniqueKey", "resourceKind",
-        ],
-      )
-      is Ok(source) else {
-      raise InvalidRestList(InvalidResource)
-    }
-    let operation = match @decode.lookup(source, "operation") {
-      None => "\{connector}:\{resource}:list"
-      Some(_) => rest_definition_text(source, "operation", InvalidResource)
-    }
-    let (rows_at, cursor, cursor_arg, page_limit) = rest_definition_pagination(
-      rest_definition_required(source, "pagination", InvalidPagination),
-    )
-    let (request, version_header) = rest_definition_get(
-      rest_definition_required(source, "read", InvalidRequest),
-      operation,
-      cursor_arg,
-    )
-    let key = rest_definition_text(source, "uniqueKey", InvalidFields)
-    let resource_kind = match @decode.lookup(source, "resourceKind") {
-      None => resource
-      Some(_) => rest_definition_text(source, "resourceKind", InvalidResource)
-    }
-    guard @http.rest_get_parameter_valid(resource_kind) else {
-      raise InvalidRestList(InvalidResource)
-    }
-    let columns = rest_definition_columns(
-      rest_definition_required(source, "fields", InvalidFields),
-      key,
-      derived,
-    )
-    Ok({
-      connector,
-      origin,
-      resource_kind,
-      page_limit,
-      version_header,
-      transform,
-      list: {
-        resource,
-        request,
-        rows_at,
-        cursor,
-        columns,
-        unique_key: Some(key),
-        errors: {},
-        envelope_fields: None,
-        check_page: None,
-        check_row: None,
-      },
-    })
-  } catch {
-    InvalidRestList(issue) => Err(issue)
+  }
+  {
+    connector,
+    origin,
+    transform,
+    sources: rest_definition_required(root, "sources", InvalidResource),
+  }
+}
+
+///|
+fn read_rest_list_source(
+  document : RestListDocument,
+  resource : String,
+  raw_source : @decode.Cursor,
+  derived : (String) -> ColumnProjection?,
+) -> RestListDefinition raise InvalidRestList {
+  guard @http.rest_get_parameter_valid(resource) &&
+    @decode.closed_object(raw_source, [
+      "read", "pagination", "fields", "operation", "uniqueKey", "resourceKind",
+    ])
+    is Ok(source) else {
+    raise InvalidRestList(InvalidResource)
+  }
+  let operation = match @decode.lookup(source, "operation") {
+    None => "\{document.connector}:\{resource}:list"
+    Some(_) => rest_definition_text(source, "operation", InvalidResource)
+  }
+  let (rows_at, cursor, cursor_arg, page_limit) = rest_definition_pagination(
+    rest_definition_required(source, "pagination", InvalidPagination),
+  )
+  let (request, version_header) = rest_definition_get(
+    rest_definition_required(source, "read", InvalidRequest),
+    operation,
+    cursor_arg,
+  )
+  let key = rest_definition_text(source, "uniqueKey", InvalidFields)
+  let resource_kind = match @decode.lookup(source, "resourceKind") {
+    None => resource
+    Some(_) => rest_definition_text(source, "resourceKind", InvalidResource)
+  }
+  guard @http.rest_get_parameter_valid(resource_kind) else {
+    raise InvalidRestList(InvalidResource)
+  }
+  let columns = rest_definition_columns(
+    rest_definition_required(source, "fields", InvalidFields),
+    key,
+    derived,
+  )
+  {
+    connector: document.connector,
+    origin: document.origin,
+    resource_kind,
+    page_limit,
+    version_header,
+    transform: document.transform,
+    list: {
+      resource,
+      request,
+      rows_at,
+      cursor,
+      columns,
+      unique_key: Some(key),
+      errors: {},
+      envelope_fields: None,
+      check_page: None,
+      check_row: None,
+    },
   }
 }

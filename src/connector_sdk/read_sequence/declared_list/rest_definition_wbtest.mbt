@@ -59,6 +59,70 @@ test "REST declaration refuses ambiguous request and identity data before instal
 }
 
 ///|
+test "external REST admission checks every named source in the same document" {
+  fn source(read, pagination, key) {
+    (
+      $|{"read":\{read},"pagination":\{pagination},"fields":[{"name":"\{key}","type":"string","nullable":false}],"uniqueKey":"\{key}"}
+    )
+  }
+  fn document(sources) {
+    (
+      $|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":\{sources}}
+    )
+  }
+  let single =
+    #|{"kind":"single","items":["berths"]}
+  let cursor =
+    #|{"kind":"cursor","items":["inspections"],"next":["next"],"parameter":"after"}
+  let berths_read =
+    #|{"method":"GET","path":"/v2/berths"}
+  let inspections_read =
+    #|{"method":"GET","path":"/v2/inspections","sizeParameter":"limit"}
+  let berths = source(berths_read, single, "berth_id")
+  let inspections = source(inspections_read, cursor, "inspection_id")
+  let wire = @utf8.encode(
+    document(
+      (
+        $|{"berths":\{berths},"inspections":\{inspections}}
+      ),
+    ),
+  )
+  let definitions = admit_external_rest_list_definitions(wire).unwrap()
+  assert_eq(definitions.map(item => item.list.resource), [
+    "berths", "inspections",
+  ])
+  assert_eq(definitions.map(item => item.list.request.path), [
+    "/v2/berths", "/v2/inspections",
+  ])
+  assert_eq(definitions.map(item => item.list.request.operation), [
+    "harbor:berths:list", "harbor:inspections:list",
+  ])
+  assert_true(definitions[0].list.cursor is Single)
+  assert_true(definitions[1].list.cursor is TokenAt(["next"]))
+  assert_eq(definitions[0].origin, definitions[1].origin)
+  assert_true(
+    admit_rest_list_definition(wire, external=true) is Err(InvalidResource),
+  )
+  let bad = source(inspections_read, "{}", "inspection_id")
+  assert_true(
+    admit_external_rest_list_definitions(
+      @utf8.encode(
+        document(
+          (
+            $|{"berths":\{berths},"inspections":\{bad}}
+          ),
+        ),
+      ),
+    )
+    is Err(InvalidPagination),
+  )
+  assert_true(
+    admit_external_rest_list_definitions(@utf8.encode(document("{}")))
+    is Err(InvalidResource),
+  )
+}
+
+///|
 test "an external REST transform receives only rows and uses the original continuation" {
   let definition =
     #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"transform":"rows.mjs","sources":{"berths":{"read":{"method":"GET","path":"/v1/berths","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["berths"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"id","type":"string","nullable":false}],"uniqueKey":"id"}}}
