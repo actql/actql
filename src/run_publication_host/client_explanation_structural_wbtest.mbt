@@ -332,3 +332,35 @@ test "structural explanation measurement matches output and refuses finite limit
     is Err(Original(ForeignCompilation)),
   )
 }
+
+///|
+test "explanation summary follows original Filter and Model Steps in both languages" {
+  let context_wire =
+    #|{"items":[{"kind":"model_task","task_id":"second","producer":{"state":"projected","step_id":"m2"}},{"kind":"model_task","task_id":"first","producer":{"state":"projected","step_id":"m1"}}]}
+  let facts_wire =
+    #|{"steps":[{"step_id":"f1","operator":"filter"},{"step_id":"m1","operator":"infer"},{"step_id":"f2","operator":"filter"},{"step_id":"m2","operator":"infer"}]}
+  let context = @canonical.from_json(@json.parse(context_wire), 128, 12, 4096)
+  let facts = @canonical.from_json(@json.parse(facts_wire), 128, 12, 4096)
+  let en =
+    #|Filter on checks including left, ask "first", filter on checks including right, and ask "second".
+  let ja =
+    #|left などの条件で絞り込み、"first" に問い合わせ、right などの条件で絞り込み、"second" に問い合わせる。
+  for (language, expected) in [(English, en), (Japanese, ja)] {
+    let budget : ExplanationNarrativeBudget = {
+      language,
+      characters: 4096,
+      visits: 100,
+    }
+    let (text, clauses, items) = explain_narrative_summary(
+      Some(context),
+      facts,
+      [Some("left"), None, Some("right"), None],
+      budget,
+    )
+    assert_eq(text, expected)
+    assert_eq(items.length(), 6)
+    assert_eq(clauses.length(), 2)
+    assert_eq(clauses[0].context_items, [0, 1])
+    assert_eq(clauses[1].step_ids, ["f1", "f2"])
+  }
+}

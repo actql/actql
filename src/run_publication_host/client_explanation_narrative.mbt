@@ -648,7 +648,7 @@ pub fn render_client_explanation_narrative(
   }
   let steps : Array[String] = []
   let mut topology = None
-  let mut example_filter = None
+  let filter_examples : Array[String?] = []
   visit_explanation_narrative_array(
     explanation_narrative_field(facts, "steps"),
     budget,
@@ -670,15 +670,12 @@ pub fn render_client_explanation_narrative(
           ),
         )
       }
-      let example = explain_narrative_fact(fact, topology, text)
-      if example_filter is None {
-        example_filter = example
-      }
+      filter_examples.push(explain_narrative_fact(fact, topology, text))
       steps.push(text.out.to_string())
     },
   )
   let (summary, clauses, items) = explain_narrative_summary(
-    context, facts, example_filter, budget,
+    context, facts, filter_examples, budget,
   )
   { context: context_items, steps, summary, clauses, items, }
 }

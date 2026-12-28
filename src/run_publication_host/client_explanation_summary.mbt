@@ -149,7 +149,7 @@ fn explanation_summary_effects(
 
 ///|
 fn explanation_summary_sentence(
-  clauses : Array[ClientExplanationSummaryClause],
+  clauses : Array[(String, String)],
   budget : ExplanationNarrativeBudget,
 ) -> String raise ClientExplanationNarrativeIssue {
   let sentence : ExplanationNarrativeText = { budget, out: StringBuilder(), }
@@ -159,9 +159,8 @@ fn explanation_summary_sentence(
     )
     return sentence.out.to_string()
   }
-  for index, clause in clauses {
+  for index, (kind, text) in clauses {
     let last = index == clauses.length() - 1
-    let text = clause.text
     match budget.language {
       English =>
         if index > 0 {
@@ -180,7 +179,7 @@ fn explanation_summary_sentence(
         if last {
           sentence.append(text)
         } else {
-          let (ending, conjunction) = match clause.kind {
+          let (ending, conjunction) = match kind {
             "source" => ("読む", "読み")
             "join" => ("結合する", "結合し")
             "model_task" => ("問い合わせる", "問い合わせ")
@@ -204,12 +203,41 @@ fn explanation_summary_sentence(
 }
 
 ///|
+fn write_explanation_summary_filter(
+  text : ExplanationNarrativeText,
+  example : String?,
+) -> Unit raise ClientExplanationNarrativeIssue {
+  if example is Some(address) {
+    text.say("Filter on checks including ", "")
+    text.append(address)
+    text.say("", " などの条件で絞り込む")
+  } else {
+    text.say("Filter rows", "行を絞り込む")
+  }
+}
+
+///|
+fn explanation_summary_model_text(
+  names : Array[String],
+  budget : ExplanationNarrativeBudget,
+) -> String raise ClientExplanationNarrativeIssue {
+  let text : ExplanationNarrativeText = { budget, out: StringBuilder(), }
+  text.say("Ask ", "")
+  for index, name in names {
+    explanation_summary_append_separator(text, index)
+    text.quote(name)
+  }
+  text.say("", " に問い合わせる")
+  text.out.to_string()
+}
+
+///|
 // The complete paired presentation uses one budget with the existing
 // individual descriptions. Preserve every original item and relevant Step.
 fn explain_narrative_summary(
   context : @canonical.CanonicalValue?,
   facts : @canonical.CanonicalValue,
-  example_filter : String?,
+  filter_examples : Array[String?],
   budget : ExplanationNarrativeBudget,
 ) -> (
   String,
@@ -219,12 +247,15 @@ fn explain_narrative_summary(
   let items : Array[ClientExplanationNarrativeItem] = []
   let sources : Array[Int32] = []
   let models : Array[Int32] = []
+  let model_names : Array[String] = []
+  let model_steps : Map[String, Array[String]] = Map([])
+  let unplaced_models : Array[String] = []
+  let sentence : Array[(String, String)] = []
   let results : Array[Int32] = []
   let effects : Array[Int32] = []
   let joins : Array[String] = []
   let filters : Array[String] = []
   let read : ExplanationNarrativeText = { budget, out: StringBuilder(), }
-  let ask : ExplanationNarrativeText = { budget, out: StringBuilder(), }
   let output : ExplanationNarrativeText = { budget, out: StringBuilder(), }
   let effect : ExplanationNarrativeText = { budget, out: StringBuilder(), }
   let join : ExplanationNarrativeText = { budget, out: StringBuilder(), }
@@ -236,12 +267,17 @@ fn explain_narrative_summary(
       items.push(ContextItem(index))
       match explanation_narrative_string(item, "kind") {
         "model_task" => {
-          if models.is_empty() {
-            ask.say("Ask ", "")
-          }
-          explanation_summary_append_separator(ask, models.length())
-          ask.quote(explanation_narrative_string(item, "task_id"))
+          let name = explanation_narrative_string(item, "task_id")
           models.push(index)
+          model_names.push(name)
+          let producer = explanation_narrative_field(item, "producer")
+          if explanation_narrative_string(producer, "state") == "projected" {
+            let id = explanation_narrative_string(producer, "step_id")
+            let names = model_steps.get_or_init(id, () => [])
+            names.push(name)
+          } else {
+            unplaced_models.push(name)
+          }
         }
         "result" => {
           if results.is_empty() {
@@ -263,12 +299,13 @@ fn explain_narrative_summary(
       }
     })
   }
-  if !models.is_empty() {
-    ask.say("", " に問い合わせる")
+  if !sources.is_empty() {
+    sentence.push(("source", read.out.to_string()))
   }
   if !results.is_empty() {
     output.say("", " を結果として返す")
   }
+  let mut example_filter = None
   visit_explanation_narrative_array(
     explanation_narrative_field(facts, "steps"),
     budget,
@@ -278,43 +315,80 @@ fn explain_narrative_summary(
       if @canonical.object_field(fact, "operator")
         is Some(@canonical.String(operator)) {
         match operator {
-          "join" => joins.push(id)
-          "filter" => filters.push(id)
+          "join" => {
+            joins.push(id)
+            if !(sentence.last() is Some(("join", _))) {
+              let text : ExplanationNarrativeText = {
+                budget,
+                out: StringBuilder(),
+              }
+              text.say("Join inputs", "入力を結合する")
+              sentence.push(("join", text.out.to_string()))
+            }
+          }
+          "filter" => {
+            filters.push(id)
+            let example = filter_examples[index]
+            if example_filter is None {
+              example_filter = example
+            }
+            if !(sentence.last() is Some(("filter", _))) {
+              let text : ExplanationNarrativeText = {
+                budget,
+                out: StringBuilder(),
+              }
+              write_explanation_summary_filter(text, example)
+              sentence.push(("filter", text.out.to_string()))
+            }
+          }
           _ => ()
         }
       }
+      if model_steps.get(id) is Some(names) {
+        sentence.push(
+          ("model_task", explanation_summary_model_text(names, budget)),
+        )
+        model_steps.remove(id)
+      }
     },
   )
+  // Unprojected model tasks remain visible as declarations. Only original
+  // producer Steps determine positions within the checked computation.
+  if !unplaced_models.is_empty() {
+    sentence.push(
+      ("model_task", explanation_summary_model_text(unplaced_models, budget)),
+    )
+  }
+  if !results.is_empty() {
+    sentence.push(("result", output.out.to_string()))
+  }
+  if !effects.is_empty() {
+    sentence.push(("effect", effect.out.to_string()))
+  }
   if !joins.is_empty() {
     join.say("Join inputs", "入力を結合する")
   }
   if !filters.is_empty() {
-    if example_filter is Some(address) {
-      filter.say("Filter on checks including ", "")
-      filter.append(address)
-      filter.say("", " などの条件で絞り込む")
-    } else {
-      filter.say("Filter rows", "行を絞り込む")
-    }
+    write_explanation_summary_filter(filter, example_filter)
   }
   let clauses : Array[ClientExplanationSummaryClause] = []
+  let ask = if model_names.is_empty() {
+    ""
+  } else {
+    explanation_summary_model_text(model_names, budget)
+  }
   for
     (kind, part, context_items, step_ids) in [
-      ("source", read, sources, []),
-      ("join", join, [], joins),
+      ("source", read.out.to_string(), sources, []),
+      ("join", join.out.to_string(), [], joins),
       ("model_task", ask, models, []),
-      ("filter", filter, [], filters),
-      ("result", output, results, []),
-      ("effect", effect, effects, []),
+      ("filter", filter.out.to_string(), [], filters),
+      ("result", output.out.to_string(), results, []),
+      ("effect", effect.out.to_string(), effects, []),
     ] {
     if !context_items.is_empty() || !step_ids.is_empty() {
-      clauses.push({
-        kind,
-        text: part.out.to_string(),
-        context_items,
-        step_ids,
-      })
+      clauses.push({ kind, text: part, context_items, step_ids, })
     }
   }
-  (explanation_summary_sentence(clauses, budget), clauses, items)
+  (explanation_summary_sentence(sentence, budget), clauses, items)
 }
