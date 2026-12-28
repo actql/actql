@@ -112,6 +112,17 @@ pub fn read_projection_fields(value : ReadProjection) -> Array[String] {
 }
 
 ///|
+pub fn read_projection_column_contract(
+  value : ReadProjection,
+  name : String,
+) -> @contract.Contract? {
+  value.original.columns
+  .iter()
+  .find_first(column => column.name == name)
+  .bind(column => column.contract)
+}
+
+///|
 pub fn read_projection_schema(value : ReadProjection) -> (String, String) {
   (value.schema_wire, value.schema_cid)
 }
@@ -135,6 +146,7 @@ pub fn generate_read_declaration(
   connector_id : String,
   connector_revision : String,
   limits : @rows.RowDeclarationLimits,
+  key_facts~ : String? = None,
 ) -> Result[@rows.RowDeclaration, @rows.RowHostIssue] {
   @rows.generate_relation_row_declaration(
     connector_id,
@@ -147,7 +159,7 @@ pub fn generate_read_declaration(
         schema_wire: value.schema_wire,
         schema_cid: value.schema_cid,
         request_schema_wire: None,
-        facts_wire: None,
+        facts_wire: key_facts,
         acquisition_wire: None,
       },
     ],

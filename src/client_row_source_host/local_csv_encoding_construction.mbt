@@ -1,4 +1,25 @@
 ///|
+pub fn relation_candidate_key_wire_bound(
+  count : Int32,
+  text_units : Int64,
+) -> Int64? {
+  if count < 0 || text_units < 0L {
+    return None
+  }
+  if count == 0 {
+    return Some(2L)
+  }
+  let fixed = "{\"relation_keys\":{\"candidate_keys\":[[]]}}"
+    .length()
+    .to_int64()
+  @execution.checked_preparation_add_product(
+    fixed + 3L * count.to_int64(),
+    text_units,
+    6L,
+  )
+}
+
+///|
 fn local_csv_encoding_wire_bounds(
   width : Int32,
   field_text_units : Int64,
@@ -23,21 +44,9 @@ fn local_csv_encoding_wire_bounds(
     is Some(schema) else {
     return None
   }
-  let facts = if key_count == 0 {
-    2L
-  } else {
-    let fixed = "{\"relation_keys\":{\"candidate_keys\":[[]]}}"
-      .length()
-      .to_int64()
-    guard @execution.checked_preparation_add_product(
-        fixed + 3L * key_count.to_int64(),
-        key_text_units,
-        6L,
-      )
-      is Some(facts) else {
-      return None
-    }
-    facts
+  guard relation_candidate_key_wire_bound(key_count, key_text_units)
+    is Some(facts) else {
+    return None
   }
   let limit = relation_restore_limits.max_bytes.to_int64()
   Some((Int64::min(schema, limit).to_int(), Int64::min(facts, limit).to_int()))

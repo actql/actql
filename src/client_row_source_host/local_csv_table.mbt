@@ -285,25 +285,16 @@ pub fn prepare_local_csv_table(
     column_names.push(name)
     integer_columns.push(integer)
   }
-  let keys : Array[String] = []
-  match @decode.lookup_original_field(table, "key") {
-    None => ()
+  let keys = match @decode.lookup_original_field(table, "key") {
+    None => []
     Some(key) => {
-      guard @decode.array_length(key) is Some(count) &&
-        count > 0 &&
-        count <= width else {
-        return Err(InvalidLocalCsvKey)
-      }
       let names = @decode.open_object(columns).unwrap()
-      for index in 0..<count {
-        guard @decode.element_at(key, index) is Some(element) &&
-          @decode.is_text(element) &&
-          @decode.text(element) is Ok(name) &&
-          @decode.lookup(names, name) is Some(_) &&
-          !keys.contains(name) else {
-          return Err(InvalidLocalCsvKey)
-        }
-        keys.push(name)
+      match
+        read_relation_candidate_key(key, width, name => {
+          @decode.lookup(names, name) is Some(_)
+        }) {
+        Ok(keys) => keys
+        Err(_) => return Err(InvalidLocalCsvKey)
       }
     }
   }

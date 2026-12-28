@@ -33,7 +33,7 @@ pub fn description_matches_target(TableDescription, TableTarget) -> Bool
 
 pub fn description_response_count(TableDescription) -> Int32
 
-pub fn generate_read_declaration(ReadProjection, String, String, String, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowHostIssue]
+pub fn generate_read_declaration(ReadProjection, String, String, String, @client_row_source_host.RowDeclarationLimits, key_facts? : String?) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowHostIssue]
 
 pub fn managed_read_construction_capacity(@catalog.ResponseLimits, DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -47,15 +47,17 @@ pub fn project_table_description(TableTarget, @catalog.ResultSet, Array[@catalog
 
 pub fn project_table_description_bodies(TableTarget, Array[Bytes], @catalog.ResponseLimits, DescriptionLimits) -> Result[TableDescription, DescriptionIssue]
 
-pub fn read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @catalog.ResponseLimits, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
+pub fn read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @catalog.ResponseLimits, DescriptionLimits, @client_row_source_host.RowDeclarationLimits, key_facts_geometry? : (Int32, Int32)) -> @execution_relation.ExecutionCapacity?
 
 pub fn read_declaration_limits(Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
+
+pub fn read_projection_column_contract(ReadProjection, String) -> @value_contract.Contract?
 
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 
 pub fn read_projection_matches_description(ReadProjection, TableDescription) -> Bool
 
-pub fn read_projection_relation_view(ReadProjection, String) -> @client_row_source_host.RowRelationViewSpec
+pub fn read_projection_relation_view(ReadProjection, String, key_facts? : String?) -> @client_row_source_host.RowRelationViewSpec
 
 pub fn read_projection_schema(ReadProjection) -> (String, String)
 

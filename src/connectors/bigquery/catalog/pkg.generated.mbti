@@ -34,7 +34,7 @@ pub fn description_matches_target(TableDescription, TableTarget) -> Bool
 
 pub fn description_original(TableDescription) -> (String, String, String)
 
-pub fn generate_read_declaration(ReadProjection, String, String, String, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowHostIssue]
+pub fn generate_read_declaration(ReadProjection, String, String, String, @client_row_source_host.RowDeclarationLimits, key_facts? : String?) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowHostIssue]
 
 pub fn prefilter_read_projection(ReadProjection, @lowering_relation.Expression, Int32) -> Result[(ReadProjection, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason]
 
@@ -72,9 +72,11 @@ pub fn query_page_row_count(QueryPage) -> Int32
 
 pub fn query_page_total_rows(QueryPage) -> Int64
 
-pub fn read_declaration_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
+pub fn read_declaration_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, DescriptionLimits, @client_row_source_host.RowDeclarationLimits, key_facts_geometry? : (Int32, Int32)) -> @execution_relation.ExecutionCapacity?
 
 pub fn read_declaration_limits(Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
+
+pub fn read_projection_column_contract(ReadProjection, String) -> @value_contract.Contract?
 
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 

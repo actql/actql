@@ -139,6 +139,7 @@ pub fn read_declaration_construction_capacity(
   response : @response.ResponseLimits,
   description : DescriptionLimits,
   declaration : @rows.RowDeclarationLimits,
+  key_facts_geometry~ : (Int32, Int32) = (2, 1),
 ) -> @execution.ExecutionCapacity? {
   if body_lengths.is_empty() ||
     encoded_units < 0 ||
@@ -209,8 +210,8 @@ pub fn read_declaration_construction_capacity(
       sb,
       sn,
       f.to_int(),
-      2,
-      1,
+      key_facts_geometry.0,
+      key_facts_geometry.1,
       resource_units,
       connector_units,
       revision_units,

@@ -3443,6 +3443,7 @@ pub(all) struct InstalledHttpSourceAdoption {
 }
 pub fn InstalledHttpSourceAdoption::decode_base64_bodies(Self, Array[String], Int32, (Array[Int32], Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Array[Bytes], InstalledHttpSourceBase64Issue]
 pub fn InstalledHttpSourceAdoption::decode_base64_body(Self, String, Int32, (Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Bytes, InstalledHttpSourceBase64Issue]
+pub fn InstalledHttpSourceAdoption::relation_key(Self, @decode_core.ObjectView, @client_row_source_host.RowDeclarationLimits) -> Result[InstalledHttpSourceKey?, InstalledHttpSourceInstallationIssue]
 
 pub(all) enum InstalledHttpSourceBase64Issue {
   InvalidEncoding
@@ -3538,6 +3539,14 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   Codec(CodecIssue)
   Exchange(ExchangeIssue)
 }
+
+pub struct InstalledHttpSourceKey {
+  wire : String
+  bytes : Int32
+  nodes : Int32
+  // private fields
+}
+pub fn InstalledHttpSourceKey::matches_columns(Self, (String) -> @value_contract.Contract?) -> Bool
 
 pub(all) struct InstalledHttpSourceKeyPair {
   private_key_environment : String

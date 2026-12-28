@@ -367,6 +367,12 @@ pub fn project_row_source_json_page(Bytes, Array[String], Bool, Array[String], I
 
 pub fn project_row_source_typed_json_page(Bytes, Array[String], Bool, Array[String], Int32, Int32, Int32, Int32, Int32) -> Result[RowSourceProjectedJsonPage, RowSourceJsonPageIssue]
 
+pub fn read_relation_candidate_key(@decode_core.Cursor, Int32, (String) -> Bool) -> Result[Array[String], RowHostIssue]
+
+pub fn relation_candidate_key_facts_wire(Array[String], Int32, Int32, Int32) -> Result[String, RowHostIssue]
+
+pub fn relation_candidate_key_wire_bound(Int32, Int64) -> Int64?
+
 pub fn relation_declaration_retained_bytes(RowDeclaration) -> Int64?
 
 pub fn relation_document_construction_inventory(RowPageLimits, Array[RelationDocumentProjectionConstruction]) -> @execution_relation.PreparationRepresentationUnits?
