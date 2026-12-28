@@ -508,10 +508,14 @@ test "submission review maintenance does not advance the connection recovery cur
   let authority = "sha256:" + "2".repeat(64)
   let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
   defer crypto.close_checked().unwrap()
+  // Checkpoint locators are hexadecimal. These malformed keys sort after
+  // the initial empty cursor and before every possible locator, including 0.
   let keys = [
-    "0a", "0b", "0c", "0d", "0e", "0f", "0g", "0h", "0i", "0j", "0k", "0l", "0m",
-    "0n", "0o", "0p",
+    "!a", "!b", "!c", "!d", "!e", "!f", "!g", "!h", "!i", "!j", "!k", "!l", "!m",
+    "!n", "!o", "!p",
   ]
+  let page_end = keys[15]
+  let page_end_body = @utf8.encode(page_end)
   exercise_initial_recovery_open(
     directory,
     parent,
@@ -574,16 +578,16 @@ test "submission review maintenance does not advance the connection recovery cur
           assert_eq(pass(true, now_ms), ["", ..keys[0:15]])
           assert_true(cursor() is Err(@sqlite.NotFound))
           let limited = submission_cursor().unwrap()
-          assert_eq((limited.body, limited.revision), (b"0p", 0L))
+          assert_eq((limited.body, limited.revision), (page_end_body, 0L))
           assert_eq(pass(false, now_ms), ["", ..keys[0:15]])
           let normal = cursor().unwrap()
-          assert_eq((normal.body, normal.revision), (b"0p", 0L))
+          assert_eq((normal.body, normal.revision), (page_end_body, 0L))
           let still_limited = submission_cursor().unwrap()
           assert_eq(
             (still_limited.body, still_limited.revision),
             (limited.body, limited.revision),
           )
-          assert_eq(pass(true, now_ms), ["0p", locator])
+          assert_eq(pass(true, now_ms), [page_end, locator])
           assert_true(submission_cursor() is Err(@sqlite.NotFound))
           let still_normal = cursor().unwrap()
           assert_eq(
@@ -591,7 +595,7 @@ test "submission review maintenance does not advance the connection recovery cur
             (normal.body, normal.revision),
           )
           assert_held()
-          assert_eq(pass(false, now_ms), ["0p", locator])
+          assert_eq(pass(false, now_ms), [page_end, locator])
           assert_true(cursor() is Err(@sqlite.NotFound))
           assert_true(submission_cursor() is Err(@sqlite.NotFound))
           if now_ms < delete_at {
