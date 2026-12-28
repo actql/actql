@@ -55,7 +55,26 @@ try {
     token: 'fixture-joined-model', endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
   const inputValue = JSON.parse(await readFile(input, 'utf8'));
   const submissionRef = submitting ? client.newSubmission({nonce: phase}) : inputValue.submissionRef;
-  const run = submitting ? await client.start(inputValue, {submissionRef}) : await client.attach(inputValue.ref);
+  const run = submitting ? await client.start(inputValue, {submissionRef}).catch(async error => {
+    if (effectResult !== undefined && error.code === 'SubmissionUnknown') {
+      const signal = AbortSignal.timeout(15000);
+      let lookupKind, runState, observationError;
+      try {
+        const original = await client.lookupSubmission(submissionRef, {signal});
+        lookupKind = original.kind;
+        if (original.kind === 'ready') {
+          const attached = await client.attach(original.admission.ref);
+          const state = await attached.status({signal});
+          runState = {status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
+            hasCheckpoint: state.checkpoint != null, resultAvailable: state.result_available};
+        }
+      } catch (refused) {
+        observationError = refused.code ?? refused.name;
+      }
+      console.error(JSON.stringify({stage: 'observe-original-submission', lookupKind, runState, observationError}));
+    }
+    throw error;
+  }) : await client.attach(inputValue.ref);
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, run.ref);
