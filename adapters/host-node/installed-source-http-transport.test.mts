@@ -8,7 +8,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {gzipSync} from 'node:zlib';
-import {requestTarget} from '../host-common/http-exchange.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture, pagedListing} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles,
   decodeInstalledSourceGzip, runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
@@ -159,7 +158,7 @@ test('the installed Source retains the original status and exactly encoded conti
       } finally {assert.equal(await transport.cleanup(), true);}
     } finally {credential.bytes.fill(0);}
   };
-  const target = requestTarget(pathname, [['since', since], ['per_page', '2']]);
+  const target = '/records?since=2026-10-01T00%3A00%3A00Z&per_page=2';
   const limited = await get(target);
   assert.equal(limited.status, 429);
   assert.equal(limited.retry, '1');
@@ -170,7 +169,7 @@ test('the installed Source retains the original status and exactly encoded conti
   assert.deepEqual(JSON.parse(first.body), items.slice(0, 2));
   const next = '/records?since=2026-10-01T00%3A00%3A00Z&per_page=2&page=2';
   assert.ok(first.link?.includes('<' + server.origin + next + '>; rel="next"'));
-  const second = await get(requestTarget(pathname, [['since', since], ['per_page', '2'], ['page', '2']]));
+  const second = await get(next);
   assert.deepEqual(JSON.parse(second.body), items.slice(2));
   assert.doesNotMatch(second.link ?? '', /rel="next"/u);
   assert.equal((await get('/moved')).status, 302);

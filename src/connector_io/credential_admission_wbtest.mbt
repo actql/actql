@@ -17,6 +17,36 @@ test "credential request target admits the exact bounded path and query" {
 }
 
 ///|
+test "credential query construction preserves ordered encoding and the whole target budget" {
+  let path = "/items"
+  let query = [("key", "é/😀!'()*"), ("key", "a b,c"), ("empty", "")]
+  let expected = "/items?key=%C3%A9%2F%F0%9F%98%80%21%27%28%29%2A&key=a%20b%2Cc&empty="
+  assert_eq(
+    credential_query_target(path, query[:], expected.length()).unwrap().text(),
+    expected,
+  )
+  assert_true(
+    credential_query_target(path, query[:], expected.length() - 1) is None,
+  )
+  assert_true(credential_query_target(path, [("", "value")], 2048) is None)
+  let exact = "/items?key=original%2b"
+  assert_eq(
+    credential_query_target(exact, [], exact.length()).unwrap().text(),
+    exact,
+  )
+  assert_true(credential_query_target(exact, query[:], 2048) is None)
+  assert_true(credential_query_target(path, [], path.length() - 1) is None)
+  let full = [("q", "a".repeat(2039))]
+  assert_eq(
+    credential_query_target(path, full[:], 2049).unwrap().text().length(),
+    2048,
+  )
+  assert_true(
+    credential_query_target(path, [("q", "a".repeat(2040))], 2049) is None,
+  )
+}
+
+///|
 test "credential request bytes retain the operation bounds and the whole transport ceiling" {
   assert_true(valid_credential_request_bytes(Get, 0, 0))
   assert_false(valid_credential_request_bytes(Get, 1, 1024))

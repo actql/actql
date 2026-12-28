@@ -317,15 +317,13 @@ step. A loaded adapter reports `connectorRegistration`/`connectorRevision`; the
 Host refuses the installation when they differ from the declaration, so a
 declared value is a verified claim, never authority.
 
-Provider drivers reach the network only through the typed exchange
-(`adapters/host-common/http-exchange.mjs`) and the credential resource: a
-request is `{method, path, query, headers, body}` with lowercase, non-secret,
-bounded request headers (`accept`, API version and `User-Agent` headers are
-declared by the provider's driver, never hidden in it), and the response
-observation carries only the header names the installation declared, under
-fixed caps. For an installed row source, the Site's `callResource` refuses an
-operation that would observe a header outside the manifest's
-`responseHeaders` before any credential use. An over-long or malformed header observation is a typed refusal.
+Provider drivers reach the network through the installed HTTP exchange and
+the credential resource. The common `src/connector_io` package admits the
+exact request target, including its encoded query, and checks that request
+headers are lowercase, non-secret and bounded. The provider declares request
+headers such as `accept`, the API version and `user-agent`. The Host limits
+response observations to the installation's declared headers. Overlong or
+malformed observations return a typed refusal.
 `adapters/site-node/https-exchange-fixture.mjs` is the provider-neutral test
 server for that boundary; it answers HTTPS and replaces no owner.
 

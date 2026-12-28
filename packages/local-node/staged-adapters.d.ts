@@ -21,10 +21,6 @@ declare module '*/adapters/host-common/observation.mjs' {
   export const installHostObservation: typeof import('../../adapters/host-common/observation.mjs').installHostObservation;
 }
 
-declare module '*/adapters/host-common/http-exchange.mjs' {
-  export const exchangeLimits: typeof import('../../adapters/host-common/http-exchange.mjs').exchangeLimits;
-}
-
 declare module '*/adapters/host-common/compiler-binding.generated.mjs' {
   export const runtimeField: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeField;
   export const runtimeIsError: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeIsError;
