@@ -4025,6 +4025,8 @@ pub fn prepared_client_captured_task_source_matches(PreparedClientProgram, @exec
 
 pub fn prepared_client_check_environment_cid(PreparedClientProgram) -> String
 
+pub fn prepared_client_checked_row_ceiling(PreparedClientProgram) -> Int32?
+
 pub fn prepared_client_composed_infer_count(PreparedClientProgram) -> Int32?
 
 pub fn prepared_client_composed_infer_occurrence(PreparedClientProgram) -> ClientInferOccurrence?
@@ -6791,6 +6793,16 @@ pub(all) enum ClientFirstRunReadyObservation {
   WithoutSavedObservation
 }
 
+pub struct ClientHostExecutionSiteComputeEstimate {
+  site_key : String
+  site_generation : Int32
+  connector_revision : String
+  strategy_revision : String
+  fixed_ms : Int64
+  per_row_ms : Int64
+  per_wire_byte_ms : Int64
+}
+
 pub struct ClientHostExecutionSiteDirectReceiverLimits {
   max_bytes : Int64
   max_objects : Int64
@@ -6834,6 +6846,7 @@ pub struct ClientHostExecutionSiteInputTransfer {
   ca : String
   receiver_limits : ClientHostExecutionSiteTransferReceiverLimits?
   estimate : ClientHostExecutionSiteTransferEstimate?
+  compute_estimate : ClientHostExecutionSiteComputeEstimate?
 }
 
 pub struct ClientHostExecutionSiteListener {

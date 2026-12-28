@@ -37,6 +37,7 @@ struct PreparedClientProgram {
   check_environment_cid : String
   source : @syntax.Program
   local_values_max_rows : Int32
+  checked_row_ceiling : Int32?
   local_meters_inner_join : Bool
   local_metered_result_names : Set[String]?
   sequence_preparation_demand : @lower.SequencePreparationDemand
@@ -61,6 +62,7 @@ pub fn with_prepared_client_values_row_limit(
   Some({
     ..value,
     local_values_max_rows: max_rows,
+    checked_row_ceiling: Some(max_rows),
     local_meters_inner_join: false,
     local_metered_result_names: None,
     full_sequences: [],
@@ -215,6 +217,15 @@ fn client_full_sequence_limits_match(
 ///|
 pub fn prepared_client_values_max_rows(value : PreparedClientProgram) -> Int32 {
   value.local_values_max_rows
+}
+
+///|
+/// A checked or explicitly selected bound excludes the Local Values default
+/// used when an acquired input has no closed cardinality proof.
+pub fn prepared_client_checked_row_ceiling(
+  value : PreparedClientProgram,
+) -> Int32? {
+  value.checked_row_ceiling
 }
 
 ///|
@@ -2548,6 +2559,11 @@ fn compile_effect_free_checked_client_program(
     // A closed sequence can carry its checked demand directly to the
     // owned capacity plan. Sources without a closed proof still use their
     // existing receiving envelope until their captured-input quote is selected.
+    checked_row_ceiling: match values_max_rows {
+      Some(max_rows) => Some(max_rows)
+      None =>
+        row_inventory.bind(value => if value.1 { None } else { Some(value.0) })
+    },
     local_values_max_rows: match values_max_rows {
       Some(max_rows) => max_rows
       None =>

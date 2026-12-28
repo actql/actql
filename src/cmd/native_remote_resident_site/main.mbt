@@ -1666,7 +1666,8 @@ fn run_control(
   let admission = run_admission(environment.source_installation)
   // Only operator configuration is read here; physical acquisition belongs
   // to the exclusive holder after durable acceptance and a protected claim.
-  let effect_configuration = if admission.source is Some(_) &&
+  let (effect_configuration, placed_input_ready) = if admission.source
+    is Some(_) &&
     retained_input_delegation(matches) is Some(_) {
     let root = required(matches, "engine-root")
     let maximum = required_int64(matches, "max-file-bytes")
@@ -1685,27 +1686,33 @@ fn run_control(
             Some(source.fragment_contract_body),
             None,
           ) {
-          Ok(installed_contracts) =>
-            Ok(
-              retained_consumer_configuration(
-                source,
-                receive,
-                installed_contracts,
-                values_body,
-                required_int64(matches, "retained-consumer-engine-bytes"),
-              ),
+          Ok(installed_contracts) => {
+            let engine = required_int64(
+              matches, "retained-consumer-engine-bytes",
             )
-          Err(_) => Err(@resident_host.SourceInstallationInvalid)
+            let effect = retained_consumer_configuration(
+              source, receive, installed_contracts, values_body, engine,
+            )
+            let placed = placed_input_installed &&
+              @output.native_remote_standard_transfer_source_capacity(
+                @output.native_remote_placed_file_decoder_limits(0, 0),
+              )
+              is Some(decoder) &&
+              @resident_host.resident_retained_engine_fits(
+                source.ledger,
+                engine,
+                decoder,
+              )
+            (Ok(effect), placed)
+          }
+          Err(_) => (Err(@resident_host.SourceInstallationInvalid), false)
         }
       }
-      Err(issue) => Err(issue)
+      Err(issue) => (Err(issue), false)
     }
   } else {
-    Ok(None)
+    (Ok(None), false)
   }
-  // A placed input needs the same configured consumer to accept and start.
-  let placed_input_ready = placed_input_installed &&
-    effect_configuration is Ok(Some(_))
   let generation = required_int(matches, "site-generation")
   let custody_configuration = bundle_custody_configuration(
     matches, site_delegation, generation,
@@ -4545,18 +4552,27 @@ fn run_holder(
       },
     },
   }
-  let consumer_configuration = match retained_delegation {
-    None => None
-    Some(_) => {
-      let configured = match execution.source {
-        Some({ configuration: source, receive, }) =>
+  let (consumer_configuration, placed_configuration) = match
+    (retained_delegation, execution.source) {
+    (Some(_), Some({ configuration: source, receive, })) =>
+      (
+        retained_consumer_configuration(
+          source, receive, installed_contracts, values_body, retained_engine_bytes,
+        ),
+        if holder_placed_input_installed(matches) {
           retained_consumer_configuration(
-            source, receive, installed_contracts, values_body, retained_engine_bytes,
+            source,
+            receive,
+            installed_contracts,
+            values_body,
+            retained_engine_bytes,
+            placed=true,
           )
-        None => None
-      }
-      configured
-    }
+        } else {
+          None
+        },
+      )
+    _ => (None, None)
   }
   // Acceptance evidence only: record each executor entry, and optionally
   // hold the slot for a while after it so process tests can act meanwhile.
@@ -4683,7 +4699,7 @@ fn run_holder(
   } else if configured_source is Err(issue) && admission.source is Some(_) {
     Err(Ordinary({ issue: Source(issue), pending_runtime: None, }))
   } else if execute_holder_placed(
-      matches, environment, execution, admission, consumer_configuration, resources,
+      matches, environment, execution, admission, placed_configuration, resources,
       attempt, claimant, current_start_time, observer, placed_consumer,
     )
     is Some(placed) {

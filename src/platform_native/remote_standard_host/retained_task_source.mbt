@@ -14,18 +14,152 @@ pub(all) struct NativeRemoteRetainedComputeLimits {
 }
 
 ///|
-/// Placement checks the same request envelope used by the retained consumer.
-/// Physical execution and Transfer budgets are admitted separately.
-pub fn native_remote_retained_compute_limits() -> NativeRemoteRetainedComputeLimits {
+pub(all) struct NativeRemotePlacedFileLimits {
+  compute : NativeRemoteRetainedComputeLimits
+  decoder : NativeRemoteStandardTransferSourceLimits
+  cell_entries : Int32
+  join_validation : @execution.FixedJoinValidationLimits
+}
+
+///|
+/// One budget projection for the placed File sender and the retained receiver.
+/// The received row count funds decoding. A checked Plan ceiling, when
+/// present, remains independent of that count. The receiver additionally
+/// reserves its installed engine and the actual manifest's decoder quote.
+pub fn native_remote_retained_compute_limits(
+  plan_rows : Int32?,
+  captured_rows : Int32,
+  budget : @remote.RemoteDispatchBudget,
+) -> NativeRemotePlacedFileLimits? {
+  let rows = plan_rows.unwrap_or(captured_rows)
+  if captured_rows < 0 || captured_rows > rows {
+    return None
+  }
+  let (retained, execution) = @remote.remote_dispatch_budget_capacity(budget)
+  let template = native_remote_placed_file_decoder_limits(captured_rows, 0)
+  let base = native_remote_standard_transfer_source_capacity(template).unwrap()
+  if base.retained_bytes > retained || base.execution_bytes > execution {
+    return None
+  }
+  // The same quote owns frame, text and read-copy accounting. With the
+  // fixed shape held constant, all three byte limits grow together.
+  let unit = native_remote_standard_transfer_source_capacity(
+    native_remote_placed_file_decoder_limits(captured_rows, 1),
+  ).unwrap()
+  let bytes = Int64::min(
+    2147483647L,
+    Int64::min(
+      (retained - base.retained_bytes) /
+      (unit.retained_bytes - base.retained_bytes),
+      (execution - base.execution_bytes) /
+      (unit.execution_bytes - base.execution_bytes),
+    ),
+  ).to_int()
+  let entries = Int64::min(
+    2147483647L,
+    Int64::min(retained, execution) / native_remote_transfer_source_entry_bytes,
+  ).to_int()
+  Some({
+    compute: native_remote_retained_compute_profile(rows),
+    decoder: native_remote_placed_file_decoder_limits(captured_rows, bytes),
+    cell_entries: entries,
+    join_validation: {
+      max_rows: rows,
+      max_work: placed_file_join_validation_work(rows, entries),
+      max_entries: entries,
+    },
+  })
+}
+
+///|
+/// Fund the two input scans and bottom-up merge passes from the admitted row
+/// ceiling. The signed Dispatch also funds the key, name and scalar comparison
+/// charges through its workspace-entry allowance. Neither allowance depends on
+/// the canonical Transfer size. The validator still spends actual work and
+/// checks workspace growth, including for variable-width comparison operands.
+fn placed_file_join_validation_work(rows : Int32, entries : Int32) -> Int32 {
+  let mut run_count = rows
+  let mut passes = 0L
+  while run_count > 1 {
+    run_count = 1 + (run_count - 1) / 2
+    passes += 1L
+  }
+  // Per side: input validation, sort shape and index initialization, the
+  // duplicate scan, and one indexed move per merge pass.
+  let row_visits = 2L * rows.to_int64() * (5L + passes)
+  // Budget both operands in each merge pass and the fixed key resolution,
+  // collection and adjacent-key checks outside the sort.
+  let comparison_visits = 2L * entries.to_int64() * (3L + passes)
+  Int64::min(2147483647L, row_visits + comparison_visits).to_int()
+}
+
+///|
+/// Use the same finite shape profile for the budget ceiling, the actual
+/// manifest decoder, and the receiver's minimum startup quote.
+pub fn native_remote_placed_file_decoder_limits(
+  rows : Int32,
+  bytes : Int32,
+) -> NativeRemoteStandardTransferSourceLimits {
+  let base = native_remote_retained_consumer_input_limits(0)
+  {
+    ..base,
+    max_rows: rows,
+    max_wire_bytes: bytes,
+    values: { ..base.values, max_text_bytes: bytes, },
+    wire: { ..base.wire, max_bytes: bytes, max_text_bytes: bytes, },
+  }
+}
+
+///|
+/// Both the original transport and its budgeted decoder must admit the
+/// complete canonical representation before any placed execution is chosen.
+pub fn NativeRemotePlacedFileLimits::accepts_input(
+  self : Self,
+  canonical_wire_bytes : Int64,
+  transfer_limit : Int64,
+) -> Bool {
+  canonical_wire_bytes >= 0L &&
+  canonical_wire_bytes <=
+  Int64::min(transfer_limit, self.decoder.max_wire_bytes.to_int64())
+}
+
+///|
+/// Fixed shape and value limits are independent of a selected row ceiling.
+pub fn native_remote_retained_compute_profile(
+  max_rows : Int32,
+) -> NativeRemoteRetainedComputeLimits {
   {
     capacity: {
       contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-      max_rows: 100,
+      max_rows,
       max_value_bytes: 10000,
       common_fragment: None,
     },
     input_entries: 100,
     input_name_bytes: 10000,
+  }
+}
+
+///|
+/// Preserve the existing byte and value limits of the retained-row decoder.
+pub fn native_remote_retained_consumer_input_limits(
+  max_rows : Int32,
+) -> NativeRemoteStandardTransferSourceLimits {
+  let max_wire_bytes = 1000
+  {
+    // Every retained row consumes at least one byte of the original Transfer.
+    max_rows: Int32::min(max_rows, max_wire_bytes),
+    max_wire_bytes,
+    max_read_bytes: 65536,
+    max_entries: 100,
+    max_name_bytes: 10000,
+    values: {
+      max_nodes: 10000,
+      max_text_bytes: 100000,
+      max_depth: 10,
+      max_work: 200000,
+    },
+    wire: { max_bytes: 100, max_nodes: 20, max_depth: 4, max_text_bytes: 100, },
   }
 }
 

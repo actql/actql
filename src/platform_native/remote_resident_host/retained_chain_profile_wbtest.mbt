@@ -8,6 +8,7 @@ test "retained projection preserves original consumer producer and control coord
     document=retained_chain_document,
   )
   let graph = @host.prepared_client_graph(prepared)
+  assert_eq(@host.prepared_client_checked_row_ceiling(prepared), None)
   assert_eq(@strategy.graph_task_count(graph), 3)
   assert_eq(resident_prepared_task_index(prepared, "task_2"), Some(2))
   for foreign in ["task_3", "task_-1", "task_02", "result_2"] {
@@ -145,5 +146,36 @@ test "resident publication picks the selected task's original result across bran
   assert_eq(
     resident_single_task_result_definition(prepared, 2).unwrap(),
     Some(definition("a_right")),
+  )
+}
+
+///|
+test "placed File admits the exact decoder alongside the receiver engine before start" {
+  let decoder = @output.native_remote_standard_transfer_source_capacity(
+    @output.native_remote_placed_file_decoder_limits(101, 1201),
+  ).unwrap()
+  let engine = 67108864L
+  let ledger : @resources.LedgerLimits = {
+    planning_work: 1000,
+    attempts: 2,
+    holdings: 2,
+    transfer_bytes: 4096L,
+    retained_bytes: decoder.retained_bytes,
+    execution_bytes: engine + decoder.execution_bytes + 1L,
+  }
+  assert_true(resident_retained_engine_fits(ledger, engine, decoder))
+  assert_false(
+    resident_retained_engine_fits(
+      { ..ledger, execution_bytes: ledger.execution_bytes - 1L, },
+      engine,
+      decoder,
+    ),
+  )
+  assert_false(
+    resident_retained_engine_fits(
+      { ..ledger, retained_bytes: ledger.retained_bytes - 1L, },
+      engine,
+      decoder,
+    ),
   )
 }

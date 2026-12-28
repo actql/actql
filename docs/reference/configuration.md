@@ -171,6 +171,33 @@ uses these coefficients with the captured row count and canonical wire
 size. When the route estimate is absent, its placement cost stays unknown and
 the Host skips opening the File placement transfer and listener.
 
+Set `input_transfer.compute_estimate` to record Compute time measured by the
+operator before the Run. Use the same nonnegative integer coefficients
+`fixed_ms`, `per_row_ms`, and `per_wire_byte_ms` as for the transfer estimate.
+Include the `site_key` and `site_generation` of the measured execution Site
+and its exact `connector_revision` and `strategy_revision`. The Host applies
+the coefficients to the captured row count and canonical wire size. For
+example, a measurement taken for generation 7 of `compute-site` can be
+recorded as follows.
+
+```json
+{
+  "site_key": "compute-site",
+  "site_generation": 7,
+  "connector_revision": "local/1",
+  "strategy_revision": "strategy/1",
+  "fixed_ms": 7,
+  "per_row_ms": 0,
+  "per_wire_byte_ms": 0
+}
+```
+
+Omitting the Compute estimate or changing its Site, generation, or revisions
+leaves the Compute duration unknown, so the Host skips separate-Site Compute.
+A valid local candidate always runs locally. The Host considers a matching
+estimate only when local preparation has no candidate, and still applies the
+existing Site authorization, capacity, and Transfer checks.
+
 Set `receiver_limits` independently on `input_transfer` and
 `output_transfer` from the corresponding receiver's existing settings.
 The decimal strings `max_bytes` and `max_objects` name the receiver's

@@ -1405,6 +1405,10 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
     return Err(OriginalResourceScopePending)
   }
   guard admission is Some(admission) else { return Ok(()) }
+  let compute_rate = adopted_file_site_compute_schedule(
+    input_transfer.credentials.compute_estimate,
+    receiver.site,
+  )
   let transfer_journal = match
     original.borrow_transfer_journal(input_limits, output_limits) {
     Ok(value) => value
@@ -1415,7 +1419,6 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
   let destination = receiver.site.destination
   let physical = ports.physical
   let refuse = placed_file_execution_issue
-  let compute_limits = @remote_output.native_remote_retained_compute_limits()
   let observe = async fn(
     work : NativeClientRelationFileWork,
     publisher : NativeLocalPublisherBinding,
@@ -1492,6 +1495,24 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       Ok(_) => ()
       Err(issue) => return Err(refuse(FileWork(issue)))
     }
+    let planned = @host.client_captured_task_run_materials_prepared(materials)
+    guard @remote_output.native_remote_retained_compute_limits(
+        @host.prepared_client_checked_row_ceiling(planned),
+        observed.statistics.rows,
+        receiver.budget,
+      )
+      is Some(limits) else {
+      return Ok(None)
+    }
+    let bytes = observed.statistics.canonical_wire_bytes.to_int64()
+    if !limits.accepts_input(bytes, input_limits.max_bytes) {
+      return Ok(None)
+    }
+    let transfer_limit = Int64::min(
+      input_limits.max_bytes,
+      limits.decoder.max_wire_bytes.to_int64(),
+    )
+    let compute_limits = limits.compute
     let compute = match
       @local.prepare_installed_site_compute_request(
         run,
@@ -1537,24 +1558,27 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(
       return Ok(None)
     }
     let capacity : @connector.ExecutionCapacity = {
-      transfer_bytes: input_limits.max_bytes,
+      transfer_bytes: bytes,
       retained_bytes: decode_capacity.retained_bytes,
       scratch_bytes: decode_capacity.execution_bytes,
       execution_bytes: decode_capacity.execution_bytes,
     }
     let rows = observed.statistics.rows.to_int64()
-    let bytes = observed.statistics.canonical_wire_bytes.to_int64()
-    // The adopted receiver and readiness observation do not supply a Compute
-    // estimate. Keep the duration unknown until the owner can supply evidence.
+    let compute_duration = adopted_file_site_duration(compute_rate, rows, bytes)
     let estimate = plan_adopted_file_site_candidate(
       rows,
       bytes,
-      @cost.Unknown,
+      compute_duration,
       capacity,
       Some(startup),
       Some(transfer),
       receiver.budget,
-      input_limits.max_bytes,
+      transfer_limit,
+      compute_origin=if compute_duration is @cost.Complete(_) {
+        Some(@strategy.MeasuredSiteComputeEstimate)
+      } else {
+        None
+      },
     )
     if !prefer_adopted_file_site_candidate(local_estimate, estimate) {
       return Ok(None)
@@ -1729,7 +1753,7 @@ fn NativeClientRelationFileWork::placed_compute_task(
     },
     max_chunks: input_limits.manifest_chunks(),
     max_manifest_bytes: input_limits.max_manifest_bytes,
-    max_referenced_bytes: input_limits.max_bytes,
+    max_referenced_bytes: capacity.transfer_bytes,
     max_binding_bytes: input_limits.max_binding_bytes,
   }
   let transfer_current = authority.input_current(

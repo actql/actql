@@ -154,8 +154,14 @@ fn ordered_transfer_source_capture(
 
 ///|
 test "ordered retained transfer admits the last whole row in its original byte envelope" {
-  let original = retained_source_limits()
-  let limits = { ..original, max_rows: original.max_wire_bytes, }
+  let original = native_remote_placed_file_decoder_limits(112, 1000)
+  let decoder = native_remote_standard_transfer_source_capacity(original).unwrap()
+  let budget = @remote.prepare_remote_dispatch_budget(
+    decoder.retained_bytes,
+    decoder.execution_bytes,
+  ).unwrap()
+  let limits = native_remote_retained_compute_limits(Some(112), 112, budget).unwrap().decoder
+  assert_eq(limits.max_rows, 112)
   // The shortest fixture row takes nine bytes with its opening delimiter;
   // the final bracket makes 111 rows exactly 1,000 bytes.
   let rows = Array::makei(111, index => {
@@ -198,6 +204,30 @@ test "ordered retained transfer admits the last whole row in its original byte e
   )
   assert_true(retry_native_remote_standard_input_failure_cleanup(failure))
   assert_eq(releases.val, 1)
+
+  let larger = native_remote_standard_transfer_source_capacity(
+    native_remote_placed_file_decoder_limits(112, 1009),
+  ).unwrap()
+  let budget = @remote.prepare_remote_dispatch_budget(
+    larger.retained_bytes,
+    larger.execution_bytes,
+  ).unwrap()
+  let enlarged = native_remote_retained_compute_limits(None, 112, budget).unwrap().decoder
+  let capture = ordered_transfer_source_capture(
+    rows,
+    Array::make(112, 1),
+    Ref(true),
+    releases,
+    limits=enlarged,
+  ).unwrap()
+  assert_eq(
+    @query.captured_source_row_count(
+      native_remote_standard_transfer_captured_source(capture),
+    ),
+    Some(112),
+  )
+  assert_true(finish_native_remote_standard_transfer_source(capture))
+  assert_eq(releases.val, 2)
 }
 
 ///|

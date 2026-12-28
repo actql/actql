@@ -64,7 +64,13 @@ pub fn install_native_remote_standard_bound_task_executor(String, String, Int32,
 
 pub fn install_native_remote_standard_durable_task_executor(String, String, Int32, NativeRemoteStandardDurableRunFactory, NativeRemoteStandardTaskLimits) -> Result[NativeRemoteStandardTaskExecutor, NativeRemoteStandardHostIssue]
 
-pub fn native_remote_retained_compute_limits() -> NativeRemoteRetainedComputeLimits
+pub fn native_remote_placed_file_decoder_limits(Int32, Int32) -> NativeRemoteStandardTransferSourceLimits
+
+pub fn native_remote_retained_compute_limits(Int32?, Int32, @remote_site_protocol.RemoteDispatchBudget) -> NativeRemotePlacedFileLimits?
+
+pub fn native_remote_retained_compute_profile(Int32) -> NativeRemoteRetainedComputeLimits
+
+pub fn native_remote_retained_consumer_input_limits(Int32) -> NativeRemoteStandardTransferSourceLimits
 
 pub fn native_remote_retained_task_dispatch_matches(NativeRemoteRetainedTaskInput, @remote_site_protocol.DispatchRequest) -> Bool
 
@@ -217,6 +223,14 @@ pub(all) enum NativeRemoteOutputRestoration {
   NativeRestoredOutput(@remote_runtime.NativeRemotePhysicalExecution)
   NativeOutputRestorationPending(String, () -> Bool)
 }
+
+pub(all) struct NativeRemotePlacedFileLimits {
+  compute : NativeRemoteRetainedComputeLimits
+  decoder : NativeRemoteStandardTransferSourceLimits
+  cell_entries : Int32
+  join_validation : @execution_relation.FixedJoinValidationLimits
+}
+pub fn NativeRemotePlacedFileLimits::accepts_input(Self, Int64, Int64) -> Bool
 
 pub(all) struct NativeRemoteRetainedComputeLimits {
   capacity : @connector_sdk.FixedComputeCapacity

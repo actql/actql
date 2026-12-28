@@ -1112,6 +1112,89 @@ test "Local and HTTPS lend the forward mTLS route from the adopted gateway file"
 
 ///|
 #cfg(target="js")
+test "File Compute rates are available only for the matching adopted Site and implementation" {
+  let measured =
+    #|{"site_key":"site-a","site_generation":7,"connector_revision":"local/1","strategy_revision":"strategy/1","fixed_ms":7,"per_row_ms":2,"per_wire_byte_ms":1}
+  let cases = [
+    (None, @cost.Unknown),
+    (Some(measured), @cost.Complete(25L)),
+    (Some(measured.replace_all(old="site-a", new="other-site")), @cost.Unknown),
+    (
+      Some(
+        measured.replace_all(
+          old="site_generation\":7",
+          new="site_generation\":8",
+        ),
+      ),
+      @cost.Unknown,
+    ),
+    (Some(measured.replace_all(old="local/1", new="local/2")), @cost.Unknown),
+    (
+      Some(measured.replace_all(old="strategy/1", new="strategy/2")),
+      @cost.Unknown,
+    ),
+  ]
+  let gateway = (compute : String?) => {
+    let forward = match compute {
+      None => execution_site_priced_forward_fixture
+      Some(value) =>
+        execution_site_priced_forward_fixture.replace_all(
+          old="\"estimate\":",
+          new="\"compute_estimate\":" + value + ",\"estimate\":",
+        )
+    }
+    execution_site_gateway_credential_fixture.replace_all(
+      old="\"output_transfer\":",
+      new=forward + "\"output_transfer\":",
+    )
+  }
+  let open = compute => {
+    execution_site_fixture(
+      execution_site_runtime_bundle_cid,
+      "aarch64-apple-darwin",
+      false,
+      file_producer=true,
+      receiver=true,
+      receiver_budget=true,
+      gateway=true,
+      gateway_wire=Some(gateway(compute)),
+    )(@local_journal.open_configured_https_host_journal)
+  }
+  for (wire, expected) in cases {
+    let (journal, close) = open(wire)
+    defer close()
+    let original = journal
+      .prepare_file_site_installation(cert => Some(cert))
+      .unwrap()
+      .unwrap()
+    let rate = adopted_file_site_compute_schedule(
+      original.gateway.input_transfer.unwrap().credentials.compute_estimate,
+      original.receiver.unwrap().site,
+    )
+    assert_eq(adopted_file_site_duration(rate, 3L, 12L), expected)
+  }
+  for
+    invalid in [
+      "null",
+      "[]",
+      measured.replace_all(old="fixed_ms\":7", new="fixed_ms\":-7"),
+      measured.replace_all(old="per_row_ms\":2", new="per_row_ms\":2.5"),
+      measured.replace_all(
+        old="per_wire_byte_ms\":1",
+        new="per_wire_byte_ms\":\"1\"",
+      ),
+    ] {
+    let (journal, close) = open(Some(invalid))
+    defer close()
+    assert_true(
+      journal.prepare_file_site_installation(cert => Some(cert))
+      is Err(InvalidInput),
+    )
+  }
+}
+
+///|
+#cfg(target="js")
 test "adopted execution and issuer capabilities cannot authorize return Transfer" {
   let fingerprint = (certificate : String) => Some(certificate)
   for role in ["7", "8"] {
@@ -1216,7 +1299,7 @@ test "File placement prices carried statistics and uses the adopted budget for c
       rows,
       wire_bytes,
       @cost.Complete(7L),
-      capacity,
+      { ..capacity, transfer_bytes: wire_bytes, },
       startup,
       estimate,
       budget,
@@ -1234,11 +1317,41 @@ test "File placement prices carried statistics and uses the adopted budget for c
   assert_false(
     prefer_adopted_file_site_candidate(Some(Complete(41L)), measured),
   )
-  assert_true(prefer_adopted_file_site_candidate(Some(Complete(42L)), measured))
+  assert_false(
+    prefer_adopted_file_site_candidate(Some(Complete(42L)), measured),
+  )
   assert_false(prefer_adopted_file_site_candidate(Some(Unknown), measured))
   assert_true(prefer_adopted_file_site_candidate(None, measured))
+  let measured_rate = adopted_file_site_rate(7L, 2L, 1L).unwrap()
+  let measured_compute = adopted_file_site_duration(
+    Some(measured_rate),
+    3L,
+    12L,
+  )
+  let measured_candidate = plan_adopted_file_site_candidate(
+    3L,
+    12L,
+    measured_compute,
+    capacity,
+    Some(11L),
+    Some(transfer),
+    budget,
+    16L,
+    compute_origin=Some(@strategy.MeasuredSiteComputeEstimate),
+  )
   assert_eq(
-    assess(6L, 24L, Some(11L), Some(transfer), budget, 16L),
+    measured_candidate,
+    @strategy.SiteCandidateEstimated(59L, @strategy.MeasuredSiteComputeEstimate),
+  )
+  assert_true(prefer_adopted_file_site_candidate(None, measured_candidate))
+  assert_false(
+    prefer_adopted_file_site_candidate(
+      Some(Complete(1000L)),
+      measured_candidate,
+    ),
+  )
+  assert_eq(
+    assess(6L, 24L, Some(11L), Some(transfer), budget, 24L),
     @strategy.SiteCandidateAccepted(59L),
   )
   assert_eq(
@@ -1288,7 +1401,7 @@ test "File placement prices carried statistics and uses the adopted budget for c
     ),
   )
   assert_eq(
-    assess(3L, 12L, Some(11L), Some(transfer), budget, 15L),
+    assess(3L, 12L, Some(11L), Some(transfer), budget, 11L),
     @strategy.SiteCandidateCapacityExceeded,
   )
   let insufficient = @remote_site.prepare_remote_dispatch_budget(6L, 20L).unwrap()

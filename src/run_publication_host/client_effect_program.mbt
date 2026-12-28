@@ -71,6 +71,7 @@ fn client_effect_program_view(
       client_standard_values_sequence_limits().max_rows,
       value.sequence_preparation_demand.authored_literal_rows,
     ),
+    checked_row_ceiling: None,
     local_meters_inner_join: false,
     local_metered_result_names: None,
     check_environment_cid: value.check_environment_cid,

@@ -118,6 +118,18 @@ pub struct ClientHostExecutionSiteTransferEstimate {
 }
 
 ///|
+/// Operator-measured Compute rates for one adopted execution Site.
+pub struct ClientHostExecutionSiteComputeEstimate {
+  site_key : String
+  site_generation : Int32
+  connector_revision : String
+  strategy_revision : String
+  fixed_ms : Int64
+  per_row_ms : Int64
+  per_wire_byte_ms : Int64
+}
+
+///|
 /// Transfer receiver policy, copied from the exact participating receiver's
 /// existing command configuration without using Run or execution budgets.
 pub struct ClientHostExecutionSiteTransferReceiverLimits {
@@ -146,6 +158,7 @@ pub struct ClientHostExecutionSiteInputTransfer {
   ca : String
   receiver_limits : ClientHostExecutionSiteTransferReceiverLimits?
   estimate : ClientHostExecutionSiteTransferEstimate?
+  compute_estimate : ClientHostExecutionSiteComputeEstimate?
 }
 
 ///|
@@ -541,6 +554,26 @@ fn host_execution_site_output_transfer(
 }
 
 ///|
+fn host_execution_site_estimate_quantity(
+  fields : @decode.ObjectView,
+  name : String,
+  count_bytes~ : Bool = false,
+) -> Int64 raise HostSignerConfigurationStop {
+  let field = host_signer_decoded(@decode.required(fields, name))
+  let value = host_signer_decoded(
+    if count_bytes {
+      @decode.decimal_int64(field)
+    } else {
+      @decode.safe_integer(field)
+    },
+  )
+  if value < 0L {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+  }
+  value
+}
+
+///|
 fn host_execution_site_transfer_estimate(
   cursor : @decode.Cursor,
 ) -> ClientHostExecutionSiteTransferEstimate raise HostSignerConfigurationStop {
@@ -550,30 +583,54 @@ fn host_execution_site_transfer_estimate(
       "execution_bytes",
     ]),
   )
-  let quantity = fn(
-    name : String,
-    count_bytes : Bool,
-  ) raise HostSignerConfigurationStop {
-    let field = host_signer_decoded(@decode.required(fields, name))
-    let value = host_signer_decoded(
-      if count_bytes {
-        @decode.decimal_int64(field)
-      } else {
-        @decode.safe_integer(field)
-      },
-    )
-    if value < 0L {
-      raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
-    }
-    value
+  {
+    startup_ms: host_execution_site_estimate_quantity(fields, "startup_ms"),
+    fixed_ms: host_execution_site_estimate_quantity(fields, "fixed_ms"),
+    per_row_ms: host_execution_site_estimate_quantity(fields, "per_row_ms"),
+    per_wire_byte_ms: host_execution_site_estimate_quantity(
+      fields, "per_wire_byte_ms",
+    ),
+    retained_bytes: host_execution_site_estimate_quantity(
+      fields,
+      "retained_bytes",
+      count_bytes=true,
+    ),
+    execution_bytes: host_execution_site_estimate_quantity(
+      fields,
+      "execution_bytes",
+      count_bytes=true,
+    ),
+  }
+}
+
+///|
+fn host_execution_site_compute_estimate(
+  cursor : @decode.Cursor,
+) -> ClientHostExecutionSiteComputeEstimate raise HostSignerConfigurationStop {
+  let fields = host_signer_decoded(
+    @decode.closed_object(cursor, [
+      "site_key", "site_generation", "connector_revision", "strategy_revision", "fixed_ms",
+      "per_row_ms", "per_wire_byte_ms",
+    ]),
+  )
+  let site_generation = host_signer_decoded(
+    @decode.int32(
+      host_signer_decoded(@decode.required(fields, "site_generation")),
+    ),
+  )
+  if site_generation < 0 {
+    raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
   }
   {
-    startup_ms: quantity("startup_ms", false),
-    fixed_ms: quantity("fixed_ms", false),
-    per_row_ms: quantity("per_row_ms", false),
-    per_wire_byte_ms: quantity("per_wire_byte_ms", false),
-    retained_bytes: quantity("retained_bytes", true),
-    execution_bytes: quantity("execution_bytes", true),
+    site_key: host_selected_text(fields, "site_key"),
+    site_generation,
+    connector_revision: host_selected_text(fields, "connector_revision"),
+    strategy_revision: host_selected_text(fields, "strategy_revision"),
+    fixed_ms: host_execution_site_estimate_quantity(fields, "fixed_ms"),
+    per_row_ms: host_execution_site_estimate_quantity(fields, "per_row_ms"),
+    per_wire_byte_ms: host_execution_site_estimate_quantity(
+      fields, "per_wire_byte_ms",
+    ),
   }
 }
 
@@ -631,7 +688,7 @@ fn host_execution_site_input_transfer(
 ) -> ClientHostExecutionSiteInputTransfer raise HostSignerConfigurationStop {
   let fields = host_signer_decoded(
     @decode.closed_object(cursor, [
-      "origin", "key", "cert", "ca", "estimate", "receiver_limits",
+      "origin", "key", "cert", "ca", "estimate", "receiver_limits", "compute_estimate",
     ]),
   )
   let origin = host_selected_text(fields, "origin")
@@ -650,6 +707,12 @@ fn host_execution_site_input_transfer(
     cert: host_selected_text(fields, "cert"),
     ca: host_selected_text(fields, "ca"),
     estimate,
+    compute_estimate: match @decode.field(fields, "compute_estimate") {
+      Missing => None
+      Present(value) => Some(host_execution_site_compute_estimate(value))
+      ExplicitNull =>
+        raise HostSignerConfigurationStop(InvalidHostSignerConfiguration)
+    },
     receiver_limits: host_execution_site_receiver_limits(fields),
   }
 }

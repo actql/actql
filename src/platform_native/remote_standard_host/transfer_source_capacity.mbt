@@ -7,6 +7,9 @@ pub(all) struct NativeRemoteStandardTransferSourceCapacity {
 }
 
 ///|
+let native_remote_transfer_source_entry_bytes : Int64 = 256L
+
+///|
 /// Declared capacity of the existing bounded row decoder and captured input.
 /// This covers decoding/retention, not Source acquisition, a Native engine,
 /// physical Transfer holdings or execution authority. The caller must reserve
@@ -42,12 +45,9 @@ pub fn native_remote_standard_transfer_source_capacity(
   // apply to one row. Bound both provisional and immutable row representations,
   // row/schema metadata, and owned names using the existing Native Host's
   // conservative 256-byte node and 8-byte text capacity units.
-  let retained = 256L *
-    (
-      2L * values.max_nodes.to_int64() +
-      3L * limits.max_rows.to_int64() +
-      4L * limits.max_entries.to_int64()
-    ) +
+  let retained = native_remote_transfer_source_entry_bytes *
+    (2L * values.max_nodes.to_int64() + 4L * limits.max_entries.to_int64()) +
+    3L * native_remote_transfer_source_entry_bytes * limits.max_rows.to_int64() +
     8L *
     (
       2L * values.max_text_bytes.to_int64() +
@@ -56,7 +56,7 @@ pub fn native_remote_standard_transfer_source_capacity(
   // The current ordered chunk, one framed row and its parsing/conversion
   // scratch coexist with retained output. The chunk cannot exceed the
   // cumulative wire allowance.
-  let execution = 256L *
+  let execution = native_remote_transfer_source_entry_bytes *
     (
       3L * wire.max_nodes.to_int64() +
       2L * values.max_depth.to_int64() +

@@ -144,6 +144,55 @@ fn execute_resident_retained_original_attempt(
         Ok(_) => ()
         Err(issue) => return Err(retained_execution_failed(Input(issue)))
       }
+      let (configuration, input_limits) = if placed is Some(placed) {
+        let budget_cid = @remote.dispatch_request_budget_cid(request)
+        guard execution.budgets
+          .iter()
+          .find_first(budget => {
+            @remote.remote_dispatch_budget_cid(budget) == budget_cid
+          })
+          is Some(budget) else {
+          return Err(
+            retained_execution_failed(Host(Runtime(BudgetUnsupported))),
+          )
+        }
+        let transfer = @host.client_retained_task_route_transfer(placed.route)
+        let manifest = @transfer.request_manifest(transfer)
+        guard @output.native_remote_retained_compute_limits(
+            @host.prepared_client_checked_row_ceiling(rebuilt.prepared),
+            manifest.row_count,
+            budget,
+          )
+          is Some(limits) &&
+          limits.accepts_input(
+            manifest.referenced_bytes,
+            @transfer.request_max_bytes(transfer),
+          ) else {
+          return Err(retained_execution_failed(Host(Runtime(CapacityRejected))))
+        }
+        // Reserve the exact original manifest's byte allowance. The shared
+        // ceiling controls admission, while the engine and actual decoder
+        // must fit simultaneously in this receiver's installed Ledger.
+        let decoder = @output.native_remote_placed_file_decoder_limits(
+          manifest.row_count,
+          manifest.referenced_bytes.to_int(),
+        )
+        guard @output.native_remote_standard_transfer_source_capacity(decoder)
+          is Some(decoding) &&
+          resident_retained_engine_fits(
+            configuration.source.ledger,
+            configuration.source.memory_bytes,
+            decoding,
+          ) else {
+          return Err(retained_execution_failed(Host(Runtime(CapacityRejected))))
+        }
+        (
+          placed_retained_compute_configuration(configuration, limits, decoding),
+          decoder,
+        )
+      } else {
+        (configuration, input_limits)
+      }
       let compute_failure : Ref[ResidentSourceComputeIssue?] = Ref(None)
       let (executor, task) = match
         install_resident_retained_consumer(
@@ -184,6 +233,74 @@ fn execute_resident_retained_original_attempt(
     },
     saved_dispatch=placed.map(value => value.dispatch),
   )
+}
+
+///|
+/// The installed Native engine is independent of the portable Dispatch budget
+/// projection. Check the receiver's shared Ledger before an executor can claim
+/// a start. Control uses the minimum decoder quote until the manifest arrives.
+pub fn resident_retained_engine_fits(
+  ledger : @resources.LedgerLimits,
+  engine_bytes : Int64,
+  decoder : @output.NativeRemoteStandardTransferSourceCapacity,
+) -> Bool {
+  engine_bytes > 0L &&
+  decoder.retained_bytes <= ledger.retained_bytes &&
+  decoder.execution_bytes <= ledger.execution_bytes &&
+  engine_bytes < ledger.execution_bytes - decoder.execution_bytes
+}
+
+///|
+/// Keep the original executor and all its guards. The admitted profile
+/// supplies the physical ceilings and the existing estimates spend only the
+/// part of the receiver Ledger left after decoding.
+fn placed_retained_compute_configuration(
+  configuration : ResidentSourceComputeConfiguration,
+  limits : @output.NativeRemotePlacedFileLimits,
+  decoding : @output.NativeRemoteStandardTransferSourceCapacity,
+) -> ResidentSourceComputeConfiguration {
+  let { source, dispatch, imports, estimates, .. } = configuration
+  let rows = limits.compute.capacity.max_rows
+  {
+    ..configuration,
+    dispatch: {
+      ..dispatch,
+      capacity: limits.compute.capacity,
+      join_validation: limits.join_validation,
+      local_execution: {
+        ..dispatch.local_execution,
+        rows: { ..dispatch.local_execution.rows, max_rows: rows, },
+      },
+      native: {
+        ..dispatch.native,
+        physical: {
+          ..dispatch.native.physical,
+          max_rows: rows,
+          max_cells: limits.cell_entries,
+          max_nodes: limits.decoder.values.max_nodes,
+        },
+      },
+      transport: { ..dispatch.transport, max_rows: rows, },
+    },
+    imports: { ..imports, max_rows: rows, max_cells: limits.cell_entries, },
+    estimates: estimates.map(estimate => {
+      let capacity = estimate.native_capacity
+      {
+        ..estimate,
+        native_capacity: {
+          ..capacity,
+          retained_bytes: Int64::min(
+            capacity.retained_bytes,
+            source.ledger.retained_bytes - decoding.retained_bytes,
+          ),
+          execution_bytes: Int64::min(
+            capacity.execution_bytes,
+            source.ledger.execution_bytes - decoding.execution_bytes,
+          ),
+        },
+      }
+    }),
+  }
 }
 
 ///|

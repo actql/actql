@@ -8,46 +8,89 @@ priv struct NativeLocalFileSiteTransferEstimate {
 }
 
 ///|
-/// Defer to the installed Local path for a tie or an unknown Local cost.
-/// Absence means the Local capability or its admitted row capacity declined.
+/// A remote estimate is eligible only if preparation found no Local candidate.
 fn prefer_adopted_file_site_candidate(
   local_estimate : @cost.DurationEstimate?,
   remote : @strategy.SiteCandidatePlanResult,
 ) -> Bool {
-  guard @strategy.site_candidate_accepted_duration(remote) is Some(milliseconds) else {
-    return false
-  }
-  match local_estimate {
-    None => true
-    Some(estimate) =>
-      @cost.choose_serial([estimate, Complete(milliseconds)], None, 2)
-      is Ok(EstimatedFastest(1, _))
-  }
+  local_estimate is None &&
+  @strategy.site_candidate_accepted_duration(remote) is Some(_)
 }
 
 ///|
-/// The route transports one verified chunk stream. Model its work with
-/// the common one-slot schedule; Transfer has no JOIN-pair dimension.
-fn adopted_file_site_transfer_schedule(
-  estimate : @host.ClientHostExecutionSiteTransferEstimate,
-) -> Result[NativeLocalFileSiteTransferEstimate, @cost.RateIssue] {
+/// File Compute and Transfer both use captured rows and canonical wire bytes.
+fn adopted_file_site_rate(
+  fixed_ms : Int64,
+  per_row_ms : Int64,
+  per_wire_byte_ms : Int64,
+) -> Result[@cost.RateSchedule, @cost.RateIssue] {
   @cost.prepare_rate_schedule(
     1,
     [
       {
         work_slots: [0],
-        fixed_ms: Some(estimate.fixed_ms),
-        per_row_ms: Some(estimate.per_row_ms),
-        per_wire_byte_ms: Some(estimate.per_wire_byte_ms),
+        fixed_ms: Some(fixed_ms),
+        per_row_ms: Some(per_row_ms),
+        per_wire_byte_ms: Some(per_wire_byte_ms),
         per_pair_ms: Some(0L),
       },
     ],
     3,
+  )
+}
+
+///|
+fn adopted_file_site_transfer_schedule(
+  estimate : @host.ClientHostExecutionSiteTransferEstimate,
+) -> Result[NativeLocalFileSiteTransferEstimate, @cost.RateIssue] {
+  adopted_file_site_rate(
+    estimate.fixed_ms,
+    estimate.per_row_ms,
+    estimate.per_wire_byte_ms,
   ).map(rate => {
     rate,
     retained_bytes: estimate.retained_bytes,
     execution_bytes: estimate.execution_bytes,
   })
+}
+
+///|
+fn adopted_file_site_compute_schedule(
+  estimate : @host.ClientHostExecutionSiteComputeEstimate?,
+  site : @host.ClientCapturedSiteRegistration,
+) -> @cost.RateSchedule? {
+  guard estimate is Some(measured) &&
+    measured.site_key == site.destination.site_key &&
+    measured.site_generation == site.destination.site_generation &&
+    measured.connector_revision == site.connector_revision &&
+    measured.strategy_revision == site.strategy_revision else {
+    return None
+  }
+  adopted_file_site_rate(
+    measured.fixed_ms,
+    measured.per_row_ms,
+    measured.per_wire_byte_ms,
+  ).to_option()
+}
+
+///|
+fn adopted_file_site_duration(
+  schedule : @cost.RateSchedule?,
+  rows : Int64,
+  canonical_wire_bytes : Int64,
+) -> @cost.DurationEstimate {
+  guard schedule is Some(rate) else { return @cost.Unknown }
+  @cost.evaluate_rate_schedule(
+    rate,
+    Some(rows),
+    Some(canonical_wire_bytes),
+    None,
+  )
+  .to_option()
+  .bind(lines => {
+    @cost.assess_serial(1, lines, @cost.rate_schedule_work(rate)).to_option()
+  })
+  .unwrap_or(@cost.Unknown)
 }
 
 ///|
@@ -74,24 +117,15 @@ fn plan_adopted_file_site_candidate(
   }
   // The capture is canonical row wire, useful to the rate schedule. The
   // candidate's admitted Transfer capacity separately bounds physical I/O.
-  let transfer_milliseconds = transfer.bind(estimate => {
-    let schedule = estimate.rate
-    match
-      @cost.evaluate_rate_schedule(
-        schedule,
-        Some(rows),
-        Some(canonical_wire_bytes),
-        None,
-      ) {
-      Ok(lines) =>
-        match
-          @cost.assess_serial(1, lines, @cost.rate_schedule_work(schedule)) {
-          Ok(@cost.Complete(value)) => Some(value)
-          _ => None
-        }
-      Err(_) => None
-    }
-  })
+  let transfer_milliseconds = match
+    adopted_file_site_duration(
+      transfer.map(estimate => estimate.rate),
+      rows,
+      canonical_wire_bytes,
+    ) {
+    @cost.Complete(value) => Some(value)
+    @cost.Unknown => None
+  }
   @strategy.plan_site_candidate_view(
     compute,
     startup_milliseconds,

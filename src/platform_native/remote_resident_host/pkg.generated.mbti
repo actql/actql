@@ -156,6 +156,8 @@ pub fn resident_retained_consumer_producer_identity(ResidentRunAdmission, @remot
 
 pub fn resident_retained_consumer_request(ResidentRetainedConsumer) -> @remote_site_protocol.DispatchRequest
 
+pub fn resident_retained_engine_fits(@physical_resources.LedgerLimits, Int64, @remote_standard_host.NativeRemoteStandardTransferSourceCapacity) -> Bool
+
 pub fn resident_retained_producer(ResidentRetainedProducerContext) -> @run_publication_host.ClientRetainedInputProducer
 
 pub fn resident_retained_producer_authorized(ResidentRetainedProducerContext, @remote_resident_site.ResidentRetainedInputDelegation, @remote_transfer.RemoteTransferRequest, Int32, String) -> Bool

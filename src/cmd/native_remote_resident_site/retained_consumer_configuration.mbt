@@ -8,14 +8,21 @@ fn retained_consumer_configuration(
   installed_contracts : @local_values.ClientInstalledSequenceContracts,
   values_body : String,
   engine_bytes : Int64,
+  placed~ : Bool = false,
 ) -> @resident_host.ResidentSourceComputeConfiguration? {
-  guard @output.native_remote_standard_transfer_source_capacity(
-      retained_consumer_input_limits(),
-    )
+  let input = if placed {
+    @output.native_remote_placed_file_decoder_limits(0, 0)
+  } else {
+    retained_consumer_input_limits()
+  }
+  guard @output.native_remote_standard_transfer_source_capacity(input)
     is Some(decoding) &&
-    engine_bytes > 0L &&
-    engine_bytes < source.ledger.execution_bytes - decoding.execution_bytes &&
-    source.ledger.retained_bytes > decoding.retained_bytes else {
+    @resident_host.resident_retained_engine_fits(
+      source.ledger,
+      engine_bytes,
+      decoding,
+    ) &&
+    (placed || source.ledger.retained_bytes > decoding.retained_bytes) else {
     return None
   }
   let values : @execution.ValueLimits = {
@@ -24,7 +31,10 @@ fn retained_consumer_configuration(
     max_depth: 100,
     max_work: 100000,
   }
-  let compute = @output.native_remote_retained_compute_limits()
+  // The placed File path specializes these row ceilings with the admitted
+  // Plan and Dispatch budget. The original non-placed profile is unchanged.
+  let compute = @output.native_remote_retained_compute_profile(100)
+  let rows = compute.capacity.max_rows
   Some({
     source: {
       ..source,
@@ -48,11 +58,11 @@ fn retained_consumer_configuration(
       input_entries: compute.input_entries,
       input_name_bytes: compute.input_name_bytes,
       candidate_work: 100,
-      join_validation: { max_rows: 100, max_work: 1000, max_entries: 1000, },
+      join_validation: { max_rows: rows, max_work: 1000, max_entries: 1000, },
       capacity: compute.capacity,
       local_execution: {
         rows: {
-          max_rows: 100,
+          max_rows: rows,
           metadata_entries: 10000,
           retained_entries: 10000,
           operation_entries: 10000,
@@ -93,7 +103,7 @@ fn retained_consumer_configuration(
           max_depth: 20,
         },
         physical: {
-          max_rows: 100,
+          max_rows: rows,
           max_cells: 1000,
           max_nodes: 1000,
           max_text_bytes: 10000,
@@ -106,7 +116,7 @@ fn retained_consumer_configuration(
       transport: {
         max_bytes: 100000,
         max_nodes: 10000,
-        max_rows: 100,
+        max_rows: rows,
         max_text_bytes: 100000,
       },
     },
@@ -144,7 +154,7 @@ fn retained_consumer_configuration(
       source.ledger.planning_work,
     ),
     imports: {
-      max_rows: 100,
+      max_rows: rows,
       max_cells: 40,
       max_parameters: 8,
       max_sql_bytes: 10000,
@@ -158,20 +168,5 @@ fn retained_consumer_configuration(
 
 ///|
 fn retained_consumer_input_limits() -> @output.NativeRemoteStandardTransferSourceLimits {
-  let max_wire_bytes = 1000
-  {
-    // Every retained row consumes at least one byte of the original transfer.
-    max_rows: max_wire_bytes,
-    max_wire_bytes,
-    max_read_bytes: 65536,
-    max_entries: 100,
-    max_name_bytes: 10000,
-    values: {
-      max_nodes: 10000,
-      max_text_bytes: 100000,
-      max_depth: 10,
-      max_work: 200000,
-    },
-    wire: { max_bytes: 100, max_nodes: 20, max_depth: 4, max_text_bytes: 100, },
-  }
+  @output.native_remote_retained_consumer_input_limits(1000)
 }
