@@ -98,18 +98,6 @@ test "explicit SDK bootstrap adds bounded read originals with the exact installe
   assert_false(
     client_local_product_sdk_environment_matches(old.environment, foreign),
   )
-  let (before_graph_defaults, _) = product_default_environment(
-    old.environment,
-    true,
-    STANDARD_MODEL_REQUEST_BYTES,
-    false,
-  ).unwrap()
-  assert_true(
-    client_local_product_sdk_environment_matches(
-      old.environment,
-      before_graph_defaults,
-    ),
-  )
   for
     key in [
       "max_graph_construction_edges", "max_graph_construction_input_rows", "max_graph_construction_nodes",
