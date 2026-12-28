@@ -23838,7 +23838,7 @@ var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN7invalidS1
 var _M0MP35actql5actql20client__wire__policy16ObservationNames6selectN18invalid__selectionS1322 = "InvalidHostObservationSelection";
 var _M0MPB4Iter4dropN6constrS866GcE = 0;
 var _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS1422 = { _0: 500, _1: "ClientHostFailure" };
-var _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS1983 = "InvalidClientRequest";
+var _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS1984 = "InvalidClientRequest";
 var _M0FP35actql5actql13connector__io50registered__sdk__credential__wire__position__validN6recordS1470 = new _M0TPC16string10StringView(" ", 0, 1);
 var _M0FP35actql5actql13connector__io29credential__exchange__headersN5tupleS1497 = { _0: "accept", _1: "application/json" };
 var _M0FP35actql5actql13connector__io29credential__exchange__headersN5tupleS1498 = { _0: "content-type", _1: "application/json" };
@@ -29144,7 +29144,10 @@ function _M0FP45actql5actql20client__wire__policy6export26host__observation__pro
   return _M0FP35actql5actql20client__wire__policy26host__observation__profile(resources);
 }
 function _M0FP45actql5actql20client__wire__policy6export38model__http__chat__accepts__completion(installation) {
-  return _M0FP35actql5actql18check__environment38model__http__chat__accepts__completion(() => !_M0FP45actql5actql20client__wire__policy6export11wire__false(_M0FP45actql5actql20client__wire__policy6export11wire__field(installation, "streaming")), () => _M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(installation, "completion_basis")), () => !_M0FP45actql5actql20client__wire__policy6export15wire__undefined(_M0FP45actql5actql20client__wire__policy6export11wire__field(installation, "sdk")) && !_M0FP45actql5actql20client__wire__policy6export10wire__null(_M0FP45actql5actql20client__wire__policy6export11wire__field(installation, "sdk")));
+  return _M0FP35actql5actql18check__environment38model__http__chat__accepts__completion(() => !_M0FP45actql5actql20client__wire__policy6export11wire__false(_M0FP45actql5actql20client__wire__policy6export11wire__field(installation, "streaming")), () => _M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(installation, "completion_basis")), () => {
+    const sdk = _M0FP45actql5actql20client__wire__policy6export11wire__field(installation, "sdk");
+    return !_M0FP45actql5actql20client__wire__policy6export15wire__undefined(sdk) && !_M0FP45actql5actql20client__wire__policy6export10wire__null(sdk);
+  });
 }
 function _M0FP45actql5actql20client__wire__policy6export27valid__inspect__host__input(valid_ref, valid_limits) {
   return valid_ref && valid_limits();
@@ -29316,7 +29319,7 @@ function _M0FP45actql5actql20client__wire__policy6export25client__http__view__is
           break _L$2;
         }
         default: {
-          return _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS1983;
+          return _M0FP45actql5actql20client__wire__policy6export25client__http__view__issueN6constrS1984;
         }
       }
     }
@@ -29458,7 +29461,7 @@ function _M0FP45actql5actql20client__wire__policy6export20refuse__effect__httpGd
   refuse(code);
   return $panic("Effect HTTP refusal callback returned");
 }
-function _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2039(_env) {
+function _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2040(_env) {
   const refuse = _env._2;
   const now = _env._1;
   const expires_at = _env._0;
@@ -29527,10 +29530,10 @@ function _M0FP45actql5actql20client__wire__policy6export22effect__http__original
             if (_M0MP35actql5actql13connector__io18EffectHttpOriginal7matches(_original, url, secret, verb, names, values, wire)) {
               const physical = prepare_physical();
               const _env = { _0: expires_at, _1: now, _2: refuse };
-              const remaining = _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2039(_env);
+              const remaining = _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2040(_env);
               const assert_current = (before_clock) => {
                 before_clock();
-                _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2039(_env);
+                _M0FP45actql5actql20client__wire__policy6export22effect__http__originalN18require__remainingS2040(_env);
               };
               const _bind$4 = (maximum, borrow_secret, before_clock) => {
                 const secret$2 = borrow_secret(credentialReference, expires_at);
