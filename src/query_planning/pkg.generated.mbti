@@ -234,7 +234,7 @@ pub(all) struct OrderedQueryValidation {
   result_cid : String
   count : Int64
   offset : Int64
-  validated_rows : Int32
+  validated_rows : Int64
   transfer_bytes : Int64
 }
 
@@ -244,7 +244,7 @@ pub struct OrderedSourceSql {
   validation_statement : String
   count : Int64
   offset : Int64
-  max_rows : Int32
+  max_output_rows : Int32
 }
 
 pub(all) struct OrderedSqlDialect {

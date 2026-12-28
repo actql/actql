@@ -1,7 +1,7 @@
 ///|
 priv enum OrderedOrigin {
   WholeRead(@execution.SuppliedRelationRead)
-  ValidatedQuery(@acquisition.SourceAcquisition, OrderedTarget, Int32)
+  ValidatedQuery(@acquisition.SourceAcquisition, OrderedTarget, Int64)
 }
 
 ///|
@@ -14,7 +14,7 @@ pub fn capture_trusted_ordered_query(
   take_step : Int32,
   max_work : Int32,
   rows : @execution.AdmittedOutputRows,
-  validated_rows : Int32,
+  validated_rows : Int64,
   wire_limits : @execution.RowWireLimits,
   decision : CapturedSourcePushdown,
   live : () -> Bool,
@@ -30,8 +30,8 @@ pub fn capture_trusted_ordered_query(
     decision.steps[1] is { step: 1, operation: Limit, decision: Exact, } &&
     ordered_target(source, program, sequence, take, max_work, true) is Ok(port) &&
     ordered_source_count_matches(
-      validated_rows.to_int64(),
-      validated_rows.to_int64(),
+      validated_rows,
+      validated_rows,
       port.count,
       port.offset,
       @execution.admitted_output_row_count(rows).to_int64(),
@@ -121,7 +121,7 @@ pub fn bind_captured_ordered_query_task(
 pub fn ordered_query_receipt_matches(
   source : CapturedInputSource,
   identity : @execution.RowWireIdentity,
-  validated_rows : Int32,
+  validated_rows : Int64,
   count : Int64,
   offset : Int64,
   live : () -> Bool,

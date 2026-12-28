@@ -27,7 +27,6 @@ pub fn finish_ordered_row_query(
     row_provider_cleanup_bound(run) &&
     run.physical is Some(physical) &&
     physical.holding is None &&
-    validation.validated_rows <= acquisition.preparation.limits.max_rows &&
     cancel_row_source_read(read) else {
     return Err(InvalidState)
   }
@@ -53,6 +52,8 @@ pub fn finish_ordered_row_query(
       source,
       acquisition.preparation.original,
     ) &&
+    @query.captured_source_statistics(source) is Some(stats) &&
+    stats.rows <= acquisition.preparation.limits.max_rows &&
     @planning.seal_ordered_query_receipt(
       validation,
       original,

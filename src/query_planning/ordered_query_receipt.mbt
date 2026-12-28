@@ -8,7 +8,7 @@ pub(all) struct OrderedQueryValidation {
   result_cid : String
   count : Int64
   offset : Int64
-  validated_rows : Int32
+  validated_rows : Int64
   transfer_bytes : Int64
 }
 
@@ -46,7 +46,7 @@ pub fn seal_ordered_query_receipt(
     @query.captured_source_statistics(output) is Some(stats) &&
     stats.canonical_wire_bytes == @execution.row_wire_usage(identity).0 &&
     validation.transfer_bytes > 0L &&
-    validation.validated_rows >= 0 &&
+    validation.validated_rows >= 0L &&
     validation.count > 0L &&
     validation.offset >= 0L else {
     return None
