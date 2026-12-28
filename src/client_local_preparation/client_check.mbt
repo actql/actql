@@ -1083,6 +1083,15 @@ fn check_program_finding(
   }
   if @checked.diagnostic_cause(diagnostic)
     is Source(SourceView(Program(Program(Pipeline(_, issue))))) {
+    match issue.kind {
+      Operation(InvalidAggregateArgument("AVG does not accept INT64")) =>
+        return ExpressionViolation("avg_int64_unsupported", None)
+      Operation(Expression(TypeMismatch("INT64 cannot be cast to Number"))) =>
+        return ExpressionViolation("int64_to_number_unsupported", None)
+      Operation(Expression(TypeMismatch("INT64 cannot be cast to Decimal"))) =>
+        return ExpressionViolation("int64_to_decimal_unsupported", None)
+      _ => ()
+    }
     if issue.kind is Operation(Expression(TypeMismatch(expected))) {
       // Closed owner tags only: never publish an arbitrary diagnostic string.
       match expected {

@@ -1,6 +1,6 @@
 {
   "version": "actql-check-reason-catalog/0.1",
-  "revision": "2026-11-23.2",
+  "revision": "2026-12-28.1",
   "reason_schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://smooth.dev/schemas/actql-check-reason-0.1.json",
@@ -627,7 +627,10 @@
                   "missing_field",
                   "wrong_type",
                   "unexpected_null",
-                  "invalid_structure"
+                  "invalid_structure",
+                  "avg_int64_unsupported",
+                  "int64_to_number_unsupported",
+                  "int64_to_decimal_unsupported"
                 ]
               }
             }
@@ -1752,7 +1755,10 @@
                     "unknown_reference",
                     "invalid_arguments",
                     "invalid_number",
-                    "expected_boolean"
+                    "expected_boolean",
+                    "avg_int64_unsupported",
+                    "int64_to_number_unsupported",
+                    "int64_to_decimal_unsupported"
                   ]
                 }
               }
@@ -3447,6 +3453,36 @@
             "english": [
               "A numeric expression is outside the admitted numeric domain.",
               "Use a finite number in the admitted precision and signed-zero domain."
+            ]
+          },
+          {
+            "when": {
+              "issue": "avg_int64_unsupported"
+            },
+            "key": "expression.avg_int64_unsupported",
+            "english": [
+              "AVG accepts NUMBER input. The supplied argument has type INT64.",
+              "Use a NUMBER input for AVG. SUM accepts INT64 when an exact total is needed."
+            ]
+          },
+          {
+            "when": {
+              "issue": "int64_to_number_unsupported"
+            },
+            "key": "expression.int64_to_number_unsupported",
+            "english": [
+              "CAST from INT64 to NUMBER is unsupported.",
+              "Keep the INT64 value in its exact integer domain."
+            ]
+          },
+          {
+            "when": {
+              "issue": "int64_to_decimal_unsupported"
+            },
+            "key": "expression.int64_to_decimal_unsupported",
+            "english": [
+              "CAST from INT64 to DECIMAL is unsupported.",
+              "Use an original decimal value or cast its original text directly to DECIMAL."
             ]
           }
         ]

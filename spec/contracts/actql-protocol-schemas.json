@@ -17439,7 +17439,7 @@
       }
     }
   },
-  "artifact_registry_cid": "sha256:3191dc1c6d4d6ac8b142847110058a1ba5bca50c21570df1ff92f1076bec4445",
+  "artifact_registry_cid": "sha256:73dd5273ba81cd7362e0d57a9242fd41ad4ad9439c1c14ab0c6f3e7aff1526af",
   "artifact_schema_cids": {
     "authoring_context": "sha256:930efa0eff6819f19378cc397c0f268de71d9fcbb5f1543aa0ac4be30f676398",
     "parameter_values": "sha256:cf421ba9a3d602be0bf53fc646eb822c0fa96151a2c5cf72a2f271cc7c3a6d77",
@@ -17494,8 +17494,8 @@
     "model_prompt": "sha256:ce2b3c73852f55d01ccc9ed730c21ad6f3cb842fc6307e2dfa272fc2c3468204",
     "model_retry_policy": "sha256:e26acbe7a181ea10be4048fd38234c8cc024a92d88c3ca0d81b50a0a3648183c",
     "model_backoff": "sha256:412279763f2983707d5d3c9bc060dcfedb926044eedab39140aa385b6c93ab55",
-    "check_outcome": "sha256:cc69bc07407ad96d74916e2c51f74ddddda24e60a267bccd2f13fcc3d56eb463",
-    "check_reason": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4",
+    "check_outcome": "sha256:001cd283c2d900a46d390b5daccc129eff52b64478b33b8bf3ba4eaf1d919ee7",
+    "check_reason": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d",
     "model_provider_binding": "sha256:a4a37e0016403b483aa267dca7aae6c682940d2b23343b95defbcac2a1ca92b3",
     "model_invocation_scope": "sha256:2ae55fd7143e29dc3468123dbea9979c65f0aeac9adc392098db87679ebf88c3",
     "content_generation": "sha256:a8e96d9a2a9d9e721f69b30da117dc0cdeca4c864cb21747b5551a9853fe037c",
@@ -93660,7 +93660,10 @@
                                   "missing_field",
                                   "wrong_type",
                                   "unexpected_null",
-                                  "invalid_structure"
+                                  "invalid_structure",
+                                  "avg_int64_unsupported",
+                                  "int64_to_number_unsupported",
+                                  "int64_to_decimal_unsupported"
                                 ]
                               }
                             }
@@ -94785,7 +94788,10 @@
                                     "unknown_reference",
                                     "invalid_arguments",
                                     "invalid_number",
-                                    "expected_boolean"
+                                    "expected_boolean",
+                                    "avg_int64_unsupported",
+                                    "int64_to_number_unsupported",
+                                    "int64_to_decimal_unsupported"
                                   ]
                                 }
                               }
@@ -96052,7 +96058,10 @@
                                   "missing_field",
                                   "wrong_type",
                                   "unexpected_null",
-                                  "invalid_structure"
+                                  "invalid_structure",
+                                  "avg_int64_unsupported",
+                                  "int64_to_number_unsupported",
+                                  "int64_to_decimal_unsupported"
                                 ]
                               }
                             }
@@ -97177,7 +97186,10 @@
                                     "unknown_reference",
                                     "invalid_arguments",
                                     "invalid_number",
-                                    "expected_boolean"
+                                    "expected_boolean",
+                                    "avg_int64_unsupported",
+                                    "int64_to_number_unsupported",
+                                    "int64_to_decimal_unsupported"
                                   ]
                                 }
                               }
@@ -97823,7 +97835,7 @@
               "pattern": "^sha256:[0-9a-f]{64}$"
             },
             "reason_schema_cid": {
-              "const": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4"
+              "const": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d"
             },
             "version": {
               "const": "actql-check-outcome/0.1"
@@ -98954,7 +98966,10 @@
                                   "missing_field",
                                   "wrong_type",
                                   "unexpected_null",
-                                  "invalid_structure"
+                                  "invalid_structure",
+                                  "avg_int64_unsupported",
+                                  "int64_to_number_unsupported",
+                                  "int64_to_decimal_unsupported"
                                 ]
                               }
                             }
@@ -100079,7 +100094,10 @@
                                     "unknown_reference",
                                     "invalid_arguments",
                                     "invalid_number",
-                                    "expected_boolean"
+                                    "expected_boolean",
+                                    "avg_int64_unsupported",
+                                    "int64_to_number_unsupported",
+                                    "int64_to_decimal_unsupported"
                                   ]
                                 }
                               }
@@ -101346,7 +101364,10 @@
                                   "missing_field",
                                   "wrong_type",
                                   "unexpected_null",
-                                  "invalid_structure"
+                                  "invalid_structure",
+                                  "avg_int64_unsupported",
+                                  "int64_to_number_unsupported",
+                                  "int64_to_decimal_unsupported"
                                 ]
                               }
                             }
@@ -102471,7 +102492,10 @@
                                     "unknown_reference",
                                     "invalid_arguments",
                                     "invalid_number",
-                                    "expected_boolean"
+                                    "expected_boolean",
+                                    "avg_int64_unsupported",
+                                    "int64_to_number_unsupported",
+                                    "int64_to_decimal_unsupported"
                                   ]
                                 }
                               }
@@ -103135,7 +103159,7 @@
               "pattern": "^sha256:[0-9a-f]{64}$"
             },
             "reason_schema_cid": {
-              "const": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4"
+              "const": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d"
             },
             "version": {
               "const": "actql-check-outcome/0.1"
@@ -103181,7 +103205,7 @@
               "pattern": "^sha256:[0-9a-f]{64}$"
             },
             "reason_schema_cid": {
-              "const": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4"
+              "const": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d"
             },
             "version": {
               "const": "actql-check-outcome/0.1"
@@ -103816,7 +103840,10 @@
                     "missing_field",
                     "wrong_type",
                     "unexpected_null",
-                    "invalid_structure"
+                    "invalid_structure",
+                    "avg_int64_unsupported",
+                    "int64_to_number_unsupported",
+                    "int64_to_decimal_unsupported"
                   ]
                 }
               }
@@ -104941,7 +104968,10 @@
                       "unknown_reference",
                       "invalid_arguments",
                       "invalid_number",
-                      "expected_boolean"
+                      "expected_boolean",
+                      "avg_int64_unsupported",
+                      "int64_to_number_unsupported",
+                      "int64_to_decimal_unsupported"
                     ]
                   }
                 }

@@ -9924,7 +9924,10 @@ const schemas = {
                                                                 "missing_field",
                                                                 "wrong_type",
                                                                 "unexpected_null",
-                                                                "invalid_structure"
+                                                                "invalid_structure",
+                                                                "avg_int64_unsupported",
+                                                                "int64_to_number_unsupported",
+                                                                "int64_to_decimal_unsupported"
                                                             ]
                                                         }
                                                     }
@@ -11049,7 +11052,10 @@ const schemas = {
                                                                     "unknown_reference",
                                                                     "invalid_arguments",
                                                                     "invalid_number",
-                                                                    "expected_boolean"
+                                                                    "expected_boolean",
+                                                                    "avg_int64_unsupported",
+                                                                    "int64_to_number_unsupported",
+                                                                    "int64_to_decimal_unsupported"
                                                                 ]
                                                             }
                                                         }
@@ -12313,7 +12319,10 @@ const schemas = {
                                                                 "missing_field",
                                                                 "wrong_type",
                                                                 "unexpected_null",
-                                                                "invalid_structure"
+                                                                "invalid_structure",
+                                                                "avg_int64_unsupported",
+                                                                "int64_to_number_unsupported",
+                                                                "int64_to_decimal_unsupported"
                                                             ]
                                                         }
                                                     }
@@ -13438,7 +13447,10 @@ const schemas = {
                                                                     "unknown_reference",
                                                                     "invalid_arguments",
                                                                     "invalid_number",
-                                                                    "expected_boolean"
+                                                                    "expected_boolean",
+                                                                    "avg_int64_unsupported",
+                                                                    "int64_to_number_unsupported",
+                                                                    "int64_to_decimal_unsupported"
                                                                 ]
                                                             }
                                                         }
@@ -14268,7 +14280,7 @@ const schemas = {
                         "pattern": "^sha256:[0-9a-f]{64}$"
                     },
                     "reason_schema_cid": {
-                        "const": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4"
+                        "const": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d"
                     },
                     "version": {
                         "const": "actql-check-outcome/0.1"
@@ -15212,7 +15224,10 @@ const schemas = {
                                                                 "missing_field",
                                                                 "wrong_type",
                                                                 "unexpected_null",
-                                                                "invalid_structure"
+                                                                "invalid_structure",
+                                                                "avg_int64_unsupported",
+                                                                "int64_to_number_unsupported",
+                                                                "int64_to_decimal_unsupported"
                                                             ]
                                                         }
                                                     }
@@ -16337,7 +16352,10 @@ const schemas = {
                                                                     "unknown_reference",
                                                                     "invalid_arguments",
                                                                     "invalid_number",
-                                                                    "expected_boolean"
+                                                                    "expected_boolean",
+                                                                    "avg_int64_unsupported",
+                                                                    "int64_to_number_unsupported",
+                                                                    "int64_to_decimal_unsupported"
                                                                 ]
                                                             }
                                                         }
@@ -17601,7 +17619,10 @@ const schemas = {
                                                                 "missing_field",
                                                                 "wrong_type",
                                                                 "unexpected_null",
-                                                                "invalid_structure"
+                                                                "invalid_structure",
+                                                                "avg_int64_unsupported",
+                                                                "int64_to_number_unsupported",
+                                                                "int64_to_decimal_unsupported"
                                                             ]
                                                         }
                                                     }
@@ -18726,7 +18747,10 @@ const schemas = {
                                                                     "unknown_reference",
                                                                     "invalid_arguments",
                                                                     "invalid_number",
-                                                                    "expected_boolean"
+                                                                    "expected_boolean",
+                                                                    "avg_int64_unsupported",
+                                                                    "int64_to_number_unsupported",
+                                                                    "int64_to_decimal_unsupported"
                                                                 ]
                                                             }
                                                         }
@@ -19574,7 +19598,7 @@ const schemas = {
                         "pattern": "^sha256:[0-9a-f]{64}$"
                     },
                     "reason_schema_cid": {
-                        "const": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4"
+                        "const": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d"
                     },
                     "version": {
                         "const": "actql-check-outcome/0.1"
@@ -19620,7 +19644,7 @@ const schemas = {
                         "pattern": "^sha256:[0-9a-f]{64}$"
                     },
                     "reason_schema_cid": {
-                        "const": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4"
+                        "const": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d"
                     },
                     "version": {
                         "const": "actql-check-outcome/0.1"
@@ -23050,8 +23074,8 @@ const requestRules = {
     }
 };
 const reportRules = ["unique_document_ids", "input_document_kinds", "locations_match_input", "fix_targets_match_exact_eof"];
-export const checkReasonSchemaCid = "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4";
-export const checkOutcomeSchemaCid = "sha256:cc69bc07407ad96d74916e2c51f74ddddda24e60a267bccd2f13fcc3d56eb463";
+export const checkReasonSchemaCid = "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d";
+export const checkOutcomeSchemaCid = "sha256:001cd283c2d900a46d390b5daccc129eff52b64478b33b8bf3ba4eaf1d919ee7";
 export const checkOutcomeProtocol = Object.freeze({ version: "actql-check-outcome/0.1", reasonSchemaCid: checkReasonSchemaCid, outcomeSchemaCid: checkOutcomeSchemaCid, outcomes: Object.freeze(["completed", "failed", "unavailable"]) });
 export const runStateProtocol = Object.freeze({ version: "actql-run-state/0.1", statuses: Object.freeze(["preparing", "running", "waiting_checkpoint", "resuming", "needs_reconciliation", "succeeded", "failed", "cancelled"]) });
 const valid = structuralWireValidator({ schemas });

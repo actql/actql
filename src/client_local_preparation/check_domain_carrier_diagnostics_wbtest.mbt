@@ -283,3 +283,40 @@ test "well typed vector roundtrip retains implementation coverage limit" {
   assert_true(report.contains("\"code\":\"implementation_limit\""), msg=report)
   assert_true(!report.contains("carrier_mismatch"), msg=report)
 }
+
+///|
+test "public check distinguishes INT64 SUM, AVG and the rejected cast targets" {
+  let input = "UNNEST(ARRAY<INT64>[CAST('9007199254740993' AS INT64), NULL]) AS n"
+  for format in ["sql", "aql-text"] {
+    for
+      (expression, issue) in [
+        ("SUM(n)", None),
+        ("AVG(n)", Some("avg_int64_unsupported")),
+        ("SUM(CAST(n AS NUMBER))", Some("int64_to_number_unsupported")),
+        ("SUM(CAST(n AS DECIMAL(20,0)))", Some("int64_to_decimal_unsupported")),
+      ] {
+      let text = if format == "sql" {
+        "SELECT " + expression + " AS total FROM " + input
+      } else {
+        "FROM " + input + " |> AGGREGATE " + expression + " AS total"
+      }
+      let report = binding_check_report(text, format)
+      match issue {
+        None =>
+          assert_true(report.contains("\"verdict\":\"verified\""), msg=report)
+        Some(issue) => {
+          assert_true(report.contains("\"verdict\":\"invalid\""), msg=report)
+          assert_true(
+            report.contains("\"code\":\"query_expression_invalid\""),
+            msg=report,
+          )
+          assert_true(
+            report.contains("\"issue\":\"" + issue + "\""),
+            msg=report,
+          )
+          assert_true(!report.contains("9007199254740993"), msg=report)
+        }
+      }
+    }
+  }
+}

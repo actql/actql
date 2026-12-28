@@ -4959,6 +4959,11 @@ default null placement of authored `sort` or the input order of an aggregate.
 The final order also applies when `aggregates` is empty; primitive deduplication
 enumeration is not a substitute for it.
 
+On `int64` input, `sum` returns nullable `int64`, with NULL for no non-null
+contributors. Intermediate addition is exact. An out-of-range final
+result causes arithmetic failure. A windowed sum applies the same rule to
+each frame.
+
 <!-- requirement-block: group.its-order-must-retain-a-candidate-key-so-equal-authored group.a-breach-must-fail-the-aggregate-operation-without-publishing-a numeric-aggregates.product-88840cf32f93 numeric-aggregates.product-1f5f9b0e54d1 -->
 Null group keys of the same declared type form one group. `by: []` is the
 global aggregate and emits one group even for empty input. `count` counts rows;

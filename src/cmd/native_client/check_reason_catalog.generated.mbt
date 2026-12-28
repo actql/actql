@@ -486,6 +486,28 @@ fn local_check_reason_presentation(
           ),
         )
       }
+      if facts.get("issue") == Some(Json::string("avg_int64_unsupported")) {
+        return Some(
+          (
+            "AVG accepts NUMBER input. The supplied argument has type INT64.", "Use a NUMBER input for AVG. SUM accepts INT64 when an exact total is needed.",
+          ),
+        )
+      }
+      if facts.get("issue") == Some(Json::string("int64_to_number_unsupported")) {
+        return Some(
+          (
+            "CAST from INT64 to NUMBER is unsupported.", "Keep the INT64 value in its exact integer domain.",
+          ),
+        )
+      }
+      if facts.get("issue") ==
+        Some(Json::string("int64_to_decimal_unsupported")) {
+        return Some(
+          (
+            "CAST from INT64 to DECIMAL is unsupported.", "Use an original decimal value or cast its original text directly to DECIMAL.",
+          ),
+        )
+      }
       Some(
         (
           "An expression violates its reference, argument or numeric contract.",

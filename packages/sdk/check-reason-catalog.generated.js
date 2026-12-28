@@ -3,8 +3,8 @@
 const freeze = value => { if (value && typeof value === "object") {Object.values(value).forEach(freeze); Object.freeze(value);} return value; };
 const info = freeze({
   "version": "actql-check-reason-catalog/0.1",
-  "revision": "2026-11-23.2",
-  "reasonSchemaCid": "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4"
+  "revision": "2026-12-28.1",
+  "reasonSchemaCid": "sha256:9dcec51989b05b2bee26426b1fdb1764a48318eed93c30a0860c45d8e7f2c50d"
 });
 const entries = freeze({
   "analysis_budget_exhausted": {
@@ -1085,6 +1085,36 @@ const entries = freeze({
           "english": [
             "A numeric expression is outside the admitted numeric domain.",
             "Use a finite number in the admitted precision and signed-zero domain."
+          ]
+        },
+        {
+          "when": {
+            "issue": "avg_int64_unsupported"
+          },
+          "key": "expression.avg_int64_unsupported",
+          "english": [
+            "AVG accepts NUMBER input. The supplied argument has type INT64.",
+            "Use a NUMBER input for AVG. SUM accepts INT64 when an exact total is needed."
+          ]
+        },
+        {
+          "when": {
+            "issue": "int64_to_number_unsupported"
+          },
+          "key": "expression.int64_to_number_unsupported",
+          "english": [
+            "CAST from INT64 to NUMBER is unsupported.",
+            "Keep the INT64 value in its exact integer domain."
+          ]
+        },
+        {
+          "when": {
+            "issue": "int64_to_decimal_unsupported"
+          },
+          "key": "expression.int64_to_decimal_unsupported",
+          "english": [
+            "CAST from INT64 to DECIMAL is unsupported.",
+            "Use an original decimal value or cast its original text directly to DECIMAL."
           ]
         }
       ]

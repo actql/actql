@@ -64,7 +64,7 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
-    selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--initial-fragment-work-refusal' ||
+    selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-request-lookup' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval'),
@@ -388,9 +388,9 @@ try {
 
 
 async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource = false, cancellation = false,
-  https = false, residentQueryAlias = false, preferBroadForSecond = false}: {
+  https = false, residentQueryAlias = false, preferBroadForSecond = false, preferNativeCompute = false}: {
   repeatedSourceAttempts?: number; observedRows?: number; fileSource?: boolean; cancellation?: boolean;
-  https?: boolean; residentQueryAlias?: boolean; preferBroadForSecond?: boolean;
+  https?: boolean; residentQueryAlias?: boolean; preferBroadForSecond?: boolean; preferNativeCompute?: boolean;
 } = {}) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
@@ -433,7 +433,7 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
     selected.program.results.earlier_alias = {from: {stage: branch.id, result: 'rows'}};
   }
   const run = selected.runOriginal;
-  if (!files) run.native.run.compute_engine = selectFixtureCompute(source.native.source, duckdbLibrary);
+  if (!files || preferNativeCompute) run.native.run.compute_engine = selectFixtureCompute(source.native.source, duckdbLibrary);
   const read = selected.readOriginal;
   read.native.result_read.result_names = [...names].sort();
   read.native.result_read.data_policy_cids = files ? [nativeFixtureContractCid({
@@ -4048,9 +4048,192 @@ async function checkInstalledSigned64Csv() {
   }
 }
 
+const signed64SumConsumer = `
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+const [directory, file, adopted] = process.argv.slice(1);
+const cases = JSON.parse(await readFile(file, 'utf8'));
+const client = await connect({mode: 'local', durability: 'durable',
+  installation: {directory: adopted ? directory : join(directory, '.actql')}});
+try {
+  for (const {name, source, format, rows, issue, resultName = 'main', registration} of cases) {
+    if (issue) {
+      const checked = await client.check(source, {kind: 'text', format, scope: 'bound_input'});
+      assert.equal(checked.report?.verdict, 'invalid');
+      assert.deepEqual(checked.report.reasons.map(reason => [reason.code, reason.facts?.issue]),
+        [['query_expression_invalid', issue]]);
+      console.log(JSON.stringify({name, issue}));
+      continue;
+    }
+    const run = await client.startSource(source, {format, requestId: 'sum-sdk-' + name});
+    const state = await run.wait({until: 'terminal'});
+    if (rows === null) {
+      assert.equal(state.status, 'failed');
+      assert.equal(state.result_available, false);
+      assert.match(JSON.stringify(state.terminal_error), /aggregation\\.signed64_sum_out_of_range/u);
+    } else {
+      assert.equal(state.status, 'succeeded');
+      const result = run.result(resultName);
+      const description = await result.describe();
+      assert.deepEqual(description.columns.find(column => column.name === 'total')?.contract,
+        {type: 'int64', nullable: true});
+      assert.deepEqual(await result.all(), rows);
+      if (registration) {
+        const plan = await client.explain(run.ref);
+        assert(plan.execution_attempts.some(({candidates}) =>
+          candidates.some(candidate => candidate.registration === registration && candidate.state === 'selected')));
+      }
+    }
+    console.log(JSON.stringify({name, runId: state.run_id, status: state.status, rows, terminal: state.terminal_error}));
+  }
+} finally {await client.close();}
+`;
+
+async function checkInstalledSigned64Sum() {
+  const label = 'installed-signed64-sum';
+  const directory = join(scratch.path, label);
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  const env = {...process.env, HOME: join(scratch.path, label + '-home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  child([cli, 'init', '--template', 'source-free', directory], scratch.path, env, label + '-init');
+  const native = (name: string, args: string[], expected = 0) => child([cli, ...args], directory,
+    env, label + '-' + name, expected);
+  const inputs = ['9223372036854775807', '9007199254740993', '-9007199254740993', null];
+  const wireArray = (values: readonly (string | null)[]) => 'ARRAY<INT64>[' + values
+    .map(value => value === null ? 'NULL' : "CAST('" + value + "' AS INT64)").join(',') + ']';
+  const relation = 'UNNEST(' + wireArray(inputs) + ') AS n';
+  const main = {version: 'actql/0.1', id: 'signed64-sum', stages: [{id: 'main', inputs: {},
+    steps: [{values: {schema: {n: {type: 'int64', nullable: true}}, rows: inputs.map(n => ({n}))}, as: 'input'},
+      {group: {by: [], aggregates: {total: {fn: 'sum', field: 'n'}}}, as: 'sum'}],
+    results: {rows: {from: 'sum', fields: ['total']}}}],
+  results: {main: {from: {stage: 'main', result: 'rows'}}}};
+  const exact = [{total: '9223372036854775807'}];
+  const formatSql = 'sql' as const;
+  const cases = [
+    {name: 'sql', source: 'SELECT SUM(n) AS total FROM ' + relation, format: formatSql, rows: exact},
+    {name: 'pipe', source: 'FROM ' + relation + ' |> AGGREGATE SUM(n) AS total',
+      format: 'aql-text' as const, rows: exact},
+    {name: 'program', source: JSON.stringify(main), format: 'json' as const, rows: exact},
+    {name: 'group', format: formatSql, rows: [{k: 'min', total: '-9223372036854775808'},
+      {k: 'negative', total: '-9007199254740993'}, {k: 'null', total: null},
+      {k: 'positive', total: '9007199254740993'}],
+      source: "WITH r AS (SELECT 'min' AS k, CAST('-9223372036854775808' AS INT64) AS n" +
+        " UNION ALL SELECT 'min', CAST(0 AS INT64)" +
+        " UNION ALL SELECT 'negative', CAST('-9007199254740993' AS INT64)" +
+        " UNION ALL SELECT 'null', CAST(NULL AS INT64)" +
+        " UNION ALL SELECT 'positive', CAST('9007199254740993' AS INT64))" +
+        ' SELECT k, SUM(n) AS total FROM r GROUP BY k ORDER BY k'},
+    {name: 'window', format: formatSql, rows: inputs.map((_, p) => ({p, total: exact[0].total})),
+      source: 'SELECT p, SUM(n) OVER (ORDER BY p ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS total FROM ' +
+        relation + ' WITH OFFSET AS p ORDER BY p'},
+    {name: 'empty', format: formatSql, rows: [{total: null}],
+      source: 'SELECT SUM(n) AS total FROM UNNEST(ARRAY<INT64>[]) AS n'},
+    {name: 'overflow', format: formatSql, rows: null, source: 'SELECT SUM(n) AS total FROM UNNEST(' +
+      wireArray(['9223372036854775807', '1']) + ') AS n'},
+    {name: 'underflow', format: formatSql, rows: null, source: 'SELECT SUM(n) AS total FROM UNNEST(' +
+      wireArray(['-9223372036854775808', '-1']) + ') AS n'},
+    ...[
+      ['avg', 'AVG(n)', 'avg_int64_unsupported'],
+      ['number-cast', 'SUM(CAST(n AS NUMBER))', 'int64_to_number_unsupported'],
+      ['decimal-cast', 'SUM(CAST(n AS DECIMAL(20,0)))', 'int64_to_decimal_unsupported'],
+    ].map(([name, expression, issue]) => ({
+      name, format: formatSql, source: 'SELECT ' + expression + ' AS total FROM ' + relation, issue,
+    })),
+  ];
+  for (const scenario of cases) {
+    const path = scenario.name + (scenario.format === 'json' ? '.json' : '.sql');
+    await writeFile(join(directory, path), scenario.source, {flag: 'wx'});
+    if ('issue' in scenario) {
+      const checked = JSON.parse(native(scenario.name, ['check', path, '--format', scenario.format, '--json'], 1).stdout);
+      assert.equal(checked.report.verdict, 'invalid');
+      assert.deepEqual(checked.report.reasons.map((reason: {code: string; facts?: {issue?: string}}) =>
+        [reason.code, reason.facts?.issue]), [['query_expression_invalid', scenario.issue]]);
+    } else {
+      const state = JSON.parse(native(scenario.name, ['run', path, '--format', scenario.format, '--json'],
+        scenario.rows === null ? 1 : 0).stdout);
+      if (scenario.rows === null) {
+        assert.equal(state.status, 'failed');
+        assert.equal(state.result_available, false);
+        assert.match(JSON.stringify(state.terminal_error), /aggregation\.signed64_sum_out_of_range/u);
+      } else {
+        assert.equal(state.status, 'succeeded');
+        assert.deepEqual(JSON.parse(native(scenario.name + '-result', ['result', state.run_id,
+          '--result', 'main', '--format', 'json']).stdout), scenario.rows);
+      }
+    }
+  }
+  for (const [group, selected] of [['values', cases.slice(0, 3)],
+    ['group-window-empty', cases.slice(3, 6)], ['overflow', cases.slice(6, 8)], ['checks', cases.slice(8)]] as const) {
+    const sdkCases = join(directory, group + '-sdk-cases.json');
+    await writeFile(sdkCases, JSON.stringify(selected), {flag: 'wx'});
+    const sdk = child(['--input-type=module', '-e', signed64SumConsumer, directory, sdkCases], consumer,
+      env, label + '-sdk-' + group);
+    assert.equal(sdk.stdout.trimEnd().split('\n').length, selected.length);
+    console.log(sdk.stdout.trimEnd());
+  }
+  await checkInstalledSigned64SumDuckDB();
+}
+
+async function checkInstalledSigned64SumDuckDB() {
+  const exact = ['9223372036854775807', '9007199254740993', '-9007199254740993'];
+  for (const [name, operands, rows] of [
+    ['exact', exact, [{total: exact[0]}]],
+    ['overflow', [exact[0], '1'], null],
+  ] as const) {
+    const label = 'installed-signed64-sum-duckdb-' + name;
+    const {root, sourceDirectory, sourceFiles, program, runtime} =
+      await fixture(label, {fileSource: true, preferNativeCompute: true});
+    const input = nativeJoinedFileInput();
+    const [datasets] = Object.values(input.payload);
+    assert(datasets);
+    datasets.accounts.rows = operands.map((_, position) => ({
+      id: 'sum-' + position, notes: 'exact input',
+    }));
+    datasets.usage.rows = operands.map((active_users, position) => ({
+      id: 'sum-' + position, active_users, trend: 'exact input',
+    }));
+    await writeFile(sourceFiles[0], canonicalText(input.payload));
+    const source = JSON.stringify({version: 'actql/0.1', id: 'duckdb-signed64-sum', stages: [
+      input.source,
+      {id: 'sum', inputs: {input: {result: {stage: input.source.id, result: 'rows'}}},
+        steps: [{from: 'input', group: {by: [], aggregates: {total: {fn: 'sum', field: 'active_users'}}},
+          as: 'total'}],
+        results: {rows: {from: 'total', fields: ['total']}}},
+    ], results: {answer: {from: {stage: 'sum', result: 'rows'}}}});
+    const caseFile = join(sourceDirectory, 'int64-sum-sdk.json');
+    await writeFile(program, source);
+    await writeFile(caseFile, JSON.stringify([{name: label, source, format: 'json', rows,
+      resultName: 'answer', registration: 'duckdb'}]), {flag: 'wx'});
+    const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+    const native = (phase: string, args: string[], expected = 0) =>
+      child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json', ...args],
+        root, env, label + '-' + phase, expected);
+    native('adopt', ['adopt', '--json']);
+    const state = JSON.parse(native('submit', ['run', '--program-file', basename(program), '--format', 'json',
+      '--json'], rows === null ? 1 : 0).stdout);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    if (rows === null) {
+      assert.equal(state.status, 'failed');
+      assert.equal(state.result_available, false);
+      assert.match(state.terminal_error?.message ?? '', /aggregation\.signed64_sum_out_of_range/u);
+    } else {
+      assert.equal(state.status, 'succeeded');
+      const plan = JSON.parse(native('explain', ['explain', '--run', state.run_id, '--json']).stdout);
+      assert(plan.execution_attempts.some((attempt: {candidates: {registration: string; state: string}[]}) =>
+        attempt.candidates.some(candidate => candidate.registration === 'duckdb' && candidate.state === 'selected')));
+      const output = native('result', ['result', state.run_id, '--result', 'answer', '--format', 'jsonl']);
+      assert.deepEqual(output.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
+    }
+    const sdk = child(['--input-type=module', '-e', signed64SumConsumer, root, caseFile, 'adopted'],
+      consumer, env, label + '-sdk');
+    console.log(sdk.stdout.trimEnd());
+  }
+}
+
 async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
-    checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(),
+    checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(), checkInstalledSigned64Sum(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
     checkInitialFragmentWorkRefusal(),
@@ -4120,6 +4303,8 @@ try {
     await checkAdoptedSourceNamespace();
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
+  } else if (selection === '--signed64-sum') {
+    await checkInstalledSigned64Sum();
   } else if (selection === '--signed64-csv') {
     await checkInstalledSigned64Csv();
   } else if (selection === '--terminal-serialization-capacity') {
