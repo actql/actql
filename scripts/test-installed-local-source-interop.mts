@@ -3398,7 +3398,7 @@ const [project, databasePath, cancelAt] = process.argv.slice(1);
 const directory = join(project, '.actql');
 const reader = ${JSON.stringify(projectFileCancelObserver)};
 const starts = [];
-let headers = 0, original, exactMiss, accepted, bodyTried = false;
+let observations = 0, original, accepted, boundary, matchMiss, copyMiss, copyAttempted = false;
 const client = await connect({mode:'local', owner:'local', durability:'durable', installation:{directory,
   authorization:{observe(event, detail) {if (event === 'physical_start_reserved') starts.push(detail.ref);}}}});
 const submissionRef = client.newSubmission({nonce:'file-current-read-race'});
@@ -3414,39 +3414,65 @@ function observe(action) {
   assert.deepEqual(state.ref, starts[0]);
   return state;
 }
+function selectRace(key, revision, selectedBoundary) {
+  original = {key, revision:Number(revision)};
+  boundary = selectedBoundary;
+  if (cancelAt !== 'none') {
+    accepted = observe('cancel');
+    assert.equal(accepted.cancellation, 'accepted');
+    assert.equal(accepted.stop, 'unknown', 'The live owner has not returned its work');
+  }
+}
 const prepare = DatabaseSync.prototype.prepare;
+let sawRetainedMatch = false;
 DatabaseSync.prototype.prepare = function(sql) {
   const statement = Reflect.apply(prepare, this, [sql]);
   if (this.location() !== databasePath) return statement;
-  const header = sql.startsWith("SELECT revision, length(body), typeof(body) = 'blob' FROM actql_records");
-  const exact = sql.startsWith('SELECT body FROM main.actql_records') &&
+  const projectedHeader = sql.startsWith('SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records');
+  const header = projectedHeader || sql.startsWith("SELECT revision, length(body), typeof(body) = 'blob' FROM actql_records");
+  const exactCopy = sql.startsWith('SELECT body FROM main.actql_records') &&
     sql.includes('AND revision = ?3 AND length(body) = ?4');
-  if (!header && !exact) return statement;
+  const exactMatch = sql.startsWith('SELECT 1 FROM main.actql_records') &&
+    sql.includes('AND revision = ?3 AND length(body) = length(?4) AND body = ?4');
+  // The pinned SDK uses the same exact guard in a batch with one guard and no body targets.
+  const batchMatch = sql.startsWith('WITH wanted(ord,ns,k,cap) AS (SELECT NULL,NULL,NULL,NULL WHERE 0),guards(ns,k,rev,body) AS (VALUES (?,?,?,?)),matched(ok)') &&
+    sql.includes('r.body IS NOT g.body');
+  if (!header && !exactCopy && !exactMatch && !batchMatch) return statement;
   const database = this, iterate = statement.iterate;
   statement.iterate = function(...args) {
     const selected = args[0] === 'client_runs' && starts.length === 1;
-    const verify = selected && exact && !bodyTried && args[1] === original?.key &&
-      Number(args[2]) === original.revision;
-    if (verify) {
-      bodyTried = true;
-      // Exercise the real exact-read miss without any accepted cancellation.
+    const retainedMatch = selected && (exactMatch || batchMatch) && !database.isTransaction;
+    if (retainedMatch) sawRetainedMatch = true;
+    const target = cancelAt === 'later' ? 2 : 1;
+    const raceMatch = retainedMatch && !original && ++observations === target;
+    if (raceMatch) {
+      selectRace(args[1], args[2], batchMatch ? 'retained-batch' : 'retained-match');
+      if (cancelAt === 'none') {
+        // Change only a copy of the bound bytes. The stored row and its revision stay intact.
+        args[3] = Uint8Array.from(args[3]);
+        assert(args[3].byteLength > 0);
+        args[3][0] ^= 1;
+      }
+    }
+    const raceCopy = selected && exactCopy && !copyAttempted && args[1] === original?.key &&
+      Number(args[2]) === original.revision && (boundary === 'header-copy' || cancelAt === 'none');
+    if (raceCopy) {
+      copyAttempted = true;
+      // A failed retained guard alone can fall back to a valid fresh copy.
+      // Without cancellation, make that real copy miss as well and keep the original Run unchanged.
       if (cancelAt === 'none') args[2] = BigInt(original.revision + 1);
     }
     const result = Reflect.apply(iterate, this, args);
-    if (!selected || (!header && !verify)) return result;
+    if (!selected || (!header && !raceCopy && !raceMatch)) return result;
     const next = result.next;
     result.next = function(...step) {
       const row = Reflect.apply(next, this, step);
-      if (header && !original && !database.isTransaction && !row.done && ++headers ===
-          (cancelAt === 'later' ? 2 : 1)) {
-        original = {key:args[1], revision:Number(row.value[0])};
-        if (cancelAt !== 'none') {
-          accepted = observe('cancel');
-          assert.equal(accepted.cancellation, 'accepted');
-          assert.equal(accepted.stop, 'unknown', 'The live owner has not returned its work');
-        }
+      if (header && !sawRetainedMatch && !original && !database.isTransaction && !row.done &&
+          ++observations === target) {
+        selectRace(args[1], row.value[projectedHeader ? 1 : 0], 'header-copy');
       }
-      if (verify) exactMiss = row.done;
+      if (raceCopy) copyMiss = row.done;
+      if (raceMatch) matchMiss = batchMatch ? !row.done && row.value[0] === 0n : row.done;
       return row;
     };
     return result;
@@ -3460,7 +3486,13 @@ try {
     if (cancelAt === 'none') await assert.rejects(submit, {code:'SubmissionUnknown'});
     else assert.deepEqual((await submit).ref, starts[0]);
   } finally {DatabaseSync.prototype.prepare = prepare;}
-  assert(original && bodyTried && exactMiss, 'The original header and its exact SQLite body read must disagree');
+  assert(original, 'The original Run must reach the selected SQLite observation');
+  if (boundary !== 'header-copy') {
+    assert.equal(matchMiss, true, 'SQLite must reject the retained revision and body match');
+  }
+  if (boundary === 'header-copy' || cancelAt === 'none') {
+    assert.equal(copyMiss, true, 'The original header and its exact SQLite body read must disagree');
+  }
   assert.equal(starts.length, 1);
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
@@ -3489,7 +3521,7 @@ try {
   }
   assert.deepEqual(saved.all(), before, 'Cold reads leave the original Run and start records unchanged');
   const savedDigest = createHash('sha256').update(JSON.stringify(before)).digest('hex');
-  console.log(JSON.stringify({cancelAt, original, exactMiss, accepted, cold, starts:starts.length,
+  console.log(JSON.stringify({cancelAt, boundary, original, matchMiss, copyMiss, accepted, cold, starts:starts.length,
     publicRows:0, addedStarts:cold.starts, savedDigest}));
 } finally {database.close();}
 `;
