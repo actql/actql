@@ -262,6 +262,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
             host.session.source_body,
             settings.principal,
             fund,
+            operations.reads,
           )
       }
       match checked {
@@ -397,6 +398,7 @@ fn validate_registered_effect_profile(
   account : Bytes,
   principal : String,
   fund : (Int64, Int64) -> Bool,
+  reads : NativeClientJournalReadAccess,
 ) -> Result[NativeOperatorEffectReadResources, NativeLocalAdoptionIssue] {
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
   let environment = @checked.effect_program_static_environment(candidate)
@@ -504,6 +506,10 @@ fn validate_registered_effect_profile(
             "connector://" + profile.connector_id + "/" + row.resource else {
             return Err(CustodyLost)
           }
+          guard reads.published_effect_environment_funding()
+            is Some(fund_publication) else {
+            return Err(ConfigurationLimit)
+          }
           local_operator_http_effect_cursor(publication.body, fund).bind(published => {
             admit_target({
               connector_id: profile.connector_id,
@@ -522,7 +528,7 @@ fn validate_registered_effect_profile(
               operation: row.operation.operation,
               path: row.operation.path,
               publication_environment: capture.published_effect_environment_in_original_read(
-                fund,
+                fund_publication,
               ),
               environment,
               members_match: matches => {

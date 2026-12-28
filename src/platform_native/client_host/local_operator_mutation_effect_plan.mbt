@@ -512,10 +512,7 @@ fn registered_published_effect_material(
   fund_publication : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   adopted_published_effect_original(
-    capture.published_effect_environment_in_original_read(
-      fund,
-      placement_funding=Some(fund_publication),
-    ),
+    capture.published_effect_environment_in_original_read(fund_publication),
     installation,
     registration,
     profile,

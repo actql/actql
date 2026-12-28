@@ -646,12 +646,8 @@ fn NativeClientJournalReadAccess::published_effect_environment_funding(
 /// Request environment can add Query and Model declarations independently.
 fn NativeLocalJournalCapture::published_effect_environment_in_original_read(
   self : Self,
-  fund : (Int64, Int64) -> Bool,
-  placement_funding~ : ((Int64, Int64) -> Bool)? = None,
+  placement_funding : (Int64, Int64) -> Bool,
 ) -> @installed_effect.InstalledHttpEffectPublicationEnvironment {
-  let fund_publication = placement_funding.unwrap_or((working, _) => {
-    fund(0L, working)
-  })
   (declaration, mappings) => {
     guard self.opening is JournalAcquired(host) &&
       host.packaged_runtime is Some(runtime) else {
@@ -659,7 +655,7 @@ fn NativeLocalJournalCapture::published_effect_environment_in_original_read(
     }
     native_local_published_effect_environment(
       runtime.installed_assets.0.environment,
-      fund_publication,
+      placement_funding,
       declaration,
       mappings,
     )

@@ -68,10 +68,7 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
     return Ok(
       (
         NoPublishedSites,
-        self.published_effect_environment_in_original_read(
-          fund,
-          placement_funding=Some(fund_publication),
-        ),
+        self.published_effect_environment_in_original_read(fund_publication),
       ),
     )
   }
@@ -88,10 +85,7 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
     return Ok(
       (
         NoPublishedSites,
-        self.published_effect_environment_in_original_read(
-          fund,
-          placement_funding=Some(fund_publication),
-        ),
+        self.published_effect_environment_in_original_read(fund_publication),
       ),
     )
   }
