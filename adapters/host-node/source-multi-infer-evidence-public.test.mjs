@@ -279,8 +279,11 @@ for (const [boundary, entries, settlements] of [['entry', 0, 0], ['settlement', 
     });
 }
 
-test('public Local records a selected settled predecessor once when only its sibling starts',
-  {timeout: 180000}, async t => {
+for (const capped of [false, true]) {
+  const title = capped
+    ? 'public Local keeps the settled predecessor within its originally authorized Evidence bytes'
+    : 'public Local records a selected settled predecessor once when only its sibling starts';
+  test(title, {timeout: 180000}, async t => {
     assert(runtime, 'The Source and both Models must use the adopted installation');
     const root = await mkdtemp(join(tmpdir(), 'actql-settled-predecessor-evidence-'));
     let complete = false;
@@ -289,24 +292,32 @@ test('public Local records a selected settled predecessor once when only its sib
         await rm(root, {recursive: true, force: true});
       } else t.diagnostic(`Retained predecessor Evidence Run: ${root}`);
     });
+    const shape = capped ? 'first-evidence-cap' : 'first-evidence-only';
     const firstPid = await executeHost(root, 'local', 'unicode', 'disabled',
-      'stop-first-saved-adopted', 77, 'first-evidence-only');
+      'stop-first-saved-adopted', 77, shape);
     const original = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    if (capped) assert.deepEqual(original.captureLimits, [{target: 'first_assessment', maxBytes: 4096}]);
     const restoredPid = await executeHost(root, 'local', 'unicode', 'disabled',
-      'resume-first-saved-adopted', 0, 'first-evidence-only');
+      'resume-first-saved-adopted', 0, shape);
     const restored = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
     assert.equal(restored.ref.runDefinitionCid, original.detail.runDefinitionCid);
     assert.equal(restored.terminal.run_id, original.runId);
     assert.equal(restored.sourceCalls, 1);
     assert.deepEqual(restored.calls.slice(0, 2), original.calls);
     assert.deepEqual(restored.manifests.map(receipt => receipt.target), ['first_assessment']);
-    assert.equal(restored.manifests[0].manifest.status, 'complete');
-    assert.equal(restored.manifests[0].manifest.items.length, 2);
+    const {manifest} = restored.manifests[0];
+    assert.equal(manifest.items.length, 2);
+    if (capped) {
+      assert.equal(manifest.status, 'incomplete');
+      assert.equal(manifest.reason, 'BudgetExceeded');
+      assert(manifest.items.every(item => item.references === undefined));
+      assert.deepEqual(restored.captureScopes, []);
+    } else assert.equal(manifest.status, 'complete');
     const journal = join(root, 'host', 'state', 'client.sqlite3');
     const counts = originalModelCallCounts(journal, restored.ref.runDefinitionCid);
     assert.deepEqual({...counts}, {entries: 4, settlements: 4});
     const coldPid = await executeHost(root, 'local', 'unicode', 'disabled',
-      'read-first-saved-adopted', 0, 'first-evidence-only');
+      'read-first-saved-adopted', 0, shape);
     assert.equal(new Set([firstPid, restoredPid, coldPid]).size, 3);
     const cold = JSON.parse(await readFile(join(root, 'first-saved-cold.json'), 'utf8'));
     assert.deepEqual(cold.ref, restored.ref);
@@ -314,6 +325,7 @@ test('public Local records a selected settled predecessor once when only its sib
     assert.deepEqual(originalModelCallCounts(journal, restored.ref.runDefinitionCid), counts);
     complete = true;
   });
+}
 
 for (const transport of ['local', 'https']) {
   test(`public ${transport} restores original approval materials for the second Source-backed INFER`, {timeout: 180000}, async t => {

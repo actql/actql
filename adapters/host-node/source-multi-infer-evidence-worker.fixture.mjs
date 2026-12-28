@@ -95,7 +95,8 @@ const [root, transport, scenarioName = 'unicode', observationMode = 'disabled', 
 assert(root && ['local', 'https'].includes(transport) && scenarios[scenarioName]);
 const scenario = scenarios[scenarioName];
 const emptyFirst = inputShape === 'empty-first';
-const firstEvidenceOnly = inputShape === 'first-evidence-only';
+const firstEvidenceCap = inputShape === 'first-evidence-cap';
+const firstEvidenceOnly = inputShape === 'first-evidence-only' || firstEvidenceCap;
 const evaluationTargets = firstEvidenceOnly ? ['first_assessment'] : ['first_assessment', 'second_assessment'];
 const recordedTargets = [];
 const readingEmptyFirst = emptyFirst && phase === 'read-empty-first-adopted';
@@ -203,7 +204,7 @@ try {
   } else assert.equal(observationMode, 'disabled');
   const captureScopes = [];
   const inferEvidence = {target: evaluationTargets, destination,
-    maxBytes: 262144, sink, authorizeCapture(scope) {
+    maxBytes: firstEvidenceCap && stoppingAdoptedFirstSaved ? 4096 : 262144, sink, authorizeCapture(scope) {
       captureScopes.push(scope);
       return JSON.parse(scope.policy.wire).unknown_provenance === true;
     }};
@@ -282,7 +283,10 @@ try {
         assert(calls.every(call => call.taskCid === installed.tasks[0].contract_cid));
         assert.equal(sourceReads(), 1);
         writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
-          boundary, detail, runId, calls, sourceCalls: sourceReads()}));
+          boundary, detail, runId, calls, sourceCalls: sourceReads(),
+          ...(firstEvidenceCap ? {
+            captureLimits: captureScopes.map(({target, maxBytes}) => ({target, maxBytes})),
+          } : {})}));
         process.exit(77);
       }});
     }
