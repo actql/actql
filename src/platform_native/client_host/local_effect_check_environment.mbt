@@ -633,6 +633,15 @@ pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_origi
 }
 
 ///|
+fn NativeClientJournalReadAccess::published_effect_environment_funding(
+  self : Self,
+) -> ((Int64, Int64) -> Bool)? {
+  self.before_metadata_construction.map(prepare => {
+    (working, placement) => prepare(0L, working, placement) is Ok(_)
+  })
+}
+
+///|
 /// The sealed Runtime supplies the same base as the publisher. The adopted
 /// Request environment can add Query and Model declarations independently.
 fn NativeLocalJournalCapture::published_effect_environment_in_original_read(

@@ -314,7 +314,11 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
               kind, target, mapping_ref, mapping_cid, fund,
             )
           }
-          PublishedMutation(registration) =>
+          PublishedMutation(registration) => {
+            guard operations.reads.published_effect_environment_funding()
+              is Some(fund_publication) else {
+              return Err(ConfigurationLimit)
+            }
             registered_published_effect_material(
               self,
               document,
@@ -330,7 +334,9 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
               mapping_ref,
               mapping_cid,
               fund,
+              fund_publication,
             )
+          }
           SavedMutation(registration) =>
             registered_saved_mutation_material(
               document,
@@ -503,9 +509,13 @@ fn registered_published_effect_material(
   mapping_ref : String,
   mapping_cid : String,
   fund : (Int64, Int64) -> Bool,
+  fund_publication : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   adopted_published_effect_original(
-    capture.published_effect_environment_in_original_read(fund),
+    capture.published_effect_environment_in_original_read(
+      fund,
+      placement_funding=Some(fund_publication),
+    ),
     installation,
     registration,
     profile,

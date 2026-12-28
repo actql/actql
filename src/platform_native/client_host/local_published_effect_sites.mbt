@@ -61,11 +61,8 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
   ),
   NativeLocalAdoptionIssue,
 ] {
-  guard reads.before_metadata_construction is Some(prepare) else {
+  guard reads.published_effect_environment_funding() is Some(fund_publication) else {
     return Err(ConfigurationLimit)
-  }
-  let fund_publication = (working, placement) => {
-    prepare(0L, working, placement) is Ok(_)
   }
   guard selected is Some(runtime) else {
     return Ok(
