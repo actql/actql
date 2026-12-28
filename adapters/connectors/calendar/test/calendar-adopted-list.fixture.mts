@@ -1351,7 +1351,7 @@ if (process.argv[2] === modelColdMode) {
     test('HTTPS SDK serializes classified Calendar Model output and reopens the same Content', t =>
       testCalendarModel(t, 'internal', 'content', 'https'));
   }
-  if (modelQualification === 'graph') {
+  if (modelQualification === 'graph' || modelQualification === 'exact') {
     test('Calendar Model output produces a same-stage Graph Result', async t => {
       await t.test('SDK and cold SDK', subtest => testCalendarModel(subtest, 'internal', 'graph'));
       await t.test('Native and cold SDK', subtest => testNativeCalendarModel(subtest, 'graph'));
