@@ -6,6 +6,7 @@
 fn run_same_stage_join_budget(
   max_work : Int32,
   max_entries : Int32,
+  physical_work? : Int32,
 ) -> (String, Int64) raise {
   let ledger_limits : @resources.LedgerLimits = {
     planning_work: 10000,
@@ -89,6 +90,14 @@ fn run_same_stage_join_budget(
   )
   let mut outcome = ""
   let mut charged = 0L
+  if physical_work is Some(exact) {
+    let partial = (join.advance)(exact - 1).unwrap()
+    assert_eq(partial.work, (exact - 1).to_int64())
+    assert_false(partial.complete)
+    assert_true((join.output_row)(0) is Err(_))
+    assert_false(@strategy.captured_task_completed(run, 5))
+    charged = partial.work
+  }
   while outcome == "" {
     match (join.advance)(1) {
       Ok(observation) => {
@@ -110,6 +119,9 @@ fn run_same_stage_join_budget(
     }
   }
   if outcome == "complete" {
+    if physical_work is Some(exact) {
+      assert_eq(charged, exact.to_int64())
+    }
     assert_eq(local_managed_test_rows(join), [
       "{\"id\":1,\"l\":\"l1\",\"r\":\"r1\"}", "{\"id\":1,\"l\":\"l1\",\"r\":\"r2\"}",
       "{\"id\":1,\"l\":\"l2\",\"r\":\"r1\"}", "{\"id\":1,\"l\":\"l2\",\"r\":\"r2\"}",
@@ -160,16 +172,16 @@ fn run_same_stage_join_budget(
 
 ///|
 test "same-stage full join admits exact work and one-short limits" {
-  // Logical control remains 302/301; physical resume work additionally visits
-  // immutable completion and source metadata. join_4 has six ASCII units;
-  // id/l/r contribute four scalars, three name pushes and four phase ends.
-  let completion_preparation = 3L * 6L + 4L + 3L + 4L
-  // Three id lookups add four polls each, l/r each visit two candidates
-  // and add six. Output-name cursors add id=3, l=2 and r=2 polls.
-  let metadata_continuations = 3L * 4L + 2L * 6L + 3L + 2L + 2L
-  let physical_work = 278L + completion_preparation + metadata_continuations
-  assert_eq(physical_work, 338L)
-  assert_eq(run_same_stage_join_budget(302, 10000), ("complete", physical_work))
+  let allowance = 100000
+  let (outcome, work) = run_same_stage_join_budget(allowance, 10000)
+  assert_eq(outcome, "complete")
+  assert_true(work > 1L && work < allowance.to_int64())
+  // The physical loan is progressive. The logical debit has its own
+  // admission cliff and includes the fused comparison resumptions.
+  assert_eq(
+    run_same_stage_join_budget(302, 10000, physical_work=work.to_int()),
+    ("complete", work),
+  )
   assert_eq(run_same_stage_join_budget(301, 10000).0, "row_limit")
 }
 

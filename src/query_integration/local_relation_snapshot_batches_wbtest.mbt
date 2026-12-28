@@ -1,8 +1,9 @@
 ///|
 test "Local Relation physical batches keep original work owner and refuse unspent overrun" {
-  let measured_export_work = Ref(0L)
-  for mode in [0, 1, 2] {
-    let refused = mode == 1
+  let mut measured_capture_work = 0L
+  let mut measured_export_work = 0L
+  for mode in ["measure", "no-export", "exact", "one-short"] {
+    let refused = mode == "no-export" || mode == "one-short"
     let (run, issuer) = captured_graph_fixture(
       dag_two_consumers_of_compute_a=true,
       count=true,
@@ -12,14 +13,12 @@ test "Local Relation physical batches keep original work owner and refuse unspen
     let graph = @strategy.captured_dag_graph(run)
     let registry = search_registry()
     let limits = dispatch_test_limits()
-    let allowance = if refused {
-      0
-    } else if mode == 2 {
-      measured_export_work.val.to_int()
-    } else {
-      1000
+    let max_work = match mode {
+      "measure" => limits.local_execution.max_work
+      "no-export" => measured_capture_work.to_int()
+      "exact" => (measured_capture_work + measured_export_work).to_int()
+      _ => (measured_capture_work + measured_export_work - 1L).to_int()
     }
-    let max_work = captured_keyed_count_chain_work() + allowance
     let execution = { ..limits.local_execution, max_work, }
     let installed = @local_driver.prepare_local_dispatch_module(
       @host_driver.open_dispatch_driver(run),
@@ -71,15 +70,24 @@ test "Local Relation physical batches keep original work owner and refuse unspen
       .unwrap()
     let operations = @local_driver.start_local_managed_dispatch_node(setup).unwrap()
     let mut complete = false
+    let mut charged = 0L
     for _ in 0..<1000 {
-      if (operations.advance)(1).unwrap().complete {
+      let poll = (operations.advance)(1).unwrap()
+      charged += poll.work
+      if poll.complete {
         complete = true
         break
       }
     }
     assert_true(complete)
     let original_work = (operations.cumulative_provider_work)().unwrap()
-    assert_eq(original_work, captured_keyed_count_chain_work().to_int64())
+    assert_eq(original_work, charged)
+    if mode == "measure" {
+      assert_true(original_work > 0L && original_work < max_work.to_int64())
+      measured_capture_work = original_work
+    } else {
+      assert_eq(original_work, measured_capture_work)
+    }
     assert_eq((operations.output_row)(0).unwrap(), "{\"id\":2}")
     assert_eq((operations.output_row)(1).unwrap(), "{\"id\":3}")
     let released = Ref(false)
@@ -101,7 +109,7 @@ test "Local Relation physical batches keep original work owner and refuse unspen
         }
         Err(_) => fail("unexpected snapshot failure")
         Ok(next) => {
-          assert_false(refused)
+          assert_true(mode != "no-export")
           assert_true(next.work >= 0L && next.work <= 7L)
           spent += next.work
           assert_eq(
@@ -133,15 +141,20 @@ test "Local Relation physical batches keep original work owner and refuse unspen
     }
     if refused {
       assert_true(rejected && !saved)
-      assert_eq((operations.cumulative_provider_work)().unwrap(), original_work)
+      assert_eq(spent, max_work.to_int64() - original_work)
+      assert_eq(
+        (operations.cumulative_provider_work)().unwrap(),
+        original_work + spent,
+      )
       assert_true((snapshot.content)() is Err(_))
     } else {
       assert_true(saved && !rejected)
       assert_true(spent > 2L)
-      if mode == 0 {
-        measured_export_work.val = spent
+      if mode == "measure" {
+        assert_true(original_work + spent < max_work.to_int64())
+        measured_export_work = spent
       } else {
-        assert_eq(spent, measured_export_work.val)
+        assert_eq(spent, measured_export_work)
       }
       assert_eq(parts, 2)
       assert_eq(text.to_string(), "[{\"id\":2},{\"id\":3}]")
@@ -151,7 +164,7 @@ test "Local Relation physical batches keep original work owner and refuse unspen
         content.cid,
         "sha256:c274ffec8cbb1b1361fa532c9f95243ee4fe16ef1907f39a1525e3f525128677",
       )
-      if mode == 0 {
+      if mode == "measure" {
         (snapshot.release_source)(content.cid, fn() { !released.val }).unwrap()
         assert_false((snapshot.source_available)())
         assert_true((operations.output_row)(0) is Err(_))

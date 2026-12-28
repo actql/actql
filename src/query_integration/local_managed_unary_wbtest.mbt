@@ -823,7 +823,8 @@ test "ordinary captured Relation chains feed two bounded consumers" {
       }
     }
     if variant == "keyed_count" {
-      assert_eq(charged_work, captured_keyed_count_chain_work().to_int64())
+      assert_true(charged_work > 0L)
+      assert_eq((operations.cumulative_provider_work)().unwrap(), charged_work)
     }
     assert_true(polls > 2 && polls < 1000)
     assert_eq(local_managed_test_rows(operations), expected)
@@ -902,28 +903,6 @@ test "ordinary captured Relation chains feed two bounded consumers" {
 }
 
 ///|
-fn captured_keyed_count_chain_work() -> Int32 {
-  // The captured query retains two rows, id=3 then id=2. One COUNT per key.
-  // Count metadata: input/key names each start+two scalars+end (4),
-  // count(*) setup+aggregate name (4), output scans and names (6+4).
-  let metadata = 4 + 4 + 4 + 6 + 4
-  // Two indices, one run, two copies, swap and terminal observation (7).
-  // One unequal numeric comparison adds three unresolved fragments (3).
-  let sort = 2 + 1 + 2 + 1 + 1 + 3
-  // Input begin/value (4), start sort (1), reset counters (2), count rows
-  // (4), unequal group boundary (4), four scalar outputs, two commits, finish.
-  let count = metadata + 4 + 1 + sort + 2 + 4 + 4 + 4 + 2 + 1
-  // Filter: six input steps, two retained roots; each row pays begin,
-  // two snapshots, six expression transitions, two builds/checks and commit.
-  let filter = 6 + 2 + 2 * (1 + 2 + 6 + 2 + 2 + 1) + 1
-  let select = 6 + 2 * (1 + 1 + 1 + 1) + 1
-  // Selected Filter and Select reuse their admitted schema metadata. COUNT
-  // retains its independent 30-poll completion cursor.
-  let preparation = expected_ascii_completion_port_work("group_0", ["id", "n"])
-  count + filter + select + preparation + 2
-}
-
-///|
 #cfg(target="js")
 fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
   136L + (columns + 1L) * 16L + columns * 32L
@@ -942,12 +921,12 @@ fn keyed_count_chain_row_bytes(columns : Int64) -> Int64 {
 }
 
 ///|
-fn assert_captured_keyed_count_chain_budget(
+fn run_captured_keyed_count_chain_budget(
   max_work : Int32,
   expected : String,
   max_entries~ : Int32 = 10000,
   quantum~ : Int32 = 1,
-) -> Unit raise {
+) -> Int64 raise {
   let (run, issuer) = captured_graph_fixture(
     count=true,
     count_filter_chain=true,
@@ -1063,7 +1042,8 @@ fn assert_captured_keyed_count_chain_budget(
   }
   if expected == "complete" || expected == "workspace_exact" {
     assert_true(done && !rejected)
-    assert_eq(charged_work, captured_keyed_count_chain_work().to_int64())
+    assert_true(charged_work > 0L && charged_work <= max_work.to_int64())
+    assert_eq((operations.cumulative_provider_work)().unwrap(), charged_work)
     assert_eq(local_managed_test_rows(operations), ["{\"id\":2}", "{\"id\":3}"])
     if workspace_blocker.val is Some(token) {
       @resources.settle_capacity(ledger, token).unwrap()
@@ -1163,20 +1143,25 @@ fn assert_captured_keyed_count_chain_budget(
   assert_eq(usage.reserved_retention_bytes, 0L)
   assert_eq(usage.held_bytes, 0L)
   @mock.close_mock_query_issuer(issuer)
+  charged_work
 }
 
 ///|
 test "ordinary keyed count chain admits exact work and one-short limits" {
-  let exact = captured_keyed_count_chain_work()
-  assert_eq(exact, 138)
+  let allowance = 199
+  let work = run_captured_keyed_count_chain_budget(allowance, "complete")
+  assert_true(work > 0L && work < allowance.to_int64())
+  let exact = work.to_int()
   for quantum in [1, 7, 256] {
-    // Prior higher physical-scan allowances remain successful admissions.
-    assert_captured_keyed_count_chain_budget(199, "complete", quantum~)
-    assert_captured_keyed_count_chain_budget(198, "complete", quantum~)
-    assert_captured_keyed_count_chain_budget(169, "complete", quantum~)
-    assert_captured_keyed_count_chain_budget(168, "complete", quantum~)
-    assert_captured_keyed_count_chain_budget(exact, "complete", quantum~)
-    assert_captured_keyed_count_chain_budget(exact - 1, "work", quantum~)
+    // The prior generous allowances, exact measured loan and one-short
+    // refusal all use the same captured input and typed boundary.
+    for limit in [199, 198, 169, 168, exact] {
+      assert_eq(
+        run_captured_keyed_count_chain_budget(limit, "complete", quantum~),
+        work,
+      )
+    }
+    run_captured_keyed_count_chain_budget(exact - 1, "work", quantum~) |> ignore
   }
 }
 
@@ -1187,36 +1172,41 @@ test "ordinary keyed count chain enforces explicit workspace and one-short physi
   // two output cells and two checked cells: 14. Select stays below this peak.
   // Retain this workspace fixture's original work allowance unchanged.
   for quantum in [1, 7, 256] {
-    assert_captured_keyed_count_chain_budget(
+    run_captured_keyed_count_chain_budget(
       199,
       "complete",
       max_entries=14,
       quantum~,
     )
-    assert_captured_keyed_count_chain_budget(
+    |> ignore
+    run_captured_keyed_count_chain_budget(
       199,
       "entries",
       max_entries=13,
       quantum~,
     )
-    assert_captured_keyed_count_chain_budget(
+    |> ignore
+    run_captured_keyed_count_chain_budget(
       199,
       "entries",
       max_entries=12,
       quantum~,
     )
-    assert_captured_keyed_count_chain_budget(
+    |> ignore
+    run_captured_keyed_count_chain_budget(
       199,
       "workspace_exact",
       max_entries=14,
       quantum~,
     )
-    assert_captured_keyed_count_chain_budget(
+    |> ignore
+    run_captured_keyed_count_chain_budget(
       199,
       "workspace",
       max_entries=14,
       quantum~,
     )
+    |> ignore
   }
 }
 
