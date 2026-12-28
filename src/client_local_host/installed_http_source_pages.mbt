@@ -923,6 +923,21 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
       match @row_source_host.advance_row_capture(run, 64) {
         Ok((true, _)) => break
         Ok((false, _)) => if !yield_turn() { return Err(SourceNotCurrent) }
+        Err(
+          InputKeys(DuplicateKey(_, _))
+          | Residual(Execution(InputKey(_, DuplicateKey(_, _)))) as issue,
+        ) => {
+          // The received original cannot enter Compute. Return its bounded
+          // key validation before handing the separate transport ACK back.
+          @row_source_host.close_row_run(run)
+          while current() &&
+                @row_source_host.cleanup_row_capture(run) is Ok(false) {
+            if !yield_turn() {
+              break
+            }
+          }
+          return Err(Row(issue))
+        }
         Err(issue) => return Err(Row(issue))
       }
     }
