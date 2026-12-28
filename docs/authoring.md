@@ -124,15 +124,14 @@ FROM LIST_FILES(gcs.objects, glob => r'invoices/*.pdf') AS f
 - `content` is a `content_ref`: a typed reference to captured bytes with a
   media type, not a string. Reading it is bounded by the Program's byte
   limit, and a file that cannot be read whole is refused, never truncated.
-- A `content_ref` can be an `INFER` input when the model task declares a
-  content field of that media type ([Models and INFER](guides/models.md)).
+- The mock profile accepts a `content_ref` in `INFER` when the task declares
+  a content field of the matching media type. It returns configured answers
+  by row key without contacting a provider. [Models and INFER](guides/models.md)
 
-This is how unstructured data enters a Program: the documents, PDFs,
-spreadsheets and images sitting in Google Drive, S3 or GCS become rows with a
-typed content reference. Hand them to `INFER` and the model's answer comes
-back as typed columns — the supplier and total of each invoice, a one-line
-summary of each contract, the category of each attachment — which you can
-join with CRM or warehouse data and write back like any other result:
+○ Sending file bytes in a standard LLM provider request is planned. The
+invoice example below illustrates the typed input and output. With mock
+answers configured for the matching rows, it can produce the supplier and
+total as typed columns for a join with CRM or warehouse data:
 
 ```sql
 FROM LIST_FILES(gcs.objects, glob => r'invoices/*.pdf') AS f
