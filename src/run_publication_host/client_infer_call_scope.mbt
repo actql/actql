@@ -1353,6 +1353,24 @@ pub fn client_infer_saved_call_scope_matches_originals(
 }
 
 ///|
+fn restored_infer_call_scope_custody(
+  value : ClientInferSavedCallScope,
+) -> ClientInferCallScopeCustody {
+  if !value.result_inputs.is_empty() ||
+    (
+      value.compiled.compilation is Effects(_) &&
+      client_compiled_run_source_free_result_policy_body(value.compiled)
+      is Some(_) &&
+      value.named_sources.is_empty()
+    ) {
+    // Source-free Effect evidence must still borrow the exact saved Scope.
+    SavedInput(value)
+  } else {
+    LiveInput
+  }
+}
+
+///|
 /// Adopt the restored completion only after its ordinary live identity scan.
 /// All historical input and Source identities remain unchanged.
 pub fn restore_client_infer_call_scope(
@@ -1431,11 +1449,7 @@ pub fn restore_client_infer_call_scope(
     named_sources: value.named_sources.copy(),
     result_inputs: [],
     original_result_inputs: [],
-    custody: if value.result_inputs.is_empty() {
-      LiveInput
-    } else {
-      SavedInput(value)
-    },
+    custody: restored_infer_call_scope_custody(value),
     whole_terminal: Unclaimed,
     unit_definition_cid,
     source_ordinal: occurrence.step,
