@@ -44,6 +44,46 @@ test "saved Model Project refusal cannot open an installed File source" {
 }
 
 ///|
+#cfg(target="js")
+test "saved Model borrows only the single HTTPS Site of the adopted operator Read" {
+  let (path, sources, originals) = funded_adoption_settings_fixture(
+    environment_bytes=2,
+    inventory_bytes=256,
+  )
+  let environment = source_policy_environment()
+  let first = sources.originals[0]
+  guard first is HttpsSite(site) else { fail("expected Site") }
+  with_funded_adoption_settings(path, sources, true, (journal, issue) => {
+    check_funded_adoption_settings_read(journal, issue, originals)
+    let (admitted, duplicate, changed) = journal
+      .with_original_read(_ => {
+        let operator = journal.adopted_operator_https_source_in_original_read(
+          sources, "operator", environment,
+        )
+        let select = () => {
+          journal.adopted_model_source_in_original_read("operator")
+        }
+        let admitted = journal.adopted_sdk_source_in_original_read() is Ok(None) &&
+          operator
+          is Ok(Some({ source: Some(original), https_sites: Some([_]), .. })) &&
+          select() is Ok(Some(borrowed)) &&
+          physical_equal(original, borrowed)
+        sources.originals.push(first)
+        let duplicate = select()
+        ignore(sources.originals.pop())
+        sources.originals[0] = HttpsSite({ ..site, body: b"{}", })
+        let changed = select()
+        sources.originals[0] = first
+        (admitted, duplicate, changed)
+      })
+      .unwrap()
+    assert_true(admitted)
+    assert_true(duplicate is Ok(None))
+    assert_true(changed is Err(SourceChanged))
+  })
+}
+
+///|
 test "saved Model listing lends only its original Project View reference scope" {
   let original = @host.admit_client_project_connections(
       (
