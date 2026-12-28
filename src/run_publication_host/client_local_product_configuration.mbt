@@ -254,6 +254,16 @@ pub fn client_local_product_default_environment(
   ordinary~ : Bool,
   model_request_bytes~ : Int64 = STANDARD_MODEL_REQUEST_BYTES,
 ) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
+  product_default_environment(wire, ordinary, model_request_bytes, true)
+}
+
+///|
+fn product_default_environment(
+  wire : String,
+  ordinary : Bool,
+  model_request_bytes : Int64,
+  graph_construction_defaults : Bool,
+) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
   let value = @json.parse(wire) catch { _ => return Err(UnsupportedAsset) }
   guard value is Object(body) &&
     body.get("host_policy_profile") is Some(Object(host)) &&
@@ -268,6 +278,17 @@ pub fn client_local_product_default_environment(
   )
   if ordinary {
     ignore(capacity.remove("max_artifact_rows"))
+    // Keep the published Local Graph construction ceilings for first adoption.
+    if graph_construction_defaults {
+      for
+        key in [
+          "max_graph_construction_edges", "max_graph_construction_input_rows", "max_graph_construction_nodes",
+        ] {
+        if !capacity.contains(key) {
+          capacity[key] = Json::number(1000)
+        }
+      }
+    }
   }
   ignore(body.remove("evidence_bundle_cid"))
   product_wire(value).bind(original => {
@@ -278,7 +299,7 @@ pub fn client_local_product_default_environment(
 }
 
 ///|
-/// Match the exact packaged policy or the standard ordinary adoption policy.
+/// Match the packaged policy or an ordinary adoption policy as issued.
 pub fn client_local_product_sdk_environment_matches(
   packaged : String,
   adopted : String,
@@ -286,9 +307,19 @@ pub fn client_local_product_sdk_environment_matches(
   if adopted == packaged {
     return true
   }
-  client_local_product_default_environment(packaged, ordinary=true)
-  is Ok((selected, _)) &&
-  adopted == selected
+  for graph_construction_defaults in [true, false] {
+    if product_default_environment(
+        packaged,
+        true,
+        STANDARD_MODEL_REQUEST_BYTES,
+        graph_construction_defaults,
+      )
+      is Ok((selected, _)) &&
+      adopted == selected {
+      return true
+    }
+  }
+  false
 }
 
 ///|

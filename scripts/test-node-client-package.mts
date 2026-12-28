@@ -17,6 +17,9 @@ import {groupedQueryCases, quotedLeadQuery} from './fixtures/grouped-query-progr
 import {writeNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
+import {graphRowSourceSuccesses} from './fixtures/graph-row-source-input.mjs';
+import {graphAnyDirectionSuccesses} from './fixtures/graph-any-direction-source-input.mjs';
+import {carrierContinuationSuccesses} from './fixtures/carrier-continuation-source-input.mjs';
 
 import type {AddressInfo} from 'node:net';
 import type {OpenOptions, RunReference} from '@actql/node';
@@ -144,6 +147,35 @@ run('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
   '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
   '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], root);
 if (!projectionOnly) {
+  const ordinaryGraph = [
+    graphRowSourceSuccesses.find(item => item.name === 'graph-node-rows-json-control'),
+    graphAnyDirectionSuccesses.find(item => item.name === 'graph-any-direction-json-fixed'),
+    carrierContinuationSuccesses.find(item => item.name === 'carrier-continuation-json-events-control'),
+  ];
+  assert(ordinaryGraph.every(item => item?.format === 'json' && item.sourceReadCount === 0));
+  await writeFile(join(root, 'ordinary-graph.json'), JSON.stringify(ordinaryGraph));
+  await writeFile(join(root, 'ordinary-graph.mjs'), `
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {connect} from '@actql/node';
+const cases = JSON.parse(await readFile('ordinary-graph.json', 'utf8'));
+for (const input of cases) {
+  const client = await connect({mode: 'local', installation: {directory: '.state-' + input.name}});
+  try {
+    const execution = await client.startSource(input.text, {format: input.format, requestId: 'req-' + input.name});
+    assert.equal((await execution.wait()).status, 'succeeded', input.name);
+    for (const [name, expected] of Object.entries(input.results)) {
+      const result = execution.result(name);
+      assert.deepEqual(await result.all(), expected.rows, input.name);
+      const {columns} = await result.describe();
+      assert.deepEqual(columns.map(({name, contract}) => ({name, contract})), expected.columns, input.name);
+    }
+    assert.deepEqual(await client.sql('SELECT 1 AS n').all(), [{n: 1}]);
+  } finally { await client.close(); }
+}
+console.log('packed ordinary Local Graph and Events passed', cases.length);
+`);
+  await runAsync(process.execPath, ['ordinary-graph.mjs'], root);
   await writeFile(join(root, 'graph-client.mjs'), `
 import {connect} from '@actql/node';
 import {checkCurrentGraph} from './node-client-graph-smoke.mjs';
