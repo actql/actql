@@ -357,6 +357,17 @@ fn check_split_keyed_effect(named_result : Bool) -> Unit raise {
     fail("bind completed UNION ALL left")
   }
   assert_eq(client_keyed_left_read_rows(left), Some(2))
+  guard left.source is None && left.composed is Some(composed) else {
+    fail("original composed listing prefix")
+  }
+  assert_true(client_keyed_left_source_matches(left, first.2))
+  assert_true(client_keyed_left_source_matches(left, second.2))
+  assert_false(
+    client_keyed_left_source_matches(
+      { ..left, composed: Some({ ..composed, host: None, }), },
+      first.2,
+    ),
+  )
   let lookup = match
     start_client_effect_keyed_prefix_lookup_input(
       parent, left, 1000000, 1000000, 100000,

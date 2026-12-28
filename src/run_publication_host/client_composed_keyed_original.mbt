@@ -413,7 +413,9 @@ fn client_keyed_left_source_matches(
       physical_equal(parent.keyed, left.acquisition) &&
       (match left.source {
         Some(bound) => physical_equal(bound, source)
-        None => original.sources.any(value => physical_equal(value, source))
+        None =>
+          original.host is Some(_) &&
+          original.sources.any(value => physical_equal(value, source))
       }) &&
       client_keyed_left_available(left)
   }
