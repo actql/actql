@@ -66,11 +66,16 @@ test "a live wait reports only its returned Effect refusal while the same Run is
   let issue : InstalledLocalRuntimeIssue = EffectCheckpointAnswer(
     SavedEffectAnswerResume(HostAttestationUnavailable),
   )
-  observer.observe_returned_failure({ ..reference, scope: "foreign", }, issue)
+  observer.observe_returned_failure(
+    { ..reference, scope: "foreign", },
+    9L,
+    issue,
+  )
   assert_true(observer.after_original_status(resuming, limits) is Ok(_))
-  observer.observe_returned_failure(reference, issue)
+  observer.observe_returned_failure(reference, 9L, issue)
   observer.observe_returned_failure(
     reference,
+    9L,
     Adoption(OriginalResourceScopePending),
   )
   assert_true(
@@ -85,8 +90,24 @@ test "a live wait reports only its returned Effect refusal while the same Run is
     installed_local_wait_issue(Callback(issue)),
     "RunStateObservationUnavailable",
   )
+  let next_generation = resuming.replace_all(
+    old="\"revision\":9",
+    new="\"revision\":10",
+  )
+  assert_true(observer.after_original_status(next_generation, limits) is Ok(_))
+  observer.observe_returned_failure(
+    reference,
+    10L,
+    Adoption(OriginalResourceScopePending),
+  )
+  observer.observe_returned_failure(reference, 9L, issue)
+  assert_true(
+    observer.after_original_status(next_generation, limits)
+    is Err(Adoption(OriginalResourceScopePending)),
+  )
+  assert_true(observer.after_original_status(resuming, limits) is Ok(_))
   for status in ["succeeded", "needs_reconciliation"] {
-    let state = resuming.replace_all(old="resuming", new=status)
+    let state = next_generation.replace_all(old="resuming", new=status)
     assert_true(observer.after_original_status(state, limits) is Ok(_))
   }
 }

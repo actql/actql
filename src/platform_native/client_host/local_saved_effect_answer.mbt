@@ -1011,6 +1011,39 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
 }
 
 ///|
+/// Version of the original resuming checkpoint observed by this failed Work.
+/// A restored claim must still be the current generation. Before claiming,
+/// the review's admitted revision already identifies the original snapshot.
+pub fn NativeLocalSavedEffectAnswer::failed_application_revision_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  now : Int64,
+) -> Int64? {
+  guard self.review is Some(review) &&
+    review._retained_original is Some(metadata) &&
+    metadata.state.status == @publication.Resuming &&
+    !metadata.cancellation_requested else {
+    return None
+  }
+  match self.continuation {
+    Some(original) if original.action is Some(Claimed(claim)) =>
+      capture
+      .with_current_adoption_material_in_original_read((host, _, operations) => {
+        host.journal
+        .require_current_effect_resume_record_locked(
+          claim,
+          now,
+          reads=Some(operations.reads),
+        )
+        .map(record => record.revision)
+        .map_err(issue => Journal(issue))
+      })
+      .to_option()
+    _ => Some(metadata.revision)
+  }
+}
+
+///|
 /// Answer a selected Checkpoint using the existing Host-configured signer.
 pub fn NativeLocalSavedEffectAnswer::configured_action(
   self : Self,

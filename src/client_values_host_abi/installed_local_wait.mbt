@@ -3,17 +3,19 @@
 // Observing a refusal never changes the signed answer, Run or dispatch state.
 priv struct InstalledLocalEffectWait {
   reference : InstalledLocalRunRef
-  mut failure : InstalledLocalRuntimeIssue?
+  mut failure : (Int64, InstalledLocalRuntimeIssue)?
 }
 
 ///|
 fn InstalledLocalEffectWait::observe_returned_failure(
   self : Self,
   reference : InstalledLocalRunRef,
+  revision : Int64,
   issue : InstalledLocalRuntimeIssue,
 ) -> Unit {
-  if self.reference == reference && self.failure is None {
-    self.failure = Some(issue)
+  if self.reference == reference &&
+    self.failure.map_or(true, prior => prior.0 < revision) {
+    self.failure = Some((revision, issue))
   }
 }
 
@@ -23,7 +25,7 @@ fn InstalledLocalEffectWait::after_original_status(
   wire : String,
   limits : @publication.CommittedPublicationLimits,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  if self.failure is Some(issue) &&
+  if self.failure is Some((revision, issue)) &&
     @publication.decode_run_wait_state(
       wire,
       limits.wire_bytes,
@@ -31,7 +33,8 @@ fn InstalledLocalEffectWait::after_original_status(
       limits.depth,
     )
     is Ok(state) &&
-    state.status is @publication.Resuming {
+    state.status is @publication.Resuming &&
+    state.order().revision == @publication.RunRevision(revision) {
     return Err(issue)
   }
   Ok(wire)

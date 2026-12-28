@@ -264,7 +264,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
     Err(issue) => return Err(issue)
   }
   let effect_owner = Ref(configured_reviewer)
-  let observed_reference : Ref[InstalledLocalRunRef?] = Ref(None)
+  let observed_failure : Ref[(InstalledLocalRunRef, Int64)?] = Ref(None)
   let result = journal
     .with_original_read_async(
       async fn(_) noraise {
@@ -310,6 +310,14 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
+        let observe_failure = () => {
+          observed_failure.val = saved
+            .failed_application_revision_in_original_read(
+              journal,
+              now().to_int64(),
+            )
+            .map(revision => (reference, revision))
+        }
         match
           saved.restore_application_in_original_read(
             original.request_limits,
@@ -326,9 +334,11 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
             effect_current_account~,
           ) {
           Ok(_) => ()
-          Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
+          Err(issue) => {
+            observe_failure()
+            return Err(installed_saved_effect_answer_issue(issue))
+          }
         }
-        observed_reference.val = Some(reference)
         let registered = {
           site,
           active: true,
@@ -339,8 +349,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
         defer {
           registered.active = false
         }
-        saved
-        .continue_application_in_original_read(
+        let applied = saved.continue_application_in_original_read(
           journal,
           operation,
           store,
@@ -355,7 +364,10 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           target_answer=ports.decide.host_answer(),
           stop=site.stop_port(),
         )
-        .map_err(installed_saved_effect_answer_issue)
+        if applied is Err(_) {
+          observe_failure()
+        }
+        applied.map_err(installed_saved_effect_answer_issue)
       },
       retained_metadata=work.metadata,
     )
@@ -407,9 +419,9 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   }
   if returned is Ok(_) &&
     result is Err(issue) &&
-    observed_reference.val is Some(reference) {
+    observed_failure.val is Some((reference, revision)) {
     for observer in original.effect_waits {
-      observer.observe_returned_failure(reference, issue)
+      observer.observe_returned_failure(reference, revision, issue)
     }
   }
   result.bind(state => returned.map(_ => state))
