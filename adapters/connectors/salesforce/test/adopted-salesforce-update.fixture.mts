@@ -16,6 +16,7 @@ import {ClientError, type SignedCheckpointAnswer, type SubmissionReference} from
 import {committedEffectApprovalExit, observeEffectRetirement, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {writeDeclaredQuerySource} from '../../../../scripts/fixtures/native-file-query-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment, type FixtureSourceDeclaration}
   from '../../../../scripts/fixtures/declared-source-environment.mjs';
@@ -89,6 +90,7 @@ type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixt
   | 'holdWrites' | 'onHeldWrite' | 'loseReplyAfterApply'
   | 'numberFields' | 'numberNativeType' | 'temporalFields' | 'patchFields' | 'writeReplies' | 'multiPicklistFields'
   | 'geolocationFields' | 'addressFields' | 'addressCustom'>;
+type DeclaredFile = Pick<Parameters<typeof writeDeclaredQuerySource>[0], 'connection' | 'sources'>;
 type UpdateOptions = Readonly<{
   requestMemory?: RequestMemory;
   valuesIds?: readonly string[];
@@ -112,11 +114,11 @@ type UpdateOptions = Readonly<{
   selectedUpdateResource?: string;
   conflictingCatalog?: boolean; conflictingSite?: boolean; otherSourceFirst?: boolean;
   withSource?: boolean; catalogDatabase?: string; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
-  inferQuery?: boolean;
+  inferQuery?: boolean; declaredFile?: DeclaredFile;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catalogDatabase, inferQuery, loseWriteReplyOnce, sourceProvider,
+async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catalogDatabase, declaredFile, inferQuery, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite, otherSourceFirst,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', targetReadOutcome = 'allow',
@@ -163,6 +165,15 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   const accountPath = join(source, 'account.json');
   const account = JSON.parse(await readFile(accountPath, 'utf8'));
   account.account_id = 'salesforce-update-rejection';
+  const configPath = join(source, 'config.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  if (declaredFile) {
+    assert(!catalogDatabase && !withSource);
+    await writeDeclaredQuerySource({
+      source, directory, local: config.native.local, account, ...declaredFile,
+    });
+    account.entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-answer');
+  }
   const permission = residentSourceFixturePermission;
   const model = modelSource ? await prepareSalesforceQueryModel(t, root, source, modelSource,
     artifact.localRuntime.sha256, principal, connection) : undefined;
@@ -267,11 +278,13 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   }
   const {siteOriginal, siteFile, publicationFile} = sites[0]!;
   const {mapping} = members[0]!;
-  const configPath = join(source, 'config.json');
-  const config = JSON.parse(await readFile(configPath, 'utf8'));
   const retainedPath = join(source, 'read-installation.json');
   const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
   retained.native.result_read.principal = principal;
+  if (declaredFile) {
+    delete retained.native.result_read.data_policy_cids;
+    retained.native.result_read.accepted_run_policy = true;
+  }
   if (withSource) {
     const profilePath = join(source, 'salesforce-query.json');
     const sourceProfile = {version: 'actql-installed-salesforce-source/0.1', connectorId: 'crm-main',
