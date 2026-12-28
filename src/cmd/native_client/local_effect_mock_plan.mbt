@@ -127,9 +127,9 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
   } else {
     None
   }
-  let site = self.site.map(site => {
-    (site, () => !self.original.closing && !self.original.closed)
-  })
+  let site = self.original.file
+    .effect_source_site(self.site)
+    .map(site => (site, () => !self.original.closing && !self.original.closed))
   let query_contracts = if first._retained_sources.is_empty() &&
     catalog_readers is None &&
     site is None {

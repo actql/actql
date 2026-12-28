@@ -43,7 +43,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
     collections: [],
     describe,
     read: async fn(input) noraise {
-      let { source, occurrence, identity, owner, ledger, live, current, .. } = input
+      let { source, occurrence, ledger, live, current, .. } = input
       let refused : NativeLocalSiteReadOutcome = {
         capture: None,
         close: () => true,
@@ -51,28 +51,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         failure: None,
       }
       guard describe(source) is Some(_) && live() else { return refused }
-      let selection = match occurrence {
-        QuerySourceRead(program, slot) =>
-          @local.begin_installed_original_source_read(
-            owner,
-            program,
-            identity,
-            profile.declaration,
-            slot.occurrence,
-            coordinates=Some(
-              (slot.subject.stage, slot.subject.input, slot.task),
-            ),
-          )
-        EffectSourceRead(prepared, index, coordinates, _) =>
-          @local.begin_installed_effect_original_source_read(
-            owner,
-            prepared,
-            identity,
-            profile.declaration,
-            index,
-            coordinates,
-          )
-      }
+      let selection = input.begin_original_row_read(profile.declaration)
       guard selection is Ok(selected) else { return refused }
       let read = match selected {
         @local.OriginalQueryRead(read, _, _, _)

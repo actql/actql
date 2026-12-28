@@ -537,6 +537,20 @@ pub fn NativeLocalFileRun::has_project_source_inputs(self : Self) -> Bool {
 }
 
 ///|
+/// Lend the Project reader selected by Check to the original Effect Request.
+pub fn NativeLocalFileRun::effect_source_site(
+  self : Self,
+  installed : NativeLocalSiteSources?,
+) -> NativeLocalSiteSources? {
+  guard self.project_site is Some(project) else { return installed }
+  match installed {
+    Some(site) if !physical_equal(project, site) =>
+      combine_native_local_site_sources([project], installed)
+    _ => Some(project)
+  }
+}
+
+///|
 pub fn NativeLocalFileRun::selected_project_model_source(
   self : Self,
   source : NativeLocalModelSource?,

@@ -28,6 +28,7 @@ pub enum NativeLocalSourceReadFailure {
   AccountDenied
   ComputeUnsupported
   ProjectDecodePageRequired(String)
+  FileListingEvidenceLimit
 }
 
 ///|
@@ -121,6 +122,10 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "The CSV response did not match its declaration (" +
         @rows.local_csv_page_issue_code(issue) +
         ")",
+      )
+    FileListingEvidenceLimit =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
       )
     HttpStatus(status) =>
       (
@@ -1002,7 +1007,6 @@ priv enum NativeLocalFileEffectTerminalFailure {
   TargetUnavailable
   RetentionLimit
   ExecutionLimit
-  FileListingEvidenceLimit
   ReviewStoreCapacityExceeded
   SourceRefused(NativeLocalSourceReadFailure)
   WriteValueRefused(NativeLocalEffectWriteValueRefusal)
@@ -1042,7 +1046,7 @@ fn file_effect_terminal_failure(
     )
     | NativeLocalDirectFileEffectIssue::Evidence(
       Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
-    ) => Some(FileListingEvidenceLimit)
+    ) => Some(SourceRefused(FileListingEvidenceLimit))
     // The capture and Checkpoint are saved by the Store. The final Review
     // reservation belongs to the waiting transaction. A failed rollback
     // still belongs to its original recovery owner.
@@ -1082,10 +1086,6 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
     ExecutionLimit =>
       (
         "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect exceeded the Run's execution memory limit",
-      )
-    FileListingEvidenceLimit =>
-      (
-        "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
       )
     SourceRefused(issue) => issue.diagnostic()
     WriteValueRefused(refusal) =>

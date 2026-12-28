@@ -110,6 +110,36 @@ fn NativeLocalSiteReadRequest::http_access(
 }
 
 ///|
+fn NativeLocalSiteReadRequest::begin_original_row_read(
+  self : Self,
+  declaration : @rows.RowDeclaration,
+) -> Result[
+  @local.ClientInstalledOriginalSourceRead,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  match self.occurrence {
+    QuerySourceRead(program, slot) =>
+      @local.begin_installed_original_source_read(
+        self.owner,
+        program,
+        self.identity,
+        declaration,
+        slot.occurrence,
+        coordinates=Some((slot.subject.stage, slot.subject.input, slot.task)),
+      )
+    EffectSourceRead(prepared, index, coordinates, _) =>
+      @local.begin_installed_effect_original_source_read(
+        self.owner,
+        prepared,
+        self.identity,
+        declaration,
+        index,
+        coordinates,
+      )
+  }
+}
+
+///|
 fn NativeLocalRelationOriginalAccess::source_read_scope(
   self : Self,
   retain : (@credential_resource.NativeReturnedSourceReadGrant) -> Unit,

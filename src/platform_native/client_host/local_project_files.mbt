@@ -591,34 +591,16 @@ fn native_project_listing_sources(
       })
     },
     read: async fn(input) noraise {
-      let {
-        source,
-        occurrence,
-        identity: request,
-        owner: managed,
-        ledger,
-        current,
-        ..
-      } = input
-      guard occurrence is QuerySourceRead(prepared, slot) &&
-        select(source) is Some((binding, false)) &&
-        current() else {
+      let { source, occurrence, ledger, current, .. } = input
+      guard select(source) is Some((binding, false)) && current() else {
         return project_file_read_refused()
       }
       let catalog = binding.catalog
-      guard @local.begin_installed_original_source_read(
-          managed,
-          prepared,
-          request,
-          catalog.declaration,
-          slot.occurrence,
-          coordinates=Some((slot.subject.stage, slot.subject.input, slot.task)),
-        )
-        is Ok(selected) else {
+      guard input.begin_original_row_read(catalog.declaration) is Ok(selected) else {
         return project_file_read_refused()
       }
       let stopped = Ref(true)
-      let nonce = "project-file-listing-" + slot.occurrence.to_string()
+      let nonce = "project-file-listing-" + occurrence.index().to_string()
       let stop = _ => stopped.val
       let (read, run, borrow) = match selected {
         @local.OriginalQueryRead(read, _, acquisition, _) => {
@@ -853,6 +835,8 @@ async fn receive_project_directory(
       Ok(ListingPending | ListingPageReturned) => ()
       Ok(ListingCaptured(capture)) =>
         return { ..refusal, capture: Some(capture), }
+      Err(Source(ListingLimit(ListingEvidence))) =>
+        return { ..refusal, failure: Some(FileListingEvidenceLimit), }
       Err(_) => return refusal
     }
   }

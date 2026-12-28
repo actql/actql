@@ -341,6 +341,7 @@ test "only confirmed File listing evidence capacity supplies an Effect terminal 
     NativeLocalDirectFileEffectIssue::Evidence(
       Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
     ),
+    NativeLocalFileEffectAcquisitionIssue::SiteRefused(FileListingEvidenceLimit),
   ]
   for failure in confirmed {
     assert_eq(
