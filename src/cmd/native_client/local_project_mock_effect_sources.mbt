@@ -5,10 +5,12 @@ type LocalProjectMockEffectSourceInput = @local_host.LocalProjectMockEffectSourc
 fn local_project_effect_sources(
   prepared : @run_host.PreparedClientEffectComputation,
   project : LocalProjectMockDeclarations?,
+  declared_file~ : @local_host.NativeLocalDeclaredFileSources? = None,
   registered_source_available~ : Bool = false,
 ) -> Array[LocalProjectMockEffectSourceInput] raise ClientStop {
-  let installed = match project {
-    Some(original) if !original.closing &&
+  let installed = match (declared_file, project) {
+    (Some(original), _) => Some((original.declarations, original.listings))
+    (None, Some(original)) if !original.closing &&
       !original.retired &&
       original.sources_started =>
       Some((original.sources, original.file_sources))
