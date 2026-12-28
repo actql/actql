@@ -891,7 +891,7 @@ test('Salesforce CI gives adopted approval, adopted recovery and provider recove
       return command === 'node' && script === 'scripts/stage-node-runtime.mjs' &&
         owners.includes('client_values_host_abi');
     })), 'Every Salesforce scope needs the shared Host runtime before adapter preparation');
-  assert.match(prepare.run, /stageNodeRuntime\('platform_node\/sqlite_scope',\s+fileURLToPath\(new URL\('platform_node\/sqlite_scope\/sqlite_scope.js', build\)\)\)/u);
+  assert.doesNotMatch(prepare.run, /platform_node\/sqlite_scope/u);
   for (const [scope, steps] of Object.entries({
     'adopted-approval': ['Prepare Local adapters for adopted Salesforce tests',
       'Test Run budget diagnostic observation', 'Test adopted Salesforce authorization and approval'],
