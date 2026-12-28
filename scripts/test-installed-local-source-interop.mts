@@ -4164,8 +4164,8 @@ try {
         {type: 'int64', nullable: true});
       assert.deepEqual(await result.all(), rows);
       if (registration) {
-        const plan = await client.explain(run.ref);
-        assert(plan.execution_attempts.some(({candidates}) =>
+        const plan = await run.explain();
+        assert(plan.execution_attempts?.some(({candidates}) =>
           candidates.some(candidate => candidate.registration === registration && candidate.state === 'selected')));
       }
     }
