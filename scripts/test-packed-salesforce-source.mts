@@ -1780,7 +1780,7 @@ try {
     }
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
-    if ((adoptedSourceEffect || graphFamily) && process.argv.includes('apply', 3)) await execution.reconcile();
+    if (step === 'rce-resume' && process.argv.includes('apply', 3)) await execution.reconcile();
     const state = await waitFor(async () => {
       const current = await execution.status();
       return ['succeeded', 'failed', 'needs_reconciliation', 'cancelled']
@@ -2969,8 +2969,7 @@ try {
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
       const done = JSON.parse((await runChild('effect-run.mjs',
-        rceEnvironment, !composed || graphFamily
-          ? ['rce-resume', 'resubmit', 'apply'] : ['rce-resume', 'resubmit'])).trim());
+        rceEnvironment, ['rce-resume', 'resubmit', 'apply'])).trim());
       normalResult = done;
       effectWriteCounts.push(patches().length);
       assert.equal(done.status, 'succeeded');
@@ -3283,7 +3282,7 @@ try {
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       const done = JSON.parse((await runChild('effect-run.mjs',
-        rceEnvironment, !composed || graphFamily ? ['rce-resume', 'apply'] : ['rce-resume'])).trim());
+        rceEnvironment, ['rce-resume', 'apply'])).trim());
       assert.equal(done.status, 'failed');
       assert.equal(patches().length, composed ? 1 : 2);
     }, 'stale');
@@ -3302,7 +3301,7 @@ try {
         server.target.loseReply = true;
         for (let restart = 0; restart < 2; restart++) {
           const done = JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
-            graphFamily && restart === 0 ? ['rce-resume', 'apply'] : ['rce-resume'])).trim());
+            restart === 0 ? ['rce-resume', 'apply'] : ['rce-resume'])).trim());
           assert.equal(done.status, 'needs_reconciliation',
             'a lost Effect response cannot become success or an unconditional resend');
           assert.deepEqual(patches().slice(writesBeforeLost).map(item => ({
@@ -3350,7 +3349,7 @@ try {
           for (let restart = 0; restart < 2; restart++) {
             const args = boundary === 'expired-checkpoint'
               ? ['rce-resume', 'expired-on-connect']
-              : graphFamily && restart === 0 ? ['rce-resume', 'apply'] : ['rce-resume'];
+              : restart === 0 ? ['rce-resume', 'apply'] : ['rce-resume'];
             const done = JSON.parse((await runChild('effect-run.mjs', recovery,
               args)).trim());
             // The common waiting-exit contract cancels an unanswered expired
