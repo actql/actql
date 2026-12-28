@@ -89,13 +89,15 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
-const targetReadApprovalEnabled = !effectCommitRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
+const diagnosticLocalInfer = process.argv.includes('--diagnostic-local-infer');
+const targetReadApprovalEnabled = !effectCommitRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && !diagnosticLocalInfer && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
-const optionalCases = effectCommitRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
+const optionalCases = effectCommitRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly || diagnosticLocalInfer ? [] : optionalEffectCases(process.argv);
 const selectedCompositionCases = effectCommitRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
   : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
+  : diagnosticLocalInfer ? ['infer']
   : process.argv.includes('--optional-effect-only') ? []
   : process.argv.includes('--composed-graph-node') ? ['infer-graph-node']
   : process.argv.includes('--composed-graph-edge') ? ['infer-graph-edge']
@@ -2545,7 +2547,7 @@ try {
     ? compositionKind.slice('infer-graph-'.length) as GraphFamily : undefined;
   const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
-  for (const transport of admissionHttpsOnly ? ['https'] : ['local', 'https']) {
+  for (const transport of diagnosticLocalInfer ? ['local'] : admissionHttpsOnly ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
     let rceEnvironment: ProfileEnvironment = {...effectEnvironment,
@@ -3475,7 +3477,7 @@ try {
   if (composed && !immediateAfterApprovalOnly) {
     const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
       .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-    for (const transport of ['local', 'https']) {
+    for (const transport of diagnosticLocalInfer ? ['local'] : ['local', 'https']) {
       assert.ok(boundaries.some(item => item.transport === transport &&
         item.boundary === 'capture-waiting'));
       assert.ok(boundaries.some(item => item.transport === transport &&

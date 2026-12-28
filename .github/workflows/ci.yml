@@ -2635,12 +2635,22 @@ jobs:
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test packed Source JOIN INFER Effect approval and process recovery
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && inputs.diagnostic_job != 'client-packed-composition' }}
         # One installation of this job's exact tarballs covers ordinary Source
         # and composed Programs on Local/HTTPS; flags only narrow local probes.
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs
+      - name: Test the packed DuckDB Model Effect approval
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && inputs.diagnostic_job == 'client-packed-composition' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --composed-infer
+      - name: Test the ordinary packed Local INFER approval
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && inputs.diagnostic_job == 'client-packed-composition' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --diagnostic-local-infer
   # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
     needs: [select-targets, native-cli-linux-local]
