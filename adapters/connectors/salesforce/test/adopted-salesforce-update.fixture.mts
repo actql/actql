@@ -10,9 +10,9 @@ import type {TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import {connect} from '@actql/node';
+import {connect, type RunReference} from '@actql/node';
 import {type HostDecider, publishEffect, publishSource} from '@actql/local-node';
-import {ClientError, type SignedCheckpointAnswer} from '@actql/sdk';
+import {ClientError, type SignedCheckpointAnswer, type SubmissionReference} from '@actql/sdk';
 import {committedEffectApprovalExit, observeEffectRetirement, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
@@ -96,6 +96,7 @@ type UpdateOptions = Readonly<{
   effectFields?: readonly string[];
   effectReviewReaders?: readonly string[];
   create?: boolean | 'two-sites'; upsert?: boolean;
+  distinctCliAliases?: boolean;
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
   targetReadOutcome?: 'allow' | 'delegate';
@@ -119,7 +120,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite, otherSourceFirst,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', targetReadOutcome = 'allow',
-  hostSignOutcome = 'allow', effectReviewReaders}: UpdateOptions) {
+  hostSignOutcome = 'allow', effectReviewReaders, distinctCliAliases}: UpdateOptions) {
   const org = await openSalesforceEffectSiteFixture(t, {statefulRecords: true, loseWriteReplyOnce,
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
@@ -185,6 +186,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     const suffix = index === 0 ? '' : '-second';
     const site = JSON.parse(await readFile(provider.profilePath, 'utf8'));
     const siteOriginal = {...site, journalRoot: join(root, 'credential-journal' + suffix),
+      ...(distinctCliAliases ? {cliAlias: site.cliAlias + suffix} : {}),
       ...(index === 0 ? {} : {siteKey: 'site-b', namespaceId: 'namespace-b',
         credentialAuthorityId: 'credential-authority-b', credentialKeyId: 'credential-key-b'})};
     return {provider, siteOriginal, suffix, connectorId: index === 0 ? 'crm-main' : 'crm-second',
@@ -369,20 +371,23 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
 }
 
 async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},
-    fixture?: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>>) {
+    fixture?: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>>,
+    nativeSubmit?: (document: string) => Promise<{ref: RunReference; submissionRef: SubmissionReference}>) {
   fixture ??= await installAdoptedSalesforceUpdate(t, options);
   const {withSource} = options;
   const {directory, mapping, members, open} = fixture;
   t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
   const writes = () => members.flatMap(({provider}) => provider.seen.filter(item => item.method === 'PATCH' || item.method === 'POST'));
   const ids = options.valuesIds ?? ['a00000000000001', 'a00000000000002'];
-  const first = await open(options.initialTransport, undefined, options.decide);
-  const submissionRef = first.client.newSubmission({nonce});
   const document = withSource
     ? readComputeEffectProgram(mapping.mappingRef, options.sourceProgram)
     : options.valuesProgram?.(mapping.mappingRef) ?? salesforceValuesUpdateDocument(mapping.mappingRef, ids);
   const observe = options.observeRetirement ? observeEffectRetirement(directory) : undefined;
-  const run = await first.client.startSource(document, {format: 'json', submissionRef});
+  const native = await nativeSubmit?.(document);
+  const first = await open(options.initialTransport, undefined, options.decide);
+  const submissionRef = native?.submissionRef ?? first.client.newSubmission({nonce});
+  const run = native ? await first.client.attach(native.ref) :
+    await first.client.startSource(document, {format: 'json', submissionRef});
   const deadline = AbortSignal.timeout(12_000);
   let held = await run.status();
   while (held.status !== 'waiting_checkpoint' && !terminalStates.includes(held.status)) {
