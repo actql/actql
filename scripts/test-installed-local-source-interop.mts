@@ -57,7 +57,8 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 assert(duckdbLibrary && extra.length === 0 &&
-  (selection === undefined || selection === '--ordered-file-model-effect' ||
+  (selection === undefined || selection === '--project-source-diagnostics' ||
+    selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' ||
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
@@ -2078,6 +2079,102 @@ async function checkLocalProjectCsvExtent() {
   assert.notEqual(sdkCall('content', handoff).pid, submitted.pid);
 }
 
+const projectCsvResponseCheck = String.raw`
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {connect} from '@actql/node';
+const [project, evidence] = process.argv.slice(1);
+const records = JSON.parse(await readFile(evidence, 'utf8'));
+process.chdir(project);
+let starts = 0;
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
+  directory: '.actql', authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}},
+}});
+try {
+  const states = [];
+  for (const {submissionRef, ref, code, message} of records) {
+    const lookup = await client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, ref);
+    const run = await client.attach(ref);
+    const state = await run.status();
+    assert.deepEqual(
+      [state.status, state.control?.physical_stop, state.result_available,
+        state.terminal_error?.code, state.terminal_error?.message],
+      ['failed', 'confirmed', false, code, message],
+    );
+    states.push(state);
+    await assert.rejects(run.result('main').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+  }
+  assert.equal(starts, 0);
+  console.log(JSON.stringify(states));
+} finally {await client.close();}
+`;
+
+async function checkProjectCsvResponseDiagnostics() {
+  const project = join(scratch.path, 'csv-response-diagnostics');
+  const home = join(project, 'home');
+  const csv = join(project, 'data', 'records.csv');
+  await mkdir(join(project, 'data'), {recursive: true, mode: 0o700});
+  await mkdir(home, {mode: 0o700});
+  await Promise.all([
+    writeFile(join(project, 'actql.config.json'), canonicalText({
+      version: 'actql-config/0.1', connectors: './connectors.json', state_dir: './.actql',
+    })),
+    writeFile(join(project, 'connectors.json'), canonicalText({
+      version: 'actql-connectors/0.1', connections: {local: {connector: 'local', root: './data', tables: {
+        records: {path: 'records.csv', columns: {id: 'int64', name: 'string'}, key: ['id']},
+      }}},
+    })),
+    writeFile(join(project, 'csv.sql'), 'SELECT id, name FROM local.records ORDER BY id'),
+    writeFile(csv, 'id,name\n1,A\n'),
+  ]);
+  const env = {...process.env, HOME: home};
+  const cliCall = (label: string, args: string[], expected = 0) =>
+    child([cli, ...args], project, env, 'csv-response-' + label, expected);
+  cliCall('adopt', ['adopt']);
+  const expected = [
+    ['duplicate', 'id,name\n1,A\n1,B\n', 'DuplicateLocalCsvKey'],
+    ['int64', 'id,name\n9223372036854775808,A\n', 'InvalidLocalCsvInt64'],
+    ['width', 'id,name\n1,A,extra\n', 'InvalidLocalCsvWidth'],
+    ['encoding', Buffer.concat([Buffer.from('id,name\n1,'), Buffer.from([0xff])]), 'InvalidLocalCsvEncoding'],
+  ] as const;
+  const evidence = [];
+  for (const [name, body, reason] of expected) {
+    await writeFile(csv, body);
+    const reference = name + '-submission.json';
+    const issued = cliCall(name + '-issue', ['new-submission', '--request-id', name]);
+    await writeFile(join(project, reference), issued.stdout, {flag: 'wx'});
+    const run = cliCall(name, ['run', 'csv.sql', '--format', 'sql', '--json',
+      '--submission-ref-file', reference, '--operation-attempt-id', name], 1);
+    const code = 'ACTQL_E_SOURCE_INVALID_RESPONSE';
+    const message = 'The CSV response did not match its declaration (' + reason + ')';
+    assert(run.stderr.includes(code + ': ' + message), run.stderr);
+    const lookup = JSON.parse(cliCall(name + '-lookup', ['lookup-submission', '--submission-ref-file', reference]).stdout);
+    assert.equal(lookup.phase, 'ready');
+    evidence.push({name, submissionRef: JSON.parse(issued.stdout), ref: lookup.ref, code, message, pid: run.pid});
+  }
+  await rename(csv, csv + '.withheld');
+  const evidenceFile = join(project, 'source-diagnostics.json');
+  await writeFile(evidenceFile, canonicalText(evidence), {flag: 'wx'});
+  const cold = child(['--input-type=module', '-e', projectCsvResponseCheck, project, evidenceFile], consumer, env,
+    'csv-response-cold');
+  const states = JSON.parse(cold.stdout);
+  assert.equal(states.length, evidence.length);
+  for (const [index, original] of evidence.entries()) {
+    const sdkState = states[index];
+    assert.notEqual(cold.pid, original.pid);
+    const status = cliCall(original.name + '-status', ['status', sdkState.run_id, '--json']);
+    assert.notEqual(status.pid, original.pid);
+    const observed = JSON.parse(status.stdout);
+    assert.equal(observed.run_id, sdkState.run_id);
+    assert.equal(observed.status, 'failed');
+    assert.equal(observed.result_available, false);
+    assert.equal(observed.control.physical_stop, 'confirmed');
+    assert.deepEqual(observed.terminal_error, sdkState.terminal_error);
+  }
+}
+
 async function checkAdoptedSourceNamespace() {
   for (const complete of [true, false]) {
     const operation = complete ? 'check-source-namespace' : 'check-incomplete-source-namespace';
@@ -3817,6 +3914,7 @@ async function checkInstalledSourceInterop() {
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),
     checkDirectFileEffect('local', 'sdk', 'permit'), checkDirectFileEffect('remote', 'sdk', 'permit'),
     checkDirectFileEffect('local', 'sdk', 'reject'), checkDirectFileEffect('remote', 'sdk', 'reject'),
+    checkProjectCsvResponseDiagnostics(),
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
     checkDirectFileEffect('local', 'cli', undefined, fileCreateMockProject({fromSource: true})),
     checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true})),
@@ -3859,7 +3957,9 @@ async function checkInstalledSourceInterop() {
 }
 
 try {
-  if (selection === '--ordered-file-model-effect') {
+  if (selection === '--project-source-diagnostics') {
+    await checkProjectCsvResponseDiagnostics();
+  } else if (selection === '--ordered-file-model-effect') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
   } else if (selection === '--ordered-file-model-effect-cli') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true, entry: 'cli'});

@@ -274,6 +274,78 @@ test('adopted REST retains one invocation timestamp across both pages and cold C
   project.scratch.passed();
 });
 
+test('REST response refusals use the saved Source diagnostic in Native CLI and Local SDK', async t => {
+  const customer = {id: 'alpha', amount: 7, note: ''};
+  const cases = [
+    {name: 'cursor', requests: 2, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE',
+      message: 'The Source provider repeated a cursor'},
+    {name: 'duplicate', requests: 1, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE',
+      message: 'The Source provider returned a duplicate key'},
+    {name: 'shape', requests: 1, code: 'ACTQL_E_SOURCE_INVALID_RESPONSE',
+      message: 'The Source response did not match its declaration'},
+    {name: 'status', requests: 1, code: 'ACTQL_E_SOURCE_HTTP_REJECTED',
+      message: 'The Source provider rejected the request with HTTP 429'},
+  ] as const;
+  let name: typeof cases[number]['name'] = 'cursor';
+  const {project, root, site, connection} = await customerRestProject(t, (_, nextPage) => {
+    const body = name === 'cursor' ? {data: [nextPage ? {...customer, id: 'beta'} : customer], next_cursor: 'again'}
+      : name === 'duplicate' ? {data: [customer, customer], next_cursor: 'unused'}
+      : name === 'shape' ? {data: [{...customer, amount: 'wrong'}], next_cursor: 'unused'} : {};
+    return {statusCode: name === 'status' ? 429 : 200, body: JSON.stringify(body)};
+  });
+  await project.select('crm', connection);
+  await project.native('adopt', '--json');
+  const query = projectCustomersQuery('crm');
+  await writeFile(join(root, 'diagnostic.sql'), query, {flag: 'wx'});
+
+  const assertRefused = (state: RunState, code: string, message: string) => {
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    assert.equal(state.terminal_error?.code, code);
+    assert.equal(state.terminal_error?.message, message);
+  };
+  for (const example of cases) {
+    name = example.name;
+    const count = site.seen().length;
+    const request = 'source-diagnostic-' + name;
+    const refFile = request + '-submission.json';
+    const original = await project.native('new-submission', '--request-id', request);
+    await writeFile(join(root, refFile), original.stdout, {flag: 'wx'});
+    const started = project.native('run', '--program-file', 'diagnostic.sql', '--format', 'sql', '--json',
+      '--submission-ref-file', refFile, '--operation-attempt-id', request);
+    await assert.rejects(started, (error: Error & {stderr?: string}) =>
+      error.stderr?.includes(example.code + ': ' + example.message) === true);
+    assert.equal(site.seen().length, count + example.requests);
+
+    const submitted = await project.native('lookup-submission', '--submission-ref-file', refFile);
+    const saved = JSON.parse(submitted.stdout);
+    assert.equal(saved.phase, 'ready');
+    await using client = await project.openLocal();
+    const lookup = await client.lookupSubmission(JSON.parse(original.stdout));
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, saved.ref);
+    const retained = await client.attach(lookup.admission.ref);
+    const observed = await retained.status();
+    assertRefused(observed, example.code, example.message);
+    const cold = project.native('status', observed.run_id, '--json');
+    const state: RunState = JSON.parse((await cold).stdout);
+    assert(cold.child.pid);
+    assert.notEqual(cold.child.pid, started.child.pid);
+    assert.equal(observed.run_id, state.run_id);
+    assertRefused(state, example.code, example.message);
+    await assert.rejects(retained.result('rows').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    assert.equal(site.seen().length, count + example.requests);
+
+    const sdk = await client.startSource(query, {format: 'sql', submissionRef: client.newSubmission()});
+    const sdkState = await sdk.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+    assertRefused(sdkState, example.code, example.message);
+    assert.notEqual(sdkState.run_id, state.run_id);
+    assert.equal(site.seen().length, count + 2 * example.requests);
+  }
+  project.scratch.passed();
+});
+
 test('a definition-only REST connection reads two pages through Native CLI and Local SDK', async t => {
   const project = await restProject();
   const provider = await sampleProvider(t, project.scratch.path, sampleRestToken, rows);
