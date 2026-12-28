@@ -265,14 +265,26 @@ for (const scenario of scenarios) {
     const {client, provider} = value;
     const signal = AbortSignal.timeout(30_000);
     const residual = 'residual' in scenario;
-    const sql = 'FROM ' + queryTable + (residual ? ' |> WHERE ' + where : '') +
-      ' |> ' + order + ' |> LIMIT 1 OFFSET ' + scenario.offset + ' |> RESULT ' + results;
+    const program = {
+      version: 'actql/0.1', id: 'warehouse_order',
+      stages: [{id: 'scan', inputs: {remote: {connector: providerName, resource, view: 'records'}},
+        steps: [
+          ...(residual ? [{filter: where, as: 'filtered'}] : []),
+          {sort: [{field: 'SCORE', dir: 'asc', nulls: 'last'}], as: 'ordered'},
+          {take: {count: 1, offset: scenario.offset}, as: 'picked'},
+        ],
+        results: {rows: {from: 'picked', fields: columns}}}],
+      results: {[results]: {from: {stage: 'scan', result: 'rows'}}},
+    };
+    const document = JSON.stringify(program);
     try {
-      const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql', signal});
+      const checked = await client.check(program, {kind: 'program', scope: 'bound_input', signal});
       assert.deepEqual(provider.seen(), []);
       if (!scenario.keyed) {
-        assert('report' in checked && checked.report.verdict !== 'verified', JSON.stringify(checked));
-        await assert.rejects(client.startSource(sql, {format: 'sql', signal}), (cause: unknown) => {
+        assert('report' in checked && checked.report.verdict === 'invalid', JSON.stringify(checked));
+        assert(checked.report.reasons.some(({code, location}) => code === 'program_invalid' &&
+          location?.kind === 'structured' && location.pointer === '/stages/0/steps/0'), JSON.stringify(checked));
+        await assert.rejects(client.startSource(document, {format: 'json', signal}), (cause: unknown) => {
           const outcome = getSubmissionOutcome(cause);
           assert(outcome?.kind === 'not_accepted');
           assert.deepEqual(outcome.problem, {code: 'ClientProgramOrderUnresolved', classification: 'operation_failed'});
@@ -285,7 +297,7 @@ for (const scenario of scenarios) {
         return;
       }
       assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
-      const run = await client.startSource(sql, {format: 'sql', signal});
+      const run = await client.startSource(document, {format: 'json', signal});
       const state = await run.wait({until: 'terminal', signal});
       assert.equal(state.control?.physical_stop, 'confirmed', JSON.stringify(state));
       assert.deepEqual(provider.seen().map(request => request.method), bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
