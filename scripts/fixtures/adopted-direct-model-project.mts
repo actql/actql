@@ -24,7 +24,7 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 });
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
-  caseId: typeof adoptedDirectModelCases[number], certificate: string) {
+  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest') {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
   assert.equal(endpoint.protocol, 'https:');
@@ -108,6 +108,25 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     Object.assign(configuration.native.local, {reviewer_file: effectReviewer, effect_review_readers: metadataPeers});
     configuration.native.local.installation_files.push(effectReviewer);
   }
+  if (sources !== undefined) {
+    assert.equal(caseId, 'direct-project');
+    const connections = {local: {connector: 'local', root: '../data', tables: {events: {
+      format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
+    }}}, ...(sources === 'file-rest' ? {unused_calendar: {
+      connector: 'calendar', api_origin: endpoint.origin, ca_path: certPath,
+      credentials: {token: {path: './calendar.token'}},
+    }} : {})};
+    account.entries.push(permit('ph1-file', 'files', ['read'], 'local'));
+    configuration.native.local.installation_files.push('actql.config.json', 'connectors.json');
+    await mkdir(join(project, 'data'), {mode: 0o700});
+    await writeFile(join(project, 'data/events.csv'), 'id,name\n1,A\n', {mode: 0o600});
+    await write(join(directory, 'actql.config.json'), {version: 'actql-config/0.1', connectors: 'connectors.json'});
+    await write(join(directory, 'connectors.json'), {version: 'actql-connectors/0.1', connections});
+    if (sources === 'file-rest') {
+      await writeFile(join(directory, 'calendar.token'), 'actql-synthetic-unused-calendar', {mode: 0o600});
+    }
+    configuration.native.local.installation_files.sort();
+  }
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
   await write(join(directory, 'environment.json'), environment);
   await write(join(directory, 'config.json'), configuration);
@@ -124,6 +143,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
 }
 
-const [project, endpoint, sha, caseId, certificate = 'provider.crt'] = process.argv.slice(2);
+const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources] = process.argv.slice(2);
 assert(isAdoptedDirectModelCase(caseId));
-await prepareDirectModelProject(project, endpoint, sha, caseId, certificate);
+assert(sources === undefined || sources === 'file' || sources === 'file-rest');
+await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources);
