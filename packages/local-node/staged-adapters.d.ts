@@ -127,8 +127,6 @@ declare module '*_build/js/release/build/connectors/duckdb/conformance/conforman
 }
 
 declare module '*_build/js/release/build/platform_node/local_filesystem/local_filesystem.js' {
-  type PayloadFileOperation = (loan: unknown) => string;
-
   export function clientProjectFileWritePathComponents(path: string, temporaryName: string): readonly string[];
   export function clientIsNodeStoreOwnerArtifact(name: string): boolean;
   export function clientWriteNodeRootFile(
@@ -145,14 +143,6 @@ declare module '*_build/js/release/build/platform_node/local_filesystem/local_fi
     loan: unknown,
     overwrite: boolean,
     beforeRename: () => boolean,
-  ): undefined;
-
-  export const clientStageNodePayloadFile: PayloadFileOperation;
-  export const clientStopNodePayloadFile: PayloadFileOperation;
-  export const clientSealNodePayloadFile: PayloadFileOperation;
-  export function clientRunNodePayloadFileOperation(
-    operate: PayloadFileOperation,
-    borrow: (run: PayloadFileOperation) => string,
   ): undefined;
 
   export function clientReclaimNodeRootFile(

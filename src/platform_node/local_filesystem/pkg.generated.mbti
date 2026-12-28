@@ -32,14 +32,6 @@ pub fn client_remove_node_root_directory(NodeRootDirectoryLoan, String, UInt64, 
 
 pub fn client_reopen_node_root_file(NodeRootReaderGeneration, () -> NodeRootReaderFile, (NodeRootReaderFile) -> NodeRootReaderObservation) -> NodeRootReaderObservation
 
-pub fn client_run_node_payload_file_operation((NodePayloadFileLoan) -> String, ((NodePayloadFileLoan) -> String) -> String) -> Unit
-
-pub fn client_seal_node_payload_file(NodePayloadFileLoan) -> String
-
-pub fn client_stage_node_payload_file(NodePayloadFileLoan) -> String
-
-pub fn client_stop_node_payload_file(NodePayloadFileLoan) -> String
-
 pub fn client_walk_node_project_directory(NodeProjectDirectoryCursor, NodeProjectDirectoryWalkLimits, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @journal.HostError]]
 
 pub fn client_write_node_root_file(Bytes, Int32, (Int32) -> Unit, (Int32, Int32, (NodeRootWriterLoan) -> Unit) -> Unit) -> Unit
@@ -69,9 +61,6 @@ pub fn NodeBorrowedFileStat::mode(Self) -> Int32
 
 #external
 pub type NodeOrdinaryFileWritePort
-
-#external
-pub type NodePayloadFileLoan
 
 pub(all) struct NodeProjectDirectoryCursor {
   next : () -> Bytes?
