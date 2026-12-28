@@ -49,17 +49,25 @@ test "fixed input Evidence quotes the original physical call set before any send
   let meter = @encode.measuring_writer(8192, 128, 8)
   evidence.emit(scope, meter)
   let (size, _, _) = @encode.observed_writer_usage(meter)
+  // The saved permission itself is part of the measured Evidence wire.
+  let bounded = prepare_client_model_evaluation_input(prepared, {
+    ..audience,
+    max_bytes: size,
+  }).unwrap()
+  let meter = @encode.measuring_writer(size, 128, 8)
+  bounded.emit(scope, meter)
+  let (bounded_size, _, _) = @encode.observed_writer_usage(meter)
   assert_true(
     prepare_client_model_evaluation_input(prepared, {
       ..audience,
-      max_bytes: size,
+      max_bytes: bounded_size,
     })
     is Some(_),
   )
   assert_true(
     prepare_client_model_evaluation_input(prepared, {
       ..audience,
-      max_bytes: size - 1,
+      max_bytes: bounded_size - 1,
     })
     is None,
   )
@@ -109,6 +117,15 @@ test "fixed input Evidence quotes the original physical call set before any send
     () => true,
   ).unwrap()
   let saved = original.evaluation.unwrap()
+  assert_eq(saved.max_bytes_for(scope, audience), Some(8192))
+  assert_eq(
+    saved.max_bytes_for(scope, { ..audience, max_bytes: 16384, }),
+    Some(8192),
+  )
+  assert_eq(
+    saved.max_bytes_for(scope, { ..audience, max_bytes: 4096, }),
+    Some(4096),
+  )
   assert_eq(
     saved.original_at(scope, audience, 1),
     Some(("é\r\n1", "{\"known\":[]}")),

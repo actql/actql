@@ -10013,6 +10013,7 @@ pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, 
 pub struct ClientSavedModelEvaluationInput {
   // private fields
 }
+pub fn ClientSavedModelEvaluationInput::max_bytes_for(Self, @run_publication.BoundModelInvocationScope, ClientModelEvaluationAudience) -> Int32?
 pub fn ClientSavedModelEvaluationInput::original_at(Self, @run_publication.BoundModelInvocationScope, ClientModelEvaluationAudience, Int32) -> (String, String)?
 
 pub(all) struct ClientSavedOwnerCursorKey {

@@ -18,6 +18,7 @@ pub struct ClientSavedModelEvaluationInput {
   priv target : String
   priv destination : String
   priv policy_cid : String
+  priv max_bytes : Int32?
   priv inputs : Array[Json]
 }
 
@@ -32,6 +33,18 @@ fn read_client_saved_model_evaluation_input(
       value, "authorityScopeCid",
     )
     let policy_cid = @checkpoint.model_original_text(value, "policyCid")
+    // A preflight saved before this field was recorded is still a fixed
+    // input original, but supplies no byte permission for optional disclosure.
+    let max_bytes = try {
+      let saved = @checkpoint.model_original_integer(value, "maxBytes")
+      if saved > 0L && saved <= 2147483647L {
+        Some(saved.to_int())
+      } else {
+        None
+      }
+    } catch {
+      _ => None
+    }
     guard @publication.valid_contract_cid(authority_scope_cid) &&
       @publication.valid_contract_cid(policy_cid) &&
       @checkpoint.model_original_field(value, "inputs") is Array(inputs) &&
@@ -45,6 +58,7 @@ fn read_client_saved_model_evaluation_input(
       target: @checkpoint.model_original_text(value, "target"),
       destination: @checkpoint.model_original_text(value, "destination"),
       policy_cid,
+      max_bytes,
       inputs,
     })
   } catch {
@@ -54,18 +68,32 @@ fn read_client_saved_model_evaluation_input(
 
 ///|
 /// The caller must still check current custody and match the settled Attempt.
-pub fn ClientSavedModelEvaluationInput::original_at(
+pub fn ClientSavedModelEvaluationInput::max_bytes_for(
   self : Self,
   scope : @publication.BoundModelInvocationScope,
   audience : ClientModelEvaluationAudience,
-  ordinal : Int32,
-) -> (String, String)? {
+) -> Int32? {
   guard @publication.model_invocation_scope_cid(self.scope) ==
     @publication.model_invocation_scope_cid(scope) &&
     self.authority_scope_cid == audience.authority_scope_cid &&
     self.target == audience.target &&
     self.destination == audience.destination &&
     self.policy_cid == audience.policy_cid &&
+    audience.max_bytes > 0 &&
+    self.max_bytes is Some(max_bytes) else {
+    return None
+  }
+  Some(max_bytes.min(audience.max_bytes))
+}
+
+///|
+pub fn ClientSavedModelEvaluationInput::original_at(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+  audience : ClientModelEvaluationAudience,
+  ordinal : Int32,
+) -> (String, String)? {
+  guard self.max_bytes_for(scope, audience) is Some(max_bytes) &&
     self.inputs.get(ordinal) is Some(entry) &&
     @publication.model_invocation_scope_slot(scope, ordinal)
     is Some((slot, _, semantic)) else {
@@ -80,11 +108,8 @@ pub fn ClientSavedModelEvaluationInput::original_at(
     let context_manifest = @checkpoint.model_original_text(
       entry, "contextManifest",
     )
-    guard audience.max_bytes > 0 &&
-      @scalar.utf8_length_within(rendered_input, audience.max_bytes)
-      is Some(bytes) &&
-      @scalar.utf8_length_within(context_manifest, audience.max_bytes - bytes)
-      is Some(_) else {
+    guard @scalar.utf8_length_within(rendered_input, max_bytes) is Some(bytes) &&
+      @scalar.utf8_length_within(context_manifest, max_bytes - bytes) is Some(_) else {
       return None
     }
     Some((rendered_input, context_manifest))

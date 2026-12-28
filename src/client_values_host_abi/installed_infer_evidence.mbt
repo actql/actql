@@ -256,6 +256,17 @@ async fn InstalledEvaluation::publication_manifest(
   record : async (Json) -> Bool noraise,
   authority_scope_cid~ : String,
 ) -> Unit noraise {
+  let requested_audience : @host.ClientModelEvaluationAudience = {
+    authority_scope_cid,
+    target,
+    destination: self.destination,
+    policy_cid: view.policy.1,
+    max_bytes: self.max_bytes,
+  }
+  let (max_bytes, decision) = work.original_evaluation_policy(
+    requested_audience,
+  )
+  let audience = { ..requested_audience, max_bytes, }
   let policy : Json = {
     "kind": view.policy.0,
     "cid": view.policy.1,
@@ -275,7 +286,7 @@ async fn InstalledEvaluation::publication_manifest(
     "policy": policy,
     "calls": calls,
     "maxCalls": calls.length(),
-    "maxBytes": self.max_bytes,
+    "maxBytes": max_bytes,
   }
   let current = () => work.evaluation_current(view)
   let binding = (index : Int32, semantic : String, wires : Json) => {
@@ -365,7 +376,7 @@ async fn InstalledEvaluation::publication_manifest(
     }
     manifest
   }
-  if !owns_capture {
+  if !owns_capture || decision is Some(RequiredUnavailable) {
     ignore(record(manifest(RequiredUnavailable)))
     return
   }
@@ -374,30 +385,18 @@ async fn InstalledEvaluation::publication_manifest(
     for entry in view.slots {
       total += entry.geometry.0.to_int64()
     }
-    if total > self.max_bytes.to_int64() {
+    if total > max_bytes.to_int64() {
       statuses.fill(BudgetExceeded)
       ignore(record(manifest(BudgetExceeded)))
       return
     }
   }
-  guard work.begin_evaluation_usage(self.max_bytes) is Some((usage, capture)) else {
+  guard work.begin_evaluation_usage(max_bytes) is Some((usage, capture)) else {
     ignore(record(manifest(RequiredUnavailable)))
     return
   }
   defer ignore(@model.release_verified_model_capture(capture))
   let mut recorded = false
-  let audience : @host.ClientModelEvaluationAudience = {
-    authority_scope_cid,
-    target,
-    destination: self.destination,
-    policy_cid: view.policy.1,
-    max_bytes: self.max_bytes,
-  }
-  let decision = work.original_evaluation_decision(audience)
-  if decision is Some(RequiredUnavailable) {
-    ignore(record(manifest(RequiredUnavailable)))
-    return
-  }
   let permission = Ref(decision.map(value => value is Complete))
   let borrow_input = if self.kind == "usage" {
     None
