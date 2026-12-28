@@ -157,6 +157,15 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     @strategy.captured_source_input_original_matches(dag, 0, 2, sources[0]),
   )
   assert_false(@strategy.captured_task_completed(dag, 0))
+  assert_false(
+    @strategy.captured_source_input_original_matches(
+      dag,
+      0,
+      0,
+      sources[0],
+      after_completion=true,
+    ),
+  )
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   let pending = @strategy.captured_supplied_task_input(dag, 0).unwrap()
   assert_true(@execution.supplied_relation_read_available(pending))
@@ -372,7 +381,13 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     }),
   )
   assert_false(
-    @strategy.captured_source_input_original_matches(dag, 0, 0, sources[0]),
+    @strategy.captured_source_input_original_matches(
+      dag,
+      0,
+      0,
+      sources[0],
+      after_completion=true,
+    ),
   )
   output_live.val = false
   for original in operations {
