@@ -16,7 +16,9 @@ struct NativeLocalHostConnection {
   mut worker_provisioning_attempt : NativeLocalWorkerProvisioningAttempt?
   mut reviewer_signing_attempt : NativeLocalInitialResolutionSigning?
   mut host_attestation_signing_attempt : NativeLocalInitialHostAttestationSigning?
-  returned_discovery_credentials : Array[@credential_resource.NativeReturnedSourceReadGrant]
+  returned_discovery_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ]
   configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut packaged_runtime : NativeLocalRuntimeBinding?
   mut closed : Bool
@@ -485,7 +487,8 @@ fn NativeLocalHostConnection::close_journal_database(
       match
         self.journal.transaction(() => {
           self.journal.retire_returned_source_credentials_in_write(
-            self.returned_discovery_credentials, operations,
+            self.returned_discovery_credentials,
+            operations,
           )
         }) {
         Err(issue) => return Err(Journal(issue))

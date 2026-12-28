@@ -327,7 +327,10 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
             guard returned else { return false }
             match returned_grant() {
               Some(grant) =>
-                journal.retain_discovery_credential_for_close(issuer.database, grant)
+                journal.retain_discovery_credential_for_close(
+                  issuer.database,
+                  grant,
+                )
               None => true
             }
           })
@@ -336,7 +339,10 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
         if returned_grant() is Some(grant) &&
           !journal.retire_discovery_credential(grant) {
           let retain_return = () => {
-            journal.retain_discovery_credential_for_close(issuer.database, grant)
+            journal.retain_discovery_credential_for_close(
+              issuer.database,
+              grant,
+            )
           }
           if !retain_return() {
             retain_cleanup(retain_return)
