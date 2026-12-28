@@ -214,8 +214,8 @@ test "sealed completed file listing reports round trip with the original Source 
   let contract = "sha256:" + "b".repeat(64)
   let original = "sha256:" + "d".repeat(64)
   let completed = "2026-10-03T00:00:01.000Z"
-  let mime_parameter = "x".repeat(241)
-  let rows = Array::makei(64, index => {
+  let mime_parameter = "x".repeat(128)
+  let rows = Array::makei(101, index => {
     let row : @publication.CompletedFileListingReportRow = {
       row_ordinal: index,
       resource_ref_cid: "sha256:" + @sha.hex(@utf8.encode(index.to_string())),

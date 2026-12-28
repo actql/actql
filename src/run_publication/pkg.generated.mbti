@@ -78,6 +78,8 @@ pub fn admit_checked_run_publication(RunEvidenceValue, RunEvidenceValue, RunEvid
 
 pub fn admit_completed_source_input_logical(RunEvidenceValue, String, String, String, String, Int32, Int32, Int32) -> Result[String, SourceInputLogicalIssue]
 
+pub fn admit_completed_source_observation(String) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+
 pub fn admit_completed_source_observation_binding(RunEvidenceValue, RunEvidenceValue, String, String, String, String, Int32, Int32, Int32, input_order_limits? : (Int32, Int32, Int32)) -> Result[String, SourceInputObservationIssue]
 
 pub fn admit_effect_apply_receipt_for_member(EffectPreviewIdentity, Int32, String, Int32, Int32, Int32) -> Result[PublicationContract, EffectApplyReceiptBindingIssue]
@@ -459,6 +461,8 @@ pub fn complete_effect_preview_dispatch_keys(String, Array[Array[String]], Strin
 pub fn complete_effect_preview_dispatch_keys_with_identity(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue]
 
 pub fn completed_effect_preview_retained_inventory(EffectPreviewIdentity, String) -> EffectPreviewIdentityConstructionInventory?
+
+pub fn completed_source_observation_within_limits(RunEvidenceValue) -> Bool
 
 pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> String
 

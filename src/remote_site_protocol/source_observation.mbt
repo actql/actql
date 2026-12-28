@@ -37,7 +37,8 @@ pub fn prepare_remote_source_observation(
     started_at.is_empty() ||
     completed_at.is_empty() ||
     @utf8.encode(started_at).length() > 32 ||
-    @utf8.encode(completed_at).length() > 32 {
+    @utf8.encode(completed_at).length() > 32 ||
+    !@publication.completed_source_observation_within_limits(source) {
     return Err(InvalidDispatch)
   }
   let source_wire = @publication.run_evidence_value_json(source)
@@ -48,7 +49,7 @@ pub fn prepare_remote_source_observation(
         evidence_root(
           source_wire,
           @publication.COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
-          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_NODES,
+          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
           @publication.COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
         ),
       ),
@@ -152,17 +153,17 @@ pub fn admit_remote_source_observation_json(
         Err(_) => raise EvidenceJsonStop
       }
     }
+    guard @publication.admit_completed_source_observation(
+        evidence_text(object, "source_evidence_wire"),
+      )
+      is Ok(source) else {
+      raise EvidenceJsonStop
+    }
     let value = match
       prepare_remote_source_observation(
         request,
         evidence_int(object, "task_ordinal"),
-        admit(
-          "source_evidence",
-          "source_evidence_wire",
-          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
-          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_NODES,
-          @publication.COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
-        ),
+        source,
         admit(
           "source_input_logical",
           "input_logical_wire",
