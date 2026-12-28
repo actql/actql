@@ -69,6 +69,24 @@ test('real declared providers supply runtime, adapter and static asset inventory
   assert.equal(packageManifest.dependencies['@duckdb/node-api'], '2.0.1-r.1');
 });
 
+test('npm includes Local filesystem runtime and excludes stale SQLite scope output', t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'local-node-platform-pack-')));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  put(root, 'package.json', readFileSync(join(repository, 'packages/local-node/package.json'), 'utf8'));
+  const directory = '_build/js/release/build/platform_node';
+  const filesystem = `${directory}/local_filesystem/local_filesystem.js`;
+  const stale = `${directory}/sqlite_scope/sqlite_scope.js`;
+  put(root, filesystem, 'export const mounted = true;\n');
+  put(root, stale, 'export const retired = true;\n');
+
+  const packed = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'],
+    {cwd: root, encoding: 'utf8', timeout: 20_000, env: {...process.env,
+      npm_config_cache: join(root, 'cache'), npm_config_update_notifier: 'false'}});
+  const [receipt] = JSON.parse(packed) as [{files: {path: string}[]}];
+  assert.ok(receipt.files.some(({path}) => path === filesystem));
+  assert.ok(!receipt.files.some(({path}) => path === stale));
+});
+
 test('a physical Host installation needs no artificial MoonBit provider bundle', t => {
   const {root, manifest, write, generate} = fixture(t);
   delete manifest.installation.providerBundle;
