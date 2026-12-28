@@ -343,6 +343,8 @@ fn native_local_http_source_charge_failure(
   match issue {
     Physical(RetentionLimit | ExecutionLimit | TransferLimit) =>
       HttpResponseLimit
+    InputKeys(DuplicateKey(_, _))
+    | Residual(Execution(InputKey(_, DuplicateKey(_, _)))) => HttpDuplicateKey
     Physical(DurationLimit) | Source(ListingLimit(ListingDuration)) =>
       HttpDurationLimit
     Source(ListingLimit(ListingItems)) =>

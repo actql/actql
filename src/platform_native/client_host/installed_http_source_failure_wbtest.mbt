@@ -89,3 +89,20 @@ test "File Listing limits keep the corresponding public Source refusal" {
     )
   }
 }
+
+///|
+test "HTTP Source keeps the original key validation refusal across capture modes" {
+  let duplicate : @execution.InputKeyIssue = DuplicateKey(0, 2)
+  for
+    issue in [
+      @rows.RowHostIssue::InputKeys(duplicate),
+      @rows.RowHostIssue::Residual(Execution(InputKey(0, duplicate))),
+    ] {
+    assert_eq(
+      native_local_http_source_charge_failure(issue).diagnostic(),
+      (
+        "ACTQL_E_SOURCE_INVALID_RESPONSE", "The Source provider returned a duplicate key",
+      ),
+    )
+  }
+}
