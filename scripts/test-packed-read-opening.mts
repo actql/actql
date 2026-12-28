@@ -72,6 +72,7 @@ const httpsGroups = [
 const groups: {name: string; file: string; pattern?: string; expectedTests?: number}[] = [
   {name: 'opening-and-receipt-local', file: 'client-read-opening-local.test.mjs'},
   ...httpsGroups,
+  {name: 'current-account-https', file: 'client-read-current-account.test.mjs', expectedTests: 1},
   {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs'},
   {name: 'lost-terminator', file: 'client-read-terminator.test.mjs'},
   {name: 'explicit-reordered-read', file: 'client-read-reorder.test.mjs'},
