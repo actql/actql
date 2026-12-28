@@ -2,7 +2,7 @@ import {salesforceReadProfile} from './adopted-salesforce-source-adoption.fixtur
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
-import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
+import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {basename, join} from 'node:path';
@@ -102,6 +102,7 @@ type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
   targetReadOutcome?: 'allow' | 'delegate';
+  namedReadReviewer?: boolean;
   decide?: HostDecider;
   commitOutcome?: 'allow' | 'delegate' | 'deny';
   hostSignOutcome?: 'allow' | 'deny';
@@ -122,7 +123,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite, otherSourceFirst,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', targetReadOutcome = 'allow',
-  hostSignOutcome = 'allow', effectReviewReaders, distinctCliAliases}: UpdateOptions) {
+  hostSignOutcome = 'allow', effectReviewReaders, distinctCliAliases, namedReadReviewer}: UpdateOptions) {
   const org = await openSalesforceEffectSiteFixture(t, {statefulRecords: true, loseWriteReplyOnce,
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
@@ -147,7 +148,9 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   const operatorHome = join(root, 'operator');
   const operatorConfig = join(operatorHome, '.config', 'actql');
   await mkdir(operatorConfig, {recursive: true, mode: 0o700});
-  await writeFile(join(operatorConfig, 'host.json'), canonicalJson({version: 'actql-host/0.1'}), {mode: 0o600});
+  if (!namedReadReviewer) {
+    await writeFile(join(operatorConfig, 'host.json'), canonicalJson({version: 'actql-host/0.1'}), {mode: 0o600});
+  }
   process.env.HOME = operatorHome;
   const runtime = fileURLToPath(new URL('./_build/local-runtime', salesforceLocalPackage));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
@@ -175,6 +178,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     account.entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-answer');
   }
   const permission = residentSourceFixturePermission;
+  const readSigner = namedReadReviewer ? await stageReadReviewer(source, operatorConfig) : undefined;
   const model = modelSource ? await prepareSalesforceQueryModel(t, root, source, modelSource,
     artifact.localRuntime.sha256, principal, connection) : undefined;
   const modelAccess = model ? [
@@ -224,6 +228,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
       connection: {any_of: [`salesforce:${org.orgId}`]}}] : []),
     permission('reviewer-run', 'run', 'resolve'),
     {...permission('host-attestation', attestation, 'sign'), outcome: hostSignOutcome},
+    ...(readSigner === undefined ? [] : [permission('read-reviewer-sign', readSigner.resource, 'sign')]),
   ].map(entry => ({...entry, principal: {any_of: [principal]}}))
     .concat(modelAccess)
     .sort((left, right) => left.entry_id.localeCompare(right.entry_id));
@@ -350,6 +355,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   config.native.local.account_id = account.account_id;
   config.native.local.principal = principal;
   if (effectReviewReaders !== undefined) config.native.local.effect_review_readers = effectReviewReaders;
+  if (readSigner !== undefined) config.native.local.reviewer_file = readSigner.reviewerFile;
   if (model) {
     config.native.check_environment.evidence_bundle_cid = model.environmentCid;
     config.native.local.model_http_installations = [model.configured.installation];
@@ -362,6 +368,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   config.native.local.installation_files = [
     ...config.native.local.installation_files, ...installations.flatMap(item => Object.values(item)), 'host.json',
     ...(conflictingSite ? [siteFile] : []),
+    ...(readSigner === undefined ? [] : [readSigner.reviewerFile, readSigner.signingFile]),
   ].sort();
   await writeFile(configPath, canonicalJson(config));
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source, initializeSigning: true});
@@ -379,8 +386,42 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     closeHosts.push(original.close);
     return original;
   };
-  return {directory, configurationDirectory: source, hostInput, mapping, members, open, org, model,
+  return {directory, configurationDirectory: source, hostInput, mapping, members, open, org, model, readSigner,
     credentialRequests: () => credentialRequests};
+}
+
+async function stageReadReviewer(directory: string, operatorDirectory: string) {
+  const {privateKey, publicKey} = generateKeyPairSync('ed25519');
+  const pem = publicKey.export({format: 'pem', type: 'spki'});
+  const reviewerId = 'salesforce-read-reviewer', keyId = 'salesforce-read-reviewer-key';
+  const signingResource = 'key/' + keyId;
+  const privateFile = 'read-reviewer.key.pem', publicFile = 'read-reviewer.pub.pem';
+  const reviewerFile = 'read-reviewer.json', signingFile = 'read-reviewer-signing.json';
+  const checkpointKinds = ['read_access'];
+  const reviewer = {principal, connection, enabled: true, key_id: keyId, public_key_pem: pem};
+  const host = {version: 'actql-host/0.1', signers: {
+    [reviewerId]: {principal, key_id: keyId, private_key: './' + privateFile, public_key: './' + publicFile,
+      checkpoint_kinds: checkpointKinds},
+  }};
+  const files = {
+    [reviewerFile]: canonicalJson({version: 'actql-config/0.1',
+      native: {effect_reviewer: {...reviewer, reviewer_id: reviewerId}}}),
+    [signingFile]: canonicalJson({version: 'actql-config/0.1', native: {signing_key: {...reviewer,
+      private_key_file: privateFile, checkpoint_kinds: checkpointKinds, purpose: 'reviewer_proof',
+      resource: signingResource,
+    }}}),
+  };
+  const hostConfiguration = join(operatorDirectory, 'host.json');
+  await Promise.all([
+    ...Object.entries(files).map(([file, contents]) =>
+      writeFile(join(directory, file), contents, {mode: 0o600, flag: 'wx'})),
+    writeFile(join(operatorDirectory, privateFile), privateKey.export({format: 'pem', type: 'pkcs8'}),
+      {mode: 0o600, flag: 'wx'}),
+    writeFile(join(operatorDirectory, publicFile), pem, {mode: 0o600, flag: 'wx'}),
+    writeFile(hostConfiguration, canonicalJson(host), {mode: 0o600, flag: 'wx'}),
+  ]);
+  return {reviewerFile, signingFile, resource: signingResource,
+    reviewerId, keyId, sign: (bytes: Uint8Array) => sign(null, bytes, privateKey)};
 }
 
 async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, options: UpdateOptions = {},

@@ -589,12 +589,7 @@ if (process.argv[2] === 'read-committed-source-update') {
   throw new Error(`The Salesforce Host did not stop at the ${at} COMMIT`);
 }
 
-async function submitSalesforceQueryEffectThroughCli(
-  host: UpdateHost, directory: string, profilePaths: readonly string[], staging: string, document: string,
-  {reviewDenied = true, nonce = 'duckdb-effect-native', siteAcquisition = false} = {},
-): Promise<{kind: 'submit'} & HeldLocalUpdate> {
-  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
-  assert(cli);
+async function stageSalesforceCliCredential(directory: string, profilePaths: readonly string[]) {
   const sites = await Promise.all(profilePaths.map(async path => JSON.parse(await readFile(path, 'utf8')) as {
     cliAlias: string; cliUsername: string; orgId: string; apiOrigin: string;
   }));
@@ -628,6 +623,16 @@ console.log(JSON.stringify({status: 0, result}));
 `, {mode: 0o700});
   await promisify(execFile)(process.execPath, ['--check', credentialCommand]);
 
+  return {bin, trace};
+}
+
+async function submitSalesforceQueryEffectThroughCli(
+  host: UpdateHost, directory: string, profilePaths: readonly string[], staging: string, document: string,
+  {reviewDenied = true, nonce = 'duckdb-effect-native', siteAcquisition = false} = {},
+): Promise<{kind: 'submit'} & HeldLocalUpdate> {
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  const {bin, trace} = await stageSalesforceCliCredential(directory, profilePaths);
   const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
     './_build/local-runtime', salesforceLocalPackage)));
   const run = (...args: string[]) => promisify(execFile)(cli, [
@@ -965,6 +970,113 @@ async function checkAdoptedSalesforceIdentities(
 
 export function registerSalesforceApprovalTests() {
   registerSalesforceSourceEffectTest('query');
+  for (const entry of ['cli', 'sdk'] as const) {
+    test(`adopted Salesforce ReadAccess uses the registered reviewer through ${entry}`, async t => {
+      const id = 'a00000000000001';
+      const options = {initialTransport: 'local', valuesIds: [id], targetReadOutcome: 'delegate',
+        effectReviewReaders: [principal], storeObjects: 9,
+        namedReadReviewer: true} as const;
+      const installation = await installAdoptedSalesforceUpdate(t, options);
+      const {directory, configurationDirectory, hostInput, open, org, readSigner, members} = installation;
+      assert.ok(readSigner);
+      const first = org.seen.length;
+      const reviewerGrants = () => readSourceJournal(directory, db => db.prepare(`
+        SELECT body FROM actql_records WHERE namespace = 'client_local_grant_originals' ORDER BY record_key
+      `).all().map(({body}) => JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')))
+        .filter(original => original.signing_purpose === 'reviewer_proof').map(original => JSON.parse(original.grant)));
+      assert.deepEqual(reviewerGrants(), []);
+
+      const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+      assert.ok(cli);
+      const {bin} = await stageSalesforceCliCredential(directory,
+        members.map(member => join(configurationDirectory, member.installation.site_file)));
+      const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
+        './_build/local-runtime', salesforceLocalPackage)));
+      const native = (...args: string[]) => promisify(execFile)(cli, ['--mode', 'local',
+        '--config-root', configurationDirectory, '--config-file', 'config.json',
+        '--input-root', directory, ...args],
+      {cwd: directory, timeout: 15_000, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
+        PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter)}});
+      const nonce = 'salesforce-named-read-reviewer';
+      const original = await holdAdoptedSalesforceUpdate(t, nonce, options, installation);
+      const {run: {ref}, held, signer, submissionRef} = original;
+      const checkpoint = held.checkpoint;
+      assert.equal(checkpoint?.kind, 'read_access');
+      assert.equal(org.seen.length, first);
+      assert.deepEqual(reviewerGrants(), []);
+      const signal = AbortSignal.timeout(15_000);
+      let savedAnswer: SignedCheckpointAnswer | undefined;
+      if (entry !== 'sdk') {
+        await assert.rejects(native('approve', checkpoint.checkpoint_id, '--signer', 'unregistered-read-reviewer'),
+          (error: {stderr?: string}) => /LocalConfiguredCheckpointSignerUnavailable/u.test(error.stderr ?? ''));
+        assert.deepEqual(reviewerGrants(), []);
+        assert.equal(org.seen.length, first);
+        await native('approve', checkpoint.checkpoint_id, '--signer', readSigner.reviewerId, '--wait', '--json');
+      } else {
+        assert.ok(signer);
+        const {client, close} = await open('local');
+        try {
+          const original = await client.attach(ref, {signal});
+          const {items} = await client.checkpoints({checkpointId: checkpoint.checkpoint_id});
+          assert.equal(items.length, 1);
+          const [review] = items;
+          assert.equal(review.kind, 'read_access');
+          assert.equal(review.phase, 'preflight');
+          assert.equal(review.checkpointCid, checkpoint.checkpoint_cid);
+          const foreign = await signCheckpointAnswer(review, 'approved', {...signer, reviewerId: readSigner.reviewerId});
+          const rejected = await client.resolveCheckpoints([foreign], {signal});
+          assert.deepEqual(rejected.results.map(item => item.status), ['invalid']);
+          assert.deepEqual((await original.status({signal})).checkpoint, checkpoint);
+          assert.deepEqual(reviewerGrants(), []);
+          assert.equal(org.seen.length, first);
+          const signed = await signCheckpointAnswer(review, 'approved',
+            {...readSigner, authorityScopeCid: ref.authorityScopeCid});
+          const accepted = await client.resolveCheckpoints([signed], {signal});
+          assert.deepEqual(accepted.results.map(item => [item.status, item.checkpointCid]),
+            [['committed', checkpoint.checkpoint_cid]]);
+          assert.deepEqual(accepted.signed, [signed]);
+          savedAnswer = signed;
+          await original.wait({signal});
+        } finally {await close();}
+      }
+
+      const target = '/services/data/v62.0/sobjects/' + resource;
+      const calls = () => org.seen.slice(first).map(({method, path}) => [method, path?.split('?')[0]]);
+      assert.deepEqual(calls(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
+      const grants = reviewerGrants();
+      assert.equal(grants.length, entry === 'sdk' ? 0 : 2);
+      for (const grant of grants) {
+        assert.equal(grant.key_id, readSigner.keyId);
+        assert.equal(grant.checkpoint_kind, 'read_access');
+        assert.equal(grant.checkpoint_cid, checkpoint.checkpoint_cid);
+      }
+      await writeFile(join(directory, 'named-read-ref.json'), canonicalJson(ref), {mode: 0o600, flag: 'wx'});
+      await writeFile(join(directory, 'named-read-submission.json'), canonicalJson(submissionRef),
+        {mode: 0o600, flag: 'wx'});
+      const cold = JSON.parse((await native('status', '--ref-file', 'named-read-ref.json',
+        '--submission-ref-file', 'named-read-submission.json', '--json')).stdout);
+      assert.deepEqual(cold.ref, ref);
+      assert.deepEqual(cold.submissionRef, submissionRef);
+      assert.equal(cold.state.run_id, held.run_id);
+      assert.equal(cold.state.status, 'waiting_checkpoint');
+      assert.equal(cold.state.checkpoint?.kind, 'effect_set');
+      assert.notEqual(cold.state.checkpoint.checkpoint_cid, checkpoint.checkpoint_cid);
+      assert.equal(cold.state.control?.physical_stop, 'confirmed');
+      if (entry === 'sdk') {
+        assert.ok(savedAnswer);
+        const replay = await runLocalUpdateStep({host: hostInput, kind: 'replay-read',
+          original: {ref, held, submissionRef}, answer: savedAnswer});
+        assert.equal(replay.kind, 'replay-read');
+        assert.notEqual(replay.pid, process.pid);
+        assert.equal(replay.state.run_id, held.run_id);
+        assert.deepEqual(replay.state.checkpoint, cold.state.checkpoint);
+        assert.deepEqual(replay.state.control, cold.state.control);
+      }
+      assert.deepEqual(reviewerGrants(), grants);
+      assert.deepEqual(calls(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
+    });
+  }
+
   test('adopted Local Salesforce UPDATE is held, approved and applied once across processes', async t => {
     const {hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {});
     const id = 'a00000000000001';
