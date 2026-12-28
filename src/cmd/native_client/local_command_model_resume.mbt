@@ -158,9 +158,13 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       command,
       child,
     )
-    PresentedCommand(
-      reply.unwrap_or_else(() => stop("LocalOriginalModelClaimUnavailable")),
-    )
+    let body = reply.unwrap_or_else(() => {
+      stop("LocalOriginalModelClaimUnavailable")
+    })
+    // Present the retained Run observation after the same Model Work returns.
+    // Checkpoint continuation already returns JSON regardless of CLI flags.
+    self.run_reply = Some(RunJson)
+    PresentedCommand(body)
   })
 }
 
