@@ -119,7 +119,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
   const metadataFile = providerName + '-metadata.json', siteFile = providerName + '-site.json';
   const token = 'local-warehouse-fixture-token';
   const paths = '/bigquery/v2/projects/acme-project';
-  const snowHandle = 'original-ordered-statement';
+  const snowHandle = () => 'ordered-statement-' + identity;
   const requireJob = (pathname: string, route: 'jobs' | 'queries') => {
     assert(identity && statement);
     assert.equal(pathname, paths + '/' + route + '/' + identity);
@@ -174,10 +174,11 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
         identity = id;
         statement = sql;
         physicalRows = await data.execute(sql);
-        return {status: 202, rawBody: pending(snowHandle)};
+        return {status: 202, rawBody: pending(snowHandle())};
       }},
-      {method: 'GET', pathname: '/api/v2/statements/' + snowHandle, handle(request) {
+      {method: 'GET', pathname: /^\/api\/v2\/statements\/ordered-statement-/, handle(request) {
         assert(identity && statement && physicalRows);
+        assert.equal(request.pathname, '/api/v2/statements/' + snowHandle());
         assert.deepEqual(request.query, {});
         const delegated = statement.startsWith('WITH __actql_order_seed');
         const rowType = [
@@ -186,7 +187,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
           ...(delegated ? witness.map((name, index) => index === 0 ? {name, type: 'BOOLEAN', nullable: true}
             : {name, type: 'FIXED', precision: 19, scale: 0, nullable: true}) : []),
         ];
-        return {body: {statementHandle: snowHandle, sqlState: '00000', resultSetMetaData: {
+        return {body: {statementHandle: snowHandle(), sqlState: '00000', resultSetMetaData: {
           format: 'jsonv2', numRows: physicalRows.length, rowType, partitionInfo: [{rowCount: physicalRows.length}],
         }, data: physicalRows.map(row => rowType.map(({name}) => cellWire(row[name])))}};
       }},
@@ -243,8 +244,57 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
   const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory}});
   assert.deepEqual(provider.seen(), []);
-  return {client, scratch, provider, data, get statement() {return statement;},
+  function nextStatement() {
+    assert(identity && statement && physicalRows);
+    identity = statement = physicalRows = undefined;
+  }
+  return {client, scratch, provider, data, nextStatement, get statement() {return statement;},
     get identity() {return identity;}, get physicalRows() {return physicalRows;}};
+}
+
+async function checkTextOrder(
+  t: TestContext,
+  original: Awaited<ReturnType<typeof fixture>>,
+  sql: string,
+  format: 'sql' | 'aql-text',
+  expected: unknown,
+  delegatedStatement?: string,
+) {
+  const {client, provider} = original;
+  original.nextStatement();
+  const before = provider.seen().length;
+  const signal = AbortSignal.timeout(30_000);
+  const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format, signal});
+  assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
+  assert.equal(provider.seen().length, before);
+  const run = await client.startSource(sql, {format, signal});
+  const state = await run.wait({until: 'terminal', signal});
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.deepEqual(provider.seen().slice(before).map(request => request.method),
+    bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
+  assert(original.statement && original.identity && original.physicalRows);
+  const actual = canonicalRows(await run.result(results).all({signal}));
+  assert.deepEqual(actual, expected);
+  const explanation = await run.explain({signal});
+  assert.deepEqual(explanation.run_ref, run.ref);
+  const decisions = explanation.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];
+  const orderDecisions = decisions.filter(step => step.operation === 'order_by' || step.operation === 'limit');
+  if (delegatedStatement !== undefined) {
+    assert.equal(original.statement, delegatedStatement);
+    assert.equal(original.physicalRows.length, 1);
+    assert.equal(String(original.physicalRows[0]?.__actql_order_full), String(nineRows.length));
+    assert.equal(String(original.physicalRows[0]?.__actql_order_invalid), '0');
+    assert.deepEqual(orderDecisions.map(step => [step.operation, step.decision]),
+      [['order_by', 'exact'], ['limit', 'exact']]);
+  } else {
+    assert.doesNotMatch(original.statement, /ROW_NUMBER|ORDER BY|LIMIT/i);
+    assert.equal(original.physicalRows.length, baseRows.length);
+    assert(!orderDecisions.some(step => step.decision === 'exact'));
+  }
+  t.diagnostic(JSON.stringify({provider: providerName, format, query: sql, sourceSha: native.sourceSha,
+    run: run.ref, identity: original.identity, sql: original.statement,
+    transferred: original.physicalRows.length, result: actual, decisions}));
 }
 
 const scenarios = [
@@ -373,6 +423,29 @@ for (const scenario of scenarios) {
         }
         t.diagnostic(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
           run: explanation.run_ref, decisions}));
+        if (scenario.name === 'first tied row') {
+          const statement = value.statement;
+          const suffix = ' LIMIT 1 |> RESULT ' + results;
+          await checkTextOrder(t, value,
+            'SELECT ID, SCORE FROM ' + queryTable + ' ' + order + suffix,
+            'sql', expected, statement);
+          await checkTextOrder(t, value,
+            'FROM ' + queryTable + ' |> SELECT ID, SCORE |> ' + order + ' |>' + suffix,
+            'aql-text', expected, statement);
+          await checkTextOrder(t, value,
+            'SELECT ID FROM ' + queryTable + ' ' + order + suffix,
+            'sql', expected.map(row => ({ID: row.ID})), statement);
+        }
+        if (scenario.name === 'residual WHERE') {
+          const [first] = (await value.data.hostRows(0, 1, false))
+            .map(row => ({ID: cellWire(row.ID), SCORE: cellWire(row.SCORE)}));
+          await checkTextOrder(t, value,
+            'SELECT ID, SCORE AS GRADE FROM ' + queryTable + ' ORDER BY GRADE ASC NULLS LAST LIMIT 1 |> RESULT ' + results,
+            'sql', [{ID: first.ID, GRADE: first.SCORE}]);
+          await checkTextOrder(t, value,
+            'FROM ' + queryTable + ' |> SELECT ID, SCORE, SCORE IS NULL AS MARK |> ' + order + ' |> LIMIT 1 |> RESULT ' + results,
+            'aql-text', [{...first, MARK: first.SCORE === null}]);
+        }
       }
       value.scratch.passed();
     } catch (issue) {

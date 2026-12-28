@@ -157,12 +157,14 @@ writes. Read and write connections can use separate identities.
 
 ### Ordered reads
 
-BigQuery can run the ordered slice for a base table when the Program has one
-adopted Source input and exactly two steps, a Sort immediately followed by a
-positive Take (with an optional offset). The adopted read key and all sort
-and projected columns must be supported by the ordered read. A view, a
-filter, or another step leaves sorting and limiting to the Host when Check
-can establish a stable order.
+BigQuery can run the ordered slice for a base table when the checked plan
+has one adopted Source, one Sort and one positive Take, with an optional
+offset. Selecting columns without renaming or computing values can precede,
+follow or sit between the Sort and Take. This applies to structured Programs,
+SQL and AQL Pipe. The adopted read key and all sort and projected columns
+must be supported by the ordered read. The Host sorts and limits plans with
+a filter, renamed columns or computed values when Check establishes a stable
+order. The ordinary read also handles views.
 
 The delegated statement verifies the key across the full input before
 returning the slice. A duplicate key or a violation of the required input

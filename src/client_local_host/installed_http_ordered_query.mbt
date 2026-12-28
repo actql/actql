@@ -7,6 +7,7 @@ pub struct InstalledHttpOrderedQuery {
   priv request : @publication_host.ClientRequestIdentity
   priv completion : @execution.CompletionPreparation
   priv decisions : Array[@environment.SourcePushdownStepDecision]
+  priv output_columns : Array[Int32]
   priv take : @planning.CheckedOrderedSourceTake
   sql : @planning.OrderedSourceSql
 }
@@ -69,6 +70,7 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
         },
       }),
       limits,
+      ordered_read=true,
     )
     is Ok(assessment) else {
     return None
@@ -93,9 +95,11 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
   retain_http_order_residual(read, decisions, ImplementationUnavailable)
   guard @row_source_host.row_input_ordered_output_context(
       acquisition,
-      take.take_step,
+      take.output_step,
     )
-    is Ok(completion) else {
+    is Ok(completion) &&
+    @planning.ordered_source_output_columns(owner, take.output_step, columns)
+    is Some(output_columns) else {
     return None
   }
   Some({
@@ -105,6 +109,7 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
     request: run.request,
     completion,
     decisions,
+    output_columns,
     take,
     sql,
   })
@@ -231,7 +236,7 @@ fn installed_http_ordered_output(
   }).bind(companion => {
     @execution.prepare_bounded_admitted_output(
       @row_source_host.row_input_bound_owner(acquisition),
-      @pipeline.Step(plan.take.take_step),
+      @pipeline.Step(plan.take.output_step),
       expected,
       limits.retention,
     )
@@ -334,22 +339,27 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::accept(
       }
       let plan = self.plan
       match
-        @execution.append_admitted_output_cells(output, width, i => {
-          guard @row_source_host.row_input_acquisition_column_contract(
-              plan.acquisition,
-              i,
-            )
-            is Some(contract) else {
-            return None
-          }
-          @admitted.recheck_runtime_value(row[i].value, contract, {
-            max_nodes: 1,
-            max_depth: 1,
-            max_text_bytes: @row_source_host.row_input_acquisition_limits(
-              plan.acquisition,
-            ).retention.max_text_bytes,
-          })
-        }) {
+        @execution.append_admitted_output_cells(
+          output,
+          plan.output_columns.length(),
+          column => {
+            let i = plan.output_columns[column]
+            guard @row_source_host.row_input_acquisition_column_contract(
+                plan.acquisition,
+                i,
+              )
+              is Some(contract) else {
+              return None
+            }
+            @admitted.recheck_runtime_value(row[i].value, contract, {
+              max_nodes: 1,
+              max_depth: 1,
+              max_text_bytes: @row_source_host.row_input_acquisition_limits(
+                plan.acquisition,
+              ).retention.max_text_bytes,
+            })
+          },
+        ) {
         Ok(_) => self.received += 1
         Err(issue) => return Err(Row(Source(Capture(issue))))
       }

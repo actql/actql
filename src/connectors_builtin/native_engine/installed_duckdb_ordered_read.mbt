@@ -77,7 +77,7 @@ fn client_duckdb_order_candidate(
     is Ok(query) &&
     @row_source_host.row_input_ordered_output_context(
       acquisition,
-      query.take_step,
+      query.output_step,
     )
     is Ok(completion) else {
     return None
@@ -248,7 +248,7 @@ fn reserve_ordered_read(
   let output = match
     @execution.prepare_bounded_admitted_output(
       owner,
-      @pipeline.Step(query.take_step),
+      @pipeline.Step(query.output_step),
       slice.to_int(),
       limits.retention,
     ) {
@@ -339,12 +339,10 @@ pub fn accept_installed_duckdb_ordered_page(
     @duckdb_input.admit_physical_chunk(physical, rows, columns) is Ok(batch) else {
     return Err(@row_source_host.InvalidSpecification)
   }
-  let width = @schema.field_count(
-    @duckdb_input.physical_result_schema(physical),
-  )
+  let selected = read.query.output_columns
   for row in 0..<rows {
-    if @execution.append_admitted_output_cells(read.output, width, column => {
-        @duckdb_input.physical_batch_cell(batch, row, column)
+    if @execution.append_admitted_output_cells(read.output, selected.length(), column => {
+        @duckdb_input.physical_batch_cell(batch, row, selected[column])
       })
       is Err(_) {
       return Err(@row_source_host.InvalidSpecification)

@@ -24,10 +24,9 @@ pub fn prepare_ordered_validation(
     max_value_bytes >= @encode.canonical_number_wire_byte_bound() &&
     @lower.preparation_input_count(prepared) == 1 &&
     input is @pipeline.Input(index) &&
-    @lower.node_count(prepared) == 2 &&
-    query.take_step == 1 &&
     @sourcequery.source_acquisition_unary_steps(query.source, max_work)
-    is Ok([0, 1]) &&
+    is Ok(steps) &&
+    steps.length() == query.output_step + 1 &&
     @lower.preparation_input_keys(prepared, index) is Some(keys) &&
     @evidence.key_witness_count(keys) == 1 &&
     @evidence.key_witness_at(keys, 0) is Some(key) &&

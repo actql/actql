@@ -11,6 +11,8 @@ pub struct NativeSourceOrder {
   count : Int64
   offset : Int64
   take_step : Int32
+  output_step : Int32
+  output_columns : ArrayView[Int32]
   pushdown_steps : ArrayView[@environment.SourcePushdownStepDecision]
   source : @sourcequery.SourceAcquisition
   owner : @lower.BoundPrepared
@@ -36,7 +38,7 @@ pub fn compile_native_source_order(
     requirement : @planning.PushdownRequirement,
   ) -> @environment.PushdownDecision {
     match requirement {
-      OrderKeys(order) if @pipeline.sort_order_input(order) == input =>
+      OrderKeys(order) =>
         match source_numeric_order(schema, owner, order, limits) {
           Some(kernel) => {
             ordered_kernel.val = Some(kernel)
@@ -60,13 +62,21 @@ pub fn compile_native_source_order(
         name_bytes: limits.max_sql_bytes,
         expression: limits.expressions,
       },
+      ordered_read=true,
     )
     is Ok(assessment) else {
     return Err(UnsupportedShape)
   }
   guard @planning.checked_ordered_source_take(assessment)
-    is Some({ order: _, count, offset, take_step, }) &&
+    is Some({ count, offset, take_step, output_step, .. }) &&
     ordered_kernel.val is Some(kernel) else {
+    return Err(UnsupportedShape)
+  }
+  let columns = Array::makei(@schema.field_count(schema), index => {
+    @schema.reference_name(@schema.field_at(schema, index).unwrap().name)
+  })
+  guard @planning.ordered_source_output_columns(owner, output_step, columns)
+    is Some(output_columns) else {
     return Err(UnsupportedShape)
   }
   let terms = @lower.kernel_sort_term_count(kernel)
@@ -112,6 +122,8 @@ pub fn compile_native_source_order(
     count,
     offset,
     take_step,
+    output_step,
+    output_columns: output_columns[:],
     pushdown_steps: @planning.checked_source_pushdown_steps(assessment)[:],
     source,
     owner,

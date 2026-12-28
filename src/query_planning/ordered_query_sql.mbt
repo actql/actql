@@ -23,6 +23,37 @@ let ordered_sql_invalid = "__actql_order_invalid"
 let ordered_sql_multiplicity = "__actql_order_multiplicity"
 
 ///|
+/// Map the checked output fields to the physically validated original fields.
+pub fn ordered_source_output_columns(
+  owner : @lower.BoundPrepared,
+  output_step : Int32,
+  columns : Array[String],
+) -> Array[Int32]? {
+  let prepared = @lower.bound_preparation(owner)
+  let target = @pipeline.Step(output_step)
+  guard @lower.preparation_output_target(prepared) == Some(target) &&
+    @lower.preparation_schema_at(prepared, target) is Some(schema) &&
+    @schema.all_fields_required(schema) &&
+    @schema.field_count(schema) > 0 else {
+    return None
+  }
+  let positions : Map[String, Int32] = Map([])
+  for index, column in columns {
+    positions[column] = index
+  }
+  let selected = []
+  for index in 0..<@schema.field_count(schema) {
+    guard @schema.field_at(schema, index)
+      is Some({ name: @schema.Unqualified(name), .. }) &&
+      positions.get(name) is Some(position) else {
+      return None
+    }
+    selected.push(position)
+  }
+  Some(selected)
+}
+
+///|
 /// One physical statement reads the selected relation once. A single
 /// synthetic row carries the report when there is no admissible slice. Other
 /// replies carry the report alongside the selected rows, within the same Take.
@@ -38,12 +69,11 @@ pub fn render_checked_ordered_source_sql(
 ) -> Result[OrderedSourceSql, @environment.PushdownResidualReason] {
   let order = take.order
   let prepared = @lower.bound_preparation(owner)
-  guard @pipeline.sort_order_input(order) is @pipeline.Input(input) &&
-    physical_equal(
+  guard physical_equal(
       @pipeline.sort_order_pipeline(order),
       @lower.pipeline(prepared),
     ) &&
-    @lower.preparation_input_schema(prepared, input) is Some(schema) &&
+    @lower.preparation_input_schema(prepared, 0) is Some(schema) &&
     @schema.all_fields_required(schema) &&
     @schema.field_count(schema) == columns.length() &&
     !columns.is_empty() &&

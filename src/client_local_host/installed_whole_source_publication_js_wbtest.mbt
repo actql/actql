@@ -74,6 +74,121 @@ async test "warehouse validation retains the full Int64 count under the slice ro
 }
 
 ///|
+test "published SQL and Pipe share the checked Source ordered slice" {
+  let declaration = ordered_source_test_declaration()
+  let environment = pure_provider_environment(declaration)
+  let view = declaration.views[0]
+  let publication : Json = {
+    "environmentCid": Json::string(
+      @checked.checking_environment_cid(environment),
+    ),
+    "aliases": [
+      {
+        "name": "records",
+        "sourceRef": Json::string(view.source_ref),
+        "sourceViewContractCid": Json::string(view.view_cid),
+        "schemaContractCid": Json::string(view.carrier_schema_cid),
+      },
+    ],
+  }
+  let selected = @source_publication.prepare_published_query_environment(
+    environment,
+    publication.stringify(),
+  ).unwrap()
+  let inputs : Array[(@frontend.Format, String, Bool)] = [
+    (
+      @frontend.Sql,
+      "SELECT id, score FROM records ORDER BY score ASC NULLS LAST LIMIT 1 |> RESULT chosen",
+      true,
+    ),
+    (
+      @frontend.Text,
+      "FROM records |> SELECT id, score |> ORDER BY score ASC NULLS LAST |> LIMIT 1 |> RESULT chosen",
+      true,
+    ),
+    (
+      @frontend.Sql,
+      "SELECT id FROM records ORDER BY score ASC NULLS LAST LIMIT 1 |> RESULT chosen",
+      true,
+    ),
+    (
+      @frontend.Sql,
+      "SELECT id, score AS grade FROM records ORDER BY grade ASC NULLS LAST LIMIT 1 |> RESULT chosen",
+      false,
+    ),
+    (
+      @frontend.Text,
+      "FROM records |> SELECT id, score, score IS NULL AS mark |> ORDER BY score ASC NULLS LAST |> LIMIT 1 |> RESULT chosen",
+      false,
+    ),
+  ]
+  for (format, text, delegates) in inputs {
+    let (lowered, catalog) = @source_publication.lower_prepared_published_query(
+      selected,
+      environment,
+      text,
+      format,
+      None,
+      public_primary=true,
+    ).unwrap()
+    let prepared = @publication_host.prepare_parsed_effect_free_client_program(
+      lowered.program.unwrap(),
+      environment,
+      None,
+      @publication_host.client_standard_program_preparation_limits(),
+      source_catalog=Some(catalog),
+    ).unwrap()
+    let graph = @publication_host.prepared_client_graph(prepared)
+    assert_eq(@strategy.graph_task_count(graph), 1)
+    guard select_checked_installed_source_input(prepared, 0, 0, 10000).unwrap()
+      is @sourceviews.WholeInputRoute(original) else {
+      fail("ordered reads must keep the Whole Source proof")
+    }
+    let prefix = @sourceviews.source_acquisition_unary_steps(original, 10000).unwrap()
+    match @query.ordered_source_steps(original, prefix) {
+      Some(ordered) => {
+        assert_true(delegates)
+        assert_true(
+          ordered.sort < ordered.take && ordered.take <= ordered.output,
+        )
+      }
+      None => assert_false(delegates)
+    }
+  }
+}
+
+///|
+fn ordered_source_test_declaration() -> @row_source_host.RowDeclaration {
+  let schema =
+    #|{"id":{"nullable":false,"type":"int64"},"score":{"nullable":true,"type":"int64"}}
+
+  @row_source_host.generate_relation_row_declaration(
+    "pure-provider",
+    "fixture",
+    "fixture/0.1",
+    [
+      {
+        resource: "records",
+        resource_kind: "record",
+        schema_wire: schema,
+        schema_cid: "sha256:" + @sha.text_hex(schema).unwrap(),
+        request_schema_wire: None,
+        facts_wire: Some("{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}"),
+        acquisition_wire: None,
+      },
+    ],
+    {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 100,
+      max_views: 1,
+      max_fields: 2,
+    },
+    pushdown=Some([[OrderBy, Limit]]),
+  ).unwrap()
+}
+
+///|
 async fn check_whole_source_publication_fixture(
   pending~ : Bool,
   ordered~ : Bool = false,
@@ -85,35 +200,7 @@ async fn check_whole_source_publication_fixture(
   earlier_filter~ : Bool = false,
 ) -> Unit {
   let declaration = if ordered {
-    let schema =
-      #|{"id":{"nullable":false,"type":"int64"},"score":{"nullable":true,"type":"int64"}}
-
-    @row_source_host.generate_relation_row_declaration(
-      "pure-provider",
-      "fixture",
-      "fixture/0.1",
-      [
-        {
-          resource: "records",
-          resource_kind: "record",
-          schema_wire: schema,
-          schema_cid: "sha256:" + @sha.text_hex(schema).unwrap(),
-          request_schema_wire: None,
-          facts_wire: Some(
-            "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
-          ),
-          acquisition_wire: None,
-        },
-      ],
-      {
-        max_bytes: 1000000,
-        max_nodes: 100000,
-        max_depth: 100,
-        max_views: 1,
-        max_fields: 2,
-      },
-      pushdown=Some([[OrderBy, Limit]]),
-    ).unwrap()
+    ordered_source_test_declaration()
   } else {
     pure_provider_declaration()
   }
@@ -171,7 +258,7 @@ async fn check_whole_source_publication_fixture(
     }
     let prefix = @sourceviews.source_acquisition_unary_steps(original, 10000).unwrap()
     assert_eq(prefix, [0, 1, 2])
-    assert_false(@query.exclusive_ordered_source_prefix(original, prefix))
+    assert_true(@query.ordered_source_steps(original, prefix) is None)
     return
   }
   let contracts = prepare_installed_sequence_contracts(

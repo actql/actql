@@ -21,6 +21,8 @@ priv struct OrderedTarget {
   owner : @lower.BoundPrepared
   input : Int32
   target : @pipeline.Target
+  sort_step : Int32
+  take_step : Int32
   count : Int64
   offset : Int64
 }
@@ -54,14 +56,64 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
 }
 
 ///|
-pub fn exclusive_ordered_source_prefix(
+pub struct OrderedSourceSteps {
+  sort : Int32
+  take : Int32
+  output : Int32
+}
+
+///|
+/// The terminal chain may include name-preserving column selection. The input
+/// has one consumer, no intermediate Result, and no operation that can change
+/// the rows or their order apart from the selected Sort and Take.
+pub fn ordered_source_steps(
   source : @acquisition.SourceAcquisition,
   prefix : Array[Int32],
-) -> Bool {
+) -> OrderedSourceSteps? {
   let pipeline = @acquisition.source_acquisition_pipeline(source)
-  prefix is [0, 1] &&
-  @pipeline.step_count(pipeline) == 2 &&
-  @pipeline.input_count(pipeline) == 1
+  guard prefix.length() == @pipeline.step_count(pipeline) &&
+    @pipeline.input_count(pipeline) == 1 else {
+    return None
+  }
+  let mut sort = None
+  let mut take = None
+  let mut previous = @acquisition.source_acquisition_input(source)
+  for position, index in prefix {
+    guard index == position &&
+      @pipeline.step_at(pipeline, index)
+      is Some({ operation: @pipeline.Unary(operation), input: Some(input), .. }) &&
+      input == previous else {
+      return None
+    }
+    match @relation.operation(operation) {
+      Select =>
+        for field in 0..<@relation.projection_field_count(operation) {
+          let projection = @relation.projection_field_at(operation, field).unwrap()
+          guard projection.input == projection.output else { return None }
+        }
+      Sort if sort is None => {
+        guard @pipeline.sort_order(pipeline, index) is Some(_) else {
+          return None
+        }
+        sort = Some(index)
+      }
+      Take if sort is Some(_) && take is None => {
+        guard @pipeline.take_order(pipeline, index) is Some(order) &&
+          @pipeline.order_predecessor(order) == Some(previous) else {
+          return None
+        }
+        take = Some(index)
+      }
+      _ => return None
+    }
+    previous = @pipeline.Step(index)
+  }
+  guard sort is Some(sort) &&
+    take is Some(take) &&
+    previous is @pipeline.Step(output) else {
+    return None
+  }
+  Some({ sort, take, output, })
 }
 
 ///|
@@ -79,23 +131,38 @@ fn ordered_target(
     @acquisition.source_acquisition_input(source) is @pipeline.Input(input) &&
     physical_equal(owner, @lower.kernel_owner(take)) &&
     @lower.kernel_take(take) is Some((count, offset)) &&
-    @acquisition.source_acquisition_unary_steps(source, max_work) is Ok(prefix) &&
-    (!exclusive || exclusive_ordered_source_prefix(source, prefix)) &&
-    prefix.get(0) is Some(sort_step) &&
-    prefix.get(1) is Some(take_step) &&
-    @lower.kernel_step(take) == take_step &&
+    @acquisition.source_acquisition_unary_steps(source, max_work) is Ok(prefix) else {
+    return Err(Unavailable)
+  }
+  let steps = match ordered_source_steps(source, prefix) {
+    Some(steps) => steps
+    None if !exclusive => {
+      // The whole-read verifier can still supply the original unmodified input
+      // independently of any later use of its direct Sort/Take.
+      guard prefix.get(0) is Some(sort) &&
+        prefix.get(1) is Some(take) &&
+        @pipeline.sort_order(pipeline, sort) is Some(_) &&
+        @pipeline.take_order(pipeline, take) is Some(order) &&
+        @pipeline.order_predecessor(order) == Some(@pipeline.Step(sort)) else {
+        return Err(Unavailable)
+      }
+      { sort, take, output: take, }
+    }
+    None => return Err(Unavailable)
+  }
+  let target = @pipeline.Step(steps.output)
+  guard @lower.kernel_step(take) == steps.take &&
     @lower.preparation_output_target(@lower.bound_preparation(owner)) ==
-    Some(@pipeline.Step(take_step)) &&
-    @pipeline.sort_order(pipeline, sort_step) is Some(_) &&
-    @pipeline.take_order(pipeline, take_step) is Some(order) &&
-    @pipeline.order_predecessor(order) == Some(@pipeline.Step(sort_step)) else {
+    Some(target) else {
     return Err(Unavailable)
   }
   Ok({
     program,
     owner,
     input,
-    target: @pipeline.Step(take_step),
+    target,
+    sort_step: steps.sort,
+    take_step: steps.take,
     count,
     offset,
   })

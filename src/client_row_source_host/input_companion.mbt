@@ -128,7 +128,7 @@ pub fn row_input_companion_original(
 }
 
 ///|
-/// Select an existing checked Take without constructing an evaluator or a
+/// Select the existing checked ordered output without constructing an evaluator or a
 /// second acquisition. The graph's original input and owner stay unchanged.
 pub fn row_input_ordered_output_context(
   acquisition : RowInputAcquisition,

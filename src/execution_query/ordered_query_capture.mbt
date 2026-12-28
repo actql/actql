@@ -25,10 +25,8 @@ pub fn capture_trusted_ordered_query(
   let sequence = @execution.completion_preparation_sequence(generated)
   guard live() &&
     @lower.sequence_step(sequence, take_step) is Some(@lower.RowStep(take)) &&
-    decision.steps.length() == 2 &&
-    decision.steps[0] is { step: 0, operation: OrderBy, decision: Exact, } &&
-    decision.steps[1] is { step: 1, operation: Limit, decision: Exact, } &&
     ordered_target(source, program, sequence, take, max_work, true) is Ok(port) &&
+    ordered_query_decision_matches(port, decision) &&
     ordered_source_count_matches(
       validated_rows,
       validated_rows,
@@ -81,6 +79,20 @@ pub fn capture_trusted_ordered_query(
       identity,
     ),
   )
+}
+
+///|
+fn ordered_query_decision_matches(
+  port : OrderedTarget,
+  decision : CapturedSourcePushdown,
+) -> Bool {
+  decision.steps
+  is [
+    { step: sort, operation: OrderBy, decision: Exact, },
+    { step: take, operation: Limit, decision: Exact, },
+  ] &&
+  sort == port.sort_step &&
+  take == port.take_step
 }
 
 ///|

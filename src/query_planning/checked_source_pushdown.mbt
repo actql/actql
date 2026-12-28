@@ -18,13 +18,14 @@ pub struct SourcePushdownAssessment {
 pub struct CheckedSourcePushdown {
   operations : Array[SourcePushdownAssessment]
   required_columns : Array[@schema.FieldName]
-  priv exclusive_sort_take : Bool
+  priv ordered : @query.OrderedSourceSteps?
 }
 
 ///|
 pub struct CheckedOrderedSourceTake {
   order : @pipeline.SortOrder
   take_step : Int32
+  output_step : Int32
   count : Int64
   offset : Int64
 }
@@ -34,23 +35,35 @@ pub struct CheckedOrderedSourceTake {
 pub fn checked_ordered_source_take(
   assessment : CheckedSourcePushdown,
 ) -> CheckedOrderedSourceTake? {
-  guard assessment.exclusive_sort_take &&
+  guard assessment.ordered is Some(steps) &&
     assessment.operations
     is [
-      { step: 0, requirement: Some(OrderKeys(order)), decision: Exact, .. },
       {
-        step: 1,
-        requirement: Some(LimitRows(count~, offset~, order=limit_order)),
+        step: sort_step,
+        requirement: Some(OrderKeys(order)),
+        decision: Exact,
+        ..
+      },
+      {
+        step: take_step,
+        requirement: Some(LimitRows(count~, offset~, ..)),
         decision: Exact,
         ..
       },
     ] &&
-    @pipeline.order_predecessor(limit_order) == Some(@pipeline.Step(0)) &&
+    sort_step == steps.sort &&
+    take_step == steps.take &&
     count > 0L &&
     offset >= 0L else {
     return None
   }
-  Some({ order, take_step: 1, count, offset, })
+  Some({
+    order,
+    take_step: steps.take,
+    output_step: steps.output,
+    count,
+    offset,
+  })
 }
 
 ///|
@@ -74,6 +87,7 @@ pub fn assess_checked_source_pushdown(
   owner : @lower.BoundPrepared,
   capability : SourcePushdownCapability?,
   limits : SourcePushdownLimits,
+  ordered_read~ : Bool = false,
 ) -> Result[CheckedSourcePushdown, QueryPlanningIssue] {
   if limits.work < 0 || limits.bindings < 0 || limits.name_bytes < 0 {
     return Err(InvalidLimits)
@@ -104,6 +118,11 @@ pub fn assess_checked_source_pushdown(
     Err(InvalidLimits) => return Err(InvalidLimits)
     Err(_) => return Err(PlanningLimit)
   }
+  let ordered = if ordered_read {
+    @query.ordered_source_steps(source, steps)
+  } else {
+    None
+  }
   let operations = []
   let mut earlier_residual = false
   let mut output = @acquisition.source_acquisition_input(source)
@@ -117,6 +136,12 @@ pub fn assess_checked_source_pushdown(
       Sort => OrderBy
       Take => Limit
       _ => break
+    }
+    // The ordered reader keeps the original wire columns and validates them
+    // before selecting the final checked fields on receipt. These projections
+    // commute with taking an ordered slice and require no provider capability.
+    if ordered is Some(_) && operation is Projection {
+      continue
     }
     let requirement = checked_source_pushdown_requirement(
       pipeline, owner, index, checked, operation, limits,
@@ -143,11 +168,19 @@ pub fn assess_checked_source_pushdown(
   }
   Ok({
     operations,
-    exclusive_sort_take: @query.exclusive_ordered_source_prefix(source, steps),
+    ordered,
     required_columns: source_pushdown_required_columns(
       pipeline,
-      output,
-      operations[:],
+      if ordered is Some(_) {
+        @acquisition.source_acquisition_input(source)
+      } else {
+        output
+      },
+      if ordered is Some(_) {
+        []
+      } else {
+        operations[:]
+      },
     ),
   })
 }

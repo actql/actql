@@ -33,7 +33,7 @@ pub fn admit_query_evidence_contracts(@canonical_json.CanonicalValue, @canonical
 
 pub fn[T] apply_source_pushdown(T, @check_environment.SourcePushdown?, PushdownRequirement, (PushdownRequirement) -> Result[(T, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason], earlier_residual? : Bool) -> (T, @check_environment.PushdownDecision)
 
-pub fn assess_checked_source_pushdown(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, SourcePushdownCapability?, SourcePushdownLimits) -> Result[CheckedSourcePushdown, QueryPlanningIssue]
+pub fn assess_checked_source_pushdown(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, SourcePushdownCapability?, SourcePushdownLimits, ordered_read? : Bool) -> Result[CheckedSourcePushdown, QueryPlanningIssue]
 
 pub fn assess_source_pushdown(SourcePushdownCapability?, ArrayView[PushdownRequirement]) -> Array[@check_environment.PushdownDecision]
 
@@ -70,6 +70,8 @@ pub fn keyed_source_evidence_facts(@sourceview_resolution.KeyedSourceFacts) -> Q
 pub fn keyed_source_evidence_members(@sourceview_resolution.KeyedSourceFacts) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
 pub fn measure_query_retention(@execution_relation.CapturedRows, @execution_relation.CompletedOutput, Bool, QueryRetentionLimits) -> Result[MeasuredQueryRows, QueryRetentionIssue]
+
+pub fn ordered_source_output_columns(@lowering_relation.BoundPrepared, Int32, Array[String]) -> Array[Int32]?
 
 pub fn[Q] plan_named_acquisition(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[String], Array[String], Array[String]?, Int32) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
 
@@ -199,6 +201,7 @@ pub enum AcquisitionSelection[Q] {
 pub struct CheckedOrderedSourceTake {
   order : @pipeline_typing.SortOrder
   take_step : Int32
+  output_step : Int32
   count : Int64
   offset : Int64
 }

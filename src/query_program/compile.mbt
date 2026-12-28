@@ -8485,6 +8485,27 @@ fn capture_source_boundary(
 // This frontend does not ask a provider for rows or infer schema during check.
 
 ///|
+// Keep a terminal ordered read and its original Source in one checked stage.
+// The common planner still decides whether any operation can move into the
+// Source. Keep the existing capture boundary for authored filters, intermediate
+// Results and operations that require independent ownership.
+fn terminal_ordered_relation(query : @query.Query) -> Bool {
+  let mut ordered = false
+  let mut taken = false
+  let operations = @query.operation_count(query)
+  for i in 0..<operations {
+    match @query.operation_at(query, i) {
+      Some(Select(_, _)) => ()
+      Some(Order(_)) if !ordered => ordered = true
+      Some(Limit(_, _)) if ordered && !taken => taken = true
+      Some(RetainResult(_)) if i == operations - 1 => ()
+      _ => return false
+    }
+  }
+  taken
+}
+
+///|
 /// Return the existing construction owner alongside its exact admitted Program
 /// for diagnostic projection only. This is the same lowering path as compile.
 pub fn compile_with_source(
@@ -8619,6 +8640,14 @@ pub fn compile_with_source(
   }
   let input = selected_input(query, context, limits) catch {
     Abort(issue) => return Err(issue)
+  }
+  let context = if context.source_catalog is Some(_) &&
+    input.source is Captured(_) &&
+    !(context.query_only_source)(input.name) &&
+    terminal_ordered_relation(query) {
+    { ..context, captured_stage: None, }
+  } else {
+    context
   }
   let fields = query_columns(query, input) catch {
     Abort(issue) => return Err(issue)

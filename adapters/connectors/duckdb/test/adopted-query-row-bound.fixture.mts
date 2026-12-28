@@ -225,7 +225,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   const directory = join(root, 'installed');
   const {runtime, configurationDirectory} = await writeNativeDuckDbSources({
     directory, checkedEnvironment: environment, resultNames: ['answer'], standardResultStore: true,
-    sources: [{database, schema: 'main', table: 'records'}],
+    sources: [{database, schema: 'main', table: 'records', alias: 'ordered_records'}],
   }, packageDirectory);
   // Adopt the exact fixture extent. Only the final mutation exceeds it.
   const settings = join(configurationDirectory, 'source-installation.json');
@@ -314,6 +314,31 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
           assert.ok(ordered.endsWith('OFFSET ' + offset));
         }
       }
+      transferred = witnesses = 0;
+      const before = physical.snapshot().sourceReadCommands.length;
+      const sql = 'SELECT id, amount FROM ordered_records ORDER BY amount DESC NULLS FIRST, id ASC LIMIT 10 OFFSET 1 |> RESULT answer';
+      const signal = AbortSignal.timeout(30_000);
+      const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql', signal});
+      assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
+      assert.equal(physical.snapshot().sourceReadCommands.length, before);
+      const run = await client.startSource(sql, {format: 'sql', signal});
+      const state = await run.wait({until: 'terminal', signal});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.deepEqual(await run.result('answer').all({signal}), expected);
+      assert.equal(transferred, expected.length);
+      assert.equal(witnesses, 1);
+      const commands = physical.snapshot().sourceReadCommands.slice(before);
+      assert.equal(commands.length, 3);
+      assert(commands.every(command => command.session === commands[0].session));
+      assert.match(commands[0].sql!, / WHERE FALSE$/u);
+      assert.match(commands[1].sql!, /count\(DISTINCT "id"\)/iu);
+      assert.match(commands[1].sql!, /isfinite\("amount"\)/iu);
+      assert.match(commands[2].sql!, /ORDER BY .+ LIMIT 10 OFFSET 1$/u);
+      const explain = await run.explain({signal});
+      const decisions = explain.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];
+      assert.deepEqual(decisions.map(step => [step.operation, step.decision]),
+        [['order_by', 'exact'], ['limit', 'exact']]);
     } finally { await client.close(); }
   } finally {
     physical.restore();

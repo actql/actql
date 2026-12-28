@@ -105,7 +105,7 @@ for you; the Program is the same.
 | --- | --- |
 | Projection | For a supported filter followed by a selection of unqualified columns, the native query selects those columns. Other reads can scan the whole declared input. |
 | `WHERE` | A leading comparison can use an unqualified `number` column on the left and a literal on the right with `=`, `<>`, `<`, `<=`, `>` or `>=`. A `boolean` column supports equality. |
-| `ORDER BY`, `LIMIT` | For a single input, a numeric sort immediately followed by a positive `LIMIT` can use a second query, optionally with `OFFSET`. The sort needs a single non-null `number` column as a candidate key to break ties. The Host reads and validates the full input first. DuckDB then sorts it and transfers the selected rows in the same transaction. |
+| `ORDER BY`, `LIMIT` | For one adopted input, a numeric Sort followed by a positive Take can use a second query, optionally with `OFFSET`. The plan may select columns without renaming or computing values, including in SQL and AQL Pipe. The sort needs a single non-null `number` column as a candidate key to break ties. DuckDB validates the original input and transfers the slice in the same transaction. |
 | ○ Other predicates and sorts | `IN`, `LIKE`, date expressions and text sorting fall outside those native Source queries. |
 | Aggregates, windows, joins | The Host plans these operations separately. DuckDB can run a join as a compute engine even when neither input comes from a DuckDB table. |
 

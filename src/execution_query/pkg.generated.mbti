@@ -111,8 +111,6 @@ pub fn[E] drive_captured_source_cell_identity(CapturedSourceCellIdentityScan, (@
 
 pub fn evaluate_query_receipt(QuerySequence, Array[@decode_core.Cursor], Int32, @execution_relation.ValueLimits, @execution_relation.SequenceExecutionLimits) -> Result[@execution_relation.CompletedSequence, QuerySequenceIssue]
 
-pub fn exclusive_ordered_source_prefix(@sourceview_resolution.SourceAcquisition, Array[Int32]) -> Bool
-
 pub fn execute_query_receipt(QuerySequence, QueryReceipt, @execution_relation.SequenceExecutionLimits) -> Result[@execution_relation.CompletedSequence, QuerySequenceIssue]
 
 pub fn execute_query_receipt_guarded(QuerySequence, QueryReceipt, @execution_relation.SequenceExecutionLimits, max_output_rows~ : Int32, max_value_bytes~ : Int32, QueryGuardMeasureLimits) -> Result[(@execution_relation.CompletedSequence, (Int32, Int32, Int32)), QueryGuardIssue]
@@ -130,6 +128,8 @@ pub fn keyed_response_input_schema(@lowering_relation.BoundPrepared, @sourceview
 pub fn keyed_response_port_schema(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedJoin) -> Result[@relation_schema.Schema, KeyedInputRequestIssue]
 
 pub fn ordered_query_receipt_matches(CapturedInputSource, @execution_relation.RowWireIdentity, Int64, Int64, Int64, () -> Bool) -> Bool
+
+pub fn ordered_source_steps(@sourceview_resolution.SourceAcquisition, Array[Int32]) -> OrderedSourceSteps?
 
 pub fn prepare_captured_source_identity_scan(CapturedInputSource, Int32, Int32, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[CapturedSourceIdentityScan, CapturedSourceIdentityScanIssue]
 
@@ -255,6 +255,12 @@ pub(all) enum KeyedInputRequestIssue {
 }
 
 type OrderedSourceCapturePort[Proof]
+
+pub struct OrderedSourceSteps {
+  sort : Int32
+  take : Int32
+  output : Int32
+}
 
 pub(all) enum QueryGuardIssue {
   InvalidLimits
