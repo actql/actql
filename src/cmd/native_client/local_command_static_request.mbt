@@ -211,18 +211,47 @@ fn LocalCheckContext::project_request(
       )
     }
   }
-  if project_directory &&
-    selected_sources is None &&
-    configuration.settings.installation_files.contains("actql.config.json") {
-    bind_project_runtime()
+  // Start with the registered Environment from local_check_context, then
+  // admit the selected File Catalog before extending it with the REST Views.
+  let (environment, project) = if project_directory &&
+    selected_sources is Some(selection) {
+    let connections = selection.connections
+    for index in 0..<connections.count() {
+      if connections.at(index) is Some((_, "local", _)) {
+        bind_project_runtime()
+        break
+      }
+    }
+    match
+      original.file.prepare_adopted_project_file_check(
+        capture,
+        selection,
+        self.environment,
+        self.audience,
+      ) {
+      Ok(Some((environment, publication, wire))) =>
+        (environment, Some((publication, wire)))
+      Ok(None) => (self.environment, None)
+      Err(issue) => local_command_file_preparation_failure(original, issue)
+    }
+  } else {
+    if project_directory &&
+      configuration.settings.installation_files.contains("actql.config.json") {
+      bind_project_runtime()
+    }
+    original.project_directory_context(
+      capture,
+      self.environment,
+      self.audience,
+      scope,
+      eligible=project_directory,
+    )
   }
-  let (environment, project) = original.project_directory_context(
-    capture,
-    self.environment,
-    self.audience,
-    scope,
-    eligible=project_directory && selected_sources is None,
-  )
+  let project_file = if original.file.declared_sources() is None {
+    project.map(value => (environment, value.0, value.1))
+  } else {
+    None
+  }
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(
       configuration.sources,
@@ -250,24 +279,6 @@ fn LocalCheckContext::project_request(
         ),
       )
     None => None
-  }
-  let (environment, project) = match (authored_http, selected_sources) {
-    (None, Some(selection)) if project_directory => {
-      bind_project_runtime()
-      match
-        original.file.prepare_adopted_project_file_check(
-          capture,
-          selection,
-          environment,
-          self.audience,
-        ) {
-        Ok(Some((environment, publication, wire))) =>
-          (environment, Some((publication, wire)))
-        Ok(None) => (environment, project)
-        Err(issue) => local_command_file_preparation_failure(original, issue)
-      }
-    }
-    _ => (environment, project)
   }
   let mut namespace_site : ((String) -> @local_host.NativeLocalSiteProfile?)? = None
   let (environment, publication, publication_wire) = match
@@ -305,6 +316,7 @@ fn LocalCheckContext::project_request(
           authored.check.prepared,
           authored.check.publication,
         ),
+        project_file~,
         registered=original.runtime.map(runtime => {
           (self.registered_effect, runtime)
         }),
