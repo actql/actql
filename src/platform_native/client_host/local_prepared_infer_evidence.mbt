@@ -11,7 +11,7 @@ pub(all) struct NativeModelEvaluationPreflight {
 ///|
 priv struct NativeModelEvaluationPreparation {
   configuration : NativeModelEvaluationPreflight
-  mut decision : Bool?
+  mut decision : @model.ModelUsageCompletion?
   mut receipt : @host.ClientModelCapturedInputReceipt?
 }
 
@@ -83,7 +83,7 @@ fn NativeClientMockModelWork::prepare_evaluation_before_entry(
           }),
         )
         is Err(_) {
-        original.decision = Some(false)
+        original.decision = Some(RequiredUnavailable)
         return Ok(None)
       }
       let authority_scope_cid = @host.client_request_authority_scope_cid(
@@ -119,12 +119,13 @@ fn NativeClientMockModelWork::prepare_evaluation_before_entry(
         "maxCalls": count,
         "maxBytes": audience.max_bytes,
       }
-      original.decision = Some(false)
+      original.decision = Some(RequiredUnavailable)
       Ok(
         Some(
           @local.ModelAwaitIo(async fn() noraise {
             let allowed = (original.configuration.authorize)(facts)
             if !allowed {
+              original.decision = Some(ReadDenied)
               return Ok(())
             }
             self.with_scheduled_model_original_read(
@@ -142,7 +143,9 @@ fn NativeClientMockModelWork::prepare_evaluation_before_entry(
                     .map_err(issue => model_issue(Original(issue)))
                     .map(receipt => {
                       original.receipt = receipt
-                      original.decision = Some(receipt is Some(_))
+                      original.decision = Some(
+                        model_evaluation_input_completion(receipt),
+                      )
                     })
                 }
                 Ok(())
@@ -228,10 +231,12 @@ fn NativeClientMockModelWork::retain_original_evaluation_input(
         ).bind(index => {
           // This key is optional here. A missing key must not mark the
           // original Read failed as it would for required replay custody.
-          let key = match native_content_evidence_key(host, reads) {
+          let key = match
+            optional_model_evaluation_key(
+              native_content_evidence_key(host, reads),
+            ) {
             Ok(value) => value
-            Err(Epoch(issue)) => return Err(Epoch(issue))
-            Err(_) => return Err(CustodyLost)
+            Err(issue) => return Err(issue)
           }
           staged = true
           store
@@ -262,28 +267,64 @@ fn NativeClientMockModelWork::retain_original_evaluation_input(
         Err(issue) => return Err(Journal(PublicationObservation(issue)))
       }
     }
-    match committed {
-      Ok(_) => Ok(Some(input.receipt))
-      Err(
-        AuthorizationDenied
-        | CapacityExceeded
-        | CustodyLost
-        | PublicationObservation(Database(CapacityExceeded)),
-      ) => Ok(None)
-      Err(issue) => Err(Journal(issue))
-    }
+    confirm_optional_model_evaluation_input(input.receipt, committed)
   })
+}
+
+///|
+fn optional_model_evaluation_key(
+  key : Result[Bytes, NativeLocalAdoptionIssue],
+) -> Result[Bytes, NativeClientRunJournalIssue] {
+  match key {
+    Ok(value) => Ok(value)
+    Err(Epoch(issue)) => Err(Epoch(issue))
+    Err(_) => Err(CustodyLost)
+  }
+}
+
+///|
+fn confirm_optional_model_evaluation_input(
+  input : @host.ClientModelCapturedInputReceipt,
+  committed : Result[Unit, NativeClientRunJournalIssue],
+) -> Result[@host.ClientModelCapturedInputReceipt?, NativeLocalAdoptionIssue] {
+  match committed {
+    Ok(_) => Ok(Some(input))
+    Err(
+      AuthorizationDenied
+      | CapacityExceeded
+      | CustodyLost
+      | PublicationObservation(Database(CapacityExceeded)),
+    ) => Ok(None)
+    Err(issue) => Err(Journal(issue))
+  }
 }
 
 ///|
 pub fn NativeClientMockModelWork::original_evaluation_decision(
   self : Self,
   audience : @host.ClientModelEvaluationAudience,
-) -> Bool? {
+) -> @model.ModelUsageCompletion? {
   if self.resumption.bind(resumed => resumed.input())
     is Some({ evaluation: Some(evidence), .. }) &&
     self.scope is Some(scope) {
-    return Some(evidence.original_at(scope, audience, 0) is Some(_))
+    return Some(
+      if evidence.original_at(scope, audience, 0) is Some(_) {
+        Complete
+      } else {
+        RequiredUnavailable
+      },
+    )
   }
   self.evaluation_preparation.bind(preparation => preparation.decision)
+}
+
+///|
+fn model_evaluation_input_completion(
+  receipt : @host.ClientModelCapturedInputReceipt?,
+) -> @model.ModelUsageCompletion {
+  if receipt is Some(_) {
+    Complete
+  } else {
+    RequiredUnavailable
+  }
 }

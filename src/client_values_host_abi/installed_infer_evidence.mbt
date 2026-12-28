@@ -393,7 +393,12 @@ async fn InstalledEvaluation::publication_manifest(
     policy_cid: view.policy.1,
     max_bytes: self.max_bytes,
   }
-  let permission = Ref(work.original_evaluation_decision(audience))
+  let decision = work.original_evaluation_decision(audience)
+  if decision is Some(RequiredUnavailable) {
+    ignore(record(manifest(RequiredUnavailable)))
+    return
+  }
+  let permission = Ref(decision.map(value => value is Complete))
   let borrow_input = if self.kind == "usage" {
     None
   } else {

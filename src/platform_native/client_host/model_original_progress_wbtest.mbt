@@ -155,6 +155,97 @@ async test "optional original Evidence returns its approval before the same Entr
 }
 
 ///|
+async test "an absent optional Evidence key leaves the Model Entry and terminal intact" {
+  let prepared = Ref(false)
+  let receipt = @host.client_model_captured_input_receipt(
+    "original-run",
+    "sha256:" + "a".repeat(64),
+    b"original checked input",
+  )
+  let saved_evidence : Ref[@host.ClientModelCapturedInputReceipt?] = Ref(None)
+  let entries = Ref(0)
+  let responses = Ref(0)
+  let settlements = Ref(0)
+  let turn = () => {
+    advance_original_model_task_turn(
+      () => Ok(()),
+      () => {
+        Ok(@local_driver.LocalManagedAdvance::{
+          complete: settlements.val == 1,
+          waiting: false,
+          await_io: responses.val == 0,
+          settlement: if responses.val == 1 && settlements.val == 0 {
+            Some(0)
+          } else {
+            None
+          },
+          progress: 0L,
+          work: 0L,
+        })
+      },
+      () => {
+        if entries.val == 0 {
+          Some(() => {
+            entries.val += 1
+            Ok(())
+          })
+        } else {
+          None
+        }
+      },
+      () => {
+        settlements.val += 1
+        Ok(())
+      },
+      () => {
+        responses.val += 1
+        Ok(@local.ModelYield)
+      },
+      () => Err(@local.Fenced),
+      () => (),
+      before_entry=() => {
+        if prepared.val {
+          return Ok(None)
+        }
+        Ok(
+          Some(
+            @local.ModelAwaitIo(() => {
+              let stage = optional_model_evaluation_key(
+                Err(ContentEvidenceKeyUnavailable),
+              ).map(_ => ())
+              confirm_optional_model_evaluation_input(receipt, stage)
+              .map_err(_ => @local.Fenced)
+              .map(original => {
+                prepared.val = true
+                saved_evidence.val = original
+              })
+            }),
+          ),
+        )
+      },
+      stage=0,
+      step=0,
+    )
+  }
+  guard turn() is Ok(@local.ModelAwaitIo(await_key)) else {
+    abort("expected the optional capture phase")
+  }
+  assert_eq(entries.val, 0)
+  assert_eq(responses.val, 0)
+  await_key().unwrap()
+  assert_true(saved_evidence.val is None)
+  assert_true(
+    model_evaluation_input_completion(saved_evidence.val)
+    is @model.RequiredUnavailable,
+  )
+  assert_true(turn() is Ok(@local.ModelYield))
+  assert_true(turn() is Ok(@local.ModelYield))
+  assert_true(turn() is Ok(@local.ModelYield))
+  assert_true(turn() is Ok(@local.ModelComplete))
+  assert_eq((entries.val, responses.val, settlements.val), (1, 1, 1))
+}
+
+///|
 test "the selected Model task refuses a lost Entry acknowledgement before polling" {
   let waits = Ref(0)
   let advances = Ref(0)
