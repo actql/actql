@@ -298,6 +298,17 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           }
         None => true
       }
+      // Return the same entered transport before the File Work drops the
+      // live attempt. The terminal writer still requires every child back.
+      @async.protect_from_cancel(async fn() {
+        for work in model.models {
+          if work.http_unknown_observed(awaiting_stop=true) {
+            work.retire_cooperative_model_http() |> ignore
+          }
+        }
+      }) catch {
+        _ => ()
+      }
       match
         self.retain_failed_file_effect_in_original_read(
           journal,
@@ -312,7 +323,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           targets_returned,
           file_effect_terminal_failure(failure),
         ) {
-        Ok(saved) if saved.is_unpublished_terminal() =>
+        Ok((saved, stopped)) if stopped || saved.is_unpublished_terminal() =>
           { accepted, failure: Some(failure), evaluation_issuer: None, }
         Ok(_) => raise failure
         Err(recording) =>
