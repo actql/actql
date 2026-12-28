@@ -260,7 +260,7 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     Err(issue) => return Err(issue)
   }
   if initial_checkpoint_host_sign_denied(replay, () => {
-      binding.checkpoint_attestation_account(key)
+      binding.checkpoint_attestation_account(key, artifact.checkpoint.kind)
     }) {
     return Err(SavedResolutionAccount(HostSignDenied))
   }
@@ -733,6 +733,7 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
 fn NativeLocalEffectReviewerBinding::checkpoint_attestation_account(
   self : Self,
   key : NativeLocalReviewerProofKey,
+  checkpoint_kind : @checkpoint.CheckpointKind,
 ) -> Result[
   NativeLocalInitialHostSigningAccount,
   NativeLocalSigningAccountIssue,
@@ -743,6 +744,7 @@ fn NativeLocalEffectReviewerBinding::checkpoint_attestation_account(
       capture,
       "host.json",
       self.installed,
+      checkpoint_kind,
     )
   } else {
     self.host.restore_initial_host_signing_account(self.installed)
@@ -759,7 +761,10 @@ fn prepare_saved_checkpoint_attestation(
   NativeLocalSavedEffectResolutionIssue,
 ] {
   let account = match
-    authenticated.binding.checkpoint_attestation_account(materials.key) {
+    authenticated.binding.checkpoint_attestation_account(
+      materials.key,
+      materials.original.artifact.checkpoint.kind,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionAccount(issue))
   }

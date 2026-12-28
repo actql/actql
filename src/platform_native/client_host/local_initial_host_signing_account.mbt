@@ -140,10 +140,19 @@ fn NativeLocalHostConnection::restore_initial_host_account_for_configured_answer
   capture : NativeLocalJournalCapture,
   configuration_file : String,
   registered : NativeLocalInstalledEffectReviewer,
+  checkpoint_kind : @checkpoint.CheckpointKind,
 ) -> Result[
   NativeLocalInitialHostSigningAccount,
   NativeLocalSigningAccountIssue,
 ] {
+  // The stored reviewer binding represents both Effect checkpoints. The
+  // operator's allowed kinds must be compared with the actual checkpoint.
+  let operator_kind = if checkpoint_kind
+    is (@checkpoint.EffectSet | @checkpoint.ReadAccess) {
+    checkpoint_kind
+  } else {
+    registered.checkpoint_kind
+  }
   guard self.restore_initial_signing_original(capture=Some(capture))
     is Ok(reviewer) &&
     self.restore_initial_host_signing_original(reviewer_original=Some(reviewer))
@@ -155,8 +164,7 @@ fn NativeLocalHostConnection::restore_initial_host_account_for_configured_answer
     (
       initial_reviewer_host_configuration(bytes) ||
       (
-        registered.operator_effect_selection(registered.checkpoint_kind, None)
-        is Some(_) &&
+        registered.operator_effect_selection(operator_kind, None) is Some(_) &&
         registered.current()
       )
     ) else {
