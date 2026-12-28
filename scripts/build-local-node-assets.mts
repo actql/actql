@@ -31,8 +31,8 @@ export function buildLocalNodeAssets({root = repository, inputs = localNodePacka
     // its exported ABI keys.
     const built = name === 'client_values_host_abi/client_values_host_abi.js'
       ? Buffer.from(transformSync(adaptSharedHostRuntime(readFileSync(source, 'utf8')), {
-        loader: 'js', format: 'esm', target: 'node22', minifyWhitespace: true,
-        minifyIdentifiers: true, legalComments: 'inline',
+        loader: 'js', format: 'esm', target: 'node22', minify: true,
+        legalComments: 'inline',
       }).code)
       : buildSync({entryPoints: [source],
         bundle: true, minify: true, write: false, format: 'esm',
