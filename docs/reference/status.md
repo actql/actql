@@ -50,6 +50,12 @@ The ceilings every Program runs under are on [Runtime limits](limits.md).
 "Node" is the `@actql/node` package; "Python" is the `actql` package. The
 CLI column covers the native `actql` command.
 
+In the current Linux x64 distribution tests, a Local installation can be
+shared by the CLI and Node when both use the same adopted installation and
+Account. The Salesforce recovery test starts an Update from Node, approves
+its Checkpoint through the CLI, and reads the saved Result from a separate
+Node process without sending another provider request.
+
 ## v0.0.2, the Initial Developer Preview
 
 v0.0.2 publishes the `actql` CLI and the `@actql/node` library on npm for
@@ -88,11 +94,11 @@ Connectors table describe the repository.
 - **`approve` from Node can answer `LocalSigningOriginalConflict`** when it
   is called immediately after `wait()` returns `waiting_checkpoint`. Calling
   `approve` again completes the Run. ([#3638](https://github.com/actql/actql/issues/3638))
-- **The CLI and `@actql/node` keep separate Local state.** A state directory
-  created by one cannot be opened by the other, so a Run started from code
-  cannot be approved from the CLI in this preview. After the CLI has applied
-  a write to a project's mock data, Runs from Node in that project end
-  `needs_reconciliation`; use separate projects for the two.
+- **Separate Local state in the published v0.0.2 packages.** A state
+  directory created by one entry point could not be opened by the other, so
+  the CLI could not approve a Run started from Node. After the CLI applied a
+  write to a project's mock data, Runs from Node in that project ended
+  `needs_reconciliation`. This preview required separate projects.
   ([#3639](https://github.com/actql/actql/issues/3639), [#3641](https://github.com/actql/actql/issues/3641))
 - **`check` on Programs with an Effect.** On the mock profile `check` returns
   `Undetermined` (`unresolved_protected`) for a Program with a short-form
