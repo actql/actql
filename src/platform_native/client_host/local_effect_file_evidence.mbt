@@ -24,6 +24,11 @@ pub struct NativeLocalFileEffectEvidence {
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
   mut _retained_publication : @host.ClientEffectDirectSourcesPublication?
   mut _retained_values_publication : @host.ClientEffectSourceFreeInvocationOriginal?
+  mut keyed_publication : (
+    @host.ClientKeyedLookupInput,
+    @publication.RunEvidenceValue,
+    @publication.PublicationContract,
+  )?
   mut retained : Int64
   mut reserved_r : Int64
   mut reserved_e : Int64
@@ -33,6 +38,9 @@ pub struct NativeLocalFileEffectEvidence {
 pub fn NativeLocalFileEffectEvidence::publication_originals(
   self : Self,
 ) -> (@publication.RunEvidenceValue, @publication.PublicationContract)? {
+  if self.keyed_publication is Some((_, observation, invocation)) {
+    return Some((observation, invocation))
+  }
   match (self._retained_publication, self._retained_values_publication) {
     (Some(publication), None) =>
       Some(
@@ -102,6 +110,7 @@ fn NativeLocalEffectCompilation::reserve_file_effect_evidence(
     scan: None,
     _retained_publication: None,
     _retained_values_publication: None,
+    keyed_publication: None,
     retained: bytes,
     reserved_r: bytes,
     reserved_e: bytes,
@@ -251,15 +260,13 @@ fn file_effect_source_evidence_bytes(count : Int32) -> Int64? {
 }
 
 ///|
-fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
+fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
   first : Self,
   run : @local.ClientInstalledManagedRun,
   plan : @local.ClientInstalledEffectManagedPlan,
-  bound : @host.PreparedClientEffectRun,
-  captured : @strategy.CapturedEffectRunDAG,
+  graph : @strategy.CheckedDAG,
   captured_inputs : Array[@rows.RowCapturedInput],
   input_originals : Array[NativeLocalFileEffectSourceOriginal],
-  started : String,
   completed : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
   catalog~ : Array[
@@ -287,9 +294,6 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
     }
     let held = first.reserve_file_effect_evidence(run, metadata, retain)
     let scope = @host.client_request_authority_scope_cid(first.request)
-    let graph = @strategy.captured_dag_graph(
-      @strategy.captured_effect_run_dag(captured),
-    )
     for index, input in captured_inputs {
       guard @rows.row_captured_input_source(input) is Some(source) &&
         @rows.row_captured_input_live_capture(input) is Some(physical) &&
@@ -418,6 +422,46 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
       )
       held.observations.push(evidence)
     }
+    Ok(held)
+  } catch {
+    LocalDirectSourceEvidenceStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
+  first : Self,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  bound : @host.PreparedClientEffectRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  captured_inputs : Array[@rows.RowCapturedInput],
+  input_originals : Array[NativeLocalFileEffectSourceOriginal],
+  started : String,
+  completed : String,
+  retain : (NativeLocalFileEffectEvidence) -> Unit,
+  catalog~ : Array[
+    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
+  ] = [],
+) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
+  try {
+    let graph = @strategy.captured_dag_graph(
+      @strategy.captured_effect_run_dag(captured),
+    )
+    let held = direct_source_original(
+      first.collect_file_effect_source_evidence(
+        run,
+        plan,
+        graph,
+        captured_inputs,
+        input_originals,
+        completed,
+        retain,
+        catalog~,
+      ),
+    )
+    let scope = @host.client_request_authority_scope_cid(first.request)
+    let prepared = first.materials.prepared
     guard @host.prepared_client_effect_publication_data_policy_cid(prepared)
       is Some(policy) else {
       return Err(Coverage)
@@ -570,6 +614,7 @@ pub fn NativeLocalFileEffectEvidence::close(
   }
   self._retained_publication = None
   self._retained_values_publication = None
+  self.keyed_publication = None
   self.captures.clear()
   self.captures.shrink_to_fit()
   self.identities.clear()

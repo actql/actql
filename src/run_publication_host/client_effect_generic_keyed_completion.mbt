@@ -424,6 +424,20 @@ pub fn finish_client_effect_keyed_generic_publication_input(
 }
 
 ///|
+/// Lend the completed lookup's retained Source observation to publication.
+pub fn client_effect_keyed_generic_completed_observation(
+  parent : ClientEffectKeyedOriginal,
+  lookup : ClientKeyedLookupInput,
+) -> @publication.RunEvidenceValue? {
+  guard client_effect_keyed_source_completed(parent, lookup) &&
+    parent.generic is Some(state) &&
+    state.completed is Some(completed) else {
+    return None
+  }
+  Some(completed.observation.source)
+}
+
+///|
 fn prepare_client_effect_keyed_generic_completion(
   lookup : ClientKeyedLookupInput,
   observed_at : String,

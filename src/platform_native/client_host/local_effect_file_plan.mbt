@@ -717,6 +717,11 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(
   plan : @local.ClientInstalledEffectManagedPlan,
   body_returned : () -> Unit,
   retain_model_scopes : (Array[@host.ClientModelReadScope]) -> Unit,
+  keyed~ : (
+    NativeLocalSiteKeyedPlan,
+    @local.ClientInstalledSequenceContracts,
+    (NativeLocalEffectKeyedFileOriginal) -> Unit,
+  )? = None,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeLocalFileEffectAdoptionIssue,
@@ -724,6 +729,44 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(
   match @resources.return_preparation_body_borrow(body) {
     Err(issue) => return Err(Body(issue))
     Ok(_) => body_returned()
+  }
+  if keyed is Some((site, contracts, retain)) {
+    guard self._retained_models.is_empty() else {
+      return Err(Plan(ForeignOriginal))
+    }
+    let graph = @local.prepare_request_effect_keyed_plan(
+      parent,
+      input,
+      site.acquisition,
+      contracts,
+      [site.declaration],
+    ) catch {
+      CapacityExceeded(_) => return Err(Plan(InsufficientCapacity))
+      Installed(issue) => return Err(Plan(issue))
+      _ => return Err(Plan(Unsupported))
+    }
+    guard @host.client_effect_allowed_keyed_run(
+        self.allowed,
+        graph,
+        self.definition,
+      )
+      is Ok(compiled) else {
+      return Err(Plan(ForeignOriginal))
+    }
+    match
+      @local.prepare_request_effect_keyed_original(
+        parent,
+        input,
+        plan,
+        self.materials.compilation,
+        compiled,
+        self.definition,
+        graph,
+        site.acquisition,
+      ) {
+      Err(issue) => return Err(Plan(issue))
+      Ok(_) => retain({ site, graph, compiled, })
+    }
   }
   let quantities = if self._retained_models
     is [{ provider: HttpModel(_), .. }, ..] {

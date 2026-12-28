@@ -19,30 +19,40 @@ fn native_local_site_keyed_plan(
     Ok(None) => Ok(None)
     Ok(Some(acquisition)) => {
       guard count == 1 &&
-        @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) &&
-        @host.client_keyed_acquisition_source_evidence_facts(acquisition)
-        is Some(facts) &&
-        site.checked_profile(facts.source_ref, facts.source_contract_cid)
-        is Some(profile) else {
+        @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) else {
         return Err(FileWorkSourceBinding)
       }
-      let subject = @checked.source_execution_subject(
-        @host.client_keyed_acquisition_check(acquisition),
-      )
-      Ok(
-        Some({
-          acquisition,
-          source: facts.source_ref,
-          authority: profile.source_authority(),
-          resource: @sourceviews.declaration(subject.source).resource,
-          declaration: profile.declaration,
-          site,
-          limits: profile.input_limits,
-        }),
-      )
+      select_native_local_site_keyed_plan(site, acquisition).map(plan => {
+        Some(plan)
+      })
     }
     Err(_) => Err(FileWorkSourceBinding)
   }
+}
+
+///|
+fn select_native_local_site_keyed_plan(
+  site : NativeLocalSiteSources,
+  acquisition : @host.ClientKeyedAcquisition,
+) -> Result[NativeLocalSiteKeyedPlan, NativeClientSourceWorkIssue] {
+  guard @host.client_keyed_acquisition_source_evidence_facts(acquisition)
+    is Some(facts) &&
+    site.checked_profile(facts.source_ref, facts.source_contract_cid)
+    is Some(profile) else {
+    return Err(FileWorkSourceBinding)
+  }
+  let subject = @checked.source_execution_subject(
+    @host.client_keyed_acquisition_check(acquisition),
+  )
+  Ok({
+    acquisition,
+    source: facts.source_ref,
+    authority: profile.source_authority(),
+    resource: @sourceviews.declaration(subject.source).resource,
+    declaration: profile.declaration,
+    site,
+    limits: profile.input_limits,
+  })
 }
 
 ///|
@@ -223,7 +233,6 @@ fn NativeLocalSiteContentCapture::save(
 async fn NativeClientRelationFileWork::receive_site_keyed_input(
   self : Self,
   plan : NativeLocalSiteKeyedPlan,
-  managed : @local.ClientInstalledManagedRun,
   publisher : NativeLocalPublisherBinding,
   capture : @rows.RowSourceCapture,
   ledger : @resources.Ledger,
@@ -233,6 +242,9 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
   yield_turn : async () -> Bool noraise,
   retain_cleanup : (() -> Bool) -> Unit,
 ) -> Result[@host.ClientKeyedLookupInput, NativeClientSourceWorkIssue] noraise {
+  guard physical_equal(publisher.request, self.start.request()) else {
+    return Err(FileWorkSourceBinding)
+  }
   let source = match @rows.row_capture_source(capture) {
     Ok(value) => value
     Err(issue) => return Err(CaptureIdentity(issue))
@@ -271,6 +283,47 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
     ).to_int()
     @host.cleanup_client_keyed_lookup_input(lookup, cleanup_quantum) is Ok(true)
   })
+  match
+    drive_site_keyed_input(
+      plan,
+      self.compiled,
+      publisher,
+      capture,
+      source,
+      lookup,
+      ledger,
+      quantum,
+      current,
+      http_access,
+      yield_turn,
+      retain_cleanup,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  self.keyed_lookup = Some(lookup)
+  Ok(lookup)
+}
+
+///|
+// Both hosts start and own their own checked lookup. Drive each physical
+// request under that lookup's bound response, content custody and return.
+async fn drive_site_keyed_input(
+  plan : NativeLocalSiteKeyedPlan,
+  compiled : @host.ClientCompiledRun,
+  publisher : NativeLocalPublisherBinding,
+  capture : @rows.RowSourceCapture,
+  source : @execution_query.CapturedInputSource,
+  lookup : @host.ClientKeyedLookupInput,
+  ledger : @resources.Ledger,
+  quantum : Int32,
+  current : () -> Bool,
+  http_access : NativeLocalHttpSourceAccess,
+  yield_turn : async () -> Bool noraise,
+  retain_cleanup : (() -> Bool) -> Unit,
+) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
+  let limits = plan.limits
+  let max_bytes = limits.page.max_bytes
   let reference_limits : @values.ReferenceLimits = {
     max_bytes,
     max_nodes: Int32::min(
@@ -313,7 +366,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         }
         let content : NativeLocalSiteContentCapture = {
           publisher,
-          compiled: self.compiled,
+          compiled,
           keyed: plan.acquisition,
           request,
           ledger,
@@ -333,14 +386,12 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         )
         let observed = (plan.site.read_keyed)({
           source: plan.source,
-          prepared: self.prepared,
           acquisition: plan.acquisition,
           request,
-          request_identity: self.start.request(),
+          request_identity: publisher.request,
           declaration: plan.declaration,
           page_bytes: max_bytes,
           http_access,
-          managed,
           ledger,
           current,
           locate: async fn() noraise {
@@ -404,6 +455,5 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
       }
     }
   }
-  self.keyed_lookup = Some(lookup)
-  Ok(lookup)
+  Ok(())
 }

@@ -358,13 +358,30 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
         first._retained_sources,
       ) {
       Ok([]) => None
-      Ok(sources) => Some({ sources, read_source: site.read, live, })
+      Ok(sources) => Some({ sources, site, live, })
       Err(issue) => return Err(Plan(issue))
     }
   } else {
     None
   }
   let prepared = first.materials.prepared
+  let keyed = if model is None &&
+    selected_site is Some(physical) &&
+    self.members.all(selected => selected is Store(_)) {
+    match @host.select_client_effect_single_keyed_acquisition(prepared) {
+      Ok(None) => None
+      Ok(Some(acquisition)) => {
+        guard select_native_local_site_keyed_plan(physical.site, acquisition)
+          is Ok(site) else {
+          return Err(Plan(ForeignOriginal))
+        }
+        Some(site)
+      }
+      Err(_) => return Err(Plan(Unsupported))
+    }
+  } else {
+    None
+  }
   let (content, content_work) = if model is None &&
     self.members.any(selected => selected is Store(_)) &&
     !@host.prepared_client_effect_serialization_occurrences(prepared).is_empty() {
@@ -438,6 +455,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
         retain(work)
       },
       body_returned,
+      keyed=keyed.map(site => (site, contracts)),
     )
   })
 }
@@ -614,6 +632,7 @@ pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
   Advance(@row_file.NativeRelationFileIssue)
   InputUnavailable
   SiteRefused(NativeLocalSourceReadFailure)
+  KeyedSource(NativeClientSourceWorkIssue)
   CatalogRefused(@resident.ResidentSourceComputeIssue)
 }
 
@@ -806,7 +825,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
       @publication.publication_contract_identity(self.first.definition),
       async fn() noraise {
         let read = async fn() noraise {
-          let obtained = (physical.read_source)({
+          let obtained = (physical.site.read)({
             source: source.source_ref,
             occurrence: EffectSourceRead(
               self._retained_prepared,
@@ -1055,6 +1074,7 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
   catalog~ : Array[
     (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
   ] = [],
+  keyed~ : @host.ClientKeyedLookupInput? = None,
 ) -> Result[
   (
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -1068,7 +1088,14 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  @local.open_installed_effect_managed_host(run, bound, sources).bind(opened => {
+  let opened = match keyed {
+    Some(lookup) =>
+      @local.open_installed_effect_managed_keyed_host(
+        run, bound, sources, lookup,
+      )
+    None => @local.open_installed_effect_managed_host(run, bound, sources)
+  }
+  opened.bind(opened => {
     match opened {
       Some((host, captured, _)) => Ok((host, captured))
       None => Err(Unsupported)

@@ -999,6 +999,8 @@ pub fn client_effect_keyed_cached_dependency_bodies(ClientEffectKeyedOriginal, C
 
 pub fn client_effect_keyed_capture_start_construction_inventory(ClientEffectKeyedOriginal) -> @execution_relation.PreparationRepresentationUnits?
 
+pub fn client_effect_keyed_generic_completed_observation(ClientEffectKeyedOriginal, ClientKeyedLookupInput) -> @run_publication.RunEvidenceValue?
+
 pub fn client_effect_keyed_lookup_matches_parent(ClientKeyedLookupInput, ClientEffectKeyedOriginal, @physical_resources.Ledger) -> Bool
 
 pub fn client_effect_keyed_lookup_sources_match(ClientKeyedLookupInput, ClientEffectKeyedOriginal, Array[@execution_query.CapturedInputSource]) -> Bool

@@ -153,6 +153,10 @@ fn[T] LocalCommandBusinessPreparation::report_file_effect_source_capture(
       self.original.retain_primary(CommandBusinessSource(issue))
       stop("LocalOriginalSourceAdvanceUnavailable")
     }
+    @local_host.NativeLocalFileEffectAcquisitionIssue::KeyedSource(issue) => {
+      self.original.retain_primary(CommandBusinessEffectStart(issue))
+      stop("LocalOriginalSourceCaptureUnavailable")
+    }
     @local_host.NativeLocalFileEffectAcquisitionIssue::InputUnavailable
     | @local_host.NativeLocalFileEffectAcquisitionIssue::SiteRefused(_)
     | @local_host.NativeLocalFileEffectAcquisitionIssue::CatalogRefused(_) =>

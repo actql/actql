@@ -79,8 +79,15 @@ priv struct NativeLocalRegisteredEffectTargetInput {
 ///|
 struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
-  read_source : NativeLocalSiteRead
+  site : NativeLocalSiteSources
   live : () -> Bool
+}
+
+///|
+struct NativeLocalEffectKeyedFileOriginal {
+  site : NativeLocalSiteKeyedPlan
+  graph : @host.ClientEffectKeyedPlanGraph
+  compiled : @host.ClientCompiledRun
 }
 
 ///|
@@ -560,6 +567,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_effect_work_in_original_read(
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
+  keyed~ : (NativeLocalSiteKeyedPlan, @local.ClientInstalledSequenceContracts)? = None,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
@@ -572,9 +580,17 @@ pub fn[I] NativeLocalEffectCompilation::adopt_effect_work_in_original_read(
   )
   retain(work)
   self
-  .adopt_file_plan(parent, input, body, plan, body_returned, scopes => {
-    work.scopes = Some(scopes)
-  })
+  .adopt_file_plan(
+    parent,
+    input,
+    body,
+    plan,
+    body_returned,
+    scopes => work.scopes = Some(scopes),
+    keyed=keyed.map(pair => {
+      (pair.0, pair.1, original => work.keyed_file = Some(original))
+    }),
+  )
   .map(managed => (work, managed))
 }
 
@@ -1110,6 +1126,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     authorize,
     progress,
   )
+  let completed = if self.keyed_file is Some(selected) {
+    guard source_access is Some(access) else {
+      raise NativeLocalDirectFileEffectIssue::Unavailable
+    }
+    self.capture_keyed_file_in_original_read(
+      selected,
+      journal,
+      operation,
+      store,
+      policy,
+      run,
+      start,
+      access,
+      installation.retention,
+      completed,
+      ports,
+    )
+    (ports.clock)()
+  } else {
+    completed
+  }
   let (host, captured, direct) = self.capture_direct_effect_in_original_read(
     journal,
     run,
@@ -1653,6 +1690,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
         bound,
         self.acquisition.captured_inputs,
         catalog=self.acquisition.catalog_captures,
+        keyed=self.lookup,
       ) {
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
@@ -1661,7 +1699,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
     self.effect_capture = Some(captured)
     // Opening the checked DAG already proved that a zero-input capture is
     // source-free. The selected Effect connector does not affect this proof.
-    let evidence = if self.acquisition.captured_inputs.is_empty() &&
+    let evidence = if self.lookup is Some(lookup) {
+      self.issue_keyed_file_source_evidence(
+        run, captured, lookup, started, completed,
+      )
+    } else if self.acquisition.captured_inputs.is_empty() &&
       self.acquisition.catalog_captures.is_empty() {
       guard installation.source_free is Some(values) else {
         raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)

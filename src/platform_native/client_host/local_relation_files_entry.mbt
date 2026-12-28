@@ -371,14 +371,12 @@ pub(all) struct NativeLocalSiteReadOutcome {
 /// content custody, while the Site owns the credential use and physical read.
 pub(all) struct NativeLocalSiteKeyedRequest {
   source : String
-  prepared : @host.PreparedClientProgram
   acquisition : @host.ClientKeyedAcquisition
   request : @host.ClientKeyedRequest
   request_identity : @host.ClientRequestIdentity
   declaration : @rows.RowDeclaration
   page_bytes : Int32
   http_access : NativeLocalHttpSourceAccess
-  managed : @local.ClientInstalledManagedRun
   ledger : @resources.Ledger
   current : () -> Bool
   locate : async () -> Result[String, String] noraise

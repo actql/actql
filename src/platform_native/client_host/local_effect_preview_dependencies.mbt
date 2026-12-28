@@ -54,7 +54,8 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   let prepared = first.materials.prepared
   let limits = @host.client_standard_effect_computation_limits().effects
   let units = proposals._retained_combined_source_units
-  let values_scope = if units.is_empty() {
+  let keyed = proposals.keyed_source_unit
+  let values_scope = if units.is_empty() && keyed is None {
     guard (
         first.is_source_free_file_values(plan) ||
         first.is_source_free_store_content(plan)
@@ -123,8 +124,13 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   let mut entries = retention.length().to_int64() +
     policy_bodies.length().to_int64() +
     (if values_policy is Some(_) { 1L } else { 0L }) +
-    2L * direct.identities.length().to_int64() +
-    (if units.is_empty() { 1L } else { 0L })
+    (if values_scope is Some(_) { 1L } else { 0L })
+  entries += if keyed is Some(_) {
+    // The same checked Source Unit emits a scope and Result retention body.
+    proposals._retained_lookup_dependencies.length().to_int64() + 2L
+  } else {
+    2L * direct.identities.length().to_int64()
+  }
   for source in units {
     entries += @host.client_effect_combined_source_unit_dependency_body_count(
       source,
@@ -243,24 +249,36 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   }
   // The Source relations and schemas are distinct from the completed Result.
   // Borrow the preimages already backed by each original Source identity scan.
-  for index, identity in direct.identities {
-    guard @execution_query.captured_source_relation_dependency_bodies(
-        identity,
-        direct.captures[index],
-      )
-      is Some((relation, schema)) else {
-      raise NativeLocalEffectPreviewIssue::SourceDependenciesUnavailable
+  if keyed is Some(source) {
+    for body in proposals._retained_lookup_dependencies {
+      retain(body)
     }
-    append(
-      "relation_value",
-      @execution_query.captured_source_relation_logical_cid(identity),
-      relation,
-    )
-    append(
-      "relation_schema",
-      @execution_query.captured_source_relation_schema_cid(identity),
-      schema,
-    )
+    for
+      (kind, cid, wire) in @host.client_effect_keyed_source_unit_metadata_bodies(
+        source,
+      ) {
+      append(kind, cid, wire)
+    }
+  } else {
+    for index, identity in direct.identities {
+      guard @execution_query.captured_source_relation_dependency_bodies(
+          identity,
+          direct.captures[index],
+        )
+        is Some((relation, schema)) else {
+        raise NativeLocalEffectPreviewIssue::SourceDependenciesUnavailable
+      }
+      append(
+        "relation_value",
+        @execution_query.captured_source_relation_logical_cid(identity),
+        relation,
+      )
+      append(
+        "relation_schema",
+        @execution_query.captured_source_relation_schema_cid(identity),
+        schema,
+      )
+    }
   }
   for combined in units {
     for
