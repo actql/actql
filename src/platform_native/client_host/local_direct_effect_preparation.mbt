@@ -12,7 +12,24 @@ priv struct NativeLocalModelEffectClaim {
   claim : NativeClaimedModelResume
   saved : @host.ClientModelResumePreparationOriginal
   clock : () -> String
+  mut producer_stop : NativeDirectModelProducerStop?
   mut ledger_revision : Int64?
+}
+
+///|
+priv struct NativeDirectModelProducerStop {
+  submission_revision : Int64
+  observation : (Int64, String?)
+}
+
+///|
+fn NativeDirectModelProducerStop::matches(
+  self : Self,
+  submission_revision : Int64,
+  observation : (Int64, String?)?,
+) -> Bool {
+  submission_revision == self.submission_revision &&
+  observation == Some(self.observation)
 }
 
 ///|
@@ -83,19 +100,41 @@ fn NativeLocalJournalCapture::select_model_direct_effect_in_write(
     is Some(publication) else {
     return Err(ForeignRun)
   }
-  let row = match
-    client_journal_read(
-      host.database,
-      "client_runs",
-      @host.client_request_scope_cid(first.request),
-      reads=Some(queries.access()),
+  let reads = queries.access()
+  let (submitted, run) = match
+    host.journal.saved_run_state_locked(
+      owner.claim.selected.reference(),
+      first.request,
+      reads=Some(reads),
     ) {
-    Ok(Some(row)) => row
-    Ok(None) => return Err(CustodyLost)
+    Ok(selected) => selected
     Err(issue) => return Err(issue)
   }
-  guard row.revision == first.observed_revision else {
+  guard run.revision == first.observed_revision else {
     return Err(Checkpoint(StaleRevision))
+  }
+  if submitted.run_state_original is Some(_) {
+    guard submitted.run_state_observation is Some(observation) else {
+      return Err(CustodyLost)
+    }
+    // Check the live Model producer before Prepared archives its locator.
+    // Only the exact saved Submission observation may be superseded on stop.
+    match
+      owner.claim.require_waiting_model_producer_stop(
+        submitted,
+        run,
+        (owner.clock)(),
+        reads,
+      ) {
+      Ok(_) =>
+        owner.producer_stop = Some({
+          submission_revision: submitted.revision,
+          observation,
+        })
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    owner.producer_stop = None
   }
   self
   .read_model_effect_predecessor_in_write(
@@ -1204,8 +1243,19 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
             }
             // A publication index or Submission can be committed without
             // advancing this Run row. Reobserve those originals inside this Write.
-            guard submitted.run_state_original is None else {
-              return Err(CustodyLost)
+            let supersede_producer_stop = match
+              (submitted.run_state_original, first.origin) {
+              (None, ModelEffectContinuation(owner)) if owner.producer_stop
+                is None => false
+              (None, FirstPhysicalStart(_) | TargetReadContinuation(_)) => false
+              (Some(_), ModelEffectContinuation(owner)) if owner.ledger_revision ==
+                Some(run.revision) &&
+                owner.producer_stop is Some(stop) &&
+                stop.matches(
+                  submitted.revision,
+                  submitted.run_state_observation,
+                ) => true
+              _ => return Err(CustodyLost)
             }
             let publication = match
               install_native_client_cancellation_publication(
@@ -1263,6 +1313,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
               current,
               operations~,
               control=Some(control),
+              supersede_producer_stop~,
               returned_source_credentials~,
             )
             .bind(saved => {

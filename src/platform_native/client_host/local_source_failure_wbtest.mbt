@@ -316,6 +316,18 @@ test "Effect review distinguishes replacement capacity from an unconfirmed rollb
 }
 
 ///|
+test "Direct Effect stop supersedes only the selected Model producer observation" {
+  let producer : NativeDirectModelProducerStop = {
+    submission_revision: 2L,
+    observation: (8L, Some("original observation")),
+  }
+  assert_true(producer.matches(2L, Some((8L, Some("original observation")))))
+  assert_false(producer.matches(3L, Some((8L, Some("original observation")))))
+  assert_false(producer.matches(2L, Some((8L, Some("changed observation")))))
+  assert_false(producer.matches(2L, None))
+}
+
+///|
 test "Direct Effect ledger funds Run row measurement before retaining output" {
   let (retained, execution, raw) = direct_effect_ledger_construction_working(
     0, 32, 4,

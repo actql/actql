@@ -303,6 +303,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
             claim,
             saved,
             clock: ports.clock,
+            producer_stop: None,
             ledger_revision: None,
           }),
           target_reads: None,
