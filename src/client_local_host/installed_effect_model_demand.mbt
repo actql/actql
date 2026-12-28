@@ -206,10 +206,7 @@ pub fn installed_effect_plan_matches_model_demand(
 pub fn prepare_installed_effect_models_demand(
   components : Array[ClientInstalledEffectModelDemand],
 ) -> Result[ClientInstalledEffectModelDemand, ClientInstalledManagedRunIssue] {
-  guard !components.is_empty() && components.length() <= 128 else {
-    return Err(ForeignOriginal)
-  }
-  let first = components[0]
+  guard components is [first, ..] else { return Err(ForeignOriginal) }
   let graphs = @publication_host.client_compiled_run_infers(first.compiled)
   if graphs.length() != components.length() {
     return Err(ForeignOriginal)

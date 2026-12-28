@@ -31,25 +31,20 @@ fn native_file_effect_model_demand_fixture(
       #|{"id":"input","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
     ),
   ]
-  let published = []
   let mut final_model = ""
   for index in 0..<count {
     let stage = "model_" + index.to_string()
     let authored =
       $|{"id":"\{stage}","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"original"}}},"as":"assessment"}],"results":{"rows":{"from":"assessment","fields":["id","outcome","value"]}}}
     stages.push(authored)
-    let result =
-      $|"\{stage}":{"from":{"stage":"\{stage}","result":"rows"}}
-    published.push(result)
     final_model = stage
   }
   let terminal =
     $|{"id":"save","inputs":{"rows":{"result":{"stage":"\{final_model}","result":"rows"}}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}},"effects":{"save":{"update":{"from":{"result":"out"},"id":"id","set":{"Name":{"field":"id"}},"mapping":"mapping:crm.account.v1","target":"connector://crm/account"}}}}
   stages.push(terminal)
   let units = stages.join(",")
-  let results = published.join(",")
   let input =
-    $|{"kind":"program","input":{"id":"native-effect-model-demand","stages":[\{units}],"results":{\{results},"published":{"from":{"stage":"save","result":"out"}}},"version":"actql/0.1"},"parameters":null}
+    $|{"kind":"program","input":{"id":"native-effect-model-demand","stages":[\{units}],"results":{"published":{"from":{"stage":"save","result":"out"}}},"version":"actql/0.1"},"parameters":null}
   let intent = @host.prepare_client_submitted_intent(input, 65536, 65536, 64).native_request_stage(
     "File Effect submitted intent",
   )
@@ -159,7 +154,7 @@ fn native_file_effect_model_demand_fixture(
 
 ///|
 #cfg(target="native")
-test "Native File Effect funds all 128 original Model reads and refuses a 129-member demand" {
+test "Native File Effect funds 128 and 129 original Model reads within the same finite Ledger" {
   for count in [128, 129] {
     let (original, calls) = native_file_effect_model_demand_fixture(count)
     let compiled = original.model_compiled.unwrap()
@@ -171,20 +166,24 @@ test "Native File Effect funds all 128 original Model reads and refuses a 129-me
       .prepare_file_model_component(compiled, model, include_suffix=index == 0)
       .unwrap()
     })
-    let selected = original.prepare_file_model_demand()
+    let demand = original.prepare_file_model_demand().unwrap()
     if count == 129 {
       assert_true(
-        @local.prepare_installed_effect_models_demand(components)
+        @local.prepare_installed_effect_models_demand(
+          components[:128].to_owned(),
+        )
         is Err(ForeignOriginal),
       )
-      assert_true(selected is Err(Managed))
-      assert_eq(calls.val, 0)
-      continue
+      let reordered = components.copy()
+      reordered.swap(0, count - 1)
+      assert_true(
+        @local.prepare_installed_effect_models_demand(reordered)
+        is Err(ForeignOriginal),
+      )
     }
     let windows = components.map(@local.installed_effect_model_read_window)
     let retained = windows.map(window => window[0])
     let execution = windows.map(window => window[1])
-    let demand = selected.unwrap()
     let complete = @local.installed_effect_model_read_window(demand)
     assert_eq(complete, [
       retained.fold(init=0L, (total, bytes) => total + bytes),
