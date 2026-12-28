@@ -136,6 +136,7 @@ fn run_same_stage_join_budget(
     (join.settle)().unwrap()
     let output = (join.complete)(5, join.storage_bytes, fn() { live.val }).unwrap()
     assert_true(@execution.managed_completed_output_available(output))
+    assert_true(@strategy.captured_task_completed(run, 5))
     live.val = false
     @strategy.close_captured_task_output(run, 5)
     (join.close)()
@@ -173,16 +174,39 @@ fn run_same_stage_join_budget(
 ///|
 test "same-stage full join admits exact work and one-short limits" {
   let allowance = 100000
-  let (outcome, work) = run_same_stage_join_budget(allowance, 10000)
+  let entries = 10000
+  let (outcome, physical) = run_same_stage_join_budget(allowance, entries)
   assert_eq(outcome, "complete")
-  assert_true(work > 1L && work < allowance.to_int64())
-  // The physical loan is progressive. The logical debit has its own
-  // admission cliff and includes the fused comparison resumptions.
+  assert_true(physical > 1L && physical < allowance.to_int64())
+
+  // Measure the smallest accepted logical allowance on the same task at
+  // quantum one. The measured physical loan has a separate unit.
+  let mut refused = 0
+  let mut accepted = allowance
+  while accepted - refused > 1 {
+    let probe = refused + (accepted - refused) / 2
+    let (outcome, observed) = run_same_stage_join_budget(probe, entries)
+    if outcome == "complete" {
+      assert_eq(observed, physical)
+      accepted = probe
+    } else {
+      assert_eq(outcome, "row_limit")
+      refused = probe
+    }
+  }
+  assert_true(accepted > 1)
   assert_eq(
-    run_same_stage_join_budget(302, 10000, physical_work=work.to_int()),
-    ("complete", work),
+    run_same_stage_join_budget(
+      accepted,
+      entries,
+      physical_work=physical.to_int(),
+    ),
+    ("complete", physical),
   )
-  assert_eq(run_same_stage_join_budget(301, 10000).0, "row_limit")
+  assert_eq(run_same_stage_join_budget(accepted - 1, entries).0, "row_limit")
+  println(
+    "same-stage full JOIN work: logical=\{accepted}, physical=\{physical}",
+  )
 }
 
 ///|

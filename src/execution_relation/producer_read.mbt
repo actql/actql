@@ -198,6 +198,15 @@ pub fn producer_read_cell(
   column : Int32,
 ) -> Value? {
   guard producer_read_available(value) else { return None }
+  producer_current_cell(value, row, column)
+}
+
+///|
+fn producer_current_cell(
+  value : ProducerRead,
+  row : Int32,
+  column : Int32,
+) -> Value? {
   if @schema.all_fields_required(value.schema) {
     guard column >= 0 && column < @schema.field_count(value.schema) else {
       return None
@@ -221,8 +230,17 @@ fn producer_read_admitted_cell(
   row : Int32,
   column : Int32,
 ) -> @admitted.Value? {
-  guard producer_read_available(value) &&
-    value.columns.get(column) is Some(source) &&
+  guard producer_read_available(value) else { return None }
+  producer_current_admitted_cell(value, row, column)
+}
+
+///|
+fn producer_current_admitted_cell(
+  value : ProducerRead,
+  row : Int32,
+  column : Int32,
+) -> @admitted.Value? {
+  guard value.columns.get(column) is Some(source) &&
     value.bound.output.table is Some(AdmittedTable(table)) &&
     table.rows.get(row) is Some(cells) else {
     return None

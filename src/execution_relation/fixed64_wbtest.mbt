@@ -1,5 +1,5 @@
 ///|
-test "fixed terms read once and retain the original JOIN debits" {
+test "fixed terms read once and charge only the work performed" {
   let orders : Array[ColumnOrder] = [
     { column: 0, descending: false, nulls_first: false, },
   ]
@@ -25,15 +25,14 @@ test "fixed terms read once and retain the original JOIN debits" {
         0,
         1,
         1,
-        join_pair_debits=true,
       )
       assert_eq(reads.val, 2)
-      if units < 5 {
+      if units < 1 {
         assert_true(result is Err(Limit))
         assert_eq(budget.remaining, 0)
       } else {
         assert_true(result is Ok(Some(0)))
-        assert_eq(budget.remaining, units - 5)
+        assert_eq(budget.remaining, units - 1)
         assert_eq(cursor.phase, -1)
       }
     }
@@ -57,34 +56,16 @@ test "a fixed term never borrows the next key across a resume" {
     }
   }
   assert_true(
-    bounded_row_comparison_step_with(
-      cursor,
-      orders,
-      budget,
-      read,
-      0,
-      1,
-      2,
-      join_pair_debits=true,
-    )
+    bounded_row_comparison_step_with(cursor, orders, budget, read, 0, 1, 2)
     is Ok(None),
   )
-  assert_eq(budget.remaining, 6)
+  assert_eq(budget.remaining, 9)
   live.val = false
   assert_true(
-    bounded_row_comparison_step_with(
-      cursor,
-      orders,
-      budget,
-      read,
-      0,
-      1,
-      2,
-      join_pair_debits=true,
-    )
+    bounded_row_comparison_step_with(cursor, orders, budget, read, 0, 1, 2)
     is Err(InvalidInput),
   )
-  assert_eq(budget.remaining, 6)
+  assert_eq(budget.remaining, 9)
 }
 
 ///|

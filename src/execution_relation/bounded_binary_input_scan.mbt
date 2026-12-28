@@ -291,6 +291,7 @@ fn binary_input_scan_frame(
 /// The caller counts each call against its resume quantum.
 fn advance_binary_input_scan(
   scan : BoundedBinaryInputScan,
+  join_current~ : Bool = false,
 ) -> Result[Bool, BinaryInputScanIssue] {
   if scan.port == 2 {
     return Ok(true)
@@ -326,7 +327,7 @@ fn advance_binary_input_scan(
     return Ok(false)
   }
   let input = if scan.port == 0 { scan.left } else { scan.right }
-  if !bounded_binding_input_available(input) {
+  if !join_current && !bounded_binding_input_available(input) {
     return Err(InputUnavailable)
   }
   if scan.row == fixed_relation_read_row_count(input) {
@@ -351,7 +352,12 @@ fn advance_binary_input_scan(
     return Ok(false)
   }
   guard @schema.field_at(schema, scan.column) is Some(field) &&
-    fixed_relation_read_cell(input, scan.row, scan.column) is Some(value) else {
+    (if join_current {
+      join_current_cell(input, scan.row, scan.column)
+    } else {
+      fixed_relation_read_cell(input, scan.row, scan.column)
+    })
+    is Some(value) else {
     return Err(InputUnavailable)
   }
   match value {

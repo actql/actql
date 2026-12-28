@@ -207,6 +207,21 @@ fn bounded_join_metadata_column(
 }
 
 ///|
+// Borrow only during a JOIN resume. Supplied reads retain their own
+// authority checks and recovered tables retain their direct access guard.
+fn join_current_cell(
+  input : FixedRelationRead,
+  row : Int32,
+  column : Int32,
+) -> Value? {
+  match input {
+    CompletedRelation(read) => producer_current_cell(read, row, column)
+    SuppliedRelation(read) =>
+      supplied_relation_read_cell(read, row, column).map(capture)
+  }
+}
+
+///|
 fn bounded_join_step(
   state : BoundedJoinState,
   quantum : Int32,
@@ -214,24 +229,18 @@ fn bounded_join_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedJoinIssue] {
   let mut used = 0
   let mut progress = 0
-  let mut text_current = false
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    let input_text = state.phase is ChargeInput &&
-      state.input_scan.frames.last() is Some(ScanText(_, _))
-    // Only consecutive immutable text units have no external callback. The
-    // marker is local to this resume; every other frame, cell or phase fences
-    // the original inputs again before it can call an owner or read new data.
-    if (!text_current || !input_text) &&
+    // Do not publish a result or yield a continuation across revocation.
+    if (used == 0 || state.phase is FinishOutput) &&
       (
         !bounded_binding_input_available(state.left) ||
         !bounded_binding_input_available(state.right)
       ) {
       return bounded_join_failure(InvalidExecution, progress, used)
     }
-    text_current = input_text
     match state.phase {
       PrepareCompletionPort => {
         guard state.port_preparation is Some(cursor) else {
@@ -267,7 +276,7 @@ fn bounded_join_step(
         used += 1
       }
       ChargeInput => {
-        match advance_binary_input_scan(state.input_scan) {
+        match advance_binary_input_scan(state.input_scan, join_current=true) {
           Ok(true) => state.phase = ResolveKey
           Ok(false) => ()
           Err(ValueLimit) =>
@@ -470,13 +479,18 @@ fn bounded_join_step(
             @admitted.null_value()
           }
           Some(row) =>
-            match bounded_binding_input_admitted_cell(input, row, source.1) {
+            match
+              (match input {
+                CompletedRelation(read) =>
+                  producer_current_admitted_cell(read, row, source.1)
+                SuppliedRelation(read) =>
+                  supplied_relation_read_cell(read, row, source.1)
+              }) {
               // The exact checked join projection preserves the source domain,
               // with only a nullable lift for an outer side.
               Some(value) => value
               None => {
-                guard fixed_relation_read_cell(input, row, source.1)
-                  is Some(value) else {
+                guard join_current_cell(input, row, source.1) is Some(value) else {
                   return bounded_join_failure(InvalidExecution, progress, used)
                 }
                 if !bounded_small_output_value(value) {
@@ -609,11 +623,8 @@ fn bounded_join_step(
       Terminal => return bounded_join_failure(InvalidExecution, progress, used)
     }
   }
-  if text_current &&
-    (
-      !bounded_binding_input_available(state.left) ||
-      !bounded_binding_input_available(state.right)
-    ) {
+  if !bounded_binding_input_available(state.left) ||
+    !bounded_binding_input_available(state.right) {
     return bounded_join_failure(InvalidExecution, progress, used)
   }
   @bounded.Continue(progress, used)
@@ -686,6 +697,10 @@ pub fn start_bounded_join(
     width != @schema.field_count(output_schema) {
     return Err(Rows(RowLimit))
   }
+  let after_reservation = Some(() => {
+    bounded_binding_input_available(left) &&
+    bounded_binding_input_available(right)
+  })
   let (workspace, array_workspace) = if generated.working is Some(growth) &&
     growth.retained_outputs is Some(_) {
     // Each input supplies one NULL marker. The right side may keep one
@@ -695,14 +710,17 @@ pub fn start_bounded_join(
     // ordinary workspace, whose configured entry ceiling remains exact.
     let pair_entries = 4L * (left_count.to_int64() + right_count.to_int64())
     (
-      working_row_workspace(generated, max_entries),
-      working_row_workspace(
-        generated,
-        Int64::min(2147483647L, pair_entries).to_int(),
-      ),
+      { ..working_row_workspace(generated, max_entries), after_reservation, },
+      {
+        ..working_row_workspace(
+          generated,
+          Int64::min(2147483647L, pair_entries).to_int(),
+        ),
+        after_reservation,
+      },
     )
   } else {
-    let workspace = row_workspace(max_entries)
+    let workspace = { ..row_workspace(max_entries), after_reservation, }
     (workspace, workspace)
   }
   // Existing key/order roots plus the optional immutable source reference.
@@ -782,7 +800,7 @@ pub fn start_bounded_join(
     is Some(input_scan) else {
     return Err(InvalidExecution)
   }
-  let budget = match value_budget(output_values) {
+  let budget = match value_budget(output_values, after_reservation~) {
     Ok(value) => value
     Err(issue) => return Err(Capture(issue))
   }
@@ -910,6 +928,17 @@ pub fn advance_bounded_join(
     Ok(@bounded.FailedWith(issue, progress~, work~)) => {
       reset_bounded_row_comparison(value.state.pairs.comparison)
       value.token = None
+      let issue : BoundedJoinIssue = if value.state.workspace.growth
+        is Some(growth) &&
+        growth.failed &&
+        (
+          !bounded_binding_input_available(value.state.left) ||
+          !bounded_binding_input_available(value.state.right)
+        ) {
+        InvalidExecution
+      } else {
+        issue
+      }
       Ok(BoundedJoinFailed(issue, progress~, work~))
     }
     Ok(@bounded.StoppedWith(reason, progress~, work~)) => {

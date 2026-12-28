@@ -136,10 +136,9 @@ test "Text operands fetch once per term independent of common prefix length" {
     assert_eq(fast.control.remaining, slow.control.remaining)
     assert_eq(100000 - fast.control.remaining, 1 + 2 * (length + 1))
     assert_eq(fast.fallback_calls.val, 0)
-    // Each real getter invokes this exact producer's current predicate once.
-    // Subtract the one explicit post-funding fence on each input, rather than
-    // conflating that fresh check with another cell fetch.
-    reads.push((fast.left_calls.val - 1, fast.right_calls.val - 1))
+    // No producer checks on borrowed cell access. This standalone
+    // workspace retains one explicit post-funding fence per term.
+    reads.push((fast.left_calls.val, fast.right_calls.val))
     assert_eq(slow.left_calls.val, slow_steps)
     assert_eq(slow.right_calls.val, slow_steps)
     assert_eq(slow.fallback_calls.val, 2 * slow_steps)
@@ -178,8 +177,8 @@ test "Text operands preserve empty equal Unicode descending and exact UTF8 work"
       assert_eq(steps, original_steps)
       assert_eq(fast.control.remaining, 0)
       assert_eq(slow.control.remaining, 0)
-      assert_eq(fast.left_calls.val, 2)
-      assert_eq(fast.right_calls.val, 2)
+      assert_eq(fast.left_calls.val, 1)
+      assert_eq(fast.right_calls.val, 1)
       close_text_operand_fixture(fast)
       close_text_operand_fixture(slow)
     }
@@ -192,8 +191,8 @@ test "Text operands release the first composite key before caching the second" {
   fixture.source.keys.push((1, 1))
   let (result, _) = finish_text_operand_fixture(fixture, terms=2)
   assert_true(result is Ok(-1))
-  assert_eq(fixture.left_calls.val, 4)
-  assert_eq(fixture.right_calls.val, 4)
+  assert_eq(fixture.left_calls.val, 2)
+  assert_eq(fixture.right_calls.val, 2)
   assert_eq(fixture.workspace.peak, 13)
   assert_eq(fixture.workspace.live, 5)
   assert_true(fixture.cursor.tree is NoRowComparison)
@@ -383,10 +382,10 @@ test "supplied Text operands fetch once while retaining fresh checks on every po
       }
     }
     assert_true(finished)
-    // One cell acquisition and one post-funding fence beyond the poll checks,
+    // Only the supplied side checks its getter in addition to the fence,
     // independent of the immutable Text's charging/comparison length.
     assert_true(polls > 0)
-    assert_eq(fixture.left_calls.val - left_boundary_calls, 2)
+    assert_eq(fixture.left_calls.val - left_boundary_calls, 1)
     assert_eq(fixture.right_calls.val - right_boundary_calls, 2)
     close_text_operand_fixture(fixture)
   }

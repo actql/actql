@@ -62,9 +62,9 @@ fn bounded_join_pair_cell(
 ) -> Value? {
   let columns = state.keys[key]
   if row >= 0 {
-    fixed_relation_read_cell(state.left, row, columns.0)
+    join_current_cell(state.left, row, columns.0)
   } else {
-    fixed_relation_read_cell(state.right, -1 - row, columns.1)
+    join_current_cell(state.right, -1 - row, columns.1)
   }
 }
 
@@ -74,9 +74,7 @@ fn bounded_join_pair_compare(
   left : Int32,
   right : Int32,
 ) -> Result[Int32?, RowIssue] {
-  // The owning pair advance freshly checks both inputs on every call. This
-  // source only retains immutable Text DATA from those same exact live reads;
-  // it stores no availability decision across a poll or resume.
+  // bounded_join_step fences the inputs. No permission survives a resume.
   bounded_row_comparison_step_with(
     state.comparison,
     state.orders,
@@ -87,7 +85,6 @@ fn bounded_join_pair_compare(
     state.keys.length(),
     workspace=state.workspace,
     text_source=state.text_source,
-    join_pair_debits=true,
   ).map_err(ordering_row_issue)
 }
 
@@ -127,9 +124,6 @@ fn advance_bounded_join_pairs(
 fn advance_bounded_join_pairs_inner(
   state : BoundedJoinPairs,
 ) -> Result[BoundedJoinPairPoll, RowIssue] {
-  // BeginPair is entered immediately after bounded_join_step checks both
-  // original inputs in this iteration. No callback intervenes. Cell reads
-  // still check their own owner, including after a yield.
   if !spend_control(state.control, 1) {
     return Err(RowLimit)
   }

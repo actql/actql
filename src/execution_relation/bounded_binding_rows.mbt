@@ -358,9 +358,9 @@ fn bounded_comparison_read_cell(
     Some(source) => {
       guard source.keys.get(column) is Some(columns) else { return None }
       if row >= 0 {
-        fixed_relation_read_cell(source.left, row, columns.0)
+        join_current_cell(source.left, row, columns.0)
       } else {
-        fixed_relation_read_cell(source.right, -1 - row, columns.1)
+        join_current_cell(source.right, -1 - row, columns.1)
       }
     }
     None => read_cell(row, column)
@@ -381,7 +381,6 @@ fn bounded_row_comparison_step_with(
   workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
-  join_pair_debits~ : Bool = false,
 ) -> Result[Int32?, OrderingIssue] {
   let result = bounded_row_comparison_step_inner(
     cursor,
@@ -395,7 +394,6 @@ fn bounded_row_comparison_step_with(
     complete_values~,
     workspace?,
     positional_at~,
-    join_pair_debits~,
     text_source=if presence is None { text_source } else { None },
   )
   // The general complete-value path keeps its original failed tree until its
@@ -462,7 +460,6 @@ fn bounded_row_comparison_step_inner(
   workspace? : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
-  join_pair_debits~ : Bool = false,
 ) -> Result[Int32?, OrderingIssue] {
   if terms < 0 || terms > orders.length() {
     return Err(InvalidInput)
@@ -557,8 +554,11 @@ fn bounded_row_comparison_step_inner(
         }
         // Funding can call the Host. It cannot carry the entry check across
         // that callback, even though the retained DATA itself is immutable.
-        if !bounded_comparison_text_input_current(source.left) ||
-          !bounded_comparison_text_input_current(source.right) {
+        if workspace.after_reservation is None &&
+          (
+            !bounded_comparison_text_input_current(source.left) ||
+            !bounded_comparison_text_input_current(source.right)
+          ) {
           release_slots(workspace, 8)
           return Err(InvalidInput)
         }
@@ -643,40 +643,37 @@ fn bounded_row_comparison_step_inner(
     reset_bounded_text_charge(cursor.charge)
     return pending_row_ordering
   }
+  // Keep the original funding and both complete operand charges. Only the
+  // bounded pair can finish in this step without another owner callback.
   let fixed = cursor.phase == 0 &&
     presence is None &&
-    fixed_comparison_operand(left) &&
-    fixed_comparison_operand(right)
-  let short_text = cursor.phase == 0 &&
-    presence is None &&
-    left is Text(a) &&
-    right is Text(b) &&
-    a.length() <= 32 &&
-    b.length() <= 32
+    (
+      (fixed_comparison_operand(left) && fixed_comparison_operand(right)) ||
+      (
+        left is Text(a) &&
+        right is Text(b) &&
+        a.length() <= 32 &&
+        b.length() <= 32
+      )
+    )
   if fixed {
     guard spend_control(control, 1) else { return Err(Limit) }
-    // JOIN charges one unit on every entry into its pair machine. Preserve
-    // the three former resumes even when the term is finished in one step.
-    if join_pair_debits {
-      for _ in 0..<3 {
-        guard spend_control(control, 1) else { return Err(Limit) }
+    if left is Text(a) && right is Text(b) {
+      match charge_short_comparison_text(control, a) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
       }
-    }
-    match charge_comparison_pair(control, left, right) {
-      Err(ComparisonChargeLimit) => return Err(Limit)
-      Err(ComparisonChargeInvalidOperand) => return Err(Scalar(InvalidOperand))
-      Ok(_) => ()
-    }
-    cursor.phase = 3
-  } else if short_text && left is Text(a) && right is Text(b) {
-    guard spend_control(control, 1) else { return Err(Limit) }
-    match charge_short_comparison_text(control, a) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    match charge_short_comparison_text(control, b) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
+      match charge_short_comparison_text(control, b) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      match charge_comparison_pair(control, left, right) {
+        Err(ComparisonChargeLimit) => return Err(Limit)
+        Err(ComparisonChargeInvalidOperand) =>
+          return Err(Scalar(InvalidOperand))
+        Ok(_) => ()
+      }
     }
     cursor.phase = 3
   }
@@ -734,7 +731,7 @@ fn bounded_row_comparison_step_inner(
     }
     3 => {
       let compared = match (left, right) {
-        (Text(a), Text(b)) if short_text => @canonical.compare_utf16(a, b)
+        (Text(a), Text(b)) if fixed => @canonical.compare_utf16(a, b)
         (Text(a), Text(b)) => {
           let (compared, offset) = bounded_utf16_comparison_step(
             a,
@@ -759,11 +756,7 @@ fn bounded_row_comparison_step_inner(
       } else {
         -compared
       }
-      if (fixed || short_text) && compared == 0 && cursor.term + 1 == terms {
-        // A fused fixed-width equality still carries its original JOIN debit.
-        if fixed && join_pair_debits && !spend_control(control, 1) {
-          return Err(Limit)
-        }
+      if fixed && compared == 0 && cursor.term + 1 == terms {
         reset_bounded_row_comparison(cursor)
         return Ok(Some(0))
       }

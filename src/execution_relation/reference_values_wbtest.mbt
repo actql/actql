@@ -3,11 +3,12 @@ fn issued_resource_value(
   contract : @contract.Contract,
   identity : String,
   live : Ref[Bool],
+  on_authorize? : () -> Unit,
 ) -> @admitted.CheckedValue {
   let wire = "{\"$actql_ref\":\"resource\",\"authority_scope_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boundary_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"identity_cid\":\"" +
     identity +
     "\",\"provider_identity_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provider_namespace\":\"mail\",\"resource_kind\":\"mail/message\",\"version\":\"actql-resource-ref/0.1\"}"
-  issued_reference_value(contract, wire, live)
+  issued_reference_value(contract, wire, live, on_authorize?)
 }
 
 ///|
@@ -15,9 +16,13 @@ fn issued_reference_value(
   contract : @contract.Contract,
   wire : String,
   live : Ref[Bool],
+  on_authorize? : () -> Unit,
 ) -> @admitted.CheckedValue {
   @admitted.issue_reference(
     @admitted.bind_reference_issuer((_, candidate) => candidate == wire, _ => {
+      if on_authorize is Some(f) {
+        f()
+      }
       live.val
     }),
     contract,
