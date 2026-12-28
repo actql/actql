@@ -169,21 +169,6 @@ fn[T] project_check_assembly_inventory(
         geometry.largest_original_text,
         largest_text,
       )
-      if original_text_only {
-        for
-          text in [
-            view.source_ref,
-            view.classification,
-            view.view_cid,
-            view.carrier_schema_cid,
-            view.data_policy_cid,
-          ] {
-          geometry.largest_original_text = Int32::max(
-            geometry.largest_original_text,
-            text.length(),
-          )
-        }
-      }
     }
   }
   // An assembled JSON body emits actual input strings within their original
