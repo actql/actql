@@ -187,19 +187,21 @@ fn installed_http_ordered_output(
   plan : InstalledHttpOrderedQuery,
   run : @row_source_host.RowRun,
   expected : Int32,
-  width : Int32,
 ) -> Result[
   (@execution.AdmittedOutput, @row_source_host.RowInputCompanion),
   @row_source_host.RowHostIssue,
 ] {
   let acquisition = plan.acquisition
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
+  let width = plan.output_columns.length()
   let cells = expected.to_int64() * width.to_int64()
   // Only Decimal cells carry retained spelling. Charge the declared bound
   // for those cells, including sign, scale separator, and a leading zero.
   let mut spelling = 0L
-  for i in 0..<width {
-    if @row_source_host.row_input_acquisition_column_contract(acquisition, i)
+  for column in plan.output_columns {
+    if @row_source_host.row_input_acquisition_column_contract(
+        acquisition, column,
+      )
       is Some({ shape: @contract.Decimal(precision~, ..), .. }) {
       spelling += precision.to_int64() + 3L
     }
@@ -310,6 +312,19 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::accept(
           return Err(ForeignResponse)
         }
       }
+    } else {
+      for i in 0..<width {
+        if row[i].value is @admitted.Null {
+          guard @row_source_host.row_input_acquisition_column_contract(
+              self.plan.acquisition,
+              i,
+            )
+            is Some(contract) &&
+            @contract.contract_nullable(contract) else {
+            return Err(ForeignResponse)
+          }
+        }
+      }
     }
     if over_limit {
       return Err(RowLimit)
@@ -322,7 +337,7 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::accept(
     }
     if self.full is None {
       let output = match
-        installed_http_ordered_output(self.plan, run, expected.to_int(), width) {
+        installed_http_ordered_output(self.plan, run, expected.to_int()) {
         Ok(output) => output
         Err(issue) => return Err(Row(issue))
       }

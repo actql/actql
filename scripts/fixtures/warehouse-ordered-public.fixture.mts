@@ -108,8 +108,16 @@ function cellWire(value: unknown): string | null {
   return value === null ? null : String(value);
 }
 
-async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
+async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows, nullRequiredColumn = false) {
   const data = await warehouse(t, rows);
+  const execute = async (statement: string) => {
+    const returned = await data.execute(statement);
+    if (!nullRequiredColumn) return returned;
+    assert.equal(returned.length, 1);
+    assert.equal(returned[0].__actql_order_probe, false);
+    assert.notEqual(returned[0].ID, null);
+    return [{...returned[0], ID: null}];
+  };
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: providerName + '-ordered-acquisition-', label: 'Warehouse ordered acquisition'});
   const directory = join(scratch.path, 'host'), configuration = join(directory, 'source');
@@ -138,7 +146,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
         assert.deepEqual(body.configuration.query, {query: sql, useLegacySql: false, maximumBytesBilled: '1000000'});
         identity = jobId;
         statement = sql;
-        physicalRows = await data.execute(sql);
+        physicalRows = await execute(sql);
         return {rawBody: jobBody(jobId, {state: 'RUNNING', query: sql})};
       }},
       {method: 'GET', pathname: /\/jobs\/actql_[0-9a-f]{64}$/, handle(request) {
@@ -173,7 +181,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
           role: 'READER', warehouse: 'ANALYTICS', timeout: 60});
         identity = id;
         statement = sql;
-        physicalRows = await data.execute(sql);
+        physicalRows = await execute(sql);
         return {status: 202, rawBody: pending(snowHandle())};
       }},
       {method: 'GET', pathname: /^\/api\/v2\/statements\/ordered-statement-/, handle(request) {
@@ -295,6 +303,34 @@ async function checkTextOrder(
   t.diagnostic(JSON.stringify({provider: providerName, format, query: sql, sourceSha: native.sourceSha,
     run: run.ref, identity: original.identity, sql: original.statement,
     transferred: original.physicalRows.length, result: actual, decisions}));
+}
+
+async function checkOmittedRequiredNull(t: TestContext, statement: string) {
+  const value = await fixture(t, true, nineRows, true);
+  const {client, provider} = value;
+  const signal = AbortSignal.timeout(30_000);
+  const query = 'SELECT SCORE FROM ' + queryTable + ' ' + order + ' LIMIT 1 |> RESULT ' + results;
+  try {
+    const run = await client.startSource(query, {format: 'sql', signal});
+    const state = await run.wait({until: 'terminal', signal});
+    assert.equal(value.statement, statement);
+    assert.deepEqual(provider.seen().map(request => request.method), bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
+    assert.equal(value.physicalRows?.length, 1);
+    assert.equal(value.physicalRows[0].__actql_order_probe, false);
+    assert.equal(String(value.physicalRows[0].__actql_order_invalid), '0');
+    assert.equal(value.physicalRows[0].ID, null);
+    assert.equal(cellWire(value.physicalRows[0].SCORE), '4');
+    assert.equal(state.status, 'failed', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_INVALID_RESPONSE');
+    await assert.rejects(run.result(results).all({signal}), {code: 'ResultUnavailable'});
+    t.diagnostic(JSON.stringify({provider: providerName, case: 'normal row with omitted required NULL',
+      sourceSha: native.sourceSha, run: run.ref, terminal: state.terminal_error, resultAvailable: false}));
+    value.scratch.passed();
+  } finally {
+    await client.close();
+  }
 }
 
 const scenarios = [
@@ -435,6 +471,7 @@ for (const scenario of scenarios) {
           await checkTextOrder(t, value,
             'SELECT ID FROM ' + queryTable + ' ' + order + suffix,
             'sql', expected.map(row => ({ID: row.ID})), statement);
+          await checkOmittedRequiredNull(t, statement);
         }
         if (scenario.name === 'residual WHERE') {
           const [first] = (await value.data.hostRows(0, 1, false))
