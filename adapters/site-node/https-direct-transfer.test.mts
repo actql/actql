@@ -90,7 +90,7 @@ type ReceiverOptions = NonNullable<Parameters<typeof startHttpsDirectTransferRec
 type Receiver = Awaited<ReturnType<typeof startHttpsDirectTransferReceiver>>;
 type Journal = ReturnType<typeof openSqliteTransferJournal>;
 type Material = Awaited<ReturnType<typeof certificates>>;
-type ReceiverRequest = {path: string; method?: string; headers: OutgoingHttpHeaders; body?: Buffer};
+type ReceiverRequest = {path: string; method?: string; headers: OutgoingHttpHeaders; body?: Buffer; prefix?: Buffer};
 type FixtureOptions = {
   authorize?: ReceiverOptions['authorize'];
   decorateJournal?: (journal: Journal) => Journal;
@@ -115,7 +115,7 @@ async function contents(retained: ReturnType<Receiver['claim']>['bodies'][number
 
 async function receiverRequest(
   setup: {material: Material; receiver: Receiver},
-  {path, method = 'POST', headers, body}: ReceiverRequest,
+  {path, method = 'POST', headers, body, prefix}: ReceiverRequest,
 ) {
   return await new Promise<Readonly<{status: number | undefined; body: string}>>((resolve, reject) => {
     const target = new URL(path, setup.receiver.origin);
@@ -135,6 +135,7 @@ async function receiverRequest(
       })));
     });
     request.once('error', reject);
+    if (prefix) request.write(prefix);
     request.end(body);
   });
 }
@@ -385,6 +386,38 @@ test('direct Transfer rejects an authenticated prior Site generation',
     await setup.sourceStore.cleanup();
     assert.equal(await setup.receiver.close(), true);
   });
+
+test('direct receiver bounds declared and streamed control bytes before admission', async t => {
+  const setup = await fixture(t);
+  const request = transferRequest(['four'], BigInt(Date.now() + 60_000));
+  const requestCid = control.identity(request);
+  const path = '/v1/sites/destination-b/generations/2/transfers';
+  const headers = {
+    'content-type': 'application/json',
+    'actql-transfer-cid': requestCid,
+    'actql-manifest-cid': control.requestProjection(request)[7],
+  };
+  const envelope = Buffer.from(control.admissionEnvelopeJson(request));
+  const excess = Buffer.concat([envelope, Buffer.alloc(32_769 - envelope.length, 32)]);
+  for (const announced of [true, false]) {
+    const response = await receiverRequest(setup, {
+      path,
+      headers: announced ? {...headers, 'content-length': String(excess.length)} : headers,
+      prefix: excess.subarray(0, -1),
+      body: excess.subarray(-1),
+    });
+    assert.equal(response.status, 409);
+    assert.deepEqual(JSON.parse(response.body), {error: 'transfer_rejected'});
+    assert.equal(setup.destinationStore.status().reservedBytes, 0);
+  }
+  const accepted = await receiverRequest(setup, {
+    path, headers, prefix: envelope.subarray(0, 1), body: envelope.subarray(1),
+  });
+  assert.equal(accepted.status, 201);
+  assert.equal((await postCancel(setup, requestCid)).status, 200);
+  assert.equal(setup.destinationStore.status().reservedBytes, 0);
+  assert.equal(await setup.receiver.close(), true);
+});
 
 test('live direct receiver reconciles a commit without source access',
   async t => {

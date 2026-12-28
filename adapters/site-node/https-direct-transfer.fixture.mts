@@ -1,5 +1,5 @@
-import {httpsExactRequestBody, httpsListenerProgress} from '@actql/client-wire';
-import {matchesRequest, mayReply, readBoundedRequest, replyJsonBytes} from '../host-common/http-server-operations.mjs';
+import {httpsDeclaredBodyFits, httpsExactRequestBody, httpsListenerProgress, httpsRequestBodyBudget} from '@actql/client-wire';
+import {finishResponse, matchesRequest, mayReply, startResponse} from '../host-common/http-server-operations.mjs';
 import {openHttpsListener} from './https-listener.mjs';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
@@ -94,6 +94,15 @@ function siteBinding(value: {siteKey: string; siteGeneration: number}) {
   });
 }
 
+function replyJsonBytes(response: ServerResponse, status: number, bytes: Uint8Array): void {
+  startResponse(response, status, {
+    'content-type': 'application/json',
+    'content-length': String(bytes.byteLength),
+    'cache-control': 'no-store',
+  });
+  finishResponse(response, bytes);
+}
+
 function reply(response: ServerResponse, status: number, body: unknown) {
   replyJsonBytes(response, status, Buffer.from(JSON.stringify(body), 'utf8'));
 }
@@ -103,7 +112,15 @@ function replyCanonical(response: ServerResponse, status: number, body: string) 
 }
 
 async function readControlBody(request: IncomingMessage, maxBytes: number) {
-  const bytes = await readBoundedRequest(request, maxBytes, () => fail('RemoteTransferControlBodyTooLarge'), true);
+  const announced = request.headers['content-length'];
+  if (announced !== undefined && !httpsDeclaredBodyFits(announced, maxBytes)) fail('RemoteTransferControlBodyTooLarge');
+  const budget = httpsRequestBodyBudget(maxBytes);
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of request as AsyncIterable<Uint8Array>) {
+    if (!budget.accept(chunk.byteLength)) fail('RemoteTransferControlBodyTooLarge');
+    chunks.push(chunk);
+  }
+  const bytes = Buffer.concat(chunks, budget.received());
   return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
 }
 
