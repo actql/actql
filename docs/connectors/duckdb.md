@@ -1,20 +1,20 @@
 # DuckDB
 
-The installed Node Source reads declared DuckDB tables and views. Features
+An administrator-provisioned Local Source can read declared DuckDB tables and
+views from both the CLI and the Local SDK. Features
 marked ○ are
 [planned](../reference/status.md#status-by-environment).
 
-○ DuckDB table writes and copying content to files are planned. Point a
-DuckDB connection at a database file to query its declared relations. The
-same DuckDB, bundled in the standard `@actql/node`, `actql` and CLI packages,
-is also an engine the Host can use for work no single source can do — a join across
-Salesforce and Snowflake, say — and `explain` shows it in the Engine column,
-separately from the Site it runs on.
+○ DuckDB table writes and copying content to files are planned. DuckDB can
+also serve as the Host's Compute engine for operations such as joins across
+Sources. `explain` lists that Compute selection in the Engine column,
+separately from the Site.
 
 ## Sources
 
-Every table and view in the database file is a source: `duckdb.orders`,
-`duckdb.customers`. Columns and types come from the file's catalog. A table's
+The installation selects the database file, schema, table or view, and query
+alias. Programs can read the declared relations through their adopted aliases.
+Columns and types come from the file's catalog. A table's
 key is the `PRIMARY KEY` or `UNIQUE` constraint it declares; DuckDB enforces
 those constraints, so a declared key is a fact the Connector relies on. A
 table without a constraint can still be written when the connection declares
@@ -79,25 +79,42 @@ Tables and content:
 
 DuckDB has no operations: everything it does is a read, a write or a table.
 
-## Setup
+## Use a provisioned Local Source
 
-```json
-"duckdb": {
-  "connector": "duckdb",
-  "path": "./data/sales.duckdb",
-  "root": "./data",
-  "read_only": false
+DuckDB Sources require a provisioned installation. For CSV exports, use the
+[Local files](local-files.md) connection in `connectors.json` and adopt it
+with `actql adopt`.
+
+For a DuckDB database, use the Local installation and read-only Source
+configuration supplied by your administrator. The CLI needs the runtime
+paired with that installation. With the alias `records` already declared,
+adopt the configuration and query it as follows.
+
+```sh
+actql --mode local --config-root /path/to/config --config-file config.json adopt
+actql --mode local --config-root /path/to/config --config-file config.json \
+  sql 'SELECT id, amount FROM records ORDER BY id' --format jsonl
+```
+
+The Local SDK opens the adopted state directory from that same installation.
+
+```js
+import {connect} from '@actql/node';
+
+const client = await connect({
+  mode: 'local',
+  installation: {directory: '/path/to/install'},
+});
+try {
+  const rows = await client.sql('SELECT id, amount FROM records ORDER BY id').all();
+  console.log(rows);
+} finally {
+  await client.close();
 }
 ```
 
-No credentials are needed. The path is resolved relative to the configuration
-file, and it must be a file the Host can open with its pinned DuckDB version;
-an incompatible file is refused rather than converted. Set `read_only: true`
-for a connection that only reads, so no Effect can target it. `root` is the
-directory `STORE` may write files under.
-
-On ActQL Cloud a DuckDB connection points at a database file the Cloud holds
-for you; the Program is the same.
+The Host opens the database file with its pinned DuckDB version. It refuses
+incompatible files without converting them.
 
 ## Capabilities and pushdown
 
