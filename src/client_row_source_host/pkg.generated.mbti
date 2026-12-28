@@ -181,7 +181,7 @@ pub fn consume_row_run_response_charge(RowRun, RowPageCharge) -> Result[Unit, Ro
 
 pub fn declared_file_read_profile_construction_inventory(RowDeclaration, RowDeclaration, DeclaredFileReadFields, prior_profiles? : Int32) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn declared_row_view(String, String, String, Array[String], String, String) -> RowDeclaredView
+pub fn declared_row_view(String, String, String, Array[String], String, String, classification? : @check_environment.DataClassification) -> RowDeclaredView
 
 pub fn decode_mock_seed_revision(Bytes) -> MockSeedRevision?
 

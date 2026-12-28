@@ -631,6 +631,7 @@ pub fn declared_row_view(
   fields : Array[String],
   carrier_schema_cid : String,
   data_policy_cid : String,
+  classification~ : @environment.DataClassification = @environment.Unknown,
 ) -> RowDeclaredView {
   {
     resource,
@@ -639,9 +640,7 @@ pub fn declared_row_view(
     fields: fields.copy(),
     carrier_schema_cid,
     data_policy_cid,
-    // This primitive descriptor does not supply a classified policy.
-    // Classified evidence is generated from the admitted declaration owner.
-    classification: "unknown",
+    classification: @environment.data_classification_name(classification),
   }
 }
 

@@ -86,7 +86,8 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
   }
   let plan = read_plan(input)
   let source = ((plan.observe)(occurrence, receipts).unwrap().seal)(None).unwrap()
-  let original = test_effect_publication_cursor(@utf8.decode(source.original))
+  let source_bytes = source.original
+  let original = test_effect_publication_cursor(@utf8.decode(source_bytes))
   let published = source.document
   let (source, initial, _) = restore_selected_salesforce_source_publication(
     test_publication_site(1),
@@ -112,6 +113,90 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
   assert_eq(
     declared.get("evidence_capabilities"),
     Some(Json::array(capabilities.map(Json::string))),
+  )
+
+  let classified_site = effect_input(
+    site_text.replace(
+      old="\"siteGeneration\":1",
+      new="\"siteGeneration\":1,\"resourceClassifications\":{\"Test_Record__c\":\"internal\"}",
+    ),
+  )
+  let classified = ((read_plan(classified_site).observe)(occurrence, receipts).unwrap().seal)(
+    None,
+  ).unwrap()
+  let wire = @utf8.decode(classified.original)
+  let path = "/fixture/source.json"
+  let raw = @local.installed_http_source_profile(
+    test_effect_publication_cursor(source_profile),
+  )
+  let site_fields = Map(
+    ["apiVersion", "orgId", "connectionRevision"].map(name => {
+      (name, @decode.lookup(classified_site.site_fields, name).unwrap())
+    }),
+  )
+  let admit = (
+    selected : @local.InstalledHttpSourceSite,
+    principal,
+    publication,
+  ) => {
+    let adoption : @local.InstalledHttpSourceAdoption = {
+      profile: raw,
+      origin: selected.origin,
+      site_fields,
+      files: Map([
+        (
+          path,
+          {
+            wire: publication,
+            cursor: test_effect_publication_cursor(publication),
+          },
+        ),
+      ]),
+      project_store_command: None,
+      fund: (_, _) => true,
+    }
+    selected.admit_classified_source(adoption, loaded => {
+      admit_installed_salesforce_http_source(loaded, {
+        principal,
+        site: selected,
+        managed_root: None,
+      })
+    })
+  }
+  let adopted = admit(classified_site.site, input.principal, wire).unwrap()
+  let classified_view = adopted.definition.declaration.views[0]
+  let original_view = generation.declaration.views[0]
+  assert_eq(classified_view.source_ref, original_view.source_ref)
+  assert_eq(
+    classified_view.carrier_schema_cid,
+    original_view.carrier_schema_cid,
+  )
+  assert_eq(original_view.classification, "unknown")
+  assert_eq(classified_view.classification, "internal")
+  assert_true(classified_view.data_policy_cid != original_view.data_policy_cid)
+  assert_true(classified_view.view_cid != original_view.view_cid)
+  assert_eq(
+    adopted.discovery.unwrap().catalog.observation_cid,
+    initial.observation_cid,
+  )
+  let (classified_schemas, _) = @rows.row_declaration_evidence_members(
+    adopted.definition.declaration,
+  )
+  guard classified.document is Object(classified_document) &&
+    classified_document.get("declared") is Some(Object(classified_declaration)) else {
+    fail("missing classified Salesforce declaration")
+  }
+  assert_eq(
+    classified_declaration.get("evidence_schemas"),
+    Some(Json::array(classified_schemas.map(Json::string))),
+  )
+  assert_true(admit(input.site, input.principal, wire) is Err(Profile))
+  assert_true(
+    admit(classified_site.site, "other-principal", wire) is Err(Profile),
+  )
+  assert_true(
+    admit(classified_site.site, input.principal, @utf8.decode(source_bytes))
+    is Err(Profile),
   )
 
   // Keep the Describe receipt and declarations fixed. Both publications

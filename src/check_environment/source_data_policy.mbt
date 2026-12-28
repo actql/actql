@@ -21,6 +21,17 @@ pub fn data_classification_from_name(name : String) -> DataClassification? {
 }
 
 ///|
+pub fn data_classification_name(value : DataClassification) -> String {
+  match value {
+    Public => "public"
+    Internal => "internal"
+    Confidential => "confidential"
+    Restricted => "restricted"
+    Unknown => "unknown"
+  }
+}
+
+///|
 pub fn data_classification_rank(value : DataClassification) -> Int32 {
   match value {
     Public => 0

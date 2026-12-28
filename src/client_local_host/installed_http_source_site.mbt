@@ -123,6 +123,15 @@ fn installed_http_site_resource_classifications(
 }
 
 ///|
+/// Select the policy owned by this Site for the exact resource.
+pub fn InstalledHttpSourceSite::resource_classification(
+  self : Self,
+  resource : String,
+) -> @environment.DataClassification {
+  self.resource_classifications.get(resource).unwrap_or(@environment.Unknown)
+}
+
+///|
 fn InstalledHttpSourceProfile::site_classification(
   self : Self,
   resource : String,

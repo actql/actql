@@ -104,7 +104,7 @@ pub fn finish_catalog_sync(CatalogSync) -> Result[Unit, CatalogSyncIssue]
 
 pub fn generate_local_static_declaration(CatalogObservation, LocalCatalogObservationBinding, SalesforceImplementation, String, Array[String], DeclarationLimits) -> Result[StaticDeclaration, DeclarationIssue]
 
-pub fn generate_static_declaration(CatalogObservation, CatalogObservationBinding, SalesforceImplementation, String, Array[String], DeclarationLimits) -> Result[StaticDeclaration, DeclarationIssue]
+pub fn generate_static_declaration(CatalogObservation, CatalogObservationBinding, SalesforceImplementation, String, Array[String], DeclarationLimits, classify? : (String) -> @check_environment.DataClassification) -> Result[StaticDeclaration, DeclarationIssue]
 
 pub fn http_target_limits_valid(TargetObservationLimits) -> Bool
 
@@ -595,6 +595,7 @@ pub struct DeclaredView {
   fields : Array[String]
   carrier_schema_cid : String
   data_policy_cid : String
+  classification : @check_environment.DataClassification
 }
 
 pub struct DeclaredWritable {
