@@ -168,7 +168,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   const configPath = join(source, 'config.json');
   const config = JSON.parse(await readFile(configPath, 'utf8'));
   if (declaredFile) {
-    assert(!catalogDatabase && !withSource);
+    assert(!catalogDatabase);
     await writeDeclaredQuerySource({
       source, directory, local: config.native.local, account, ...declaredFile,
     });
@@ -319,7 +319,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     config.native.local.installation_files.push(basename(sourceProfile.publicationPath));
     const selection = {site_file: siteFile, profile_wire: JSON.stringify(sourceProfile)};
     // The Operator document already lives in the adopted roster.
-    config.native.local.source_file = 'config.json';
+    if (!declaredFile) config.native.local.source_file = 'config.json';
     if (otherSourceFirst) {
       // The first Source has its own connector identity. Only the second
       // selects the connector of the published Effect.
