@@ -124,12 +124,25 @@ fn node_row_count_bound_from_inputs(
       let per_row = if outer { Int64::max(1L, items) } else { items }
       expanded_row_count_bound(inputs.first, per_row)
     }
+    Limit(operation) | TopK(operation) | TopKBy(operation) =>
+      if inputs.count == 1 {
+        match @relation.row_count_rule(operation) {
+          @relation.Slice(limit~, offset~) => {
+            let remaining = match offset {
+              Some(skip) if skip >= 0L =>
+                Int64::max(0L, inputs.first.to_int64() - skip)
+              _ => inputs.first.to_int64()
+            }
+            Some(Int64::min(remaining, limit.unwrap_or(remaining)).to_int())
+          }
+          _ => Some(inputs.first)
+        }
+      } else {
+        None
+      }
     Derive(_)
     | Where(_)
     | Select(_)
-    | Limit(_)
-    | TopK(_)
-    | TopKBy(_)
     | Distinct(_)
     | Dedupe(_)
     | Sort(_)
@@ -189,6 +202,14 @@ pub fn node_borrows_rows_without_expansion(node : PreparedNode) -> Bool {
 pub fn node_input_independent_row_count_bound(node : PreparedNode) -> Int32? {
   match node.payload {
     Values(values) => Some(@values.row_count(values))
+    Limit(operation) | TopK(operation) | TopKBy(operation) =>
+      match @relation.row_count_rule(operation) {
+        @relation.Slice(limit=Some(rows), ..) if node.input_targets.length() ==
+          1 &&
+          rows >= 0L &&
+          rows <= 2147483647L => Some(rows.to_int())
+        _ => None
+      }
     // Successful serialization emits one Content metadata row, including for
     // empty input. This does not bound the separate input/sort workload.
     Serialize(_) =>

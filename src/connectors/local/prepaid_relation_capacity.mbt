@@ -64,11 +64,7 @@ pub fn[T] local_module_prepaid_capacity(
 
   let input = rows.input_values
   let measurement = installed.measurement
-  let live_nodes = local_prepaid_borrowed_input_nodes(
-    sequence,
-    request,
-    demand.nodes,
-  )
+  let live_nodes = demand.input_nodes
   let priced = {
     ..limits,
     rows: {
@@ -121,6 +117,7 @@ pub fn[T] local_module_prepaid_capacity(
 ///|
 priv struct LocalPrepaidRelationDemand {
   nodes : Int64
+  input_nodes : Int64?
   text_bytes : Int32
 }
 
@@ -143,6 +140,7 @@ fn local_prepaid_relation_demand(
   let prior_rows : Map[Int32, Int32] = Map([])
   let proof_work = Ref(limits.max_work)
   let mut nodes = 1L
+  let mut input_nodes : Int64? = Some(0L)
   let mut text = 0L
   let mut cell_text : Int32? = None
   let mut previous = -1
@@ -172,6 +170,18 @@ fn local_prepaid_relation_demand(
       if rows is Some(value) {
         inputs.push(value)
       }
+      input_nodes = input_nodes.bind(total => {
+        guard rows is Some(value) &&
+          @lower.preparation_schema_at(prepared, target) is Some(schema) &&
+          local_prepaid_scalar_width(schema) is Some(columns) else {
+          return None
+        }
+        @execution.checked_preparation_add_product(
+          total,
+          local_prepaid_scalar_nodes(value, columns),
+          1L,
+        )
+      })
     }
     let declared = @lower.node_input_independent_row_count_bound(node)
     let bound = if inputs.length() == ports {
@@ -184,7 +194,7 @@ fn local_prepaid_relation_demand(
     }
     guard bound is Some(rows) else { return None }
     prior_rows.set(step, rows)
-    nodes = Int64::max(nodes, 1L + rows.to_int64() * (width.to_int64() + 1L))
+    nodes = Int64::max(nodes, local_prepaid_scalar_nodes(rows, width))
 
     // Preserve the existing stricter quote for Text borrowed or constructed
     // after a literal, checked INNER JOIN. Unsupported expressions retain the
@@ -236,6 +246,12 @@ fn local_prepaid_relation_demand(
   }
   Some({
     nodes,
+    // Include every positional input occurrence and a receiving row forest.
+    // Intermediate Results may coexist with original material or be measured
+    // again by their consumer. An unproved input keeps the standing quote.
+    input_nodes: input_nodes.bind(total => {
+      @execution.checked_preparation_add_product(total, nodes, 1L)
+    }),
     text_bytes: if cell_text is Some(_) {
       text.to_int()
     } else {
@@ -263,48 +279,9 @@ fn local_prepaid_scalar_width(schema : @schema.Schema) -> Int32? {
 }
 
 ///|
-/// The existing LEFT JOIN and stable sort recipe can also price its borrowed
-/// input and measurement from original managed captures. The common output
-/// proof already accounts for the intermediate rows retained across the sort.
-fn[T] local_prepaid_borrowed_input_nodes(
-  sequence : @execution.GeneratedSequence,
-  request : @connector.ManagedFixedComputeRequest[T],
-  output_nodes : Int64,
-) -> Int64? {
-  let owner = @execution.generated_sequence_owner(sequence)
-  let prepared = @lower.bound_preparation(owner)
-  guard @execution.generated_sequence_step_count(sequence) == 2 &&
-    @execution.generated_sequence_step_at(sequence, 0)
-    is Some(@lower.JoinStep(join)) &&
-    @lower.inner_join_kind(@lower.join_kernel_profile(join)) is Left &&
-    @lower.node_at(prepared, @lower.join_kernel_step(join)) is Some(node) &&
-    @lower.node_input_target(node, 0) == Some(@pipeline.Input(0)) &&
-    @lower.node_input_target(node, 1) == Some(@pipeline.Input(1)) &&
-    @execution.generated_sequence_step_at(sequence, 1)
-    is Some(@lower.RowStep(sort)) &&
-    @lower.kernel_body(sort) is @lower.StableSort(_) &&
-    @lower.node_at(prepared, @lower.kernel_step(sort)) is Some(next) &&
-    @lower.node_input_target(next, 0) ==
-    Some(@pipeline.Step(@lower.join_kernel_step(join))) &&
-    @connector.managed_fixed_compute_request_inputs(request) is [left, right] else {
-    return None
-  }
-  let mut captured = 0L
-  for index, read in [left, right] {
-    guard @execution.managed_producer_read_input_index(read) == index &&
-      physical_equal(@execution.managed_producer_read_receiver(read), owner) &&
-      @execution.managed_producer_read_available(read) &&
-      local_prepaid_scalar_width(@execution.managed_producer_read_schema(read))
-      is Some(width) else {
-      return None
-    }
-    let rows = @execution.managed_producer_read_row_count(read).to_int64()
-    captured += Int64::max(
-      @execution.managed_producer_read_capture_usage(read).nodes.to_int64(),
-      1L + rows * (width.to_int64() + 1L),
-    )
-  }
-  Some(Int64::max(captured, output_nodes))
+fn local_prepaid_scalar_nodes(rows : Int32, columns : Int32) -> Int64 {
+  // One enclosing Relation and one container per row, plus all scalar fields.
+  1L + rows.to_int64() * (columns.to_int64() + 1L)
 }
 
 ///|

@@ -21,7 +21,7 @@ fn prepaid_relation_limits() -> (
     },
     {
       max_nodes: 41943040,
-      max_bytes: 327155742,
+      max_bytes: 1000000,
       max_depth: 100,
       max_work: 20000000,
     },
@@ -66,13 +66,19 @@ test "prepaid Local Interval and Text SET use the original received Relation row
   )
   let interval =
     #|[{"from":"l","interval_join":{"kind":"left","mode":"point_in_interval","on":[],"left":{"time":"at"},"right":{"start":"start","end":"end"},"select":{"id":"left.id","label":"right.label"},"with":"r"}}]
+  let bounded_interval_chain =
+    #|[{"from":"l","take":2,"as":"bounded_left"},{"from":"r","take":2,"as":"bounded_right"},{"from":"bounded_left","interval_join":{"kind":"left","mode":"point_in_interval","on":[],"left":{"time":"at"},"right":{"start":"start","end":"end"},"select":{"id":"left.id","label":"right.label"},"with":"bounded_right","max_output_rows":4},"as":"matched"},{"from":"matched","sort":[{"field":"id","dir":"asc","nulls":"first"}]}]
   let set =
     #|[{"from":"l","except":{"with":"r","duplicates":"all"}}]
+  let set_and_sort =
+    #|[{"from":"l","except":{"with":"r","duplicates":"all"},"as":"kept"},{"from":"kept","sort":[{"field":"label","dir":"asc","nulls":"first"}]}]
   let (execution, measurement) = prepaid_relation_limits()
   for
     (program, max_rows, fields, temporal) in [
       (interval, 4, 2, true),
+      (bounded_interval_chain, 4, 2, true),
       (set, 2, 5, false),
+      (set_and_sort, 2, 5, false),
     ] {
     let owner = ranking_name_bind(
       @pipeline.check_with_evidence(
@@ -110,12 +116,30 @@ test "prepaid Local Interval and Text SET use the original received Relation row
       1,
       managed_providers=registrants,
     ).unwrap()
-    let request = prepaid_capacity_request(
-      owner,
-      source,
-      [output, output],
-      @local_connector.local_module_managed_capacity(installed),
-    )
+    let capacity = @local_connector.local_module_managed_capacity(installed)
+    let request = if program == bounded_interval_chain {
+      let bindings = Array::makei(2, index => {
+        let read = @execution.prepare_producer_read(
+          owner,
+          @execution.bind_completed_input(owner, index, source, output).unwrap(),
+          1000,
+          10000,
+        ).unwrap()
+        @execution.ordinary_relation_input_binding(read)
+      })
+      let obligations = @execution.prepare_managed_obligations(
+        owner,
+        [],
+        ManagedUse,
+        MaterialBinding,
+        0,
+      ).unwrap()
+      @connector.prepare_managed_fixed_compute_request_for_bindings(
+        owner, bindings, capacity, obligations,
+      ).unwrap()
+    } else {
+      prepaid_capacity_request(owner, source, [output, output], capacity)
+    }
     let capacity = @local_connector.local_module_prepaid_capacity(
       installed, 0, sequence, request,
     ).unwrap()
@@ -129,6 +153,17 @@ test "prepaid Local Interval and Text SET use the original received Relation row
         },
       },
     }
+    let standing = @local_connector.local_module_capacity_for_sequence(
+      installed, 0, sequence,
+    ).unwrap()
+    if program == bounded_interval_chain {
+      assert_true(capacity.retained_bytes < standing.retained_bytes)
+      assert_true(
+        capacity.retained_bytes + capacity.execution_bytes < 536870912L,
+        msg="bounded Interval chain: retained=\{capacity.retained_bytes} execution=\{capacity.execution_bytes}",
+      )
+      continue
+    }
     let priced = (if temporal {
       @execution.generated_bounded_interval_capacity(
         sequence,
@@ -141,12 +176,16 @@ test "prepaid Local Interval and Text SET use the original received Relation row
         sequence, limits, measurement,
       )
     }).unwrap()
-    let standing = @local_connector.local_module_capacity_for_sequence(
-      installed, 0, sequence,
-    ).unwrap()
     assert_true(standing.retained_bytes > 536870912L)
     assert_eq(capacity.retained_bytes, priced.retained_bytes)
-    assert_eq(capacity.execution_bytes, priced.execution_bytes)
-    assert_true(capacity.retained_bytes + capacity.execution_bytes < 536870912L)
+    if program != set_and_sort {
+      assert_eq(capacity.execution_bytes, priced.execution_bytes)
+    } else {
+      assert_true(capacity.execution_bytes < standing.execution_bytes)
+    }
+    assert_true(
+      capacity.retained_bytes + capacity.execution_bytes < 536870912L,
+      msg="quote must fit the original ledger: retained=\{capacity.retained_bytes} execution=\{capacity.execution_bytes}",
+    )
   }
 }
