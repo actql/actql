@@ -19,13 +19,7 @@ pub fn client_installed_local_resolve(
 ) -> Result[String, String] {
   lease.with_local_work(lease => {
     resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
-      lease.original.start_checkpoint_work(
-        targets,
-        now,
-        yield_turn,
-        ports,
-        answer_connection=Some(lease.connection),
-      )
+      lease.original.start_checkpoint_work(targets, now, yield_turn, ports)
     })
   })
 }
@@ -41,7 +35,6 @@ fn InstalledLocalRuntime::start_checkpoint_work(
   ports : InstalledLocalCheckpointPorts,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   https_target~ : (String, (String) -> Bytes?)? = None,
-  answer_connection~ : @host.ClientLocalConnectionLease? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard !targets.is_empty() else { return Ok(()) }
   guard original.connections.connect() is Some(connection) else {
@@ -56,7 +49,6 @@ fn InstalledLocalRuntime::start_checkpoint_work(
     ports,
     configured_reviewer~,
     https_target~,
-    answer_connection~,
   )
   if started is Ok(Some(work)) {
     @js_async.Promise::from_async(() => {
@@ -88,7 +80,6 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   ports : InstalledLocalCheckpointPorts,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   https_target~ : (String, (String) -> Bytes?)? = None,
-  answer_connection~ : @host.ClientLocalConnectionLease? = None,
 ) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
   start_acknowledged_checkpoint_targets(
     targets,
@@ -151,7 +142,6 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
             ports,
             configured_reviewer,
             effect_current_account=https_target.map(pair => pair.1),
-            answer_connection~,
           )
           |> ignore
       }

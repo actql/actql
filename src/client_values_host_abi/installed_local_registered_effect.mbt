@@ -252,7 +252,6 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   ports : InstalledLocalCheckpointPorts,
   configured_reviewer : (String, () -> Bytes?)?,
   effect_current_account~ : ((String) -> Bytes?)? = None,
-  answer_connection~ : @host.ClientLocalConnectionLease? = None,
 ) -> Result[
   @installed_host.NativeClientSavedRunState,
   InstalledLocalRuntimeIssue,
@@ -421,15 +420,10 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   if returned is Ok(_) &&
     result is Err(issue) &&
     observed_failure.val is Some((reference, revision, expires_ms)) {
-    for observer in original.effect_waits {
-      observer.observe_returned_failure(reference, revision, expires_ms, issue)
-    }
-    if answer_connection is Some(connection) {
-      original.retain_returned_effect_wait_failure(
-        { connection, reference, revision, expires_ms, issue, },
-        now().to_int64(),
-      )
-    }
+    original.retain_returned_effect_wait_failure(
+      { reference, revision, expires_ms, issue, },
+      now().to_int64(),
+    )
   }
   result.bind(state => returned.map(_ => state))
 }
