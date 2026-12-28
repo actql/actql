@@ -1020,7 +1020,10 @@ export function registerSalesforceApprovalTests() {
         assert.equal(saved.state.run_id, held.run_id);
         return saved.state;
       };
+      const startedAt = performance.now();
       const signal = AbortSignal.timeout(15_000);
+      const targetPath = '/services/data/v62.0/sobjects/' + resource;
+      const calls = () => org.seen.slice(first).map(({method, path}) => [method, path?.split('?')[0]]);
       let savedAnswer: SignedCheckpointAnswer | undefined;
       if (entry !== 'sdk') {
         const installedKey = () => readSourceJournal(directory, db => {
@@ -1079,13 +1082,21 @@ export function registerSalesforceApprovalTests() {
             [['committed', checkpoint.checkpoint_cid]]);
           assert.deepEqual(accepted.signed, [signed]);
           savedAnswer = signed;
-          await original.wait({signal});
+          const signedAt = performance.now();
+          await original.wait({signal}).catch(error => {
+            const observed = calls();
+            t.diagnostic(JSON.stringify({stage: 'wait-after-read-approval',
+              elapsedMs: Math.round(performance.now() - startedAt),
+              approvalCommittedMs: Math.round(signedAt - startedAt),
+              describeGets: observed.filter(([method, path]) => method === 'GET' && path === targetPath + '/describe').length,
+              targetGets: observed.filter(([method, path]) => method === 'GET' && path === targetPath + '/' + id).length,
+              totalProviderRequests: observed.length}));
+            throw error;
+          });
         } finally {await close();}
       }
 
-      const target = '/services/data/v62.0/sobjects/' + resource;
-      const calls = () => org.seen.slice(first).map(({method, path}) => [method, path?.split('?')[0]]);
-      assert.deepEqual(calls(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
+      assert.deepEqual(calls(), [['GET', targetPath + '/describe'], ['GET', targetPath + '/' + id]]);
       const grants = reviewerGrants();
       assert.equal(grants.length, entry === 'sdk' ? 0 : 2);
       for (const grant of grants) {
