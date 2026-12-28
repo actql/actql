@@ -25,6 +25,7 @@ pub(all) enum ResponseIssue {
   ContractMismatch(String)
   UnsupportedColumn(String, String)
   InvalidPartition
+  ForeignResultSet
   WrongRowWidth
   InvalidCell(String)
   ValueOutOfRange(String)
@@ -404,6 +405,11 @@ pub fn project_partition(
   // Additional partitions contain data only. Never accept a replacement schema,
   // handle or success marker from a different statement through this seam.
   guard @decode.closed_object(root, ["data"]) is Ok(object) else {
+    if @decode.open_object(root) is Ok(replacement) &&
+      @decode.lookup(replacement, "statementHandle") is Some(_) &&
+      required_text(replacement, "statementHandle") != Some(original.handle) {
+      return Err(ForeignResultSet)
+    }
     return Err(InvalidResponse)
   }
   let rows = match

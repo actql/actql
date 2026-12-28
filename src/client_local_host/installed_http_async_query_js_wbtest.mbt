@@ -17,6 +17,8 @@ async test "asynchronous HTTP query keeps its original submit and handle through
       ([200], true, false, "completed submit"),
       ([200, 200], true, false, "completed page"),
       ([202, 200], true, false, "foreign completion"),
+      ([200, 200], true, false, "foreign result page"),
+      ([200, 200], true, false, "foreign projected handle"),
       ([200, 200], true, false, "lost result page"),
       ([202, 200], true, false, "lost observation"),
       ([200], true, false, "unverified completion"),
@@ -110,8 +112,10 @@ async test "asynchronous HTTP query keeps its original submit and handle through
               ("completed submit" | "lost acceptance write", true) =>
                 return Ok(CompletedRefusal("original", "row capacity"))
               ("completed page", false) => return Err("row capacity")
-              ("foreign completion", false) =>
+              ("foreign completion", false)
+              | ("foreign projected handle", false) =>
                 return Ok(CompletedRefusal("foreign", "row capacity"))
+              ("foreign result page", false) => return Ok(OriginalMismatch)
               ("unverified completion", true) => return Err("row capacity")
               _ => ()
             }

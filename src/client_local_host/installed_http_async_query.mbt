@@ -13,6 +13,7 @@ pub(all) struct InstalledHttpAsyncQueryProjection {
 pub(all) enum InstalledHttpAsyncQueryReply[Issue] {
   Projected(InstalledHttpAsyncQueryProjection)
   CompletedRefusal(String, Issue)
+  OriginalMismatch
 }
 
 ///|
@@ -233,6 +234,7 @@ fn[Issue] InstalledHttpAsyncQuery::consume(
     }
     Ok(CompletedRefusal(handle, issue)) =>
       (handle, PageAccepted(None), Err(CompletedCodecRefusal(issue)))
+    Ok(OriginalMismatch) => return Err(State)
     Err(issue) => return Err(CodecRefused(issue))
   }
   guard !handle.is_empty() &&

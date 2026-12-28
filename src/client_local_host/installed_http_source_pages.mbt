@@ -1330,9 +1330,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
               OriginalUnavailable => AsyncQueryOriginalUnavailable
               ProviderConfirmedFailure => AsyncQueryProviderFailed
               CompletedCodecRefusal(issue) => Codec(issue)
+              State => AsyncQueryUnknown
               _ if job.unresolved() => AsyncQueryUnknown
               CodecRefused(issue) => Codec(issue)
-              State | AttemptsExhausted => ForeignResponse
+              AttemptsExhausted => RequestLimit
             }
           })
         Pages(codec) =>

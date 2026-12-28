@@ -71,7 +71,7 @@ pub fn bigquery_installed_job_codec(
     },
     consume: (phase, original_handle, response, _) => {
       guard phase is SubmitQuery || original_handle == Some(handle) else {
-        return Err(IdentityMismatch)
+        return Ok(OriginalMismatch)
       }
       guard response.receipt.response.status == 200 else {
         return Err(InvalidResponse)
@@ -117,6 +117,7 @@ pub fn bigquery_installed_job_codec(
                   response: observation(phase),
                 }),
               )
+            Err(ForeignQueryJob) => return Ok(OriginalMismatch)
             Err(issue) => return Err(bigquery_query_codec_issue(issue))
           }
           let count = @catalog.query_page_row_count(projected)

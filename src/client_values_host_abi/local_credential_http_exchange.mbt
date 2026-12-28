@@ -62,6 +62,7 @@ fn original_credential_http_exchange(
   max_reads : Int32,
   prepared~ : (@js_http.JsOriginalHttpTransport) -> Unit = _ => (),
   recognize_keyed_deadline~ : Bool = false,
+  recognize_response_limit~ : Bool = false,
 ) -> @credential_resource.NativeLocalCredentialExchange[
   @js_http.JsOriginalHttpIssue,
 ] {
@@ -79,6 +80,7 @@ fn original_credential_http_exchange(
       counted_headers=original.response_headers,
       prepared~,
       recognize_keyed_deadline~,
+      recognize_response_limit~,
     )
     if observed.observation.cleanup_pending is Some(transport) {
       retain_cleanup(transport)

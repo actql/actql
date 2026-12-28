@@ -100,32 +100,60 @@ async test "configured Source HTTP accepts short fragments at its exact body bou
 }
 
 ///|
-extern "js" fn configured_source_transport_error(code : String) -> Error = "(code) => Object.assign(new Error(code), {code})"
+extern "js" fn configured_source_rejecting_body(
+  code : String,
+  released : () -> Unit,
+) -> @js_http.JsPrepareOriginalHttp =
+  #| (code, released) => async () => ({
+  #|   async invoke() {
+  #|     return {status: 200, body: {getReader: () => ({
+  #|       async read() { throw Object.assign(new Error(code), {code}); },
+  #|       releaseLock() { released(); },
+  #|     })}};
+  #|   },
+  #|   async cleanup() { return true; },
+  #| })
 
 ///|
-test "configured Source preserves physical response capacity and distinguishes a truncated body" {
-  let overflow = configured_source_transport_error(
-    "UND_ERR_RES_EXCEEDED_MAX_SIZE",
-  )
-  let truncated = configured_source_transport_error(
-    "UND_ERR_RES_CONTENT_LENGTH_MISMATCH",
-  )
-  assert_true(
-    configured_http_source_physical_failure(
-      OriginalHttpBody(BodyTransport(JsHttpBodyTransport(overflow))),
+async test "configured Source preserves its original transport size refusal under Promise rejection" {
+  let request : @connector_io.Request = {
+    operation: "read",
+    path: "/resource",
+    verb: Get,
+    headers: [],
+    response_headers: [],
+    body: b"",
+    max_request_bytes: 0,
+    max_response_bytes: 4096,
+  }
+  for
+    (code, limited) in [
+      ("UND_ERR_RES_EXCEEDED_MAX_SIZE", true),
+      ("UND_ERR_RES_CONTENT_LENGTH_MISMATCH", false),
+    ] {
+    let releases = Ref(0)
+    let observed = @js_http.observe_guarded_js_original_http(
+      request,
+      "original-use",
+      4096,
+      2,
+      configured_source_rejecting_body(code, () => releases.val += 1),
+      () => true,
+      recognize_response_limit=true,
     )
-    is ResponseLimit,
-  )
-  assert_true(
-    configured_http_source_physical_failure(OriginalHttpTransport(overflow))
-    is ResponseLimit,
-  )
-  assert_true(
-    configured_http_source_physical_failure(
-      OriginalHttpBody(BodyTransport(JsHttpBodyTransport(truncated))),
-    )
-    is Unavailable,
-  )
+    if limited {
+      assert_true(
+        observed.observation.result is Err(OriginalHttpBody(BodyByteLimit)),
+      )
+    } else {
+      assert_true(
+        observed.observation.result is Err(OriginalHttpBody(BodyTransport(_))),
+      )
+    }
+    assert_true(observed.observation.stopped)
+    assert_true(observed.interrupted_response is None)
+    assert_eq(releases.val, 1)
+  }
 }
 
 ///|

@@ -309,6 +309,15 @@ test "additional partition keeps nominal original and rejects schema replacement
   )
   assert_true(
     project_partition(
+      @utf8.encode("{\"data\":[[\"b\"]],\"statementHandle\":\"foreign\"}"),
+      original,
+      1,
+      test_limits(),
+    )
+    is Err(ForeignResultSet),
+  )
+  assert_true(
+    project_partition(
       @utf8.encode("{\"data\":[[\"b\"]]}"),
       original,
       0,

@@ -36,7 +36,7 @@ const peer = {...target, connectorId: 'bigquery-peer', resource: 'usage_peer', t
 const peerStatement = statement.replace('`usage`', '`usage_peer`');
 type FixtureCase = 'success' | 'filtered' | 'submit-refused' | 'submit-lost' | 'status-refused' | 'sibling' |
   'malformed-metadata' | 'invalid-table-schema' | 'row-limit-first' | 'row-limit-split' |
-  'row-limit-second' | 'response-limit' | 'response-disconnected' | 'total-mismatch';
+  'row-limit-second' | 'response-limit' | 'response-disconnected' | 'total-mismatch' | 'foreign-page';
 const token = 'bigquery-fixture-secret';
 const sql = 'SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM bigquery.usage_30d WHERE TRUE |> RESULT records';
 const filteredSql = sql.replace('WHERE TRUE', 'WHERE ACTIVE_USERS < 0');
@@ -119,7 +119,9 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
         if (scenario === 'response-limit') return {body: 'x'.repeat(8192)};
         const page = second ? selectedRows.slice(firstPageSize) : selectedRows.slice(0, firstPageSize);
         const next = !second && firstPageSize < selectedRows.length ? 'second' : undefined;
-        return {body: resultBody(id, {selectedFields,
+        const observedId = scenario === 'foreign-page'
+          ? id.slice(0, -1) + (id.endsWith('f') ? 'e' : 'f') : id;
+        return {body: resultBody(observedId, {selectedFields,
           total: String(scenario === 'total-mismatch' && second ? 1 : selectedRows.length), token: next,
           rows: page.map(value => [value.ACCOUNT_ID, value.ACTIVE_USERS, value.TREND])}).toString('utf8'),
           ...(scenario === 'response-disconnected' ? {disconnectAfterBytes: 30} : {})};
@@ -315,17 +317,23 @@ for (const [scenario, code] of completionRefusals) {
   });
 }
 
-for (const scenario of ['status-refused', 'submit-lost'] as const) {
-  test(scenario === 'status-refused'
-    ? 'a refused BigQuery observation keeps the accepted Job unresolved across processes'
-    : 'a lost BigQuery submit reply keeps the original attempt unresolved across processes', async t => {
+const unresolvedCases = [
+  ['status-refused', 'a refused BigQuery observation keeps the accepted Job unresolved across processes'],
+  ['submit-lost', 'a lost BigQuery submit reply keeps the original attempt unresolved across processes'],
+  ['foreign-page', 'a foreign BigQuery result page keeps the accepted Job unresolved across processes'],
+] as const;
+
+for (const [scenario, name] of unresolvedCases) {
+  test(name, async t => {
     const fixture = await adopt(t, scenario);
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: fixture.directory}});
     const signal = AbortSignal.timeout(30_000);
     const submissionRef = client.newSubmission({nonce: 'bigquery-' + scenario});
-    const sends = scenario === 'status-refused' ? ['POST', 'GET'] : ['POST'];
+    const sends = scenario === 'foreign-page' ? ['POST', 'GET', 'GET']
+      : scenario === 'status-refused' ? ['POST', 'GET'] : ['POST'];
     let original;
+    let runId;
     try {
       await writeFile(fixture.submission, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
       try {
@@ -338,6 +346,7 @@ for (const scenario of ['status-refused', 'submit-lost'] as const) {
       }
       const run = await client.attach(original);
       const state = await run.status({signal});
+      runId = state.run_id;
       assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
       assert.equal(state.control?.physical_stop, 'unknown');
       assert.equal(state.result_available, false);
@@ -352,10 +361,15 @@ for (const scenario of ['status-refused', 'submit-lost'] as const) {
     } finally {
       await client.close();
     }
-    const cold = JSON.parse((await child(fixture, 'replay')).stdout) as {pid: number; ref: unknown};
+    const cold = JSON.parse((await child(fixture, 'replay')).stdout) as {
+      pid: number; ref: unknown; status: {run_id: string; control: {physical_stop: string}};
+    };
     assert.notEqual(cold.pid, process.pid);
     assert.deepEqual(cold.ref, original);
+    assert.equal(cold.status.run_id, runId);
     assert.deepEqual(fixture.calls(), sends);
+    t.diagnostic(JSON.stringify({runId, methods: sends, parentPid: process.pid, coldPid: cold.pid,
+      physicalStop: cold.status.control.physical_stop, coldAdditionalRequests: fixture.calls().length - sends.length}));
     fixture.scratch.passed();
   });
 }

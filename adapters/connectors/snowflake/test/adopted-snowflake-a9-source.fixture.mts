@@ -45,7 +45,7 @@ const rows = [['a1', decimal38, 'down'], ['a2', '0', null], ['a3', '1', 'flat']]
 export const expected = rows.map(([ACCOUNT_ID, ACTIVE_USERS, TREND]) => ({ACCOUNT_ID, ACTIVE_USERS, TREND}));
 type Scenario = 'post-refused' | 'observe-refused' | 'observe-lost' | 'observe-disconnected' | 'empty-partition' |
   'preissued-keypair' | 'signed-empty-partition' | 'row-limit-first' | 'row-limit-split' |
-  'row-limit-second' | 'foreign-completion' | 'response-limit' | 'response-disconnected';
+  'row-limit-second' | 'foreign-completion' | 'foreign-partition' | 'response-limit' | 'response-disconnected';
 
 async function sourceEnvironment() {
   const base = (await readFile(new URL('spec/local-check-environment.json', local), 'utf8')).trimEnd();
@@ -141,7 +141,8 @@ export async function adopt(t: TestContext, scenario: Scenario, {
         if (request.query.partition === '1') {
           assert.deepEqual(request.query, {partition: '1'});
           if (scenario === 'response-limit') return {body: 'x'.repeat(readLimits.maxBytes * 2)};
-          return {body: {data: selectedRows.slice(firstPageSize)},
+          return {body: {data: selectedRows.slice(firstPageSize),
+            ...(scenario === 'foreign-partition' ? {statementHandle: 'foreign-completed-statement'} : {})},
             ...(scenario === 'response-disconnected' ? {disconnectAfterBytes: 5} : {})};
         }
         assert.deepEqual(request.query, {});

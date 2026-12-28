@@ -109,27 +109,6 @@ extern "js" fn js_source_credential_refused() -> Error = "() => Object.assign(ne
 extern "js" fn js_source_credential_unavailable(error : Error) -> Bool = "(error) => error?.code === 'SourceCredentialUnavailable'"
 
 ///|
-extern "js" fn js_source_response_limit(error : Error) -> Bool = "(error) => error?.code === 'UND_ERR_RES_EXCEEDED_MAX_SIZE'"
-
-///|
-fn configured_http_source_physical_failure(
-  issue : @js_http.JsOriginalHttpIssue,
-) -> @installed_host.NativeLocalHttpPhysicalFailure {
-  match issue {
-    OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
-    OriginalHttpBody(BodyTransport(JsHttpBodyTransport(error)))
-    | OriginalHttpTransport(error) if js_source_response_limit(error) =>
-      ResponseLimit
-    OriginalHttpKeyedDeadline => KeyedDeadline
-    OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
-      InvalidResponse
-    OriginalHttpTransport(error) if js_source_credential_unavailable(error) =>
-      CredentialDenied
-    _ => Unavailable
-  }
-}
-
-///|
 pub type JsResolveInstalledHttpSource = (
   @client.InstalledHttpSourceSecret,
   Int32,
@@ -376,6 +355,7 @@ fn configured_http_source_transport(
             reads,
             prepared=transport => active.val = Some(transport),
             recognize_keyed_deadline=keyed_deadline,
+            recognize_response_limit=true,
           )
           source.with_physical_stop(
             () => if active.val is Some(transport) { transport.request_stop() },
@@ -387,7 +367,18 @@ fn configured_http_source_transport(
         (pending.val is None && failed_credential.val is None) || close()
       },
       finish: () => return_physical().wait() catch { _ => false },
-      failure: configured_http_source_physical_failure,
+      failure: issue => {
+        match issue {
+          OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit
+          OriginalHttpKeyedDeadline => KeyedDeadline
+          OriginalHttpBody(InvalidBodyRead) | InvalidOriginalHttpRequest =>
+            InvalidResponse
+          OriginalHttpTransport(error) if js_source_credential_unavailable(
+              error,
+            ) => CredentialDenied
+          _ => Unavailable
+        }
+      },
       wait: async fn(
         delay,
       ) -> Result[Unit, @js_http.JsOriginalHttpIssue] noraise {

@@ -143,16 +143,22 @@ pub fn snowflake_statement_codec(
             ReadQueryPage(ordinal) => {
               guard original.val is Some(metadata) &&
                 handle == Some(@catalog.result_set_handle(metadata)) else {
-                return Err(IdentityMismatch)
+                return Ok(OriginalMismatch)
               }
-              @read.project_statement_partition(body, metadata, ordinal, limits)
-              .map_err(statement_codec_issue)
-              .map(rows => {
-                Projected(statement_page(metadata, ordinal, columns, rows))
-              })
+              match
+                @read.project_statement_partition(
+                  body, metadata, ordinal, limits,
+                ) {
+                Ok(rows) =>
+                  Ok(
+                    Projected(statement_page(metadata, ordinal, columns, rows)),
+                  )
+                Err(Response(ForeignResultSet)) => Ok(OriginalMismatch)
+                Err(issue) => Err(statement_codec_issue(issue))
+              }
             }
           }
-        Err(ForeignHandle) => Err(IdentityMismatch)
+        Err(ForeignHandle) => Ok(OriginalMismatch)
         Err(Read(Response(BudgetExceeded))) => Err(ResponseCapacity)
         Err(_) => Err(InvalidResponse)
       }

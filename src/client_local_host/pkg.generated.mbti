@@ -3297,6 +3297,7 @@ pub(all) struct InstalledHttpAsyncQueryProjection {
 pub(all) enum InstalledHttpAsyncQueryReply[Issue] {
   Projected(InstalledHttpAsyncQueryProjection)
   CompletedRefusal(String, Issue)
+  OriginalMismatch
 }
 
 pub(all) struct InstalledHttpFileListingReceiver {

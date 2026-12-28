@@ -115,6 +115,9 @@ extern "js" fn JsOriginalHttpReader::read(
 extern "js" fn JsOriginalHttpRejection::is_keyed_deadline(self : Self) -> Bool = "error => error?.code === 'OriginalKeyedSourceDeadline'"
 
 ///|
+extern "js" fn JsOriginalHttpRejection::is_response_limit(self : Self) -> Bool = "error => error?.code === 'UND_ERR_RES_EXCEEDED_MAX_SIZE'"
+
+///|
 extern "js" fn JsOriginalHttpReader::release(
   self : Self,
 ) -> @js_async.Promise[Unit] = "async reader => reader.releaseLock()"
@@ -172,6 +175,7 @@ pub async fn observe_guarded_js_original_http(
   capture_interrupted~ : Bool = false,
   prepared~ : (JsOriginalHttpTransport) -> Unit = _ => (),
   recognize_keyed_deadline~ : Bool = false,
+  recognize_response_limit~ : Bool = false,
 ) -> JsGuardedOriginalHttpObservation noraise {
   let invalid = {
     received_body_bytes: 0L,
@@ -242,10 +246,14 @@ pub async fn observe_guarded_js_original_http(
   let mut counted : Array[@http.CredentialObservedHeader] = []
   let mut received_body_bytes = 0L
   let mut interrupted_response : @http.Receipt? = None
-  let keyed_interruption = Ref(false)
-  let rejected = if recognize_keyed_deadline {
+  let rejection : Ref[JsOriginalHttpIssue?] = Ref(None)
+  let rejected = if recognize_keyed_deadline || recognize_response_limit {
     Some((error : JsOriginalHttpRejection) => {
-      keyed_interruption.val = error.is_keyed_deadline()
+      if recognize_keyed_deadline && error.is_keyed_deadline() {
+        rejection.val = Some(OriginalHttpKeyedDeadline)
+      } else if recognize_response_limit && error.is_response_limit() {
+        rejection.val = Some(OriginalHttpBody(BodyByteLimit))
+      }
     })
   } else {
     None
@@ -287,7 +295,12 @@ pub async fn observe_guarded_js_original_http(
     })
     reader.release().wait()
     match observed.result {
-      Err(_) if keyed_interruption.val => Err(OriginalHttpKeyedDeadline)
+      Err(_) if rejection.val is Some(issue) => {
+        if issue is OriginalHttpBody(BodyByteLimit) {
+          interrupted_response = None
+        }
+        Err(issue)
+      }
       Err(issue) => Err(OriginalHttpBody(issue))
       Ok(body) => {
         let status = response.status()
@@ -334,7 +347,7 @@ pub async fn observe_guarded_js_original_http(
       }
     }
   } catch {
-    _ if keyed_interruption.val => Err(OriginalHttpKeyedDeadline)
+    _ if rejection.val is Some(issue) => Err(issue)
     cause => Err(OriginalHttpTransport(cause))
   }
   let stopped = transport.stop()

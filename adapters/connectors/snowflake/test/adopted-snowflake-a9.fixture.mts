@@ -16,7 +16,7 @@ const invoke = promisify(execFile);
 
 for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'observe-disconnected', 'empty-partition',
   'preissued-keypair', 'signed-empty-partition', 'row-limit-first', 'row-limit-split',
-  'row-limit-second', 'foreign-completion', 'response-limit', 'response-disconnected'] as const) {
+  'row-limit-second', 'foreign-completion', 'foreign-partition', 'response-limit', 'response-disconnected'] as const) {
   test(`adopted Snowflake ${scenario} preserves its original statement across processes`, async t => {
     const fixture = await adopt(t, scenario);
     for (const {name, value} of fixture.environment) {
@@ -33,7 +33,7 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'obse
     const record = join(fixture.scratch.path, 'submission.json');
     const signal = AbortSignal.timeout(30_000);
     const unresolved = scenario === 'observe-refused' || scenario === 'observe-lost' ||
-      scenario === 'observe-disconnected' || scenario === 'foreign-completion';
+      scenario === 'observe-disconnected' || scenario === 'foreign-completion' || scenario === 'foreign-partition';
     const capacityRefusal = scenario.startsWith('row-limit-') || scenario === 'response-limit';
     const completedRefusal = capacityRefusal || scenario === 'response-disconnected';
     const outcome = unresolved ? 'unknown' : scenario === 'post-refused' ? 'refused'
@@ -82,7 +82,8 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'obse
     assert.equal(sends[0][0], 'POST');
     assert.equal(sends[0][1], collection);
     assert.deepEqual(sends.slice(1), scenario === 'post-refused' || scenario === 'row-limit-first' ? []
-      : outcome === 'success' || scenario === 'row-limit-second' || scenario.startsWith('response-')
+      : outcome === 'success' || scenario === 'row-limit-second' || scenario === 'foreign-partition' ||
+          scenario.startsWith('response-')
         ? [['GET', path, {}], ['GET', path, {partition: '1'}]]
       : [['GET', path, {}]]);
     const {stdout} = await invoke(process.execPath, [
