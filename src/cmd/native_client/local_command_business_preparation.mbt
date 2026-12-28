@@ -155,6 +155,11 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     scope,
     eligible=configuration.sources.allows_project_directory(),
   )
+  let project_file = if self.file.declared_sources() is None {
+    project.map(value => (environment, value.0, value.1))
+  } else {
+    None
+  }
   let http_context = if configuration.sources.https_site() is Some(_) {
     local_host_result(
       capture.adopted_operator_https_source_in_original_read(
@@ -236,6 +241,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             original.check.prepared,
             original.check.publication,
           ),
+          project_file~,
         ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
       )
     (None, Some(context)) if http_ports is Some(_) =>

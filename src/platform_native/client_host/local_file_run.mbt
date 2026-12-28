@@ -305,15 +305,58 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         ).map(pair => (environment, pair.0, pair.1))
       })
   }
-  if project_http is Some(original) {
-    let authored = match
-      original.prepare_request_check_in_original_read(
-        journal,
-        context.environment,
-        policy,
-        https_subject,
-      ) {
+  let expected = project_http.map(original => original.selection_cid)
+  let file = if context.source is None && project is Some(open_directory) {
+    let selected = if checking {
+      match journal.project_source_selection_in_original_read() {
+        Ok(value) => value
+        Err(issue) => return Err(Authority(issue))
+      }
+    } else {
+      None
+    }
+    if checking &&
+      expected is Some(cid) &&
+      selected.map(selection => selection.selection_cid) != Some(cid) {
+      return Err(Authority(CustodyLost))
+    }
+    let result = match selected {
+      Some(selection) =>
+        journal.prepare_selected_project_file_check(
+          selection,
+          context.environment,
+          principal,
+          visibility=https_visibility,
+        )
+      None =>
+        self.prepare_project_directory(
+          journal,
+          context.environment,
+          principal,
+          scope,
+          open_directory,
+          visibility=https_visibility,
+          expected_selection=expected,
+        )
+    }
+    match result {
       Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
+  if project_http is Some(original) {
+    let base = file.map(value => value.0).unwrap_or(context.environment)
+    let authored = match
+      journal.prepare_project_request_http_check(
+        base,
+        policy,
+        adopted=Some(original),
+        https_subject~,
+      ) {
+      Ok(Some(value)) => value
+      Ok(None) => return Err(OriginalUnavailable)
       Err(issue) => return Err(Authority(issue))
     }
     self.retain_project_source_selection(original)
@@ -330,6 +373,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       https_visibility~,
       describe_site~,
       project=(authored.environment, authored.prepared, authored.publication),
+      project_file=file,
       registered=context.registered_effect.map(effect => (effect, runtime)),
     ).map(pair => (authored.environment, pair.0, pair.1))
   }
@@ -398,38 +442,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         })
     }
   }
-  if context.source is None && project is Some(original) {
-    let selected = if checking {
-      match journal.project_source_selection_in_original_read() {
-        Ok(value) => value
-        Err(issue) => return Err(Authority(issue))
-      }
-    } else {
-      None
-    }
-    let prepared = match selected {
-      Some(selection) =>
-        journal.prepare_selected_project_file_check(
-          selection,
-          context.environment,
-          principal,
-          visibility=https_visibility,
-        )
-      None =>
-        self.prepare_project_directory(
-          journal,
-          context.environment,
-          principal,
-          scope,
-          original,
-          visibility=https_visibility,
-        )
-    }
-    match prepared {
-      Ok(Some(prepared)) => return Ok(prepared)
-      Ok(None) => ()
-      Err(issue) => return Err(issue)
-    }
+  if file is Some(prepared) {
+    return Ok(prepared)
   }
   self.prepare_request_source_context(
     journal,
