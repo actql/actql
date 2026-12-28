@@ -126,8 +126,11 @@ fn split_keyed_query_listing(
 }
 
 ///|
-test "split keyed Effect reads both original listings through UNION ALL and resolves their own paths" {
-  let (prepared, keyed, declaration) = generic_file_effect_fixture(split=true)
+fn check_split_keyed_effect(named_result : Bool) -> Unit raise {
+  let (prepared, keyed, declaration) = generic_file_effect_fixture(
+    split=true,
+    named_result~,
+  )
   let limits = run_materials_limits()
   let compilation = issue_prepared_client_effect_compilation(
     prepared,
@@ -234,6 +237,23 @@ test "split keyed Effect reads both original listings through UNION ALL and reso
     max_bytes: 20000,
     max_nodes: 10000,
     max_depth: 20,
+  }
+  let wire : @execution.RowWireLimits = {
+    max_columns: 10,
+    max_order_work: 10000,
+    max_bytes: 20000,
+    max_nodes: 10000,
+    max_depth: 20,
+  }
+  // Install strategy search before the completed lookup advances the Run generation.
+  let compute = if named_result {
+    Some(
+      prepare_split_keyed_result_execution(
+        prepared, host, execution, measurement, wire,
+      ),
+    )
+  } else {
+    None
   }
   let provider = @local.local_bounded_relation_provider(
     execution, measurement, sequence,
@@ -347,13 +367,6 @@ test "split keyed Effect reads both original listings through UNION ALL and reso
     Err(_) => fail("start split Keyed lookup")
   }
   assert_true(client_effect_keyed_lookup_matches_parent(lookup, parent, ledger))
-  let wire : @execution.RowWireLimits = {
-    max_columns: 10,
-    max_order_work: 10000,
-    max_bytes: 20000,
-    max_nodes: 10000,
-    max_depth: 20,
-  }
   let values : @execution.ValueLimits = {
     max_nodes: 10000,
     max_text_bytes: 20000,
@@ -542,60 +555,76 @@ test "split keyed Effect reads both original listings through UNION ALL and reso
     is Err(_),
   )
   assert_true(client_effect_keyed_source_host_matches(parent, lookup, host))
-  let joined = @execution.prepare_generated_sequence(
-    whole_source_capture_contracts(),
-    component.original.fragments.joined.sequence,
-    [],
-    [],
-    10000,
-    1000000,
-  ).unwrap()
-  let (join, original_left, original_right) = prepare_client_keyed_lookup_join_inputs(
-    lookup, joined,
-  ).unwrap()
-  let join_provider = @local.local_bounded_relation_provider(
-    execution, measurement, join,
-  ).unwrap()
-  let join_child = @local.start_managed_provider_with_inputs_and_execution(
-    join_provider,
-    join,
-    [
-      @local.managed_provider_relation_input(original_left),
-      @local.managed_provider_supplied_relation_input(original_right),
-    ],
-    execution.rows.max_rows,
-    measurement.max_bytes,
-    execution,
-  ).unwrap()
-  let paths = []
-  for _ in 0..<10000 {
-    match @local.advance_managed_provider(join_child, 31).unwrap() {
-      @local.Continue(..) | @local.Settling(_, ..) => ()
-      @local.Complete(output, ..) => {
-        let storage = @execution.prepare_producer_storage(output, 10000, 20000).unwrap()
-        let schema = @execution.producer_storage_schema(storage)
-        let mut path = None
-        for column in 0..<@schema.field_count(schema) {
-          if @schema.field_at(schema, column).map(@schema.field_reference_name) ==
-            Some("path") {
-            path = Some(column)
-            break
+  if compute is Some((execute, row_limits)) {
+    check_split_keyed_result_and_writer(
+      prepared,
+      compilation,
+      host,
+      execute(),
+      execution,
+      row_limits,
+      wire,
+    )
+  } else {
+    let joined = @execution.prepare_generated_sequence(
+      whole_source_capture_contracts(),
+      component.original.fragments.joined.sequence,
+      [],
+      [],
+      10000,
+      1000000,
+    ).unwrap()
+    let (join, original_left, original_right) = prepare_client_keyed_lookup_join_inputs(
+      lookup, joined,
+    ).unwrap()
+    let join_provider = @local.local_bounded_relation_provider(
+      execution, measurement, join,
+    ).unwrap()
+    let join_child = @local.start_managed_provider_with_inputs_and_execution(
+      join_provider,
+      join,
+      [
+        @local.managed_provider_relation_input(original_left),
+        @local.managed_provider_supplied_relation_input(original_right),
+      ],
+      execution.rows.max_rows,
+      measurement.max_bytes,
+      execution,
+    ).unwrap()
+    let paths = []
+    for _ in 0..<10000 {
+      match @local.advance_managed_provider(join_child, 31).unwrap() {
+        @local.Continue(..) | @local.Settling(_, ..) => ()
+        @local.Complete(output, ..) => {
+          let storage = @execution.prepare_producer_storage(
+            output, 10000, 20000,
+          ).unwrap()
+          let schema = @execution.producer_storage_schema(storage)
+          let mut path = None
+          for column in 0..<@schema.field_count(schema) {
+            if @schema.field_at(schema, column).map(
+                @schema.field_reference_name,
+              ) ==
+              Some("path") {
+              path = Some(column)
+              break
+            }
           }
-        }
-        for row in 0..<@execution.producer_storage_row_count(storage) {
-          guard @execution.producer_storage_cell(storage, row, path.unwrap())
-            is Some(@execution.Text(value)) else {
-            fail("read original joined path")
+          for row in 0..<@execution.producer_storage_row_count(storage) {
+            guard @execution.producer_storage_cell(storage, row, path.unwrap())
+              is Some(@execution.Text(value)) else {
+              fail("read original joined path")
+            }
+            paths.push(value)
           }
-          paths.push(value)
+          break
         }
-        break
+        _ => fail("original JOIN did not complete")
       }
-      _ => fail("original JOIN did not complete")
     }
+    assert_eq(paths, ["first.txt", "second.txt"])
+    assert_true(@local.cleanup_managed_provider(join_child).unwrap())
   }
-  assert_eq(paths, ["first.txt", "second.txt"])
-  assert_true(@local.cleanup_managed_provider(join_child).unwrap())
   let run = @strategy.captured_effect_run_dag(host)
   @strategy.stop_captured_dag(run)
   assert_true(@strategy.retire_captured_task_consumers(run))
@@ -618,4 +647,223 @@ test "split keyed Effect reads both original listings through UNION ALL and reso
   assert_true(
     @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
   )
+}
+
+///|
+fn prepare_split_keyed_result_execution(
+  prepared : PreparedClientEffectComputation,
+  captured : @strategy.CapturedEffectRunDAG,
+  limits : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  wire : @execution.RowWireLimits,
+) -> (
+  () -> Result[
+    @local_query_time.LocalValuesExecution,
+    @local_query_time.LocalValuesExecutionFailure,
+  ],
+  @execution.RetainedRowDecodeLimits,
+) {
+  let run = @strategy.captured_effect_run_dag(captured)
+  let graph = client_effect_program_view(prepared).graph
+  let values = compiler_registered_values_wire()
+  let fragment = Some(product_test_fragment_wire())
+  let ordered = Some(compiler_registered_ordered_wire())
+  let contracts = @local_query_time.prepare_installed_sequence_contracts(
+    compiler_registered_body_wire(),
+    values,
+    fragment,
+    ordered,
+  ).unwrap()
+  let sequences = @local_query_time.prepare_client_effect_local_sequences(
+    prepared, contracts, values, fragment, ordered,
+  ).unwrap()
+  let compute = sequences[@strategy.graph_captured_prefix(graph):].to_owned()
+  let capacity : @connector.FixedComputeCapacity = {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: limits.rows.max_rows,
+    max_value_bytes: 20000,
+    common_fragment: None,
+  }
+  let input = @local.local_default_import_limits(limits, measurement)
+  let output : @local.LocalExportLimits = {
+    max_rows: input.max_rows,
+    values: input.values,
+    wire,
+    max_batch_bytes: input.max_batch_bytes,
+  }
+  let (registry, dispatch) = @local_query_time.prepare_local_compute_dispatch(
+    graph,
+    compute,
+    limits,
+    measurement,
+    capacity,
+    10000,
+    inputs=Some((input, Some(0L))),
+    output=Some((output, Some(0L))),
+  ).unwrap()
+  let host = @local_query_time.bind_local_compute_host(
+    run,
+    dispatch,
+    registry,
+    capacity,
+    10000,
+    20000,
+    @local_query_time.local_compute_rates(1L, 100, 1000000),
+    Some(@strategy.SearchLimits::from_planning_work(1000000)),
+    issue => {
+      match issue {
+        Execution(original) => original
+        _ => @strategy.RunIssue::ForeignCandidate
+      }
+    },
+    issue => {
+      match issue {
+        Dispatch(Execution(original)) => original
+        _ => @strategy.RunIssue::ForeignCandidate
+      }
+    },
+    captured_effect=Some(captured),
+  ).unwrap()
+  let execute = () => {
+    @local_query_time.execute_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      256,
+      100000,
+      () => true,
+    )
+  }
+  (execute, input.row)
+}
+
+///|
+fn check_split_keyed_result_and_writer(
+  prepared : PreparedClientEffectComputation,
+  compilation : ClientEffectCompilation,
+  captured : @strategy.CapturedEffectRunDAG,
+  completed : Result[
+    @local_query_time.LocalValuesExecution,
+    @local_query_time.LocalValuesExecutionFailure,
+  ],
+  limits : @execution.SequenceExecutionLimits,
+  row_limits : @execution.RetainedRowDecodeLimits,
+  wire : @execution.RowWireLimits,
+) -> Unit raise {
+  let run = @strategy.captured_effect_run_dag(captured)
+  let execution = match completed {
+    Ok(value) => value
+    Err(failure) => {
+      let task = @local_query_time.local_values_execution_failure_task(failure)
+      match @local_query_time.local_values_execution_failure_issue(failure) {
+        Driver(issue) =>
+          fail(
+            "split task " +
+            task.unwrap_or(-1).to_string() +
+            ": " +
+            @local_driver.local_managed_failure_cause(issue).unwrap_or(
+              "unknown",
+            ),
+          )
+        _ => fail("split task execution")
+      }
+    }
+  }
+  let result_limits = combined_unit_output_limits(
+    limits.rows.input_values,
+    wire,
+  )
+  let selection = client_effect_compilation_result_transformation(
+      compilation, prepared, 0,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(client_result_transformation_task(selection), 2)
+  assert_true(
+    start_captured_client_result_transformation(
+      selection, run, 1, result_limits,
+    )
+    is Err(ForeignSelection),
+  )
+  assert_true(
+    execution.prepare_captured_result_export(run, 0, row_limits, 10000, 20000, {
+      ..result_limits,
+      max_rows: 1,
+    })
+    is Err(Bridge(Admission(CaptureLimit))),
+  )
+  let named = execution
+    .prepare_captured_result_export(
+      run, 0, row_limits, 10000, 20000, result_limits,
+    )
+    .unwrap()
+  let exported = named.output_export()
+  assert_true(exported.matches_captured_run(run))
+  let rows = StringBuilder()
+  while exported.next().unwrap() is Some(chunk) {
+    rows.write_string(chunk)
+  }
+  rows.write_string(exported.finish().unwrap())
+  let expected = "[{\"path\":\"first.txt\"},{\"path\":\"second.txt\"}]"
+  assert_eq(rows.to_string(), expected)
+  assert_eq(
+    exported.content_identity().unwrap().0,
+    "sha256:" + @sha.text_hex(expected).unwrap(),
+  )
+  named.close()
+  let pins = @strategy.pin_captured_effect_sources(captured, 16).unwrap()
+  assert_eq(@strategy.captured_effect_inputs_count(pins), 1)
+  let writer = @strategy.captured_effect_input_at(pins, 0).unwrap()
+  assert_eq(@strategy.captured_effect_input_task(writer), 3)
+  let index = for
+    index in 0..<@strategy.captured_effect_local_result_count(pins) {
+    if @strategy.captured_effect_local_result_matches_member(pins, index, 0) {
+      break index
+    }
+  } nobreak {
+    fail("the Writer's private Result is pinned")
+  }
+  let private_result = execution
+    .prepare_effect_result_export(
+      captured, pins, index, row_limits, 10000, 20000, result_limits,
+    )
+    .unwrap()
+  let held = private_result.captured_export().unwrap()
+  let pending = @strategy.captured_effect_local_result_export_preparation(held)
+  while !@execution.advance_completed_result_relation_export(pending, 256).unwrap().0 {
+    ()
+  }
+  let stream = @execution.finish_completed_result_relation_export_preparation(
+    pending,
+  ).unwrap()
+  let writer_plan = @strategy.prepare_captured_effect_proposal_plan(
+    pins, 0, 10, 10000,
+  ).unwrap()
+  let proposed = []
+  while @execution.next_completed_output_export_canonical_row(
+          stream, 100, 20, 1000,
+        ).unwrap()
+        is Some((row, _, value)) {
+    proposed.push(
+      @strategy.project_captured_effect_proposal_row(
+        writer_plan, value, row, 10, 10000, 4096, 1000, 20,
+      ).unwrap().1,
+    )
+  }
+  assert_eq(proposed, [
+    "{\"state\":\"present\",\"value\":{\"Name\":1}}", "{\"state\":\"present\",\"value\":{\"Name\":2}}",
+  ])
+  @strategy.finish_captured_effect_proposal_plan(writer_plan, 2).unwrap()
+  private_result.close()
+  assert_true(@strategy.release_captured_effect_inputs(pins))
+  assert_true(execution.close())
+}
+
+///|
+test "split keyed Effect reads both original listings through UNION ALL and resolves their own paths" {
+  check_split_keyed_effect(false)
+}
+
+///|
+test "split keyed Effect publishes the original JOIN Result and retains one Writer input" {
+  check_split_keyed_effect(true)
 }

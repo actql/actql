@@ -79,6 +79,11 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
 // Keyed request. Resolve its declaration to a pipeline input (request ordinals
 // exclude imported Result inputs).
 pub fn graph_keyed_effect_plan_input(graph : CheckedDAG) -> LocalInputSlot? {
+  graph_keyed_effect_join(graph).map(value => value.0)
+}
+
+///|
+fn graph_keyed_effect_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
   guard graph_program_has_effects(graph) else { return None }
   let identity = @checked.source_identity(graph.program)
   let mut deferred = None
@@ -122,18 +127,19 @@ pub fn graph_keyed_effect_plan_input(graph : CheckedDAG) -> LocalInputSlot? {
       @lower.node_input_target(join, 1) == Some(@pipeline.Input(input)) else {
       return None
     }
-    deferred = Some({
+    let slot : LocalInputSlot = {
       consumer,
       input,
       source_input: input,
       operation_input: None,
-    })
+    }
+    deferred = Some((slot, step))
   }
   guard ordered_data_inputs_complete(
     graph.input_counts,
     graph.data,
     supplied_slots=graph.supplied_slots,
-    deferred_slot=deferred,
+    deferred_slot=deferred.map(value => value.0),
     captured_prefix=graph.captured_prefix,
   ) else {
     return None

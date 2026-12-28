@@ -473,6 +473,79 @@ fn infer_graph_prefix_end(
 }
 
 ///|
+// Borrow the checked Result as the end of the fused keyed task. A later
+// Writer projection is an ordinary Relation consumer of that same output.
+fn keyed_effect_result_prefix_end(
+  graph : CheckedDAG,
+  stage : Int32,
+  prepared : @lower.Prepared,
+  count : Int32,
+  work : Ref[Int32],
+) -> Int32? raise CarrierWorkStop {
+  guard graph.captured_prefix > 1 &&
+    stage == graph.captured_prefix &&
+    stage + 1 == graph.owners.length() &&
+    graph_program_has_effects(graph) else {
+    return None
+  }
+  let mut boundary = None
+  for result in graph.results {
+    carrier_work(work)
+    if result.task != stage {
+      continue
+    }
+    guard @ports.port_target(
+        @execution.managed_result_occurrence_port(result.occurrence),
+      )
+      is @pipeline.Step(step) else {
+      return None
+    }
+    if step < count - 1 {
+      if boundary is Some(previous) && step != previous {
+        return None
+      }
+      boundary = Some(step)
+    }
+  }
+  guard boundary is Some(end) else { return None }
+  for step in (end + 1)..<count {
+    carrier_work(work)
+    guard @lower.node_at(prepared, step) is Some(node) &&
+      @lower.node_input_count(node) == 1 &&
+      @lower.node_input_target(node, 0) == Some(@pipeline.Step(step - 1)) &&
+      @lower.node_accepts_managed_relation_view(node, 0) &&
+      @carrier.kind(@lower.node_output_carrier(node)) == @carrier.RelationKind else {
+      return None
+    }
+    match @lower.payload(node) {
+      @lower.Select(_) | @lower.Derive(_) => ()
+      _ => return None
+    }
+  }
+  // Selection inspects the checked requests and verifies every original slot.
+  carrier_work(work, amount=@checked.source_execution_count(graph.program))
+  carrier_work(work, amount=graph.data.length())
+  carrier_work(work, amount=graph.supplied_slots.length())
+  for ports in graph.input_counts {
+    carrier_work(work)
+    carrier_work(work, amount=ports)
+  }
+  guard graph_keyed_effect_join(graph) is Some((slot, join)) &&
+    slot.consumer == stage &&
+    join <= end else {
+    return None
+  }
+  for step in 0..<(end + 1) {
+    carrier_work(work)
+    guard @lower.node_at(prepared, step) is Some(node) else { return None }
+    if @lower.payload(node) is (@lower.Infer(_) | @lower.Serialize(_)) {
+      return None
+    }
+  }
+  Some(end)
+}
+
+///|
 /// Split a mixed sequence at checked managed read boundaries. A prefix without
 /// standalone providers remains one fused task through its Relation bridge;
 /// later row operations use their own selected tasks.
@@ -564,6 +637,11 @@ fn carrier_segment_prefix_end(
   }
   if intermediate_result &&
     infer_result_prefix_end(graph, stage, work) is Some(last) {
+    return Some(last)
+  }
+  if intermediate_result &&
+    keyed_effect_result_prefix_end(graph, stage, prepared, count, work)
+    is Some(last) {
     return Some(last)
   }
   // The registered family child and bounded row suffix share one chain owner.
