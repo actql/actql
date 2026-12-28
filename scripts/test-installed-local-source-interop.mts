@@ -3547,6 +3547,28 @@ function requireAdoptedModelCheck(outcome: {outcome: string; report?: {verdict: 
 
 const projectFileCheckSql = 'SELECT id, name FROM local.events';
 
+const projectFileCheckClient = String.raw`
+import assert from 'node:assert/strict';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+const [project, sql] = process.argv.slice(1);
+process.chdir(project);
+let physicalStarts = 0;
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
+  directory: project, restConnectors: {projectDirectory: join(project, 'source')},
+  authorization: {observe(name) {
+    if (name === 'physical_start_reserved') physicalStarts++;
+  }},
+}});
+try {
+  const checked = await client.check(sql, {kind: 'text', format: 'sql', scope: 'bound_input'});
+  assert.equal(checked.outcome, 'completed', JSON.stringify(checked));
+  assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+  assert.equal(physicalStarts, 0);
+  console.log(JSON.stringify(checked.report));
+} finally {await client.close();}
+`;
+
 const projectModelApprovalClient = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
@@ -3556,28 +3578,15 @@ import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
-const [project, phase, document, journal, sources] = process.argv.slice(1);
+const [project, phase, document, journal] = process.argv.slice(1);
 process.chdir(project);
 const original = JSON.parse(await readFile(document, 'utf8'));
 let physicalStarts = 0;
-const options = {mode: 'local', owner: 'local', durability: 'durable', installation: {
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
   directory: project, authorization: {observe(name) {
     if (name === 'physical_start_reserved') physicalStarts++;
   }},
-}};
-if (phase === 'submit' && sources === 'file-rest') {
-  const checking = await connect({...options, installation: {
-    ...options.installation, restConnectors: {projectDirectory: join(project, 'source')},
-  }});
-  try {
-    const checked = await checking.check(${JSON.stringify(projectFileCheckSql)},
-      {kind: 'text', format: 'sql', scope: 'bound_input'});
-    assert.equal(checked.outcome, 'completed', JSON.stringify(checked));
-    assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
-    assert.equal(physicalStarts, 0);
-  } finally {await checking.close();}
-}
-const client = await connect(options);
+}});
 try {
   const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'project-model-approval'}) : original;
   if (phase === 'submit') {
@@ -3675,7 +3684,14 @@ async function checkProjectModelApproval() {
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
         const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
-          projectModelApprovalClient, project, phase, document, journal, sources], consumer, 30000);
+          projectModelApprovalClient, project, phase, document, journal], consumer, 30000);
+        if (sources === 'file-rest') {
+          // Select the retained Project through its SDK opening before either
+          // CLI or SDK consumes the same adopted Source definitions.
+          await invoke(['--input-type=module', '-e', projectFileCheckClient, project, projectFileCheckSql],
+            consumer, 30000);
+          assert.equal(restGets, 0);
+        }
         let submitted, approved, runId;
         if (entry === 'cli') {
           const fileCheck = join(project, 'list-files.aql');
