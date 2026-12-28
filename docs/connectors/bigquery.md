@@ -7,8 +7,8 @@ Features marked ○ are
 ○ BigQuery writes, Google Cloud Storage loads, procedures, and command
 Effects for query jobs are planned. It is the warehouse to reach for when product
 events, sessions or billing data already live in Google Cloud. The installed
-Source selects columns in BigQuery. For Sources without a declared read
-key, it can push down eligible leading `WHERE` predicates. The Host
+Source selects columns in BigQuery and can push down eligible leading
+`WHERE` predicates, including for Sources with a declared read key. The Host
 rechecks the original predicate and evaluates remaining filters and
 aggregates.
 
@@ -151,7 +151,7 @@ writes. Read and write connections can use separate identities.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The query job selects the required declared columns from a single table or view. |
-| `WHERE` | Without a declared read key, the Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
+| `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
 | `ORDER BY`, `LIMIT` | Eligible single-Source Sort followed by Take can be delegated to the warehouse. See [Ordered reads](#ordered-reads). |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
@@ -167,10 +167,12 @@ can establish a stable order.
 The delegated statement verifies the key across the full input before
 returning the slice. A duplicate key or a violation of the required input
 types or nullability fails the read without rows, even outside the requested
-slice. For a Source with a declared read key, the leading `WHERE` runs on
-the Host. The Host checks the key across all pages of the original input
-before returning any filtered rows, so it catches duplicates even when the
-filter would discard one of the rows.
+slice.
+
+When a leading `WHERE` is pushed down separately, the Host validates the
+declared read key across all pages returned by BigQuery before sorting.
+Duplicate keys among those rows fail the read. If the filter stays on the
+Host, this validation covers all pages acquired before filtering.
 
 ## Preview and reconciliation
 
