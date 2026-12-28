@@ -4174,6 +4174,23 @@ try {
 } finally {await client.close();}
 `;
 
+function assertNativeSigned64SumRefusal(state: RunState, submittedPid: number,
+  coldStatus: () => {pid: number; stdout: string}) {
+  assert.equal(state.status, 'failed');
+  assert.equal(state.result_available, false);
+  assert.equal(state.terminal_error?.code, 'ACTQL_E_INT64_SUM_OUT_OF_RANGE');
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  const cold = coldStatus();
+  assert.notEqual(cold.pid, submittedPid);
+  const observed: RunState = JSON.parse(cold.stdout);
+  assert.equal(observed.run_id, state.run_id);
+  assert.equal(observed.revision, state.revision);
+  assert.equal(observed.status, state.status);
+  assert.equal(observed.result_available, state.result_available);
+  assert.equal(observed.control?.physical_stop, state.control?.physical_stop);
+  assert.deepEqual(observed.terminal_error, state.terminal_error);
+}
+
 async function checkInstalledSigned64Sum() {
   const label = 'installed-signed64-sum';
   const directory = join(scratch.path, label);
@@ -4237,19 +4254,8 @@ async function checkInstalledSigned64Sum() {
         scenario.rows === null ? 1 : 0);
       const state: RunState = JSON.parse(submitted.stdout);
       if (scenario.rows === null) {
-        assert.equal(state.status, 'failed');
-        assert.equal(state.result_available, false);
-        assert.equal(state.terminal_error?.code, 'ACTQL_E_INT64_SUM_OUT_OF_RANGE');
-        assert.equal(state.control?.physical_stop, 'confirmed');
-        const cold = native(scenario.name + '-cold', ['status', state.run_id, '--json']);
-        assert.notEqual(cold.pid, submitted.pid);
-        const observed: RunState = JSON.parse(cold.stdout);
-        assert.equal(observed.run_id, state.run_id);
-        assert.equal(observed.revision, state.revision);
-        assert.equal(observed.status, state.status);
-        assert.equal(observed.result_available, state.result_available);
-        assert.equal(observed.control?.physical_stop, state.control?.physical_stop);
-        assert.deepEqual(observed.terminal_error, state.terminal_error);
+        assertNativeSigned64SumRefusal(state, submitted.pid,
+          () => native(scenario.name + '-cold', ['status', state.run_id, '--json']));
       } else {
         assert.equal(state.status, 'succeeded');
         assert.deepEqual(JSON.parse(native(scenario.name + '-result', ['result', state.run_id,
@@ -4304,15 +4310,14 @@ async function checkInstalledSigned64SumDuckDB() {
       child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json', ...args],
         root, env, label + '-' + phase, expected);
     native('adopt', ['adopt', '--json']);
-    const state = JSON.parse(native('submit', ['run', '--program-file', basename(program), '--format', 'json',
-      '--json'], rows === null ? 1 : 0).stdout);
-    assert.equal(state.control?.physical_stop, 'confirmed');
+    const submitted = native('submit', ['run', '--program-file', basename(program), '--format', 'json',
+      '--json'], rows === null ? 1 : 0);
+    const state: RunState = JSON.parse(submitted.stdout);
     if (rows === null) {
-      assert.equal(state.status, 'failed');
-      assert.equal(state.result_available, false);
-      assert.equal(state.terminal_error?.code, 'ACTQL_E_INT64_SUM_OUT_OF_RANGE');
+      assertNativeSigned64SumRefusal(state, submitted.pid, () => native('cold', ['status', state.run_id, '--json']));
     } else {
       assert.equal(state.status, 'succeeded');
+      assert.equal(state.control?.physical_stop, 'confirmed');
       const plan = JSON.parse(native('explain', ['explain', '--run', state.run_id, '--json']).stdout);
       assert(plan.execution_attempts.some((attempt: {candidates: {registration: string; state: string}[]}) =>
         attempt.candidates.some(candidate => candidate.registration === 'duckdb' && candidate.state === 'selected')));
