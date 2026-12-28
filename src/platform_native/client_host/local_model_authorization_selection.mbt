@@ -295,6 +295,10 @@ pub fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_origin
     (@checked.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal?),
     NativeLocalModelApprovalIssue,
   ],
+  prepare_environment~ : (@checked.CheckEnvironment) -> Result[
+    @checked.CheckEnvironment,
+    NativeLocalModelApprovalIssue,
+  ] = environment => Ok(environment),
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
   .current_model_project_selection(expected)
@@ -333,13 +337,15 @@ pub fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_origin
         guard project is Some((environment, _, _)) else {
           return Err(ModelAuthorizationSourceBindingRequired)
         }
-        self.model_approval_on_selected_configuration(
-          settings,
-          original,
-          environment,
-          None,
-          project=Some(selection),
-        )
+        prepare_environment(environment).bind(environment => {
+          self.model_approval_on_selected_configuration(
+            settings,
+            original,
+            environment,
+            None,
+            project=Some(selection),
+          )
+        })
       })
     })
   })
@@ -401,6 +407,10 @@ pub fn NativeLocalJournalCapture::declared_file_model_recovery_approval_in_origi
   original : NativeLocalModelAuthorizationOriginal,
   base : @checked.CheckEnvironment,
   source : NativeLocalDeclaredFileSourceOriginal,
+  prepare_environment~ : (@checked.CheckEnvironment) -> Result[
+    @checked.CheckEnvironment,
+    NativeLocalModelApprovalIssue,
+  ] = environment => Ok(environment),
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   guard settings.source_file == Some(source.name) else {
     return Err(ModelAuthorizationSourceBindingRequired)
@@ -419,6 +429,7 @@ pub fn NativeLocalJournalCapture::declared_file_model_recovery_approval_in_origi
       _ => ModelAuthorizationSourceBindingRequired
     }
   })
+  .bind(prepare_environment)
   .bind(environment => {
     self.model_approval_on_selected_configuration(
       settings,
