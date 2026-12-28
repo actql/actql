@@ -49,7 +49,7 @@ pub fn start_native_generated_content_output(@run_publication.ContentByteEncoder
 
 // Types and methods
 type CapturedContentCustody
-pub fn CapturedContentCustody::abandon_unpublished_generated(Self) -> Result[Bool, NativePublicationStoreIssue]
+pub fn CapturedContentCustody::abandon_unpublished_generated(Self, before_stop? : @sqlite.NativeStoreOperationOriginal) -> Result[Bool, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::confirm(Self, Int32) -> Result[Unit, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::finish_published_generated(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::matches_confirmed(Self, @run_publication.CapturedContentReference) -> Bool

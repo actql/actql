@@ -613,6 +613,19 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
           )
         Err(issue) => {
           if original_file_result_store_capacity_failure(issue) is Some(failure) {
+            // Final Content cleanup retires the Store route needed by the
+            // stop Write. Return only the unpublished generation while its
+            // original Read is current, and fence any unconfirmed return.
+            if content is Some(generated) {
+              guard operation.sqlite_original() is Ok(original) &&
+                generated.custody.abandon_unpublished_generated(
+                  before_stop=original,
+                )
+                is Ok(true) else {
+                return Err(refuse(issue))
+              }
+              retain(AbandonedTerminalContent)
+            }
             self.defer_model_result_capacity_failure(
               operation,
               work.start,
