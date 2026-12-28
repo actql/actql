@@ -971,10 +971,13 @@ async function checkAdoptedSalesforceIdentities(
 
 export function registerSalesforceApprovalTests() {
   registerSalesforceSourceEffectTest('query');
-  for (const entry of ['cli', 'cli-replaced-key', 'sdk'] as const) {
-    const name = entry === 'cli-replaced-key'
-      ? 'adopted Salesforce ReadAccess refuses a replaced registered reviewer key from the CLI'
-      : `adopted Salesforce ReadAccess uses the registered reviewer through ${entry}`;
+  for (const [entry, name] of [
+    ['cli', 'adopted Salesforce ReadAccess uses the registered reviewer through cli'],
+    ['cli-replaced-key', 'adopted Salesforce ReadAccess refuses a replaced registered reviewer key from the CLI'],
+    ['cli-foreign-mapping', 'adopted Salesforce ReadAccess refuses a changed Mapping identity before CLI transmission'],
+    ['cli-revoked-target', 'adopted Salesforce ReadAccess refuses revoked target access before CLI transmission'],
+    ['sdk', 'adopted Salesforce ReadAccess uses the registered reviewer through sdk'],
+  ] as const) {
     test(name, async t => {
       const id = 'a00000000000001';
       const options = {initialTransport: 'local', valuesIds: [id], targetReadOutcome: 'delegate',
@@ -1054,6 +1057,49 @@ export function registerSalesforceApprovalTests() {
           assert.deepEqual(installedKey(), keyOriginal);
           assert.deepEqual(reviewerGrants(), []);
           assert.equal(org.seen.length, first);
+          return;
+        }
+        if (entry === 'cli-foreign-mapping' || entry === 'cli-revoked-target') {
+          const originalRows = () => readSourceJournal(directory, db => db.prepare(`
+            SELECT namespace, record_key, revision, body FROM actql_records
+            WHERE namespace IN ('client_runs', 'client_run_checkpoint_archives',
+              'client_local_grant_originals', 'client_local_signing_result_originals', 'effect_capture_custody')
+            ORDER BY namespace, record_key
+          `).all().map(({namespace, record_key, revision, body}) => ({
+            namespace, record_key, revision, digest: createHash('sha256').update(body as Uint8Array).digest('hex'),
+          })));
+          const before = originalRows();
+          assert.equal(before.filter(row => row.namespace === 'client_runs').length, 1);
+          const [member] = members;
+          assert.ok(member);
+          const target = entry === 'cli-foreign-mapping'
+            ? join(configurationDirectory, member.installation.publication_file)
+            : hostInput.accountPath;
+          const original = JSON.parse(await readFile(target, 'utf8'));
+          if (entry === 'cli-foreign-mapping') {
+            const [mapping] = original.mappings as {mapping_cid: string; write: {resource: string}}[];
+            assert.ok(mapping);
+            assert.equal(mapping.write.resource, resource);
+            assert.match(mapping.mapping_cid, /^sha256:[0-9a-f]{64}$/u);
+            const foreign = `sha256:${createHash('sha256').update('foreign-mapping:' + mapping.mapping_cid).digest('hex')}`;
+            assert.notEqual(foreign, mapping.mapping_cid);
+            mapping.mapping_cid = foreign;
+          } else {
+            const entry = original.entries.find((permission: {entry_id: string}) =>
+              permission.entry_id === 'salesforce-target-read');
+            assert.equal(entry?.outcome, 'delegate');
+            entry.outcome = 'deny';
+          }
+          await writeFile(target, canonicalJson(original), {mode: 0o600});
+          const issue = entry === 'cli-foreign-mapping' ? 'SourceChanged' : 'CustodyLost';
+          const failure = await approve(readSigner.reviewerId).then(
+            () => assert.fail('Changed adoption original must refuse CLI approval'), error => error);
+          assert.equal(failure.code, 1);
+          assert.deepEqual(originalRows(), before);
+          assert.deepEqual(installedKey(), keyOriginal);
+          assert.deepEqual(calls(), []);
+          assert.equal(failure.stderr?.trim(),
+            'actql-native-client: LocalCommandPreparationUnavailable:adoption-open:adoption-capture:AdoptionOriginal:' + issue);
           return;
         }
         await approve(readSigner.reviewerId);
