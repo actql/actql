@@ -403,6 +403,22 @@ fn NativeLocalHostConnection::signing_installation_root(
 }
 
 ///|
+// Separation checks an already authenticated peer, never selects a new key.
+// The retained projection must restore its exact physical original in one of
+// the roots already selected for that registration.
+fn NativeLocalHostConnection::signing_peer_projection_current(
+  self : Self,
+  configuration_file : String,
+  projection : Bytes,
+) -> Bool {
+  self.session.source_root.restore_private_file_projection(projection) is Ok(_) ||
+  (
+    self.configured_effect_signing_root(configuration_file) is Some(root) &&
+    root.restore_private_file_projection(projection) is Ok(_)
+  )
+}
+
+///|
 fn NativeLocalReviewerProofMaterials::prepare_effect_answer_signer(
   self : Self,
   capture : NativeLocalJournalCapture,
