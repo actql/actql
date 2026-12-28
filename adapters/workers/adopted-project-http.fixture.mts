@@ -1,4 +1,4 @@
-import type {Client, Execution, RunReference, RunState} from '@actql/sdk';
+import {ClientError, getSubmissionAttempt, type Client, type Execution, type RunReference} from '@actql/sdk';
 import {sampleRestQuery, sampleRestToken} from '../../scripts/fixtures/independent-rest/sample-http-pages.fixture.mjs';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
@@ -15,6 +15,7 @@ const connections = {
 };
 const project = {version: 'actql-config/0.1', state_dir: './state', connectors: './connectors.json'};
 const connectionOptions = {...options, project};
+const source = sampleRestQuery('sample_api');
 
 async function snapshot(run: Execution, requirePublicationRead = false) {
   const {run_id: runId, revision, status, control, result_available: resultAvailable, terminal_error: terminalError} = await run.status();
@@ -31,26 +32,45 @@ async function snapshot(run: Execution, requirePublicationRead = false) {
 }
 
 let installation: ReturnType<typeof createInstallation> | undefined;
-type HeldCancellation = {ref: RunReference; before: RunState; cancellation: Awaited<ReturnType<Execution['cancel']>>};
-let heldCancellation: {begin: () => void; result: Promise<HeldCancellation | {failure: string}>} | undefined;
+let heldAction: {begin: () => void; result: Promise<unknown>} | undefined;
+let replaySubmitted: PromiseWithResolvers<void> | undefined;
 
 type SourceInput = Readonly<{originals: WorkerdHostInstallation['originals']; definition: string}>;
 
-function cancelWhenRequested(client: Client, submissionRef: ReturnType<Client['newSubmission']>) {
+function whenRequested<T>(action: () => Promise<T>) {
   const barrier = Promise.withResolvers<void>();
-  const result = Promise.withResolvers<HeldCancellation | {failure: string}>();
-  heldCancellation = {begin: barrier.resolve, result: result.promise};
-  return barrier.promise.then(async () => {
-    const original = await client.lookupSubmission(submissionRef);
-    if (original.kind !== 'ready') throw new Error(JSON.stringify(original));
-    const run = await client.attach(original.admission.ref);
-    const before = await run.status();
-    const cancellation = await run.cancel({cancelId: 'cancel-held-source', expectedRevision: before.control?.revision});
-    result.resolve({ref: run.ref, before, cancellation});
-  }).catch((error: unknown) => {
-    result.resolve({failure: String(error)});
+  const result = Promise.withResolvers<T>();
+  // The SDK connection and its pending Source belong to the original request.
+  // A second request can signal that action, but does not perform it itself.
+  heldAction = {begin: barrier.resolve, result: result.promise};
+  return barrier.promise.then(action).then(result.resolve, (error: unknown) => {
+    result.reject(error);
     throw error;
   });
+}
+
+async function cancelWhileReading(client: Client, submissionRef: ReturnType<Client['newSubmission']>) {
+  const original = await client.lookupSubmission(submissionRef);
+  if (original.kind !== 'ready') throw new Error(JSON.stringify(original));
+  const run = await client.attach(original.admission.ref);
+  const before = await run.status();
+  const cancellation = await run.cancel({cancelId: 'cancel-held-source', expectedRevision: before.control?.revision});
+  return {ref: run.ref, before, cancellation};
+}
+
+async function replayWhileReading(client: Client, submissionRef: ReturnType<Client['newSubmission']>, submitted: () => void) {
+  const before = await client.lookupSubmission(submissionRef);
+  const competing = client.startSource(source + '\n', {format: 'sql', submissionRef}).then(
+    run => ({ref: run.ref}),
+    (error: unknown) => {
+      if (!(error instanceof ClientError)) throw error;
+      return {code: error.code, attempt: getSubmissionAttempt(error)};
+    },
+  );
+  const replay = client.startSource(source, {format: 'sql', submissionRef});
+  submitted();
+  const [conflict, run] = await Promise.all([competing, replay]);
+  return {before, competing: conflict, ref: run.ref, attempt: getSubmissionAttempt(run)};
 }
 
 function createInstallation({originals, definition}: SourceInput, {
@@ -101,29 +121,37 @@ export default {
           outsideHome: await refusal(async () => createInstallation(input, {directory: '/home'})),
         });
       }
-      if ((path === '/submit' || path === '/submit-held') && installation === undefined) {
+      if ((path === '/submit' || path === '/submit-held' || path === '/submit-with-replay') && installation === undefined) {
         installation = createInstallation(await request.json() as SourceInput);
         const {open, starts} = installation;
+        const submitted = path === '/submit-with-replay' ? Promise.withResolvers<void>() : undefined;
+        replaySubmitted = submitted;
         const original = await session(await open(connectionOptions), async client => {
-          const submissionRef = path === '/submit-held' ? client.newSubmission() : undefined;
+          const submissionRef = path === '/submit' ? undefined : client.newSubmission();
           try {
-            const pending = client.startSource(sampleRestQuery('sample_api'),
+            const pending = client.startSource(source,
               {format: 'sql', ...(submissionRef ? {submissionRef} : {requestId: 'adopted-project-http'})});
-            const [run] = await Promise.all([pending, submissionRef && cancelWhenRequested(client, submissionRef)]);
+            const action = submissionRef === undefined ? undefined : submitted
+              ? whenRequested(() => replayWhileReading(client, submissionRef, submitted.resolve))
+              : whenRequested(() => cancelWhileReading(client, submissionRef));
+            const [run] = await Promise.all([pending, action]);
             await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
             return snapshot(run);
           } finally {
-            heldCancellation = undefined;
+            heldAction = undefined;
+            replaySubmitted = undefined;
           }
         });
         return Response.json({snapshot: original, starts});
       }
-      if (path === '/cancel-held' && heldCancellation !== undefined) {
-        const {begin, result} = heldCancellation;
+      if ((path === '/cancel-held' || path === '/replay-held') && heldAction !== undefined) {
+        const {begin, result} = heldAction;
         begin();
-        const outcome = await result;
-        if ('failure' in outcome) return new Response(outcome.failure, {status: 500});
-        return Response.json(outcome);
+        return Response.json(await result);
+      }
+      if (path === '/replay-submitted' && replaySubmitted !== undefined) {
+        await replaySubmitted.promise;
+        return Response.json({submitted: true});
       }
       if (path === '/reopen' && installation !== undefined) {
         const {open, starts} = installation;

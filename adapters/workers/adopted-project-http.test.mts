@@ -5,7 +5,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
-import type {Execution, RunReference, RunState} from '@actql/sdk';
+import type {Client, Execution, RunReference, RunState, SubmissionAttempt} from '@actql/sdk';
 import {
   sampleRestLogicalResultCid, sampleRestPageBody, sampleRestQuery, sampleRestRows, sampleRestTargets, sampleRestToken,
 } from '../../scripts/fixtures/independent-rest/sample-http-pages.fixture.mjs';
@@ -174,6 +174,71 @@ test('an adopted HTTP Project reopens its original named Result without fetching
         evidence.diagnostic(JSON.stringify({runId: cold.snapshot.runId, revision: cold.snapshot.revision,
           status: cold.snapshot.status, stop: cold.snapshot.stop, bodyCancelled,
           requests: visits.length, additionalStarts: cold.starts.length}));
+      } finally {
+        release.resolve();
+        await held.dispose();
+      }
+    });
+
+    await t.test('reusing an accepted submission while its second page is pending never starts a second Source', async evidence => {
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const {runtime: held, requests: visits} = fixtureRuntime(body => {
+        const encoded = new TextEncoder().encode(body);
+        return new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoded.subarray(0, 1));
+            entered.resolve();
+          },
+          async pull(controller) {
+            await release.promise;
+            controller.enqueue(encoded.subarray(1));
+            controller.close();
+          },
+        });
+      });
+      type Replay = {
+        before: Awaited<ReturnType<Client['lookupSubmission']>>;
+        competing: {ref?: RunReference; code?: string; attempt?: SubmissionAttempt};
+        ref: RunReference;
+        attempt?: SubmissionAttempt;
+      };
+      try {
+        const pending = request('/submit-with-replay', input, held);
+        await Promise.race([entered.promise, pending.then(() => assert.fail('The original second page did not stay pending'))]);
+        const repeated = request<Replay>('/replay-held', {}, held);
+        const submissions = Promise.all([pending, repeated]);
+        const submitted = request('/replay-submitted', {}, held);
+        assert.deepEqual(await Promise.race([submitted, submissions.then(() => submitted)]), {submitted: true});
+        assert.deepEqual(visits, expectedRequests);
+        release.resolve();
+        const [{snapshot: original, starts}, replay] = await submissions;
+        assert.equal(replay.before.kind, 'ready');
+        assert.equal(replay.competing.ref, undefined);
+        assert.equal(replay.competing.code, 'SubmissionConflict');
+        assert.equal(replay.competing.attempt?.kind, 'conflict');
+        assert.equal(replay.competing.attempt.reason, 'intent');
+        assert.ok('submissionRef' in replay.competing.attempt);
+        assert.deepEqual(replay.competing.attempt.submissionRef, replay.before.submissionRef);
+        assert.notEqual(replay.competing.attempt.intentCid, replay.before.intentCid);
+        assert.equal(replay.attempt?.kind, 'already_satisfied');
+        assert.equal(replay.attempt.outcome.kind, 'ready');
+        assert.deepEqual(replay.attempt.outcome.submissionRef, replay.before.submissionRef);
+        assert.equal(replay.attempt.outcome.intentCid, replay.before.intentCid);
+        assert.deepEqual(replay.attempt.outcome.admission, replay.before.admission);
+        assert.deepEqual(replay.ref, original.ref);
+        assert.deepEqual(replay.before.admission.ref, original.ref);
+        assert.deepEqual(starts, [original.ref]);
+        assert.equal(original.status, 'succeeded');
+        assert.equal(original.stop, 'confirmed');
+        assert.equal(original.logicalResultCid, sampleRestLogicalResultCid);
+        assert.deepEqual(original.rows, sampleRestRows);
+        const cold = await request('/reopen', original.ref, held);
+        assert.deepEqual(cold.snapshot, original);
+        assert.deepEqual(cold.starts, []);
+        assert.deepEqual(visits, expectedRequests);
+        evidence.diagnostic(JSON.stringify({runId: original.runId, refusal: replay.competing.attempt.reason,
+          replay: replay.attempt.kind, requests: visits.length, starts: starts.length, additionalStarts: cold.starts.length}));
       } finally {
         release.resolve();
         await held.dispose();
