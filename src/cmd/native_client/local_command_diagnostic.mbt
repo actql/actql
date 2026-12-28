@@ -423,11 +423,13 @@ fn local_command_failure_text(
   json : Bool,
   primary~ : LocalCommandPreparationIssue? = None,
 ) -> String {
-  // Borrow the already retained first failure before command cleanup. Only
-  // these two closed legacy fronts disclose constructor labels; no payload,
-  // callback, acquisition or replacement error is evaluated here.
+  // The isolated timing run can print the existing constructor label from
+  // this retained first failure. The ordinary reply keeps its existing code.
+  let timed_effect = message == "LocalOriginalEffectProposalsUnavailable" &&
+    @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  // Borrow the original failure before cleanup without projecting payloads.
   let message = if message == "LocalCheckpointOriginalUnavailable" ||
-    message == "LocalCheckpointResolutionUnavailable" {
+    message == "LocalCheckpointResolutionUnavailable" || timed_effect {
     match primary {
       None => message
       Some(original) => {
