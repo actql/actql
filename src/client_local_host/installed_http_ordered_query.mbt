@@ -49,7 +49,7 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
     program,
     @sourceviews.selected_contract(@sourceviews.mode_input(mode)),
   )
-  let maximum = Int32::min(
+  let max_output_rows = Int32::min(
     acquire_limits.max_rows,
     Int32::min(
       acquire_limits.retention.max_nodes / columns.length(),
@@ -80,7 +80,7 @@ pub fn InstalledHttpSourceReadSelection::ordered_query(
   }
   let sql = match
     @planning.render_checked_ordered_source_sql(
-      take, owner, projection, columns, dialect, limits, maximum, max_request_bytes,
+      take, owner, projection, columns, dialect, limits, max_output_rows, max_request_bytes,
     ) {
     Ok(sql) => sql
     Err(reason) => {
@@ -293,13 +293,11 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::accept(
     let count = self.plan.take.count
     let offset = self.plan.take.offset
     let expected = Int64::min(count, full - Int64::min(offset, full))
-    let over_limit = full > self.plan.sql.max_rows.to_int64()
+    let over_limit = expected > self.plan.sql.max_output_rows.to_int64()
     let report_only = over_limit || invalid != 0L || expected == 0L
     guard probe == report_only else { return Err(ForeignResponse) }
     if probe {
-      guard self.full is None &&
-        full < 9223372036854775807L &&
-        position == full + 1L else {
+      guard self.full is None && position == 0L else {
         return Err(ForeignResponse)
       }
       for i in 0..<width {
@@ -393,7 +391,7 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::finish(
       result_cid: "sha256:" + statement,
       count: plan.take.count,
       offset: plan.take.offset,
-      validated_rows: full.to_int(),
+      validated_rows: full,
       transfer_bytes: transferred,
     },
     run_wire,
@@ -406,7 +404,7 @@ fn[CodecIssue, ExchangeIssue] InstalledHttpOrderedRows::finish(
         plan.take.take_step,
         limits.retention.max_work,
         slice,
-        full.to_int(),
+        full,
         limits.wire,
         {
           registration: @row_source_host.row_input_acquisition_registration(

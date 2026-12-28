@@ -198,7 +198,7 @@ pub fn InstalledNativeWholeRead::finish_ordered_query(
       result_cid: "sha256:" + result,
       count: plan.query.count,
       offset: plan.query.offset,
-      validated_rows,
+      validated_rows: validated_rows.to_int64(),
       transfer_bytes: self.transfer_bytes,
     },
     run_wire,

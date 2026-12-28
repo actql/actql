@@ -124,7 +124,7 @@ pub fn capture_validated_duckdb_query(
     query.take_step,
     max_work,
     slice,
-    validated_rows,
+    validated_rows.to_int64(),
     wire,
     { registration, steps: query.pushdown_steps, },
     live,

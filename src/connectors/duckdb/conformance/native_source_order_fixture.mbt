@@ -278,7 +278,7 @@ fn native_source_order_receive_checked(
     @query.ordered_query_receipt_matches(
       ordered,
       identity,
-      full_rows.length(),
+      full_rows.length().to_int64(),
       fixture.query.count,
       offset,
       current,

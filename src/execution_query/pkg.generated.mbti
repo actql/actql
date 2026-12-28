@@ -39,7 +39,7 @@ pub fn cancel_captured_source_cell_identity(CapturedSourceCellIdentityScan) -> B
 
 pub fn cancel_captured_source_identity_scan(CapturedSourceIdentityScan) -> Bool
 
-pub fn capture_trusted_ordered_query(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, Int32, Int32, @execution_relation.AdmittedOutputRows, Int32, @execution_relation.RowWireLimits, CapturedSourcePushdown, () -> Bool) -> Result[(CapturedInputSource, @execution_relation.RowWireIdentity), CapturedSourceIssue]
+pub fn capture_trusted_ordered_query(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, Int32, Int32, @execution_relation.AdmittedOutputRows, Int64, @execution_relation.RowWireLimits, CapturedSourcePushdown, () -> Bool) -> Result[(CapturedInputSource, @execution_relation.RowWireIdentity), CapturedSourceIssue]
 
 pub fn[Proof] capture_verified_ordered_source(OrderedSourceCapturePort[Proof], Proof) -> Result[CapturedInputSource, CapturedSourceIssue]
 
@@ -129,7 +129,7 @@ pub fn keyed_response_input_schema(@lowering_relation.BoundPrepared, @sourceview
 
 pub fn keyed_response_port_schema(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedJoin) -> Result[@relation_schema.Schema, KeyedInputRequestIssue]
 
-pub fn ordered_query_receipt_matches(CapturedInputSource, @execution_relation.RowWireIdentity, Int32, Int64, Int64, () -> Bool) -> Bool
+pub fn ordered_query_receipt_matches(CapturedInputSource, @execution_relation.RowWireIdentity, Int64, Int64, Int64, () -> Bool) -> Bool
 
 pub fn prepare_captured_source_identity_scan(CapturedInputSource, Int32, Int32, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[CapturedSourceIdentityScan, CapturedSourceIdentityScanIssue]
 

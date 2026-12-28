@@ -20,7 +20,7 @@ pub struct OrderedSourceSql {
   validation_statement : String
   count : Int64
   offset : Int64
-  max_rows : Int32
+  max_output_rows : Int32
 }
 
 ///|
@@ -49,7 +49,7 @@ pub fn render_checked_ordered_source_sql(
   columns : Array[String],
   dialect : OrderedSqlDialect,
   limits : SourcePushdownLimits,
-  max_rows : Int32,
+  max_output_rows : Int32,
   max_bytes : Int32,
 ) -> Result[OrderedSourceSql, @environment.PushdownResidualReason] {
   let order = take.order
@@ -64,8 +64,7 @@ pub fn render_checked_ordered_source_sql(
     @schema.field_count(schema) == columns.length() &&
     !columns.is_empty() &&
     columns.length() <= limits.bindings &&
-    max_rows > 0 &&
-    take.count < max_rows.to_int64() &&
+    max_output_rows > 0 &&
     @pipeline.sort_order_strategy(order) is CandidateKey(completion) &&
     @lower.prepare_kernel(
       owner,
@@ -139,7 +138,6 @@ pub fn render_checked_ordered_source_sql(
   let full = ordered_sql_full
   let multiplicity = ordered_sql_multiplicity
   let bad = ordered_sql_invalid
-  let frame = "CASE WHEN " + probe + " THEN 1 ELSE 0 END"
   let nulls = columns.map(_ => "NULL").join(", ")
   let violations = invalid.join(" OR ")
   let validation = "WITH __actql_order_seed AS (SELECT " +
@@ -165,11 +163,13 @@ pub fn render_checked_ordered_source_sql(
     probe +
     " THEN 1 END) OVER () AS " +
     full +
-    ", ROW_NUMBER() OVER (ORDER BY " +
-    frame +
-    ", " +
+    ", CASE WHEN " +
+    probe +
+    " THEN 0 ELSE ROW_NUMBER() OVER (PARTITION BY " +
+    probe +
+    " ORDER BY " +
     terms.join(", ") +
-    ") AS " +
+    ") END AS " +
     position +
     " FROM __actql_order_seed), __actql_order_checked AS (SELECT " +
     fields +
@@ -191,6 +191,18 @@ pub fn render_checked_ordered_source_sql(
     bad +
     " FROM __actql_order_numbered)"
   let offset = take.offset.to_string()
+  // The COUNT witnesses the entire relation even when only a few rows
+  // fit in the Host. Report overflow only for the requested slice.
+  let remaining = full + " - " + offset
+  let (exceeds_output, fits_output) = if take.count > max_output_rows.to_int64() {
+    let maximum = max_output_rows.to_string()
+    (
+      " OR " + remaining + " > " + maximum,
+      " AND " + remaining + " <= " + maximum,
+    )
+  } else {
+    ("", "")
+  }
   let statement = validation +
     " SELECT " +
     projected.join(", ") +
@@ -204,20 +216,15 @@ pub fn render_checked_ordered_source_sql(
     bad +
     " <> 0 OR " +
     full +
-    " > " +
-    max_rows.to_string() +
-    " OR " +
-    full +
     " <= " +
     offset +
+    exceeds_output +
     ")) OR (NOT " +
     probe +
     " AND " +
     bad +
-    " = 0 AND " +
-    full +
-    " <= " +
-    max_rows.to_string() +
+    " = 0" +
+    fits_output +
     " AND " +
     position +
     " > " +
@@ -241,6 +248,6 @@ pub fn render_checked_ordered_source_sql(
     validation_statement: validation,
     count: take.count,
     offset: take.offset,
-    max_rows,
+    max_output_rows,
   })
 }
