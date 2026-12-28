@@ -53,6 +53,6 @@ export async function adoptNativeLocalForTest({
     : ['--config-root', configurationDirectory, '--config-file', 'config.json'];
   if (hostConfiguration !== undefined) configuration.push('--host-config', hostConfiguration);
   const signing = initializeSigning ? ['--initialize-signing'] : [];
-  execFileSync(cli, ['--mode', 'local', ...configuration, 'adopt', ...signing, '--json'],
-    {cwd, env, timeout: 15000});
+  return execFileSync(cli, ['--mode', 'local', ...configuration, 'adopt', ...signing, '--json'],
+    {cwd, env, encoding: 'utf8', timeout: 15000});
 }

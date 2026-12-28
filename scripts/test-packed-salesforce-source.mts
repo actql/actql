@@ -17,7 +17,7 @@ import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {loadTwoSourceFixtures, installTwoSourceFixtures} from
   './fixtures/two-source-public-query.mjs';
-import {compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs,
+import {compositionProgram, compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs,
   publicFixtureEnvironment} from
   './fixtures/composed-infer-effect-input.mjs';
 import {canonicalJson, contentCid} from './fixtures/configuration-wire.mjs';
@@ -39,6 +39,8 @@ import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixtur
 import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
   type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {observePackedCliModelApproval, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
@@ -94,7 +96,10 @@ const targetReadOnly = targetReadCombinedOnly || targetReadLegacyOnly || targetR
 const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-source-effect']
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
-const modelApprovalOnly = process.argv.includes('--model-approval-only');
+const modelApprovalCliInitialOnly = process.argv.includes('--model-approval-cli-initial-only');
+const modelApprovalCliOnly = modelApprovalCliInitialOnly || process.argv.includes('--model-approval-cli-only');
+const modelApprovalOnly = modelApprovalCliOnly || process.argv.includes('--model-approval-only');
+assert(!modelApprovalCliOnly || !immediateAfterApprovalOnly);
 const graphRawCapacityOnly = process.argv.includes('--graph-raw-capacity-only');
 const targetReadApprovalEnabled = !graphRawCapacityOnly && !effectRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
@@ -2179,6 +2184,7 @@ try {
     passed = true;
     break acceptance;
   }
+  let cliModelAdoption: PackedCliAdoption | undefined;
   async function adoptPackedEffect(environment: ProfileEnvironment, profile: object,
     publicationPath: string, accountWire: string, storeObjects?: number,
     sources?: AdoptedDuckDbSources, sourceDataPolicy?: string) {
@@ -2324,9 +2330,21 @@ try {
     const requestsBefore = server.seen.length;
     const modelTrace = join(root, 'model-calls.jsonl');
     const modelBefore = graph ? await readFile(modelTrace, 'utf8') : undefined;
-    await adoptNativeLocalForTest({runtime: artifactDirectory, directory: effectDirectory,
+    const adoptionReply = await adoptNativeLocalForTest({runtime: artifactDirectory, directory: effectDirectory,
       configurationDirectory: configuration, environment: {...process.env, ...adoptedEffectEnvironment},
       initializeSigning: true});
+    if (modelApprovalCliOnly && modelApprovalTargets) {
+      assert.equal(cliModelAdoption, undefined);
+      const adopted = JSON.parse(adoptionReply);
+      assert.equal(adopted.kind, 'local_host_adopted');
+      assert.equal(adopted.mode, 'local');
+      assert.equal(adopted.accountId, config.native.local.account_id);
+      const directory = await realpath(config.native.local.state_parent);
+      assert.equal(directory, await realpath(effectDirectory));
+      assert.equal(config.native.local.state_name, localSqliteFormat.storeLocation.stateDirectory);
+      cliModelAdoption = {directory, configurationDirectory: await realpath(configuration),
+        accountConfigurationCid: adopted.accountConfigurationCid, adoptionCid: adopted.adoptionCid};
+    }
     if (graph) {
       assert.equal(server.seen.length, requestsBefore, 'Graph adoption performs no Salesforce I/O');
       assert.equal(await readFile(modelTrace, 'utf8'), modelBefore, 'Graph adoption makes no Model request');
@@ -2418,7 +2436,7 @@ try {
     passed = true;
     break acceptance;
   }
-  if (!immediateAfterApprovalOnly) {
+  if (!immediateAfterApprovalOnly && !modelApprovalCliOnly) {
   await writeFile(join(root, 'effect-original-identity.mjs'), `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -2823,7 +2841,7 @@ try {
     ? compositionKind.slice('infer-graph-'.length) as GraphFamily : undefined;
   const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
-  for (const transport of graphRawCapacityOnly ? ['local']
+  for (const transport of graphRawCapacityOnly || modelApprovalCliOnly ? ['local']
     : admissionHttpsOnly ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
@@ -2873,6 +2891,27 @@ try {
       assert.equal(server.seen.length, before, 'adopting the Source and Effect performs no provider I/O');
       rceEnvironment = {...rceEnvironment, HOME: operatorHome, PACKED_ADOPTED_SOURCE_EFFECT: '1',
         ACTQL_LOCAL_EFFECT_PROFILE: undefined, ACTQL_LOCAL_SOURCE_PROFILE: undefined};
+    }
+    if (modelApprovalCliOnly) {
+      const providerStart = server.seen.length;
+      const publication = JSON.parse(await readFile(join(root, 'effect-publication.json'), 'utf8'));
+      const mapping = publication.mappings.find((entry: {write: {resource: string}}) =>
+        entry.write.resource === 'Test_Record__c');
+      assert(cliModelAdoption);
+      await observePackedCliModelApproval({root, adoption: cliModelAdoption, environment: rceEnvironment,
+        artifactDirectory: sourceAdoption.artifactDirectory, document: compositionProgram(mapping.mapping_ref),
+        initialOnly: modelApprovalCliInitialOnly,
+        expectedModelInputs, expectedUpdates, expectedWrites,
+        requests: () => server.seen.length, modelRequests: server.modelRequests,
+        writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
+          id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
+        }))});
+      if (normalRelease !== undefined) {
+        await normalRelease.verifyUnchanged();
+        auditPackedPackages(root, normalRelease.manifest.cohort.packages);
+      }
+      passed = true;
+      break acceptance;
     }
     if ((modelApproval || sourceReadApproval) && (immediateAfterApprovalOnly ||
         (!modelApprovalOnly && !twoSourceReadApproval))) {
