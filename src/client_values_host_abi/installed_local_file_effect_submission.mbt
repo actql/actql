@@ -93,18 +93,6 @@ async fn InstalledLocalSubmission::run_file_effect(
     let configuration = require_installed_local_submission(
       journal.configuration_in_original_read().map_err(issue => Journal(issue)),
     )
-    let source_inputs = match sources {
-      Some(files) =>
-        match
-          @installed_host.prepare_native_local_file_effect_sources(
-            prepared,
-            Some((files.declarations, files.listings)),
-          ) {
-          Some(inputs) => inputs
-          None => return Err(UnsupportedProfile)
-        }
-      None => []
-    }
     let (principal, _) = policy.subjects()
     let http_sizing = if physical.site_request.has_create_transport() {
       Some(physical.site_request.registered_create_sizing())
@@ -120,6 +108,20 @@ async fn InstalledLocalSubmission::run_file_effect(
       )
       .map_err(issue => Journal(issue)),
     )
+    let source_inputs = match sources {
+      Some(files) =>
+        match
+          @installed_host.prepare_native_local_file_effect_sources(
+            prepared,
+            Some((files.declarations, files.listings)),
+            allow_other_sources=registered_plan is Some(_) &&
+              physical.site is Some(_),
+          ) {
+          Some(inputs) => inputs
+          None => return Err(UnsupportedProfile)
+        }
+      None => []
+    }
     let mock = journal.sdk_mock_project_selected()
     let models = if @host.prepared_client_effect_infer_count(prepared) ==
       Some(0) {

@@ -8,6 +8,7 @@ pub(all) enum LocalProjectMockEffectReader {
 
 ///|
 pub(all) struct LocalProjectMockEffectSourceInput {
+  _retained_slot : Int32
   _retained_coordinates : (Int32, Int32, Int32)
   _retained_source : LocalProjectMockSourceDeclaration
   _retained_input : @local.ClientInstalledEffectSourceInput
@@ -31,6 +32,7 @@ pub fn prepare_native_local_file_effect_sources(
     Array[LocalProjectMockSourceDeclaration],
     Array[LocalProjectMockFileSource]?,
   )?,
+  allow_other_sources~ : Bool = false,
 ) -> Array[LocalProjectMockEffectSourceInput]? {
   guard @host.select_client_effect_direct_acquisition_occurrences(
       prepared,
@@ -53,16 +55,18 @@ pub fn prepare_native_local_file_effect_sources(
       return None
     }
     let declaration = @sourceviews.declaration(subject.source)
-    guard declarations
+    let source = match
+      declarations
       .iter()
       .find_first(value => {
         value._retained_connection == declaration.connector &&
         value._retained_declaration.views.any(view => {
           view.resource == declaration.resource
         })
-      })
-      is Some(source) else {
-      return None
+      }) {
+      Some(source) => source
+      None if allow_other_sources => continue
+      None => return None
     }
     // The installed Plan chooses the original Query/whole-input constructor.
     // This metadata adapter needs no second route derivation or dispatcher.
@@ -109,6 +113,7 @@ pub fn prepare_native_local_file_effect_sources(
       return None
     }
     selected.push({
+      _retained_slot: index,
       _retained_coordinates: coordinates,
       _retained_source: source,
       _retained_input: input,
@@ -134,6 +139,7 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 
 ///|
 pub struct NativeLocalEffectSiteSource {
+  slot : Int32
   source_ref : String
   resource : String
   profile : NativeLocalSiteProfile
@@ -145,6 +151,7 @@ pub struct NativeLocalEffectSiteSource {
 fn select_native_local_effect_site_sources(
   prepared : @host.PreparedClientEffectComputation,
   site : NativeLocalSiteSources,
+  files : Array[LocalProjectMockEffectSourceInput],
 ) -> Result[
   Array[NativeLocalEffectSiteSource],
   @local.ClientInstalledManagedRunIssue,
@@ -157,7 +164,12 @@ fn select_native_local_effect_site_sources(
     return Err(ForeignOriginal)
   }
   let inputs = []
+  let mut file_index = 0
   for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
+    if files.get(file_index) is Some(file) && file._retained_slot == index {
+      file_index += 1
+      continue
+    }
     guard @host.client_direct_acquisition_occurrence_subject(direct, index)
       is Some(subject) &&
       @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
@@ -181,6 +193,7 @@ fn select_native_local_effect_site_sources(
       ) {
       Ok(input) =>
         inputs.push({
+          slot: index,
           source_ref: facts.source_ref,
           resource: view.resource,
           profile,
@@ -213,8 +226,7 @@ pub fn prepare_native_local_registered_effect_plan(
   @local.ClientInstalledEffectManagedPlan,
   @local.ClientInstalledManagedRunIssue,
 ] {
-  guard (files.is_empty() || sources.is_empty()) &&
-    (catalog.is_empty() || (files.is_empty() && sources.is_empty())) else {
+  guard catalog.is_empty() || (files.is_empty() && sources.is_empty()) else {
     return Err(Unsupported)
   }
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
@@ -224,15 +236,30 @@ pub fn prepare_native_local_registered_effect_plan(
       catalog.map(_ => 0L),
       catalog.map(value => value.scratch_bytes),
     )
-  } else if files.is_empty() {
-    (
-      sources.map(value => value.input),
-      sources.map(value => value.profile.transfer_bytes),
-      sources.map(value => value.profile.execution_bytes),
-    )
   } else {
-    let bytes = files.map(value => value.page_bytes())
-    (files.map(value => value._retained_input), bytes, bytes)
+    let inputs = []
+    let transfer = []
+    let execution = []
+    let mut file_index = 0
+    let mut site_index = 0
+    let count = files.length() + sources.length()
+    for slot in 0..<count {
+      if files.get(file_index) is Some(file) && file._retained_slot == slot {
+        inputs.push(file._retained_input)
+        let bytes = file.page_bytes()
+        transfer.push(bytes)
+        execution.push(bytes)
+        file_index += 1
+      } else if sources.get(site_index) is Some(source) && source.slot == slot {
+        inputs.push(source.input)
+        transfer.push(source.profile.transfer_bytes)
+        execution.push(source.profile.execution_bytes)
+        site_index += 1
+      } else {
+        return Err(ForeignOriginal)
+      }
+    }
+    (inputs, transfer, execution)
   }
   @local.prepare_installed_effect_managed_source_plan(
     prepared,
@@ -311,11 +338,14 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     catalog.is_empty() {
     return Err(Plan(Unsupported))
   }
-  let selected_site : NativeLocalRegisteredEffectSourcePorts? = if first._retained_sources.is_empty() &&
-    catalog.is_empty() &&
+  let selected_site : NativeLocalRegisteredEffectSourcePorts? = if catalog.is_empty() &&
     site is Some((site, live)) {
     match
-      select_native_local_effect_site_sources(first.materials.prepared, site) {
+      select_native_local_effect_site_sources(
+        first.materials.prepared,
+        site,
+        first._retained_sources,
+      ) {
       Ok([]) => None
       Ok(sources) => Some({ sources, read_source: site.read, live, })
       Err(issue) => return Err(Plan(issue))
@@ -454,17 +484,18 @@ pub fn NativeLocalFileEffectSources::open(
   guard compilation._retained_sources.get(index) is Some(selected) else {
     return Err(Route)
   }
+  let slot = selected._retained_slot
   let prepared = compilation.materials.prepared
   let request = compilation.request
   let declaration = selected._retained_source._retained_declaration
   let capture = match
     @local.installed_effect_managed_source_input_kind(
-      run, prepared, request, index,
+      run, prepared, request, slot,
     ) {
     Ok("whole-input") => {
       let (read, source, acquisition, capacity) = match
         @local.begin_installed_effect_managed_whole_source_read(
-          run, prepared, request, declaration, index,
+          run, prepared, request, declaration, slot,
         ) {
         Ok(original) => original
         Err(issue) => return Err(Read(issue))
@@ -502,7 +533,7 @@ pub fn NativeLocalFileEffectSources::open(
       }
       let (read, _, acquisition, _) = match
         @local.begin_installed_effect_managed_source_read(
-          run, declaration, index,
+          run, declaration, slot,
         ) {
         Ok(original) => original
         Err(issue) => return Err(Read(issue))
@@ -593,56 +624,90 @@ pub fn NativeLocalFileEffectSources::capture_all(
   with_request~ : (() -> Unit raise NativeLocalFileEffectAcquisitionIssue) -> Unit raise,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Unit raise {
-  for index, selected in compilation._retained_sources {
-    let resource = match selected._retained_reader {
-      Rows(binding) => binding.view.resource
-      Files(file, listing) => {
-        guard file._retained_listings
-          .iter()
-          .find_first(pair => physical_equal(pair.0, listing))
-          is Some((_, original)) else {
-          raise NativeLocalFileEffectAcquisitionIssue::SourceUnavailable
-        }
-        original.listing.resource
-      }
-    }
-    let connection = selected._retained_source._retained_connection
-    authorize(connection, resource)
-    let capture = open_in_request(() => {
-      match
-        self.open(compilation, run, arena, execution, index, root_primitives?) {
-        Ok(capture) => capture
-        Err(issue) => raise NativeLocalFileEffectAcquisitionIssue::Open(issue)
-      }
-    })
-    let mut done = false
-    let advance = () => {
-      match self.advance(capture) {
-        Ok(complete) => done = complete
-        Err(issue) =>
-          raise NativeLocalFileEffectAcquisitionIssue::Advance(issue)
-      }
-    }
-    progress()
-    with_request(() => {
-      // The first successful advance opens this occurrence's physical input.
-      // The existing observation callback defers delivery until the Read returns.
-      advance()
-      if observe_open is Some(observe) {
-        observe()
-      }
-    })
-    while !done {
-      progress()
-      with_request(advance)
-    }
-    authorize(connection, resource)
-    with_request(() => {
-      guard self.retain_input(capture) is Some(_) else {
-        raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-      }
-    })
+  for index in 0..<compilation._retained_sources.length() {
+    self.capture_at(
+      compilation,
+      run,
+      index,
+      arena,
+      execution,
+      authorize~,
+      progress~,
+      observe_open?,
+      open_in_request~,
+      with_request~,
+      root_primitives?,
+    )
   }
+}
+
+///|
+fn NativeLocalFileEffectSources::capture_at(
+  self : Self,
+  compilation : NativeLocalEffectCompilation,
+  run : @local.ClientInstalledManagedRun,
+  index : Int32,
+  arena : @arena.InstalledArenaHost,
+  execution : @arena.InstalledArenaRetainedExecution,
+  authorize~ : (String, String) -> Unit raise,
+  progress~ : () -> Unit raise,
+  observe_open? : () -> Unit,
+  open_in_request~ : (
+    () -> @row_file.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue,
+  ) -> @row_file.NativeRelationFileCapture raise,
+  with_request~ : (() -> Unit raise NativeLocalFileEffectAcquisitionIssue) -> Unit raise,
+  root_primitives? : @filesystem.LocalRootPrimitives,
+) -> Unit raise {
+  guard compilation._retained_sources.get(index) is Some(selected) else {
+    raise NativeLocalFileEffectAcquisitionIssue::SourceUnavailable
+  }
+  let resource = match selected._retained_reader {
+    Rows(binding) => binding.view.resource
+    Files(file, listing) => {
+      guard file._retained_listings
+        .iter()
+        .find_first(pair => physical_equal(pair.0, listing))
+        is Some((_, original)) else {
+        raise NativeLocalFileEffectAcquisitionIssue::SourceUnavailable
+      }
+      original.listing.resource
+    }
+  }
+  let connection = selected._retained_source._retained_connection
+  authorize(connection, resource)
+  let capture = open_in_request(() => {
+    match
+      self.open(compilation, run, arena, execution, index, root_primitives?) {
+      Ok(capture) => capture
+      Err(issue) => raise NativeLocalFileEffectAcquisitionIssue::Open(issue)
+    }
+  })
+  let mut done = false
+  let advance = () => {
+    match self.advance(capture) {
+      Ok(complete) => done = complete
+      Err(issue) => raise NativeLocalFileEffectAcquisitionIssue::Advance(issue)
+    }
+  }
+  progress()
+  with_request(() => {
+    // The first successful advance opens this occurrence's physical input.
+    // The existing observation callback defers delivery until the Read returns.
+    advance()
+    if observe_open is Some(observe) {
+      observe()
+    }
+  })
+  while !done {
+    progress()
+    with_request(advance)
+  }
+  authorize(connection, resource)
+  with_request(() => {
+    guard self.retain_input(capture) is Some(_) else {
+      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+    }
+  })
 }
 
 ///|
@@ -685,7 +750,7 @@ async fn[T] read_current_registered_effect_source(
 ///|
 /// Acquire each registered Query on the admitted Plan and retain its physical
 /// return before the controlled operation returns the original Read.
-async fn NativeLocalFileEffectWork::capture_registered_sources(
+async fn NativeLocalFileEffectWork::capture_registered_source(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
@@ -693,87 +758,86 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   access : NativeLocalRelationOriginalAccess,
   namespace_id : String,
   physical : NativeLocalRegisteredEffectSourcePorts,
+  source : NativeLocalEffectSiteSource,
+  stopped : Ref[Bool],
   stop : () -> Unit,
   owner_current : () -> Bool,
 ) -> Unit raise Error {
   let request = self.first.request
-  let stopped = Ref(false)
-  for index, source in physical.sources {
-    let (_, requirement, acquisition, _) = match
-      @local.prepared_installed_effect_managed_source(
-        self._retained_plan,
-        index,
-      ) {
-      Ok(value) => value
-      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-    }
-    let ledger = match
-      @local.installed_effect_source_acquisition_ledger(
-        run,
-        self._retained_prepared,
-        request,
-      ) {
-      Ok(value) => value
-      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-    }
-    let selected = { ..access, source: RegisteredEffectSources([source]), }
-    let read_scope = selected.source_read_scope(grant => {
-      self.acquisition.returned_source_credentials.push(grant)
-    })
-    let require_current = () => {
-      selected.require_registered_effect_current(start, owner_current)
-    }
-    let observed = match
-      operation.with_original_controlled_work(
-        namespace_id,
-        @host.client_request_authority_scope_cid(request),
-        @publication.publication_contract_identity(self.first.definition),
-        async fn() noraise {
-          let read = async fn() noraise {
-            let obtained = (physical.read_source)({
-              source: source.source_ref,
-              occurrence: EffectSourceRead(
-                self._retained_prepared,
-                index,
-                source.coordinates,
-                requirement,
-              ),
-              identity: request,
-              definition: self.first.definition,
-              owner: run,
-              ledger,
-              live: () => !stopped.val && (physical.live)(),
-              current: () => require_current() is Ok(_),
-              read_scope,
-            })
-            self.acquisition.site_returns.push(obtained.close)
-            obtained
-          }
-          Ok(read_current_registered_effect_source(require_current, read)) catch {
-            issue => Err(issue)
-          }
-        },
-        issue => NativeLocalDirectFileEffectIssue::Store(issue),
-        stop=Some(() => {
-          stopped.val = true
-          stop()
-        }),
-      ) {
-      Ok(value) => value
-      Err(issue) => raise issue
-    }
-    if observed.failure is Some(issue) {
-      raise NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue)
-    }
-    guard observed.capture is Some(capture) &&
-      @rows.row_capture_input(capture) is Some(input) else {
-      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-    }
-    self.acquisition.input_originals.push(
-      QueryEffectInput(acquisition, source.profile.input_limits),
-    )
-    self.acquisition.captured_inputs.push(input)
+  let (_, requirement, acquisition, _) = match
+    @local.prepared_installed_effect_managed_source(
+      self._retained_plan,
+      source.slot,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
   }
+  let ledger = match
+    @local.installed_effect_source_acquisition_ledger(
+      run,
+      self._retained_prepared,
+      request,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+  }
+  let selected = { ..access, source: RegisteredEffectSources([source]), }
+  let read_scope = selected.source_read_scope(grant => {
+    self.acquisition.returned_source_credentials.push(grant)
+  })
+  let require_current = () => {
+    selected.require_registered_effect_current(start, owner_current)
+  }
+  let observed = match
+    operation.with_original_controlled_work(
+      namespace_id,
+      @host.client_request_authority_scope_cid(request),
+      @publication.publication_contract_identity(self.first.definition),
+      async fn() noraise {
+        let read = async fn() noraise {
+          let obtained = (physical.read_source)({
+            source: source.source_ref,
+            occurrence: EffectSourceRead(
+              self._retained_prepared,
+              source.slot,
+              source.coordinates,
+              requirement,
+            ),
+            identity: request,
+            definition: self.first.definition,
+            owner: run,
+            ledger,
+            live: () => !stopped.val && (physical.live)(),
+            current: () => require_current() is Ok(_),
+            read_scope,
+          })
+          self.acquisition.site_returns.push(obtained.close)
+          obtained
+        }
+        Ok(read_current_registered_effect_source(require_current, read)) catch {
+          issue => Err(issue)
+        }
+      },
+      issue => NativeLocalDirectFileEffectIssue::Store(issue),
+      stop=Some(() => {
+        stopped.val = true
+        stop()
+      }),
+    ) {
+    Ok(value) => value
+    Err(issue) => raise issue
+  }
+  if observed.failure is Some(issue) {
+    raise NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue)
+  }
+  guard observed.capture is Some(capture) &&
+    @rows.row_capture_input(capture) is Some(input) else {
+    raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+  }
+  self.acquisition.input_originals.push(
+    QueryEffectInput(acquisition, source.profile.input_limits),
+  )
+  self.acquisition.captured_inputs.push(input)
 }
 
 ///|

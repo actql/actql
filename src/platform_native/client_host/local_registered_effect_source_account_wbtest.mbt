@@ -63,6 +63,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
       (
         view.resource,
         NativeLocalEffectSiteSource::{
+          slot: 0,
           source_ref: view.source_ref,
           resource: view.resource,
           profile,
