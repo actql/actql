@@ -314,22 +314,33 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
         if observed is Err(issue) {
           invalidate_confirmed_http_source_token(issue, credential.val)
         }
-        let release = () => {
+        let returned_grant = () => {
           clear_native_local_http_source_token(credential)
-          match (exchange.returned_grant)() {
-            Some(grant) => journal.retire_discovery_credential(grant)
-            None => true
-          }
+          (exchange.returned_grant)()
         }
         if !(physical.finish)() {
+          let mut returned = false
           retain_cleanup(() => {
-            guard (physical.close)() else { return false }
-            release()
+            if !returned {
+              returned = (physical.close)()
+            }
+            guard returned else { return false }
+            match returned_grant() {
+              Some(grant) =>
+                journal.retain_discovery_credential_for_close(issuer.database, grant)
+              None => true
+            }
           })
           return Err(DiscoveryCleanupPending)
         }
-        if !release() {
-          retain_cleanup(release)
+        if returned_grant() is Some(grant) &&
+          !journal.retire_discovery_credential(grant) {
+          let retain_return = () => {
+            journal.retain_discovery_credential_for_close(issuer.database, grant)
+          }
+          if !retain_return() {
+            retain_cleanup(retain_return)
+          }
           return Err(DiscoveryCleanupPending)
         }
         match observed {
@@ -356,6 +367,23 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
       }
     },
   }
+}
+
+///|
+// Retaining a physically returned grant does not enter SQLite or acquire
+// authority. Only the same Host's existing close can spend this cleanup loan.
+fn NativeLocalJournalCapture::retain_discovery_credential_for_close(
+  self : Self,
+  database : @sqlite.Database,
+  grant : @credential_resource.NativeReturnedSourceReadGrant,
+) -> Bool {
+  guard self.opening is JournalAcquired(host) &&
+    !host.database_closed &&
+    physical_equal(host.database, database) else {
+    return false
+  }
+  host.returned_discovery_credentials.push(grant)
+  true
 }
 
 ///|

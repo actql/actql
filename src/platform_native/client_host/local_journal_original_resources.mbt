@@ -570,6 +570,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     worker_provisioning_attempt: None,
     reviewer_signing_attempt: None,
     host_attestation_signing_attempt: None,
+    returned_discovery_credentials: [],
   }
   match original.check_opened_journal_originals(connected) {
     Err(issue) => return Err(issue)

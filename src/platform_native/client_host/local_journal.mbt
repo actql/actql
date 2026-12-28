@@ -16,6 +16,7 @@ struct NativeLocalHostConnection {
   mut worker_provisioning_attempt : NativeLocalWorkerProvisioningAttempt?
   mut reviewer_signing_attempt : NativeLocalInitialResolutionSigning?
   mut host_attestation_signing_attempt : NativeLocalInitialHostAttestationSigning?
+  returned_discovery_credentials : Array[@credential_resource.NativeReturnedSourceReadGrant]
   configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut packaged_runtime : NativeLocalRuntimeBinding?
   mut closed : Bool
@@ -323,6 +324,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     worker_provisioning_attempt: None,
     reviewer_signing_attempt: None,
     host_attestation_signing_attempt: None,
+    returned_discovery_credentials: [],
   }
   match connected.check_binding_sqlite_fence() {
     Ok(_) => ()
@@ -476,6 +478,20 @@ fn NativeLocalHostConnection::close_journal_database(
   self.journal.admitted_record = None
   self.journal.admitted_adoption = None
   if !self.database_closed {
+    // The existing close owns this exact SQLite scope. A returned Discovery
+    // reader only lends its original grant; no fresh public Read is admitted.
+    if !self.returned_discovery_credentials.is_empty() {
+      let operations = standalone_journal_access(self.database)
+      match
+        self.journal.transaction(() => {
+          self.journal.retire_returned_source_credentials_in_write(
+            self.returned_discovery_credentials, operations,
+          )
+        }) {
+        Err(issue) => return Err(Journal(issue))
+        Ok(_) => self.returned_discovery_credentials.clear()
+      }
+    }
     match self.database.close_checked() {
       Ok(_) => self.database_closed = true
       Err(issue) => return Err(Physical(issue))

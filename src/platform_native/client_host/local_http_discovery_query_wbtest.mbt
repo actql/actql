@@ -44,6 +44,165 @@ fn discovery_query_test_receipt(
 }
 
 ///|
+#cfg(target="native")
+async test "Discovery closes only the returned grant on its original Journal" {
+  let capture = journal_capture_fixture("discovery-return")
+  assert_eq(capture.open().issue_family(), 0)
+  defer capture.close() |> ignore
+  let foreign_database = epoch_test_database("discovery-foreign-return")
+  defer foreign_database.close_checked().unwrap()
+  let host = capture.original_host().unwrap()
+  let database = host.database
+  let crypto = @crypto.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+    diagnostic_ceiling=Some(4096),
+  ).unwrap()
+  let (private_key, public_key_pem) = crypto
+    .generate_ed25519_key_pair()
+    .unwrap()
+  let issuer : @credential_resource.NativeSourceReadCredentialIssuer = {
+    database,
+    library: crypto,
+    authority: {
+      issuer_authority: "discovery-test",
+      key_id: "original-key",
+      public_key_pem,
+      admit_new_grants: true,
+    },
+    sign: bytes => crypto.sign_ed25519(private_key, bytes),
+  }
+  let dispatch = "sha256:" + "d".repeat(64)
+  let sibling_dispatch = "sha256:" + "e".repeat(64)
+  let scope : @credential_resource.NativeCredentialScope = {
+    principal: "operator",
+    namespace_id: "discovery-test",
+    environment: "test",
+    site_key: "original",
+    site_generation: 1,
+    runtime_bundle_cid: "sha256:" + "b".repeat(64),
+    connector_registration: "source",
+    connector_revision: "source/1",
+    resource_origin: "https://example.invalid",
+    operation: "records:read",
+    run_invocation_cid: "sha256:" + "c".repeat(64),
+    task_attempt: 1,
+    dispatch_request_cid: dispatch,
+  }
+  let grant = issuer.prepare(scope, 1).unwrap()
+  let sibling_scope = { ..scope, dispatch_request_cid: sibling_dispatch, }
+  let sibling = issuer.prepare(sibling_scope, 1).unwrap()
+  let service = @credential_resource.install_native_remote_credential_exchange_service(
+    database,
+    [
+      {
+        resource_origin: scope.resource_origin,
+        operation: scope.operation,
+        path: "/records",
+        credential: HostResolver,
+        verb: @http.Get,
+        max_request_bytes: 0,
+        request_headers: None,
+        response_headers: None,
+      },
+    ],
+    _ => true,
+    (original, key, _) => {
+      if physical_equal(original, grant.grant()) {
+        grant.retain_for_use(key, verb=Some(@http.Get))
+      } else if physical_equal(original, sibling.grant()) {
+        sibling.retain_for_use(key, verb=Some(@http.Get))
+      } else {
+        Err(AccessDenied)
+      }
+    },
+    _ => Ok(()),
+  ).unwrap()
+  let sent = Ref(0)
+  let use_key = "source-read-0"
+  for (selected, read_scope) in [(grant, scope), (sibling, sibling_scope)] {
+    let observed = @credential_resource.observe_native_remote_credential_exchange(
+      service,
+      selected.grant(),
+      use_key,
+      read_scope,
+      {
+        route: ExactPath,
+        target: @connector_io.credential_request_target("/records").unwrap(),
+      },
+      b"",
+      () => true,
+      (_, current) => {
+        guard current() else { return Err(@effect.DefinitelyNotSent(())) }
+        sent.val += 1
+        Ok({ status: 200, headers: [], body: b"original response", })
+      },
+      _ => (),
+    ).unwrap()
+    assert_eq(observed.0.http_receipt().response.status, 200)
+  }
+  let returned = grant.returned(@http.Get).unwrap()
+  let grant_table = "credential-source-read-grants-v1"
+  let cid = @credential.credential_grant_cid(grant.grant())
+  let use_table = "native-credential-use:" + cid
+  let outcome_table = "native-credential-outcome:" + cid
+  let sibling_cid = @credential.credential_grant_cid(sibling.grant())
+  let sibling_use = "native-credential-use:" + sibling_cid
+  let sibling_outcome = "native-credential-outcome:" + sibling_cid
+  let original = database.read(grant_table, dispatch).unwrap()
+  let sibling_original = database.read(grant_table, sibling_dispatch).unwrap()
+  let sibling_use_original = database.read(sibling_use, use_key).unwrap()
+  let sibling_outcome_original = database
+    .read(sibling_outcome, use_key)
+    .unwrap()
+  let path = host.session.state_path + "/" + host.session.journal_filename()
+  assert_eq(
+    foreign_database.insert(grant_table, dispatch, original.body).unwrap(),
+    0L,
+  )
+  assert_false(
+    capture.retain_discovery_credential_for_close(foreign_database, returned),
+  )
+  assert_true(host.returned_discovery_credentials.is_empty())
+  assert_true(capture.retain_discovery_credential_for_close(database, returned))
+  assert_false(capture.closing)
+  assert_eq(database.read(grant_table, dispatch).unwrap().body, original.body)
+  assert_true(database.read(use_table, use_key) is Ok(_))
+  assert_true(database.read(outcome_table, use_key) is Ok(_))
+  capture.finish_pending_original_scope().unwrap()
+  assert_true(
+    capture.with_original_read(_ => ()) is Err(OriginalResourceScopePending),
+  )
+  assert_eq(capture.close().issue_family(), 0)
+  assert_true(host.returned_discovery_credentials.is_empty())
+  assert_eq(capture.close().issue_family(), 0)
+  assert_false(
+    capture.retain_discovery_credential_for_close(database, returned),
+  )
+  assert_eq(
+    foreign_database.read(grant_table, dispatch).unwrap().body,
+    original.body,
+  )
+  let cold = local_journal_test_library().open_database(path, 8388608L).unwrap()
+  defer cold.close_checked().unwrap()
+  assert_true(cold.read(grant_table, dispatch) is Err(@sqlite.NotFound))
+  assert_true(cold.read(use_table, use_key) is Err(@sqlite.NotFound))
+  assert_true(cold.read(outcome_table, use_key) is Err(@sqlite.NotFound))
+  assert_eq(cold.lookup_claim_ordinal(use_table, use_key).unwrap(), Some(1L))
+  let sibling_retained = cold.read(grant_table, sibling_dispatch).unwrap()
+  assert_eq(sibling_retained.body, sibling_original.body)
+  assert_eq(sibling_retained.revision, sibling_original.revision)
+  assert_eq(
+    cold.read(sibling_use, use_key).unwrap().body,
+    sibling_use_original.body,
+  )
+  assert_eq(
+    cold.read(sibling_outcome, use_key).unwrap().body,
+    sibling_outcome_original.body,
+  )
+  assert_eq(sent.val, 2)
+}
+
+///|
 async test "Discovery Peek consumes exactly two observed descriptions and one observed query" {
   let sends = []
   let observations = []
