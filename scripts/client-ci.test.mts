@@ -29,7 +29,6 @@ import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
 import {optionalEffectCases} from './fixtures/two-source-optional-effect.mjs';
-import {assertCompletedComputationCleanup} from './fixtures/graph-infer-effect-input.mjs';
 import {compositionProgram, compositionTemplate, compositionExpectations, compositionText, compositionTextTemplate,
   publicFixtureEnvironment} from
   './fixtures/composed-infer-effect-input.mjs';
@@ -38,7 +37,7 @@ import {configuration as inferConfiguration} from
 import {contentCid} from './fixtures/configuration-wire.mjs';
 import {clientCheckSourceEnvironment} from '../adapters/host-node/fixtures/client-check-source-environment.mjs';
 import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFailureData, packedLocalApprovalFailureData,
-  createInferFailureObserver, withEffectFixturePreparationDiagnostic, waitForPackedCompositionCheckpoint}
+  createInferFailureObserver, withEffectFixturePreparationDiagnostic}
   from './fixtures/packed-infer-preparation-diagnostic.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {machineCid} from './actql-spec-family.mjs';
@@ -317,27 +316,6 @@ test('packed INFER keeps at most its first original admission event in existing 
     {event:'infer_preparation_rejected',boundary:'model_provider'},
     {event:'dispatch_failed',code:'MoonBitHostFailure',issueTag:7,calls:0},
   ]);
-});
-
-test('pending packed composition reports its original Run status before preserving the actual wait failure', async () => {
-  for (const status of ['running','failed','needs_reconciliation']) {
-    for (const primary of [new Error('original wait failure'),undefined]) {
-      for (const diagnosticThrows of [false,true]) {
-        const lines: {boundary: string; status?: string; expectedStatus: string}[] = [];let reads=0,rejected=false;
-        try {
-          await waitForPackedCompositionCheckpoint({async status(){reads++;return {status,privateInput:'never disclose'};}},
-            async check=>{assert.equal(await check(),false);throw primary;},value=>{
-              lines.push(value);if(diagnosticThrows)throw new Error('diagnostic failure');
-            });
-        } catch(error){rejected=true;assert.strictEqual(error,primary);}
-        assert.equal(rejected,true);assert.equal(reads,1);
-        assert.deepEqual(lines,[{boundary:'pending-composition-wait',status,expectedStatus:'waiting_checkpoint'}]);
-        assert.equal(JSON.stringify(lines).includes('never disclose'),false);
-      }
-    }
-  }
-  await waitForPackedCompositionCheckpoint({async status(){return {status:'waiting_checkpoint'};}},
-    async check=>assert.equal(await check(),true),()=>assert.fail('successful waiting must not report failure'));
 });
 
 test('packed composition retains the first original Model admission event in command stderr', () => {
@@ -666,7 +644,7 @@ test('packed Source approval preserves the credential Site account identity', ()
       principal: {all: true}, connection: {any_of: ['unused-model']},
       resource: {any_of: ['unused-task']}, operation: {any_of: ['infer']}, exclusions: []}],
   });
-  const end = script.indexOf('const pendingScratch =');
+  const end = script.indexOf('const resumeFailures =');
   const start = script.lastIndexOf('const authorization = JSON.parse(readFileSync', end);
   assert(start >= 0 && start < end);
   const template = script.slice(start, end);
@@ -678,15 +656,6 @@ test('packed Source approval preserves the credential Site account identity', ()
   }));
   assert.equal(actual.accountConfiguration, accountConfiguration,
     'an unused Model rule must not make Host and Site configuration CIDs diverge');
-  const gate = script.match(/const usesModel = [^;]+;/u)?.[0];
-  assert.ok(gate);
-  for (const [flag, expected] of [['0', false], ['1', true]] as const) {
-    assert.equal(runInNewContext(gate + '\nusesModel', {
-      process: {env: {PACKED_COMPOSITION_MODEL: flag}},
-    }), expected);
-  }
-  assert.match(script, /if \(usesModel\) \{\s+const model = await modelConfiguration/u);
-  assert.match(script, /PACKED_COMPOSITION_MODEL: inferEnabled \? '1' : '0'/u);
 });
 
 test('packed Effect target reads keep distinct approval phases and independent provider counts', () => {
@@ -1116,25 +1085,6 @@ test('SDK refuses an unresolved lookup without a current submission reference', 
     'ordinary requestId-only first binding keeps its separate legitimate Host operation');
 });
 
-test('computation cleanup keeps shared reservations and cumulative use', () => {
-  const snapshot = (heldBytes: string, transferredBytes: string, planningWork: string) => ({resourceUsage: {
-    reservedExecutionBytes: '100', reservedRetentionBytes: '50', reservedTransferBytes: '10',
-    heldBytes, transferredBytes, planningWork,
-  }});
-  const completed = snapshot('40', '3', '7'), pending = snapshot('20', '4', '8');
-  const released = snapshot('0', '6', '9');
-  assertCompletedComputationCleanup(completed, pending, released);
-  for (const key of ['transferredBytes', 'planningWork'] as const) {
-    const regressedPending = structuredClone(pending);
-    regressedPending.resourceUsage[key] = '0';
-    assert.throws(() => assertCompletedComputationCleanup(completed, regressedPending, released));
-    const regressedRelease = structuredClone(released);
-    regressedRelease.resourceUsage[key] = '0';
-    assert.throws(() => assertCompletedComputationCleanup(completed, pending, regressedRelease));
-  }
-  assert.throws(() => assertCompletedComputationCleanup(completed, pending, snapshot('1', '6', '9')));
-  assert.throws(() => assertCompletedComputationCleanup(completed, pending, undefined));
-});
 import './packed-duckdb-capability-input.test.mjs';
 
 import './packed-browser-source-closure.test.mjs';

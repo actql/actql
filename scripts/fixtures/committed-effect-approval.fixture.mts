@@ -10,7 +10,7 @@ export const committedEffectApprovalExit = 77;
 // Install in the disposable Host child before sending the signed answer.
 // The fixed Journal has committed the chosen Run's answer, but its resume
 // intent has not been claimed when this SQLite call returns to the Host.
-export function stopAfterCommittedEffectApproval(directory: string, runDefinitionCid: string) {
+export function stopAfterCommittedEffectApproval(directory: string, runDefinitionCid: string, onCommit?: () => void) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(directory, stateDirectory, journalDatabaseFile);
   const execute = DatabaseSync.prototype.exec;
@@ -25,6 +25,7 @@ export function stopAfterCommittedEffectApproval(directory: string, runDefinitio
     assert.deepEqual(JSON.parse(saved.resume_intent), {
       claimant: '', generation: '0', lease_expires_ms: '0', state: 'pending',
     });
+    onCommit?.();
     process.exit(committedEffectApprovalExit);
   };
 }
