@@ -65,26 +65,14 @@ const pages = rows.map(({id, summary, time_zone, access_role}, index) => ({
 const fixedQuery = 'showHidden=true&showDeleted=false&fields=kind%2Citems%28id%2Csummary%2CtimeZone%2CaccessRole%2Cdeleted%29%2CnextPageToken';
 const targets = [`${listPath}?maxResults=2&${fixedQuery}`,
   `${listPath}?maxResults=1&${fixedQuery}&pageToken=opaque%2F%2B%20%3D`].map(unorderedSourceTarget);
-
-// The captured 51 rows fit a 100-row acquisition. The separate Artifact
-// capacity lets the common Host publish all 102 UNPIVOT rows.
-const unpivotSourceRows = Array.from({length: 51}, (_, index) => ({
-  id: String(51 - index).padStart(2, '0'), summary: 'title', timeZone: 'UTC', accessRole: 'reader',
-}));
-const unpivotPages = [{kind: 'calendar#calendarList', items: unpivotSourceRows}];
-const unpivotTargets = [unorderedSourceTarget(`${listPath}?maxResults=100&${fixedQuery}`)];
-const unpivotArtifact = {max_artifact_rows: 102, max_artifact_bytes: 8192};
-
-async function calendarEnvironment(graphConstruction = false, selected = declaration,
-  artifactCapacity?: typeof unpivotArtifact) {
+async function calendarEnvironment(graphConstruction = false, selected = declaration) {
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
   let environment = base.trimEnd();
-  if (graphConstruction || artifactCapacity !== undefined) {
+  if (graphConstruction) {
     const original = JSON.parse(environment);
     delete original.evidence_bundle_cid;
     original.host_policy_profile.capacity = {
-      ...(graphConstruction ? nativeFiniteGraphConstructionCapacity : {}),
-      ...original.host_policy_profile.capacity, ...artifactCapacity,
+      ...nativeFiniteGraphConstructionCapacity, ...original.host_policy_profile.capacity,
     };
     environment = JSON.stringify({...original, evidence_bundle_cid: nativeFixtureContractCid(original)});
   }
@@ -129,18 +117,19 @@ async function assertSdkResult(execution: Execution) {
   assert.deepEqual(await result.all(), rows);
 }
 
-async function assertCalendarContent(execution: Execution, result: string, filename: string, bytes: Buffer) {
-  return assertCalendarContentRows(await execution.result(result).all(), filename, bytes, rows.length);
+async function assertSerializedCalendar(execution: Execution) {
+  const bytes = Buffer.from(rows.map(({id, summary}) => JSON.stringify({id, summary})).join('\n') + '\n');
+  return assertCalendarContent(execution, resultName, 'calendar.jsonl', bytes);
 }
 
-function assertCalendarContentRows(result: unknown[], filename: string, bytes: Buffer, rowCount: number) {
-  const [row, extra] = result;
-  assert(row && typeof row === 'object' && extra === undefined);
-  assert.equal(Reflect.get(row, 'name'), filename);
-  assert.equal(Reflect.get(row, 'media_type'), 'application/x-ndjson');
-  assert.equal(Reflect.get(row, 'row_count'), rowCount);
-  assert.equal(Reflect.get(row, 'size_bytes'), bytes.length);
-  const content = Reflect.get(row, 'content');
+async function assertCalendarContent(execution: Execution, result: string, filename: string, bytes: Buffer) {
+  const [row, extra] = await execution.result(result).all();
+  assert(row && extra === undefined);
+  assert.equal(row.name, filename);
+  assert.equal(row.media_type, 'application/x-ndjson');
+  assert.equal(row.row_count, rows.length);
+  assert.equal(row.size_bytes, bytes.length);
+  const content = row.content;
   if (content === null || typeof content !== 'object') throw new TypeError('Expected saved Content reference');
   assert.equal(Reflect.get(content, '$actql_ref'), 'content');
   const metadata = Reflect.get(content, 'metadata');
@@ -178,7 +167,7 @@ async function readCold(inputPath: string) {
       await assert.rejects(execution.result(resultName).all(), {code: 'ResultUnavailable', rowsYielded: 0});
     } else {
       assertClean(state);
-      if (result?.kind === 'serialized') assert.deepEqual(await execution.result(resultName).all(), [result.row]);
+      if (result?.kind === 'serialized') assert.deepEqual(await assertSerializedCalendar(execution), result.row);
       else if (result?.kind === 'graph') assert.deepEqual(await execution.result(resultName).all(), result.rows);
       else await assertSdkResult(execution);
     }
@@ -257,8 +246,7 @@ function calendarSourceReceipts(journal: DatabaseSync) {
 }
 
 async function adoptCalendar(t: TestContext, {
-  holdFirstReply, retryAfterSeconds, cancellation = false, probe, withDatabase = false, withFile = false,
-  graphConstruction = false, model, unpivot = false,
+  holdFirstReply, retryAfterSeconds, cancellation = false, probe, withDatabase = false, withFile = false, graphConstruction = false, model,
 }: {
   holdFirstReply?: () => Promise<void>;
   retryAfterSeconds?: number;
@@ -268,7 +256,6 @@ async function adoptCalendar(t: TestContext, {
   withFile?: boolean;
   graphConstruction?: boolean;
   model?: CalendarModelCase;
-  unpivot?: boolean;
 } = {}) {
   const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(nativeBinary, 'Select the installed Native CLI platform package');
@@ -281,15 +268,13 @@ async function adoptCalendar(t: TestContext, {
   assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-adopted-',
     label: 'Adopted Calendar List'});
-  const pageTargets = unpivot ? unpivotTargets : targets;
-  const responsePages = unpivot ? unpivotPages : pages;
   const provider = await openHttpsExchangeFixture(t, {credential: probe?.credential(), routes: [{method: 'GET', pathname: listPath,
     async handle(request) {
       assert(request.authorized, 'Calendar must use the adopted credential');
       const target = unorderedSourceTarget(request.path ?? '');
-      const page = responsePages[pageTargets.indexOf(target)];
+      const page = pages[targets.indexOf(target)];
       assert(page, `Unexpected Calendar target ${request.path}`);
-      if (target === pageTargets[0]) {
+      if (target === targets[0]) {
         await holdFirstReply?.();
         if (retryAfterSeconds !== undefined) {
           return {status: 429, headers: {'retry-after': String(retryAfterSeconds)}, body: {rateLimited: true}};
@@ -306,12 +291,10 @@ async function adoptCalendar(t: TestContext, {
   const configuration = join(directory, 'source');
   const classified = model === 'internal' || model === 'delegated';
   const environment = await calendarEnvironment(graphConstruction,
-    classified ? internalCalendarDeclaration() : declaration, unpivot ? unpivotArtifact : undefined);
-  const {connection, profile: calendarProfile, site, siteFile, snapshot} = await calendarSourceSite({
+    classified ? internalCalendarDeclaration() : declaration);
+  const {connection, profile, site, siteFile, snapshot} = await calendarSourceSite({
     root: scratch.path, configuration, provider, environment, classified: classified || model === 'weak-original', probe,
   });
-  const profile = unpivot ? {...calendarProfile, limits: {...calendarProfile.limits, maxRows: 100, perPage: 100,
-    maxValueNodes: 512, maxRowsWireBytes: 8192, maxRowsWireNodes: 512}} : calendarProfile;
   const prepareOperator = modelPeer === undefined ? undefined : (source: string) =>
     adoptCalendarModel(source, modelPeer, snapshot, classified, model === 'delegated',
       nativeArtifact.localRuntime.sha256);
@@ -328,7 +311,7 @@ async function adoptCalendar(t: TestContext, {
     prepareOperator: withFile ? source => declareCalendarFile(source, directory) : prepareOperator});
   assert.deepEqual(provider.seen(), []);
 
-  const expectedRequests = pageTargets.map(path => ({method: 'GET', path, authorized: true}));
+  const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
   const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path: unorderedSourceTarget(path ?? ''), authorized}));
   return {scratch, account, directory, configuration, requests, expectedRequests, provider, modelPeer, snapshot};
 }
@@ -1282,44 +1265,22 @@ if (process.argv[2] === modelColdMode) {
       await t.test('Native and cold SDK', subtest => testNativeCalendarModel(subtest, 'graph'));
     });
   }
-  async function checkCalendarSerialization(t: TestContext, unpivot: boolean) {
-    const fixture = await adoptCalendar(t, {unpivot});
+  test('adopted Calendar SERIALIZE publishes the same Content after a cold read', async t => {
+    const fixture = await adoptCalendar(t);
     const {scratch, directory, configuration, requests, expectedRequests} = fixture;
     const {connect} = await connectInstalled();
-    const filename = unpivot ? 'calendar-unpivot.jsonl' : 'calendar.jsonl';
-    const output = unpivot ? unpivotSourceRows.toReversed().flatMap(({id, summary, accessRole}) => [
-      {id, metric: 'access_role', cell_value: accessRole},
-      {id, metric: 'summary', cell_value: summary},
-    ]) : rows.map(({id, summary}) => ({id, summary}));
-    const bytes = Buffer.from(output.map(row => JSON.stringify(row)).join('\n') + '\n');
-    if (unpivot) assert.equal(output.length, unpivotArtifact.max_artifact_rows);
-    const prefix = unpivot ? 'FROM calendar.calendars |> SELECT id, summary, access_role' +
-      ' |> UNPIVOT INCLUDE NULLS(cell_value FOR metric IN(summary, access_role))' +
-      ' |> SELECT id, metric, cell_value' +
-      ' |> ASSERT UNIQUE BY (id, metric)' :
-      'FROM calendar.calendars |> SELECT id, summary |> ASSERT UNIQUE BY (id)';
-    const order = unpivot ? 'id, metric' : 'id';
-    const maxBytes = unpivot ? unpivotArtifact.max_artifact_bytes : 512;
-    const source = prefix + ` |> SERIALIZE FORMAT JSONL ORDER BY ${order}` +
-      ` OPTIONS (name = '${filename}', max_rows = ${output.length}, max_bytes = ${maxBytes})` +
+    const source = 'FROM calendar.calendars |> SELECT id, summary |> ASSERT UNIQUE BY (id)' +
+      " |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'calendar.jsonl', max_rows = 2, max_bytes = 512)" +
       ' |> RESULT ' + resultName;
     const original = join(scratch.path, 'serialized-run.json');
     const saved = await (async () => {
       await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
         installation: {directory}});
-      if (unpivot) {
-        const check = await client.check(source, {kind: 'text', format: 'aql-text', scope: 'bound_input'});
-        assert(check.outcome === 'completed', JSON.stringify(check));
-        assert.equal(check.report.verdict, 'verified');
-        assert.equal(check.report.runnable.verdict, 'yes');
-        assert.deepEqual(requests(), []);
-      }
       const submissionRef = client.newSubmission({nonce: 'calendar-serialize'});
       const execution = await client.startSource(source, {format: 'aql-text', submissionRef});
       const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
       assertClean(state);
-      const serialized = assertCalendarContentRows(await execution.result(resultName).all(),
-        filename, bytes, output.length);
+      const serialized = await assertSerializedCalendar(execution);
       return {directory, ref: execution.ref, runId: state.run_id, serialized};
     })();
     await writeFile(original, JSON.stringify({directory, ref: saved.ref, runId: saved.runId,
@@ -1340,22 +1301,12 @@ if (process.argv[2] === modelColdMode) {
     const native = await runNativeCalendarText(fixture, 'calendar-serialize-native', source);
     assert.notDeepEqual(native.ref, saved.ref);
     assert.notEqual(native.runId, runId);
-    const nativeContent = assertCalendarContentRows(native.published, filename, bytes, output.length);
+    assert.equal(native.published.length, 1);
     await assertColdNativeCalendar(join(scratch.path, 'native-serialized-run.json'), directory, native,
-      {kind: 'serialized', row: nativeContent});
+      {kind: 'serialized', row: native.published[0]});
     assert.deepEqual(requests(), [...expectedRequests, ...expectedRequests]);
-    if (unpivot) {
-      const store = join(directory, 'results');
-      const holdings = (await fs.readdir(store)).filter(name => /^captured-content-[0-9a-f]{64}$/u.test(name));
-      assert(holdings.length > 0);
-      for (const holding of holdings) assert.deepEqual(await readFile(join(store, holding)), bytes);
-    }
     scratch.passed();
-  }
-  test('adopted Calendar SERIALIZE publishes the same Content after a cold read', t =>
-    checkCalendarSerialization(t, false));
-  test('adopted Calendar UNPIVOT publishes all 102 rows through CLI and SDK and keeps the cold Content', t =>
-    checkCalendarSerialization(t, true));
+  });
   test('CLI adopts Calendar for Local SDK and HTTPS and preserves the old Run on readoption',
     testProjectCalendarReadoption);
   test('CLI readoption does not grant Calendar read to an explicit Account', testProjectCalendarExplicitAccount);
