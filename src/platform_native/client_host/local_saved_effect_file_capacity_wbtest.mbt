@@ -191,6 +191,42 @@ test "registered saved Effect accounts one member read before the row operations
 }
 
 ///|
+test "registered target Preview keeps the original output through transport return" {
+  let coheld = @execution.execution_capacity(85L, 180L).unwrap()
+  let decoder = @execution.execution_capacity(25L, 65L).unwrap()
+  let (receive, input) = registered_mutation_target_preparation_capacity(
+    coheld,
+    Some(decoder),
+  ).unwrap()
+  let input = input.unwrap()
+  let projection = (input.measure)(b"record").unwrap()
+  assert_eq(projection.retained_bytes, input.maximum.retained_bytes)
+  assert_eq(projection.execution_bytes, input.maximum.execution_bytes)
+  assert_eq(receive.retained_bytes, 85L)
+  assert_eq(receive.execution_bytes, 140L)
+  let together = @execution.add_execution_capacity(receive, projection).unwrap()
+  assert_eq(together.retained_bytes, coheld.retained_bytes)
+  assert_eq(together.execution_bytes, coheld.execution_bytes)
+  let ordered = @execution.preparation_sequence_capacity([receive, projection]).unwrap()
+  assert_eq(ordered.retained_bytes, 85L)
+  assert_eq(ordered.execution_bytes, 140L)
+  let (unchanged, unstaged) = registered_mutation_target_preparation_capacity(
+    coheld,
+    None,
+  ).unwrap()
+  assert_eq(unchanged.retained_bytes, coheld.retained_bytes)
+  assert_eq(unchanged.execution_bytes, coheld.execution_bytes)
+  assert_true(unstaged is None)
+  assert_true(
+    registered_mutation_target_preparation_capacity(
+      @execution.execution_capacity(85L, 120L).unwrap(),
+      Some(decoder),
+    )
+    is None,
+  )
+}
+
+///|
 test "saved HTTP checks retain the ordered slot and claim in the request identity" {
   let request : NativeOperatorEffectHttpRequest = {
     operation: "catalog:properties",
