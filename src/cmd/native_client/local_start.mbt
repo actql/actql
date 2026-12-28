@@ -170,7 +170,12 @@ async fn local_submission_start(
         _ => None
       }
     })
-    local_run_submission_failure(selection, message, publication~)
+    local_run_submission_failure(
+      selection,
+      message,
+      publication~,
+      primary=business.original.primary,
+    )
   }
   let name = optional(child, "request-name")
   let authority : @local_host.NativeLocalSubmissionAuthority = match name {

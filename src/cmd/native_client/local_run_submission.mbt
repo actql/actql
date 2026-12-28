@@ -149,11 +149,12 @@ fn local_run_submission_failure(
   selection : LocalRunSubmission,
   original : String,
   publication~ : @local_publication.NativeCapturedRunPublicationPreparationIssue? = None,
+  primary~ : LocalCommandPreparationIssue? = None,
 ) -> String {
   if !selection.fresh {
     return original
   }
-  let correlated = original +
+  let correlated = local_effect_proposal_failure_message(original, primary) +
     " originalSubmissionRequestId=" +
     @local_host.native_client_submission_request_id(selection.reference) +
     " originalOperationAttemptId=" +
