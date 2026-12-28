@@ -429,6 +429,9 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     local_project_effect_sources(
       prepared,
       self.original.project.bind(project => project.mock_declarations),
+      declared_file=registered_effect.bind(_ => {
+        self.original.file.declared_sources()
+      }),
       registered_source_available=registered_effect is Some(_) &&
         (
           self.site is Some(_) ||
