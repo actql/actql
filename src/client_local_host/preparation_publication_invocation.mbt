@@ -144,27 +144,15 @@ pub fn bind_program_model_publication_invocation(
           is Some((_, input, task)) else {
           return Err(ForeignOriginal)
         }
-        // The downstream Content can release the Model's receiving output.
-        // Publication still needs the held Source and its exact completed
-        // input binding, which grants no right to reopen that receiving task.
-        let matches = if !content.is_empty() {
-          @strategy.captured_source_input_original_matches(
+        // A downstream task can retire the Model's output once it consumes it.
+        // Publication uses the held Source and its exact completed input slot.
+        if !@strategy.captured_source_input_original_matches(
             captured,
             task,
             input,
             source,
             after_completion=true,
-          )
-        } else {
-          @query.captured_source_original_input_read(source) is Some(read) &&
-          (
-            @strategy.source_input_dag_matches_read_at(captured, read, task) ||
-            @strategy.source_input_dag_retains_completed_read_at(
-              captured, read, task,
-            )
-          )
-        }
-        if !matches {
+          ) {
           return Err(ForeignOriginal)
         }
       }
