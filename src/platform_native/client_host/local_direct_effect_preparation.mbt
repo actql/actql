@@ -32,6 +32,23 @@ fn NativeLocalModelEffectClaim::require_current(
 }
 
 ///|
+fn direct_effect_ledger_construction_working(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> (Int64, Int64, Int64)? {
+  if bytes == 0 {
+    // The measured Run row first traverses borrowed fields. Its writer
+    // controls need backing, but this pass produces no retained body.
+    journal_row_construction_working(0, nodes, depth).map(working => {
+      (0L, working.1, working.2)
+    })
+  } else {
+    native_metadata_string_writer_working(bytes, bytes.to_int64(), nodes, depth)
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::select_model_direct_effect_in_write(
   self : Self,
   host : NativeLocalHostConnection,
@@ -213,12 +230,7 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
         current().bind(_ => {
           let funding = Ref(None)
           let fund = (bytes, nodes, depth, held : Int32) => {
-            guard native_metadata_string_writer_working(
-                bytes,
-                bytes.to_int64(),
-                nodes,
-                depth,
-              )
+            guard direct_effect_ledger_construction_working(bytes, nodes, depth)
               is Some((r, e, raw)) else {
               return Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
             }
@@ -227,7 +239,7 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
               e + held.to_int64(),
               raw,
               optional_limit=true,
-              retain_output=true,
+              retain_output=bytes > 0,
             )
             if reserved is Ok(true) {
               return Ok(())

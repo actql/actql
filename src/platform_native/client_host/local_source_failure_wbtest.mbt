@@ -316,6 +316,22 @@ test "Effect review distinguishes replacement capacity from an unconfirmed rollb
 }
 
 ///|
+test "Direct Effect ledger funds Run row measurement before retaining output" {
+  let (retained, execution, raw) = direct_effect_ledger_construction_working(
+    0, 32, 4,
+  ).unwrap()
+  assert_eq(retained, 0L)
+  assert_true(execution > 0L)
+  assert_eq(raw, @resources.managed_text_reference_placement(1L).unwrap())
+  let (output, full_execution, _) = direct_effect_ledger_construction_working(
+    2048, 32, 4,
+  ).unwrap()
+  assert_true(output > 0L)
+  assert_true(full_execution > execution)
+  assert_eq(direct_effect_ledger_construction_working(-1, 32, 4), None)
+}
+
+///|
 test "Direct Effect ledger only reports acknowledged reservation refusals as capacity" {
   let confirmed = file_effect_terminal_failure(
     NativeDirectRegisteredApplicationStop::DirectRegisteredLedgerReservationRefused,
