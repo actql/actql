@@ -45,11 +45,12 @@ fn discovery_query_test_receipt(
 
 ///|
 #cfg(target="native")
-async test "Discovery closes only the returned grant on its original Journal" {
-  let capture = journal_capture_fixture("discovery-return")
+async fn test_discovery_grant_close(lost_reply : Bool) -> Unit {
+  let name = "discovery-return-" + lost_reply.to_string()
+  let capture = journal_capture_fixture(name)
   assert_eq(capture.open().issue_family(), 0)
   defer capture.close() |> ignore
-  let foreign_database = epoch_test_database("discovery-foreign-return")
+  let foreign_database = epoch_test_database(name + "-foreign")
   defer foreign_database.close_checked().unwrap()
   let host = capture.original_host().unwrap()
   let database = host.database
@@ -163,7 +164,13 @@ async test "Discovery closes only the returned grant on its original Journal" {
     capture.retain_discovery_credential_for_close(foreign_database, returned),
   )
   assert_true(host.returned_discovery_credentials.is_empty())
-  assert_true(capture.retain_discovery_credential_for_close(database, returned))
+  let physical_returns = Ref(0)
+  let cleanup = NativeLocalHttpSourceCleanup::new()
+  cleanup.retain(() => {
+    physical_returns.val += 1
+    capture.retain_discovery_credential_for_close(database, returned)
+  })
+  assert_true(cleanup.close())
   assert_false(capture.closing)
   assert_eq(database.read(grant_table, dispatch).unwrap().body, original.body)
   assert_true(database.read(use_table, use_key) is Ok(_))
@@ -172,12 +179,34 @@ async test "Discovery closes only the returned grant on its original Journal" {
   assert_true(
     capture.with_original_read(_ => ()) is Err(OriginalResourceScopePending),
   )
-  assert_eq(capture.close().issue_family(), 0)
-  assert_true(host.returned_discovery_credentials.is_empty())
-  assert_eq(capture.close().issue_family(), 0)
-  assert_false(
-    capture.retain_discovery_credential_for_close(database, returned),
-  )
+  if lost_reply {
+    client_test_fail_commit_reply(database, 1)
+    let first = capture.close().issue()
+    assert_true(
+      first is Some(JournalAdoption(Journal(JournalStepFailed(step, None)))) &&
+      journal_test_original_commit_failure(step, true),
+    )
+    assert_true(host.journal.fenced && database.transaction_fenced())
+    assert_false(capture.descriptor_cleanup_acknowledged())
+    assert_true(cleanup.close())
+    assert_true(
+      capture.close().issue() is Some(JournalAdoption(Journal(Fenced))),
+    )
+    assert_false(capture.descriptor_cleanup_acknowledged())
+    assert_eq(host.returned_discovery_credentials.length(), 1)
+    assert_true(
+      physical_equal(host.returned_discovery_credentials[0], returned),
+    )
+  } else {
+    assert_eq(capture.close().issue_family(), 0)
+    assert_true(host.returned_discovery_credentials.is_empty())
+    assert_true(cleanup.close())
+    assert_eq(capture.close().issue_family(), 0)
+    assert_false(
+      capture.retain_discovery_credential_for_close(database, returned),
+    )
+  }
+  assert_eq(physical_returns.val, 1)
   assert_eq(
     foreign_database.read(grant_table, dispatch).unwrap().body,
     original.body,
@@ -199,7 +228,25 @@ async test "Discovery closes only the returned grant on its original Journal" {
     cold.read(sibling_outcome, use_key).unwrap().body,
     sibling_outcome_original.body,
   )
+  assert_eq(cold.lookup_claim_ordinal(sibling_use, use_key).unwrap(), Some(1L))
   assert_eq(sent.val, 2)
+  if lost_reply {
+    // Test teardown after the independent connection confirmed the original
+    // commit. The production retry above kept the fenced owner and its loan.
+    host.returned_discovery_credentials.clear()
+  }
+}
+
+///|
+#cfg(target="native")
+async test "Discovery closes only the returned grant on its original Journal" {
+  test_discovery_grant_close(false)
+}
+
+///|
+#cfg(target="native")
+async test "Discovery grant close with a lost commit reply keeps the original fenced without another return" {
+  test_discovery_grant_close(true)
 }
 
 ///|
