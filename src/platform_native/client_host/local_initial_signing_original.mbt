@@ -980,8 +980,8 @@ pub fn NativeLocalInitialSigningOriginal::public_key(
 }
 
 ///|
-// Join the new Store-root ReviewerProof original to the existing separation
-// rule. Original source-root custody remains source-root, never relabelled.
+// Join the initialized Store-root ReviewerProof original to the same
+// authenticated installation peers used by the registered signing flow.
 fn NativeLocalHostConnection::require_initial_signing_separation(
   self : NativeLocalHostConnection,
   original : NativeLocalInitialSigningFields,
@@ -1008,7 +1008,7 @@ fn NativeLocalHostConnection::require_initial_signing_separation(
       Err(issue) => return Err(issue)
       Ok(value) => value
     }
-    if self.session.source_root.restore_private_file_projection(other) is Err(_) {
+    if !self.signing_peer_projection_current(file.name, other) {
       return Err(CustodyLost)
     }
     // AQLPFP01's file device/inode pair is independent of which original Root

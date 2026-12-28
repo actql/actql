@@ -248,9 +248,7 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
     }
     // An authenticated row is not proof that its original physical generation
     // still exists. Missing or replaced peer custody cannot prove key separation.
-    if self.session.source_root.restore_private_file_projection(other) is Err(_) &&
-      !(self.configured_effect_signing_root(file.name) is Some(root) &&
-      root.restore_private_file_projection(other) is Ok(_)) {
+    if !self.signing_peer_projection_current(file.name, other) {
       return Err(CustodyLost)
     }
     // Offsets refer to the closed AQLPFP01 private export protocol, not a
