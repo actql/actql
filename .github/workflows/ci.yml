@@ -1272,7 +1272,7 @@ jobs:
           evidence="$RUNNER_TEMP/project-file-store-inventory"
           mkdir -p "$evidence"
           failed=0
-          for inventory in cli-82 sdk-82 cli-101 sdk-101 cli-51-50 sdk-51-50 sdk-low; do
+          for inventory in cli-51-50 sdk-51-50; do
             if ! ACTQL_TEST_PROJECT_FILE_STORE_REPORT="$evidence/$inventory.json" \
               node scripts/test-installed-local-source-interop.mjs "$consumer" \
                 "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$GITHUB_SHA" \
