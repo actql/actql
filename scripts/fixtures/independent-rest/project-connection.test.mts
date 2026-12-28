@@ -10,6 +10,8 @@ import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import type {RestConnectorOptions} from '@actql/local-node';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {createOwnedScratch} from '../../owned-scratch.mjs';
+import {inspectNamedResultManifest} from '../../test-native-local-source-result.mjs';
+import localSqliteFormat from '../../local-sqlite-format.json' with {type: 'json'};
 import {observeOwnScopedStateFds} from '../external-rest/conformance.mjs';
 import {externalRestProvider, projectCustomersQuery} from '../external-rest/provider.fixture.mjs';
 import {assertTimedRows, wallObservation} from '../external-rest/timed-inputs.fixture.mjs';
@@ -18,7 +20,7 @@ import {exerciseDecoderRefusals} from './decode-page-refusal.mjs';
 import {loadInstalledRestProject} from './installed-project.mjs';
 import {
   sampleRestRows as rows, sampleRestPath as listPath, sampleRestCursor as cursor,
-  sampleRestTargets as targets, sampleRestQuery as entriesQuery, sampleRestPageBody, sampleRestToken,
+  sampleRestTargets as targets, sampleRestQuery as entriesQuery, sampleRestLogicalResultCid, sampleRestPageBody, sampleRestToken,
 } from './sample-http-pages.fixture.mjs';
 
 const execute = promisify(execFile);
@@ -308,6 +310,12 @@ test('a definition-only REST connection reads two pages through Native CLI and L
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
   assert.deepEqual(await project.readCold(native, 'independent-rest-native-cold'), rows);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets], 'Cold Native Result read issues no additional Source requests');
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const journal = join(project.directory, stateDirectory, journalDatabaseFile);
+  for (const ref of [original.run, native.run]) {
+    const artifact = inspectNamedResultManifest(journal, ref.runDefinitionCid).results.entries;
+    assert.equal(artifact?.logical_result_cid, sampleRestLogicalResultCid);
+  }
   project.scratch.passed();
 });
 

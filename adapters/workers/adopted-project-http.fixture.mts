@@ -2,6 +2,7 @@ import type {Client, Execution, RunReference, RunState} from '@actql/sdk';
 import {sampleRestQuery, sampleRestToken} from '../../scripts/fixtures/independent-rest/sample-http-pages.fixture.mjs';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
+import {forgetObservedPublication, observedPublication} from './installed-journal-observer.fixture.mjs';
 
 const resultName = 'entries';
 const connectorFile = 'sample-http/connector.json';
@@ -15,13 +16,18 @@ const connections = {
 const project = {version: 'actql-config/0.1', state_dir: './state', connectors: './connectors.json'};
 const connectionOptions = {...options, project};
 
-async function snapshot(run: Execution) {
+async function snapshot(run: Execution, requirePublicationRead = false) {
   const {run_id: runId, revision, status, control, result_available: resultAvailable, terminal_error: terminalError} = await run.status();
   const state = {ref: run.ref, runId, revision, status, stop: control?.physical_stop, resultAvailable, terminalError};
   if (!resultAvailable) return state;
   const result = run.result(resultName);
   const {resultArtifactCid} = await result.describe();
-  return {...state, resultArtifactCid, rows: await result.all()};
+  const rows = await result.all();
+  const artifact = observedPublication(run.ref, resultName, requirePublicationRead)?.artifact;
+  if (artifact?.result_artifact_cid !== resultArtifactCid) {
+    throw new Error('The committed Journal Manifest does not match the Result description');
+  }
+  return {...state, resultArtifactCid, logicalResultCid: artifact.logical_result_cid, rows};
 }
 
 let installation: ReturnType<typeof createInstallation> | undefined;
@@ -123,7 +129,9 @@ export default {
         const {open, starts} = installation;
         const ref = await request.json() as RunReference;
         const before = starts.length;
-        const restored = await session(await open(connectionOptions), async client => snapshot(await client.attach(ref)));
+        forgetObservedPublication(ref);
+        const restored = await session(await open(connectionOptions),
+          async client => snapshot(await client.attach(ref), true));
         return Response.json({snapshot: restored, starts: starts.slice(before)});
       }
       return new Response('Unexpected fixture request', {status: 400});

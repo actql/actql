@@ -1,4 +1,6 @@
 export const sampleRestRows = [{id: 'one', label: 'first'}, {id: 'two', label: 'second'}];
+// SHA-256 of the canonical Relation preimage for the two fixture rows in order.
+export const sampleRestLogicalResultCid = 'sha256:dfe6d04c7e4775d7afdb8fae9dcb40e65cfb92db5d0d118dc546a34212ee4999';
 export const sampleRestPath = '/v1/entries';
 export const sampleRestToken = 'sample-rest-fixture-token';
 export const sampleRestCursor = 'opaque/+';

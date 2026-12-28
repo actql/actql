@@ -7,7 +7,7 @@ import {build} from 'esbuild';
 import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
 import type {Execution, RunReference, RunState} from '@actql/sdk';
 import {
-  sampleRestPageBody, sampleRestQuery, sampleRestRows, sampleRestTargets, sampleRestToken,
+  sampleRestLogicalResultCid, sampleRestPageBody, sampleRestQuery, sampleRestRows, sampleRestTargets, sampleRestToken,
 } from '../../scripts/fixtures/independent-rest/sample-http-pages.fixture.mjs';
 import {workerdRuntimeOriginals} from '../../scripts/native-cli-default-assets.mjs';
 import {checkWorkerNodeBuiltins, runtimeProfile} from './runtime.mjs';
@@ -21,14 +21,21 @@ type Snapshot = Readonly<{
   resultAvailable: boolean;
   terminalError?: RunState['terminal_error'];
   resultArtifactCid?: string;
+  logicalResultCid?: string;
   rows?: unknown[];
 }>;
 
 test('an adopted HTTP Project reopens its original named Result without fetching or starting again in Workerd',
   {timeout: 60000}, async t => {
+    const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+    const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
     const {outputFiles} = await build({
       entryPoints: [fileURLToPath(new URL('./adopted-project-http.fixture.mjs', import.meta.url))],
       bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
+      plugins: [{name: 'observe-source-journal', setup(builder) {
+        builder.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
+          args.importer === installedHost ? {path: observer} : undefined);
+      }}],
     });
     checkWorkerNodeBuiltins(outputFiles[0].text);
     const definition = await readFile(
@@ -86,6 +93,7 @@ test('an adopted HTTP Project reopens its original named Result without fetching
       assert.ok(first.snapshot.runId);
       assert.ok(Number.isSafeInteger(first.snapshot.revision) && first.snapshot.revision > 0);
       assert.match(first.snapshot.resultArtifactCid ?? '', /^sha256:[a-f0-9]{64}$/u);
+      assert.equal(first.snapshot.logicalResultCid, sampleRestLogicalResultCid);
       assert.deepEqual(first.snapshot.rows, sampleRestRows);
       assert.deepEqual(first.starts, [first.snapshot.ref]);
       assert.deepEqual(requests, expectedRequests);
@@ -106,6 +114,7 @@ test('an adopted HTTP Project reopens its original named Result without fetching
         runId: reopened.snapshot.runId,
         revision: reopened.snapshot.revision,
         resultArtifactCid: reopened.snapshot.resultArtifactCid,
+        logicalResultCid: reopened.snapshot.logicalResultCid,
         rows: reopened.snapshot.rows,
         initialFetches, initialStarts: first.starts.length,
         additionalFetches: requests.length - initialFetches, additionalStarts: reopened.starts.length,
@@ -187,6 +196,7 @@ test('an adopted HTTP Project reopens its original named Result without fetching
             code: 'ACTQL_E_EXECUTION_LIMIT', message: 'Source read exceeded its response capacity',
           } : undefined);
           assert.equal(first.snapshot.resultAvailable, !overLimit);
+          assert.equal(first.snapshot.logicalResultCid, overLimit ? undefined : sampleRestLogicalResultCid);
           assert.deepEqual(first.snapshot.rows, overLimit ? undefined : sampleRestRows);
           if (overLimit) assert.equal(first.snapshot.resultArtifactCid, undefined);
           assert.deepEqual(first.starts, [first.snapshot.ref]);
