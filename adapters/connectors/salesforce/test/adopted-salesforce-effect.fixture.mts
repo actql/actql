@@ -591,7 +591,7 @@ if (process.argv[2] === 'read-committed-source-update') {
 
 async function submitSalesforceQueryEffectThroughCli(
   host: UpdateHost, directory: string, profilePaths: readonly string[], staging: string, document: string,
-  {reviewDenied = true, nonce = 'duckdb-effect-native'} = {},
+  {reviewDenied = true, nonce = 'duckdb-effect-native', siteAcquisition = false} = {},
 ): Promise<{kind: 'submit'} & HeldLocalUpdate> {
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli);
@@ -661,8 +661,11 @@ console.log(JSON.stringify({status: 0, result}));
     if (reviewDenied) {
       const checkpoint = await updateCheckpoint(client, checkpointId, checkpointCid);
       await assert.rejects(client.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
-      assert.deepEqual((await readFile(trace, 'utf8')).trimEnd().split('\n'),
-        ['started', 'display', 'started', 'token', 'started', 'display']);
+      const exchange = ['started', 'display', 'started', 'token', 'started', 'display'];
+      // The checked Site acquisition and the registered Effect's target observation
+      // have separate credential reads. A source without HTTP only uses the latter.
+      const expected = siteAcquisition ? [...exchange, ...exchange] : exchange;
+      assert.deepEqual((await readFile(trace, 'utf8')).trimEnd().split('\n'), expected);
     }
     return {kind: 'submit', ref: found.ref, submissionRef, held};
   } finally {
@@ -800,7 +803,8 @@ function registerSalesforceSourceEffectTest(
     const siteQueries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
     const initialGets = org.seen.filter(item => item.method === 'GET').length;
     const original = await (nativeEntry
-      ? submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document)
+      ? submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document,
+        {siteAcquisition: mixed})
       : runLocalUpdateStep({host, kind: 'submit', document, reportTerminal: mixed})).catch(error => {
       if (mixed) t.diagnostic(JSON.stringify({
         siteGets: org.seen.filter(item => item.method === 'GET').length - initialGets,
