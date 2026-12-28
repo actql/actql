@@ -1479,6 +1479,41 @@ jobs:
           grep -Fx '# pass 2' "$evidence"
           grep -Fx '# skipped 0' "$evidence"
 
+      - name: Exercise a signed Salesforce Query and Model UPDATE from the installed CLI
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+          ACTQL_TEST_NATIVE_LOCAL_SOURCE_SHA: ${{ github.sha }}
+          ACTQL_TEST_SALESFORCE_QUERY_MODEL_NATIVE_ENTRY: '1'
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/phase2-salesforce-query-model-cli.tap"
+          node --import ./scripts/fixtures/packed-salesforce-query-model-imports.mjs \
+            --test --test-concurrency=1 \
+            --test-name-pattern '^adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result$' \
+            adapters/connectors/salesforce/test/adopted-salesforce-query-model.test.mjs 2>&1 | tee "$evidence"
+          grep -Fx '# tests 1' "$evidence"
+          grep -Fx '# pass 1' "$evidence"
+          grep -Fx '# skipped 0' "$evidence"
+      - name: Exercise Salesforce two-Site approval recovery from the installed CLI
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+          ACTQL_TEST_NATIVE_LOCAL_SOURCE_SHA: ${{ github.sha }}
+          ACTQL_TEST_SALESFORCE_COMPOSED_NATIVE_ENTRY: '1'
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/phase2-salesforce-two-site-cli.tap"
+          node --import ./scripts/fixtures/packed-salesforce-query-model-imports.mjs \
+            --test --test-concurrency=1 \
+            --test-name-pattern '^a cold Salesforce approval sends only the unsent CREATE to its original organization after local receipt$' \
+            adapters/connectors/salesforce/test/adopted-salesforce-effect-recovery.test.mjs 2>&1 | tee "$evidence"
+          grep -Fx '# tests 1' "$evidence"
+          grep -Fx '# pass 1' "$evidence"
+          grep -Fx '# skipped 0' "$evidence"
+
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
   client-readme-packed:
