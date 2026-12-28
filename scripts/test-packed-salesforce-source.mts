@@ -3389,7 +3389,7 @@ try {
             'committing approval cannot itself send the Effect');
           const approved = boundary === 'valid-approval-after-answer-deadline';
           const deadline = JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8'));
-          const recovery = currentAccountProbe
+          const recovery: ProfileEnvironment = currentAccountProbe
             ? {...environment, PACKED_DENY_EFFECT: '1', PACKED_RCE_TRANSPORT: 'https'}
             : {...environment, PACKED_EFFECT_PAST_DEADLINE: '1'};
           let previousPid = deadline.pid;
