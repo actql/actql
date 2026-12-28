@@ -1827,7 +1827,16 @@ try {
     }
     let retainedNamedResults;
     const resultName = immediateAfterModel ? 'answer' : 'updates';
-    if (state.status === 'succeeded' && immediateAfterModel) {
+    const resumePastReviewDeadline = ordinaryInfer && expiredEffectRecovery && process.argv[3] !== 'expired-on-connect';
+    const unavailableResults = [];
+    if (state.status === 'succeeded' && resumePastReviewDeadline) {
+      // The saved approval remains valid for dispatch. Result delivery still
+      // uses the original availability deadline at the same observed clock.
+      for (const name of ['classified', 'updates']) {
+        await assert.rejects(execution.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+        unavailableResults.push(name);
+      }
+    } else if (state.status === 'succeeded' && immediateAfterModel) {
       assert.deepEqual(await execution.result(resultName).all(), modelEffectRows);
     } else if (state.status === 'succeeded' && optionalKind) {
       assert.deepEqual(await execution.result('updates').all(), optionalEffectExpectations.rows);
@@ -1864,7 +1873,8 @@ try {
       ...(adoptedSourceEffect || graphFamily || ordinaryInfer ?
         {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
       ...(ordinaryInfer && denyEffect ? {deniedAccountReads, terminalError: state.terminal_error?.code} : {}),
-      rows: state.status === 'succeeded'
+      ...(resumePastReviewDeadline ? {observedAt: Date.now(), unavailableResults} : {}),
+      rows: state.status === 'succeeded' && !resumePastReviewDeadline
         ? await execution.result(resultName).all() : undefined,
       ...(sourceReadApproval && state.status === 'succeeded' ? {
         columns: (await execution.result('updates').describe()).columns} : {})}));
@@ -3429,10 +3439,20 @@ try {
               assert.equal(done.terminalError, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
               assert.equal(done.physicalStop, 'confirmed');
             }
-            assert.deepEqual(patches().slice(writesBefore).map(item => ({
-              id: item.path.split('/').at(-1), body: JSON.parse(item.body!)})),
-            approved ? expectedWrites : [],
-            'a closed unanswered Checkpoint or current denial cannot authorize a send');
+            const writes = patches().slice(writesBefore).map(item => ({
+              id: item.path.split('/').at(-1), body: JSON.parse(item.body!)}));
+            assert.deepEqual(writes, approved ? expectedWrites : [],
+              'a closed unanswered Checkpoint or current denial cannot authorize a send');
+            if (approved && deadline) {
+              assert.equal(done.physicalStop, 'confirmed');
+              assert.ok(done.observedAt > Date.parse(deadline.expiresAt));
+              assert.deepEqual(done.unavailableResults, ['classified', 'updates']);
+              console.log('packed composed signed expiry observation ' + JSON.stringify({
+                phase: restart === 0 ? 'apply' : 'cold', runId: done.runId, pid: done.pid,
+                expiresAt: deadline.expiresAt, observedAt: done.observedAt, physicalStop: done.physicalStop,
+                writes, addedRequests: server.seen.length - requestsBeforeResume, unavailableResults: done.unavailableResults,
+              }));
+            }
           }
         }, boundary, environment);
         assert.deepEqual((await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
