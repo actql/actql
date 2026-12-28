@@ -6,8 +6,28 @@ priv struct NativeEffectMutationExtents {
   row_controls : @execution.ExecutionCapacity
   metadata : @execution.ExecutionCapacity
   target : @execution.ExecutionCapacity
+  target_receive : @execution.ExecutionCapacity
+  target_projection : @installed_effect.InstalledEffectReadInput?
   mutation : @local.ClientInstalledEffectOperationExtent
   max_http_response_bytes : Int32
+}
+
+///|
+/// The registered target recipe's declared output is already retained by its
+/// physical envelope. Its private parser workspace can start after transport
+/// return on Preview, which owns this staged read on the same operation.
+fn NativeEffectMutationExtents::preparation_read(
+  self : Self,
+  role : @installed_effect.InstalledEffectMutationReadRole,
+  input : @installed_effect.InstalledEffectReadInput?,
+) -> (@execution.ExecutionCapacity, @installed_effect.InstalledEffectReadInput?) {
+  if role == Metadata {
+    (self.metadata, input)
+  } else if input is Some(_) || self.target_projection is None {
+    (self.target, input)
+  } else {
+    (self.target_receive, self.target_projection)
+  }
 }
 
 ///|
@@ -32,19 +52,21 @@ fn NativeEffectMutationExtents::operation_demand(
   let rows = [self.logical_request, self.finalized_request, self.mutation]
   // The preview and the commit each own a distinct check. The latter must
   // not re-use the Preview's borrowed transport or its operation extent.
-  for _ in 0..<2 {
+  for phase in 0..<2 {
     for recipe in codec.target_read_recipes {
-      let capacity = if recipe.role != Metadata {
-        self.target
+      let (capacity, input) = if phase == 0 {
+        self.preparation_read(recipe.role, recipe.input)
+      } else if recipe.role != Metadata {
+        (self.target, recipe.input)
       } else {
-        self.metadata
+        (self.metadata, recipe.input)
       }
       guard effect_mutation_extent(
           recipe.operation,
           recipe.max_request_bytes,
           recipe.max_response_bytes,
           capacity,
-          recipe.input,
+          input,
         )
         is Ok(extent) else {
         return Err(Unsupported)
@@ -322,6 +344,17 @@ fn native_effect_mutation_extents(
     is Ok(mutation) else {
     return None
   }
+  guard registered_mutation_target_preparation_capacity(
+      target,
+      if target_checks > 0 {
+        Some(recipe.target)
+      } else {
+        None
+      },
+    )
+    is Some((target_receive, target_projection)) else {
+    return None
+  }
   Some({
     recovery,
     logical_request,
@@ -329,12 +362,40 @@ fn native_effect_mutation_extents(
     row_controls,
     metadata,
     target,
+    target_receive,
+    target_projection,
     mutation,
     max_http_response_bytes: Int32::max(
       mutation_response,
       Int32::max(metadata_response, target_response),
     ),
   })
+}
+
+///|
+/// The described recipe adds the decoder's private workspace to a receive
+/// envelope that already includes its declared output. Preview returns the
+/// transport before projection. Saved apply keeps the original coheld quote.
+fn registered_mutation_target_preparation_capacity(
+  target : @execution.ExecutionCapacity,
+  decoder : @execution.ExecutionCapacity?,
+) -> (@execution.ExecutionCapacity, @installed_effect.InstalledEffectReadInput?)? {
+  guard decoder is Some(decoder) else { return Some((target, None)) }
+  let workspace = decoder.execution_bytes - decoder.retained_bytes
+  if workspace == 0L {
+    return Some((target, None))
+  }
+  guard @execution.execution_capacity(
+      target.retained_bytes,
+      target.execution_bytes - workspace,
+    )
+    is Some(receive) &&
+    @execution.execution_capacity(0L, workspace) is Some(projection) else {
+    return None
+  }
+  Some(
+    (receive, Some({ maximum: projection, measure: _ => Some(projection), })),
+  )
 }
 
 ///|

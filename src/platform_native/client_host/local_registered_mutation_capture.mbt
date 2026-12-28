@@ -345,6 +345,11 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       ordinal.to_string(),
       logical,
     ])
+    let (base, staged) = self.plan.extents.preparation_read(
+      check.role,
+      check.input,
+    )
+    let check = { ..check, input: staged, }
     let projected = operation.observe_registered_effect_preparation_http(
       input,
       issuer,
@@ -370,11 +375,6 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       self.transport.return_transport,
       current,
       (body, receipt, receive_returned) => {
-        let base = if check.role != Metadata {
-          self.plan.extents.target
-        } else {
-          self.plan.extents.metadata
-        }
         match
           fund_mutation_read_input(
             body,
