@@ -1161,6 +1161,18 @@ test('confirmed Model capacity preserves the file original over local', async t 
   assert.deepEqual(commentSends(setup.api), []);
 });
 
+function modelPublicationCounts(journal: string) {
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    return {...database.prepare(`SELECT
+      count(*) FILTER (WHERE namespace = 'public_index') AS results,
+      count(*) FILTER (WHERE namespace = 'publication_payload') AS payloads
+      FROM actql_records`).get()};
+  } finally {
+    database.close();
+  }
+}
+
 test('a lost Model settlement COMMIT response does not become Store capacity failure', async t => {
   const setup = await installation(t, {valuesModel: true, adoptedTransport: 'local', storeObjects: 17});
   const host = await setup.openLocal();
@@ -1177,18 +1189,7 @@ test('a lost Model settlement COMMIT response does not become Store capacity fai
   const [commitment] = await reply;
   assert.equal(commitment.pid, failing.pid);
   const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
-  function publicationCounts() {
-    const database = new DatabaseSync(journal, {readOnly: true});
-    try {
-      return database.prepare(`SELECT
-        count(*) FILTER (WHERE namespace = 'public_index') AS results,
-        count(*) FILTER (WHERE namespace = 'publication_payload') AS payloads
-        FROM actql_records`).get();
-    } finally {
-      database.close();
-    }
-  }
-  assert.deepEqual({...publicationCounts()}, {results: 0, payloads: 0});
+  assert.deepEqual(modelPublicationCounts(journal), {results: 0, payloads: 0});
   const originals = readOriginalModelCalls(journal, commitment.runDefinitionCid, 1);
   assert.equal(originals.runId, commitment.runId);
   assert.deepEqual(originals.calls.map(({kind}) => kind), ['saved']);
@@ -1206,22 +1207,37 @@ test('a lost Model settlement COMMIT response does not become Store capacity fai
   assert.equal(cold.status, 'succeeded');
   assert.equal(cold.resultAvailable, true);
   assert.deepEqual(cold.rows, expectedModelRows);
-  assert.deepEqual({...publicationCounts()}, {results: 1, payloads: 1});
+  assert.deepEqual(modelPublicationCounts(journal), {results: 1, payloads: 1});
   assert.equal(setup.model?.calls(), 1);
   assert.deepEqual(readOriginalModelCalls(journal, commitment.runDefinitionCid, 1), originals);
   assert.deepEqual(commentSends(setup.api), []);
 });
 
-for (const [adoptedTransport, storeObjects, expectedSettlement] of [
-  ['local', 8, false], ['https', 8, false], ['local', 11, true], ['https', 11, true],
-] as const) {
-  test(`signed Model Store capacity ${storeObjects} over ${adoptedTransport}`, async t => {
-    const setup = await installation(t, {valuesModel: true, modelApproval: true, adoptedTransport, storeObjects});
+type SignedModelSource = 'source-free' | 'declared-file';
+
+async function signedModelFixture(t: TestContext, source: SignedModelSource,
+  adoptedTransport: 'local' | 'https', storeObjects: number) {
+  const fromFile = source === 'declared-file';
+  const setup = await installation(t, {
+    valuesModel: !fromFile, fileInput: fromFile ? 'model' : undefined,
+    modelApproval: true, adoptedTransport, storeObjects,
+  });
+  return {setup, program: fromFile ? fileModelCapacityProgram() : modelProgram};
+}
+
+for (const [source, storeObjects, expectedSettlement] of [
+  ['source-free', 8, false], ['source-free', 11, true], ['declared-file', 13, true],
+] as const) for (const adoptedTransport of ['local', 'https'] as const) {
+  const label = source === 'source-free' ? 'signed Model' : 'a declared File feeds a signed Model';
+  test(`${label} Store capacity ${storeObjects} over ${adoptedTransport}`, async t => {
+    const {setup, program} = await signedModelFixture(t, source, adoptedTransport, storeObjects);
     const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
     const host = await open();
     const client = await host.as('owner-token');
     const submissionRef = client.newSubmission({nonce: `signed-model-store-capacity-${storeObjects}`});
-    const execution = await client.start(modelProgram, {submissionRef});
+    const execution = source === 'source-free'
+      ? await client.start(modelProgram, {submissionRef})
+      : await client.startSource(JSON.stringify(program), {format: 'json', submissionRef});
     const waiting = await execution.wait({signal: AbortSignal.timeout(15_000)});
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.ok(waiting.checkpoint);
@@ -1259,6 +1275,8 @@ for (const [adoptedTransport, storeObjects, expectedSettlement] of [
     assert.equal(originals.runId, state.run_id);
     assert.deepEqual(originals.calls.map(call => call.kind), [expectedSettlement ? 'saved' : 'unknown']);
     assert.equal(setup.model?.calls(), 1);
+    const githubRequests = setup.api.seen().length;
+    assert.deepEqual(modelPublicationCounts(journal), {results: 0, payloads: 0});
     await reopened.close();
     const cold = await readColdSaved({...input, expectedState: state}, 75_000);
     assert.equal(new Set([process.pid, approval.pid, cold.pid]).size, 3);
@@ -1279,7 +1297,11 @@ for (const [adoptedTransport, storeObjects, expectedSettlement] of [
       assert.equal(setup.model?.calls(), 1);
       assert.deepEqual(readOriginalModelCalls(journal, execution.ref.runDefinitionCid, 1), originals);
     }
+    assert.deepEqual(modelPublicationCounts(journal), {results: 0, payloads: 0});
+    assert.equal(setup.api.seen().length, githubRequests);
     assert.deepEqual(commentSends(setup.api), []);
+    t.diagnostic(JSON.stringify({source, storeObjects, runId: cold.runId, pids: [process.pid, approval.pid, cold.pid],
+      stop: state.control?.physical_stop, modelSends: setup.model?.calls(), originalCalls: originals.calls.map(call => call.kind)}));
   });
 }
 
@@ -1337,18 +1359,28 @@ test('Native CLI settlement keeps the original Model Store capacity failure for 
     coldPid: cold.pid, runId: cold.runId}));
 });
 
-test('a declared File feeds a Model resumed by Native CLI with registered declarations', async t => {
-  // The original holds nine Model evidence and five publication reservations
-  // through the named Result commit.
-  const setup = await installation(t, {fileInput: 'model', modelApproval: true, adoptedTransport: 'local', storeObjects: 14});
+test('Native CLI signed source-free Model retains its original Store capacity failure', t =>
+  checkNativeSignedModel(t, 'source-free', 11, 'failed'));
+
+// Four original File reservations coexist with nine Model objects. Only a
+// fourteenth reservation can admit the named Result after settlement.
+test('a declared File feeds a signed Model whose Result exceeds Store capacity over Native CLI', t =>
+  checkNativeSignedModel(t, 'declared-file', 13, 'failed'));
+
+test('a declared File feeds a Model resumed by Native CLI with registered declarations', t =>
+  checkNativeSignedModel(t, 'declared-file', 14, 'succeeded'));
+
+async function checkNativeSignedModel(t: TestContext, source: SignedModelSource, storeObjects: number,
+  expected: 'failed' | 'succeeded') {
+  const {setup, program} = await signedModelFixture(t, source, 'local', storeObjects);
   const native = await nativeModelFixtureCommand(setup.hostRoot);
-  const requestId = 'signed-native-file-model';
-  const submissionFile = 'file-model-submission.json';
-  const programFile = 'file-model-program.json';
+  const requestId = `signed-native-${source}-model`;
+  const submissionFile = 'model-submission.json';
+  const programFile = 'model-program.json';
   const {stdout: referenceWire} = await native('new-submission', '--request-id', requestId);
   const submissionRef: ReturnType<Client['newSubmission']> = JSON.parse(referenceWire);
   await writeFile(join(setup.hostRoot, submissionFile), referenceWire, {flag: 'wx', mode: 0o600});
-  await writeFile(join(setup.hostRoot, programFile), JSON.stringify(fileModelCapacityProgram()), {flag: 'wx', mode: 0o600});
+  await writeFile(join(setup.hostRoot, programFile), JSON.stringify(program), {flag: 'wx', mode: 0o600});
   const producing = native('run', '--program-file', programFile, '--format', 'aql-json', '--json',
     '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
   const response = JSON.parse((await producing).stdout);
@@ -1363,13 +1395,15 @@ test('a declared File feeds a Model resumed by Native CLI with registered declar
   assert.equal(lookup.phase, 'ready');
   assert.equal(lookup.history, 'retained');
   assert.deepEqual(lookup.submissionRef, submissionRef);
-  const runFile = 'file-model-run.json';
+  const runFile = 'model-run.json';
   await writeFile(join(setup.hostRoot, runFile), JSON.stringify(lookup.ref), {flag: 'wx', mode: 0o600});
   const approval = native('approve', checkpoint, '--wait', '--json');
-  const responseAfterApproval = JSON.parse((await approval).stdout);
-  const approved = responseAfterApproval.state ?? responseAfterApproval;
-  assert.equal(approved.run_id, waiting.run_id);
-  assert.equal(approved.status, 'succeeded');
+  const approved = await approval.catch((error: NodeJS.ErrnoException & {stderr?: string}) => {
+    if (expected !== 'failed') throw error;
+    assert.equal(error.code, 1);
+    assert.match(error.stderr ?? '', /LocalResultPublicationNotReady/u);
+    return undefined;
+  });
   const refs = ['--ref-file', runFile, '--submission-ref-file', submissionFile];
   const checking = native('status', ...refs, '--json');
   const saved: {ref: RunReference; submissionRef: typeof submissionRef; state: Awaited<ReturnType<Execution['status']>>} =
@@ -1377,33 +1411,56 @@ test('a declared File feeds a Model resumed by Native CLI with registered declar
   assert.deepEqual(saved.ref, lookup.ref);
   assert.deepEqual(saved.submissionRef, submissionRef);
   assert.equal(saved.state.run_id, waiting.run_id);
-  assert.equal(saved.state.status, 'succeeded');
-  assert.equal(saved.state.control?.physical_stop, 'confirmed');
+  const pids = [producing.child.pid, approval.child.pid, checking.child.pid];
+  const available = expected === 'succeeded';
+  if (available) {
+    assert(approved);
+    const reply = JSON.parse(approved.stdout);
+    assert.equal((reply.state ?? reply).run_id, waiting.run_id);
+    assert.equal((reply.state ?? reply).status, 'succeeded');
+    assert.equal(saved.state.status, 'succeeded');
+    assert.equal(saved.state.control?.physical_stop, 'confirmed');
+  } else {
+    assertModelStoreCapacityFailure(saved.state);
+    if (approved !== undefined) {
+      const reply = JSON.parse(approved.stdout);
+      assert.deepEqual(reply.state ?? reply, saved.state);
+    }
+  }
   const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
   const originals = readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1);
   assert.equal(originals.runId, waiting.run_id);
   assert.deepEqual(originals.calls.map(call => call.kind), ['saved']);
   assert.equal(setup.model?.calls(), 1);
   const githubRequests = setup.api.seen().length;
-  const reading = native('read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
-    '--format', 'jsonl', '--attempt-id', 'native-file-model-answer-read', '--max-output-bytes', '65536');
-  const rows = (await reading).stdout.trimEnd().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(rows, [{id: 'I_7', outcome: 'ok'}]);
-  const cold = await readColdSaved({...setup.coldInput(lookup.ref, true), submissionRef}, 75_000);
+  const expectedPublications = available ? {results: 1, payloads: 1} : {results: 0, payloads: 0};
+  assert.deepEqual(modelPublicationCounts(journal), expectedPublications);
+  let rows;
+  if (available) {
+    const reading = native('read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
+      '--format', 'jsonl', '--attempt-id', 'native-file-model-answer-read', '--max-output-bytes', '65536');
+    rows = (await reading).stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(rows, [{id: 'I_7', outcome: 'ok'}]);
+    pids.push(reading.child.pid);
+  }
+  const cold = await readColdSaved({...setup.coldInput(lookup.ref, available), submissionRef,
+    ...(!available && {expectedState: saved.state})}, 75_000);
   assert.equal(cold.runId, waiting.run_id);
-  assert.equal(cold.status, 'succeeded');
-  assert.equal(cold.resultAvailable, true);
+  assert.equal(cold.status, expected);
+  assert.equal(cold.resultAvailable, available);
   assert.deepEqual(cold.rows, rows);
+  assert.deepEqual(modelPublicationCounts(journal), expectedPublications);
   assert.equal(setup.model?.calls(), 1);
   assert.deepEqual(readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1), originals);
   assert.deepEqual(commentSends(setup.api), []);
   assert.equal(setup.api.seen().length, githubRequests);
-  const pids = [producing.child.pid, approval.child.pid, checking.child.pid, reading.child.pid, cold.pid];
+  pids.push(cold.pid);
   assert(pids.every(pid => pid !== undefined && pid !== process.pid));
   assert.equal(new Set(pids).size, pids.length);
-  t.diagnostic(JSON.stringify({runId: cold.runId, pids, rows, stop: saved.state.control.physical_stop,
-    modelSends: setup.model?.calls(), additionalGithubRequests: setup.api.seen().length - githubRequests}));
-});
+  t.diagnostic(JSON.stringify({source, storeObjects, runId: cold.runId, pids, status: cold.status, rows,
+    stop: saved.state.control?.physical_stop, modelSends: setup.model?.calls(), originalCalls: originals.calls.map(call => call.kind),
+    ...expectedPublications, additionalGithubRequests: setup.api.seen().length - githubRequests}));
+}
 
 test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
   // Nine original Model files, five Effect custody objects and three
