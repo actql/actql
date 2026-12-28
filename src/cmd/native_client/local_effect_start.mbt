@@ -334,23 +334,45 @@ fn local_command_registered_effect_check(
     )
   }
   local_host_result(
-    original.registered_effect_check_in_original_read(
+    local_command_registered_effect_check_in_original_read(
+      original,
+      settings,
       environment,
-      match preparing {
-        Some(policy) => policy.effect_preparation_visibility(original)
-        None =>
-          (connection, resource) => {
-            original.authorize_in_original_read({
-              principal: settings.principal,
-              connection,
-              resource,
-              operation: "read",
-            })
-            is Ok(Allow(_))
-          }
-      },
       observing~,
-      source_runtime=runtime,
+      runtime~,
+      preparing~,
     ),
+  )
+}
+
+///|
+fn local_command_registered_effect_check_in_original_read(
+  capture : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  environment : @checked.CheckEnvironment,
+  observing~ : Bool = false,
+  runtime~ : @local_host.NativeLocalPackagedRuntime? = None,
+  preparing~ : @local_host.NativeLocalRunPolicyBinding? = None,
+) -> Result[
+  @local_host.NativeLocalRegisteredEffectCheck,
+  @local_host.NativeLocalAdoptionIssue,
+] {
+  capture.registered_effect_check_in_original_read(
+    environment,
+    match preparing {
+      Some(policy) => policy.effect_preparation_visibility(capture)
+      None =>
+        (connection, resource) => {
+          capture.authorize_in_original_read({
+            principal: settings.principal,
+            connection,
+            resource,
+            operation: "read",
+          })
+          is Ok(Allow(_))
+        }
+    },
+    observing~,
+    source_runtime=runtime,
   )
 }
