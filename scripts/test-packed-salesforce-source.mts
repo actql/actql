@@ -23,6 +23,7 @@ import {compositionExpectations, databaseRows, expectedUpdates, expectedWrites, 
 import {canonicalJson, contentCid} from './fixtures/configuration-wire.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {readTwoSourceJournal} from './fixtures/two-source-public-query.mjs';
+import type {observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
 import {graphCompositionExpectations,
   observeGraphCompositionAcceptance} from './fixtures/graph-infer-effect-input.mjs';
 import {compositionModelCredential, compositionModelInstructions, compositionModelPath, compositionModelSelector,
@@ -41,6 +42,7 @@ import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEv
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
+type SourceReadObservation = ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>;
 type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
   sourceReadSessions?: readonly unknown[];
   effectWriteCounts?: readonly number[];
@@ -2809,6 +2811,10 @@ try {
       assert.equal(afterStarts - beforeStarts, 1, 'the original Run reserves one physical start');
       const original = JSON.parse(await readFile(join(root, 'graph-raw-capacity-run.json'), 'utf8'));
       const originalModel = originalCallsAndSettlement();
+      const sourceObservations = async (): Promise<SourceReadObservation[]> =>
+        (await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
+          .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+      const beforeColdSources = await sourceObservations();
       const cold = JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
         ['rce-resume', 'graph-raw-capacity-cold'])).trim());
       assert.notEqual(cold.pid, original.pid);
@@ -2818,11 +2824,18 @@ try {
       assert.equal(server.seen.length, before, 'cold refusal performs no Salesforce I/O');
       const addedStarts = await physicalStarts() - afterStarts;
       assert.equal(addedStarts, 0, 'cold refusal adds no physical start');
+      const sources = await sourceObservations();
+      assert.equal(sources.length, beforeColdSources.length + 1);
+      assert.deepEqual(sources.slice(0, -1), beforeColdSources);
+      const coldSource = sources.at(-1)!;
+      assert.equal(coldSource.sourceReadSessions, 0);
+      assert.deepEqual(coldSource.sourceProviderOpens, []);
       console.log('packed Graph Raw capacity refusal ' + JSON.stringify({
         runId: original.runId, physicalStop: original.physicalStop,
         submitPid: original.pid, coldPid: cold.pid, retainedSettlements: 1,
         modelInputs: expectedModelInputs, writes: patches().length, addedStarts,
         addedRequests: server.seen.length - before,
+        coldSourceReads: coldSource.sourceReadSessions,
       }));
       continue;
     }
