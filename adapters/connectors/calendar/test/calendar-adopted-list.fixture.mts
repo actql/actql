@@ -1095,7 +1095,8 @@ async function readCalendarModelCold(path: string) {
     ? await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
       directory: original.directory,
       resolveSourceSecret() { credentialReads++; throw new Error('UnexpectedCalendarSourceReplay'); },
-    }, authorization: {observe(event) { if (event === 'physical_start_reserved') physicalStarts++; }}})
+      authorization: {observe(event) { if (event === 'physical_start_reserved') physicalStarts++; }},
+    }})
     : await connect({mode: 'remote', durability: 'durable', ...original.remote});
   try {
     const outcome = await client.lookupSubmission(original.submission);

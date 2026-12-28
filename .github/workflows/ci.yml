@@ -1269,6 +1269,7 @@ jobs:
       - name: Verify the installed Linux x64 diagnostic cohort
         id: e_g12_cohort
         if: ${{ env.ACTQL_E_G12_DIAGNOSTIC == 'true' && steps.install.outcome == 'success' }}
+        shell: bash
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           evidence="$RUNNER_TEMP/e-g12-evidence"
@@ -1285,6 +1286,7 @@ jobs:
           sha256sum "$installed" > "$evidence/node-abi-sha256.txt"
       - name: Exercise the installed Calendar Model to Graph Run through the CLI and SDK
         if: ${{ !cancelled() && steps.e_g12_cohort.outcome == 'success' }}
+        shell: bash
         run: |
           export ACTQL_TEST_CALENDAR_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_CALENDAR_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
@@ -1295,16 +1297,19 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/e-g12-evidence/g12.log"
       - name: Exercise the signed Salesforce Query and Model from the installed CLI
         if: ${{ !cancelled() && steps.e_g12_cohort.outcome == 'success' }}
+        shell: bash
         run: |
           sh scripts/fixtures/run-installed-cli-first-cohort.sh g5 "$RUNNER_TEMP/phase2-source-consumer" "$GITHUB_SHA" \
             2>&1 | tee "$RUNNER_TEMP/e-g12-evidence/g5.log"
       - name: Exercise ordered HTTP Models and signed File Effect from the installed CLI
         if: ${{ !cancelled() && steps.e_g12_cohort.outcome == 'success' }}
+        shell: bash
         run: |
           sh scripts/fixtures/run-installed-cli-first-cohort.sh g8 "$RUNNER_TEMP/phase2-source-consumer" "$GITHUB_SHA" \
             2>&1 | tee "$RUNNER_TEMP/e-g12-evidence/g8.log"
       - name: Exercise the original two-Site Salesforce approval from the installed CLI
         if: ${{ !cancelled() && steps.e_g12_cohort.outcome == 'success' }}
+        shell: bash
         run: |
           sh scripts/fixtures/run-installed-cli-first-cohort.sh g10 "$RUNNER_TEMP/phase2-source-consumer" "$GITHUB_SHA" \
             2>&1 | tee "$RUNNER_TEMP/e-g12-evidence/g10.log"
