@@ -26,20 +26,23 @@ const ref = Object.freeze({namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`});
 
-test('the original Effect authorization returns only the live milliseconds', () => {
+test('the original Effect preparation returns only the live milliseconds', () => {
   const origin = 'https://owned-effect-fixture.invalid';
   const binding = effectHttpOriginal(origin, origin, '/effect', 'POST', 'EFFECT_TOKEN', 'fixture-site', '{}', 16, []);
   assert.ok(binding);
-  const remaining = binding.remainingAuthorizationMilliseconds;
-  assert.equal(remaining(100, 99), 1);
-  assert.equal(remaining(100, 100), 0);
-  assert.equal(remaining(100, 101), 0);
-  assert.equal(remaining(Number.MAX_SAFE_INTEGER, 0), Number.MAX_SAFE_INTEGER);
-  assert.equal(remaining(Number.MAX_SAFE_INTEGER, -1), 0);
-  assert.equal(remaining(Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER), 0);
+  const prepare = (expires: number, observed: number) => binding.prepareRequest(origin + '/effect',
+    binding.credentialReference, 'POST', ['accept', 'content-type'], ['application/json', 'application/json'],
+    '{}', expires, () => observed, () => undefined, code => {throw new Error(code);});
+  assert.equal(prepare(100, 99).remaining, 1);
+  assert.equal(prepare(Number.MAX_SAFE_INTEGER, 0).remaining, Number.MAX_SAFE_INTEGER);
+  const expired = {message: 'InstalledEffectCredentialExpired'};
+  assert.throws(() => prepare(100, 100), expired);
+  assert.throws(() => prepare(100, 101), expired);
+  assert.throws(() => prepare(Number.MAX_SAFE_INTEGER, -1), expired);
+  assert.throws(() => prepare(Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER), expired);
   for (const invalid of [NaN, Infinity, 99.5, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.equal(remaining(100, invalid), 0);
-    assert.equal(remaining(invalid, 99), 0);
+    assert.throws(() => prepare(100, invalid), expired);
+    assert.throws(() => prepare(invalid, 99), expired);
   }
 });
 

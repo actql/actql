@@ -113,7 +113,6 @@ pub struct EffectHttpOriginalBinding {
     () -> WireValue,
     (String) -> Unit,
   ) -> EffectHttpPreparedBinding
-  remainingAuthorizationMilliseconds : (Double, Double) -> Double
 }
 
 ///|
@@ -201,6 +200,5 @@ pub fn effect_http_original(
         },
       }
     },
-    remainingAuthorizationMilliseconds: effect_authorization_remaining,
   })
 }
