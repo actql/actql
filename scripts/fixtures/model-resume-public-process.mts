@@ -7,6 +7,7 @@ import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {CheckpointSummary, CheckpointSigner, Client, ResultReference, RunReference}
   from '@actql/node';
+import type {openLocalHost} from '@actql/local-node';
 import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-node/http-host';
 import type {createNodeHostObservability} from '@actql/otel-node';
 import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
@@ -208,7 +209,9 @@ const queuedCancel = phase === 'approve-cancel-saved' ? {
 const firstSaved = phase === 'immediate-cancel-saved'
   ? Promise.withResolvers<{runId: string; runDefinitionCid: string}>() : undefined;
 const firstEntered = firstSaved && Promise.withResolvers<void>();
-const stopPeer = queuedCancel !== undefined || phase === 'ordinary-model-stop' || phase === 'approve-host-close' ? {
+const sharedObserver = phase === 'approve-shared-observer';
+const stopPeer = queuedCancel !== undefined || phase === 'ordinary-model-stop' ||
+  phase === 'approve-host-close' || sharedObserver ? {
   entered: Promise.withResolvers<number>(), release: Promise.withResolvers<void>(),
   returned: Promise.withResolvers<{finished: boolean; at: number}>(),
 } : undefined;
@@ -302,6 +305,8 @@ if (acquired) {
 let run: Run | undefined;
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
+let localHost: Awaited<ReturnType<typeof openLocalHost>> | undefined;
+let observer: Client | undefined;
 let server: Server | undefined;
 let provider: ReturnType<typeof packedInferHttpPeer> | undefined;
 let metadataAccount: Buffer | undefined;
@@ -722,12 +727,13 @@ async function openAdoptedModelProvider() {
   setDefaultCACertificates([...getCACertificates('default'), certificate.toString('utf8')]);
 }
 async function closeConnection() {
+  if (observer !== undefined) await observer.close();
   await client?.close();
   if (server !== undefined) {
     server.closeAllConnections();
     await new Promise<void>(resolve => server!.close(() => resolve()));
   }
-  return host?.close();
+  return (localHost ?? host)?.close();
 }
 const execute = async () => { try {
   const open = async () => {
@@ -778,10 +784,18 @@ const execute = async () => { try {
   } else {
     const adoptProject = options.projectModelPath !== undefined &&
       (phase === 'wait' || phase === 'project-listing-refused' || projectPolicyPreview);
-    client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    const connectOptions = {mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: modelHostDirectory,
         observation, authorization: {observe},
-        ...(adoptProject ? {restConnectors: {projectDirectory: root}} : {})}});
+        ...(adoptProject ? {restConnectors: {projectDirectory: root}} : {})}} as const;
+    if (sharedObserver) {
+      const localEntry = createRequire(new URL(import.meta.resolve(runtime.client))).resolve('@actql/local-node');
+      const {openLocalHost}: typeof import('@actql/local-node') = await import(localEntry);
+      localHost = await openLocalHost(connectOptions);
+      client = await localHost.connect();
+    } else {
+      client = await connect(connectOptions);
+    }
   }
   };
   contenderStage('opening');
@@ -1920,6 +1934,18 @@ const execute = async () => { try {
     }
     output({...(options.modelMetadataPeer ? {pid: process.pid} : {}), summary, review, runId: state.run_id, status: state.status});
   } else {
+    let observedRun: Run | undefined;
+    let observedBefore: Awaited<ReturnType<Run['status']>> | undefined;
+    if (sharedObserver) {
+      assert.ok(localHost && run);
+      observer = await localHost.connect();
+      observedRun = await observer.attach(run.ref);
+      observedBefore = await observedRun.status();
+      assert.notEqual(observer, client);
+      assert.deepEqual(observedRun.ref, run.ref);
+      assert.equal(observedBefore.status, 'waiting_checkpoint');
+      assert.equal(observedBefore.result_available, false);
+    }
     let resolution: Awaited<ReturnType<Client['resolveCheckpoints']>> | undefined;
     let cancellationRecovery: {cancelRef: CancelRef; first?: unknown; second?: unknown; unknownCode?: string} | undefined;
     if (phase === 'approve-deferred') {
@@ -2111,6 +2137,30 @@ const execute = async () => { try {
         stopPeer.release.resolve();
         queuedCancel.release.resolve();
       }
+    } else if (sharedObserver) {
+      assert.ok(stopPeer && observedRun && observedBefore);
+      const signal = AbortSignal.timeout(20_000);
+      try {
+        await Promise.race([stopPeer.entered.promise, new Promise<never>((_, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason), {once: true}))]);
+        assert.equal(calls().length, 1);
+        const inFlight = await observedRun.status({signal});
+        assert.equal(inFlight.run_id, observedBefore.run_id);
+        assert.equal(inFlight.result_available, false);
+        // Start the sibling's wait while the signed Work still owns the
+        // provider request, then return the single real reply.
+        const waiting = observedRun.wait({until: 'terminal', signal});
+        stopPeer.release.resolve();
+        const state = await waiting;
+        assert.equal(state.run_id, observedBefore.run_id);
+        assert.equal(state.status, 'succeeded');
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        const result = observedRun.result('answer');
+        const {columns} = await result.describe({signal});
+        const rows = await result.all({signal});
+        output({pid: process.pid, runId: state.run_id, status: state.status, control: state.control,
+          resolution, columns, rows});
+      } finally {stopPeer.release.resolve();}
     } else if (phase === 'approve-host-close') {
       assert.ok(stopPeer);
       const signal = AbortSignal.timeout(10_000);
@@ -2132,7 +2182,7 @@ const execute = async () => { try {
       const state = await run!.status();
       const rows = state.status === 'succeeded' ? await run!.result('answer').all() : undefined;
       if (rows === undefined) await assert.rejects(run!.result('answer').all());
-      output({runId: state.run_id, status: state.status, rows,
+      output({pid: process.pid, runId: state.run_id, status: state.status, rows,
         resultAvailable: state.result_available, control: state.control});
     } else if (phase === 'resume-refusal') {
       const before = await run!.status();
