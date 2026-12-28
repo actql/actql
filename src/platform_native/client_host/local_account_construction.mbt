@@ -127,6 +127,23 @@ fn local_account_decode(
 }
 
 ///|
+/// The current Account constructor overlaps all retained Read metadata.
+/// Only its new allocation needs a contiguous span in that same Read.
+fn local_account_read_construction(
+  overlap : Int64,
+  construction : @authorization.AccountConfigurationConstruction,
+) -> (Int64, Int64, Int64)? {
+  guard local_account_construction_cost(construction.retained) is Some(r) &&
+    local_account_construction_cost(construction.execution) is Some(e) &&
+    @execution.checked_preparation_add_product(overlap, r, 1L) is Some(retained) &&
+    @execution.checked_preparation_add_product(overlap, e, 1L)
+    is Some(execution) else {
+    return None
+  }
+  Some((retained, execution, Int64::max(r, e)))
+}
+
+///|
 // Current access borrows THIS paired Read only for this synchronous check.
 // Existing retained metadata remains beside the new temporary file buffers;
 // completion never refunds a previous or failed constructor.
@@ -136,20 +153,16 @@ fn NativeLocalJournalOriginalResources::prepare_account_construction(
 ) -> Bool {
   guard !self.interrupted &&
     self.active_phase is Some(@arena.HostRead) &&
-    local_account_construction_cost(construction.retained) is Some(r) &&
-    local_account_construction_cost(construction.execution) is Some(e) &&
-    @execution.checked_preparation_add_product(self.metadata_retained(), r, 1L)
-    is Some(r) &&
-    @execution.checked_preparation_add_product(self.metadata_retained(), e, 1L)
-    is Some(e) else {
+    local_account_read_construction(self.metadata_retained(), construction)
+    is Some((retained, execution, span)) else {
     return false
   }
   match
     self.host.prepare_domain_original_read_construction(
       self.read,
-      r,
-      e,
-      Int64::max(r, e),
+      retained,
+      execution,
+      span,
     ) {
     Err(issue) => {
       self.account_construction_issue = Some(
@@ -158,7 +171,7 @@ fn NativeLocalJournalOriginalResources::prepare_account_construction(
       false
     }
     Ok(_) => {
-      self.retain_metadata_total(r)
+      self.retain_metadata_total(retained)
       true
     }
   }

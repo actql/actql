@@ -264,27 +264,23 @@ fn NativeLocalAdoptionBinding::prepare_account_construction(
   construction : @authorization.AccountConfigurationConstruction,
 ) -> Bool {
   guard self.construction_issue is None &&
-    local_account_construction_cost(construction.retained) is Some(r) &&
-    local_account_construction_cost(construction.execution) is Some(e) &&
-    @execution.checked_preparation_add_product(self.metadata_retained, r, 1L)
-    is Some(r) &&
-    @execution.checked_preparation_add_product(self.metadata_retained, e, 1L)
-    is Some(e) else {
+    local_account_read_construction(self.metadata_retained, construction)
+    is Some((retained, execution, span)) else {
     return false
   }
   match
     self.host.prepare_domain_original_read_construction(
       self.read,
-      r,
-      e,
-      Int64::max(r, e),
+      retained,
+      execution,
+      span,
     ) {
     Err(issue) => {
       self.construction_issue = Some(issue)
       false
     }
     Ok(_) => {
-      self.metadata_retained = r
+      self.metadata_retained = retained
       true
     }
   }
