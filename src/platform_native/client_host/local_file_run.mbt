@@ -721,13 +721,13 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
   input : I,
   prepared : @host.PreparedClientProgram,
   request : @host.ClientRequestIdentity,
-  compiled : @host.ClientCompiledRun,
+  run : NativeLocalValuesRunDefinition,
   contracts : @local.ClientInstalledSequenceContracts,
   readers : NativeLocalRequestSourceReaders,
   query_contracts : () -> Result[(String, String)?, Issue],
   refuse : (NativeLocalFilePreparationIssue) -> Issue,
 ) -> Result[@local.ClientInstalledManagedCapturePlan?, Issue] {
-  if @host.client_compiled_run_serialization(compiled) is Some(component) {
+  if @host.client_compiled_run_serialization(run.compiled) is Some(component) {
     return self
       .prepare_terminal_source_request(
         parent, input, prepared, request, component, contracts, readers,
@@ -765,6 +765,7 @@ pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(
     readers,
     contracts,
     contracts_wire,
+    original_run=(request, run.compiled, run.definition),
     dispatch_materials~,
   )
   .map(sources => {

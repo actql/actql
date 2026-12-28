@@ -350,6 +350,7 @@ pub fn[I] prepare_native_local_file_request_module(
   readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
   bodies : (String, String)?,
+  original_run~ : @local.ClientInstalledCaptureRun,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
@@ -374,6 +375,7 @@ pub fn[I] prepare_native_local_file_request_module(
           contracts,
           direct,
           originals,
+          original_run=Some(original_run),
           dispatch_materials~,
         )
       @local.MissingQueryContracts(direct) => direct
@@ -417,6 +419,7 @@ pub fn[I] prepare_native_local_file_request_module(
       contracts,
       false,
       readers.compute_capability(),
+      original_run=Some(original_run),
       dispatch_materials~,
     )
     Ok(Query(sources))
@@ -772,6 +775,7 @@ fn[I] prepare_native_installed_capture_module(
   contracts : @local.ClientInstalledSequenceContracts,
   whole : Bool,
   compute_engine : @connector.CapabilityDescription?,
+  original_run~ : @local.ClientInstalledCaptureRun?,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise LocalFilePreparationStop {
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
@@ -788,6 +792,7 @@ fn[I] prepare_native_installed_capture_module(
     manifests=native_local_request_compilation_manifests(),
     retained_output=false,
     provider_factory=native_local_request_provider_factory(),
+    original_run~,
     dispatch_materials~,
     compute_engine~,
   ) catch {
@@ -835,6 +840,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
   contracts : @local.ClientInstalledSequenceContracts,
   direct : @host.ClientDirectAcquisitionOccurrences,
   originals : Array[@sourceviews.SourceAcquisition],
+  original_run~ : @local.ClientInstalledCaptureRun? = None,
   dispatch_materials~ : @local.ClientCapturedTaskMaterialsSelection? = None,
 ) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue] {
   try {
@@ -860,6 +866,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       contracts,
       true,
       readers.compute_capability(),
+      original_run~,
       dispatch_materials~,
     )
     Ok(WholeSet(sources))

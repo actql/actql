@@ -13,6 +13,14 @@ pub type ClientInstalledCaptureInventory = (
 )
 
 ///|
+/// The accepted Run that supplies the evaluation time for captured Sources.
+pub type ClientInstalledCaptureRun = (
+  @publication_host.ClientRequestIdentity,
+  @publication_host.ClientCompiledRun,
+  @publication.PublicationContract,
+)
+
+///|
 /// Retain a provider's selected typed Source capacities under the original
 /// Request, in the same reservation that owns the Query-time invocation.
 pub fn[I] prepare_request_installed_capture_inventory(
@@ -34,7 +42,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
     @local.ManagedProvider,
   ],
   module_limits~ : @publication_host.ClientPureCompilationLimits? = None,
-  construct_invocation~ : ((@publication_host.ClientRunCompilation) -> ClientInstalledCapturePlanInvocation?)? = None,
+  original_run~ : ClientInstalledCaptureRun? = None,
   current~ : () -> Unit = () => (),
   dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
   compute_engine~ : @connector.CapabilityDescription? = None,
@@ -69,7 +77,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
     retained_output~,
     provider_factory~,
     module_limits~,
-    construct_invocation~,
+    original_run~,
     current~,
     dispatch_materials~,
   )
@@ -93,7 +101,7 @@ pub fn[I] prepare_request_installed_capture_module(
     @local.ManagedProvider,
   ],
   module_limits~ : @publication_host.ClientPureCompilationLimits? = None,
-  construct_invocation~ : ((@publication_host.ClientRunCompilation) -> ClientInstalledCapturePlanInvocation?)? = None,
+  original_run~ : ClientInstalledCaptureRun? = None,
   current~ : () -> Unit = () => (),
   dispatch_materials~ : ClientCapturedTaskMaterialsSelection? = None,
 ) -> Unit raise ClientRequestCapturePlanIssue {
@@ -109,9 +117,16 @@ pub fn[I] prepare_request_installed_capture_module(
       Ok(_) => ()
     }
   }
-  let invocation = match construct_invocation {
-    None => None
-    Some(construct) => {
+  let invocation = match
+    @publication_host.prepared_client_requires_query_time(
+      prepared, 100000, 100000,
+    ) {
+    Err(issue) => raise Module(QueryTime(issue))
+    Ok(false) => None
+    Ok(true) => {
+      guard original_run is Some((request, compiled, definition)) else {
+        raise Module(QueryTime(ForeignRun))
+      }
       current()
       let artifact = match request_program_compilation_original(owner, input) {
         Some(artifact) => artifact
@@ -138,18 +153,28 @@ pub fn[I] prepare_request_installed_capture_module(
       }
       owner.phase = Selecting
       let invoked : Result[
-        ClientInstalledCapturePlanInvocation?,
+        ClientInstalledCapturePlanInvocation,
         ClientRequestCapturePlanIssue,
       ] = preparation_module_call(
         () => {
-          let invocation = construct(artifact)
-          current()
-          owner.phase = ProgramPlanReserved
-          Ok(invocation)
+          guard @publication_host.client_compiled_run_matches_pure_compilation(
+            compiled, prepared, artifact,
+          ) else {
+            return Err(Module(QueryTime(ForeignRun)))
+          }
+          @publication_host.restore_client_query_time_preparation(
+            prepared, compiled, definition, request,
+          )
+          .map(time => {
+            current()
+            owner.phase = ProgramPlanReserved
+            (time, request, compiled, definition)
+          })
+          .map_err(issue => Module(QueryTime(issue)))
         },
         () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
       )
-      invoked.unwrap()
+      Some(invoked.unwrap_or_error())
     }
   }
   guard owner.phase == ProgramPlanReserved else {

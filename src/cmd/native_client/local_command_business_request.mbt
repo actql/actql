@@ -339,7 +339,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           input,
           prepared,
           request,
-          selected.compiled,
+          selected,
           self.installed_contracts,
           readers,
           () => Ok(query_contracts),

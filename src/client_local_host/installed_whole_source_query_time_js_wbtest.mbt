@@ -44,7 +44,6 @@ test "whole Source timed Plan and module retain the first original invocation" {
     retained_output=true,
     provider_factory=factory,
   )
-  reserve_request_query_time_invocation(parent, input, artifact)
   guard artifact is @publication_host.Tasks(compilation) else {
     fail("whole Source must retain its original Task compilation")
   }
@@ -146,27 +145,44 @@ test "whole Source timed Plan and module retain the first original invocation" {
     )
     is Err(ForeignOriginal),
   )
-  let plan = prepare_installed_capture_plan_for_sources(
-    prepared,
-    request,
-    CaptureWholeInputs([source]),
-    [4096L],
-    [4096L],
-    contracts,
-    contracts.original.values_body,
-    contracts.original.fragment_body,
-    contracts.original.ordered_body,
-    query_time=Some(time),
-    invocation~,
-    retained_output=true,
-    provider_factory=factory,
-  ).unwrap()
-  assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
-  assert_true(
-    plan._observed_query_time is Some(original) &&
-    physical_equal(original, time),
+  let funded_before_inventory = Ref(false)
+  let prepare = fn(original_run) -> Unit raise ClientRequestCapturePlanIssue {
+    prepare_request_installed_capture_inventory(
+      parent,
+      input,
+      prepared,
+      request,
+      contracts,
+      contracts.original.values_body,
+      contracts.original.fragment_body,
+      contracts.original.ordered_body,
+      () => {
+        funded_before_inventory.val = parent.program_invocation_quote is Some(_)
+        Ok((CaptureWholeInputs([source]), [4096L], [4096L]))
+      },
+      manifests~,
+      retained_output=true,
+      provider_factory=factory,
+      module_limits=Some(compilation_limits),
+      original_run~,
+    )
+  }
+  let missing_run = Ok(prepare(None)) catch { issue => Err(issue) }
+  assert_true(missing_run is Err(Module(QueryTime(ForeignRun))))
+  assert_true(parent.program_captured is None)
+  assert_true(parent.program_invocation_quote is None)
+  prepare(Some((request, compiled, definition)))
+  assert_true(funded_before_inventory.val)
+  let plan = parent.program_captured.unwrap()
+  let original_time = plan._observed_query_time.unwrap()
+  assert_eq(
+    @publication_host.client_query_time_preparation_created_at(original_time),
+    "2026-10-31T00:00:00.000Z",
   )
-  let expected = @publication_host.client_query_time_preparation_context(time).unwrap()
+  assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
+  let expected = @publication_host.client_query_time_preparation_context(
+    original_time,
+  ).unwrap()
   assert_false(plan.sequences.is_empty())
   for sequence in plan.sequences {
     assert_true(
@@ -174,15 +190,6 @@ test "whole Source timed Plan and module retain the first original invocation" {
       physical_equal(actual, expected),
     )
   }
-  prepare_request_capture_module_body(
-    parent,
-    input,
-    plan,
-    manifests~,
-    compilation_limits~,
-    provider_factory=factory,
-    invocation~,
-  )
   assert_true(
     plan.compilation is Some(@publication_host.Tasks(actual)) &&
     physical_equal(actual, compilation),
@@ -192,7 +199,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
     is Some((actual_time, actual_request, actual_compiled, actual_definition)) else {
     fail("same adopted whole Source must retain its original timed invocation")
   }
-  assert_true(physical_equal(actual_time, time))
+  assert_true(physical_equal(actual_time, original_time))
   assert_true(physical_equal(actual_request, request))
   assert_true(physical_equal(actual_compiled, compiled))
   assert_true(physical_equal(actual_definition, definition))

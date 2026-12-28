@@ -1101,7 +1101,7 @@ fn InstalledLocalSubmission::adopt_run(
   selected : @installed_host.NativeLocalValuesRunDefinition,
   prepare_capture : ((
     @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
-    @host.ClientCompiledRun,
+    @installed_host.NativeLocalValuesRunDefinition,
   ) -> Result[
     @client.ClientInstalledManagedCapturePlan?,
     InstalledLocalSubmissionIssue,
@@ -1112,9 +1112,7 @@ fn InstalledLocalSubmission::adopt_run(
   self.with_request_preparation(journal, () => {
     try {
       let whole_plan = if prepare_capture is Some(prepare) {
-        let plan = require_installed_local_submission(
-          prepare(parent, selected.compiled),
-        )
+        let plan = require_installed_local_submission(prepare(parent, selected))
         guard self.body is Some(_) else {
           raise InstalledLocalSubmissionStop(Configuration)
         }
@@ -1454,13 +1452,13 @@ async fn InstalledLocalSubmission::run_computation(
       contracts : @client.ClientInstalledSequenceContracts,
       readers : @installed_host.NativeLocalRequestSourceReaders,
     ) {
-      (parent, compiled) => {
+      (parent, run) => {
         self.file.prepare_compiled_request(
           parent,
           input,
           prepared,
           request,
-          compiled,
+          run,
           contracts,
           readers,
           () => runtime.query_contract_assets().map_err(_ => Environment),
@@ -1480,7 +1478,7 @@ async fn InstalledLocalSubmission::run_computation(
       @client.ClientInstalledSequenceContracts,
       ((
         @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
-        @host.ClientCompiledRun,
+        @installed_host.NativeLocalValuesRunDefinition,
       ) -> Result[
         @client.ClientInstalledManagedCapturePlan?,
         InstalledLocalSubmissionIssue,
