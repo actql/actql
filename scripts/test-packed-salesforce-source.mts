@@ -1825,7 +1825,7 @@ try {
     }
     let retainedNamedResults;
     const resultName = immediateAfterModel ? 'answer' : 'updates';
-    const resumePastReviewDeadline = ordinaryInfer && expiredEffectRecovery && process.argv[3] !== 'expired-on-connect';
+    const resumePastReviewDeadline = recordEffectDeadline && expiredEffectRecovery && process.argv[3] !== 'expired-on-connect';
     const unavailableResults = [];
     if (state.status === 'succeeded' && resumePastReviewDeadline) {
       // The saved approval remains valid for dispatch. Result delivery still
@@ -1866,11 +1866,11 @@ try {
       retainedNamedResults,
       ...(optionalKind && state.status === 'succeeded'
         ? {columns: (await execution.result('updates').describe()).columns} : {}),
-      ...(immediateAfterApproval || adoptedSourceEffect || graphFamily || ordinaryInfer ?
+      ...(immediateAfterApproval || adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
         {runId: state.run_id, ref: execution.ref} : {}),
-      ...(adoptedSourceEffect || graphFamily || ordinaryInfer ?
+      ...(adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
         {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
-      ...(ordinaryInfer && denyEffect ? {deniedAccountReads, terminalError: state.terminal_error?.code} : {}),
+      ...(recordEffectDeadline && denyEffect ? {deniedAccountReads, terminalError: state.terminal_error?.code} : {}),
       ...(resumePastReviewDeadline ? {observedAt: Date.now(), unavailableResults} : {}),
       rows: state.status === 'succeeded' && !resumePastReviewDeadline
         ? await execution.result(resultName).all() : undefined,
@@ -2751,7 +2751,7 @@ try {
         {step: 'model-answer', output: 'approved', exit: 77},
         {step: 'model-resume', output: 'held', exit: 77},
         {step: 'answer', output: 'approved', exit: 77},
-        {step: 'rce-resume', argument: 'resubmit', exit: 0},
+        {step: 'rce-resume', argument: 'resubmit', apply: true, exit: 0},
         {step: 'rce-resume', argument: 'resubmit', exit: 0},
       ];
       const expectedCalls = [[], [], [100, 200], [100, 200], [100, 200], [100, 200]];
@@ -2763,8 +2763,8 @@ try {
       let sourceObservations;
       for (const [index, phase] of phases.entries()) {
         const output = (await runChild('effect-run.mjs', rceEnvironment,
-          [phase.step, ...(phase.argument === undefined ? [] : [phase.argument])],
-          phase.exit)).trim();
+          [phase.step, ...(phase.argument === undefined ? [] : [phase.argument]),
+            ...(phase.apply ? ['apply'] : [])], phase.exit)).trim();
         if (phase.output !== undefined) assert.equal(output, phase.output);
         else {
           normalResult = JSON.parse(output);
@@ -2886,7 +2886,7 @@ try {
         {step: 'source-answer', output: 'approved', exit: 77},
         {step: 'source-resume', output: 'held', exit: 77},
         {step: 'answer', output: 'approved', exit: 77},
-        {step: 'rce-resume', argument: 'resubmit', exit: 0, interruptRetirement: true},
+        {step: 'rce-resume', argument: 'resubmit', apply: true, exit: 0, interruptRetirement: true},
         {step: 'rce-resume', argument: 'resubmit', exit: 0},
       ];
       let observations;
@@ -2904,7 +2904,7 @@ try {
           const held = sourceCustody(runId);
           assert.ok(held.reservation);
           await runChild('effect-run.mjs', {...rceEnvironment, PACKED_STOP_BEFORE_SOURCE_DELETION: pending[0]},
-            ['rce-resume', 'resubmit'], 78);
+            ['rce-resume', 'resubmit', 'apply'], 78);
           const stopped = JSON.parse(await readFile(join(root, 'interrupted-source-reads.json'), 'utf8'));
           assert.equal(stopped.sourceReadSessions, 0);
           assert.deepEqual(stopped.sourceProviderOpens, []);
@@ -2917,8 +2917,8 @@ try {
           interrupted = {runId, auxiliary, returned};
         }
         const output = (await runChild('effect-run.mjs', rceEnvironment,
-          [phase.step, ...(phase.argument === undefined ? [] : [phase.argument])],
-          phase.exit)).trim();
+          [phase.step, ...(phase.argument === undefined ? [] : [phase.argument]),
+            ...(phase.apply ? ['apply'] : [])], phase.exit)).trim();
         if (interrupted !== undefined) {
           const {runId, auxiliary, returned} = interrupted;
           const remains = await Promise.all(auxiliary.map(path => access(path).then(() => true, error => {
@@ -3367,14 +3367,10 @@ try {
       console.log('packed ' + transport + ' composed lost Effect response → reconciliation without resend passed');
       for (const boundary of ['expired-checkpoint', 'current-denial', 'valid-approval-after-answer-deadline']) {
         server.target.name = 'prior-name';
-        const currentAccountProbe = compositionKind === 'infer' && boundary === 'current-denial';
-        const recordDeadline = compositionKind === 'infer';
-        const useStoredDeadline = boundary !== 'current-denial' && (graphFamily !== undefined || recordDeadline);
+        const currentAccountProbe = boundary === 'current-denial';
         const scenario: ProfileEnvironment = {...rceEnvironment,
           ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport + '-' + boundary),
-          ...(recordDeadline ? {PACKED_RECORD_EFFECT_DEADLINE: '1'} : {}),
-          ...(!useStoredDeadline && boundary !== 'current-denial'
-            ? {PACKED_CHECKPOINT_TTL_MS: '30000'} : {})};
+          PACKED_RECORD_EFFECT_DEADLINE: '1'};
         // Keep the original submit and signer. The adopted HTTPS profile
         // allows the later process to observe the operator's current Account.
         const environment = await adoptComposition(scenario, undefined, currentAccountProbe ? true : undefined);
@@ -3392,19 +3388,11 @@ try {
           assert.equal(patches().length, writesBefore,
             'committing approval cannot itself send the Effect');
           const approved = boundary === 'valid-approval-after-answer-deadline';
-          const deadline = recordDeadline
-            ? JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8')) : undefined;
-          const recovery = {...environment,
-            ...(useStoredDeadline ? {PACKED_EFFECT_PAST_DEADLINE: '1'} : {}),
-            ...(boundary === 'current-denial' ? {PACKED_DENY_EFFECT: '1'} : {}),
-            ...(currentAccountProbe ? {PACKED_RCE_TRANSPORT: 'https'} : {})};
-          let previousPid = deadline?.pid;
-          if (!useStoredDeadline && boundary !== 'current-denial') {
-            const checkpoint = JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8'));
-            const until = Date.parse(checkpoint.expiresAt);
-            assert.ok(Number.isFinite(until), 'wait for the actual public Checkpoint deadline');
-            await new Promise(resolve => setTimeout(resolve, Math.max(0, until - Date.now() + 100)));
-          }
+          const deadline = JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8'));
+          const recovery = currentAccountProbe
+            ? {...environment, PACKED_DENY_EFFECT: '1', PACKED_RCE_TRANSPORT: 'https'}
+            : {...environment, PACKED_EFFECT_PAST_DEADLINE: '1'};
+          let previousPid = deadline.pid;
           for (let restart = 0; restart < 2; restart++) {
             const args = boundary === 'expired-checkpoint'
               ? ['rce-resume', 'expired-on-connect']
@@ -3419,13 +3407,11 @@ try {
                 addedRequests: server.seen.length - requestsBeforeResume, writes: patches().length - writesBefore,
               }));
             }
-            if (deadline) {
-              assert.deepEqual(done.ref, deadline.ref);
-              assert.equal(done.runId, deadline.runId);
-              assert.notEqual(done.pid, previousPid);
-              previousPid = done.pid;
-              if (!approved || restart > 0) assert.equal(server.seen.length, requestsBeforeResume);
-            }
+            assert.deepEqual(done.ref, deadline.ref);
+            assert.equal(done.runId, deadline.runId);
+            assert.notEqual(done.pid, previousPid);
+            previousPid = done.pid;
+            if (!approved || restart > 0) assert.equal(server.seen.length, requestsBeforeResume);
             // The common waiting-exit contract cancels an unanswered expired
             // Checkpoint; resumed current-authority refusal fails before send.
             const expectedStatus = approved ? 'succeeded'
@@ -3441,7 +3427,7 @@ try {
               id: item.path.split('/').at(-1), body: JSON.parse(item.body!)}));
             assert.deepEqual(writes, approved ? expectedWrites : [],
               'a closed unanswered Checkpoint or current denial cannot authorize a send');
-            if (approved && deadline) {
+            if (approved) {
               assert.equal(done.physicalStop, 'confirmed');
               assert.ok(done.observedAt > Date.parse(deadline.expiresAt));
               assert.deepEqual(done.unavailableResults, ['classified', 'updates']);
@@ -3503,7 +3489,7 @@ try {
       let result;
       for (let restart = 0; restart < 2; restart++) {
         result = JSON.parse((await runChild('effect-run.mjs', environment,
-          ['rce-resume', 'resubmit'])).trim());
+          ['rce-resume', 'resubmit', ...(enabled && restart === 0 ? ['apply'] : [])])).trim());
         assert.equal(result.status, 'succeeded');
         assert.deepEqual(result.rows, optionalEffectExpectations.rows);
         assert.deepEqual(result.columns, optionalEffectExpectations.columns);
