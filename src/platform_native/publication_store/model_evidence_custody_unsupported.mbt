@@ -125,6 +125,7 @@ pub fn ModelEvidenceCustody::persist(
   _self : ModelEvidenceCustody,
   capacity_refused~ : () -> Unit = () => (),
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  ignore(capacity_refused)
   Err(UnsupportedTarget)
 }
 
