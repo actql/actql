@@ -1253,6 +1253,69 @@ test "portable checkpoint row retains complete original envelope and canonical f
 }
 
 ///|
+test "inline approved Effect restores the exact capacity failure and completed claim" {
+  let (waiting, definition) = checkpoint_journal_test_original()
+  let limits = client_checkpoint_journal_limits()
+  let checkpoint_cid = waiting.artifact.checkpoint_cid
+  let resolution =
+    $|{"checkpoint_cid":"\{checkpoint_cid}","decision":"approved"}
+  let resolution_cid = "sha256:" + @sha.text_hex(resolution).unwrap()
+  let resolution = resolution.replace(
+    old="\"approved\"}",
+    new="\"approved\",\"resolution_cid\":\"\{resolution_cid}\"}",
+  )
+  let capacity = @checkpoint.issue_unsent_effect_capacity_run_state(
+    waiting.state.run_id,
+    waiting.updated_at,
+    waiting.declared_results,
+    limits,
+  ).unwrap()
+  fn terminal(claim : String) -> ClientCheckpointJournalRecord {
+    let verified =
+      $|{"approval_evidence":{"compatibility_approval":{"claims":["\{claim}"]},"kind":"effect_set"},"host_attestation":{},"resolution":\{resolution},"verified_reviewer_id":"reviewer","version":"actql-verified-checkpoint-resolution/0.1"}
+    let verified_cid = "sha256:" + @sha.text_hex(verified).unwrap()
+    {
+      ..waiting,
+      resolution_cid: Some(resolution_cid),
+      verified_wire: Some(
+        verified.replace(
+          old="\"verified_reviewer_id\"",
+          new="\"verified_resolution_cid\":\"\{verified_cid}\",\"verified_reviewer_id\"",
+        ),
+      ),
+      resume_intent_id: @checkpoint.resume_intent_id(
+        checkpoint_cid, resolution_cid, limits,
+      ),
+      resume_intent: Some({
+        state: ResumeCompleted,
+        generation: 1L,
+        claimant: "original-owner",
+        lease_expires_ms: 1L,
+      }),
+      state: @checkpoint.admit_run_state_wire(capacity, limits).unwrap(),
+    }
+  }
+  let original = terminal("effect_scope_approved")
+  let wire = client_checkpoint_journal_row_body(original).unwrap()
+  let selected = decode_client_checkpoint_journal_row(wire, definition, limits).unwrap()
+  assert_eq(selected.state.wire, capacity)
+  assert_eq(selected.resolution_cid, original.resolution_cid)
+  assert_eq(selected.verified_wire, original.verified_wire)
+  assert_true(
+    selected.resume_intent
+    is Some({ state: ResumeCompleted, generation: 1L, .. }),
+  )
+  assert_true(
+    decode_client_checkpoint_journal_row(
+      client_checkpoint_journal_row_body(terminal("invocation_scope_approved")).unwrap(),
+      definition,
+      limits,
+    )
+    is Err(InvalidMaterial),
+  )
+}
+
+///|
 test "a Run target read admits its own authorization without granting an Effect commit" {
   let (original, definition) = checkpoint_journal_test_original()
   let limits = client_checkpoint_journal_limits()

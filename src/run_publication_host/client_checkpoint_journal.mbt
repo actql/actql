@@ -737,7 +737,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     client_checkpoint_is_revalidation_failure(
       state, updated_at, declared_results, limits,
     )
-  let refused_effect_capacity = companion_effect &&
+  let refused_effect_capacity = effect_set &&
     effect_authorization is None &&
     state.status == Failed &&
     @checkpoint.issue_unsent_effect_capacity_run_state(
@@ -981,8 +981,16 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             !settlement_only &&
             unknown_effects.is_empty() &&
             (companion || empty_ledger) {
-            if refused_effect_revalidation ||
-              refused_effect_capacity ||
+            if refused_effect_capacity {
+              guard approval is Some(original) &&
+                original.claims ==
+                artifact.checkpoint.requirements.map(
+                  @checkpoint.checkpoint_requirement_token,
+                ) else {
+                return Err(invalid)
+              }
+              Ok(state_wire)
+            } else if refused_effect_revalidation ||
               (
                 (
                   artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
