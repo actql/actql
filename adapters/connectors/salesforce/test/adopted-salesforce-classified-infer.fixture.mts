@@ -35,7 +35,8 @@ const connector = 'crm-main', resource = 'Test_Record__c';
 const connection = 'cli', realization = 'salesforce-acquired';
 const taskId = 'model-task:packed-acquired-risk.v1', model = 'packed-acquired-risk-model';
 const secret = 'test-only-secret';
-const records = [{Id: 'a00000000000001', Name: 'record-1'}, {Id: 'a00000000000002', Name: 'record-2'}];
+const records = [{Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1'},
+  {Id: 'a00000000000002', Name: 'record-2', External_Key__c: 'key-2'}];
 const expected = records.map(({Id, Name}) => ({Id, outcome: 'ok', value: {reason: Name, risk: 'high'}}));
 const program = {
   version: 'actql/0.1', id: 'salesforce-classified-infer', stages: [{
@@ -193,7 +194,9 @@ async function install(t: TestContext, classification: Classification) {
   const configuration = join(directory, 'source');
   const selectedSite = classification === 'different-policy'
     ? {...site, resourceClassifications: {[resource]: 'restricted'}} : site;
-  const adopt = () => adoptSalesforceReadSiteForTest({directory, profile, site: selectedSite, siteFile,
+  const adoptedProfile = {...profile, queryAliases: [{name: 'crm_main.Test_Record__c', sourceRef: snapshot.source_ref,
+    sourceViewContractCid: snapshot.source_view_contract_cid, schemaContractCid: snapshot.carrier_schema_contract_cid}]};
+  const adopt = () => adoptSalesforceReadSiteForTest({directory, profile: adoptedProfile, site: selectedSite, siteFile,
     environment, realization, sourceConnection, resources: [resource], results: ['answer'], principal,
     artifactDirectory: runtime, storeObjects: 32, initializeSigning: true,
     prepareOperator: source => adoptModel(source, peer, snapshot, nativeArtifact.localRuntime.sha256),
@@ -244,7 +247,15 @@ async function verifyCold(saved: ColdRead) {
     assert.deepEqual(run.ref, saved.ref);
     const read = await run.status();
     assert.equal(read.run_id, saved.state.run_id);
-    assert.equal(read.revision, saved.state.revision);
+    const before = saved.state.result_availability?.answer;
+    if (before?.reason === 'verification_pending') {
+      assert.equal(saved.state.result_available, false);
+      assert.equal(read.result_availability?.answer?.reason, 'confirmed_present');
+      assert.equal(read.revision, saved.state.revision + 1);
+    } else {
+      assert.equal(read.revision, saved.state.revision);
+    }
+    assert.equal(read.result_available, true);
     assert.equal(read.status, 'succeeded');
     assert.equal(read.control?.physical_stop, 'confirmed');
     assert.deepEqual(sortedRows(await run.result('answer').all()), expected);
@@ -253,12 +264,17 @@ async function verifyCold(saved: ColdRead) {
   }
 }
 
-async function startSdk(client: Client, nonce: string) {
+async function startSdk(client: Client, nonce: string, t: TestContext) {
   const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
   assert.equal(checked.outcome, 'completed');
-  assert.equal(checked.report.runnable.verdict, 'yes');
+  assert.equal(checked.report.runnable.verdict, 'yes', JSON.stringify(checked.report));
   const submission = client.newSubmission({nonce});
-  const run = await client.start(program, {submissionRef: submission});
+  const run = await client.start(program, {submissionRef: submission}).catch(async error => {
+    const cause = error?.cause;
+    t.diagnostic(JSON.stringify({phase: 'submit', code: error.code, cause: cause?.code ?? cause?.name,
+      message: String(cause?.message ?? '').slice(0,400)}));
+    throw error;
+  });
   const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   assert.deepEqual(sortedRows(await run.result('answer').all()), expected);
@@ -277,7 +293,7 @@ async function startCli(fixture: Awaited<ReturnType<typeof install>>, nonce: str
     writeFile(join(fixture.configuration, submissionName), issued.stdout, {mode: 0o600, flag: 'wx'})]);
   const original = ['--submission-ref-file', submissionName];
   const checked = JSON.parse((await native('check', sourceName, '--format', 'aql-json', '--json')).stdout);
-  assert.equal(checked.report.runnable.verdict, 'yes');
+  assert.equal(checked.report.runnable.verdict, 'yes', JSON.stringify(checked.report));
   const started = native('run', '--program-file', sourceName, '--format', 'aql-json', '--json',
     ...original, '--request-id', nonce, '--operation-attempt-id', nonce);
   const pid = started.child.pid;
@@ -300,6 +316,7 @@ async function assertPositive(t: TestContext, transport: Transport) {
   const account = await fixture.adopt();
   assert.deepEqual(fixture.requests(), []);
   assert.deepEqual(fixture.peer.counts(), {posts: 0, connections: 0});
+  t.after(() => t.diagnostic(JSON.stringify({transport, sourceRequests: fixture.requests(), modelCounts: fixture.peer.counts()})));
   const nonce = `salesforce-classified-${transport}`;
   let started: Awaited<ReturnType<typeof startSdk>>;
   if (transport === 'cli') {
@@ -310,7 +327,7 @@ async function assertPositive(t: TestContext, transport: Transport) {
     try {
       if (host) setDefaultCACertificates([...priorCa, host.ca.toString('utf8')]);
       const client = host ? await remote(host.endpoint, host.token) : await local(fixture.directory);
-      try {started = await startSdk(client, nonce);} finally {await client.close();}
+      try {started = await startSdk(client, nonce, t);} finally {await client.close();}
     } finally {
       setDefaultCACertificates(priorCa);
       await host?.close();
@@ -368,13 +385,49 @@ if (process.argv[2] === '--cold') {
     assert.deepEqual(fixture.requests(), []);
     assert.deepEqual(fixture.peer.counts(), {posts: 0, connections: 0});
   });
+  test('adopted Salesforce cannot send to a Model denied by the current HTTPS Account', async t => {
+    const fixture = await install(t, 'classified');
+    const originallyAllowed = JSON.parse((await fixture.adopt()).toString('utf8'));
+    const original = originallyAllowed.entries.find((entry: {entry_id: string}) => entry.entry_id === 'model-infer');
+    assert.equal(original?.outcome, 'allow');
+    const current = Buffer.from(canonicalJson({...originallyAllowed, entries: originallyAllowed.entries.map(
+      (entry: {entry_id: string}) => entry === original ? {...entry, outcome: 'deny'} : entry)}));
+    const host = await openHttps(fixture, current);
+    const priorCa = getCACertificates('default');
+    try {
+      setDefaultCACertificates([...priorCa, host.ca.toString('utf8')]);
+      const client = await remote(host.endpoint, host.token);
+      try {
+        const submission = client.newSubmission({nonce: 'salesforce-current-model-denied'});
+        const run = await client.start(program, {submissionRef: submission});
+        const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
+        t.diagnostic(JSON.stringify({
+          observation: state.status, reason: state.terminal_error?.code,
+          message: state.terminal_error?.message, physicalStop: state.control?.physical_stop,
+          source: fixture.requests().length, model: fixture.peer.counts(),
+        }));
+        assert.equal(state.status, 'failed');
+        assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+        assert.equal(state.terminal_error?.message, 'The current Account refused Model activation');
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        assert.equal(state.result_available, false);
+      } finally {
+        await client.close();
+      }
+    } finally {
+      setDefaultCACertificates(priorCa);
+      await host.close();
+    }
+    assert.deepEqual(fixture.peer.counts(), {posts: 0, connections: 0});
+    fixture.peer.assertHealthy();
+  });
   test('adopted Salesforce cannot open the original publication under a different Site policy', async t => {
     const fixture = await install(t, 'different-policy');
     await fixture.adopt();
     await assert.rejects(async () => {
       const client = await local(fixture.directory);
       await client.close();
-    }, {code: 'InstalledSourceInitializationUnavailable'});
+    }, {code: 'InvalidInstalledSourceProfile'});
     assert.deepEqual(fixture.requests(), []);
     assert.deepEqual(fixture.peer.counts(), {posts: 0, connections: 0});
   });
