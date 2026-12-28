@@ -293,10 +293,7 @@ pub fn local_project_mock_file_bindings(
     let limits = local_project_mock_file_limits()
     let provider = match
       @row_file.prepare_native_relation_file_provider(
-        physical,
-        selection,
-        limits,
-        response_measured=true,
+        physical, selection, limits,
       ) {
       Ok(value) => value
       Err(_) => return Err(InvalidSpecification)
@@ -629,7 +626,6 @@ pub fn local_project_mock_row_bindings(
         declaration,
         selection,
         limits,
-        response_measured=true,
         ordered_fields~,
         measure_flat_read=true,
       ) {

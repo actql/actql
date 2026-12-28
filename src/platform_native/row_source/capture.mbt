@@ -1024,7 +1024,7 @@ fn prepare_native_relation_file_capture_original(
             attempt => owner.verify(attempt),
             limits.page.max_bytes.to_int64(),
             limits.page.max_bytes.to_int64(),
-            response_capacity=provider.physical.response_measured,
+            response_capacity=true,
           ).map_err(issue => ManagedRead(issue)),
         )
       ManagedFileInputAcquisition(acquisition, read, selected, provider) => {
@@ -1446,7 +1446,6 @@ fn NativeRelationFileCapture::admit_response(
   }
   let mut query_parser_capacity : @execution.ExecutionCapacity? = None
   if self.response_provider is Some(provider) &&
-    provider.response_measured &&
     self.responses is Some(original) {
     let capacity = match self.acquisition {
       Some(ManagedFileQueryAcquisition(_, _, _)) => {
@@ -1476,9 +1475,7 @@ fn NativeRelationFileCapture::admit_response(
       raise FileCaptureStop(Unavailable)
     }
   }
-  if self.responses is None &&
-    self.response_provider is Some(provider) &&
-    provider.response_measured {
+  if self.responses is None && self.response_provider is Some(provider) {
     guard self.content is Some(content) &&
       content.input is Some(input) &&
       self.metadata is Some(metadata) &&

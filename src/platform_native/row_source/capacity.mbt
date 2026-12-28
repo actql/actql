@@ -149,8 +149,7 @@ fn file_capture_metadata_capacity(
   } else {
     0L
   }
-  let response_quote = if prepared_provider is Some(provider) &&
-    provider.response_measured {
+  let response_quote = if prepared_provider is Some(provider) {
     // The original admitted Contract has at most n nodes. These are the same
     // five bounded quote walks documented by the caller preflight inventory,
     // now inside the retained reader before its charged-response grow. Their
@@ -730,13 +729,9 @@ fn file_capture_construction_capacity(
     | ManagedFileQueryListingAcquisition(_, _, _) => true
     _ => false
   }
-  let response_bound = if prepared_provider
-    .map(provider => provider.response_measured)
-    .unwrap_or(false) {
-    Some(Int32::max(1, response_bytes.unwrap_or(1)))
-  } else {
-    None
-  }
+  let response_bound = prepared_provider.map(_ => {
+    Int32::max(1, response_bytes.unwrap_or(1))
+  })
   let metadata_bytes = match
     file_capture_metadata_capacity(
       selection,
@@ -751,22 +746,16 @@ fn file_capture_construction_capacity(
   // retains the actual raw physical file/decoder provider until final close.
   let (metadata_retained, metadata_execution) = match original {
     ManagedFileKeyedAcquisition(_, _, provider, _) => {
-      let capacity = if provider.response_measured {
-        match
-          file_capture_provider_capacity(
-            provider.selection,
-            provider.limits,
-            @rows.relation_document_prepared_contract(
-              provider.prepared_contract,
-            ),
-            prepared_contract=Some(provider.prepared_contract),
-            response_bytes=response_bound,
-          ) {
-          Some(value) => value
-          None => return None
-        }
-      } else {
-        provider.capacity
+      let capacity = match
+        file_capture_provider_capacity(
+          provider.selection,
+          provider.limits,
+          @rows.relation_document_prepared_contract(provider.prepared_contract),
+          prepared_contract=Some(provider.prepared_contract),
+          response_bytes=response_bound,
+        ) {
+        Some(value) => value
+        None => return None
       }
       guard @execution.checked_preparation_add_product(
           metadata_bytes,

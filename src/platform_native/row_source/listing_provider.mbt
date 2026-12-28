@@ -38,15 +38,7 @@ pub fn prepare_native_relation_file_listing_provider(
     !file_listing_fields_valid(physical, fields) {
     return Err(InvalidInput)
   }
-  guard file_listing_provider_capacity(
-      physical,
-      if physical.response_measured {
-        Some(1)
-      } else {
-        None
-      },
-    )
-    is Some(capacity) else {
+  guard file_listing_provider_capacity(physical, Some(1)) is Some(capacity) else {
     return Err(Capacity)
   }
   // The listing inventory already contains the physical typed projection.

@@ -168,7 +168,6 @@ test "Prepared File provider quotes its exact ordered projection" {
     declaration,
     selection,
     limits,
-    response_measured=true,
     ordered_fields=Some(["site", "serial"]),
   ).unwrap()
   assert_true(selected.ordered_key is Some(_))
@@ -255,10 +254,7 @@ test "completed Native Query keeps its full original typed projection and initia
     primary_identity: "id",
   }
   let provider = prepare_native_relation_file_provider(
-    declaration,
-    selection,
-    limits,
-    response_measured=true,
+    declaration, selection, limits,
   ).unwrap()
   let contract = @rows.relation_document_prepared_contract(
     provider.prepared_contract,
@@ -349,14 +345,10 @@ test "declared flat File read quotes received backing with original admission li
     declaration,
     selection,
     limits,
-    response_measured=true,
     measure_flat_read=true,
   ).unwrap()
   let full = prepare_native_relation_file_provider(
-    declaration,
-    selection,
-    limits,
-    response_measured=true,
+    declaration, selection, limits,
   ).unwrap()
   let measured = provider.read_projection_backing_page(Some(62)).unwrap()
   let expected_nodes = Int32::min(limits.page.max_nodes, 62)
@@ -650,7 +642,6 @@ test "Native target Text response backing keeps original guards and maximum" {
       primary_identity: "id",
     },
     limits,
-    response_measured=true,
   ).unwrap()
   let contract = @rows.relation_document_prepared_contract(
     provider.prepared_contract,
@@ -722,7 +713,6 @@ test "managed File Query funds the parsed document before the measured projectio
       page: { ..original.page, max_bytes: 1048576, },
       max_work: 16777216,
     },
-    response_measured=true,
     measure_flat_read=true,
   ).unwrap()
   let (selected, limits) = provider.query_read(10001).unwrap()
