@@ -453,16 +453,11 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
   JSON.stringify({...storage, replaceExactRecord}, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
   JSON.stringify(publication, null, 2) + ' as const;\n\n' +
-  'export const localSqliteContentEvidenceStartup = ' + JSON.stringify(contentEvidenceStartup, null, 2) + ' as const;\n\n' +
-  'export const localSqlitePhysicalObjectCatalog = ' + JSON.stringify(physicalObjectCatalog, null, 2) + ' as const;\n\n' +
-  'export const localSqliteObservationFormat = ' +
-  JSON.stringify({...observation, seed: observationSeed, readRunRequest: observationRunRequest, readRunDefinition: observationRunDefinition}, null, 2) + ' as const;\n\n' +
   'export const localSqliteCombinedFormat = {\n' +
   '  ...localSqliteFormat,\n' +
   `  applicationId: ${combinedId},\n` +
-  '  catalog: [...localSqliteFormat.catalog, ' + combinedIndexes.map(entry => quoted(entry)).join(', ') +
-  ', ...Object.values(localSqlitePhysicalObjectCatalog), ...localSqliteObservationFormat.catalog, ' +
-  quoted(explanationRetirement) + '],\n' +
+  '  catalog: [...localSqliteFormat.catalog, ' +
+  [...combinedAdditions, explanationRetirement].map(entry => quoted(entry)).join(', ') + '],\n' +
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
   `  seed: ${quoted(seedCombined)},\n` +
   `  readPrivateEffectResultRecovery: ${quoted(readPrivateEffectResultRecovery)},\n` +
