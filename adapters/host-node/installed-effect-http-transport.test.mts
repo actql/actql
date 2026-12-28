@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledCreateHttp, bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
-import {createOriginalUndiciFetch, originalModelHttpEndpoint} from './original-model-http-transport.mjs';
+import {createOriginalUndiciFetch, originalModelHttpEndpoint, prepareOriginalUndiciFetch,
+  standardOriginalModelAcquisitionLimits} from './original-model-http-transport.mjs';
 
 import type {TestContext} from 'node:test';
 
 const grantCid = 'sha256:' + 'e'.repeat(64);
 const secretPath = 'installed-token';
-const body = '{"variables":{"subjectId":"I_7","body":"saved"}}';
+const body = '{"variables":{"subjectId":"I_7","body":"saved 😀"}}';
 const names = ['x-github-api-version', 'accept', 'content-type'];
 const values = ['2022-11-28', 'application/json', 'application/json'];
 
@@ -18,10 +19,11 @@ async function setup(t: TestContext, resolveSecret: Parameters<typeof bindInstal
   const lifetime = new AbortController();
   const request = {origin: server.origin, path: '/graphql', operation: 'github:issues:comment:create',
     method: 'POST', headers: [[names[0], values[0]]] as const, responseHeaders: ['x-github-request-id'],
-    body, secretPath, maxRequestBytes: 4096, maxResponseBytes: 4096};
+    body, secretPath, maxRequestBytes: Buffer.byteLength(body), maxResponseBytes: 4096};
   const scope = {resourceOrigin: server.origin, principal: 'operator', siteKey: 'github-site'};
   const credential = {ca: server.ca, scope, maxSecretBytes: 128, resolveSecret, now: Date.now};
-  const bind = (selected: Parameters<typeof bindInstalledEffectHttpExchange>[1] = credential) => bindInstalledEffectHttpExchange(request,
+  const bind = (selected: Parameters<typeof bindInstalledEffectHttpExchange>[1] = credential,
+    maxRequestBytes = request.maxRequestBytes) => bindInstalledEffectHttpExchange({...request, maxRequestBytes},
     selected, grantCid, lifetime.signal, () => lifetime.signal.throwIfAborted());
   const expiresAt = Date.now() + 60_000;
   const url = server.origin + request.path;
@@ -48,6 +50,16 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
   await assert.rejects(prepare(f.url, secretPath, 0, 'POST', names, values, body), {code: 'InstalledEffectCredentialExpired'});
   assert.throws(() => f.bind({...f.credential, scope: {...f.scope, resourceOrigin: 'https://foreign.invalid'}}),
     {code: 'ForeignInstalledEffectTransport'});
+  const oneShort = Buffer.byteLength(body) - 1;
+  assert.throws(() => f.bind(f.credential, oneShort), {code: 'ForeignInstalledEffectTransport'});
+  const limits = {maxBytes: 4096, maxChunkBytes: 4096, maxChunks: 256, maxHeaderBytes: 16384,
+    observedHeaders: ['x-github-request-id']};
+  const fetch = createOriginalUndiciFetch({endpoint: f.url,
+    requestLimits: {maxBytes: oneShort, maxHeaderBytes: 16384, maxHeaders: 32},
+    responseLimits: limits, physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits});
+  assert.throws(() => prepareOriginalUndiciFetch(fetch, f.url, {
+    method: 'POST', body, redirect: 'error', signal: f.lifetime.signal, headers: [],
+  }, limits), {code: 'UndiciOriginalRequestMismatch'});
   assert.deepEqual(scopes, []);
   for (const token of ['', 'a b', 'a\n', 'é', 'x'.repeat(f.credential.maxSecretBytes + 1)]) {
     const invalid = f.bind({...f.credential, resolveSecret: () => token});

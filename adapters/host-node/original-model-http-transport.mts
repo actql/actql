@@ -1,4 +1,4 @@
-import {credentialTokenFits, modelHttpCredentialEnvironmentValid, registeredSdkCredentialWirePositionValid,
+import {credentialTokenFits, effectHttpOriginal, modelHttpCredentialEnvironmentValid, registeredSdkCredentialWirePositionValid,
   registeredSdkRequestHeaderCountValid} from '@actql/client-wire';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
@@ -31,9 +31,11 @@ interface OriginalTransportSelection {
   credential?: CredentialBinding;
   certificateAuthority?: Buffer;
 }
+type CheckedEffectBody = Readonly<{body: string; maximum: number}>;
 interface OriginalInstallation extends OriginalTransportSelection {
   endpoint: string;
   maxBytes: number; maxHeaderBytes: number; maxHeaders: number;
+  checkedEffectBody?: string;
 }
 type OriginalSourceDeadline = Readonly<{expiresAt: number; keyed: boolean}>;
 
@@ -265,7 +267,7 @@ export function createOriginalUndiciFetch(options: OriginalFetchOptions & {metho
 function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits,
   transportTimeouts, registeredCredential, certificateAuthority, method = 'POST'}:
   OriginalFetchOptions & {method?: OriginalHttpMethod | 'DELETE'},
-  installedEffectTarget?: Readonly<{origin: string; path: string}>) {
+  installedEffectTarget?: Readonly<{origin: string; path: string; checkedEffect?: CheckedEffectBody}>) {
   const installedDelete = method === 'DELETE' && installedEffectTarget !== undefined && registeredCredential === undefined;
   if (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH' && !installedDelete) {
     throw issue('UndiciOriginalMethodUnavailable');
@@ -289,8 +291,11 @@ function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, phy
   const credential = registeredCredential === undefined ? undefined :
     snapshotRegisteredCredential(registeredCredential, endpoint, url.protocol);
   const {maxBytes, maxHeaderBytes, maxHeaders} = requestLimits ?? {};
+  const checkedEffect = installedEffectTarget?.checkedEffect;
   if (![maxBytes, maxHeaderBytes].every(positive) ||
-      typeof maxHeaders !== 'number' || !registeredSdkRequestHeaderCountValid(maxHeaders)) {
+      typeof maxHeaders !== 'number' || !registeredSdkRequestHeaderCountValid(maxHeaders) ||
+      (checkedEffect !== undefined && (maxBytes !== Math.max(1, checkedEffect.maximum) ||
+        registeredCredential !== undefined))) {
     throw issue('UndiciOriginalRequestLimitsUnavailable');
   }
   const limits = fixedInferResponseLimits(responseLimits);
@@ -302,6 +307,7 @@ function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, phy
   });
   const original: OriginalInstallation = {endpoint, origin: url.origin,
     path: installedEffectTarget?.path ?? url.pathname, method, maxBytes, maxHeaderBytes, maxHeaders, limits, acquisition};
+  if (checkedEffect !== undefined) original.checkedEffectBody = checkedEffect.body;
   if (timeouts !== undefined) original.timeouts = timeouts;
   if (credential !== undefined) original.credential = credential;
   if (certificateAuthority !== undefined) original.certificateAuthority = certificateAuthority;
@@ -339,7 +345,9 @@ export function prepareOriginalUndiciFetch(fetch: unknown, input: unknown, init:
   const requestBody = init?.body;
   const bodyless = original.method === 'GET' || original.method === 'DELETE';
   const exactBody = bodyless ? requestBody === undefined :
-    typeof requestBody === 'string' && Buffer.byteLength(requestBody) <= original.maxBytes;
+    typeof requestBody === 'string' && (original.checkedEffectBody === undefined
+      ? Buffer.byteLength(requestBody) <= original.maxBytes
+      : requestBody === original.checkedEffectBody);
   if (input !== original.endpoint || init?.method !== original.method || !exactBody ||
       init.redirect !== 'error' || !(init.signal instanceof AbortSignal) ||
       !Array.isArray(init.headers) || init.headers.length > original.maxHeaders ||
@@ -663,15 +671,48 @@ export async function prepareInstalledModelHttp(
   }, {body, signal: controller.signal, controller, headers});
 }
 
+type CredentialPortOptions = Omit<OriginalFetchOptions, 'registeredCredential'> &
+  {method: OriginalHttpMethod | 'DELETE'; origin: string; path: string};
+type EffectCredentialPortOptions = Omit<CredentialPortOptions, 'origin' | 'path' | 'endpoint' | 'method'>;
+type BorrowHeader<Selection> = (selection: Selection, expiresAtMs: number) => Promise<readonly [string, string]>;
+
 // The installed physical connector supplies its own credential resolution.
 // MoonBit checks original use authority after this port returns the transport.
-export function bindOriginalUndiciCredentialPort<Selection = string>(options: Omit<OriginalFetchOptions, 'registeredCredential'> &
-  {method: OriginalHttpMethod | 'DELETE'; origin: string; path: string},
-  controller: AbortController, borrowHeader: (selection: Selection, expiresAtMs: number) =>
-    Promise<readonly [string, string]>, keyedSourceDeadline?: boolean) {
-  // Only this credential port holds the transport selected for the Effect.
+export function bindOriginalUndiciCredentialPort<Selection = string>(options: CredentialPortOptions, controller: AbortController,
+  borrowHeader: BorrowHeader<Selection>, keyedSourceDeadline?: boolean) {
+  return bindCredentialPort(options, controller, borrowHeader, keyedSourceDeadline);
+}
+
+// Only this binder may lend a body already matched against the common Effect original.
+export function bindOriginalUndiciEffectRequest(...original: Parameters<typeof effectHttpOriginal>) {
+  const binding = effectHttpOriginal(...original);
+  if (binding === undefined) return undefined;
+  const [origin, , path, , , , body, maximum] = original;
+  return {
+    credentialReference: binding.credentialReference,
+    prepareRequest(...request: Parameters<typeof binding.prepareRequest>) {
+      const [url, reference, verb, names, values, wireBody, expiresAt, now, preparePhysical, refuse] = request;
+      const admitted = binding.prepareRequest(url, reference, verb, names, values,
+        wireBody, expiresAt, now, preparePhysical, refuse);
+      const ownedNames = [...names], ownedValues = [...values];
+      return {
+        ...admitted,
+        prepareTransport(options: EffectCredentialPortOptions, controller: AbortController, borrowHeader: BorrowHeader<string>) {
+          const selected = {...options, endpoint: url, origin, path, method: admitted.verb};
+          const prepare = bindCredentialPort(selected, controller, borrowHeader, undefined, {body, maximum});
+          return prepare(url, reference, expiresAt, verb, ownedNames, ownedValues, wireBody);
+        },
+      };
+    },
+  };
+}
+
+function bindCredentialPort<Selection>(options: CredentialPortOptions, controller: AbortController,
+  borrowHeader: BorrowHeader<Selection>, keyedSourceDeadline?: boolean, checkedEffect?: CheckedEffectBody) {
   const {responseLimits, origin, path} = options;
-  const fetch = selectOriginalUndiciFetch(options, {origin, path});
+  const fetch = selectOriginalUndiciFetch(options, {
+    origin, path, ...(checkedEffect === undefined ? {} : {checkedEffect}),
+  });
   return async (url: string, selection: Selection, expiresAtMs: number, method: string,
     names: string[], values: string[], body: string) => {
     if (method === 'DELETE' && body !== '') throw issue('UndiciOriginalRequestMismatch');

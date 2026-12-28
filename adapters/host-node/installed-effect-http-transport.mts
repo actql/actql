@@ -1,8 +1,8 @@
-import {credentialHttpRequestHeaderLimit, effectHttpOriginal, effectHttpReadLimits,
+import {credentialHttpRequestHeaderLimit, effectHttpReadLimits,
   validCredentialGrantCid} from '@actql/client-wire';
 import {httpsCredentialResponseHeaderByteLimit} from '../host-common/node-http-request-validation.mjs';
 import {
-  bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits,
+  bindOriginalUndiciEffectRequest, standardOriginalModelAcquisitionLimits, type OriginalResponse,
 } from './original-model-http-transport.mjs';
 
 type InstalledRequest = Readonly<{
@@ -27,8 +27,10 @@ type SiteCredential = Readonly<{
   now(): number;
 }>;
 
-type PreparedTransport = Pick<Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>,
-  'invoke' | 'cleanup'>;
+type PreparedTransport = Readonly<{
+  invoke(): Promise<OriginalResponse>;
+  cleanup(): Promise<boolean>;
+}>;
 
 export const installedEffectHttpSizing = Object.freeze({
   response_header_bytes: httpsCredentialResponseHeaderByteLimit,
@@ -58,7 +60,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
   if (typeof resourceOrigin !== 'string' || (body !== undefined && typeof body !== 'string')) {
     refuse('ForeignInstalledEffectTransport');
   }
-  const binding = effectHttpOriginal(origin, resourceOrigin, path, method, request.secretPath,
+  const binding = bindOriginalUndiciEffectRequest(origin, resourceOrigin, path, method, request.secretPath,
     typeof siteKey === 'string' ? siteKey : '', body ?? '', maxRequestBytes, request.headers,
     credential.authentication?.name, credential.authentication?.prefix);
   if (binding === undefined) refuse('ForeignInstalledEffectTransport');
@@ -67,7 +69,6 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
     refuse('ForeignInstalledEffectTransport');
   }
   const ca = trust === undefined ? undefined : Buffer.from(trust.buffer, trust.byteOffset, trust.byteLength);
-  const endpoint = origin + path;
   const maxHeaderBytes = httpsCredentialResponseHeaderByteLimit;
   const readQuantum = Math.min(maxResponseBytes, installedEffectHttpSizing.response_read_quantum);
   const maxReads = installedEffectHttpSizing.max_reads;
@@ -88,7 +89,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
       live.throwIfAborted();
     };
     try {
-      const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, origin, path, method: admitted.verb, responseLimits,
+      const transport = await admitted.prepareTransport({responseLimits,
         requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes,
           maxHeaders: credentialHttpRequestHeaderLimit() + 3},
         physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
@@ -98,7 +99,6 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
           credential.resolveSecret(Object.freeze({
             ...credential.scope, operation, grantCid, secretPath: selection, expiresAtMilliseconds,
           }), live), checkLive));
-      const transport = await prepareOriginal(url, secretPath, expiresAt, verb, [...names], [...values], wireBody);
       // From here the caller owns the original. Even a late cancellation has
       // to return this carrier so the existing Native cleanup can join it.
       let started = false, stopping = false;
