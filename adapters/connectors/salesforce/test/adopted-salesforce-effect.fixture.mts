@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {execFile, execFileSync, fork, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
-import {writeFileSync} from 'node:fs';
-import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {constants, writeFileSync} from 'node:fs';
+import {copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
@@ -970,8 +970,11 @@ async function checkAdoptedSalesforceIdentities(
 
 export function registerSalesforceApprovalTests() {
   registerSalesforceSourceEffectTest('query');
-  for (const entry of ['cli', 'sdk'] as const) {
-    test(`adopted Salesforce ReadAccess uses the registered reviewer through ${entry}`, async t => {
+  for (const entry of ['cli', 'cli-replaced-key', 'sdk'] as const) {
+    const name = entry === 'cli-replaced-key'
+      ? 'adopted Salesforce ReadAccess refuses a replaced registered reviewer key from the CLI'
+      : `adopted Salesforce ReadAccess uses the registered reviewer through ${entry}`;
+    test(name, async t => {
       const id = 'a00000000000001';
       const options = {initialTransport: 'local', valuesIds: [id], targetReadOutcome: 'delegate',
         effectReviewReaders: [principal], storeObjects: 9,
@@ -1004,14 +1007,43 @@ export function registerSalesforceApprovalTests() {
       assert.equal(checkpoint?.kind, 'read_access');
       assert.equal(org.seen.length, first);
       assert.deepEqual(reviewerGrants(), []);
+      await writeFile(join(directory, 'named-read-ref.json'), canonicalJson(ref), {mode: 0o600, flag: 'wx'});
+      await writeFile(join(directory, 'named-read-submission.json'), canonicalJson(submissionRef),
+        {mode: 0o600, flag: 'wx'});
+      const savedStatus = async (): Promise<RunState> => {
+        const {stdout} = await native('status', '--ref-file', 'named-read-ref.json',
+          '--submission-ref-file', 'named-read-submission.json', '--json');
+        const saved = JSON.parse(stdout);
+        assert.deepEqual(saved.ref, ref);
+        assert.deepEqual(saved.submissionRef, submissionRef);
+        assert.equal(saved.state.run_id, held.run_id);
+        return saved.state;
+      };
       const signal = AbortSignal.timeout(15_000);
       let savedAnswer: SignedCheckpointAnswer | undefined;
       if (entry !== 'sdk') {
-        await assert.rejects(native('approve', checkpoint.checkpoint_id, '--signer', 'unregistered-read-reviewer'),
-          (error: {stderr?: string}) => /LocalConfiguredCheckpointSignerUnavailable/u.test(error.stderr ?? ''));
+        const unavailable = (error: {stderr?: string}) =>
+          /LocalConfiguredCheckpointSignerUnavailable/u.test(error.stderr ?? '');
+        const approve = (reviewer: string) =>
+          native('approve', checkpoint.checkpoint_id, '--signer', reviewer, '--wait', '--json');
+        await assert.rejects(approve('unregistered-read-reviewer'), unavailable);
         assert.deepEqual(reviewerGrants(), []);
         assert.equal(org.seen.length, first);
-        await native('approve', checkpoint.checkpoint_id, '--signer', readSigner.reviewerId, '--wait', '--json');
+        if (entry === 'cli-replaced-key') {
+          const key = readSigner.privateKeyPath;
+          const original = await stat(key, {bigint: true});
+          await copyFile(key, key + '.replacement', constants.COPYFILE_EXCL);
+          await rename(key + '.replacement', key);
+          assert.notEqual((await stat(key, {bigint: true})).ino, original.ino);
+          await assert.rejects(approve(readSigner.reviewerId), unavailable);
+          const saved = await savedStatus();
+          assert.equal(saved.status, 'waiting_checkpoint');
+          assert.deepEqual(saved.checkpoint, checkpoint);
+          assert.deepEqual(reviewerGrants(), []);
+          assert.equal(org.seen.length, first);
+          return;
+        }
+        await approve(readSigner.reviewerId);
       } else {
         assert.ok(signer);
         const {client, close} = await open('local');
@@ -1050,18 +1082,11 @@ export function registerSalesforceApprovalTests() {
         assert.equal(grant.checkpoint_kind, 'read_access');
         assert.equal(grant.checkpoint_cid, checkpoint.checkpoint_cid);
       }
-      await writeFile(join(directory, 'named-read-ref.json'), canonicalJson(ref), {mode: 0o600, flag: 'wx'});
-      await writeFile(join(directory, 'named-read-submission.json'), canonicalJson(submissionRef),
-        {mode: 0o600, flag: 'wx'});
-      const cold = JSON.parse((await native('status', '--ref-file', 'named-read-ref.json',
-        '--submission-ref-file', 'named-read-submission.json', '--json')).stdout);
-      assert.deepEqual(cold.ref, ref);
-      assert.deepEqual(cold.submissionRef, submissionRef);
-      assert.equal(cold.state.run_id, held.run_id);
-      assert.equal(cold.state.status, 'waiting_checkpoint');
-      assert.equal(cold.state.checkpoint?.kind, 'effect_set');
-      assert.notEqual(cold.state.checkpoint.checkpoint_cid, checkpoint.checkpoint_cid);
-      assert.equal(cold.state.control?.physical_stop, 'confirmed');
+      const cold = await savedStatus();
+      assert.equal(cold.status, 'waiting_checkpoint');
+      assert.equal(cold.checkpoint?.kind, 'effect_set');
+      assert.notEqual(cold.checkpoint.checkpoint_cid, checkpoint.checkpoint_cid);
+      assert.equal(cold.control?.physical_stop, 'confirmed');
       if (entry === 'sdk') {
         assert.ok(savedAnswer);
         const replay = await runLocalUpdateStep({host: hostInput, kind: 'replay-read',
@@ -1069,8 +1094,8 @@ export function registerSalesforceApprovalTests() {
         assert.equal(replay.kind, 'replay-read');
         assert.notEqual(replay.pid, process.pid);
         assert.equal(replay.state.run_id, held.run_id);
-        assert.deepEqual(replay.state.checkpoint, cold.state.checkpoint);
-        assert.deepEqual(replay.state.control, cold.state.control);
+        assert.deepEqual(replay.state.checkpoint, cold.checkpoint);
+        assert.deepEqual(replay.state.control, cold.control);
       }
       assert.deepEqual(reviewerGrants(), grants);
       assert.deepEqual(calls(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
