@@ -8,16 +8,6 @@ type PhysicalResponse = Parameters<typeof readBoundedInferResponse>[0];
 type RawObservation = Awaited<ReturnType<typeof readBoundedInferResponse>> & {observedAt: unknown};
 type OriginalHttpInit = Readonly<{method: 'POST'; body: string; headers: unknown;
   redirect: 'error'; signal: AbortSignal}>;
-interface PreparedHttpTransport {
-  invoke(): Promise<PhysicalResponse>;
-  cleanup(): Promise<boolean>;
-  finishResponse?(): void;
-  bindCredential?(): void;
-}
-// Installed Host only. This selects a physical child before Entry. It cannot
-// issue a Model Call, a credential grant, or a Raw receipt.
-export type PrepareHttpTransport = (endpoint: string, init: OriginalHttpInit,
-  limits: ResponseLimits, controller: AbortController) => Readonly<PreparedHttpTransport> | undefined;
 interface SavedRaw {response?: unknown}
 type PersistRaw = (call: unknown, raw: RawObservation) => SavedRaw | PromiseLike<SavedRaw>;
 type BoundPersistence = PersistRaw & {cleanup(call: unknown): unknown};
@@ -48,7 +38,6 @@ interface HttpRuntime {
   clientProgramModelPhysicalPending(): unknown;
   clientProgramModelPhysicalUnknown(): unknown;
   clientProgramModelPhysicalSavedChat(response: unknown): unknown;
-  clientProgramModelPhysicalIoObservation?(call: unknown, retired: boolean, observed: unknown): unknown;
   clientProgramReadReconciledInferRawUsage(original: unknown, response: unknown, quantum: number): unknown;
 }
 // Unchecked original Common/physical port views. Existing guards and same-entry
@@ -58,13 +47,10 @@ type PhysicalOptions = Omit<Projection, 'limits' | 'moon'> & {moon: Projection['
   requestLimits: RequestLimits | undefined; responseLimits: ResponseLimits | undefined;
   profile: unknown; installation: unknown; quantities: QuantityCapacity['perAttempt'] | undefined;
   fetch: ((endpoint: string, init: unknown) => unknown) | undefined;
-  prepareTransport?: PrepareHttpTransport;
-  needsCredential?: boolean;
   notify: (() => unknown) | undefined; observeAt: (() => unknown) | undefined;
   checked: ((value: unknown) => unknown) | undefined; signal?: AbortSignal;
   persistRaw?: PersistRaw; cleanupRaw?: (call: unknown) => unknown;
-  rawCaptureBinder?: (bind: (registration: unknown, persistence: BoundPersistence) => void,
-    prepareCredential?: () => void) => unknown;
+  rawCaptureBinder?: (bind: (registration: unknown, persistence: BoundPersistence) => void) => unknown;
 };
 interface UnreadResponse {body?: null | {cancel(): unknown}}
 
@@ -79,12 +65,10 @@ const positive = (value: unknown): value is number => Number.isSafeInteger(value
 export function createHttpChatPreflight({moon, admittedProvider, request,
   modelId, taskCid, promptCid, outputSchemaCid, modelSelector, projectionLimits,
   endpoint, headers, requestLimits, responseLimits, profile, installation,
-  quantities, fetch, prepareTransport, needsCredential = false, notify, observeAt, checked, signal,
+  quantities, fetch, notify, observeAt, checked, signal,
   persistRaw, cleanupRaw, rawCaptureBinder}: PhysicalOptions) {
   const deferred = rawCaptureBinder !== undefined;
-  if (!(prepareTransport === undefined ? typeof fetch === 'function' :
-      typeof prepareTransport === 'function' && fetch === undefined) ||
-      typeof needsCredential !== 'boolean' || needsCredential && (prepareTransport === undefined || !deferred) ||
+  if (typeof fetch !== 'function' ||
       ![notify, observeAt, checked].every(value => typeof value === 'function') ||
       deferred && (typeof rawCaptureBinder !== 'function' || persistRaw !== undefined || cleanupRaw !== undefined) ||
       !deferred && (typeof persistRaw !== 'function' || typeof cleanupRaw !== 'function') ||
@@ -93,8 +77,7 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
     'clientProgramProjectHTTPChatRequest', 'clientProgramModelRequestPreflight',
     'clientProgramModelAsyncPhysicalRequestPlan', 'clientProgramModelPhysicalCallForRequest',
     'clientProgramModelPhysicalPending', 'clientProgramModelPhysicalUnknown',
-    'clientProgramModelPhysicalSavedChat'].every(name => typeof moon?.[name] === 'function') ||
-      prepareTransport !== undefined && typeof moon.clientProgramModelPhysicalIoObservation !== 'function') {
+    'clientProgramModelPhysicalSavedChat'].every(name => typeof moon?.[name] === 'function')) {
     fail('HTTPChatRuntimeUnavailable');
   }
   let url!: URL;
@@ -127,8 +110,6 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   let controller: AbortController | undefined = new AbortController();
   let body: string | undefined;
   let init: OriginalHttpInit | undefined;
-  let physical: Readonly<PreparedHttpTransport> | undefined;
-  let physicalClosing = false;
   let plan: unknown;
   let call: unknown;
   let raw: RawObservation | undefined;
@@ -151,7 +132,7 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
   };
   signal?.addEventListener('abort', abort, {once: true});
   if (signal?.aborted) controller.abort!();
-  const pollResponse = () => {
+  const poll = () => {
     const response = rawOwner.response();
     if (response !== undefined) return moon.clientProgramModelPhysicalSavedChat(response);
     if (rawOwner.failed()) return unknown();
@@ -163,37 +144,11 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
     if (retired) fail('ForeignHTTPChatCall');
     abort!();
   };
-  const advancePhysicalCleanup = () => {
-    if (physical === undefined) return true;
-    if (!physicalClosing) {
-      const original = physical;
-      physicalClosing = true;
-      const finish = (closed: boolean) => {
-        physicalClosing = false;
-        if (closed === true) {
-          physical = undefined;
-          wake();
-        }
-      };
-      Promise.resolve().then(() => original.cleanup()).then(finish, () => finish(false));
-    }
-    return false;
-  };
-  const poll = () => {
-    const observed = pollResponse();
-    if (prepareTransport === undefined || retired) return observed;
-    // Keep the original response/Store work independent of the physical ACK.
-    // The prepared child must finish its reader (or receive an actual stop)
-    // before asking that same Client, socket, and resolver to close.
-    const ioRetired = (!pending || controller!.signal.aborted) && advancePhysicalCleanup();
-    return moon.clientProgramModelPhysicalIoObservation!(call, ioRetired, observed);
-  };
   const cleanup = () => {
     if (retired) return true;
     closing = true;
     if (pending || rawOwner.busy()) {
       abort!();
-      if (pending) advancePhysicalCleanup();
       return false;
     }
     if (unread !== undefined) {
@@ -215,7 +170,6 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
       }
       return false;
     }
-    if (!advancePhysicalCleanup()) return false;
     if (rawOwner.saveStarted() || deferred && rawBound) {
       try { if (cleanupRaw!(call) !== true) return false; }
       catch { return false; }
@@ -225,11 +179,10 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
     body = init = plan = call = raw = unread = undefined;
     request = admittedProvider = profile = installation = quantities = undefined;
     headers = controller = signal = abort = fetch = notify = observeAt = checked = undefined;
-    projectionLimits = requestLimits = responseLimits = persistRaw = cleanupRaw = prepareTransport = undefined;
+    projectionLimits = requestLimits = responseLimits = persistRaw = cleanupRaw = undefined;
     retired = true;
     return true;
   };
-  let credentialAttempted = false, credentialBound = !needsCredential;
   const start = (entry: unknown) => {
     if (closing || attempted) return undefined;
     attempted = true;
@@ -237,10 +190,6 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
     call = moon.clientProgramModelPhysicalCallForRequest(entry, request, poll, cancel, cleanup);
     if (call === undefined) { rawOwner.fail(Error('HTTPChatOriginalCallUnavailable'), false); return undefined; }
     rawOwner.bindCall(call);
-    if (!credentialBound) {
-      rawOwner.fail(Error('HTTPChatCredentialPreparationUnavailable'), false);
-      return call;
-    }
     if (controller!.signal.aborted) {
       // Retain the original entered call; a local abort denies this physical
       // start but cannot turn durable Entry custody into a new send permit.
@@ -249,10 +198,8 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
     }
     pending = true;
     let operation;
-    // Common's original final gate immediately precedes the prepared invoke.
-    // No notification, await or request construction is interposed here.
-    // Explicit Fetch installations use their own original start primitive.
-    try { operation = prepareTransport === undefined ? fetch!(endpoint, init) : physical!.invoke(); }
+    // Invoke the original Fetch without an intervening await or request reconstruction.
+    try { operation = fetch!(endpoint, init); }
     catch { operation = Promise.reject(Error('HTTPChatTransportUnknown')); }
     Promise.resolve(operation).then(original => {
       unread = original as UnreadResponse;
@@ -265,9 +212,8 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
         });
     }).catch(() => { rawOwner.fail(Error('HTTPChatTransportUnknown'), true); })
       .finally(() => {
-        try { physical?.finishResponse?.(); }
-        catch (issue) { rawOwner.fail(issue, true); }
-        finally { pending = false; wake(); }
+        pending = false;
+        wake();
       });
     return call;
   };
@@ -282,15 +228,6 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
       const requestBytes = Buffer.byteLength(body);
       if (body.length > maxRequestBytes || requestBytes > maxRequestBytes) return runtimePair(true, undefined);
       init = Object.freeze({method: 'POST', body, headers, redirect: 'error', signal: controller!.signal});
-      if (prepareTransport !== undefined) {
-        physical = prepareTransport(endpoint, init, responseLimits!, controller!);
-        // The original Host's pre-Entry continuation owns credential binding.
-        // A missing or unsolicited credential port stays unstarted and held
-        // for actual retirement.
-        if (physical === undefined || (typeof physical.bindCredential === 'function') !== needsCredential) {
-          return runtimePair(true, undefined);
-        }
-      }
       plan = checked!(moon.clientProgramModelAsyncPhysicalRequestPlan(request,
         BigInt(requestBytes), quantities!.tokens, quantities!.costUnits,
         quantities!.durationMs, profile, installation, start));
@@ -307,14 +244,7 @@ export function createHttpChatPreflight({moon, admittedProvider, request,
         cleanupRaw = persistence.cleanup;
         rawBound = true;
       };
-      const bound = needsCredential ? rawCaptureBinder!(bindRaw, () => {
-        if (closing || retired || attempted || plan === undefined || credentialAttempted) {
-          fail('HTTPChatCredentialPreparationUnavailable');
-        }
-        credentialAttempted = true;
-        physical!.bindCredential!();
-        credentialBound = true;
-      }) : rawCaptureBinder!(bindRaw);
+      const bound = rawCaptureBinder!(bindRaw);
       if (bound !== undefined) fail('HTTPChatRawBinderUnavailable');
     } catch {
       // An already retained/bound port belongs to this same rejected
