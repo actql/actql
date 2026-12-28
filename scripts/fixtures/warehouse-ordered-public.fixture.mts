@@ -46,6 +46,7 @@ const warehouseRelation = bigQuery ? '`acme-project`.`product`.`usage`' : '"PROD
 const witness = ['__actql_order_probe', '__actql_order_full', '__actql_order_invalid', '__actql_order_position'];
 const columns = ['ID', 'SCORE'];
 const baseRows: ReadonlyArray<readonly [number | null, number | null]> = [[3, null], [2, 4], [1, 4]];
+const nineRows: typeof baseRows = [...baseRows, [4, 7], [5, 8], [6, 9], [7, 10], [8, 11], [9, 12]];
 const results = 'records';
 const where = 'SCORE IS NULL';
 const order = 'ORDER BY SCORE ASC NULLS LAST';
@@ -95,9 +96,9 @@ async function warehouse(t: TestContext, rows: typeof baseRows) {
       }
       return (await conn.runAndReadAll(portable)).getRowObjects();
     },
-    async hostRows(offset: number, residual: boolean) {
+    async hostRows(offset: number, limit: number, residual: boolean) {
       const sql = 'SELECT ID, SCORE FROM ordered_records' +
-        (residual ? ' WHERE ' + where : '') + ' ' + order + ', ID ASC LIMIT 1 OFFSET ' + offset;
+        (residual ? ' WHERE ' + where : '') + ' ' + order + ', ID ASC LIMIT ' + limit + ' OFFSET ' + offset;
       return (await conn.runAndReadAll(sql)).getRowObjects();
     },
   };
@@ -248,11 +249,11 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
 
 const scenarios = [
   {name: 'keyless order', keyed: false, rows: baseRows, offset: 0},
-  {name: 'first tied row', keyed: true, rows: baseRows, offset: 0},
-  {name: 'second tied row', keyed: true, rows: baseRows, offset: 1},
-  {name: 'NULL last', keyed: true, rows: baseRows, offset: 2},
-  {name: 'empty offset', keyed: true, rows: baseRows, offset: 3},
-  {name: 'duplicate outside the slice', keyed: true, rows: [...baseRows, [4, 9], [4, 10]] as typeof baseRows,
+  {name: 'first tied row', keyed: true, rows: nineRows, offset: 0},
+  {name: 'second tied row at the row limit', keyed: true, rows: nineRows, offset: 1, limit: 8},
+  {name: 'NULL last', keyed: true, rows: nineRows, offset: 8},
+  {name: 'empty offset', keyed: true, rows: nineRows, offset: 9},
+  {name: 'duplicate outside the slice', keyed: true, rows: [...nineRows.slice(0, -1), [8, 12]] as typeof baseRows,
     offset: 0, invalid: 2},
   {name: 'null key outside the slice', keyed: true, rows: [...baseRows, [null, 9]] as typeof baseRows,
     offset: 0, invalid: 1},
@@ -265,13 +266,14 @@ for (const scenario of scenarios) {
     const {client, provider} = value;
     const signal = AbortSignal.timeout(30_000);
     const residual = 'residual' in scenario;
+    const limit = 'limit' in scenario ? scenario.limit : 1;
     const program = {
       version: 'actql/0.1', id: 'warehouse_order',
       stages: [{id: 'scan', inputs: {remote: {connector: providerName, resource, view: 'records'}},
         steps: [
           ...(residual ? [{filter: where, as: 'filtered'}] : []),
           {sort: [{field: 'SCORE', dir: 'asc', nulls: 'last'}], as: 'ordered'},
-          {take: {count: 1, offset: scenario.offset}, as: 'picked'},
+          {take: {count: limit, offset: scenario.offset}, as: 'picked'},
         ],
         results: {rows: {from: 'picked', fields: columns}}}],
       results: {[results]: {from: {stage: 'scan', result: 'rows'}}},
@@ -326,8 +328,9 @@ for (const scenario of scenarios) {
       } else {
         assert.match(value.statement, /COUNT\(\*\) OVER \(PARTITION BY __actql_order_probe,/);
         assert.match(value.statement, /COUNT\(CASE WHEN NOT __actql_order_probe THEN 1 END\) OVER \(\)/);
-        assert.match(value.statement, /LIMIT 1$/);
-        assert.equal(value.physicalRows.length, 1);
+        assert(value.statement.endsWith(' LIMIT ' + limit));
+        const returned = Math.min(limit, Math.max(0, scenario.rows.length - scenario.offset));
+        assert.equal(value.physicalRows.length, 'invalid' in scenario ? 1 : Math.max(1, returned));
         assert.equal(String(value.physicalRows[0]?.__actql_order_full), String(scenario.rows.length));
       }
       if ('invalid' in scenario) {
@@ -343,7 +346,7 @@ for (const scenario of scenarios) {
           validation: scenario.invalid, terminal: state.terminal_error, resultAvailable: false}));
       } else {
         assert.equal(state.status, 'succeeded', JSON.stringify(state));
-        const expected = (await value.data.hostRows(scenario.offset, residual))
+        const expected = (await value.data.hostRows(scenario.offset, limit, residual))
           .map(row => ({ID: cellWire(row.ID), SCORE: cellWire(row.SCORE)}));
         phase = 'result';
         const actual = canonicalRows(await run.result(results).all({signal}));

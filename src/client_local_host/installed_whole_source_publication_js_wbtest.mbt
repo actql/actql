@@ -40,11 +40,47 @@ async test "an earlier residual Filter prevents warehouse Sort and Take delegati
 }
 
 ///|
+async test "warehouse validation retains the full Int64 count under the slice row limit" {
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    full_rows=9223372036854775807L,
+  )
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    full_rows=9223372036854775807L,
+    invalid=2,
+  )
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    full_rows=9L,
+    offset=9,
+  )
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    full_rows=9L,
+    take_count=9,
+  )
+  check_whole_source_publication_fixture(
+    pending=true,
+    ordered=true,
+    full_rows=9L,
+    take_count=9,
+    offset=8,
+  )
+}
+
+///|
 async fn check_whole_source_publication_fixture(
   pending~ : Bool,
   ordered~ : Bool = false,
   offset~ : Int32 = 0,
   invalid~ : Int32 = 0,
+  full_rows~ : Int64 = 3L,
+  take_count~ : Int32 = 1,
   host_only~ : Bool = false,
   earlier_filter~ : Bool = false,
 ) -> Unit {
@@ -86,7 +122,7 @@ async fn check_whole_source_publication_fixture(
   let document = if ordered {
     document.replace_all(
       old="{\"select\":[\"id\"]",
-      new="{\"sort\":[{\"score\":\"asc\"}],\"as\":\"sorted\"},{\"take\":{\"count\":1,\"offset\":\{offset}}",
+      new="{\"sort\":[{\"score\":\"asc\"}],\"as\":\"sorted\"},{\"take\":{\"count\":\{take_count},\"offset\":\{offset}}",
     )
   } else {
     document
@@ -163,14 +199,21 @@ async fn check_whole_source_publication_fixture(
     ),
     1,
   )
+  let row_limit = if ordered { 8 } else { 128 }
+  let page : @row_source_host.RowPageLimits = {
+    max_bytes: 4096,
+    max_nodes: 1000,
+    max_depth: 20,
+    max_rows: row_limit,
+  }
   let source = prepare_installed_whole_source_capacity(
     prepared,
     original,
     declaration,
     contracts,
     {
-      max_rows: 128,
-      page: { max_bytes: 4096, max_nodes: 1000, max_depth: 20, max_rows: 128, },
+      max_rows: row_limit,
+      page,
       retention: {
         max_nodes: 10000,
         max_text_bytes: 10000,
@@ -297,18 +340,21 @@ async fn check_whole_source_publication_fixture(
     4096L,
     4096L,
   ).unwrap()
-  @row_source_host.begin_row_run_with_page_limits(
-    run,
-    { max_bytes: 4096, max_nodes: 1000, max_depth: 20, max_rows: 128, },
-    128,
-  ).unwrap()
+  @row_source_host.begin_row_run_with_page_limits(run, page, row_limit).unwrap()
   let responses = @row_source_host.borrow_row_input_run_responses(
     run, acquisition,
   ).unwrap()
   @row_source_host.bind_row_run_response_borrow_cleanup(responses, () => {
     stopped.val
   }).unwrap()
-  let expected_rows = if ordered && offset == 3 { 0 } else { 1 }
+  let expected_rows = if ordered {
+    Int64::min(
+      take_count.to_int64(),
+      Int64::max(0L, full_rows - offset.to_int64()),
+    ).to_int()
+  } else {
+    1
+  }
   let score_wire = if offset == 2 { "null" } else { "\"4\"" }
   let expected_row = "{\"id\":\"\{offset + 1}\",\"score\":\{score_wire}}"
   let pushed = ordered && !host_only
@@ -368,7 +414,11 @@ async fn check_whole_source_publication_fixture(
       ),
     )
     assert_true(statement.contains("__actql_order_multiplicity <> 1 THEN 2"))
-    assert_true(statement.has_suffix("ORDER BY __actql_order_position LIMIT 1"))
+    assert_true(
+      statement.has_suffix(
+        "ORDER BY __actql_order_position LIMIT \{take_count}",
+      ),
+    )
     let witness = installed_http_order_witness_columns()
     let number = witness[1].1
     let physical_cell = @contract.with_nullability(number, true)
@@ -404,7 +454,7 @@ async fn check_whole_source_publication_fixture(
             integer(4L, physical_cell)
           },
           boolean(false),
-          integer(3L, number),
+          integer(full_rows, number),
           integer(0L, number),
           integer((offset + 1).to_int64(), number),
         ],
@@ -415,9 +465,9 @@ async fn check_whole_source_publication_fixture(
           missing,
           missing,
           boolean(true),
-          integer(3L, number),
+          integer(full_rows, number),
           integer(invalid.to_int64(), number),
-          integer(4L, number),
+          integer(0L, number),
         ],
       ]
     }
@@ -500,13 +550,8 @@ async fn check_whole_source_publication_fixture(
         )
       },
       {
-        page: {
-          max_bytes: 4096,
-          max_nodes: 1000,
-          max_depth: 20,
-          max_rows: 128,
-        },
-        max_rows: 128,
+        page,
+        max_rows: row_limit,
         max_pages: 1,
         max_responses: 1,
         transfer_bytes: 4096L,
@@ -522,9 +567,11 @@ async fn check_whole_source_publication_fixture(
     )
     assert_eq(sent, [@utf8.encode(statement)])
     assert_eq(evidence, ["submit", "accepted"])
-    if invalid != 0 {
+    if invalid != 0 || expected_rows > row_limit {
       assert_true(
-        if invalid == 2 {
+        if expected_rows > row_limit {
+          result is Err(RowLimit)
+        } else if invalid == 2 {
           result is Err(DuplicateKey)
         } else {
           result is Err(ForeignResponse)
@@ -545,7 +592,7 @@ async fn check_whole_source_publication_fixture(
       Err(_) => fail("other selected refusal at offset \{offset}")
     }
     assert_eq(rows.length(), 1)
-    assert_eq(state.full, Some(3L))
+    assert_eq(state.full, Some(full_rows))
     assert_eq(state.received, expected_rows)
   } else {
     let body = if host_only {
