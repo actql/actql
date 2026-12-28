@@ -55,8 +55,7 @@ try {
     token: 'fixture-joined-model', endpoint: 'https://127.0.0.1:' + listener.address().port + '/'});
   const inputValue = JSON.parse(await readFile(input, 'utf8'));
   const submissionRef = submitting ? client.newSubmission({nonce: phase}) : inputValue.submissionRef;
-  const run = submitting ? await client.start(inputValue, {submissionRef,
-    ...(effectResult === undefined ? {} : {stopBefore: 'commit'})}) : await client.attach(inputValue.ref);
+  const run = submitting ? await client.start(inputValue, {submissionRef}) : await client.attach(inputValue.ref);
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, run.ref);
@@ -236,7 +235,24 @@ export async function checkOrderedFileModelReplyLoss(context: Parameters<typeof 
         assert.equal(before.bytes, fixture.before);
         const invoke = (phase: JoinedModelPhase, path: string) =>
           invokeJoinedModelClient(consumer, project, 'local', certificate, inputs.environment, phase, path, fixture.resultName);
-        const initial = await invoke('submit-reply-loss', join(project, fixture.document));
+        const initial = await invoke('submit-reply-loss', join(project, fixture.document)).catch(error => {
+          const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+          let counts: unknown;
+          try {
+            const database = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
+            try {
+              counts = database.prepare(`SELECT namespace, count(*) AS records FROM actql_records
+                WHERE namespace IN ('client_submission_preparing_attempt', 'client_runs',
+                  'client_model_call_originals', 'client_model_call_settlements', 'client_effect_row_receipt')
+                GROUP BY namespace ORDER BY namespace`).all();
+            } finally {database.close();}
+          } catch {
+            // Keep the original public refusal when the Journal cannot be read.
+          }
+          console.error(JSON.stringify({stage: 'submit-reply-loss', providerCalls: providerCalls(),
+            journal: counts ?? 'unavailable'}));
+          throw error;
+        });
         assert.equal(initial.original.clientClose, 'returned');
         assert.equal(providerCalls(), 2);
         const prefix = retainedDependentModelPrefix(project, initial.original.ref);
