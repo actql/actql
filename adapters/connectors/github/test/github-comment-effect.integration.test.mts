@@ -36,6 +36,7 @@ import type {ColdSavedInput, ColdSavedReceipt, ModelSettlementCommitFault, Model
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
+import {prepareCalendarModelSource} from '../../calendar/test/calendar-model-source.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {assertOneCommentAfterLostReply, githubCommentApprovalRow, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment, resolveGithubClientPackage,
@@ -197,12 +198,12 @@ async function prepareProjectListing(root: string, destination: string, artifact
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
   adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource,
-  projectFile = false, valuesModel = false, storeObjects, resultStoreBytes, modelItems = 1, modelApproval = false}: {
+  modelSource, valuesModel = false, storeObjects, resultStoreBytes, modelItems = 1, modelApproval = false}: {
     faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
     reversedProfiles?: boolean;
     fileInput?: 'rows' | 'model';
-    projectFile?: boolean;
+    modelSource?: 'project-file' | 'selected-https';
     issueSource?: GithubCommentRow;
     valuesModel?: boolean;
     storeObjects?: number;
@@ -246,7 +247,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   }
   // The combined root retains eight Model evidence objects and the seed Result.
   // Its later GitHub Effect uses the same Store.
-  const withModel = existingCombined || fileInput === 'model' || projectFile || valuesModel;
+  const withModel = existingCombined || fileInput === 'model' || modelSource !== undefined || valuesModel;
   const combined = withModel || twoMappings;
   const objectLimit = storeObjects ?? (combined ? 16 : undefined);
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
@@ -282,10 +283,13 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
       classification: 'internal', unknown_provenance: false})];
     await writeFile(readPath, canonicalJson(read));
   }
-  const project = projectFile ? await prepareProjectListing(root, source, artifactDirectory, artifact) : undefined;
+  const project = modelSource === 'project-file'
+    ? await prepareProjectListing(root, source, artifactDirectory, artifact) : undefined;
+  const calendar = modelSource === 'selected-https' ? await prepareCalendarModelSource(t, root, source) : undefined;
+  const modelPolicy = files === undefined ? project?.dataPolicy ?? calendar?.dataPolicy : canonicalJson(files.effectivePolicy());
   const model = withModel
     ? await addRetainedModel(t, source, artifactDirectory, artifact.localRuntime.sha256,
-        adoptedPrincipal, adoptedConnection, files === undefined ? project?.dataPolicy : canonicalJson(files.effectivePolicy()), modelItems)
+        adoptedPrincipal, adoptedConnection, modelPolicy, modelItems)
     : undefined;
   const sitePath = join(source, 'github-site.json');
   const issuerFile = 'effect-issuer.json';
@@ -323,7 +327,11 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     principal: {any_of: [model.authorization.attester]}}];
   const fileAccess = files?.resources.map(resource =>
     entry('read-file-' + resource, 'allow', files.connection, resource, 'read')) ?? (project ? [project.access] : []);
-  const sourceAccess = issueSource === undefined ? [] : [
+  const sourceAccess = calendar ? [
+    {...residentSourceFixturePermission('read-actual-calendar', calendar.resource, 'read'),
+      connection: {any_of: [calendar.connection]}},
+    residentSourceFixturePermission('capture-calendar', 'row-source-acquired', 'write'),
+  ] : issueSource === undefined ? [] : [
     entry('read-original-issue', 'allow', 'github:gh-hello', 'issues', 'read'),
     residentSourceFixturePermission('capture-original-issue', 'row-source-acquired', 'write'),
   ];
@@ -346,7 +354,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
       {target: 'body', field: files === undefined ? 'comment' : 'notes', null_behavior: 'reject'}]}]};
   await writeFile(effectProfilePath, canonicalJson(profile));
   const adoptedAuthorization = {principal: adoptedPrincipal, connection: adoptedConnection,
-    realization: issueSource === undefined ? 'source-free-values' : 'row-source-acquired'};
+    realization: issueSource === undefined && !calendar ? 'source-free-values' : 'row-source-acquired'};
   let resolvedEffectCredentials = 0;
   const registeredSecret = async (scope: Readonly<Record<string, unknown>>) => {
     assert.equal(scope.principal, adoptedPrincipal);
@@ -442,7 +450,12 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     config.native.source = {kind: 'https_site', site_file: basename(sitePath), profile_wire: JSON.stringify(sourceProfile)};
     selectedFiles.add(sourcePublication);
   }
-  if (issueSource !== undefined || project !== undefined) {
+  if (calendar) {
+    selectedFiles.add(calendar.siteFile);
+    config.native.local.source_file = 'config.json';
+    config.native.source = {kind: 'https_site', site_file: calendar.siteFile, profile_wire: JSON.stringify(calendar.profile)};
+  }
+  if (issueSource !== undefined || project || calendar) {
     const readPath = join(source, 'read-installation.json');
     const read = JSON.parse(await readFile(readPath, 'utf8'));
     delete read.native.result_read.data_policy_cids;
@@ -495,7 +508,8 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
   return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved, project,
-    original, observeJournal, model, cert: tlsCertificate.toString('utf8'), resolvedEffectCredentials: () => resolvedEffectCredentials,
+    original, observeJournal, model, calendar, cert: tlsCertificate.toString('utf8'),
+    resolvedEffectCredentials: () => resolvedEffectCredentials,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
 }
@@ -1329,24 +1343,26 @@ function projectModelCapacityProgram() {
   ], results: {answer: {from: {stage: 'model', result: 'rows'}}}};
 }
 
-type SignedModelSource = 'source-free' | 'declared-file' | 'project-file';
+type SignedModelSource = 'source-free' | 'declared-file' | 'project-file' | 'selected-https';
 
 async function signedModelFixture(t: TestContext, source: SignedModelSource,
   adoptedTransport: 'local' | 'https', storeObjects: number) {
   const setup = await installation(t, {
     valuesModel: source === 'source-free', fileInput: source === 'declared-file' ? 'model' : undefined,
-    projectFile: source === 'project-file',
+    modelSource: source === 'project-file' || source === 'selected-https' ? source : undefined,
     modelApproval: true, adoptedTransport, storeObjects,
   });
-  const program = source === 'project-file' ? projectModelCapacityProgram()
-    : source === 'declared-file' ? fileModelCapacityProgram() : modelProgram;
+  const program = setup.calendar?.program ?? (source === 'project-file' ? projectModelCapacityProgram()
+    : source === 'declared-file' ? fileModelCapacityProgram() : modelProgram);
   return {setup, program};
 }
 
 for (const [source, storeObjects, expectedSettlement] of [
   ['source-free', 8, false], ['source-free', 11, true], ['declared-file', 13, true], ['project-file', 12, true],
+  ['selected-https', 13, true],
 ] as const) for (const adoptedTransport of ['local', 'https'] as const) {
   const label = source === 'source-free' ? 'signed Model'
+    : source === 'selected-https' ? 'a selected HTTPS Site feeds a signed Model'
     : source === 'project-file' ? 'a Project File feeds a signed Model' : 'a declared File feeds a signed Model';
   test(`${label} Store capacity ${storeObjects} over ${adoptedTransport}`, async t => {
     const {setup, program} = await signedModelFixture(t, source, adoptedTransport, storeObjects);
@@ -1361,6 +1377,7 @@ for (const [source, storeObjects, expectedSettlement] of [
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.ok(waiting.checkpoint);
     assert.equal(setup.model?.calls(), 0);
+    if (setup.calendar) assert.equal(setup.calendar.reads(), 1);
     await setup.project?.changeListing();
     const {items} = await client.checkpoints({checkpointId: waiting.checkpoint.id});
     assert.equal(items.length, 1);
@@ -1420,7 +1437,9 @@ for (const [source, storeObjects, expectedSettlement] of [
     assert.deepEqual(modelPublicationCounts(journal), {results: 0, payloads: 0});
     assert.equal(setup.api.seen().length, githubRequests);
     assert.deepEqual(commentSends(setup.api), []);
+    if (setup.calendar) assert.equal(setup.calendar.reads(), 1);
     t.diagnostic(JSON.stringify({source, storeObjects, runId: cold.runId, pids: [process.pid, approval.pid, cold.pid],
+      sourceReads: setup.calendar?.reads(),
       stop: state.control?.physical_stop, modelSends: setup.model?.calls(), originalCalls: originals.calls.map(call => call.kind)}));
   });
 }
@@ -1497,6 +1516,11 @@ test('a Project File feeds a signed Model whose Result exceeds Store capacity ov
 test('a Project File feeds a Model resumed by Native CLI with registered declarations', t =>
   checkNativeSignedModel(t, 'project-file', 13, 'succeeded'));
 
+// The acquired row and Model retain twelve objects, and the generated
+// Content fills the last available slot before the named Result is prepared.
+test('a selected HTTPS Site feeds a signed Model whose Result exceeds Store capacity over Native CLI', t =>
+  checkNativeSignedModel(t, 'selected-https', 13, 'failed'));
+
 async function checkNativeSignedModel(t: TestContext, source: SignedModelSource, storeObjects: number,
   expected: 'failed' | 'succeeded') {
   const {setup, program} = await signedModelFixture(t, source, 'local', storeObjects);
@@ -1516,6 +1540,7 @@ async function checkNativeSignedModel(t: TestContext, source: SignedModelSource,
   const checkpoint = waiting.checkpoint?.checkpoint_id ?? waiting.checkpoint?.id;
   assert.equal(typeof checkpoint, 'string');
   assert.equal(setup.model?.calls(), 0);
+  if (setup.calendar) assert.equal(setup.calendar.reads(), 1);
   await setup.project?.changeListing();
 
   const lookup: {ref: RunReference; phase: string; history: string; submissionRef: typeof submissionRef} =
@@ -1587,7 +1612,9 @@ async function checkNativeSignedModel(t: TestContext, source: SignedModelSource,
   pids.push(cold.pid);
   assert(pids.every(pid => pid !== undefined && pid !== process.pid));
   assert.equal(new Set(pids).size, pids.length);
+  if (setup.calendar) assert.equal(setup.calendar.reads(), 1);
   t.diagnostic(JSON.stringify({source, storeObjects, runId: cold.runId, pids, status: cold.status, rows,
+    sourceReads: setup.calendar?.reads(),
     stop: saved.state.control?.physical_stop, modelSends: setup.model?.calls(), originalCalls: originals.calls.map(call => call.kind),
     ...expectedPublications, additionalGithubRequests: setup.api.seen().length - githubRequests}));
 }
