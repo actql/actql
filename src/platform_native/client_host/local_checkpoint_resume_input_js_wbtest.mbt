@@ -41,18 +41,25 @@ test "ReadAccess preparation keeps the approved Mapping and Account" {
 
   // The independently admitted version has the same selector, target and
   // writable schema with a different authenticated Mapping CID.
-  let foreign_evidence = "sha256:2bdf75849eeac0a4b81683f9965f0ba763d155cb663cd118ff0765ae2a2cca94"
+  let fixture = @json.parse(native_client_effect_fixture_environment_wire)
+  guard fixture is Object(fields) &&
+    fields["mapping_contracts"] is Array([Object(mapping)]) else {
+    fail("Expected the original Effect fixture Mapping")
+  }
+  mapping["version"] = Json::string("fixture-revision-2")
+  mapping["mapping_contract_cid"] = Json::string(
+    "sha256:0a23a31227996392ddaeff5d379476bf96d9d4ff451f3510e920dbaf3c51ae59",
+  )
+  let foreign_evidence = "sha256:89319e7444e67334098e52efa08a0e594f8c1685f86d39c3949441841a84691b"
+  fields["evidence_bundle_cid"] = Json::string(foreign_evidence)
+  let wire = @canonical.stringify_value(
+    @canonical.from_json(fixture, 8192, 64, 65536),
+    65536,
+    8192,
+    64,
+  )
   let foreign_environment = @host.admit_client_check_environment(
-    native_client_effect_fixture_environment_wire
-    .replace(old="salesforce-v1", new="salesforce-v2")
-    .replace(
-      old="sha256:fb9ba256deb659155010fa77843ee9ea9324b57d77aaf59942eddf64a0559c3f",
-      new="sha256:dd2ca4265d06823df0dc050839a7c7eb8f556a93b62cb8b8d52fc1626b769e85",
-    )
-    .replace(
-      old="sha256:e6433204cceaa8b4fc712f099bb6da00dd1b280990f8064978c42a686f602f0e",
-      new=foreign_evidence,
-    ),
+    wire,
     foreign_evidence,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
