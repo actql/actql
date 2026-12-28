@@ -5,47 +5,40 @@ import {tmpdir} from 'node:os';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
-import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {stagePreparedMoonDependencies} from './fixtures/prepared-moon-dependencies.mjs';
-import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
 const sourceRoot = new URL('../adapters/host-common/', import.meta.url);
-test('a thrown physical commit cannot become a known unsent failure', t => {
-  const scratch = mkdtempSync(join(tmpdir(), 'actql-if-sqlite-mutation-'));
+test('an unconfirmed Journal COMMIT cannot become an ordinary observation conflict', t => {
+  const scratch = mkdtempSync(join(tmpdir(), 'actql-if-journal-mutation-'));
   try {
-    const source = join(scratch, 'src/platform_node/sqlite_scope');
-    const adapter = join(scratch, 'adapters/host-common');
-    mkdirSync(source, {recursive: true});
-    mkdirSync(adapter, {recursive: true});
-    const packageRoot = new URL('../src/platform_node/sqlite_scope/', import.meta.url);
-    for (const name of ['moon.pkg', 'transaction.mbt', 'transaction_js.mbt', 'local_scope.mbt']) {
-      cpSync(new URL(name, packageRoot), join(source, name));
-    }
-    for (const name of ['capacity_arithmetic', 'host_observation', 'sha256', 'sqlite_journal_batch', 'platform_node/unkeyed_crypto']) {
-      cpSync(new URL(`../src/${name}/`, import.meta.url), join(scratch, 'src', name), {recursive: true});
-    }
-    cpSync(new URL('../moon.mod', import.meta.url), join(scratch, 'moon.mod'));
     const repository = fileURLToPath(new URL('../', import.meta.url));
+    cpSync(join(repository, 'src'), join(scratch, 'src'), {recursive: true, verbatimSymlinks: true});
+    cpSync(join(repository, 'moon.mod'), join(scratch, 'moon.mod'));
     const dependencies = stagePreparedMoonDependencies(repository, scratch);
     const members = ['.', ...dependencies.map(({root}) => relative(scratch, root))];
     writeFileSync(join(scratch, 'moon.work'), `members = ${JSON.stringify(members)}\n`);
-    const transaction = join(source, 'transaction.mbt');
-    const body = readFileSync(transaction, 'utf8');
-    const knownBodyFailure = '!committing && inactive && !sqlite_has_cause(rollback_cause)';
-    assert.equal(body.split(knownBodyFailure).length, 2, 'Select the original transaction outcome decision');
-    writeFileSync(transaction, body.replace(knownBodyFailure, 'inactive && !sqlite_has_cause(rollback_cause)'));
+
+    const owner = 'src/run_publication_host';
+    const transaction = join(scratch, owner, 'client_status_operation.mbt');
+    const source = readFileSync(transaction, 'utf8');
+    const original = 'OutcomeUnknown(attempt, cause) => {\n      let unknown = StatusCommitUnknown(cause)';
+    assert.equal(source.split(original).length, 2, 'Select the original uncertain COMMIT reply');
+    writeFileSync(transaction, source.replace(original,
+      'OutcomeUnknown(attempt, _) => {\n      let unknown = StatusObservationChanged'));
+
     const moon = process.env.MOON_HOME === undefined ? 'moon' : join(process.env.MOON_HOME, 'bin/moon');
-    const linked = spawnSync(moon, ['build', '--target', 'js', '--release', '--frozen', '-j', '2',
-      '--output-json', 'src/platform_node/sqlite_scope'], {cwd: scratch, encoding: 'utf8', timeout: 30_000});
-    assert.equal(linked.error, undefined);
-    assert.equal(linked.status, 0, linked.stdout + linked.stderr);
-    const owner = 'platform_node/sqlite_scope';
-    stageNodeRuntime(owner, linkedMoonJsSource(linked.stdout, owner), scratch);
-    for (const name of ['sqlite-transaction.mjs', 'sqlite-transaction.test.mjs']) {
-      cpSync(new URL(name, sourceRoot), join(adapter, name));
-    }
-    assertMutationFailure(t, adapter, 'sqlite-transaction.test.mjs',
-      '^lost physical COMMIT reply retains Unknown', /OriginalJournalCommitOutcomeUnknown/u);
+    const selected = 'status resolves a lost COMMIT reply only after the original attempt and Read return are confirmed';
+    const result = spawnSync(moon, ['test', '--target', 'js', '--frozen', '-j', '2',
+      `${owner}/client_status_operation_wbtest.mbt`, '--filter', selected],
+    {cwd: scratch, encoding: 'utf8', timeout: 120_000});
+    assert.equal(result.error, undefined);
+    assert.equal(result.signal, null);
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, 2, output);
+    assert.ok(output.includes(selected), output);
+    assert.match(output, /client_status_operation_wbtest\.mbt:\d+:\d+[^\n]* FAILED:/u);
+    assert.match(output, /Total tests: 1, passed: 0, failed: 1/u);
+    t.diagnostic(output);
   } finally { rmSync(scratch, {recursive: true, force: true}); }
 });
 

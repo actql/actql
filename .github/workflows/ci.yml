@@ -322,12 +322,9 @@ jobs:
       - name: Test collection budget and required packed README selection
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node --test packages/sdk/result-collection-policy.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
-      - name: Prepare the small Node SQLite scope for original transaction tests
-        if: needs.select-targets.outputs.profile != 'documentation'
-        run: npm run prepare:node-sqlite-scope
       - name: Test original Model failure and workflow observation
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test adapters/host-node/mock-project-effect-public.test.mjs adapters/host-common/observation.test.mjs adapters/host-common/sqlite-transaction.test.mjs adapters/host-common/sqlite-initialization-custody.test.mjs scripts/owner-fault-mutations.test.mjs
+        run: node --test adapters/host-node/mock-project-effect-public.test.mjs adapters/host-common/observation.test.mjs scripts/owner-fault-mutations.test.mjs
       - name: Test fast health monitor harness without Runtime build
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/health-monitor.test.mjs
@@ -953,13 +950,14 @@ jobs:
         run: |
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
-          node scripts/stage-node-runtime.mjs client_values_host_abi platform_node/sqlite_scope platform_node/local_filesystem
+          node scripts/stage-node-runtime.mjs client_values_host_abi platform_node/local_filesystem
       - name: Test funded Model registry, Account and REST Common boundaries
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: |
           moon test --frozen --target js -j 2 \
             src/run_publication_host/client_project_model_task_selection_wbtest.mbt \
             src/run_publication_host/client_status_operation_wbtest.mbt \
+            src/platform_local/journal_sqlite/connection_transaction_wbtest.mbt \
             src/check_environment/model_task_provider_defaults_wbtest.mbt \
             src/client_local_host/installed_declared_http_list_wbtest.mbt \
             src/connector_read/read_wbtest.mbt \
@@ -2679,13 +2677,6 @@ jobs:
         if: matrix.scope != 'provider-recovery'
         run: |
           node scripts/build-local-node-adapters.mjs
-          node --input-type=module <<'EOF'
-          import {fileURLToPath} from 'node:url';
-          import {stageNodeRuntime} from './scripts/stage-node-runtime.mjs';
-          const build = new URL('./_build/js/release/build/', import.meta.resolve('@actql/local-node'));
-          stageNodeRuntime('platform_node/sqlite_scope',
-            fileURLToPath(new URL('platform_node/sqlite_scope/sqlite_scope.js', build)));
-          EOF
       - name: Test Run budget diagnostic observation
         if: matrix.scope == 'adopted-approval'
         env:

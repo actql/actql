@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import {join} from 'node:path';
 import {createSqliteTransaction, throwSqliteInitializationFailure} from
-  '../host-common/sqlite-transaction.mjs';
+  './sqlite-transfer-transaction.fixture.mjs';
 
 import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
 
