@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {appendFile, readFile, stat, unlink, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {promisify} from 'node:util';
+import {readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
+import layout from '../local-sqlite-format.json' with {type: 'json'};
+
+const execute = promisify(execFile);
+const cids = /^sha256:[a-f0-9]{64}$/u;
+export type PackedCliAdoption = {
+  directory: string;
+  configurationDirectory: string;
+  accountConfigurationCid: string;
+  adoptionCid: string;
+};
+type Checkpoint = {kind: string; checkpoint_id: string; checkpoint_cid: string};
+type State = {run_id: string; status: string; result_available: boolean; checkpoint?: Checkpoint;
+  control?: {physical_stop: string}};
+
+export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
+  expectedModelInputs, expectedUpdates, expectedWrites, requests, modelRequests, writes, initialOnly = false}: {
+  root: string; adoption: PackedCliAdoption; environment: NodeJS.ProcessEnv; artifactDirectory: string; document: object;
+  initialOnly?: boolean;
+  expectedModelInputs: readonly number[]; expectedUpdates: readonly object[]; expectedWrites: readonly object[];
+  requests: () => number; modelRequests: () => number; writes: () => readonly object[];
+}) {
+  const {directory, configurationDirectory, adoptionCid, accountConfigurationCid} = adoption;
+  const command = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(command);
+  const runtime = await nativeLocalAdoptionRuntimeForTest(artifactDirectory);
+  const {stateDirectory, journalDatabaseFile} = layout.storeLocation;
+  const databasePath = join(directory, stateDirectory, journalDatabaseFile);
+  const modelBefore = modelRequests(), requestsBefore = requests();
+  const trace = join(root, 'cli-085-observations.jsonl');
+  const originalDatabase = await stat(databasePath, {bigint: true});
+  await appendFile(trace, JSON.stringify({phase: 'adopted-cli-location', adoptionCid, accountConfigurationCid,
+    device: String(originalDatabase.dev), inode: String(originalDatabase.ino)}) + '\n');
+  const reference = 'cli-085-submission.json', program = 'cli-085-program.json';
+  const nonce = 'packed-cli-independent-model-approval';
+  assert.match(adoptionCid, cids);
+  assert.match(accountConfigurationCid, cids);
+  assert.equal(writes().length, 0);
+
+  function journal() {
+    const db = new DatabaseSync(databasePath, {readOnly: true});
+    try {
+      const body = (namespace: string) => db.prepare(
+        'SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = ? ORDER BY record_key')
+        .all(namespace).map(row => JSON.parse(String(row.wire)));
+      const runs = body('client_runs');
+      assert(runs.length <= 1, 'One submission owns the whole turn');
+      const [run] = runs;
+      const definition = run && JSON.parse(run.run_definition);
+      const checkpoints = [...body('client_run_checkpoint_archives'),
+        ...(run?.checkpoint ? [JSON.parse(run.checkpoint)] : [])];
+      const resolutions = checkpoints.flatMap(checkpoint => {
+        if (!checkpoint.verified_wire) return [];
+        const {resolution} = JSON.parse(checkpoint.verified_wire);
+        assert.equal(resolution.run_definition_cid, definition.run_definition_cid);
+        assert.equal(resolution.run_id, definition.run_id);
+        assert.equal(resolution.decision, 'approved');
+        assert.equal(resolution.resolution_cid, checkpoint.resolution_cid);
+        assert.equal(resolution.proof.scheme, 'ed25519-v1');
+        const signature = Buffer.from(resolution.proof.signature, 'base64');
+        assert.equal(signature.length, 64);
+        return [{checkpointCid: resolution.checkpoint_cid, resolutionCid: resolution.resolution_cid,
+          keyId: resolution.proof.key_id, signatureSha256: createHash('sha256').update(signature).digest('hex')}];
+      });
+      const work = db.prepare(`
+        SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
+        WHERE namespace IN ('client_run_execution_decisions', 'client_model_call_originals',
+          'client_model_call_settlements', 'client_effect_ledger_entries', 'client_effect_row_receipt', 'public_index')
+        ORDER BY namespace, record_key
+      `).all();
+      return {runCount: runs.length, definition, resolutions, work};
+    } finally { db.close(); }
+  }
+
+  async function cli(phase: string, args: string[]) {
+    const child = execute(command!, ['--mode', 'local', '--config-root', configurationDirectory,
+      '--config-file', 'config.json', '--input-root', root, ...args],
+    {cwd: root, timeout: 30_000, env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
+      ...(initialOnly && phase === 'model-waiting' &&
+        process.env.ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS === 'effect-execution-failure'
+        ? {ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'effect-execution-failure'} : {})}});
+    const pid = child.child.pid;
+    assert(pid);
+    const response = await child.then(value => ({...value, code: 0}), (error: {
+      code: number | string; signal: string | null; stdout: string; stderr: string;
+    }) => {
+      if (error.code !== 1 || error.signal !== null) throw error;
+      return {code: error.code, stdout: error.stdout, stderr: error.stderr};
+    });
+    const identity = await stat(databasePath, {bigint: true});
+    assert.equal(identity.dev, originalDatabase.dev);
+    assert.equal(identity.ino, originalDatabase.ino);
+    const saved = journal();
+    const workCounts = Object.fromEntries([...new Set(saved.work.map(row => row.namespace))]
+      .map(namespace => [String(namespace), saved.work.filter(row => row.namespace === namespace).length]));
+    const traceStdout = phase === 'new-submission' ? undefined : response.stdout;
+    await appendFile(trace, JSON.stringify({phase, pid, code: response.code, stdout: traceStdout,
+      stderr: response.stderr, runCount: saved.runCount,
+      runId: saved.definition?.run_id, runDefinitionCid: saved.definition?.run_definition_cid,
+      resolutions: saved.resolutions, workCounts, modelRequests: modelRequests() - modelBefore,
+      providerRequests: requests() - requestsBefore, writes: writes().length}) + '\n');
+    return {...response, pid};
+  }
+  const reveal = (reply: Awaited<ReturnType<typeof cli>>) => JSON.parse(reply.stdout) as State;
+  async function observeColdBoundary(phase: string, runId: string, previousPid: number) {
+    const saved = journal(), provider = requests(), models = modelRequests(), effectWrites = writes().length;
+    const cold = await cli(phase, ['status', runId, '--json']);
+    assert.equal(cold.code, 0);
+    assert.notEqual(cold.pid, previousPid);
+    assert.equal(reveal(cold).run_id, runId);
+    assert.equal(requests(), provider);
+    assert.equal(modelRequests(), models);
+    assert.equal(writes().length, effectWrites);
+    assert.deepEqual(journal(), saved);
+  }
+  const issued = await cli('new-submission', ['new-submission', '--request-id', nonce]);
+  assert.equal(issued.code, 0, 'Original submission reference');
+  await writeFile(join(root, reference), issued.stdout, {flag: 'wx'});
+  await writeFile(join(root, program), JSON.stringify(document), {flag: 'wx'});
+  const input = ['--program-file', program, '--format', 'aql-json'];
+  const checked = await cli('check-program', ['check', ...input, '--json']);
+  assert.equal(checked.code, 0, 'The adopted CLI Check must verify the original Program');
+  const report = JSON.parse(checked.stdout).report;
+  assert.equal(report.verdict, 'verified');
+  assert.equal(report.runnable.verdict, 'yes');
+  const submitted = await cli('model-waiting', ['run', ...input, '--stop-before', 'commit',
+    '--submission-ref-file', reference, '--request-id', nonce, '--operation-attempt-id', nonce, '--json']);
+  const waiting = submitted.stdout ? reveal(submitted) : undefined;
+  const savedSubmissionRun = journal().definition?.run_id;
+  if (savedSubmissionRun && (initialOnly || submitted.code !== 0 || waiting?.status !== 'waiting_checkpoint')) {
+    await observeColdBoundary('cold-model-submission', savedSubmissionRun, submitted.pid);
+  }
+  assert.equal(submitted.code, 0, 'Original CLI Model submission');
+  assert(waiting);
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  const model = waiting.checkpoint;
+  assert.equal(model?.kind, 'model_invocation');
+  assert.match(model!.checkpoint_cid, cids);
+  assert.equal(modelRequests(), modelBefore);
+  assert.equal(writes().length, 0);
+  if (initialOnly) return;
+  const lookup = await cli('lookup-original', ['lookup-submission', '--submission-ref-file', reference]);
+  assert.equal(lookup.code, 0);
+  const original = JSON.parse(lookup.stdout);
+  assert.equal(original.phase, 'ready');
+  assert.equal(original.ref.runDefinitionCid, journal().definition.run_definition_cid);
+
+  const approve = (phase: string, checkpoint: string) => cli(phase, ['approve', checkpoint, '--wait', '--json']);
+  const resumed = await approve('model-approve', model!.checkpoint_id);
+  const held = resumed.stdout ? reveal(resumed) : undefined;
+  if (resumed.code !== 0 || held?.checkpoint?.kind !== 'effect_set') {
+    await observeColdBoundary('cold-model-boundary', waiting.run_id, resumed.pid);
+  }
+  assert.equal(resumed.code, 0, 'Model approval must reach the separate Effect checkpoint');
+  assert(held);
+  const effect = held.checkpoint;
+  assert.equal(held.run_id, waiting.run_id);
+  assert.equal(held.status, 'waiting_checkpoint');
+  assert.equal(effect?.kind, 'effect_set');
+  assert.match(effect!.checkpoint_cid, cids);
+  assert.notEqual(effect!.checkpoint_cid, model!.checkpoint_cid);
+  assert.equal(held.result_available, false);
+  assert.equal(writes().length, 0);
+  const modelSignature = journal().resolutions.find(row => row.checkpointCid === model!.checkpoint_cid);
+  assert(modelSignature);
+  assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
+  const scores = (await readFile(join(root, 'model-calls.jsonl'), 'utf8')).trim().split('\n')
+    .filter(Boolean).slice(modelBefore).map(line => JSON.parse(line).score);
+  assert.deepEqual(scores, expectedModelInputs);
+
+  const applied = await approve('effect-approve', effect!.checkpoint_id);
+  assert.equal(applied.code, 0, 'The separate Effect approval must finish the original Run');
+  const state = reveal(applied);
+  assert.equal(state.run_id, waiting.run_id);
+  assert.equal(state.status, 'succeeded');
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.deepEqual(writes(), expectedWrites);
+  assert.equal(writes().length, 1);
+  assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
+  const receipts = () => readCommittedEffectReceipts(directory, original.ref.runDefinitionCid);
+  const receipt = receipts();
+  assert.equal(receipt.length, 1);
+  assert.equal(JSON.parse(Buffer.from(receipt[0].body as Uint8Array).toString()).typed_outcome.state, 'applied');
+  const finished = journal();
+  assert.deepEqual(finished.resolutions.find(row => row.checkpointCid === model!.checkpoint_cid), modelSignature);
+  const effectSignature = finished.resolutions.find(row => row.checkpointCid === effect!.checkpoint_cid);
+  assert(effectSignature && effectSignature.resolutionCid !== modelSignature.resolutionCid);
+  await unlink(join(root, program));
+  const provider = requests(), models = modelRequests();
+  const cold = await cli('cold-status', ['status', state.run_id, '--json']);
+  assert.equal(cold.code, 0);
+  assert.deepEqual(reveal(cold), state);
+  const result = await cli('cold-result', ['result', state.run_id, '--result', 'updates', '--format', 'json']);
+  assert.equal(result.code, 0);
+  assert.deepEqual(JSON.parse(result.stdout), expectedUpdates);
+  assert.equal(new Set([submitted.pid, resumed.pid, applied.pid, cold.pid, result.pid]).size, 5);
+  assert.equal(requests(), provider);
+  assert.equal(modelRequests(), models);
+  assert.deepEqual(writes(), expectedWrites);
+  assert.deepEqual(receipts(), receipt);
+  assert.deepEqual(journal(), finished);
+}
