@@ -754,6 +754,14 @@ fn LocalCommandPreparationOriginal::prepare_model_resume_file_environment(
     self.project.bind(project => project.mock_declarations) is None else {
     return Ok(environment)
   }
+  if include_project_files {
+    return capture
+      .prepare_current_project_file_environment_in_original_read(
+        environment,
+        configuration.settings.principal,
+      )
+      .map_err(_ => @local_host.ModelAuthorizationBindingUnavailable)
+  }
   capture
   .project_source_selection_in_original_read()
   .map_err(issue => @local_host.ModelAuthorizationAdoption(issue))
@@ -766,13 +774,7 @@ fn LocalCommandPreparationOriginal::prepare_model_resume_file_environment(
       configuration.settings.principal,
     )
     .map_err(_ => @local_host.ModelAuthorizationBindingUnavailable)
-    .map(project => {
-      if include_project_files && project is Some((checked, _, _)) {
-        checked
-      } else {
-        environment
-      }
-    })
+    .map(_ => environment)
   })
 }
 

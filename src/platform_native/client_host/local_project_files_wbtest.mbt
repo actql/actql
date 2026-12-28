@@ -102,6 +102,82 @@ test "a source-free Model claim retains the Project File declaration in its envi
 }
 
 ///|
+#cfg(target="js")
+test "source-free resume prepares the adopted Project File before any saved selection" {
+  let (path, opening, custody) = product_staging_test_roots(
+    name="project-resume-adopted-files",
+  )
+  let root = local_adoption_open_private_root(
+    path,
+    custody,
+    root_opening=opening,
+  ).unwrap()
+  let account =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"project-list","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["local"]},"resource":{"any_of":["files"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+  let project =
+    #|{"version":"actql-config/0.1","connectors":"connectors.json"}
+  let connections =
+    #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data"}}}
+  for
+    (name, wire) in [
+      ("account.json", account),
+      ("actql.config.json", project),
+      ("connectors.json", connections),
+    ] {
+    local_adoption_write(root, name, @utf8.encode(wire)).unwrap() |> ignore
+  }
+  root.create_directory("data").unwrap() |> ignore
+  root.close().unwrap()
+  let (capture, close) = open_fixed_account_test_journal(
+    path,
+    "account.json",
+    @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap(),
+    opening,
+    configuration_files=["actql.config.json", "connectors.json"],
+  )
+  defer close()
+  let wire = @host.client_local_product_assets().environment
+  guard @json.parse(wire) is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(cid)) else {
+    fail("Original Product Check Environment")
+  }
+  let base = @host.admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let (before, after, submitted, resumed) = capture
+    .with_original_read(_ => {
+      let before = capture.project_source_selection_in_original_read().unwrap()
+      let submitted = NativeLocalFileRun::new()
+        .prepare_project_directory(
+          capture,
+          base,
+          "operator",
+          "sha256:" + "a".repeat(64),
+          (_, _, _, _) => abort("declaration must not open a Source directory"),
+        )
+        .unwrap()
+        .unwrap().0
+      let resumed = capture
+        .prepare_current_project_file_environment_in_original_read(
+          base, "operator",
+        )
+        .unwrap()
+      let after = capture.project_source_selection_in_original_read().unwrap()
+      (before, after, submitted, resumed)
+    })
+    .unwrap()
+  assert_true(before is None && after is None)
+  assert_not_eq(@checked.checking_environment_cid(submitted), cid)
+  assert_eq(
+    @checked.checking_environment_cid(resumed),
+    @checked.checking_environment_cid(submitted),
+  )
+}
+
+///|
 test "a mixed Project Check publishes the File and HTTP aliases of the same environment" {
   let declaration = relation_snapshot_fixture_declaration()
   let view = declaration.views[0]

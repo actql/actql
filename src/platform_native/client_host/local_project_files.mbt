@@ -110,6 +110,15 @@ priv struct NativeLocalProjectListingCheck {
 }
 
 ///|
+priv enum NativeLocalProjectFileDeclaration {
+  SelectedProjectFileDeclaration(
+    NativeLocalProjectSourceSelection,
+    NativeLocalPreparedProjectFiles,
+  )
+  AdoptedProjectListingDeclaration(NativeLocalProjectListingCheck)
+}
+
+///|
 let project_file_listing_limits : @rows.LocalFileSourceDeclarationLimits = {
   max_files: 256,
   max_entries: 100000,
@@ -839,6 +848,73 @@ async fn receive_project_directory(
 }
 
 ///|
+fn NativeLocalJournalCapture::prepare_project_file_declaration(
+  journal : Self,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  visibility : ((String, String) -> Bool)?,
+  expected_selection : String?,
+) -> Result[NativeLocalProjectFileDeclaration?, NativeLocalFilePreparationIssue] {
+  guard journal.opening is JournalAcquired(host) else {
+    return Err(Environment)
+  }
+  let installed = host.session.retained_product.bind(product => {
+    product.operator_source
+  })
+  if installed is Some(sources) && !sources.allows_project_directory() {
+    return Ok(None)
+  }
+  let selection = match journal.project_source_selection_in_original_read() {
+    Ok(value) => value
+    Err(issue) => return Err(Authority(issue))
+  }
+  if expected_selection is Some(cid) &&
+    selection.map(original => original.selection_cid) != Some(cid) {
+    return Err(Authority(CustodyLost))
+  }
+  if selection is Some(selection) {
+    return journal
+      .prepare_selected_project_files(
+        selection, environment, principal, visibility,
+      )
+      .map(project => {
+        project.map(original => {
+          SelectedProjectFileDeclaration(selection, original)
+        })
+      })
+  }
+  if installed is Some(_) {
+    return Ok(None)
+  }
+  journal
+  .prepare_project_listing_check(environment, principal, visibility)
+  .map(project => {
+    project.map(original => AdoptedProjectListingDeclaration(original))
+  })
+}
+
+///|
+/// Borrow the same declaration as initial Project File preparation, without
+/// opening a Source directory or establishing a new Project selection.
+pub fn NativeLocalJournalCapture::prepare_current_project_file_environment_in_original_read(
+  journal : Self,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
+  journal
+  .prepare_project_file_declaration(environment, principal, None, None)
+  .map(project => {
+    match project {
+      Some(SelectedProjectFileDeclaration(_, original)) =>
+        original.check.environment
+      Some(AdoptedProjectListingDeclaration(original)) =>
+        original.check.environment
+      None => environment
+    }
+  })
+}
+
+///|
 pub fn NativeLocalFileRun::prepare_project_directory(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -860,29 +936,14 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   guard journal.opening is JournalAcquired(host) else {
     return Err(Environment)
   }
-  let installed = host.session.retained_product.bind(product => {
-    product.operator_source
-  })
-  if installed is Some(sources) && !sources.allows_project_directory() {
-    return Ok(None)
-  }
-  let selection = match journal.project_source_selection_in_original_read() {
+  let declaration = match
+    journal.prepare_project_file_declaration(
+      environment, principal, visibility, expected_selection,
+    ) {
     Ok(value) => value
-    Err(issue) => return Err(Authority(issue))
+    Err(issue) => return Err(issue)
   }
-  if expected_selection is Some(cid) &&
-    selection.map(original => original.selection_cid) != Some(cid) {
-    return Err(Authority(CustodyLost))
-  }
-  if selection is Some(selection) {
-    let project = match
-      journal.prepare_selected_project_files(
-        selection, environment, principal, visibility,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    guard project is Some(project) else { return Ok(None) }
+  if declaration is Some(SelectedProjectFileDeclaration(selection, project)) {
     let current = () => {
       journal.with_original_journal_queries((host, queries) => {
         Ok(
@@ -934,28 +995,23 @@ pub fn NativeLocalFileRun::prepare_project_directory(
       )
     })
   }
-  if installed is Some(_) {
+  guard declaration is Some(AdoptedProjectListingDeclaration(project)) else {
     return Ok(None)
   }
-  journal
-  .prepare_project_listing_check(environment, principal, visibility)
-  .bind(prepared => {
-    guard prepared is Some(project) else { return Ok(None) }
-    native_project_listing_sources(
-      open_directory,
-      project.catalogs,
-      journal,
-      scope,
-      project.current,
-      physical_workspace,
-      primitives=host.session.root_primitives,
-    )
-    .map_err(_ => Environment)
-    .map(site => {
-      self.project_site = Some(site)
-      let check = project.check
-      Some((check.environment, check.prepared, check.publication))
-    })
+  native_project_listing_sources(
+    open_directory,
+    project.catalogs,
+    journal,
+    scope,
+    project.current,
+    physical_workspace,
+    primitives=host.session.root_primitives,
+  )
+  .map_err(_ => Environment)
+  .map(site => {
+    self.project_site = Some(site)
+    let check = project.check
+    Some((check.environment, check.prepared, check.publication))
   })
 }
 
