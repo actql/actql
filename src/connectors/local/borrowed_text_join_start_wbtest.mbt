@@ -183,16 +183,66 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
   let selected = local_module_prepaid_capacity(installed, 0, sequence, request).unwrap()
   let rows = limits.rows
   let output = rows.output_values
-  let expected = bounded_relation_chain_capacity(
-    sequence,
-    { ..limits, rows: { ..rows, output_values: { ..output, max_nodes: 9, }, }, },
-    measurement,
-    [],
-  ).unwrap()
+  let quote = {
+    ..limits,
+    rows: { ..rows, output_values: { ..output, max_nodes: 9, }, },
+  }
+  let expected = bounded_relation_chain_capacity(sequence, quote, measurement, []).unwrap()
   assert_eq(selected.retained_bytes, expected.retained_bytes)
   assert_eq(selected.execution_bytes, expected.execution_bytes)
   assert_true(selected.retained_bytes < full.retained_bytes)
   assert_true(selected.execution_bytes < full.execution_bytes)
+  let stripped_text = bounded_relation_chain_capacity(
+    sequence,
+    {
+      ..quote,
+      rows: {
+        ..quote.rows,
+        output_values: { ..quote.rows.output_values, max_text_bytes: 0, },
+      },
+    },
+    measurement,
+    [],
+  ).unwrap()
+  assert_true(selected.retained_bytes > stripped_text.retained_bytes)
+  let execution = local_module_execution_limits(installed)
+  assert_eq(execution.rows.output_values.max_text_bytes, output.max_text_bytes)
+  assert_eq(execution.rows.output_values.max_nodes, output.max_nodes)
+  assert_eq(execution.rows.max_rows, limits.rows.max_rows)
+  assert_eq(execution.rows.operation_entries, limits.rows.operation_entries)
+  assert_eq(execution.max_frames, limits.max_frames)
+  assert_eq(execution.max_work, limits.max_work)
+  assert_eq(
+    local_module_measurement_limits(installed).max_bytes,
+    measurement.max_bytes,
+  )
+}
+
+///|
+test "prepaid literal JOIN still rejects a row beyond the original guard" {
+  let (sequence, reads, _) = borrowed_join_fixture(2, false, guarded_text=true)
+  let capped = @execution.constrain_generated_join_output(sequence, 0, 1L).unwrap()
+  let (active, _) = bounded_relation_chain_execution_state(
+    capped,
+    reads.map(managed_provider_relation_input),
+    chain_lifetime_limits(),
+    chain_lifetime_measurement(),
+    10000,
+    None,
+    [],
+  ).unwrap()
+  let mut refused = false
+  for _ in 0..<10000 {
+    match advance_managed_provider(active, 64).unwrap() {
+      Continue(..) => ()
+      Failed(@connector.Execution(@execution.Rows(0, RowLimit)), ..) => {
+        refused = true
+        break
+      }
+      _ => fail("the original guarded JOIN must refuse instead of truncating")
+    }
+  }
+  assert_true(refused)
 }
 
 ///|
