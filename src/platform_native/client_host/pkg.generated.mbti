@@ -3470,6 +3470,7 @@ pub fn NativeLocalJournalCapture::read_registered_model_materials_in_original_re
 pub fn NativeLocalJournalCapture::read_registered_model_project_in_original_read(Self) -> Result[NativeLocalRegisteredModelProject, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Double) -> Result[Result[@run_publication_host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::read_target_resume_input_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::read_target_resume_preparation_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String) -> Result[(NativeClientSubmittedIntentRecord, NativeLocalTargetReadPreparation), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmittedIntentRecord, (String, String), () -> Double) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_rejected_local_submission_in_original_read(Self, NativeLocalRunPolicyBinding, String, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent, String, (String, String), Double, name? : String?, restart? : (NativeClientSubmissionReference, String)?) -> Result[(NativeClientSubmittedIntentRecord, Bool), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::record_submitted_intent_in_original_read(Self, String, String, String, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent, Double, https_write? : NativeLocalConfiguredHttpsWrite?, restart? : (NativeClientSubmissionReference, String)?, initial_problem? : @run_publication_host.ClientNodeSubmissionInitialProblem?, preparing_attempt? : (String, String)?) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue]
@@ -4838,6 +4839,10 @@ pub(all) enum NativeLocalSubmissionRecordPhase {
   HeldPreparation
   AwaitingAdmission
 }
+
+type NativeLocalTargetReadPreparation
+pub fn NativeLocalTargetReadPreparation::confirm_effect_preparation(Self, NativeClientSubmittedPreparation) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalTargetReadPreparation::effect_preparation_visibility(Self) -> Result[(String, String) -> Bool, NativeLocalAdoptionIssue]
 
 pub(all) struct NativeLocalTargetReadRecovery {
   selected : NativeLocalCheckpointSelection

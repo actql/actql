@@ -617,14 +617,28 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
     }
     let settings = configuration.settings
     let (run, _) = local_original_model_store_selection(capture, configuration)
-    let original = local_host_result(
-      capture.read_target_resume_input_in_original_read(
-        selected,
-        settings.principal,
-        settings.connection,
-        run.namespace_id,
-      ),
-    )
+    let (original, target_read) = if configuration.adopted_sdk() is None &&
+      settings.effect_http_installation is Some(_) {
+      let (submitted, target) = local_host_result(
+        capture.read_target_resume_preparation_in_original_read(
+          selected,
+          settings.principal,
+          settings.connection,
+          run.namespace_id,
+        ),
+      )
+      (submitted, Some(target))
+    } else {
+      let submitted = local_host_result(
+        capture.read_target_resume_input_in_original_read(
+          selected,
+          settings.principal,
+          settings.connection,
+          run.namespace_id,
+        ),
+      )
+      (submitted, None)
+    }
     let business = self.prepare_business_submission(
       host,
       capture,
@@ -634,6 +648,7 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
       operation,
       child,
       resumed_input=Some(original),
+      target_read~,
     )
     guard local_effect_prepare_start(
         host,

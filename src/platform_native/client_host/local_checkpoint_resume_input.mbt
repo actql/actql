@@ -16,7 +16,7 @@ pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_
   .read_checkpoint_resume_submission(
     selected, principal, connection, namespace_id,
   )
-  .map(record => record.intent)
+  .map(original => original.0.intent)
 }
 
 ///|
@@ -32,9 +32,119 @@ pub fn NativeLocalJournalCapture::read_target_resume_input_in_original_read(
   guard selected.kind == @checkpoint.ReadAccess else {
     return Err(Journal(ForeignRun))
   }
-  self.read_checkpoint_resume_submission(
+  self
+  .read_checkpoint_resume_submission(
     selected, principal, connection, namespace_id,
   )
+  .map(original => original.0)
+}
+
+///|
+/// The signed ReadAccess selects the original Effect environment. This loan
+/// supplies preparation metadata only; the physical reader still needs the
+/// existing signed target permit and acknowledged resume claim.
+struct NativeLocalTargetReadPreparation {
+  capture : NativeLocalJournalCapture
+  principal : String
+  account_cid : String
+  intent_cid : String
+  environment_cid : String
+}
+
+///|
+pub fn NativeLocalJournalCapture::read_target_resume_preparation_in_original_read(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+) -> Result[
+  (NativeClientSubmittedIntentRecord, NativeLocalTargetReadPreparation),
+  NativeLocalAdoptionIssue,
+] {
+  guard selected.kind == @checkpoint.ReadAccess else {
+    return Err(Journal(ForeignRun))
+  }
+  self
+  .read_checkpoint_resume_submission(
+    selected, principal, connection, namespace_id,
+  )
+  .bind(original => {
+    let (submitted, checkpoint) = original
+    self
+    .configuration_in_original_read()
+    .bind(account => {
+      let account_cid = account.configuration_cid()
+      guard checkpoint.resolution_cid is Some(_) &&
+        checkpoint.effect_authorization is Some(gate) &&
+        gate.configuration_cid == Some(account_cid) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      Ok(
+        (
+          submitted,
+          {
+            capture: self,
+            principal,
+            account_cid,
+            intent_cid: @host.client_submitted_intent_cid(submitted.intent),
+            environment_cid: checkpoint.binding.environment_binding_cid,
+          },
+        ),
+      )
+    })
+  })
+}
+
+///|
+fn NativeLocalTargetReadPreparation::current_account(
+  self : Self,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalAdoptionIssue,
+] {
+  self.capture
+  .configuration_in_original_read()
+  .bind(account => {
+    if account.configuration_cid() == self.account_cid {
+      Ok(account)
+    } else {
+      Err(Journal(AuthorizationDenied))
+    }
+  })
+}
+
+///|
+pub fn NativeLocalTargetReadPreparation::effect_preparation_visibility(
+  self : Self,
+) -> Result[(String, String) -> Bool, NativeLocalAdoptionIssue] {
+  self
+  .current_account()
+  .map(account => {
+    original_read_resource_visibility(
+      Some(self.capture.read_account_memo(account)),
+      self.principal,
+      preparing_effect=true,
+    )
+  })
+}
+
+///|
+pub fn NativeLocalTargetReadPreparation::confirm_effect_preparation(
+  self : Self,
+  preparation : NativeClientSubmittedPreparation,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self
+  .current_account()
+  .bind(_ => {
+    guard preparation.intent_cid == self.intent_cid &&
+      preparation.preparation is EffectComputation(effect) &&
+      @host.prepared_client_effect_computation_environment_cid(effect) ==
+      self.environment_cid else {
+      return Err(Journal(ForeignRun))
+    }
+    Ok(())
+  })
 }
 
 ///|
@@ -44,7 +154,10 @@ fn NativeLocalJournalCapture::read_checkpoint_resume_submission(
   principal : String,
   connection : String,
   namespace_id : String,
-) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
+) -> Result[
+  (NativeClientSubmittedIntentRecord, @host.ClientCheckpointJournalRecord),
+  NativeLocalAdoptionIssue,
+] {
   self.with_original_journal_queries((host, queries) => {
     let material = match
       self.current_original_adoption_material(host, queries) {
@@ -90,7 +203,10 @@ fn NativeClientRunJournal::checkpoint_resume_submission_locked(
   selected : NativeLocalCheckpointSelection,
   namespace_id : String,
   reads : NativeClientJournalReadAccess,
-) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
+) -> Result[
+  (NativeClientSubmittedIntentRecord, @host.ClientCheckpointJournalRecord),
+  NativeClientRunJournalIssue,
+] {
   let request = selected.request()
   let scope = @host.client_request_authority_scope_cid(request)
   let reference = selected.reference()
@@ -101,10 +217,11 @@ fn NativeClientRunJournal::checkpoint_resume_submission_locked(
     guard original is Some((submission, Some(run))) &&
       @publication.run_definition_namespace(run.definition) ==
       Some(namespace_id) &&
+      run.checkpoint is Some(checkpoint) &&
       selected.matches_resume(run, submission) else {
       return Err(ForeignRun)
     }
-    Ok(submission)
+    Ok((submission, checkpoint))
   })
 }
 
