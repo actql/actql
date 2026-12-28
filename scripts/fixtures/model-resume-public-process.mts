@@ -946,8 +946,44 @@ const execute = async () => { try {
       assert.equal(second.results[2].resolutionCid, after[2].resolutionCid);
       assert.deepEqual(JSON.parse(after[2].verified!).resolution, JSON.parse(rejectC.resolutionWire));
       assert.deepEqual((await client!.checkpoints()).items, []);
-      const statuses = await Promise.all(runs.map(async run => (await run.status()).status));
-      output({first: first.results, second: second.results, statuses, references});
+      const states = await Promise.all(runs.map(run => run.status()));
+      const statuses = states.map(state => state.status);
+      let reconciliation: unknown;
+      if (statuses.includes('needs_reconciliation')) {
+        // Diagnose the original claims before the connection closes and the
+        // first batch's queued Work can advance. Publish metadata from the
+        // selected original rows and equality checks for the signed answer.
+        const summaries = states.map(state => ({
+          status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
+        }));
+        try {
+          const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+          try {
+            database.exec('BEGIN');
+            const checkpoints = savedBatchCheckpoints(database, references);
+            const slots = database.prepare(`SELECT json_extract(CAST(entry.body AS TEXT), '$.slot') AS slot,
+                EXISTS (SELECT 1 FROM actql_records AS settlement
+                  WHERE settlement.namespace = 'client_model_call_settlements'
+                    AND settlement.record_key = entry.record_key) AS settled
+              FROM actql_records AS entry
+              WHERE entry.namespace = 'client_model_call_originals'
+                AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?
+              ORDER BY slot`);
+            reconciliation = summaries.map((summary, index) => {
+              const saved = checkpoints[index];
+              const claim = saved.resume_intent === null ? null : JSON.parse(saved.resume_intent);
+              return {...summary, claim: claim?.state, generation: claim?.generation,
+                leaseExpiresMs: claim?.lease_expires_ms,
+                claimUnchanged: saved.resume_intent === after[index].intent,
+                signatureUnchanged: saved.verified_wire === after[index].verified,
+                resolutionUnchanged: saved.resolution_cid === after[index].resolutionCid,
+                slots: slots.all(references[index].runDefinitionCid),
+                sends: calls().filter(value => value.text === batchInputs[index]).length};
+            });
+          } finally {database.close();}
+        } catch {reconciliation = {states: summaries, snapshotUnavailable: true};}
+      }
+      output({first: first.results, second: second.results, statuses, references, reconciliation});
       return;
     }
     save('batch-model-originals.json', {references, pending: c, answers: [approveA, approveB, rejectB, rejectC]});
