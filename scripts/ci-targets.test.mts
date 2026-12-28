@@ -1868,6 +1868,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.match(phase2.steps[installed]!.run!,
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
   const orderedFileCli = '--ordered-file-model-effect-cli';
+  const orderedFileModelReplyLoss = '--ordered-file-model-reply-loss';
   const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git']);
   const interopCalls = interop.map(step => {
     assert(phase2.steps.indexOf(step) > installed);
@@ -1878,18 +1879,20 @@ test('Source distribution and external REST acceptance use the prepared packages
     assert.deepEqual(observed.calls[0]!.argv, ['rev-parse', 'HEAD']);
     const invocation = observed.calls[1]!.argv;
     assert(invocation.includes(revision));
-    assert.equal(step.if, invocation.at(-1) === orderedFileCli
+    assert.equal(step.if, invocation.at(-1) === orderedFileCli || invocation.at(-1) === orderedFileModelReplyLoss
       ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}"
       : rest[0]!.if, step.name);
     return invocation;
   });
   assert(!interopCalls[0].includes('--ordered-file-model-effect'));
   assert(!interopCalls[0].includes(orderedFileCli));
+  assert(!interopCalls[0].includes(orderedFileModelReplyLoss));
   assert.deepEqual(interopCalls.slice(1), [
     '--terminal-serialization-capacity',
     '--project-file-store',
     '--ordered-file-model-effect',
     orderedFileCli,
+    orderedFileModelReplyLoss,
     '--ordered-mock-model-effect',
     '--ordered-mock-model-effect-three-stage',
   ].map(caseSelection => [...interopCalls[0], caseSelection]));
