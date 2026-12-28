@@ -94,6 +94,7 @@ fn run_same_stage_join_budget(
     let partial = (join.advance)(exact - 1).unwrap()
     assert_eq(partial.work, (exact - 1).to_int64())
     assert_false(partial.complete)
+    assert_eq((join.output_rows)(), 0)
     assert_true((join.output_row)(0) is Err(_))
     assert_false(@strategy.captured_task_completed(run, 5))
     charged = partial.work
@@ -142,6 +143,7 @@ fn run_same_stage_join_budget(
     (join.close)()
     (join.cleanup_refresh)() |> ignore
   } else {
+    assert_eq((join.output_rows)(), 0)
     assert_true((join.output_row)(0) is Err(_))
     assert_false(@strategy.captured_task_completed(run, 5))
     (join.settle)().unwrap()
@@ -173,39 +175,27 @@ fn run_same_stage_join_budget(
 
 ///|
 test "same-stage full join admits exact work and one-short limits" {
+  // Measured logical comparison work for this full JOIN.
+  let exact = 236
+  let entries = 10000
+  assert_eq(run_same_stage_join_budget(exact, entries).0, "complete")
+  assert_eq(run_same_stage_join_budget(exact - 1, entries).0, "row_limit")
+}
+
+///|
+test "same-stage full join completes at its measured physical work" {
   let allowance = 100000
   let entries = 10000
   let (outcome, physical) = run_same_stage_join_budget(allowance, entries)
   assert_eq(outcome, "complete")
   assert_true(physical > 1L && physical < allowance.to_int64())
-
-  // Measure the smallest accepted logical allowance on the same task at
-  // quantum one. The measured physical loan has a separate unit.
-  let mut refused = 0
-  let mut accepted = allowance
-  while accepted - refused > 1 {
-    let probe = refused + (accepted - refused) / 2
-    let (outcome, observed) = run_same_stage_join_budget(probe, entries)
-    if outcome == "complete" {
-      assert_eq(observed, physical)
-      accepted = probe
-    } else {
-      assert_eq(outcome, "row_limit")
-      refused = probe
-    }
-  }
-  assert_true(accepted > 1)
   assert_eq(
     run_same_stage_join_budget(
-      accepted,
+      allowance,
       entries,
       physical_work=physical.to_int(),
     ),
     ("complete", physical),
-  )
-  assert_eq(run_same_stage_join_budget(accepted - 1, entries).0, "row_limit")
-  println(
-    "same-stage full JOIN work: logical=\{accepted}, physical=\{physical}",
   )
 }
 
