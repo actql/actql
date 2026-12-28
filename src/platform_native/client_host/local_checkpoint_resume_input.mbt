@@ -105,13 +105,22 @@ fn NativeLocalTargetReadPreparation::current_account(
 ] {
   self.capture
   .configuration_in_original_read()
-  .bind(account => {
-    if account.configuration_cid() == self.account_cid {
-      Ok(account)
-    } else {
-      Err(Journal(AuthorizationDenied))
-    }
-  })
+  .bind(account => target_read_preparation_account(self.account_cid, account))
+}
+
+///|
+fn target_read_preparation_account(
+  expected : String,
+  account : @authorization.AdmittedAccountConfiguration,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalAdoptionIssue,
+] {
+  if account.configuration_cid() == expected {
+    Ok(account)
+  } else {
+    Err(Journal(AuthorizationDenied))
+  }
 }
 
 ///|
@@ -137,14 +146,27 @@ pub fn NativeLocalTargetReadPreparation::confirm_effect_preparation(
   self
   .current_account()
   .bind(_ => {
-    guard preparation.intent_cid == self.intent_cid &&
-      preparation.preparation is EffectComputation(effect) &&
-      @host.prepared_client_effect_computation_environment_cid(effect) ==
-      self.environment_cid else {
-      return Err(Journal(ForeignRun))
-    }
-    Ok(())
+    confirm_target_read_effect_preparation(
+      self.intent_cid,
+      self.environment_cid,
+      preparation,
+    )
   })
+}
+
+///|
+fn confirm_target_read_effect_preparation(
+  intent_cid : String,
+  environment_cid : String,
+  preparation : NativeClientSubmittedPreparation,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard preparation.intent_cid == intent_cid &&
+    preparation.preparation is EffectComputation(effect) &&
+    @host.prepared_client_effect_computation_environment_cid(effect) ==
+    environment_cid else {
+    return Err(Journal(ForeignRun))
+  }
+  Ok(())
 }
 
 ///|
