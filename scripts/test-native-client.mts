@@ -15,7 +15,7 @@ type RequestBody = JsonObject & {connection: {durability?: string}; requestId?: 
   submissionRef?: {nonce: string}; attemptRef?: JsonObject; attemptId?: string;
   input?: {format?: string; text: string}};
 type CapturedRequest = {operation?: string; body: RequestBody; authorization?: string};
-type CommandResult = {code: number | null; stdout: string; stderr: string};
+type CommandResult = {code: number | null; stdout: string; stderr: string; pid?: number};
 type ResolutionResponse = {lose?: boolean; status?: number; raw?: string | Buffer; reply?: unknown};
 
 const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-native-client-', label: 'Native Client transport fixture'});
@@ -139,6 +139,8 @@ const heldReplies: Record<string, unknown> = {
   'held-fabricated-run': {...heldBase, requestId: 'held-fabricated-run', ref},
 };
 let attachReplyRef = ref;
+let runStateReply: JsonObject | undefined;
+let namedRunReply: JsonObject | undefined;
 const cancelRef = {...ref, cancelId: 'original-cancel', expectedRevision: 6};
 const originalCancellation = {ref, cancelRef, kind: 'accepted', revision: 7};
 let cancelReply = originalCancellation;
@@ -208,7 +210,29 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     response.end(JSON.stringify(reply));
     return;
   }
-  if (operation === 'submit-intent' && requestId === 'lost-ack') {
+  if (operation === 'submit-named-intent') {
+    const {attemptRef, requestName, intentCid, submissionRef} = body;
+    const original = {attemptRef, requestName, intentCid};
+    switch (requestName) {
+      case 'run-refused':
+        namedRunReply = {...original, kind: 'refused', reason: 'authorization',
+          guarantee: 'attempt_uncommitted_unconsumed'};
+        break;
+      case 'run-conflict':
+        namedRunReply = {...original, kind: 'conflict', reason: 'intent'};
+        break;
+      case 'run-held':
+        namedRunReply = {...original, kind: 'observed',
+          outcome: {kind: 'held', submissionRef, intentCid, held: {...heldBase, requestId}}};
+        break;
+      default:
+        assert.fail('Unexpected named Run request');
+    }
+    response.writeHead(200, {'content-type': 'application/json'});
+    response.end(JSON.stringify(namedRunReply));
+    return;
+  }
+  if (operation === 'submit-intent' && ['lost-ack', 'run-lost-ack'].includes(requestId)) {
     response.destroy();
     return;
   }
@@ -222,7 +246,7 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     response.end('{"bad":true}');
     return;
   }
-  if (operation === 'submit-intent' && requestId === 'redirect-ack') {
+  if (operation === 'submit-intent' && ['redirect-ack', 'run-redirect-ack'].includes(requestId)) {
     response.writeHead(307, {location: `https://127.0.0.1:` +
       `${(server.address() as AddressInfo).port}/actql/client/0.1/submit-redirect-target`});
     response.end();
@@ -263,8 +287,9 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     response.end(JSON.stringify(operation === 'cancel'
       ? cancelAttemptReply ?? {kind: 'accepted', attemptRef: body.attemptRef, cancellation: cancelReply}
       : cancellationLookupReply));
-  } else if (operation === 'status') {
-    response.end(JSON.stringify({status: 'succeeded'}));
+  } else if (operation === 'status' || operation === 'wait') {
+    if (runStateReply) assert.deepEqual(body.ref, ref);
+    response.end(JSON.stringify(runStateReply ?? {status: 'succeeded'}));
   } else if (operation === 'delivery-attempt') {
     response.end(JSON.stringify(body.attemptId === 'bad-attempt'
       ? {kind: 'found', attempt: null, record: null,
@@ -309,11 +334,11 @@ function runProcess(command: string, commandArgs: string[]) {
     child.stdout.setEncoding('utf8').on('data', data => { stdout += data; });
     child.stderr.setEncoding('utf8').on('data', data => { stderr += data; });
     child.once('error', reject);
-    child.once('close', code => resolve({code, stdout, stderr}));
+    child.once('close', code => resolve({code, stdout, stderr, pid: child.pid}));
   });
 }
 const runWith = async (commonArgs: string[], ...args: string[]) => {
-  if (['aql', 'start'].includes(args[0])) {
+  if (['aql', 'start', 'run'].includes(args[0])) {
     const nonce = args[args.indexOf('--request-id') + 1];
     const filename = `submission-${nonce}.json`;
     await writeFile(join(root, filename), JSON.stringify(originalSubmission(nonce)));
@@ -506,6 +531,61 @@ try {
   const status = await run('status', '--ref-file', 'ref.json');
   assert.equal(status.code, 0, status.stderr);
   assert.deepEqual(JSON.parse(status.stdout), {status: 'succeeded'});
+  const runQuery = (nonce: string, ...args: string[]) =>
+    run('run', '--program-file', 'query.sql', '--format', 'sql', '--request-id', nonce, ...args);
+  for (const [name, code] of [['run-refused', 1], ['run-conflict', 1], ['run-held', 0]] as const) {
+    const start = requests.length;
+    const submitted = await runQuery(name, '--request-name', name, '--json');
+    assert.equal(submitted.code, code, submitted.stderr);
+    assert.equal(submitted.stderr, '');
+    assert.deepEqual(JSON.parse(submitted.stdout), namedRunReply);
+    assert.deepEqual(requests.slice(start).map(item => item.operation), ['connect', 'submit-named-intent']);
+  }
+  const waitState = {version: 'actql-run-state/0.1', run_id: 'saved-run', revision: 4,
+    updated_at: '2026-10-01T00:00:00.000Z', result_available: false, result_availability: {},
+    next_action: {kind: 'none'}, control: {revision: 6, cancellation_requested: false, physical_stop: 'confirmed'}};
+  for (const [state, code] of [
+    [{...waitState, status: 'succeeded'}, 0],
+    [{...waitState, status: 'waiting_checkpoint',
+      checkpoint: {checkpoint_id: 'checkpoint-a', checkpoint_cid: 'sha256:' + 'd'.repeat(64), kind: 'run_scope'},
+      next_action: {kind: 'resolve_checkpoint', checkpoint_id: 'checkpoint-a'}}, 0],
+    [{...waitState, status: 'needs_reconciliation',
+      next_action: {kind: 'reconcile_run', reason: 'execution_unknown'}}, 0],
+    [{...waitState, status: 'failed', terminal_error: {
+      code: 'ACTQL_E_INT64_SUM_OUT_OF_RANGE', message: 'SUM(INT64) exceeds the signed 64-bit range.',
+    }}, 1],
+    [{...waitState, status: 'failed', terminal_error: {
+      code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'Run ended before publication: cause=scalar.arithmetic_failure.',
+    }}, 1],
+    [{...waitState, status: 'failed', terminal_error: {
+      code: 'ACTQL_E_SOURCE_INVALID_RESPONSE', message: 'The CSV response did not match its declaration (DuplicateLocalCsvKey)',
+    }}, 1],
+  ] as const) {
+    runStateReply = state;
+    const start = requests.length;
+    const submitted = await runQuery('run-state-' + start, '--json');
+    assert.equal(submitted.code, code, state.status + ': ' + submitted.stderr);
+    assert.equal(submitted.stderr, '');
+    assert.deepEqual(JSON.parse(submitted.stdout), {ref, state});
+    const cold = await run('status', '--ref-file', 'ref.json', '--json');
+    assert.equal(cold.code, 0, cold.stderr);
+    assert.ok(submitted.pid && cold.pid);
+    assert.notEqual(cold.pid, submitted.pid);
+    assert.deepEqual(JSON.parse(cold.stdout), state);
+    assert.deepEqual(requests.slice(start).map(item => item.operation),
+      ['connect', 'submit-intent', 'wait', 'connect', 'status']);
+  }
+  const humanRun = await runQuery('run-human-failed');
+  assert.equal(humanRun.code, 1, humanRun.stderr);
+  assert.match(humanRun.stdout, /ACTQL_E_SOURCE_INVALID_RESPONSE/u);
+  assert.doesNotMatch(humanRun.stdout, /^\{/u);
+  runStateReply = undefined;
+  for (const requestId of ['run-lost-ack', 'run-redirect-ack']) {
+    const rejectedRun = await runQuery(requestId, '--json');
+    assert.equal(rejectedRun.code, 1);
+    assert.equal(rejectedRun.stdout, '');
+    assert.match(rejectedRun.stderr, /SubmissionUnknown submission-ref-file=/u);
+  }
   const attached = await run('attach', '--ref-file', 'ref.json');
   assert.equal(attached.code, 0, attached.stderr);
   assert.deepEqual(JSON.parse(attached.stdout),
@@ -700,7 +780,9 @@ try {
   assert.equal(requests.filter(item => item.operation === 'submit-intent' &&
     item.body.submissionRef!.nonce === 'lost-ack').length, 1);
   for (const [index, item] of requests.entries()) {
-    if (item.operation !== 'connect') {
+    if (item.operation === 'wait') {
+      assert.equal(requests[index - 1]?.operation, 'submit-intent');
+    } else if (item.operation !== 'connect') {
       assert.equal(requests[index - 1]?.operation, 'connect');
     }
   }

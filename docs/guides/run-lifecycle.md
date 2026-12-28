@@ -79,9 +79,10 @@ system. `status --watch` prints each change and returns at the next state
 that needs you — `waiting_checkpoint`, `needs_reconciliation` or a final
 state; `--watch --until final` keeps following through approvals, and
 `--timeout 10m` bounds either. `--json` returns the Run state as data — use
-it in automation rather than parsing the text. Note that the exit code of
-`run` and `status` is `0` whenever the command itself worked, even if the Run
-is `waiting_checkpoint` or `failed`; the state is in the output.
+it in automation rather than parsing the text. `run` returns the saved state
+on stdout and exits `1` when the Run is confirmed `failed`. It exits `0`
+for a successful Run or one waiting for approval or reconciliation.
+`status` exits `0` when it can read the state, including for a failed Run.
 
 From code, `execution.status()` reads the state without waiting, and
 `execution.wait()` returns at the next stable state — a waiting state or a

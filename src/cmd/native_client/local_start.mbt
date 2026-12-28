@@ -152,17 +152,26 @@ async fn local_submission_start(
       is HeldPreparation {
       return business.original.local_held_request_reply(host, record)
     }
-    local_public_run_state_selection(
+    let saved = local_public_run_state_selection(
       host,
       settings,
       crypto,
       reference,
       capture=Some(capture),
     )
-    .state()
-    .wire()
+    local_saved_run_reply(saved.state())
   }
   let observe_original = () => observe_retained(reference)
+  let correlate_failure = message => {
+    let publication = business.original.business.bind(owner => {
+      match (owner.publication_failure, owner.file_publication_failure) {
+        (Some(Publication(issue)), _) | (_, Some(CapturedPublication(issue))) =>
+          Some(issue)
+        _ => None
+      }
+    })
+    local_run_submission_failure(selection, message, publication~)
+  }
   let name = optional(child, "request-name")
   let authority : @local_host.NativeLocalSubmissionAuthority = match name {
     Some(name) => {
@@ -214,7 +223,7 @@ async fn local_submission_start(
       Ok(PrepareRun(record)) => record
       Ok(ExistingPreparation(record)) =>
         return business.original.local_held_request_reply(host, record)
-      Ok(ExistingRun(_, _, Some(saved))) => return saved.wire()
+      Ok(ExistingRun(_, _, Some(saved))) => return local_saved_run_reply(saved)
       Ok(ExistingRun(_, retained, None)) => return observe_retained(retained)
       Ok(RefusedPreparation(record, _)) => {
         guard @local_host.native_local_submission_record_phase(record)
@@ -359,18 +368,9 @@ async fn local_submission_start(
     ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
     local_run_prepared_computation(
       business, settings, sqlite, policy_binding, run, prepared, request, original,
-      attempt, observe_original, profile, model,
+      attempt, observe_original, correlate_failure, profile, model,
     )
   } catch {
-    ClientStop(message) => {
-      let publication = business.original.business.bind(owner => {
-        match (owner.publication_failure, owner.file_publication_failure) {
-          (Some(Publication(issue)), _)
-          | (_, Some(CapturedPublication(issue))) => Some(issue)
-          _ => None
-        }
-      })
-      stop(local_run_submission_failure(selection, message, publication~))
-    }
+    ClientStop(message) => stop(correlate_failure(message))
   }
 }

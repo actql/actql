@@ -543,12 +543,17 @@ happen automatically; see [Getting help](guides/debugging.md#getting-help).
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | The command completed. The Run may still be `waiting_checkpoint`, `needs_reconciliation` or `failed` — read the state, do not rely on the exit code for the Run's outcome |
-| `1` | The command itself failed (`check` found the Program invalid; `run` could not start; a transport failure) |
+| `0` | The command completed. For `run`, read the state to tell success apart from waiting for approval or reconciliation. A successful `status` read returns 0 for any Run state. |
+| `1` | `run` returned a confirmed `failed` Run state, or the command failed. Examples include an invalid Program reported by `check`, a Run that could not start, and a transport failure. |
 | `2` | The command line is invalid |
 
+For a confirmed `failed` Run, `run` writes the saved state to stdout.
+On HTTPS, `--json` keeps the Run reference alongside the state. If HTTPS
+returns a `refused` or `conflict` submission response to `run`, the CLI
+keeps the response on stdout and exits 1. A held submission still exits 0.
+
 Errors carry a stable `ACTQL_E_*` code in both the human output and the JSON.
-When a command fails before a Run exists, `--json` writes one diagnostic
+For a command error before a Run exists, `--json` writes one diagnostic
 object such as `{"code":"ACTQL_E_PARAMETER_MISSING","message":"A required declared parameter has no supplied value or default."}`
 to stderr and leaves stdout empty. Human diagnostics expose the same code and
 message. `ACTQL_E_PARAMETER_INVALID` reports an original supplied-value type or

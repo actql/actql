@@ -2268,7 +2268,11 @@ async fn execute_and_write_native_reply(
   command_diagnostic_json.val = local_command_json_selected(matches)
   command_check_invalid_exit.val = false
   command_result_delivery_failed.val = false
-  command_saved_sum_refusal_exit.val = false
+  command_run_completion.val = if matches.subcommand is Some(("run", _)) {
+    PendingRun
+  } else {
+    OtherCommand
+  }
   // This fixed query reports implementation only, before any project/runtime
   // selection, file acquisition, Account, Store or signing preparation.
   if matches.subcommand is Some(("project-init-support", _)) {
@@ -2522,9 +2526,14 @@ async fn main {
   command_initial_control_keep_alive(control)
   // The report has already been written/flushed and all original child
   // cleanup has acknowledged.
-  if command_check_invalid_exit.val ||
-    command_result_delivery_failed.val ||
-    command_saved_sum_refusal_exit.val {
+  if command_run_completion.val is FailedRun(diagnostic) {
+    if diagnostic is Some(message) {
+      let bytes = @utf8.encode(message)
+      report_failure_ffi(bytes, bytes.length())
+    }
+    exit_failure_ffi()
+  }
+  if command_check_invalid_exit.val || command_result_delivery_failed.val {
     exit_failure_ffi()
   }
 }

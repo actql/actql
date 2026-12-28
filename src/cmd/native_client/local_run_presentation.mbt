@@ -320,7 +320,7 @@ fn LocalCommandPreparationOriginal::present_retained_run(
   child : @argparse.Matches,
   retained : @local_host.NativeClientSavedRunStateSelection,
 ) -> LocalCommandPresentation raise ClientStop {
-  let original = retained.state().wire()
+  let original = local_saved_run_reply(retained.state())
   if !local_run_presentation_requested(child) {
     return PresentedCommand(original)
   }

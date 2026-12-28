@@ -916,6 +916,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   }
   let submitPid: number;
   let failedReply: unknown;
+  let cliState: RunState | undefined;
   if (producer === 'sdk') {
     const failed = sdkCall('fail-acquisition');
     submitPid = failed.pid;
@@ -935,6 +936,10 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
       'duckdb-broad': /LocalSourceWorkUnavailable$/mu,
     }[source];
     assert.match(result.stderr, expectedError);
+    cliState = JSON.parse(result.stdout) as RunState;
+    assert.equal(cliState.status, 'failed');
+    assert.equal(cliState.control?.physical_stop, 'confirmed');
+    assert.equal(cliState.result_available, false);
     submitPid = result.pid;
   }
   const available = broadResidual ? sourceFiles : sourceFiles.slice(0, -1);
@@ -943,6 +948,7 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   assert.notEqual(observed.pid, submitPid);
   const originalStatus: {ref: RunReference; runId: string} = JSON.parse(observed.stdout);
   if (failedReply !== undefined) assert.deepEqual(failedReply, originalStatus);
+  if (cliState) assert.equal(cliState.run_id, originalStatus.runId);
   assert.match(originalStatus.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   assert.equal(typeof originalStatus.runId, 'string');
   const original = inspectFailedOriginal(journal);
@@ -953,12 +959,16 @@ async function checkFailedAcquisition(producer: 'sdk' | 'cli', {
   assert.deepEqual(inspectFailedOriginal(journal), original);
   const cliReplay = cliCall('cli-resubmit-failed', ['run', '--format', 'json', '--json',
     '--program-file', basename(program), '--submission-ref-file', basename(submission),
-    '--operation-attempt-id', 'replay-failed-acquisition']);
+    '--operation-attempt-id', 'replay-failed-acquisition'], 1);
   assert.notEqual(cliReplay.pid, submitPid);
   assert.notEqual(cliReplay.pid, replayed.pid);
   const recovered = JSON.parse(cliReplay.stdout);
   assert.equal(recovered.run_id, originalStatus.runId);
   assert.equal(recovered.status, 'failed');
+  if (cliState) {
+    assert.equal(recovered.revision, cliState.revision);
+    assert.deepEqual(recovered.terminal_error, cliState.terminal_error);
+  }
   if (delayedClose) {
     assert.equal(recovered.control?.physical_stop, 'confirmed');
     assert.equal(recovered.result_available, false);
@@ -2297,9 +2307,15 @@ async function checkProjectCsvResponseDiagnostics() {
     const code = 'ACTQL_E_SOURCE_INVALID_RESPONSE';
     const message = 'The CSV response did not match its declaration (' + reason + ')';
     assert(run.stderr.includes(code + ': ' + message), run.stderr);
+    const state: RunState = JSON.parse(run.stdout);
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    assert.deepEqual(state.terminal_error, {code, message});
     const lookup = JSON.parse(cliCall(name + '-lookup', ['lookup-submission', '--submission-ref-file', reference]).stdout);
     assert.equal(lookup.phase, 'ready');
-    evidence.push({name, submissionRef: JSON.parse(issued.stdout), ref: lookup.ref, code, message, pid: run.pid});
+    evidence.push({name, submissionRef: JSON.parse(issued.stdout), ref: lookup.ref, code, message, pid: run.pid,
+      runId: state.run_id, revision: state.revision});
   }
   await rename(csv, csv + '.withheld');
   const evidenceFile = join(project, 'source-diagnostics.json');
@@ -2315,6 +2331,8 @@ async function checkProjectCsvResponseDiagnostics() {
     assert.notEqual(status.pid, original.pid);
     const observed = JSON.parse(status.stdout);
     assert.equal(observed.run_id, sdkState.run_id);
+    assert.equal(observed.run_id, original.runId);
+    assert.equal(observed.revision, original.revision);
     assert.equal(observed.status, 'failed');
     assert.equal(observed.result_available, false);
     assert.equal(observed.control.physical_stop, 'confirmed');
@@ -3263,6 +3281,11 @@ async function checkProjectRequestLookup() {
     assert.match(failed.stderr, /reconcile with lookup-request; do not resend this operation/u);
     const failureId = failed.stderr.match(/originalSubmissionRequestId=(sha256:[a-f0-9]{64})/u)?.[1];
     assert(failureId);
+    const failedState: RunState = JSON.parse(failed.stdout);
+    assert.equal(failedState.run_id, failureId);
+    assert.equal(failedState.status, 'failed');
+    assert.equal(failedState.control?.physical_stop, 'confirmed');
+    assert.equal(failedState.result_available, false);
     await issue('original-success', 'success.json');
     const success = cliCall('success', ['run', 'success.sql', '--format', 'sql', '--json',
       '--submission-ref-file', 'success.json', '--operation-attempt-id', 'original-success']);

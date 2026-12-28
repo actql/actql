@@ -124,7 +124,8 @@ async fn LocalCommandBusinessPreparation::open_values_work(
             local_utc_now,
           ) {
           Ok(RecordedModelInputRefusal(state)) if observed
-            is Execution(ModelDispatchRefused(_)) => return Err(state.wire())
+            is Execution(ModelDispatchRefused(_)) =>
+            return Err(local_saved_run_reply(state))
           Ok(_) => observed
           Err(issue) =>
             @local_host.NativeClientValuesWorkIssue::OriginalOperation(

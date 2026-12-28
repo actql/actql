@@ -338,9 +338,14 @@ fn RemoteCliHost::finish_run(
   reply : String,
   named : Bool,
 ) -> String raise ClientStop {
-  let admission = @json.parse(reply) catch { _ => stop("InvalidHostAdmission") }
+  let envelope = @json.parse(reply) catch { _ => stop("InvalidHostAdmission") }
+  if envelope is Object(fields) &&
+    json_text(fields, "kind") is Some("refused" | "conflict") {
+    ignore(observe_run_command_outcome(RejectedSubmission))
+    return reply
+  }
   let admission = if named {
-    match admission {
+    match envelope {
       Object(attempt) =>
         match attempt.get("outcome") {
           Some(Object(outcome)) =>
@@ -350,7 +355,7 @@ fn RemoteCliHost::finish_run(
       _ => Json::null()
     }
   } else {
-    admission
+    envelope
   }
   guard wire_admission(admission, self.connection) &&
     admission is Object(fields) &&
@@ -373,8 +378,9 @@ fn RemoteCliHost::finish_run(
     child,
     public_errors=true,
   )
-  guard @publication.run_wait_ready(status, None, self.response_max, 10000, 64)
-    is Ok(true) else {
+  guard @publication.decode_run_wait_state(status, self.response_max, 10000, 64)
+    is Ok(observed) &&
+    observed.wait_ready(None, Stable) is Ok(true) else {
     stop("InvalidRunWaitState")
   }
   if optional(child, "result-name") is Some(name) {
@@ -393,6 +399,15 @@ fn RemoteCliHost::finish_run(
       read_attempt=Some(attempt),
       public_errors=true,
     )
+  }
+  let failed = observe_run_command_outcome(
+    ObservedRun(
+      observed.status,
+      observed.order().control is Some({ physical_stop: Confirmed, .. }),
+    ),
+  )
+  if failed && !child.flags.get("json").unwrap_or(false) {
+    return local_human_run_reply(status)
   }
   // The Run reference is the admitted Host original and remains usable by
   // independent client processes even when this Run is awaiting a decision.

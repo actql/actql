@@ -127,33 +127,6 @@ fn local_original_publication_issue(
 }
 
 ///|
-// A saved deterministic range refusal can be presented as Run state while the
-// command still exits unsuccessfully after stdout and cleanup.
-let command_saved_sum_refusal_exit : Ref[Bool] = Ref(false)
-
-///|
-fn local_confirmed_sum_refusal(
-  saved : @local_host.NativeClientSavedRunState,
-) -> Bool {
-  guard saved.is_unpublished_terminal() &&
-    saved.owner_observation()
-    is Some({ status: Failed, physical_stop_confirmed: true, .. }) else {
-    return false
-  }
-  let (code, _) = @execution.signed64_sum_overflow_diagnostic()
-  let cursor = local_input_cursor(saved.wire()) catch {
-    ClientStop(_) => return false
-  }
-  guard @decode.open_object(cursor) is Ok(root) &&
-    @decode.lookup(root, "terminal_error") is Some(error) &&
-    @decode.open_object(error) is Ok(error) &&
-    @decode.lookup(error, "code") is Some(original) else {
-    return false
-  }
-  @decode.text(original) is Ok(value) && value == code
-}
-
-///|
 async fn local_run_prepared_computation(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
@@ -165,6 +138,7 @@ async fn local_run_prepared_computation(
   original : @local_host.NativeClientSubmittedIntentRecord,
   attempt : String,
   observe : () -> String raise ClientStop,
+  correlate_failure : (String) -> String,
   profile : @local_host.NativeLocalSubmissionProfile,
   model : LocalCommandModelCompilation?,
 ) -> String raise ClientStop {
@@ -288,12 +262,21 @@ async fn local_run_prepared_computation(
       },
       finish: (_, saved, work_issue) => {
         match work_issue {
-          Some(_) if local_confirmed_sum_refusal(saved) => {
-            command_saved_sum_refusal_exit.val = true
-            Ok(saved.wire())
+          Some(ClientStop(message) as issue) => {
+            let diagnostic = () => {
+              local_command_failure_text(
+                correlate_failure(message),
+                command_diagnostic_json.val,
+                primary=selection.original.primary,
+              )
+            }
+            if local_observe_saved_run(saved, diagnostic=Some(diagnostic)) {
+              Ok(saved.wire())
+            } else {
+              Err(issue)
+            }
           }
-          Some(issue) => Err(issue)
-          None => Ok(saved.wire())
+          None => Ok(local_saved_run_reply(saved))
         }
       },
       refuse: issue => {
@@ -514,7 +497,7 @@ fn LocalCommandBusinessPreparation::special_run_execution(
                   })
                 },
               )
-              .map(saved => saved.wire())
+              .map(local_saved_run_reply)
               .map_err(issue => {
                 local_original_publication_issue(self, settings, owner, issue)
               })
@@ -733,7 +716,7 @@ async fn local_publish_original_model_execution(
     }),
   )
   match published {
-    Ok(saved) => saved.wire()
+    Ok(saved) => local_saved_run_reply(saved)
     Err(issue) => raise issue
   }
 }
