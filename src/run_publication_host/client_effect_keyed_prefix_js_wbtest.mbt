@@ -256,11 +256,10 @@ fn check_split_keyed_effect(
   }
   // Install strategy search before the completed lookup advances the Run generation.
   let compute = if named_result {
-    Some(
-      prepare_split_keyed_result_execution(
-        prepared, host, execution, measurement, wire,
-      ),
+    let (execute, _, row, _) = prepare_split_keyed_compute_host(
+      prepared, host, execution, measurement, wire,
     )
+    Some((execute, row))
   } else {
     None
   }
@@ -673,7 +672,16 @@ fn prepare_split_keyed_compute_host(
   measurement : @execution.FixedInputGuardMeasureLimits,
   wire : @execution.RowWireLimits,
 ) -> (
-  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  () -> Result[
+    @local_query_time.LocalValuesExecution,
+    @local_query_time.LocalValuesExecutionFailure,
+  ],
+  () -> Result[
+    @local_query_time.LocalValuesTaskExecutionScope[
+      @local_query_time.LocalValuesExecution,
+    ],
+    @local_query_time.LocalValuesExecutionFailure,
+  ],
   @execution.RetainedRowDecodeLimits,
   Array[@execution.GeneratedSequence],
 ) {
@@ -738,26 +746,6 @@ fn prepare_split_keyed_compute_host(
     },
     captured_effect=Some(captured),
   ).unwrap()
-  (host, input.row, sequences)
-}
-
-///|
-fn prepare_split_keyed_result_execution(
-  prepared : PreparedClientEffectComputation,
-  captured : @strategy.CapturedEffectRunDAG,
-  limits : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-  wire : @execution.RowWireLimits,
-) -> (
-  () -> Result[
-    @local_query_time.LocalValuesExecution,
-    @local_query_time.LocalValuesExecutionFailure,
-  ],
-  @execution.RetainedRowDecodeLimits,
-) {
-  let (host, row, _) = prepare_split_keyed_compute_host(
-    prepared, captured, limits, measurement, wire,
-  )
   let execute = () => {
     @local_query_time.execute_retained_effect_local_tasks_guarded(
       host,
@@ -767,7 +755,16 @@ fn prepare_split_keyed_result_execution(
       () => true,
     )
   }
-  (execute, row)
+  let open_scope = () => {
+    @local_query_time.open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      256,
+      100000,
+      () => true,
+    )
+  }
+  (execute, open_scope, input.row, sequences)
 }
 
 ///|
@@ -1169,16 +1166,10 @@ async fn check_split_whole_keyed_predecessors(
     max_nodes: 10000,
     max_depth: 20,
   }
-  let (configured, _, sequences) = prepare_split_keyed_compute_host(
+  let (_, open_scope, _, sequences) = prepare_split_keyed_compute_host(
     prepared, host, execution, measurement, wire,
   )
-  let scope = @local_query_time.open_retained_effect_local_tasks_guarded(
-    configured,
-    host,
-    256,
-    100000,
-    () => true,
-  ).unwrap()
+  let scope = open_scope().unwrap()
   assert_true(
     @local_query_time.drive_effect_sources_before_keyed(
       scope,
