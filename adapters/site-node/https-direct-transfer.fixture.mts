@@ -7,7 +7,7 @@ import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {PeerCertificate, TlsOptions, TLSSocket} from 'node:tls';
 import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
 import type {LocalRetainedStore} from '../store-local/files.mjs';
-import type {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
+import type {openSqliteTransferJournal} from './sqlite-transfer-journal.fixture.mjs';
 import {defaultDirectResponseBytes, exchangeDirectTransferHttps} from './https-direct-transfer.mjs';
 
 type TransferControl = ReturnType<typeof remoteTransferControl>;

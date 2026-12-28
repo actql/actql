@@ -14,7 +14,7 @@ import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.m
 import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
 import {bindDirectTransferHttps} from './https-direct-transfer.mjs';
 import {sendHttpsDirectTransfer, startHttpsDirectTransferReceiver} from './https-direct-transfer.fixture.mjs';
-import {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
+import {openSqliteTransferJournal} from './sqlite-transfer-journal.fixture.mjs';
 
 const control = remoteSiteFixtureControl.remoteTransferControl;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;

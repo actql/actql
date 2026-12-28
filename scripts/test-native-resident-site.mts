@@ -46,7 +46,7 @@ import {pinnedEngineContracts} from
 import {startHttpsDirectTransferReceiver} from
   '../adapters/site-node/https-direct-transfer.fixture.mjs';
 import {openSqliteTransferJournal} from
-  '../adapters/site-node/sqlite-transfer-journal.mjs';
+  '../adapters/site-node/sqlite-transfer-journal.fixture.mjs';
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
 
 type Coordinator = typeof import('./fixtures/resident-host.mjs')['residentHost'];
