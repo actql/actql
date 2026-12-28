@@ -7,6 +7,8 @@ import type {LookupFunction, Socket} from 'node:net';
 import {types} from 'node:util';
 import {fixedInferResponseLimits} from '../host-common/model-response-reader.mjs';
 
+export {registeredSdkRequestHeaderCountValid};
+
 type RequestLimits = Readonly<{maxBytes: number; maxHeaderBytes: number; maxHeaders: number}>;
 type ResponseLimits = Parameters<typeof fixedInferResponseLimits>[0];
 type PhysicalAcquisitionLimits = Readonly<{

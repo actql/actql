@@ -159,10 +159,11 @@ export function interceptSdkRequest({runSdk, endpoint, maxRequestBytes,
   }) {
   if (typeof runSdk !== 'function' || typeof endpoint !== 'string' ||
       !positive(maxRequestBytes) || !positive(maxHeaderBytes) ||
-      !positive(maxHeaders) || maxHeaders > 64 ||
+      typeof maxHeaders !== 'number' ||
       typeof notify !== 'function' ||
       (signal !== undefined && !(signal instanceof AbortSignal)) ||
-      (verifyRequest !== undefined && typeof verifyRequest !== 'function')) {
+      (verifyRequest !== undefined && typeof verifyRequest !== 'function') ||
+      !originalLocalModelHttpTransport().registeredSdkRequestHeaderCountValid(maxHeaders)) {
     throw issue('InvalidSdkPreparation');
   }
   const url = new URL(endpoint);

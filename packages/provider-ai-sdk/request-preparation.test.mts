@@ -569,6 +569,40 @@ test('a builder throw after intercept retires its suspended request without anot
   await release(handle);
 });
 
+test('registered request header limits refuse 65 and fractions before invoking the SDK', async () => {
+  const endpoint = 'https://fixture.invalid/v1';
+  let starts = 0;
+  for (const maxHeaders of [65, 63.5]) {
+    assert.throws(() => interceptSdkRequest({endpoint, maxRequestBytes: 2,
+      maxHeaderBytes: 4096, maxHeaders, notify() {},
+      runSdk() { starts++; },
+    }), {code: 'InvalidSdkPreparation'});
+  }
+  assert.equal(starts, 0);
+
+  for (const count of [64, 65]) {
+    const headers: [string, string][] = Array.from({length: count},
+      (_, index) => ['x-fixture-' + index, 'value']);
+    const handle = interceptSdkRequest({endpoint, maxRequestBytes: 2,
+      maxHeaderBytes: 4096, maxHeaders: 64, notify() {},
+      runSdk: fetch => fetch(endpoint, {method: 'POST', body: '{}', headers}),
+    });
+    try {
+      if (count === 64) {
+        await eventually(() => pollSdkPreparation(handle), 'ready');
+        assert.equal(sdkPreparedRequest(handle)?.headerBytes,
+          headers.reduce((total, [name, value]) => total + name.length + value.length, 0));
+      } else {
+        assert.equal((await eventually(() => pollSdkPreparation(handle), 'rejected')).issue,
+          'SdkRequestHeadersRefused');
+        assert.equal(sdkPreparedRequest(handle), undefined);
+      }
+    } finally {
+      await release(handle);
+    }
+  }
+});
+
 test('exact header bytes/count succeed; one short rejects independently of body bound', async () => {
   for (const [maxHeaderBytes, maxHeaders, expected] of [
     [3, 1, 'ready'], [2, 1, 'rejected']] as const) {
