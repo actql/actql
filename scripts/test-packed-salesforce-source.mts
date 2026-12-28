@@ -35,7 +35,8 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {stagePackedModelDiagnostic, stagePackedQueryJournal} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
-import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
+import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
+  type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
@@ -779,7 +780,7 @@ import {createInferFailureObserver, effectBoundaryFailureData,
 import {userInfo} from 'node:os';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect} from '@actql/node';
-import {getSubmissionAttempt, getSubmissionOutcome} from '@actql/sdk';
+import {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} from '@actql/sdk';
 import {compositionProgram, compositionText, twoSourceEffectProgram,
   compositionExpectations} from
   './composed-infer-effect-input.mjs';
@@ -821,6 +822,7 @@ const immediateSeed = step === 'immediate-seed-root';
 let targetOperation = step;
 const immediateAfterApproval = process.env.PACKED_IMMEDIATE_AFTER_APPROVAL === '1';
 const immediateAfterModel = immediateAfterApproval && modelApproval;
+const independentModelApproval = modelApproval && !immediateAfterModel;
 const authorization = immediateSeed ? {} : JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
   (process.env.PACKED_TARGET_READ_APPROVAL === '1'
     ? 'target-read-authorization.json' : 'authorization.json'), 'utf8'));
@@ -838,6 +840,13 @@ if (denyEffect && process.env.PACKED_ADOPTED_EFFECT !== '1') {
   account.entries = account.entries.map(entry => entry.entry_id === 'effect-commit'
     ? {...entry, outcome: 'deny'} : entry);
   authorization.accountConfiguration = JSON.stringify(account);
+}
+if (independentModelApproval && step === 'model-resume') {
+  mock.timers.enable({apis: ['Date'], now: Date.now()});
+} else if (independentModelApproval && (step === 'answer' || step === 'rce-resume')) {
+  const afterModelClaim = Number(readFileSync('model-resume-clock', 'utf8'));
+  assert.ok(Number.isSafeInteger(afterModelClaim));
+  mock.timers.enable({apis: ['Date'], now: Math.max(Date.now(), afterModelClaim)});
 }
 const resumeFailures = [];
 const inferFailureObserver = createInferFailureObserver({emit:value=>console.error(JSON.stringify(value))});
@@ -1013,6 +1022,13 @@ function recordRestartBoundary(boundary, ref) {
     transport: process.env.PACKED_RCE_TRANSPORT}) + '\\n');
   if (sourceObservation) appendFileSync('source-calls.jsonl', JSON.stringify(
     sourceObservation.snapshot()) + '\\n');
+}
+function readModelApprovalRun(journal, ref) {
+  const rows = journal.prepare("SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs' AND " +
+    "json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?")
+    .all(ref.runDefinitionCid);
+  assert.equal(rows.length, 1);
+  return JSON.parse(rows[0].body);
 }
 async function terminate(boundary, ref) {
   if (composed && boundary === 'capture-waiting') {
@@ -1395,17 +1411,61 @@ try {
     const {model_reviewer} = loadOriginal(reviewers[0].reviewer_file);
     assert.equal(signing_key.key_id, model_reviewer.key_id);
     const key = createPrivateKey(readFileSync(resolve(configuration, signing_key.private_key_file), 'utf8'));
-    const answer = await client.resolveCheckpoints([
-      {checkpoint, decision: 'approved'}], {signer: {
-        keyId: model_reviewer.key_id, reviewerId: model_reviewer.reviewer_id,
-        authorityScopeCid: ref.authorityScopeCid,
-        sign: bytes => sign(null, bytes, key)}});
+    const signer = {keyId: model_reviewer.key_id, reviewerId: model_reviewer.reviewer_id,
+      authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)};
+    if (independentModelApproval) {
+      const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
+      const path = resolve(installation.directory, 'state', 'client.sqlite3');
+      const execute = DatabaseSync.prototype.exec;
+      // Cut the disposable Host after its original claim commits, before the
+      // SDK receives a reply or the first Model Entry can be recorded.
+      DatabaseSync.prototype.exec = function(sql) {
+        const outcome = execute.call(this, sql);
+        if (sql !== 'COMMIT' || this.location('main') !== path) return outcome;
+        const retained = readModelApprovalRun(this, ref);
+        const original = JSON.parse(retained.checkpoint);
+        const claim = JSON.parse(original.resume_intent);
+        if (claim?.state !== 'claimed') return outcome;
+        assert.equal(claim.generation, '1');
+        assert.equal(JSON.parse(retained.run_definition).run_id, checkpoint.subject.runId);
+        assert.deepEqual(JSON.parse(original.verified_wire).resolution, JSON.parse(signed.resolutionWire));
+        assert.match(original.resolution_cid, /^sha256:[0-9a-f]{64}$/u);
+        assert.equal(this.prepare("SELECT COUNT(*) AS count FROM actql_records " +
+          "WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements') " +
+          "AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?").get(ref.runDefinitionCid).count, 0);
+        writeFileSync('model-approval-answer.json', JSON.stringify({signed: [signed],
+          resolutionCid: original.resolution_cid}));
+        recordRestartBoundary('model-approval-committed', ref);
+        writeSync(1, 'approved\\n');
+        process.exit(77);
+      };
+      await client.resolveCheckpoints([signed]);
+      assert.fail('The Model claim must commit before the SDK receives its reply');
+    }
+    const answer = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
     assert.deepEqual(answer.results.map(item => item.status), ['committed']);
     writeFileSync('model-approval-answer.json', JSON.stringify(answer));
     await terminate('model-approval-committed', ref);
   } else if (step === 'model-resume') {
-    assert.equal(modelApproval, true);
+    assert.equal(independentModelApproval, true);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const modelCheckpoint = JSON.parse(readFileSync('model-approval-checkpoint.json', 'utf8'));
+    const answer = JSON.parse(readFileSync('model-approval-answer.json', 'utf8'));
+    const journal = new DatabaseSync(resolve(installation.directory, 'state', 'client.sqlite3'),
+      {readOnly: true});
+    let leaseExpiry;
+    try {
+      const retained = readModelApprovalRun(journal, ref);
+      const original = JSON.parse(retained.checkpoint);
+      const claim = JSON.parse(original.resume_intent);
+      assert.equal(JSON.parse(retained.run_definition).run_id, modelCheckpoint.subject.runId);
+      assert.equal(original.resolution_cid, answer.resolutionCid);
+      assert.equal(claim.state, 'claimed');
+      leaseExpiry = Number(claim.lease_expires_ms);
+    } finally {journal.close();}
+    assert.ok(Number.isSafeInteger(leaseExpiry) && leaseExpiry > Date.now());
+    const recoveryClock = leaseExpiry + 1;
+    assert.ok(recoveryClock < Date.parse(modelCheckpoint.expiresAt));
     const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
     const lookup = await client.lookupSubmission(submission.submissionRef);
     assert.deepEqual(lookup.submissionRef, submission.submissionRef);
@@ -1414,6 +1474,23 @@ try {
     const execution = await client.startSource(submission.document, {
       format: submission.format, submissionRef: submission.submissionRef});
     assert.deepEqual(execution.ref, ref);
+    const acknowledged = await client.resolveCheckpoints(answer.signed);
+    assert.deepEqual(acknowledged.results.map(item => [item.status, item.resolutionCid]),
+      [['duplicate', answer.resolutionCid]]);
+    // Re-presenting the submission observes the same Run. The signed Model
+    // continuation enters execution through the existing reconciliation call.
+    const pending = await execution.status();
+    const busy = await execution.reconcile();
+    assert.equal(busy.run_id, pending.run_id);
+    assert.equal(busy.status, 'resuming');
+    assert.equal(busy.revision, pending.revision);
+    assert.ok(Date.now() < leaseExpiry);
+    // The answer process already acquired this lease before it exited. Let
+    // the separate process reconcile after that lease, under the same grant.
+    mock.timers.setTime(recoveryClock);
+    writeFileSync('model-resume-clock', String(recoveryClock));
+    const resumed = await execution.reconcile();
+    assert.equal(resumed.run_id, pending.run_id);
     await waitFor(async () => {
       const state = await execution.status();
       if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
@@ -1423,16 +1500,15 @@ try {
     });
     const [checkpoint] = (await client.checkpoints()).items;
     assert.equal(checkpoint.kind, 'effect_set');
-    const modelCheckpoint = JSON.parse(readFileSync('model-approval-checkpoint.json', 'utf8'));
     assert.equal(checkpoint.subject.runId, modelCheckpoint.subject.runId);
     assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
     assert.notEqual(checkpoint.checkpointCid, modelCheckpoint.checkpointCid);
     assert.notEqual(checkpoint.requiredArtifact.cid, modelCheckpoint.requiredArtifact.cid);
     assert.equal(checkpoint.requiredArtifact.type, 'effect_set_preview');
     assert.ok(checkpoint.requirements.includes('effect_scope_approved'));
-    const answer = JSON.parse(readFileSync('model-approval-answer.json', 'utf8'));
-    assert.deepEqual((await client.resolveCheckpoints(answer.signed)).results.map(
-      item => item.status), ['duplicate']);
+    const archived = await client.resolveCheckpoints(answer.signed);
+    assert.deepEqual(archived.results.map(item => [item.status, item.resolutionCid]),
+      [['duplicate', answer.resolutionCid]]);
     assert.deepEqual((await client.checkpoints()).items, [checkpoint],
       'repeating Model approval must not approve the separate Effect');
     writeFileSync('model-effect-checkpoint.json', JSON.stringify(checkpoint));
@@ -1893,10 +1969,12 @@ try {
       retainedNamedResults,
       ...(optionalKind && state.status === 'succeeded'
         ? {columns: (await execution.result('updates').describe()).columns} : {}),
-      ...(immediateAfterApproval || adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
+      ...(independentModelApproval || immediateAfterApproval || adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
         {runId: state.run_id, ref: execution.ref} : {}),
       ...(adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
         {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
+      ...(independentModelApproval ? {pid: process.pid, physicalStop: state.control?.physical_stop,
+        revision: state.revision} : {}),
       ...(recordEffectDeadline && denyEffect ? {deniedAccountReads, terminalError: state.terminal_error?.code} : {}),
       ...(resumePastReviewDeadline ? {observedAt: Date.now(), unavailableResults} : {}),
       rows: state.status === 'succeeded' && !resumePastReviewDeadline
@@ -2062,12 +2140,23 @@ try {
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
     const graph = environment.PACKED_GRAPH_ROWS !== undefined;
+    const modelApprovalTargets = sources !== undefined &&
+      environment.PACKED_MODEL_APPROVAL === '1';
     const configuration = sources
       ? (await writeNativeDuckDbSources(sources, join(root, 'node_modules/@actql/local-node'),
         join(root, 'package.json'), artifactDirectory)).configurationDirectory
       : await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
         directory: effectDirectory, configuredHttps: true, resultName: 'answer', storeObjects,
         ...(graph ? {resultNames: ['classified', 'updates']} : {})});
+    if (modelApprovalTargets) {
+      assert(sourceDataPolicy !== undefined);
+      const environmentPath = join(configuration, 'environment.json');
+      const resident = await readFile(environmentPath, 'utf8');
+      // The resident fixture has already bound its own acquisition evidence.
+      // Site Catalog members keep the independent published evidence.
+      await writeFile(environmentPath,
+        combineSourceFixtureEnvironments(resident, resident, sourceAdoption.environment));
+    }
     const sourceFreeModel = graph || environment.PACKED_IMMEDIATE_AFTER_APPROVAL === '1' &&
       environment.PACKED_MODEL_APPROVAL === '1';
     const model = sourceFreeModel || sourceDataPolicy !== undefined ? await preparePackedCompositionModel({
@@ -2139,6 +2228,29 @@ try {
     config.native.local.initial_host_signing = {principal, connection, resource: attestation};
     config.native.local.installation_files = [...config.native.local.installation_files,
       ...Object.values(effectFiles), 'host.json'].sort();
+    if (modelApprovalTargets) {
+      // The checked UPDATE keeps the original adopted Site and Mapping. The
+      // DuckDB program still acquires only its two original inputs.
+      const sourceFile = 'salesforce-source-publication.json';
+      const queryAliases = Object.entries({Test_Record__c: 'crm.TestRecord',
+        Other_Record__c: 'crm.OtherRecord'}).map(([resource, name]) => {
+        const sourceRef = `connector://crm-main/${resource}#records`;
+        const snapshot = published.declared.evidence_schemas.map(wire => JSON.parse(wire)).find(
+          view => view.source_ref === sourceRef);
+        assert(snapshot, 'Select the exact published Source View for the target alias');
+        return {name, sourceRef,
+          sourceViewContractCid: snapshot.source_view_contract_cid,
+          schemaContractCid: snapshot.carrier_schema_contract_cid};
+      });
+      config.native.source = {kind: 'https_site', site_file: effectFiles.site_file,
+        profile_wire: JSON.stringify({...sourceAdoption.profile, queryAliases,
+          accountConfigurationWire: adoptingAccount,
+          siteProfilePath: join(configuration, effectFiles.site_file),
+          publicationPath: join(configuration, sourceFile)})};
+      config.native.local.installation_files.push(sourceFile);
+      config.native.local.installation_files.sort();
+      await writeFile(join(configuration, sourceFile), savedPublication, {flag: 'wx', mode: 0o600});
+    }
     const retainedPath = join(configuration, 'read-installation.json');
     const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
     retained.native.result_read.principal = principal;
@@ -2857,6 +2969,11 @@ try {
       const selectionOriginals: {runDefinitionCid: string; selectionCount: number;
         selectionCid: string; inferExecutionContractCid: string}[] = [];
       let sourceObservations;
+      let applied: {state: Record<string, unknown>;
+        receipts: ReturnType<typeof readCommittedEffectReceipts>; requests: number; starts: number} | undefined;
+      const physicalStarts = async () => (await readFile(join(root, 'composition-custody.jsonl'), 'utf8'))
+        .trim().split('\n').filter(Boolean)
+        .filter(line => JSON.parse(line).name === 'physical_start_reserved').length;
       for (const [index, phase] of phases.entries()) {
         const output = (await runChild('effect-run.mjs', rceEnvironment,
           [phase.step, ...(phase.argument === undefined ? [] : [phase.argument]),
@@ -2865,6 +2982,7 @@ try {
         else {
           normalResult = JSON.parse(output);
           assert.equal(normalResult.status, 'succeeded');
+          assert.equal(normalResult.physicalStop, 'confirmed');
           assert.deepEqual(normalResult.rows, expectedUpdates);
         }
         const calls = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
@@ -2884,8 +3002,26 @@ try {
           phase.step + ': only separate Effect approval permits writes');
         const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
         const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR!;
+        const receipts = readCommittedEffectReceipts(directory, ref.runDefinitionCid);
+        assert.equal(receipts.length, expectedWriteCounts[index]);
+        if (phase.step === 'rce-resume') {
+          assert.deepEqual(normalResult.ref, ref);
+          if (phase.apply) {
+            const receipt = receipts[0]?.body;
+            assert(receipt instanceof Uint8Array);
+            assert.equal(JSON.parse(Buffer.from(receipt).toString('utf8')).typed_outcome.state, 'applied');
+            applied = {state: normalResult, receipts, requests: server.seen.length, starts: await physicalStarts()};
+          } else {
+            assert(applied);
+            assert.notEqual(normalResult.pid, applied.state.pid);
+            assert.deepEqual(normalResult, {...applied.state, pid: normalResult.pid});
+            assert.deepEqual(receipts, applied.receipts);
+            assert.equal(server.seen.length, applied.requests, 'cold read makes no Salesforce request');
+            assert.equal(await physicalStarts(), applied.starts, 'cold read reserves no physical start');
+          }
+        }
         await assertNoLegacyModelDatabases(directory);
-        const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'),
+        const database: DatabaseSync = new DatabaseSync(join(directory, 'state', 'client.sqlite3'),
           {readOnly: true});
         try {
           const runs = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'").all();
