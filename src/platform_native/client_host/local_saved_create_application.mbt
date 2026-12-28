@@ -776,7 +776,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       physical,
       self.transport.return_transport,
       current,
-      (_, receipt) => (row.target_current)(receipt.response),
+      (_, receipt, _) => (row.target_current)(receipt.response),
       per_row=true,
       slot=NativeRegisteredCreateRowRole::PreviewTargetRead.slot(),
       ordinal~,
@@ -801,11 +801,16 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
   physical : @credential_resource.NativeLocalCredentialExchange[Unit],
   return_transport : async () -> Bool noraise,
   current : () -> Bool,
-  project : (@local.ClientInstalledEffectOperationBorrow, @connector_io.Receipt) -> T?,
+  project : (
+    @local.ClientInstalledEffectOperationBorrow,
+    @connector_io.Receipt,
+    Bool,
+  ) -> T?,
   per_row~ : Bool,
   slot~ : Int32,
   ordinal~ : Int32,
   allow_missing_target~ : Bool = false,
+  staged_projection~ : Bool = false,
 ) -> T raise NativeLocalFileEffectTargetIssue {
   let grant = self.with_create_preparation_read(() => {
     issuer.prepare(scope, 1).map_err(_ => ObservationUnavailable)
@@ -868,15 +873,25 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
     allow_missing_target~,
   )
 
+  // The receipt retains the owned response after joining the same transport.
+  // Staged decoders can reuse the receive workspace only after that return.
+  let early_return = if staged_projection {
+    Some(return_transport())
+  } else {
+    None
+  }
   let projected = observed.map(pair => {
     let (response, charged) = pair
-    if charged is Ok(_) && current() {
-      project(body, response.http_receipt())
+    if charged is Ok(_) && early_return != Some(false) && current() {
+      project(body, response.http_receipt(), early_return == Some(true))
     } else {
       None
     }
   })
-  let returned = return_transport()
+  let returned = match early_return {
+    Some(returned) => returned
+    None => return_transport()
+  }
   guard @local.retire_installed_effect_operation(body, returned) is Ok(true) else {
     raise CleanupPending
   }
