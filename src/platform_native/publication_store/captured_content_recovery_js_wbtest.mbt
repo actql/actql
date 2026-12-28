@@ -106,9 +106,14 @@ fn captured_recovery_cid(label : String) -> String {
 
 ///|
 #cfg(target="js")
-fn generated_recovery_case(step : String, committed~ : Bool) -> Unit raise {
-  let path = writer_loan_test_directory()
-  let authority = captured_recovery_cid("generated-store")
+fn generated_recovery_fixture(
+  authority : String,
+) -> (
+  @publication.GeneratedContentBinding,
+  @admitted.ReferenceLimits,
+  @publication.GeneratedContentReference,
+  NativeGeneratedContentOutput,
+) raise {
   let binding : @publication.GeneratedContentBinding = {
     content_store_id: "generated-recovery-fixture",
     content_store_cid: authority,
@@ -140,6 +145,17 @@ fn generated_recovery_case(step : String, committed~ : Bool) -> Unit raise {
   let original = @publication.prepare_generated_content_reference(
     encoder, binding, limits,
   ).unwrap()
+  (binding, limits, original, output)
+}
+
+///|
+#cfg(target="js")
+fn generated_recovery_case(step : String, committed~ : Bool) -> Unit raise {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("generated-store")
+  let (binding, limits, original, output) = generated_recovery_fixture(
+    authority,
+  )
   let wire = @publication.generated_content_reference_wire(original)
   let holding = captured_recovery_cid("generated-holding")
   let original_file = Ref(None)
@@ -161,6 +177,13 @@ fn generated_recovery_case(step : String, committed~ : Bool) -> Unit raise {
     store.allocation_failure.val = None
     assert_true(
       pending.persist_generated_output(output) is Err(RecoveryRequired),
+    )
+    // A missing commit reply cannot prove this generation is safe to discard.
+    assert_true(
+      pending.abandon_unpublished_generated(
+        before_stop=store.operation_original.unwrap(),
+      )
+      is Err(StateCollision),
     )
     assert_true(store.close() is Err(CleanupPending))
     let generation = store.root
@@ -212,6 +235,69 @@ test "generated recovery retires an interrupted holding before its commit" {
 #cfg(target="js")
 test "generated recovery preserves the original holding after lost commit acknowledgment" {
   generated_recovery_case("captured-content-terminal-return", committed=true)
+}
+
+///|
+#cfg(target="js")
+test "generated recovery returns private Content on its own live Store before the capacity stop" {
+  let authority = captured_recovery_cid("generated-store")
+  let (_, _, reference, output) = generated_recovery_fixture(authority)
+  let closing = Ref(false)
+  let path = writer_loan_test_directory()
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=true,
+    route=tag => {
+      if tag == 4 {
+        closing.val = true
+      }
+      if tag == 0 && closing.val {
+        41
+      } else {
+        0
+      }
+    },
+    store => {
+      let original = store.operation_original.unwrap()
+      let custody = store
+        .prepare_generated_content_custody(
+          reference,
+          captured_recovery_cid("private-holding"),
+        )
+        .unwrap()
+      custody.persist_generated_output(output).unwrap()
+      custody.confirm(4).unwrap()
+      let generation = custody.generation.unwrap()
+      captured_recovery_store(
+        writer_loan_test_directory(),
+        authority,
+        initialize=true,
+        other => {
+          assert_true(
+            custody.abandon_unpublished_generated(
+              before_stop=other.operation_original.unwrap(),
+            )
+            is Err(StateCollision),
+          )
+          assert_true(other.close().unwrap())
+        },
+      )
+      assert_true(store.root.verify_generation(custody.name, generation))
+      assert_true(custody.matches_generated_confirmed(reference))
+      let held = store.capacity_usage().unwrap()
+      assert_eq((held.reserved_bytes, held.reserved_objects), (18L, 1L))
+      assert_true(
+        custody.abandon_unpublished_generated(before_stop=original).unwrap(),
+      )
+      assert_false(closing.val)
+      assert_true(store.root.inspect_generation(custody.name).unwrap() is None)
+      assert_true(store.matches_original_operation(original))
+      let released = store.capacity_usage().unwrap()
+      assert_eq((released.reserved_bytes, released.reserved_objects), (0L, 0L))
+      assert_true(store.close().unwrap())
+    },
+  )
 }
 
 ///|
