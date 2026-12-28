@@ -44,6 +44,9 @@ export const directChatResponse = JSON.stringify({id: 'installed-1', object: 'ch
   model: 'fixture-chat', choices: [{index: 0, message: {role: 'assistant', content: '{"answer":true}'},
     finish_reason: 'stop'}], usage: {prompt_tokens: 2, completion_tokens: 3, total_tokens: 5}});
 
+// SHA-256 of the canonical Relation preimage for the authored Chat result row.
+export const directChatLogicalResultCid = 'sha256:d01f80b789fd13925d0ef8eb238f64a13fdd14f2b293edb7aeaf903bfcf4d8c0';
+
 export const adoptedDirectModelCredential = 'actql-synthetic-project-credential';
 
 // The peer reports positional keys out of order. The expected public value

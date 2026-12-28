@@ -11,9 +11,9 @@ import {setTimeout as waitFor} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {signCheckpointAnswer} from '@actql/sdk';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {adoptedDirectModelProfile, adoptedDirectModelProgram as task, checkAdoptedDirectModelRequest,
-  directModelMetadataPeer, directPartialResponseBody, directProviderRefusalBody, expectedDirectModelResult,
+  directChatLogicalResultCid, directModelMetadataPeer, directPartialResponseBody, directProviderRefusalBody, expectedDirectModelResult,
   installedDirectDependencyClosure, isAdoptedDirectModelCase} from './direct-model-physical.fixture.mjs';
 import {countAdoptedDirectWork, readAdoptedDirectModel, readDirectRawDenial} from './adopted-direct-model-observation.fixture.mjs';
 import {observeOwnScopedStateFds} from './conformance.mjs';
@@ -162,6 +162,7 @@ const openCredentials = new Set<number>(), readCredentials = new Set<number>();
 const credential = join(project, 'source/model.key');
 let modelCredentialReads = 0;
 let client: Client | undefined, succeeded = false, directResult;
+let observedArtifactCid: string | undefined;
 let failure: {error: unknown} | undefined;
 let denial;
 let peerClosedBeforeFirstClose = false;
@@ -341,6 +342,7 @@ try {
     const description = await result.describe();
     directResult = {ref: description.ref, resultName: description.resultName, columns: description.columns, rows};
     assert.deepEqual(directResult, {ref, ...expectedDirectModelResult(caseId)});
+    observedArtifactCid = description.resultArtifactCid;
   }
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
@@ -377,6 +379,17 @@ const sends = fresh && !rawDenied ? 1 : 0;
 assert.equal(started, sends);
 assert.equal(checkedEgress, fresh ? 1 : 0);
 const saved = rawDenied ? undefined : readAdoptedDirectModel(project, ref, caseId);
+let logicalResultCid: string | undefined;
+if (caseId === 'direct-project' || caseId === 'direct-project-https') {
+  const inspection = new URL('../test-native-local-source-result.mjs', pathToFileURL(prepare));
+  const {inspectNamedResultManifest}: typeof import('../test-native-local-source-result.mjs') = await import(inspection.href);
+  const manifest = inspectNamedResultManifest(join(project, 'state/client.sqlite3'), ref.runDefinitionCid);
+  const artifact = manifest.results.answer;
+  assert.ok(artifact);
+  assert.equal(artifact.result_artifact_cid, observedArtifactCid);
+  logicalResultCid = artifact.logical_result_cid;
+  assert.equal(logicalResultCid, directChatLogicalResultCid);
+}
 const denied = rawDenied ? readDirectRawDenial(project, ref) : undefined;
 if (denied) assert.equal(denial!.runId, denied.runId);
 if (fresh && saved) {
@@ -397,7 +410,7 @@ console.log(JSON.stringify({phase, directHttp: true, adoptedProject: true, calls
   peerServerName, firstCloseReturned: true, aliveScopedFD0: scopedStateFd0, directDependencyClosure,
   originalRunDefinitionCid: ref.runDefinitionCid, originalAuthorityScopeCid: ref.authorityScopeCid,
   originalTerminalStatus: expectedStatus, directJournal: saved?.journal ?? {...denied, ...denial},
-  directRaw: saved?.raw, directResult,
+  directRaw: saved?.raw, directResult, logicalResultCid,
   ...(rawDenied ? {egressChecks: checkedEgress, directResultRefusal: 'ResultUnavailable'} : {}),
   ...(responseLost ? {directRawAbsent: true} : {}),
   ...(unknown ? {directResultRefusal: 'ResultUnavailable',

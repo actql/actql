@@ -191,7 +191,7 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
     });
 
     await t.test('the installed Operator resolves the original Model checkpoint and reopens its result', async installedTest => {
-      const [{signCheckpointAnswer}, {directChatRequest, directChatResponse}] = await Promise.all([
+      const [{signCheckpointAnswer}, {directChatRequest, directChatResponse, directChatLogicalResultCid}] = await Promise.all([
         import('@actql/sdk'), import('../../scripts/fixtures/direct-model-physical.fixture.mjs'),
       ]);
       installedReply = directChatResponse;
@@ -209,7 +209,7 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
       const active = new Miniflare(convertV4MiniflareOptions({...runtimeProfile, modules: true, script: installed.text}));
       try {
         type View = {state: {run_id: string; revision: number; status: string; control?: {physical_stop?: string}};
-          ref: RunReference; rows?: unknown; resultArtifactCid?: string};
+          ref: RunReference; rows?: unknown; resultArtifactCid?: string; logicalResultCid?: string};
         type Response = View & {summary: CheckpointSummary; starts: RunReference[]; snapshot: View;
           modelRows: number; evidence: {namespace: string; key: string; digest: string}[];
           cancellation?: Awaited<ReturnType<Execution['cancel']>>;
@@ -251,6 +251,7 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
         assert.equal(completed.snapshot.state.run_id, waiting.state.run_id);
         assert.deepEqual(completed.snapshot.rows, expected.rows);
         assert.match(completed.snapshot.resultArtifactCid ?? '', /^sha256:[a-f0-9]{64}$/u);
+        assert.equal(completed.snapshot.logicalResultCid, directChatLogicalResultCid);
         assert.deepEqual(completed.evidence.map(({namespace}) => namespace),
           ['client_model_call_originals', 'client_model_call_settlements']);
         assert.equal(completed.evidence[0].key, completed.evidence[1].key);
@@ -270,7 +271,8 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
         installedTest.diagnostic(JSON.stringify({runId: restored.snapshot.state.run_id,
           revision: restored.snapshot.state.revision, attemptCid: restored.evidence[0].key,
           attemptSha256: restored.evidence[0].digest, settlementSha256: restored.evidence[1].digest,
-          resultArtifactCid: restored.snapshot.resultArtifactCid, stop: restored.snapshot.state.control?.physical_stop,
+          resultArtifactCid: restored.snapshot.resultArtifactCid, logicalResultCid: restored.snapshot.logicalResultCid,
+          stop: restored.snapshot.state.control?.physical_stop,
           modelRequests: 1, additionalRequests: requests.length - sent - 1, additionalStarts: restored.starts.length}));
 
         await installedTest.test('overlong headers or malformed installed credentials never enter HTTP', async () => {

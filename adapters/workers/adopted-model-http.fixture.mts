@@ -1,7 +1,8 @@
 import {ClientError, type CancellationReference, type Execution, type RunReference, type SignedCheckpointAnswer} from '@actql/sdk';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, session, testInstallation} from './installed-host.fixture.mjs';
-import {observeJournalConnections, observeJournalWrites} from './installed-journal-observer.fixture.mjs';
+import {forgetObservedPublication, observedPublication, observeJournalConnections, observeJournalWrites}
+  from './installed-journal-observer.fixture.mjs';
 
 type InstallInput = {
   originals: WorkerdHostInstallation['originals'];
@@ -28,17 +29,22 @@ function install({originals, files}: InstallInput) {
   return {open, starts, dispatchFailures};
 }
 
-async function snapshot(run: Execution) {
+async function snapshot(run: Execution, requirePublicationRead: boolean) {
   const state = await run.status();
   const result = run.result('answer');
   const rows = state.result_available ? await result.all() : undefined;
   const resultArtifactCid = state.result_available ? (await result.describe()).resultArtifactCid : undefined;
+  const artifact = state.result_available ? observedPublication(run.ref, 'answer', requirePublicationRead)?.artifact : undefined;
+  if (state.result_available && (!artifact || artifact.result_artifact_cid !== resultArtifactCid)) {
+    throw new Error('The committed Journal Manifest does not match the Model Result description');
+  }
   // Status projects the current observation time even when the original Run,
   // revision, control and Result are unchanged.
   const {updated_at: _observedAt, result_availability: availability, ...retained} = state;
   const resultAvailability = availability && Object.fromEntries(Object.entries(availability)
     .map(([name, {observed_at: _checkedAt, ...original}]) => [name, original]));
-  return {state: {...retained, result_availability: resultAvailability}, ref: run.ref, rows, resultArtifactCid};
+  return {state: {...retained, result_availability: resultAvailability}, ref: run.ref, rows, resultArtifactCid,
+    logicalResultCid: artifact?.logical_result_cid};
 }
 
 let installation: ReturnType<typeof install> | undefined;
@@ -173,6 +179,7 @@ export default {
         };
         const {open, starts, dispatchFailures} = installation;
         const before = starts.length;
+        if (path === '/reopen') forgetObservedPublication(ref);
         const result = await session(await open(options), async client => {
           const run = await client.attach(ref);
           let resolution, cancellation;
@@ -190,7 +197,8 @@ export default {
             await run.wait({until: 'terminal', signal: AbortSignal.timeout(12000)});
           }
           const recoveredCancellation = cancelRef && await run.lookupCancellation(cancelRef);
-          return {snapshot: await snapshot(run), starts: starts.slice(before), resolution, cancellation, recoveredCancellation};
+          return {snapshot: await snapshot(run, path === '/reopen'), starts: starts.slice(before),
+            resolution, cancellation, recoveredCancellation};
         });
         const evidence = await Promise.all(modelRows.map(async row => ({namespace: row.namespace,
           key: row.key, digest: path === '/reopen' ? await digest(row.read()) : await row.digest})));
