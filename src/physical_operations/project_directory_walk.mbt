@@ -130,15 +130,3 @@ pub async fn walk_project_directory(
 
   visit(root, "", 0)
 }
-
-///|
-/// Owner database files are internal to a Publication Store, not user files.
-pub fn is_publication_store_owner_artifact(name : String) -> Bool {
-  let owner = ".actql-publication-owner.sqlite3"
-  let journal = owner + "-journal"
-  guard name.length() == owner.length() || name.length() == journal.length() else {
-    return false
-  }
-  let folded = name.to_lower()
-  folded == owner || folded == journal
-}

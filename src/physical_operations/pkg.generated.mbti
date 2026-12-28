@@ -8,6 +8,8 @@ pub fn is_publication_store_owner_artifact(String) -> Bool
 
 pub fn project_file_metadata_version_wire(Int64, Int64, Int64) -> Bytes
 
+pub fn project_file_write_path_components(String) -> Array[String]?
+
 pub fn[Failure] read_delimited_process_frame(() -> Result[Byte?, Failure], Int32, Byte) -> ProcessFrameRead[Failure]
 
 pub fn[File, Failure] read_exact(File, Bytes, (File, Bytes, Int32, Int32) -> Result[Int32, Failure], (Failure) -> Bool) -> Result[Unit, FileReadFailure[Failure]]
@@ -21,6 +23,8 @@ pub fn[Failure] select_file_removal((UInt64, UInt64, Int64), Result[(Bool, UInt6
 pub fn[Handle, Failure] sync_handle(Handle, (Handle) -> Result[Unit, Failure], (Failure) -> Bool) -> Result[Unit, Failure]
 
 pub fn[Issue] unlink_observed_file(() -> Result[Bool, Issue], () -> Result[Unit, Issue]) -> Result[Unit, Issue]
+
+pub fn valid_project_file_write_temporary_name(String) -> Bool
 
 pub fn[Failure] wait_with_remaining(PhysicalTime, (PhysicalTime) -> WaitObservation[Failure], (Failure) -> Bool, () -> Bool) -> WaitObservation[Failure]
 

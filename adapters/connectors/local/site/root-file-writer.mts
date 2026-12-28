@@ -34,28 +34,24 @@ type WriterInput = Readonly<{
 type OpenOperation = Extract<keyof NativeMethods, 'openFileRoot' | 'openFileDirectory' | 'openRootFileWriter'>;
 type Slot = {original: unknown; outcome: 'closed' | 'pending' | 'unknown' | undefined};
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
-const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 &&
-  value.isWellFormed() && !value.includes('\0') && Buffer.byteLength(value) <= max;
+const validRootPath = (value: unknown): value is string => typeof value === 'string' &&
+  value.isWellFormed() && !value.includes('\0') && Buffer.byteLength(value) <= 4096 && isAbsolute(value);
 const bufferBacking = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'buffer')!.get!;
 const ordinaryBacking = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
-export const localFileWriteMaxComponents = 128;
 const operations = ['openFileRoot','openFileDirectory','openRootFileWriter',
   'fileRootCurrent','fileRootStat','withFileRootWriter','withFileRootPublication','fileRootClose','withFileRootCleanup'] as const;
 
 export function prepareLocalFileWrite({moon, native, rootPath, path, temporaryName,
   maxBytes, overwrite = false, assertCurrent, rootMatches, signal, writeQuantumBytes = 65536, observeWriteBytes}: WriterInput) {
-  if (!text(rootPath,4096) || !isAbsolute(rootPath) || !text(path,4096) || isAbsolute(path) ||
-      !text(temporaryName,1024) || temporaryName.includes('/') ||
-      ['.','..'].includes(temporaryName) || moon.clientIsNodeStoreOwnerArtifact(temporaryName) || typeof overwrite !== 'boolean' ||
+  if (!validRootPath(rootPath) || typeof path !== 'string' || isAbsolute(path) ||
+      typeof temporaryName !== 'string' || typeof overwrite !== 'boolean' ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > 2147483647 ||
       typeof assertCurrent !== 'function' || rootMatches !== undefined && typeof rootMatches !== 'function' ||
       !Number.isSafeInteger(writeQuantumBytes) ||
       writeQuantumBytes < 1 || writeQuantumBytes > 65536 ||
       observeWriteBytes !== undefined && typeof observeWriteBytes !== 'function') fail('InvalidLocalFileWrite');
-  const components = path.split('/');
-  if (components.length > localFileWriteMaxComponents || components.some(name =>
-    !text(name,1024) || name === '.' || name === '..' || moon.clientIsNodeStoreOwnerArtifact(name)) ||
-    moon.clientIsProjectFileStoreStagingPath(path) || components.at(-1) === temporaryName) fail('InvalidLocalFileWrite');
+  const components = moon.clientProjectFileWritePathComponents(path, temporaryName);
+  if (components.length === 0) fail('InvalidLocalFileWrite');
   const methods = Object.freeze({
     ...Object.fromEntries(operations.map(name => {
       const original = Object.getOwnPropertyDescriptor(native ?? {},name)?.value;

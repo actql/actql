@@ -5,9 +5,19 @@ pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
 }
 
 ///|
-#export_name("clientIsProjectFileStoreStagingPath")
-pub fn client_is_project_file_store_staging_path(path : String) -> Bool {
-  @filesystem.is_project_file_store_staging_path(path)
+/// A refused path has no components. Accepted paths are always nonempty.
+#export_name("clientProjectFileWritePathComponents")
+pub fn client_project_file_write_path_components(
+  path : String,
+  temporary_name : String,
+) -> FixedArray[String] {
+  guard @physical.project_file_write_path_components(path) is Some(components) &&
+    @physical.valid_project_file_write_temporary_name(temporary_name) &&
+    !@filesystem.is_project_file_store_staging_path(path) &&
+    components[components.length() - 1] != temporary_name else {
+    return []
+  }
+  FixedArray::from_array(components)
 }
 
 ///|

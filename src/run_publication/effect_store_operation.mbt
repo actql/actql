@@ -11,31 +11,6 @@ pub(all) struct EffectStoreCommandRequest {
 }
 
 ///|
-/// Use the existing Project File STORE path restrictions for both the original
-/// proposal and the saved operation. The path is always relative to the adopted Root.
-fn effect_store_path_components(path : String) -> Array[String]? {
-  guard !path.is_empty() &&
-    !path.contains("\u{0000}") &&
-    @scalar.utf8_length_within(path, 4096) is Some(_) else {
-    return None
-  }
-  let components = []
-  for part in path.split("/") {
-    let name = part.to_owned()
-    guard components.length() < 128 &&
-      !name.is_empty() &&
-      name != "." &&
-      name != ".." &&
-      !@physical.is_publication_store_owner_artifact(name) &&
-      @scalar.utf8_length_within(name, 1024) is Some(_) else {
-      return None
-    }
-    components.push(name)
-  }
-  Some(components)
-}
-
-///|
 /// Only the original Command input supplies the path and Content. Preparing
 /// this DATA does not issue a Reference, select a physical Root or grant a write.
 pub fn prepare_effect_store_command_request(
@@ -69,7 +44,8 @@ pub fn prepare_effect_store_command_request(
     contract_string_from_value(proposal, "state") == Some("present") &&
     @json.object_field(proposal, "value") is Some(value) &&
     contract_string_from_value(value, "path") is Some(relative_path) &&
-    effect_store_path_components(relative_path) is Some(components) &&
+    @physical.project_file_write_path_components(relative_path)
+    is Some(components) &&
     @json.object_field(value, "content") is Some(content) &&
     contract_string_from_value(content, "$actql_ref") == Some("content") &&
     contract_string_from_value(content, "version") ==
@@ -391,7 +367,7 @@ pub fn admit_saved_effect_store_operation_receipt(
     text("dispatch_entry_cid") is Some(dispatch_entry_cid) &&
     text("canonical_request_cid") is Some(canonical_request_cid) &&
     text("relative_path") is Some(relative_path) &&
-    effect_store_path_components(relative_path) is Some(_) &&
+    @physical.project_file_write_path_components(relative_path) is Some(_) &&
     @json.object_field(value, "overwrite") is Some(@json.Bool(overwrite)) &&
     text("content_ref_cid") is Some(content_ref_cid) &&
     text("content_cid") is Some(content_cid) &&
