@@ -753,6 +753,7 @@ async fn InstalledLocalRuntime::close_runtime(
   self
   .close_runtime_originals()
   .map(_ => {
+    self.returned_effect_wait_failures.clear()
     if self.run_observer is Some(observer) {
       observer.close()
       self.run_observer = None

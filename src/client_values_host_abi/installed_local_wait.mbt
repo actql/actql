@@ -8,14 +8,26 @@ priv struct InstalledLocalReturnedEffectFailure {
 }
 
 ///|
+fn live_returned_effect_wait_failures(
+  failures : Array[InstalledLocalReturnedEffectFailure],
+  now : Int64,
+) -> Array[InstalledLocalReturnedEffectFailure] {
+  if failures.iter().any(failure => now >= failure.expires_ms) {
+    failures.filter(failure => now < failure.expires_ms)
+  } else {
+    failures
+  }
+}
+
+///|
 fn InstalledLocalRuntime::retain_returned_effect_wait_failure(
   self : Self,
   failure : InstalledLocalReturnedEffectFailure,
   now : Int64,
 ) -> Unit {
-  self.returned_effect_wait_failures = self.returned_effect_wait_failures.filter(old => {
-      now < old.expires_ms
-    },
+  self.returned_effect_wait_failures = live_returned_effect_wait_failures(
+    self.returned_effect_wait_failures,
+    now,
   )
   if now < 0L ||
     now >= failure.expires_ms ||

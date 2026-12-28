@@ -90,6 +90,22 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
   )
   assert_true(observe(Ok(resuming), reference, 1999L) is Err(_))
   assert_true(observe(Ok(resuming), reference, 2000L) is Ok(_))
+  assert_true(
+    physical_equal(
+      live_returned_effect_wait_failures(failures, 1999L),
+      failures,
+    ),
+  )
+  // An ordinary status poll releases the record even without another failure.
+  let other : InstalledLocalReturnedEffectFailure = {
+    ..failure,
+    reference: { ..reference, definition_cid: "other", },
+    expires_ms: 2500L,
+  }
+  let active = live_returned_effect_wait_failures([failure, other], 2000L)
+  assert_eq(active.length(), 1)
+  assert_eq(active[0].expires_ms, other.expires_ms)
+  assert_true(live_returned_effect_wait_failures(active, 2500L).is_empty())
   assert_true(observe(Ok(resuming), reference, -1L) is Ok(_))
   assert_eq(
     installed_local_wait_issue(Callback(issue)),

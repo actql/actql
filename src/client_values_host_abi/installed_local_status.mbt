@@ -353,10 +353,15 @@ async fn observe_installed_original_status(
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let selected = Ref(None)
   let read = () => {
+    let at = now()
+    original.returned_effect_wait_failures = live_returned_effect_wait_failures(
+      original.returned_effect_wait_failures,
+      at.to_int64(),
+    )
     owner
     .saved_status(
       reference,
-      now(),
+      at,
       observe_selection=Some(run => selected.val = Some(run)),
     )
     .bind(saved => {
