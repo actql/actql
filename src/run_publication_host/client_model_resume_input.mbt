@@ -8,6 +8,7 @@ pub struct ClientModelResumeInputOriginal {
   descriptor_wire : String
   call_scope_snapshot_wire : String
   rows : ReadOnlyArray[String]
+  evaluation : ClientSavedModelEvaluationInput?
 }
 
 ///|
@@ -281,6 +282,7 @@ fn read_client_fixed_model_input(
       descriptor_wire,
       call_scope_snapshot_wire,
       rows: ReadOnlyArray::from_array(rows),
+      evaluation: read_client_saved_model_evaluation_input(snapshot, scope),
     })
   } catch {
     _ => Err(InvalidMaterial)

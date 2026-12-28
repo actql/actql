@@ -33,11 +33,16 @@ fn emit_deferred_model_input(
   snapshot : String,
   submission : @canonical.CanonicalValue,
   writer : @encode.Writer,
+  evaluation : ClientPreparedModelEvaluationInput?,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   emit_deferred_model_text(writer, "binding", exported.binding)
   emit_deferred_model_text(writer, "callScopeSnapshotWire", snapshot)
   emit_deferred_model_text(writer, "descriptorWire", exported.descriptor_wire)
+  if evaluation is Some(input) {
+    @encode.key(writer, "evaluation")
+    input.emit(scope, writer)
+  }
   emit_deferred_model_text(
     writer,
     "inputArtifactCid",
@@ -126,23 +131,24 @@ pub fn prepare_deferred_model_input(
   fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[DeferredModelInput, @input.ClientInferRetainedInputIssue] {
   guard active.dispatch_admission is None else { return Err(BindingMismatch) }
-  with_original_model_captured_input(active, prepared, submitted, fund, (
-    scope,
-    submission,
-    input_export,
-    receipt,
-    body,
-  ) => {
-    let extent : @publication.PrivateEvidenceExtent = @publication.ModelInput
-    write_deferred_model_wire(extent.limit(), fund, writer => {
-      emit_deferred_model_continuation(scope, receipt, submission, writer)
-    }).map(continuation_wire => {
-      input_export,
-      receipt,
-      body,
-      continuation_wire,
-    })
-  })
+  with_original_model_captured_input(
+    active,
+    prepared,
+    submitted,
+    fund,
+    (scope, submission, input_export, receipt, body) => {
+      let extent : @publication.PrivateEvidenceExtent = @publication.ModelInput
+      write_deferred_model_wire(extent.limit(), fund, writer => {
+        emit_deferred_model_continuation(scope, receipt, submission, writer)
+      }).map(continuation_wire => {
+        input_export,
+        receipt,
+        body,
+        continuation_wire,
+      })
+    },
+    evaluation=None,
+  )
 }
 
 ///|
@@ -153,14 +159,16 @@ pub fn prepare_original_model_captured_input(
   prepared : @model.ModelPreparedCallSet,
   submitted : @publication_host.ClientSubmittedIntent,
   fund : (Int32, Int32, Int32) -> Bool,
+  evaluation~ : ClientPreparedModelEvaluationInput? = None,
 ) -> Result[CapturedModelInput, @input.ClientInferRetainedInputIssue] {
-  with_original_model_captured_input(active, prepared, submitted, fund, (
-    _,
-    _,
-    input_export,
-    receipt,
-    body,
-  ) => Ok({ input_export, receipt, body, }))
+  with_original_model_captured_input(
+    active,
+    prepared,
+    submitted,
+    fund,
+    (_, _, input_export, receipt, body) => Ok({ input_export, receipt, body, }),
+    evaluation~,
+  )
 }
 
 ///|
@@ -176,6 +184,7 @@ fn[T] with_original_model_captured_input(
     @publication_host.ClientModelCapturedInputReceipt,
     Bytes,
   ) -> Result[T, @input.ClientInferRetainedInputIssue],
+  evaluation~ : ClientPreparedModelEvaluationInput?,
 ) -> Result[T, @input.ClientInferRetainedInputIssue] {
   guard @model.prepared_model_scope(prepared) is Some(scope) &&
     @publication.model_fixed_input_binding(scope) is Ok(binding) &&
@@ -220,7 +229,7 @@ fn[T] with_original_model_captured_input(
   )
   write_deferred_model_wire(maximum, fund, writer => {
     emit_deferred_model_input(
-      scope, original_run, exported, snapshot, submission, writer,
+      scope, original_run, exported, snapshot, submission, writer, evaluation,
     )
   }).bind(wire => {
     guard prepared_input_export_matches(active, prepared, exported) else {

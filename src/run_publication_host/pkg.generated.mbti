@@ -8304,6 +8304,14 @@ pub struct ClientModelCheckpointLimits {
 }
 pub fn ClientModelCheckpointLimits::max_review_bytes(Self) -> Int32
 
+pub(all) struct ClientModelEvaluationAudience {
+  authority_scope_cid : String
+  target : String
+  destination : String
+  policy_cid : String
+  max_bytes : Int32
+}
+
 pub(all) struct ClientModelEvidenceFileReference {
   bytes : Int32
   digest : String
@@ -8440,6 +8448,7 @@ pub struct ClientModelResumeInputOriginal {
   descriptor_wire : String
   call_scope_snapshot_wire : String
   rows : ReadOnlyArray[String]
+  evaluation : ClientSavedModelEvaluationInput?
 }
 
 pub struct ClientModelResumeLease {
@@ -9999,6 +10008,11 @@ pub fn ClientSaveCancellationCadence::remaining_write_bytes(Self) -> Int32
 
 type ClientSavedAttachmentFacts
 pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, Int64, Int64, String, String, String) -> ClientSavedSubmissionSnapshot?
+
+pub struct ClientSavedModelEvaluationInput {
+  // private fields
+}
+pub fn ClientSavedModelEvaluationInput::original_at(Self, @run_publication.BoundModelInvocationScope, ClientModelEvaluationAudience, Int32) -> (String, String)?
 
 pub(all) struct ClientSavedOwnerCursorKey {
   sign : (Bytes) -> String?

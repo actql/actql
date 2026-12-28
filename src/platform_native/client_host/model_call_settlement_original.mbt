@@ -582,40 +582,67 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
   let fund_physical = bytes => {
     self.capture.fund_model_captured_input_store(bytes)
   }
-  guard @infer.prepare_original_model_captured_input(
-      active,
-      prepared,
-      submitted.intent,
-      fund,
-    )
-    is Ok(input) &&
-    @infer.prepared_input_export_matches(active, prepared, input.input_export) else {
-    return Err(CustodyLost)
-  }
   let reads = operations.reads
-  let index = match
-    prepare_native_model_captured_input_scope_index(
-      reads,
-      input.receipt,
-      scope_cid,
-      fund_physical,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let (receipt, staged_input) = if !completed_empty &&
+    self.evaluation_preparation.bind(original => original.receipt)
+    is Some(receipt) {
+    let definition = @publication.publication_contract_identity(
+      record.definition,
+    )
+    guard receipt.run_definition_cid == definition &&
+      read_native_model_captured_input_scope_index(reads, definition)
+      is Ok(Some((revision, body))) &&
+      @model.read_model_scope_index(revision, body) is Some(locations) &&
+      locations.any(location => {
+        location.scope_cid == scope_cid && location.input_cid == receipt.cid
+      }) else {
+      return Err(CustodyLost)
+    }
+    (receipt, None)
+  } else {
+    guard @infer.prepare_original_model_captured_input(
+        active,
+        prepared,
+        submitted.intent,
+        fund,
+      )
+      is Ok(input) &&
+      @infer.prepared_input_export_matches(active, prepared, input.input_export) else {
+      return Err(CustodyLost)
+    }
+    let index = match
+      prepare_native_model_captured_input_scope_index(
+        reads,
+        input.receipt,
+        scope_cid,
+        fund_physical,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    (input.receipt, Some((input.body, index)))
   }
   self.capture
   .read_saved_model_evidence_key(host, reads)
   .bind(key => {
-    store
-    .stage_model_captured_input_in_journal_write(
-      write.rows,
-      input.receipt,
-      input.body,
-      self.capture.crypto,
-      key,
-      fund_physical,
-    )
-    .map_err(issue => PublicationObservation(issue))
+    let staged = match staged_input {
+      Some((body, _)) =>
+        store
+        .stage_model_captured_input_in_journal_write(
+          write.rows,
+          receipt,
+          body,
+          self.capture.crypto,
+          key,
+          fund_physical,
+        )
+        .map(_ => ())
+        .map_err(issue => {
+          NativeClientRunJournalIssue::PublicationObservation(issue)
+        })
+      None => Ok(())
+    }
+    staged
     .bind(_ => {
       match sources {
         FirstSourceReceipt(captures) =>
@@ -633,16 +660,20 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
       }
     })
     .bind(_ => {
-      apply_client_journal_mutation(host.database, index, operations)
-      .map(_ => ())
-      .map_err(issue => Physical(issue))
+      match staged_input {
+        Some((_, index)) =>
+          apply_client_journal_mutation(host.database, index, operations)
+          .map(_ => ())
+          .map_err(issue => Physical(issue))
+        None => Ok(())
+      }
     })
     .bind(_ => {
       if !completed_empty {
         return Ok(())
       }
-      let target = empty_model_scope_completion_key(input.receipt, scope_cid)
-      let body = @utf8.encode(input.receipt.cid)
+      let target = empty_model_scope_completion_key(receipt, scope_cid)
+      let body = @utf8.encode(receipt.cid)
       guard fund_physical(body.length().to_int64()) else {
         return Err(CapacityExceeded)
       }

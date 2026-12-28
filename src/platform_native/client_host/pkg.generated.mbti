@@ -1171,7 +1171,7 @@ pub fn NativeClientMockModelWork::evaluation_current(Self, NativeEvaluationInven
 pub fn NativeClientMockModelWork::evaluation_inventory(Self, Self) -> NativeEvaluationInventory?
 pub fn NativeClientMockModelWork::evaluation_semantic(Self, Int32) -> String?
 pub fn NativeClientMockModelWork::evaluation_subject(Self, fresh? : Self?) -> (String, String, String)?
-pub fn NativeClientMockModelWork::evaluation_wire(Self, NativeEvaluationInventory, @model_execution.VerifiedModelCapture, Int32, String, Int32) -> Result[@model_execution.ModelEvaluationWires, @model_execution.ModelUsageCompletion]
+pub fn NativeClientMockModelWork::evaluation_wire(Self, NativeEvaluationInventory, @model_execution.VerifiedModelCapture, Int32, String, Int32, @run_publication_host.ClientModelEvaluationAudience) -> Result[@model_execution.ModelEvaluationWires, @model_execution.ModelUsageCompletion]
 pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
@@ -1192,8 +1192,9 @@ pub fn[T, Issue] NativeClientMockModelWork::observe_while_waiting_in_original_re
 pub fn NativeClientMockModelWork::open(Self, @execution_relation.GeneratedSequence, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, sources? : @run_publication_host.ClientInferComposedSources?, input_body_read? : @run_publication_host.ClientModelReadPreparation?, inputs? : Array[@local.ManagedProviderInput], prior_input_work? : Int64, compiled_prefix? : Bool, compiled_suffix? : @execution_relation.GeneratedSequence?) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::open_approved(Self, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, @run_publication_host.ClientModelReadConsumer, Int64, Int64, Int64, Int64, input_body_read? : @run_publication_host.ClientModelReadPreparation?, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::open_with_original_model_scope(Self, @run_publication_host.ClientModelReadScope, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, Array[@local.ManagedProviderInput], (@run_publication_host.ClientModelReadPreparation) -> Unit, sources? : @run_publication_host.ClientInferComposedSources?) -> Result[@client_infer_host.Execution, NativeClientMockModelIssue]
+pub fn NativeClientMockModelWork::original_evaluation_decision(Self, @run_publication_host.ClientModelEvaluationAudience) -> Bool?
 pub fn NativeClientMockModelWork::original_model_renew_after_ms(Self) -> Int64?
-pub fn NativeClientMockModelWork::original_scheduled_model_driver(Self, (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[Unit, @client_local_host.LocalValuesExecutionIssue], () -> Result[Unit, @client_local_host.LocalValuesExecutionIssue], () -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue], () -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue], () -> Unit) -> (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?
+pub fn NativeClientMockModelWork::original_scheduled_model_driver(Self, (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[Unit, @client_local_host.LocalValuesExecutionIssue], () -> Result[Unit, @client_local_host.LocalValuesExecutionIssue], () -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue], () -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue], () -> Unit, before_entry? : () -> Result[@client_local_host.LocalScheduledModelStep?, @client_local_host.LocalValuesExecutionIssue]) -> (Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue])?
 pub fn NativeClientMockModelWork::persist_entry_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(Self, @run_publication_host.ClientKeyedNativeActivation) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(Self, @row_source.NativeRelationFileCapture, @run_publication_host.ClientKeyedNativeCapturedPage) -> Result[Unit, NativeClientMockModelIssue]
@@ -1207,7 +1208,7 @@ pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(
 pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, String, String, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeClientMockModelIssue]
 pub async fn NativeClientMockModelWork::retire_cooperative_model_http(Self) -> Bool noraise
 pub fn NativeClientMockModelWork::save_http_raw_in_original_read(Self, NativeClientModelHttpCall, NativeClientModelRawCapture) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::select_evaluation(Self, Array[String], full? : Bool) -> Unit
+pub fn NativeClientMockModelWork::select_evaluation(Self, Array[String], full? : Bool, preparation? : NativeModelEvaluationPreflight?) -> Unit
 pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(Self, @publication_store.Store, @model_execution.ModelCaptureExportLimits, (() -> Result[Bool, Issue]) -> Result[Bool, Issue], (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue) -> Result[Unit, Issue]
 pub fn NativeClientMockModelWork::wait_cooperative_model_http(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, observe_terminal? : () -> Unit) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue]
 pub fn[T, Issue] NativeClientMockModelWork::with_scheduled_model_original_read(Self, NativeLocalStoreOperation, () -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
@@ -5025,6 +5026,12 @@ pub(all) enum NativeModelCooperativeHttpStart {
   HttpEntered
   HttpRefused(@client_local_host.LocalModelDispatchRefusal)
   HttpCancelled
+}
+
+pub(all) struct NativeModelEvaluationPreflight {
+  destination : String
+  max_bytes : Int32
+  authorize : async (@json.Json) -> Bool noraise
 }
 
 type NativeModelHttpConfiguration

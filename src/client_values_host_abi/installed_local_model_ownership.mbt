@@ -130,7 +130,15 @@ fn InstalledLocalModelOwnership::select_evaluation(
   work : @installed_host.NativeClientMockModelWork,
 ) -> Unit {
   if self.evaluation is Some(evaluation) {
-    work.select_evaluation(evaluation.targets, full=evaluation.kind == "full")
+    work.select_evaluation(
+      evaluation.targets,
+      full=evaluation.kind == "full",
+      preparation=Some({
+        destination: evaluation.destination,
+        max_bytes: evaluation.max_bytes,
+        authorize: facts => evaluation.authorize_prepared(facts),
+      }),
+    )
   }
 }
 

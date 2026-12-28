@@ -57,6 +57,7 @@ struct NativeClientMockModelWork {
   mut settlement : NativeMockModelSettlement?
   mut evaluation_processed : Bool
   mut full_evaluation : Bool
+  mut evaluation_preparation : NativeModelEvaluationPreparation?
   mut evidence_slots : Array[NativeEvaluationSlot]?
   mut acknowledged_http_call : NativeModelCooperativeCall?
   mut effect_review : NativeLocalEffectReview?
@@ -207,6 +208,7 @@ fn prepare_native_client_model_work(
     evaluation_processed: false,
     evidence_slots: None,
     full_evaluation: false,
+    evaluation_preparation: None,
     acknowledged_http_call: None,
     effect_review: None,
     publication_capacity: None,
