@@ -140,6 +140,40 @@ pub fn ClientEffectClosedOriginal::owns_resume_claim(
 }
 
 ///|
+fn ClientCheckpointJournalRecord::read_resume_intent(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+) -> @checkpoint.ResumeIntentView? {
+  guard self.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    self.effect_authorization is Some(_) &&
+    self.resume_intent_id == Some(intent_id) &&
+    self.resume_intent is Some(intent) &&
+    intent.claimant == claim.claimant &&
+    intent.generation == claim.generation else {
+    return None
+  }
+  Some(intent)
+}
+
+///|
+fn ClientEffectClosedOriginal::read_resume_time(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  intent : @checkpoint.ResumeIntentView,
+  now_ms : Int64,
+) -> String? {
+  guard self.owns_resume_claim(intent_id, claim) &&
+    @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
+    @checkpoint.FenceCurrent &&
+    @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
+    return None
+  }
+  Some(at)
+}
+
+///|
 /// Retain the stopped ReadAccess continuation for reconciliation. Its owner
 /// has returned, but no Effect Set was admitted after the commit decision.
 pub fn ClientEffectClosedOriginal::prepare_stopped_read_resume(
@@ -154,21 +188,13 @@ pub fn ClientEffectClosedOriginal::prepare_stopped_read_resume(
 ] {
   let checkpoint = self.checkpoint
   guard self.current is Some((row, (run, policy, observation))) &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
-    checkpoint.effect_authorization is Some(_) &&
-    checkpoint.resume_intent_id == Some(intent_id) &&
-    checkpoint.resume_intent is Some(intent) &&
-    intent.claimant == claim.claimant &&
-    intent.generation == claim.generation else {
+    checkpoint.read_resume_intent(intent_id, claim) is Some(intent) else {
     return Err(InvalidOriginal)
   }
   if intent.state == @checkpoint.ResumeCompleted {
     return Ok(None)
   }
-  guard self.owns_resume_claim(intent_id, claim) &&
-    @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
-    @checkpoint.FenceCurrent &&
-    @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
+  guard self.read_resume_time(intent_id, claim, intent, now_ms) is Some(at) else {
     return Err(ResumeFenceStale)
   }
   guard checkpoint.stopped_target_read(at, true) is Some(next) else {
@@ -253,12 +279,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_cancelled_read_resume(
 ] {
   let checkpoint = self.checkpoint
   guard self.current is Some((row, (run, policy, observation))) &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
-    checkpoint.effect_authorization is Some(_) &&
-    checkpoint.resume_intent_id == Some(intent_id) &&
-    checkpoint.resume_intent is Some(intent) &&
-    intent.claimant == claim.claimant &&
-    intent.generation == claim.generation else {
+    checkpoint.read_resume_intent(intent_id, claim) is Some(intent) else {
     return Err(InvalidOriginal)
   }
   guard run.cancellation_head is Some(head) &&
@@ -267,10 +288,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_cancelled_read_resume(
     checkpoint.unknown_effects.is_empty() else {
     return Ok(None)
   }
-  guard self.owns_resume_claim(intent_id, claim) &&
-    @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
-    @checkpoint.FenceCurrent &&
-    @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {
+  guard self.read_resume_time(intent_id, claim, intent, now_ms) is Some(at) else {
     return Err(ResumeFenceStale)
   }
   let guards = [{ namespace_name: "client_runs", row, }]

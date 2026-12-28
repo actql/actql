@@ -99,25 +99,17 @@ fn client_effect_review_checkpoint_authoring(
   stored_wire : String,
   limits : @checkpoint.WireLimits,
 ) -> Result[String, ClientEffectCheckpointReconciliationIssue] {
-  match @checkpoint.confirm_checkpoint_persisted(original, stored_wire) {
-    Ok(_) => ()
-    Err(issue) => return Err(Checkpoint(issue))
-  }
   match
-    validate_client_effect_review_checkpoint_subject(
-      allowed, definition, original,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Binding(issue))
-  }
-  match
-    bind_client_effect_compiled_run(
-      allowed.compilation.owner,
+    verify_stored_effect_checkpoint(
+      original,
       allowed,
       definition,
+      stored_wire,
+      issue => ClientEffectCheckpointReconciliationIssue::Checkpoint(issue),
+      issue => ClientEffectCheckpointReconciliationIssue::Binding(issue),
     ) {
+    Err(issue) => return Err(issue)
     Ok(_) => ()
-    Err(issue) => return Err(Binding(Run(issue)))
   }
   let authoring = match
     issue_prepared_client_authoring_context(

@@ -422,93 +422,17 @@ fn issue_client_effect_compilation_internal(
       client_effect_normalization_inventory_profile(inventory),
     )
   }
-  let roots : Array[(String, Int32)] = []
-  let plan_cids : Array[(String, String)] = []
-  let names : Array[String] = []
-  let rules = @stage_results.effect_static_candidate_mapping_rules(
-    @checked.effect_program_static_effects(owner.candidate),
-  )
-  for index in 0..<count {
-    guard @syntax.effect_header_at(headers, index) is Some(header) &&
-      @syntax.effect_header_stage(header) == units - 1 else {
-      return Err(UnsupportedProgram)
-    }
-    let name = @syntax.effect_header_id(header)
-    if names.contains(name) {
-      return Err(UnsupportedProgram)
-    }
-    names.push(name)
-    let mut source_task = -1
-    for source_index in 0..<@strategy.checked_effect_source_count(owner.graph) {
-      guard @strategy.checked_effect_source_at(owner.graph, source_index)
-        is Some(source) else {
-        continue
-      }
-      if @strategy.checked_effect_source_member(source) == index &&
-        @strategy.checked_effect_source_stage(source) == units - 1 {
-        if source_task >= 0 {
-          return Err(UnsupportedProgram)
-        }
-        source_task = @strategy.checked_effect_source_task(source)
-      }
-    }
-    // The same checked inventory owns both namespaces. A private Table input
-    // supplies an Effect root, never an ordinary Result or a send permission.
-    match @strategy.checked_effect_table_input_at(owner.graph, index) {
-      Some(source) => {
-        guard @syntax.effect_header_kind(header) == "store" &&
-          @syntax.effect_header_source_result(header) is None &&
-          @syntax.effect_header_source_table_input(header) is Some(_) &&
-          @strategy.checked_effect_table_input_member(source) == index &&
-          @strategy.checked_effect_table_input_stage(source) == units - 1 &&
-          source_task < 0 else {
-          return Err(UnsupportedProgram)
-        }
-        source_task = @strategy.checked_effect_table_input_task(source)
-      }
-      None =>
-        if @syntax.effect_header_source_result(header) is None ||
-          @syntax.effect_header_source_table_input(header) is Some(_) {
-          return Err(UnsupportedProgram)
-        }
-    }
-    if source_task < 0 {
-      return Err(UnsupportedProgram)
-    }
-    roots.push((name, source_task))
-    let command = match
-      @stage_results.effect_command_input_for_member(
-        @stage_results.effect_static_candidate_command_inputs(
-          @checked.effect_program_static_effects(owner.candidate),
-        ),
-        index,
-        max_nodes,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(EffectPlan(issue))
-    }
-    let terminal = if command is Some(_) {
-      None
-    } else {
-      match
-        @stage_results.effect_plan_terminal_for_member(
-          rules, index, max_nodes, max_nodes,
-        ) {
-        Ok(terminal) => terminal
-        Err(issue) => return Err(EffectPlan(issue))
-      }
-    }
-    // Create and Command have no AoA EffectPlan terminal in 0.1. Their
-    // admitted Mapping or Command bindings remain in the complete checked
-    // Program and Environment; this does not authorize physical apply.
-    if terminal is Some(terminal) {
+  let (roots, plan_cids) = match
+    client_effect_compilation_original_roots(owner, max_nodes, terminal => {
       let cid = @stage_results.effect_plan_pipeline_cid(
         terminal, max_wire_bytes, max_nodes, max_depth,
       ) catch {
         _ => return Err(Encoding)
       }
-      plan_cids.push((name, cid))
-    }
+      Ok(cid)
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let task_graph = match
     issue_client_task_plan_graph(
@@ -1100,11 +1024,15 @@ fn client_effect_compilation_original_view(
 }
 
 ///|
-fn client_effect_compilation_original_roots(
+fn[T] client_effect_compilation_original_roots(
   owner : PreparedClientEffectComputation,
   max_nodes : Int32,
+  project : (@stage_results.EffectPlanTerminal) -> Result[
+    T,
+    ClientEffectCompilationIssue,
+  ],
 ) -> Result[
-  (Array[(String, Int32)], Array[(String, @stage_results.EffectPlanTerminal)]),
+  (Array[(String, Int32)], Array[(String, T)]),
   ClientEffectCompilationIssue,
 ] {
   let graph = @strategy.checked_effect_computation_graph(owner.graph)
@@ -1112,7 +1040,7 @@ fn client_effect_compilation_original_roots(
   let headers = @checked.effect_program_static_headers(owner.candidate)
   let count = @syntax.effect_header_count(headers)
   let roots : Array[(String, Int32)] = []
-  let terminals : Array[(String, @stage_results.EffectPlanTerminal)] = []
+  let terminals : Array[(String, T)] = []
   let names : Array[String] = []
   let rules = @stage_results.effect_static_candidate_mapping_rules(
     @checked.effect_program_static_effects(owner.candidate),
@@ -1128,18 +1056,14 @@ fn client_effect_compilation_original_roots(
     }
     names.push(name)
     let mut source_task = -1
-    for source_index in 0..<@strategy.checked_effect_source_count(owner.graph) {
-      guard @strategy.checked_effect_source_at(owner.graph, source_index)
-        is Some(source) else {
-        continue
+    // CheckedEffectComputationDAG stores one slot per member, including
+    // absent ports. Keep the member and final-stage checks on that slot.
+    if @strategy.checked_effect_source_at(owner.graph, index) is Some(source) {
+      guard @strategy.checked_effect_source_member(source) == index &&
+        @strategy.checked_effect_source_stage(source) == units - 1 else {
+        return Err(UnsupportedProgram)
       }
-      if @strategy.checked_effect_source_member(source) == index &&
-        @strategy.checked_effect_source_stage(source) == units - 1 {
-        if source_task >= 0 {
-          return Err(UnsupportedProgram)
-        }
-        source_task = @strategy.checked_effect_source_task(source)
-      }
+      source_task = @strategy.checked_effect_source_task(source)
     }
     // The same checked inventory owns both namespaces. A private Table input
     // supplies an Effect root, never an ordinary Result or a send permission.
@@ -1191,7 +1115,10 @@ fn client_effect_compilation_original_roots(
     // admitted Mapping or Command bindings remain in the complete checked
     // Program and Environment; this does not authorize physical apply.
     if terminal is Some(terminal) {
-      terminals.push((name, terminal))
+      match project(terminal) {
+        Ok(value) => terminals.push((name, value))
+        Err(issue) => return Err(issue)
+      }
     }
   }
   Ok((roots, terminals))

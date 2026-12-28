@@ -190,57 +190,14 @@ fn local_mock_account_construction(
     text = next
     longest = Int32::max(longest, units)
   }
-  guard @canonical.nfc_lf_retained_output_units(text) is Some(normalized) &&
-    @canonical.nfc_lf_construction_scratch_extent(Int32::max(longest, 128))
-    is Some(nfc) &&
-    @shape.collection_construction_extent({
-      records: 96L * entries + 64L,
-      record_references: 256L * entries + 128L,
-      record_words: 128L * entries + 64L,
-      // Two additional backing arrays cover the target copy and stable-sort
-      // workspace. The original input vector is already held by the caller.
-      reference_arrays: 80L * entries + 34L,
-      reference_items: 256L * entries +
-      128L +
-      2L * update_targets.length().to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 16L * entries + 4L,
-      map_entries: 64L * entries + 16L,
-    })
-    is Some(forest) else {
-    return None
-  }
-  // Native Json + canonical frozen forests, compiled selectors, keyed/sorted
-  // entries and the returned canonical String coexist. The fixed standard
-  // policy uses no exclusions, so overlap has one pair region, not an n² forest.
-  guard @counts.checked_nonnegative_add_product(512L * entries, normalized, 6L)
-    is Some(output_bound) else {
-    return None
-  }
-  let output = account_representation_limit(output_bound)
-  guard @encode.text_writer_construction_inventory(
-      output,
-      account_representation_limit(64L * entries + 16L),
-      CANONICAL_MAX_DEPTH,
-    )
-    is Some(writer) else {
-    return None
-  }
-  let retained = account_construction_units(1L, 0L, 0L, output.to_int64())
-  Some({
-    retained,
-    execution: account_construction_units(
-      forest.record_headers + nfc.record_headers + writer.record_headers + 32L,
-      forest.reference_slots +
-      nfc.reference_slots +
-      writer.reference_slots +
-      64L,
-      forest.scalar_words + nfc.scalar_words + writer.scalar_words + 128L,
-      4L * normalized + nfc.owned_utf16_units + writer.owned_utf16_units,
-      wire=256L,
-    ),
-  })
+  // The target copy and its sort workspace each own an array.
+  local_account_output_construction(
+    entries,
+    text,
+    longest,
+    2L,
+    2L * update_targets.length().to_int64(),
+  )
 }
 
 ///|

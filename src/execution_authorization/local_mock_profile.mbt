@@ -484,41 +484,5 @@ fn local_mock_account_configuration_original(
     bootstrap: Some(local_mock_profile_identity()),
     entries,
   }
-  let geometry : Ref[AccountCanonicalBounds?] = Ref(None)
-  match
-    admit_with_overlap_budget(
-      raw,
-      MAX_OVERLAP_WORK,
-      geometry_out=Some(geometry),
-    ) {
-    Err(issue) => return Err(Configuration(issue))
-    Ok(_) => ()
-  }
-  entries.sort_by((left, right) => {
-    code_unit_compare(left.entry_id, right.entry_id)
-  })
-  let document = canonical_document(
-    raw.account_id,
-    raw.bootstrap,
-    entries.map(entry => {
-      entry_id: entry.entry_id,
-      outcome: entry.outcome,
-      scope: entry.scope,
-      exclusions: [],
-    }),
-  )
-  guard geometry.val is Some(bounds) &&
-    canonical_value_of(document, bounds=Some(bounds)) is Some(value) else {
-    return Err(Configuration(CanonicalDocumentTooLarge))
-  }
-  Ok(
-    @canonical_json.stringify_value(
-      value,
-      bounds.encoded_bytes,
-      bounds.nodes,
-      CANONICAL_MAX_DEPTH,
-    ),
-  ) catch {
-    _ => Err(Configuration(CanonicalDocumentTooLarge))
-  }
+  encode_local_account(raw).map_err(issue => Configuration(issue))
 }

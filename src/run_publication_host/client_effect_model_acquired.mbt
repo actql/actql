@@ -534,7 +534,6 @@ fn build_model_client_effect_local_result_artifact(
   ClientEffectLocalResultArtifactIssue,
 ] {
   let invocation = acquired.invocation
-  let result = @strategy.captured_effect_local_result_export_result(exported)
   if !physical_equal(invocation.owner, owner) ||
     !(match custody {
       EffectInputs(inputs) =>
@@ -555,48 +554,16 @@ fn build_model_client_effect_local_result_artifact(
     ) {
     return Err(ForeignExport)
   }
-  let borrow = @strategy.captured_effect_local_result_borrow(result)
-  if !client_effect_local_result_definition_matches(
-      definition,
-      owner,
-      invocation.unit,
-      @execution.managed_result_occurrence_name(
-        @strategy.captured_any_result_borrow_occurrence(borrow),
-      ),
+  let borrow = @strategy.captured_effect_local_result_borrow(
+    @strategy.captured_effect_local_result_export_result(exported),
+  )
+  let (run_invocation, policy, authority) = match
+    effect_local_export_context(
+      owner, custody, borrow, invocation, definition, admission, run_definition,
+      final_context,
     ) {
-    return Err(ForeignDefinition)
-  }
-  if client_effect_local_custody_run_definition_cid(custody) !=
-    Some(@publication.publication_contract_identity(run_definition)) ||
-    @publication.check_run_publication_program_binding(
-      admission,
-      run_definition,
-      prepared_client_effect_computation_definition_cid(owner),
-      prepared_client_effect_computation_semantics_cid(owner),
-      prepared_client_effect_computation_environment_cid(owner),
-    )
-    is Err(_) {
-    return Err(ForeignRun)
-  }
-  let (run_invocation, policy, authority) = match final_context {
-    Some((invocation, observation)) => {
-      let (_, policy, authority) = match
-        @publication.resolve_run_local_result_context(
-          admission, run_definition, invocation, observation,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Context(issue))
-      }
-      (Some(invocation), policy, authority)
-    }
-    None => {
-      guard custody is AcquiredUnit(_) &&
-        prepared_client_effect_publication_data_policy_cid(owner)
-        is Some(policy) else {
-        return Err(ForeignOwner)
-      }
-      (None, policy, @publication.run_publication_execution_context(admission))
-    }
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   let measured_relations = match funding {
     None => None
@@ -936,50 +903,17 @@ pub fn client_effect_model_unit_artifact_construction_geometry(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let retention = match
-    @publication.result_retention_policy_construction_geometry(
-      acquired.retention,
-      policy,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Scope(issue))
-  }
-  let shapes = match
-    @publication.local_result_metadata_construction_geometry(
-      acquired.invocation.unit_definition_cid,
-      acquired.invocation.cid,
-      @execution.logical_relation_cid(
-        @execution.completed_relation_export_identity(receipt),
-      ),
-      @execution.relation_schema_cid(
-        @execution.completed_relation_export_schema_identity(receipt),
-      ),
-      acquired.invocation.unit_definition_cid,
-      relations,
-      @publication.publication_contract_identity(acquired.scope),
-      policy,
-      "actql-common-host",
-      @publication.run_publication_execution_context(admission),
-      @publication.publication_contract_identity(acquired.retention),
-      @execution.completed_relation_export_measurement(receipt).row_count,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
-  }
-  let bodies = [
-    ("local_result_definition", definition),
-    ("derivation_evidence", shapes[0]),
-    ("ordering_evidence", shapes[1]),
-    ("result_artifact", shapes[2]),
-  ]
-  if retention is Some(shape) {
-    bodies.push(("result_retention_policy", shape))
-  }
-  Ok(bodies)
+  effect_unit_result_geometry(
+    definition,
+    acquired.invocation,
+    acquired.scope,
+    acquired.retention,
+    relations,
+    policy,
+    receipt,
+    admission,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  )
 }

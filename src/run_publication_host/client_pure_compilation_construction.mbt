@@ -458,7 +458,9 @@ fn measure_prepared_client_compilation_construction_owned(
   let mut effect_targets = None
   if effect is Some(original) {
     let (roots, terminals) = match
-      client_effect_compilation_original_roots(original, max_nodes) {
+      client_effect_compilation_original_roots(original, max_nodes, terminal => {
+        Ok(terminal)
+      }) {
       Ok(value) => value
       Err(_) => return Err(TaskGraph(UnsupportedGraph))
     }

@@ -363,43 +363,7 @@ fn local_standard_account_configuration_original(
     bootstrap: Some(local_standard_profile_identity()),
     entries,
   }
-  let geometry : Ref[AccountCanonicalBounds?] = Ref(None)
-  match
-    admit_with_overlap_budget(
-      raw,
-      MAX_OVERLAP_WORK,
-      geometry_out=Some(geometry),
-    ) {
-    Err(issue) => return Err(Configuration(issue))
-    Ok(_) => ()
-  }
-  entries.sort_by((left, right) => {
-    code_unit_compare(left.entry_id, right.entry_id)
-  })
-  let document = canonical_document(
-    raw.account_id,
-    raw.bootstrap,
-    entries.map(entry => {
-      entry_id: entry.entry_id,
-      outcome: entry.outcome,
-      scope: entry.scope,
-      exclusions: [],
-    }),
-  )
-  guard geometry.val is Some(bounds) &&
-    canonical_value_of(document, bounds=Some(bounds)) is Some(value) else {
-    return Err(Configuration(CanonicalDocumentTooLarge))
-  }
-  Ok(
-    @canonical_json.stringify_value(
-      value,
-      bounds.encoded_bytes,
-      bounds.nodes,
-      CANONICAL_MAX_DEPTH,
-    ),
-  ) catch {
-    _ => Err(Configuration(CanonicalDocumentTooLarge))
-  }
+  encode_local_account(raw).map_err(issue => Configuration(issue))
 }
 
 ///|
@@ -500,6 +464,17 @@ fn local_standard_account_construction(
     text = next
     longest = Int32::max(longest, value.length())
   }
+  local_account_output_construction(entries, text, longest, 0L, 0L)
+}
+
+///|
+fn local_account_output_construction(
+  entries : Int64,
+  text : Int64,
+  longest : Int32,
+  extra_arrays : Int64,
+  extra_items : Int64,
+) -> AccountConfigurationConstruction? {
   guard @canonical.nfc_lf_retained_output_units(text) is Some(normalized) &&
     @canonical.nfc_lf_construction_scratch_extent(Int32::max(longest, 128))
     is Some(nfc) &&
@@ -507,8 +482,8 @@ fn local_standard_account_construction(
       records: 96L * entries + 64L,
       record_references: 256L * entries + 128L,
       record_words: 128L * entries + 64L,
-      reference_arrays: 80L * entries + 32L,
-      reference_items: 256L * entries + 128L,
+      reference_arrays: 80L * entries + 32L + extra_arrays,
+      reference_items: 256L * entries + 128L + extra_items,
       scalar_arrays: 0L,
       scalar_items: 0L,
       maps: 16L * entries + 4L,
@@ -518,7 +493,7 @@ fn local_standard_account_construction(
     return None
   }
   // Native Json + canonical frozen forests, compiled selectors, keyed/sorted
-  // entries and the returned canonical String coexist. The fixed standard
+  // entries and the returned canonical String coexist. The local bootstrap
   // policy uses no exclusions, so overlap has one pair region, not an n² forest.
   guard @counts.checked_nonnegative_add_product(512L * entries, normalized, 6L)
     is Some(output_bound) else {
@@ -547,4 +522,48 @@ fn local_standard_account_construction(
       wire=256L,
     ),
   })
+}
+
+///|
+fn encode_local_account(
+  raw : RawAccountConfiguration,
+) -> Result[String, ConfigurationIssue] {
+  let entries = raw.entries
+  let geometry : Ref[AccountCanonicalBounds?] = Ref(None)
+  match
+    admit_with_overlap_budget(
+      raw,
+      MAX_OVERLAP_WORK,
+      geometry_out=Some(geometry),
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  entries.sort_by((left, right) => {
+    code_unit_compare(left.entry_id, right.entry_id)
+  })
+  let document = canonical_document(
+    raw.account_id,
+    raw.bootstrap,
+    entries.map(entry => {
+      entry_id: entry.entry_id,
+      outcome: entry.outcome,
+      scope: entry.scope,
+      exclusions: [],
+    }),
+  )
+  guard geometry.val is Some(bounds) &&
+    canonical_value_of(document, bounds=Some(bounds)) is Some(value) else {
+    return Err(CanonicalDocumentTooLarge)
+  }
+  Ok(
+    @canonical_json.stringify_value(
+      value,
+      bounds.encoded_bytes,
+      bounds.nodes,
+      CANONICAL_MAX_DEPTH,
+    ),
+  ) catch {
+    _ => Err(CanonicalDocumentTooLarge)
+  }
 }

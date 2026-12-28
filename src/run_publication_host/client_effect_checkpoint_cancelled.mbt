@@ -1,4 +1,36 @@
 ///|
+fn[E] verify_stored_effect_checkpoint(
+  original : @checkpoint.SealedCheckpoint,
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  stored_wire : String,
+  checkpoint_issue : (@checkpoint.CheckpointIssue) -> E,
+  binding_issue : (ClientEffectCheckpointBindingIssue) -> E,
+) -> Result[Unit, E] {
+  match @checkpoint.confirm_checkpoint_persisted(original, stored_wire) {
+    Ok(_) => ()
+    Err(issue) => return Err(checkpoint_issue(issue))
+  }
+  match
+    validate_client_effect_review_checkpoint_subject(
+      allowed, definition, original,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(binding_issue(issue))
+  }
+  match
+    bind_client_effect_compiled_run(
+      allowed.compilation.owner,
+      allowed,
+      definition,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(binding_issue(Run(issue)))
+  }
+  Ok(())
+}
+
+///|
 pub(all) enum ClientEffectCheckpointCancelledIssue {
   Binding(ClientEffectCheckpointBindingIssue)
   Checkpoint(@checkpoint.CheckpointIssue)
@@ -19,25 +51,17 @@ pub fn client_effect_review_checkpoint_cancelled_state(
   declared_results : Array[String],
   limits : @checkpoint.WireLimits,
 ) -> Result[String, ClientEffectCheckpointCancelledIssue] {
-  match @checkpoint.confirm_checkpoint_persisted(original, stored_wire) {
-    Ok(_) => ()
-    Err(issue) => return Err(Checkpoint(issue))
-  }
   match
-    validate_client_effect_review_checkpoint_subject(
-      allowed, definition, original,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Binding(issue))
-  }
-  match
-    bind_client_effect_compiled_run(
-      allowed.compilation.owner,
+    verify_stored_effect_checkpoint(
+      original,
       allowed,
       definition,
+      stored_wire,
+      issue => ClientEffectCheckpointCancelledIssue::Checkpoint(issue),
+      issue => ClientEffectCheckpointCancelledIssue::Binding(issue),
     ) {
+    Err(issue) => return Err(issue)
     Ok(_) => ()
-    Err(issue) => return Err(Binding(Run(issue)))
   }
   let run_id = match @publication.run_definition_run_id(definition) {
     Ok(value) => value
