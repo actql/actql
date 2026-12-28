@@ -298,6 +298,35 @@ test "an external REST Site installs each named Source with only its original ro
     "foreign-invocation",
   )
   assert_true(prepare(mismatch) is Err(InvalidResponse))
+  let transformed = wire.replace(
+    old="\"sources\":",
+    new="\"transform\":\"rows.mjs\",\"sources\":",
+  )
+  let issue : @host.ClientProjectHttpConnectionIssue = {
+    path: "connections.dock.definition",
+    reason: TransformRequiresSingleSource,
+  }
+  let decoder_calls = Ref(0)
+  assert_true(
+    prepare_native_local_project_http_configuration(
+      connections,
+      0,
+      "/project",
+      (_, _) => true,
+      definition=Some(transformed),
+      transform=Some(rows => {
+        decoder_calls.val += 1
+        Some(rows)
+      }),
+    )
+    is Err(ProjectHttpConnection(actual)) &&
+    actual == issue,
+  )
+  assert_eq(decoder_calls.val, 0)
+  assert_eq(
+    local_project_source_connection_code(issue),
+    "connections.dock.definition transform requires exactly one Source",
+  )
   let invalid = wire.replace(old="\"id\":\"harbor\"", new="\"id\":\"other\"")
   assert_true(
     prepare_native_local_project_http_configuration(

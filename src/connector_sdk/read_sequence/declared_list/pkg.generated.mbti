@@ -258,6 +258,7 @@ pub(all) enum RestListDefinitionIssue {
   InvalidRequest
   InvalidPagination
   InvalidFields
+  TransformRequiresSingleSource
 }
 
 pub struct RowInput {

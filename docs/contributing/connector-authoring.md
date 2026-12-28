@@ -40,7 +40,8 @@ uses that copy until the next explicit adoption.
 From `@actql/local-node`, `publishSource({directory, projectDirectory})`
 adopts the Project's definitions in the selected local state directory.
 
-A definition with a `transform` entry needs a Local SDK registration. Set
+A definition with a `transform` entry can declare exactly one Source and
+needs a Local SDK registration. Set
 `installation.restConnectors.projectDirectory` to adopt its Project and
 provide `installation.restConnectors.decodePage.dock` for the connection
 above. The synchronous function takes a JSON array string containing the
@@ -131,7 +132,8 @@ definition and creates a data-only package in a new directory. The package
 keeps the original `connector.json` bytes. Set the Project connection's
 `definition` to `./sample-http/connector.json`. For a definition
 that declares a transform, supply its `decodePage` when connecting through
-the SDK.
+the SDK. To join several tables from a single connection, use a definition
+without a transform.
 
 ### Ordinary conformance and author effort
 

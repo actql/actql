@@ -23,6 +23,7 @@ pub(all) enum ClientProjectHttpConnectionRefusal {
   Invalid
   Capacity
   TransformRequiresSdk
+  TransformRequiresSingleSource
 }
 
 ///|
