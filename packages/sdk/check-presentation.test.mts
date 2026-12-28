@@ -42,6 +42,8 @@ test('packed SDK public exports and browser bundle include their presentation mo
   run('npm', ['install', '--offline', '--ignore-scripts', '--no-save',
     '--no-audit', '--no-fund', '--cache', cache,
     ...packages.map(entry => join(cache, entry.filename))]);
+  const reasonSchemaCid = (JSON.parse(readFileSync(new URL('../../scripts/fixtures/check-domain-carrier-identities.json',
+    import.meta.url), 'utf8')) as typeof import('../../scripts/fixtures/check-domain-carrier-identities.json')).checkSchemas.reason.cid;
   run(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     const sdk = await import('@actql/sdk');
@@ -51,7 +53,8 @@ test('packed SDK public exports and browser bundle include their presentation mo
     assert.equal(typeof sdk.connect, 'function');
     assert.equal(host.connectInProcess, sdk.connectInProcess);
     assert.equal(typeof host.canonicalJson, 'function');
-    assert.equal(sdk.getCheckReasonCatalogInfo().revision, '2026-11-23.2');
+    assert.deepEqual(sdk.getCheckReasonCatalogInfo(), {version: 'actql-check-reason-catalog/0.1',
+      revision: '2026-12-28.1', reasonSchemaCid: ${JSON.stringify(reasonSchemaCid)}});
     assert.equal(sdk.getCheckReasonCatalogEntry('parameter_value_required').family, 'requirement');
     for (const name of ['formatSubmission', 'formatCancellation',
       'formatReadFailure', 'formatEffectUncertainty']) {

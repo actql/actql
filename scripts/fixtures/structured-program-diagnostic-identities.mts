@@ -40,6 +40,8 @@ for (const declarations of [undefined, {'é': {type: 'string'}, 'e\u0301': {type
 test('independent structured Program schema and preserved Unicode context identities', () => {
   assert.equal(reasonCid, current.checkSchemas.reason.cid);
   assert.equal(outcomeCid, current.checkSchemas.outcome.cid);
+  assert.equal(sorted(reason), current.checkSchemas.reason.canonicalPreimage);
+  assert.equal(sorted(registry.artifact_schemas.check_outcome), current.checkSchemas.outcome.canonicalPreimage);
   assert.deepEqual(vectors.map(value => value.preimage), current.currentStructuredCheckContexts.map((value: CheckVector) => value.preimage));
   assert.deepEqual(vectors.map(value => value.reference), current.currentStructuredCheckContexts.map((value: CheckVector) => value.reference));
 });

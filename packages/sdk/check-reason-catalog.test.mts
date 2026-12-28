@@ -11,7 +11,7 @@ test('public check catalog exposes separate readonly presentation metadata witho
   assert.equal(previous.checkSchemas.previousOriginal.reasonCid, reasonCid);
   verifyIdentity(current.body, current.cid, current.canonicalPreimage);
   assert.deepEqual(getCheckReasonCatalogInfo(), {version: 'actql-check-reason-catalog/0.1',
-    revision: '2026-11-23.2', reasonSchemaCid: current.cid});
+    revision: '2026-12-28.1', reasonSchemaCid: current.cid});
   const entry = getCheckReasonCatalogEntry('parameter_value_required')!;
   assert.equal(entry.family, 'requirement');
   assert.equal(entry.default_severity, 'info');
@@ -34,6 +34,18 @@ test('catalog selection preserves specific safe advice and unknown fallbacks', (
     'Supply integer milliseconds from -9007199254740991 through 9007199254740991 without negative zero, or a positive duration string.');
   assert.deepEqual(explainCheckReason({code: 'future_reason', facts: {private: 'hidden'}}),
     {kind: 'unknown', summary: 'No supported explanation is available for this reason.'});
+});
+
+test('the three signed integer rejections have distinct public explanations', () => {
+  for (const [issue, summary] of [
+    ['avg_int64_unsupported', 'AVG accepts NUMBER input. The supplied argument has type INT64.'],
+    ['int64_to_number_unsupported', 'CAST from INT64 to NUMBER is unsupported.'],
+    ['int64_to_decimal_unsupported', 'CAST from INT64 to DECIMAL is unsupported.'],
+  ]) {
+    const explanation = explainCheckReason({code: 'query_expression_invalid', facts: {issue}});
+    assert.equal(explanation.kind, 'known');
+    assert.equal(explanation.summary, summary);
+  }
 });
 
 test('text-time ceiling advice distinguishes input, output and replacements', () => {
