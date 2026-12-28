@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {getSubmissionOutcome, type Execution, type SubmissionReference} from '../../../packages/sdk/index.mjs';
+import {getSubmissionOutcome, type Execution, type SubmissionReference} from '@actql/sdk';
 import {machineCid} from '../../../scripts/actql-spec-family.mjs';
 
 // The public cancel-request route uses the id of the admitted submission.
