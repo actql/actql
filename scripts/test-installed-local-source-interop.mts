@@ -3148,29 +3148,72 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   }
 }
 
+const projectRequestLookupRows = `SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
+  WHERE namespace IN ('client_submitted_intents', 'client_runs', 'client_run_execution_decisions',
+    'committed_result', 'public_index', 'publication_contract')
+  ORDER BY namespace, record_key`;
+
+type ProjectRequestLookupRow = {namespace: string; record_key: string; revision: number; body: string};
+
 const projectRequestLookupClient = String.raw`
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
-const [project, handoff] = process.argv.slice(1);
-const records = JSON.parse(await readFile(handoff, 'utf8'));
+const [project, handoff, databasePath, snapshots] = process.argv.slice(1);
+const {records, originals} = JSON.parse(await readFile(handoff, 'utf8'));
+const database = new DatabaseSync(databasePath, {readOnly:true});
+const rows = database.prepare(${JSON.stringify(projectRequestLookupRows)});
+const saved = () => rows.all().map(row => ({...row}));
+let starts = 0;
+let refreshed, delivered;
 process.chdir(project);
-const client = await connect({mode:'local', owner:'local', durability:'durable', installation:{directory:'.actql'}});
 try {
-  for (const record of records) {
-    const lookup = await client.lookupSubmission(record.submissionRef);
-    assert.equal(lookup.kind, 'ready');
-    assert.deepEqual(lookup.admission.ref, record.ref);
-    const run = await client.attach(record.ref);
-    const state = await run.status();
-    assert.equal(state.run_id, record.runId);
-    assert.equal(state.status, record.status);
-    assert.equal(state.control?.physical_stop, 'confirmed');
-    assert.equal(state.result_available, record.status === 'succeeded');
-    if (state.status === 'succeeded') assert.deepEqual(await run.result('main').all(), [{value:42}]);
-    else await assert.rejects(run.result('main').all(), {code:'ResultUnavailable', rowsYielded:0});
-  }
-} finally {await client.close();}
+  const client = await connect({mode:'local', owner:'local', durability:'durable', installation:{directory:'.actql',
+    authorization:{observe(event) {if (event === 'physical_start_reserved') starts++;}}}});
+  try {
+    assert.deepEqual(saved(), originals, 'Opening the SDK keeps the original rows');
+    for (const record of records) {
+      const request = await client.lookupRequest(record.requestId);
+      assert.equal(request.kind, 'found');
+      assert.equal(request.requestId, record.requestId);
+      assert.deepEqual(request.ref, record.ref);
+      assert.deepEqual(saved(), originals, 'SDK request lookup is read-only');
+      const lookup = await client.lookupSubmission(record.submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.admission.ref, record.ref);
+      assert.deepEqual(saved(), originals, 'SDK submission lookup is read-only');
+      const run = await client.attach(record.ref);
+      assert.deepEqual(run.ref, record.ref);
+      assert.deepEqual(saved(), originals, 'SDK attach is read-only');
+      const state = await run.status();
+      assert.equal(state.run_id, record.runId);
+      assert.equal(state.status, record.status);
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.result_available, record.status === 'succeeded');
+      if (state.status === 'failed') {
+        assert.deepEqual(saved(), originals, 'A failed Run has no Result availability to refresh');
+        await assert.rejects(run.result('main').all(), {code:'ResultUnavailable', rowsYielded:0});
+        assert.deepEqual(saved(), originals, 'A refused Result read changes no original');
+        continue;
+      }
+      refreshed = saved();
+      const repeated = await run.status();
+      const {updated_at: firstAt, result_availability: firstAvailability, ...firstState} = state;
+      const {updated_at: repeatedAt, result_availability: repeatedAvailability, ...repeatedState} = repeated;
+      assert.deepEqual(repeatedState, firstState);
+      assert(Date.parse(repeatedAt) >= Date.parse(firstAt));
+      assert.deepEqual(repeatedAvailability, {main:{...firstAvailability.main, observed_at:repeatedAt}});
+      assert.deepEqual(saved(), refreshed, 'Equivalent status does not write another revision');
+      assert.deepEqual(await run.result('main').all(), [{value:42}]);
+      delivered = saved();
+    }
+  } finally {await client.close();}
+  assert(refreshed && delivered);
+  assert.deepEqual(saved(), delivered, 'SDK close does not change retained rows');
+  assert.equal(starts, 0);
+  await writeFile(snapshots, JSON.stringify({refreshed, delivered}), {flag:'wx'});
+} finally {database.close();}
 `;
 
 async function checkProjectRequestLookup() {
@@ -3195,15 +3238,12 @@ async function checkProjectRequestLookup() {
     child([cli, ...args], project, env, 'project-request-lookup-' + label, expected);
   cliCall('adopt', ['adopt']);
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-  const database = new DatabaseSync(join(state, stateDirectory, journalDatabaseFile), {readOnly:true});
+  const databasePath = join(state, stateDirectory, journalDatabaseFile);
+  const database = new DatabaseSync(databasePath, {readOnly:true});
   try {
-    // Reading Result rows can record a new delivery. Compare the submission,
-    // execution and published result originals independently of that delivery.
-    const saved = database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
-      WHERE namespace IN ('client_submitted_intents', 'client_runs', 'client_run_execution_decisions',
-        'committed_result', 'public_index')
-      ORDER BY namespace, record_key`);
-    const before = saved.all();
+    const rows = database.prepare(projectRequestLookupRows);
+    const saved = () => rows.all().map(row => ({...row})) as ProjectRequestLookupRow[];
+    const before = saved();
     const issue = async (nonce: string, file: string) => {
       const issued = cliCall(nonce, ['new-submission', '--request-id', nonce]);
       await writeFile(join(project, file), issued.stdout, {flag:'wx'});
@@ -3213,9 +3253,10 @@ async function checkProjectRequestLookup() {
     const byRequest = (requestId: string, expected = 0) => cliCall('id', ['lookup-request', '--request-id', requestId], expected);
     await issue('original-unsubmitted', 'unsubmitted.json');
     const unsubmitted = byReference('unsubmitted.json');
+    assert.deepEqual(saved(), before);
     assert.equal(unsubmitted.history, 'unresolved');
     assert.match(byRequest(unsubmitted.requestId, 1).stderr, /\bLocalRequestHistoryUnavailable\b/u);
-    assert.deepEqual(saved.all(), before);
+    assert.deepEqual(saved(), before);
 
     const failed = cliCall('failed', ['run', 'failed.sql', '--format', 'sql', '--json'], 1);
     assert.match(failed.stderr, /reconcile with lookup-request; do not resend this operation/u);
@@ -3226,16 +3267,19 @@ async function checkProjectRequestLookup() {
       '--submission-ref-file', 'success.json', '--operation-attempt-id', 'original-success']);
     const successState = JSON.parse(success.stdout);
     assert.equal(successState.status, 'succeeded');
-    const retained = saved.all();
+    const retained = saved();
     assert.equal(retained.filter(row => row.namespace === 'client_runs').length, 2);
     await rename(join(data, 'records.csv'), join(data, 'records.withheld'));
     const positive = byReference('success.json');
+    assert.deepEqual(saved(), retained, 'CLI submission lookup is read-only');
     const records = [[failureId, failureId, 'failed', failed],
       [positive.requestId, successState.run_id, 'succeeded', success]] as const;
     const handoff = records.map(([requestId, runId, status, submitted]) => {
       const observed = byRequest(requestId);
       const original = JSON.parse(observed.stdout);
+      assert.deepEqual(saved(), retained, 'CLI request lookup is read-only');
       const cold = byRequest(requestId);
+      assert.deepEqual(saved(), retained, 'Cold CLI request lookup is read-only');
       assert.equal(original.phase, 'ready');
       assert.equal(original.requestId, requestId);
       assert.equal(new Set([submitted.pid, observed.pid, cold.pid]).size, 3);
@@ -3244,13 +3288,68 @@ async function checkProjectRequestLookup() {
       return {...original, status, runId};
     });
     const requestRecords = join(project, 'observed.json');
-    await writeFile(requestRecords, canonicalText(handoff));
-    const sdk = child(['--input-type=module', '-e', projectRequestLookupClient, project, requestRecords],
-      consumer, env, 'project-request-lookup-sdk-cold');
+    const snapshots = join(project, 'sdk-snapshots.json');
+    await writeFile(requestRecords, canonicalText({records:handoff, originals:retained}));
+    const sdk = child(['--input-type=module', '-e', projectRequestLookupClient,
+      project, requestRecords, databasePath, snapshots], consumer, env, 'project-request-lookup-sdk-cold');
     assert.notEqual(sdk.pid, failed.pid);
     assert.notEqual(sdk.pid, success.pid);
-    assert.deepEqual(saved.all(), retained, 'Read-only lookup and cold observation preserve both original runs and Start records');
+    const {refreshed, delivered}: {refreshed: ProjectRequestLookupRow[]; delivered: ProjectRequestLookupRow[]} =
+      JSON.parse(await readFile(snapshots, 'utf8'));
+    assertProjectRequestAvailability(retained, refreshed, positive.requestId);
+    assertProjectRequestDelivery(refreshed, delivered, positive.ref.runDefinitionCid);
+    assert.deepEqual(saved(), delivered);
   } finally {database.close();}
+}
+
+function assertProjectRequestAvailability(
+  before: ProjectRequestLookupRow[], after: ProjectRequestLookupRow[], requestId: string,
+) {
+  const index = before.findIndex(row => row.namespace === 'client_submitted_intents' && row.record_key === requestId);
+  assert(index >= 0);
+  const prior = before[index], next = after[index];
+  const readBody = (row: ProjectRequestLookupRow) => Buffer.from(row.body, 'hex').toString('utf8');
+  const priorBody = JSON.parse(readBody(prior));
+  const nextBody = JSON.parse(readBody(next));
+  const priorState: RunState = JSON.parse(JSON.parse(priorBody.run_state_original).state);
+  const nextState: RunState = JSON.parse(JSON.parse(nextBody.run_state_original).state);
+  assert.equal(priorState.result_available, false);
+  assertColdSourceRun(priorBody.run_state_original, nextBody.run_state_original, ['main'], true);
+  assert.equal(priorBody.run_state_revision, priorState.revision);
+  assert.equal(nextBody.run_state_revision, nextState.revision);
+  const priorKey = JSON.parse(priorBody.run_state_key);
+  assert.deepEqual(priorKey.next_action, {kind:'refresh_availability', results:['main']});
+  assert.deepEqual(priorKey.result_availability, {main:{state:'unknown', reason:'verification_pending'}});
+  assert.equal(priorKey.result_available, false);
+  assert.deepEqual(JSON.parse(nextBody.run_state_key), {...priorKey,
+    next_action:{kind:'read_result', results:['main']},
+    result_availability:{main:{state:'available', reason:'confirmed_present'}}, result_available:true});
+  const expectedBody = JSON.stringify({...priorBody, run_state_key:nextBody.run_state_key,
+    run_state_original:nextBody.run_state_original, run_state_revision:nextState.revision});
+  const expected = before.slice();
+  expected[index] = {...prior, revision:prior.revision + 1, body:Buffer.from(expectedBody).toString('hex').toUpperCase()};
+  assert.deepEqual(after, expected, 'Only the original submission availability observation may advance');
+}
+
+function assertProjectRequestDelivery(
+  before: ProjectRequestLookupRow[], after: ProjectRequestLookupRow[], definition: string,
+) {
+  const key = (row: ProjectRequestLookupRow) => row.namespace + '/' + row.record_key;
+  const originals = new Set(before.map(key));
+  assert.deepEqual(after.filter(row => originals.has(key(row))), before,
+    'Delivery keeps the original submission, Run, execution decisions and publication bytes');
+  const versions = new Set<string>();
+  const deliveryVersions = ['actql-result-read-grant/0.1', 'actql-delivery-attempt/0.1',
+    'actql-delivery-record/0.1', 'actql-result-delivery-receipt/0.1'];
+  for (const row of after.filter(row => !originals.has(key(row)))) {
+    assert.equal(row.namespace, 'publication_contract');
+    const body = JSON.parse(Buffer.from(row.body, 'hex').toString('utf8'));
+    assert(deliveryVersions.includes(body.version), body.version);
+    if ('run_definition_cid' in body) assert.equal(body.run_definition_cid, definition);
+    if ('result_name' in body) assert.equal(body.result_name, 'main');
+    versions.add(body.version);
+  }
+  assert.deepEqual([...versions].sort(), deliveryVersions.sort());
 }
 
 async function checkFirstLocalOpening() {
