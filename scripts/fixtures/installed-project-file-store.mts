@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
-import type {RunReference, RunState} from '../../packages/sdk/index.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import type {RunReference, RunState, SubmissionReference} from '../../packages/sdk/index.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {
   residentSourceFixturePermission as permission, writeFiniteValuesOperatorFixture,
@@ -24,9 +26,19 @@ import {createPrivateKey, sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {connect, signCheckpointAnswer} from '@actql/node';
 
-const [phase, directory, input, handoff, key, timeout, format] = process.argv.slice(1);
+const [phase, directory, input, handoff, key, timeout, format, inventory] = process.argv.slice(1);
 const listing = format === 'sql';
-const client = await connect({mode: 'local', durability: 'durable', installation: {directory}});
+const since = performance.now();
+function record(stage) {
+  if (inventory) console.error(JSON.stringify({stage, elapsedMs: Math.round(performance.now() - since)}));
+}
+let starts = 0;
+const client = await connect({mode: 'local', durability: 'durable', installation: {
+  directory,
+  ...(phase === 'low-cold' || phase === 'cold' ? {authorization: {
+    observe(event) { if (event === 'physical_start_reserved') starts++; },
+  }} : {}),
+}});
 let answer;
 let primary;
 try {
@@ -46,14 +58,22 @@ try {
       answer = {verdict: checked.report.verdict};
     } else {
       assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
+      record('verified');
       const run = await (listing ? client.startSource(program, {format: 'sql', submissionRef})
         : client.start(program, {submissionRef}));
+      record('submitted');
       const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
-      answer = {ref: run.ref, state};
+      record(state.status);
+      answer = {submissionRef, ref: run.ref, state};
     }
   } else {
     await assert.rejects(readFile(input), {code: 'ENOENT'});
-    const {ref, runId, checkpoint, conflict} = JSON.parse(await readFile(handoff, 'utf8'));
+    const {ref, runId, checkpoint, conflict, submissionRef} = JSON.parse(await readFile(handoff, 'utf8'));
+    if (phase === 'low-cold') {
+      const lookup = await client.lookupSubmission(submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.admission.ref, ref);
+    }
     const run = await client.attach(ref);
     assert.equal((await run.status()).run_id, runId);
     if (phase === 'approve') {
@@ -68,14 +88,14 @@ try {
       assert.deepEqual(response.results.map(result => [result.status, result.decision]), [['committed', 'approved']]);
     }
     const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
-    assert.equal(state.status, conflict ? 'failed' : 'succeeded', JSON.stringify(state));
+    assert.equal(state.status, conflict || phase === 'low-cold' ? 'failed' : 'succeeded', JSON.stringify(state));
     assert.equal(state.run_id, runId);
-    const rows = conflict ? undefined : (await run.result('answer').all()).map(({name, path, content, size_bytes, row_count}) => ({
+    const rows = conflict || phase === 'low-cold' ? undefined : (await run.result('answer').all()).map(({name, path, content, size_bytes, row_count}) => ({
       ...(listing ? {path} : {name, row_count: Number(row_count)}),
       contentCid: content.metadata.content_cid, size_bytes: Number(size_bytes),
     }));
-    if (listing) rows.sort((a, b) => a.path.localeCompare(b.path));
-    answer = {ref: run.ref, state, rows};
+    if (listing) rows?.sort((a, b) => a.path.localeCompare(b.path));
+    answer = {ref: run.ref, state, rows, starts};
   }
 } catch (issue) {
   primary = issue;
@@ -93,6 +113,8 @@ console.log(JSON.stringify(answer));
 
 type StorePhase = {
   ref: RunReference;
+  submissionRef?: SubmissionReference;
+  starts?: number;
   state: RunState;
   rows?: ({contentCid: string; size_bytes: number} &
     ({name: string; row_count: number} | {path: string}))[];
@@ -116,10 +138,11 @@ type FixtureOptions = {
   platformPackage: string;
   writeAuthorized: boolean;
   sourceFiles: ReadonlyArray<{path: string; body: string}>;
+  lowStore?: boolean;
   artifact: Parameters<typeof writeFiniteValuesOperatorFixture>[0]['artifact'];
 };
 
-async function prepareInstalledStore({root, entry, artifact, platformPackage, writeAuthorized, sourceFiles}: FixtureOptions) {
+async function prepareInstalledStore({root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, lowStore}: FixtureOptions) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
   const operator = join(home, '.config', 'actql');
@@ -136,6 +159,18 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
   if (sourceFiles.length > 0) {
     await mkdir(source, {mode: 0o700});
     await Promise.all(sourceFiles.map(file => writeFile(join(source, file.path), file.body, {flag: 'wx'})));
+    // The positive listing cases keep every original Content and its receipt
+    // in the existing standard Source Store adopted for this isolated case.
+    const runPath = join(configuration, 'run-installation.json');
+    const run = JSON.parse(await readFile(runPath, 'utf8'));
+    if (lowStore) {
+      assert.equal(run.native.run.store_capacity_bytes, 1024 ** 2);
+      assert.equal(run.native.run.store_objects, 8);
+    } else {
+      run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
+      run.native.run.store_objects = nativeSourceResultStore.maxObjects;
+      await writeFile(runPath, canonicalText(run));
+    }
   }
   const config = JSON.parse(await readFile(join(configuration, 'config.json'), 'utf8'));
   const account = JSON.parse(await readFile(join(configuration, 'account.json'), 'utf8'));
@@ -214,33 +249,62 @@ async function observeFile(root: string, name: string) {
   }, mtime: String(value.mtimeNs), ctime: String(value.ctimeNs)};
 }
 
+function observeStoreRecords(directory: string) {
+  const path = join(directory, 'state', 'client.sqlite3');
+  if (!existsSync(path)) return [];
+  const db = new DatabaseSync(path, {readOnly: true});
+  try {
+    return db.prepare(`SELECT namespace, revision, count(*) AS records FROM actql_records
+      WHERE namespace IN ('captured_content', 'client_runs', 'client_submitted_intents',
+        'client_effect_ledger_entries', 'client_effect_row_receipt', 'client_task_run_materials',
+        'publication_contract')
+      GROUP BY namespace, revision ORDER BY namespace, revision`).all();
+  } finally {
+    db.close();
+  }
+}
+
+export const projectFileStoreInventorySelections = [
+  'cli-82', 'sdk-82', 'cli-101', 'sdk-101', 'cli-51-50', 'sdk-51-50', 'sdk-low',
+] as const;
+type InventorySelection = typeof projectFileStoreInventorySelections[number];
+
 export async function checkInstalledProjectFileStore(
   options: Omit<FixtureOptions, 'entry' | 'writeAuthorized' | 'sourceFiles'> & {
-    consumer: string; cli: string; report: object[];
+    consumer: string; cli: string; report: object[]; inventory?: InventorySelection;
   },
 ) {
   const one = projectFileStoreMember1();
   const cases = [one, projectFileStoreMembers2(), projectFileStoreMembers17(), projectFileStoreEmptyContent(),
     {...one, name: one.name + '-conflict', conflict: true},
-    {...one, name: one.name + '-without-write', refuse: true},
-    projectFileStoreListedRows(82), projectFileStoreListedRows(101), projectFileStoreListedRows(101, true)];
+    {...one, name: one.name + '-without-write', refuse: true}];
+  const inventory = options.inventory;
+  const lowStore = inventory === 'sdk-low';
+  const selectedCases = inventory
+    ? [projectFileStoreListedRows(lowStore || inventory.endsWith('-82') ? 82 : 101, inventory.endsWith('-51-50'))]
+    : cases;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
   for (const entry of ['cli', 'sdk'] as const) {
-    for (const authored of cases) {
+    if (inventory && !inventory.startsWith(entry + '-')) continue;
+    for (const authored of selectedCases) {
       const conflict = 'conflict' in authored;
       const refuse = 'refuse' in authored;
       const listing = authored.format === 'sql';
       const root = join(options.root, entry, authored.name);
       const {directory, configuration, destination, source, env, key} =
-        await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse, sourceFiles: authored.inputs});
+        await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse, sourceFiles: authored.inputs, lowStore});
       const input = join(root, listing ? 'store.sql' : 'store.json');
       const handoff = join(root, 'original.json');
       await writeFile(input, authored.source, {flag: 'wx'});
       const competitor = await observeFile(destination, 'existing.txt');
       const run = (label: string, args: string[], cwd: string, refused = false) => {
-        const child = spawnSync(process.execPath, args, {cwd, env, timeout, encoding: 'utf8', maxBuffer: 1048576});
+        const child = spawnSync(process.execPath, args, {cwd, env, timeout: inventory ? 100_000 : timeout,
+          encoding: 'utf8', maxBuffer: 1048576});
         options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
-          stdout: child.stdout, stderr: child.stderr});
+          stdout: child.stdout, stderr: child.stderr, signal: child.signal, error: child.error?.message});
+        if (inventory && (child.error || child.status !== 0)) {
+          options.report.push({case: authored.name, entry, label, savedRecords: observeStoreRecords(directory)});
+        }
         assert.ifError(child.error);
         if (refused) {
           assert.equal(child.signal, null, child.stderr);
@@ -255,9 +319,9 @@ export async function checkInstalledProjectFileStore(
         '--input-root', root, ...args,
       ];
       const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
-      const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse') =>
+      const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'low-cold') =>
         run(phase, ['--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
-          String(timeout), authored.format], options.consumer);
+          String(timeout), authored.format, inventory ?? ''], options.consumer);
       if (refuse) {
         if (entry === 'sdk') sdk('refuse');
         else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
@@ -294,6 +358,36 @@ export async function checkInstalledProjectFileStore(
         submitted = JSON.parse(started.stdout);
       }
       const {ref, state: waiting} = submitted;
+      if (lowStore) {
+        assert.equal(waiting.status, 'failed');
+        assert.equal(waiting.control?.physical_stop, 'confirmed');
+        assert.equal(waiting.result_available, false);
+        assert.equal(waiting.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+        assert.match(waiting.terminal_error.message, /captured Source content.*Store capacity/u);
+        assert.deepEqual(await readdir(destination), ['existing.txt']);
+        assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+        await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+        const saved = observeStoreRecords(directory);
+        assert.equal(saved.find(row => row.namespace === 'client_runs')?.records, 1);
+        assert(submitted.submissionRef);
+        await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
+          submissionRef: submitted.submissionRef}), {flag: 'wx'});
+        await rename(input, input + '.withheld');
+        await rename(source, source + '.withheld');
+        const cold = sdk('low-cold');
+        assert.notEqual(cold.pid, startPid);
+        const observation: StorePhase = JSON.parse(cold.stdout);
+        assert.deepEqual(observation.ref, ref);
+        compareSavedStoreState(observation.state, waiting);
+        assert.equal(observation.starts, 0);
+        assert.deepEqual(observeStoreRecords(directory), saved);
+        await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+        assert.deepEqual(await readdir(destination), ['existing.txt']);
+        assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+        options.report.push({case: inventory, entry, ref, runId: waiting.run_id, saved,
+          successfulStores: 0, additionalWrites: 0, additionalAttempts: observation.starts});
+        continue;
+      }
       assert.equal(waiting.status, 'waiting_checkpoint');
       assert(waiting.checkpoint);
       assert.equal(waiting.checkpoint.kind, 'effect_set');
@@ -398,6 +492,7 @@ export async function checkInstalledProjectFileStore(
         assert.deepEqual(saved.ref, ref);
         compareSavedStoreState(saved.state, terminal);
         assert.deepEqual(saved.rows, approval.rows);
+        assert.equal(saved.starts, 0);
         rows = saved.rows;
       }
       if (conflict) {

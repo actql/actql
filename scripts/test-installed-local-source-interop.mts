@@ -19,7 +19,8 @@ import {runInstalledSaveCancellationReplay} from './native-save-cancellation-sce
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
-import {checkInstalledProjectFileStore} from './fixtures/installed-project-file-store.mjs';
+import {checkInstalledProjectFileStore, projectFileStoreInventorySelections}
+  from './fixtures/installed-project-file-store.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -57,7 +58,9 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
   from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
-assert(duckdbLibrary && extra.length === 0 &&
+const inventory = selection === '--project-file-store-inventory'
+  ? projectFileStoreInventorySelections.find(value => value === extra[0]) : undefined;
+assert(duckdbLibrary && (selection === '--project-file-store-inventory' ? inventory && extra.length === 1 : extra.length === 0) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' ||
@@ -65,7 +68,8 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
-    selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
+    selection === '--project-file-store' || selection === '--project-file-store-inventory' ||
+    selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
@@ -4630,9 +4634,9 @@ try {
     await checkTerminalSerializationCapacity();
   } else if (selection === '--initial-fragment-work-refusal') {
     await checkInitialFragmentWorkRefusal();
-  } else if (selection === '--project-file-store') {
+  } else if (selection === '--project-file-store' || inventory) {
     await checkInstalledProjectFileStore({root: join(scratch.path, 'project-file-store'), artifact,
-      consumer, platformPackage, cli, report});
+      consumer, platformPackage, cli, report, inventory});
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval();
   } else if (selection === '--project-csv-bindings') {
@@ -4650,6 +4654,9 @@ try {
   }
   scratch.passed();
 } finally {
-  await writeFile(join(scratch.path, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  const evidence = JSON.stringify(report, null, 2) + '\n';
+  await writeFile(join(scratch.path, 'report.json'), evidence);
+  const inventoryReport = process.env.ACTQL_TEST_PROJECT_FILE_STORE_REPORT;
+  if (inventory && inventoryReport) await writeFile(inventoryReport, evidence, {flag: 'wx'});
   console.log(join(scratch.path, 'report.json'));
 }
