@@ -412,15 +412,16 @@ async function stageReadReviewer(directory: string, operatorDirectory: string) {
     }}}),
   };
   const hostConfiguration = join(operatorDirectory, 'host.json');
+  const privateKeyPath = join(operatorDirectory, privateFile);
   await Promise.all([
     ...Object.entries(files).map(([file, contents]) =>
       writeFile(join(directory, file), contents, {mode: 0o600, flag: 'wx'})),
-    writeFile(join(operatorDirectory, privateFile), privateKey.export({format: 'pem', type: 'pkcs8'}),
+    writeFile(privateKeyPath, privateKey.export({format: 'pem', type: 'pkcs8'}),
       {mode: 0o600, flag: 'wx'}),
     writeFile(join(operatorDirectory, publicFile), pem, {mode: 0o600, flag: 'wx'}),
     writeFile(hostConfiguration, canonicalJson(host), {mode: 0o600, flag: 'wx'}),
   ]);
-  return {reviewerFile, signingFile, resource: signingResource,
+  return {reviewerFile, signingFile, privateKeyPath, resource: signingResource,
     reviewerId, keyId, sign: (bytes: Uint8Array) => sign(null, bytes, privateKey)};
 }
 
