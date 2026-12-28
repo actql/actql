@@ -18,7 +18,8 @@ priv enum LocalRunReply {
 // Only the public state DATA crosses command cleanup. The saved Run and its
 // Manifest stay in the original Store/Journal lifetime.
 priv struct LocalStoppedRunReply {
-  run_id : String
+  // Only a published Run can supply the separate File delivery binding.
+  delivery_run_id : String?
   wire : String
 }
 

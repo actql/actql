@@ -844,6 +844,7 @@ test('Native CLI approval uses the explicitly named registered GitHub Effect rev
   assert.deepEqual(setup.api.seen(), requests);
   assert.deepEqual(readReviewerGrants(), originalGrants);
   assert.equal(observed.control?.physical_stop, 'confirmed');
+  assert.equal(completed.control?.physical_stop, 'confirmed');
 });
 
 for (const entry of ['cli', 'sdk'] as const) {

@@ -57,12 +57,15 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
       Err(message) => stop(message)
     }
     match continuation.val {
-      Some(RunRegisteredEffect) =>
-        PresentedCommand(
-          self.continue_registered_effect_in_original_read(
-            capture, configuration,
-          ),
+      Some(RunRegisteredEffect) => {
+        let state = self.continue_registered_effect_in_original_read(
+          capture, configuration,
         )
+        if operation == "approve" && child.flags.get("wait").unwrap_or(false) {
+          self.run_reply = Some(RunJson)
+        }
+        PresentedCommand(state)
+      }
       Some(ResumePreparation(selected)) => {
         preparation.val = Some((configuration, selected))
         PresentedCommand(body)

@@ -2449,11 +2449,11 @@ async fn main {
   // The published Run's stop Write runs during cleanup. Keep only its observed DATA
   // after that Read returns, and publish it after the remaining cleanup ACKs.
   let confirmed_published_stop : Ref[LocalStoppedRunReply?] = Ref(None)
-  let observe_published_stop : ((@local_host.NativeStoppedPublishedRun) -> Unit)? = pending_run_reply.val.map(_ => {
+  let observe_published_stop : ((LocalStoppedRunReply) -> Unit)? = pending_run_reply.val.map(_ => {
       run => {
         confirmed_published_stop.val = Some({
-          run_id: command_control_copy_text(run.run_id),
-          wire: command_control_copy_text(run.state.state_wire()),
+          delivery_run_id: run.delivery_run_id.map(command_control_copy_text),
+          wire: command_control_copy_text(run.wire),
         })
       }
     },

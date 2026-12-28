@@ -108,7 +108,7 @@ test "confirmed Model stop refreshes Run state while retaining the file delivery
   let confirmed =
     #|{"version":"actql-run-state/0.1","run_id":"original","status":"succeeded","revision":1,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{},"control":{"physical_stop":"confirmed","revision":5,"cancellation_requested":false}}
   let stopped = Some(LocalStoppedRunReply::{
-    run_id: "original",
+    delivery_run_id: Some("original"),
     wire: confirmed,
   })
   assert_eq(
@@ -168,6 +168,20 @@ test "confirmed Model stop refreshes Run state while retaining the file delivery
       @json.parse(local_run_reply_after_cleanup(format, "", None)),
       @json.parse(unconfirmed),
     )
+    for delivery_run_id in [None, Some("another-run")] {
+      let unbound = Some(LocalStoppedRunReply::{
+        delivery_run_id,
+        wire: confirmed,
+      })
+      assert_true(
+        try {
+          report.render(stopped=unbound) |> ignore
+          false
+        } catch {
+          ClientStop(issue) => issue == "LocalOriginalRunStateUnavailable"
+        },
+      )
+    }
   }
 }
 

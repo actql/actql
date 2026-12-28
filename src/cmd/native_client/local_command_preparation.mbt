@@ -796,7 +796,7 @@ fn LocalCommandPreparationOriginal::text_file(
 // same original Read cleanup. A closed carrier is not a final physical ACK.
 fn LocalCommandPreparationOriginal::close_checked(
   self : LocalCommandPreparationOriginal,
-  observe_published_stop~ : ((@local_host.NativeStoppedPublishedRun) -> Unit)? = None,
+  observe_published_stop~ : ((LocalStoppedRunReply) -> Unit)? = None,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if self.closed {
     return Ok(())
@@ -839,7 +839,16 @@ fn LocalCommandPreparationOriginal::close_checked(
     command_preparation_value(self.close_run_observation())
     self.cleanup_stage = "business-children"
     command_preparation_value(
-      self.close_business_children(observe_published_stop),
+      self.close_business_children(
+        observe_published_stop.map(observe => {
+          run => {
+            observe({
+              delivery_run_id: Some(run.run_id),
+              wire: run.state.state_wire(),
+            })
+          }
+        }),
+      ),
     )
     self.cleanup_stage = "business-operation"
     command_preparation_value(self.close_business_operation())
@@ -859,12 +868,14 @@ fn LocalCommandPreparationOriginal::close_checked(
         return Err(CommandRemoteHttpCleanup)
       }
       self.cleanup_stage = "registered-effect-stop"
-      command_preparation_value(
+      let stopped = command_preparation_value(
         answer
         .observe_returned_registered_effect_stop(journal, selected, None)
         .map_err(issue => CommandAdoption(issue)),
       )
-      |> ignore
+      if stopped is Some(state) && observe_published_stop is Some(observe) {
+        observe({ delivery_run_id: None, wire: state.wire(), })
+      }
       self.registered_effect_stop = None
     }
     if self.journal is Some(journal) {

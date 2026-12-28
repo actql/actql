@@ -147,7 +147,7 @@ fn LocalResultDeliveryReply::render(
   let state = match stopped {
     None => self.state
     Some(run) => {
-      guard run.run_id == self.run_id else {
+      guard run.delivery_run_id == Some(self.run_id) else {
         stop("LocalOriginalRunStateUnavailable")
       }
       local_result_delivery_state_json(run.wire)
