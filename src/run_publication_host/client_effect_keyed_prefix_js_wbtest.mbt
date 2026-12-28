@@ -126,12 +126,21 @@ fn split_keyed_query_listing(
 }
 
 ///|
-fn check_split_keyed_effect(named_result : Bool) -> Unit raise {
+fn check_split_keyed_effect(
+  named_result : Bool,
+  writer_slice~ : Bool = false,
+) -> Unit raise {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
     split=true,
     named_result~,
+    writer_slice~,
   )
-  let limits = run_materials_limits()
+  let original_limits = run_materials_limits()
+  let limits = if writer_slice {
+    { ..original_limits, sequence: client_standard_values_sequence_limits(), }
+  } else {
+    original_limits
+  }
   let compilation = issue_prepared_client_effect_compilation(
     prepared,
     run_materials_manifests(),
@@ -575,6 +584,7 @@ fn check_split_keyed_effect(named_result : Bool) -> Unit raise {
       execution,
       row_limits,
       wire,
+      writer_slice,
     )
   } else {
     let joined = @execution.prepare_generated_sequence(
@@ -759,6 +769,7 @@ fn check_split_keyed_result_and_writer(
   limits : @execution.SequenceExecutionLimits,
   row_limits : @execution.RetainedRowDecodeLimits,
   wire : @execution.RowWireLimits,
+  writer_slice : Bool,
 ) -> Unit raise {
   let run = @strategy.captured_effect_run_dag(captured)
   let execution = match completed {
@@ -824,7 +835,14 @@ fn check_split_keyed_result_and_writer(
   let pins = @strategy.pin_captured_effect_sources(captured, 16).unwrap()
   assert_eq(@strategy.captured_effect_inputs_count(pins), 1)
   let writer = @strategy.captured_effect_input_at(pins, 0).unwrap()
-  assert_eq(@strategy.captured_effect_input_task(writer), 3)
+  assert_eq(
+    @strategy.captured_effect_input_task(writer),
+    if writer_slice {
+      6
+    } else {
+      3
+    },
+  )
   let index = for
     index in 0..<@strategy.captured_effect_local_result_count(pins) {
     if @strategy.captured_effect_local_result_matches_member(pins, index, 0) {
@@ -860,10 +878,14 @@ fn check_split_keyed_result_and_writer(
       ).unwrap().1,
     )
   }
-  assert_eq(proposed, [
-    "{\"state\":\"present\",\"value\":{\"Name\":1}}", "{\"state\":\"present\",\"value\":{\"Name\":2}}",
-  ])
-  @strategy.finish_captured_effect_proposal_plan(writer_plan, 2).unwrap()
+  let first = "{\"state\":\"present\",\"value\":{\"Name\":1}}"
+  let second = "{\"state\":\"present\",\"value\":{\"Name\":2}}"
+  let expected_writes = if writer_slice { [second] } else { [first, second] }
+  assert_eq(proposed, expected_writes)
+  @strategy.finish_captured_effect_proposal_plan(
+    writer_plan,
+    expected_writes.length(),
+  ).unwrap()
   private_result.close()
   assert_true(@strategy.release_captured_effect_inputs(pins))
   assert_true(execution.close())
@@ -877,4 +899,9 @@ test "split keyed Effect reads both original listings through UNION ALL and reso
 ///|
 test "split keyed Effect publishes the original JOIN Result and retains one Writer input" {
   check_split_keyed_effect(true)
+}
+
+///|
+test "split keyed Effect keeps the original Named Result before Writer WHERE ORDER BY and LIMIT" {
+  check_split_keyed_effect(true, writer_slice=true)
 }

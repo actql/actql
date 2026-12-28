@@ -10,6 +10,7 @@ fn generic_file_effect_fixture(
   whole_request~ : Bool = false,
   split~ : Bool = false,
   named_result~ : Bool = false,
+  writer_slice~ : Bool = false,
 ) -> (
   PreparedClientEffectComputation,
   ClientKeyedAcquisition,
@@ -155,6 +156,17 @@ fn generic_file_effect_fixture(
     .replace(
       old="\"published\":{\"from\":{\"stage\":\"capture\",\"result\":\"out\"}}",
       new="\"published\":{\"from\":{\"stage\":\"capture\",\"result\":\"answer\"}}",
+    )
+  } else {
+    document
+  }
+  let document = if writer_slice {
+    document.replace(
+      old="\"as\":\"joined\"},{\"derive\"",
+      new="\"as\":\"joined\"},{\"assert_rows\":{\"unique_by\":[\"path\"]},\"as\":\"ordered_input\"},{\"filter\":\"path <> ''\"},{\"sort\":[{\"path\":\"desc\"}]},{\"take\":1},{\"derive\"",
+    ).replace(
+      old="\"from\":\"joined\",\"fields\":[\"path\"]",
+      new="\"from\":\"ordered_input\",\"fields\":[\"path\"]",
     )
   } else {
     document

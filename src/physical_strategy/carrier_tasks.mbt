@@ -514,12 +514,9 @@ fn keyed_effect_result_prefix_end(
       @lower.node_input_count(node) == 1 &&
       @lower.node_input_target(node, 0) == Some(@pipeline.Step(step - 1)) &&
       @lower.node_accepts_managed_relation_view(node, 0) &&
-      @carrier.kind(@lower.node_output_carrier(node)) == @carrier.RelationKind else {
+      @carrier.kind(@lower.node_output_carrier(node)) == @carrier.RelationKind &&
+      carrier_node_supports_selected_execution(node, work) else {
       return None
-    }
-    match @lower.payload(node) {
-      @lower.Select(_) | @lower.Derive(_) => ()
-      _ => return None
     }
   }
   // Selection inspects the checked requests and verifies every original slot.
