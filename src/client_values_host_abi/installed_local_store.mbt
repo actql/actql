@@ -125,6 +125,24 @@ fn InstalledLocalStoreAccess::close_operation(
 }
 
 ///|
+// The Store's physical cleanup must run after the Read callback that lent
+// the Store, including when the recovery itself was refused.
+fn[T] InstalledLocalRuntime::with_checkpoint_maintenance(
+  self : Self,
+  perform : (Ref[InstalledLocalSavedRead?]) -> Result[
+    T,
+    InstalledLocalRuntimeIssue,
+  ],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  let recovery = Ref(None)
+  let reply = perform(recovery)
+  match recovery.val {
+    Some(read) => self.return_saved_read(read, reply)
+    None => reply
+  }
+}
+
+///|
 fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -136,23 +154,37 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   now : Double,
   recovery : Ref[InstalledLocalSavedRead?],
   configured_subject~ : (String, Bytes)? = None,
-) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  waiting_only~ : Bool = false,
+  selected~ : (
+    @installed_host.NativeClientOriginalRunSelection,
+    @installed_host.NativeLocalPolicyAuthority,
+    () -> Bool,
+  )? = None,
+) -> Result[Bool, InstalledLocalRuntimeIssue] {
   // A connection may already have another Store borrower on this Host.
   // Recovery is opportunistic and returns only the Read it actually opened.
   if self.saved_read is Some(_) ||
     self.checkpoint_answer is Some(_) ||
-    !self.submissions.is_empty() {
-    return Ok(())
+    self.active_run_control_store() is Some(_) ||
+    self.retained_carrier_cleanup() is Some(_) {
+    return Ok(false)
   }
-  journal
-  .has_checkpoint_review_holdings_in_original_read()
+  let due = match selected {
+    Some((run, _, _)) =>
+      journal.has_expired_waiting_checkpoint_in_original_read(
+        run,
+        now.to_int64(),
+      )
+    None => journal.has_checkpoint_review_holdings_in_original_read()
+  }
+  due
   .map_err(issue => Adoption(issue))
   .bind(has_reviews => {
     if !has_reviews {
-      return Ok(())
+      return Ok(false)
     }
     bind_policy().bind(policy => {
-      guard policy is Some(policy) else { return Ok(()) }
+      guard policy is Some(policy) else { return Ok(false) }
       guard policy.sdk_publication_store() is Some(installation) else {
         return Err(Adoption(CustodyLost))
       }
@@ -167,18 +199,36 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
       recovery.val = Some(read)
       read.publication_store
       .open(runtime, journal, installation, self.root_primitives)
-      .map(store => {
-        journal.recover_unselected_expired_reviews_in_original_read(
-          store,
-          installation.namespace_id,
-          now.to_int64(),
-          model_policy=Some(policy),
-          pending_effect=read.publication_store.operation.map(operation => {
-            (operation, configured_subject)
-          }),
-        )
-      })
       .map_err(issue => Submission(issue))
+      .bind(store => {
+        match selected {
+          Some((run, authority, current_peer)) =>
+            journal
+            .recover_selected_expired_review_in_original_read(
+              store,
+              installation.namespace_id,
+              run,
+              policy,
+              authority,
+              now.to_int64(),
+              current_peer,
+            )
+            .map_err(issue => Adoption(issue))
+          None => {
+            journal.recover_unselected_expired_reviews_in_original_read(
+              store,
+              installation.namespace_id,
+              now.to_int64(),
+              model_policy=Some(policy),
+              pending_effect=read.publication_store.operation.map(operation => {
+                (operation, configured_subject)
+              }),
+              waiting_only~,
+            )
+            Ok(false)
+          }
+        }
+      })
     })
   })
 }

@@ -14,6 +14,7 @@ fn NativeLocalHostConnection::expire_model_review(
   queries : NativeLocalJournalReadQueries,
   subject : (String, Bytes)?,
   write : @sqlite.NativeStoreWrite,
+  selected_current~ : (() -> Bool)? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   match
     write
@@ -92,7 +93,7 @@ fn NativeLocalHostConnection::expire_model_review(
           }
         }
       }
-      let current = () => {
+      let current = selected_current.unwrap_or(() => {
         policy.current_in_original_read(capture, Some(request), false) &&
         (match subject {
           Some((peer, account)) =>
@@ -103,7 +104,7 @@ fn NativeLocalHostConnection::expire_model_review(
             )
           None => true
         })
-      }
+      })
       if checkpoint.state.status == @publication.Cancelled &&
         checkpoint.resolution_cid is None {
         guard location.state is @host.ActiveCheckpointLocator &&

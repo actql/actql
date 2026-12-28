@@ -91,6 +91,7 @@ fn NativeLocalHostConnection::expire_original_effect_review(
   now : String,
   operations : NativeClientJournalOperationAccess,
   write : @sqlite.NativeStoreWrite,
+  current~ : () -> Bool = () => true,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let selected = match self.journal.retained(request, reads~) {
@@ -128,11 +129,12 @@ fn NativeLocalHostConnection::expire_original_effect_review(
         Ok(_) => return Err(Checkpoint(StaleRevision))
         Err(issue) => return Err(issue)
       }
+      guard current() else { return Err(AuthorizationDenied) }
       self
       .close_expired_effect_review_in_transaction(
         capture, store, authority, original, checkpoint, now, operations, write,
       )
-      .map(_ => true)
+      .bind(_ => if current() { Ok(true) } else { Err(AuthorizationDenied) })
     },
     reads~,
   )

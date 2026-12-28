@@ -632,7 +632,7 @@ fn Store::read_invocation_waiting_originals(
   key : Bytes,
   fund : (Int64) -> Bool,
 ) -> Result[
-  (@sqlite.NativeJournalValue, Bytes, Bytes),
+  (@sqlite.NativeJournalValue, Bytes, @sqlite.NativeJournalValue, Bytes),
   NativePublicationStoreIssue,
 ] {
   guard invocation_holding_kind(artifact) else {
@@ -647,7 +647,7 @@ fn Store::read_invocation_waiting_originals(
     maximum,
     fund,
   ).bind(value => {
-    let (_, continuation) = value
+    let (continuation_row, continuation) = value
     read_model_waiting_holding(
       rows,
       WaitingReview.original(artifact),
@@ -662,7 +662,14 @@ fn Store::read_invocation_waiting_originals(
         review[:prefix.length()] == prefix[:] else {
         return Err(StateCollision)
       }
-      Ok((original, continuation, review[prefix.length():].to_owned()))
+      Ok(
+        (
+          continuation_row,
+          continuation,
+          original,
+          review[prefix.length():].to_owned(),
+        ),
+      )
     })
   })
 }
@@ -680,7 +687,7 @@ pub fn NativePublicationRead::read_invocation_waiting_holdings(
   guard self.live else { return Err(InvalidConfiguration) }
   self.store
   .read_invocation_waiting_originals(self.rows, artifact, crypto, key, fund)
-  .map(originals => (originals.1, originals.2))
+  .map(originals => (originals.1, originals.3))
 }
 
 ///|
@@ -715,7 +722,7 @@ pub fn Store::retire_expired_model_review_in_journal_write(
     fund,
   )
   .bind(originals => {
-    let (row, continuation, review) = originals
+    let (continuation_row, continuation, review_row, review) = originals
     guard confirm(continuation, review) is Some(original) else {
       return Err(StateCollision)
     }
@@ -729,13 +736,23 @@ pub fn Store::retire_expired_model_review_in_journal_write(
       repeatable=repeatable_sources,
     )
     .bind(_ => {
+      let (target, reservation, _, _) = WaitingContinuation.original(artifact)
+      remove_expired_review_original(
+        write,
+        target.namespace_name,
+        target.key,
+        reservation,
+        continuation_row,
+      )
+    })
+    .bind(_ => {
       let (target, reservation, _, _) = WaitingReview.original(artifact)
       remove_expired_review_original(
         write,
         target.namespace_name,
         target.key,
         reservation,
-        row,
+        review_row,
       ).map(_ => expired_review_marker_mutation(artifact))
     })
   })

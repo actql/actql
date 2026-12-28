@@ -57,19 +57,85 @@ fn InstalledPublicationStatusOwner::saved_status(
   ],
   InstalledLocalRuntimeIssue,
 ] {
-  self.with_saved_run(reference, (journal, authority, selected, _) => {
-    let saved = journal
-      .restore_status_original_in_original_read(
-        authority,
-        selected,
-        now,
-        reconcile_unobserved_start~,
+  let (original, owner, current_peer) = match self {
+    LocalStatus(lease, _) =>
+      (lease.original, self, () => lease.connection.is_open())
+    ConfiguredHttpsStatus(original, principal, account, transfer) => {
+      let selected_account = Ref(None)
+      let read_account = () => {
+        let wire = account()
+        selected_account.val = wire
+        wire
+      }
+      (
+        original,
+        ConfiguredHttpsStatus(original, principal, read_account, transfer),
+        () => selected_account.val is Some(wire) && account() == Some(wire),
       )
-      .map_err(issue => Adoption(issue))
-    if saved is Ok(Ok(_)) && observe_selection is Some(observe) {
+    }
+  }
+  let restore = (
+    journal : @installed_host.NativeLocalJournalCapture,
+    authority : @installed_host.NativeLocalPolicyAuthority,
+    selected : @installed_host.NativeClientOriginalRunSelection,
+  ) => {
+    journal
+    .restore_status_original_in_original_read(
+      authority,
+      selected,
+      now,
+      reconcile_unobserved_start~,
+    )
+    .map_err(issue => Adoption(issue))
+  }
+  original
+  .with_checkpoint_maintenance(recovery => {
+    owner.with_saved_run(reference, (journal, authority, selected, _) => {
+      let first = restore(journal, authority, selected)
+      if first is Ok(Ok(state)) &&
+        state.owner_observation() is Some(observed) &&
+        observed.status == @publication.WaitingCheckpoint &&
+        original.runtime is Some(runtime) {
+        return original
+          .recover_installed_checkpoint_reviews_in_original_read(
+            journal,
+            runtime,
+            () => {
+              let policy = match owner {
+                LocalStatus(_, _) =>
+                  journal.bind_adopted_sdk_run_policy_in_original_read()
+                ConfiguredHttpsStatus(_, _, _, _) =>
+                  journal.bind_configured_https_read_policy_in_original_read(
+                    authority,
+                  )
+              }
+              policy.map(value => Some(value)).map_err(issue => Adoption(issue))
+            },
+            now,
+            recovery,
+            selected=Some((selected, authority, current_peer)),
+          )
+          .bind(retired => first.map(saved => (saved, selected, retired)))
+      }
+      first.map(saved => (saved, selected, false))
+    })
+  })
+  .bind(pair => {
+    let (saved, selected, retired) = pair
+    if retired {
+      return owner.with_saved_run(reference, (journal, authority, selected, _) => {
+        restore(journal, authority, selected).map(saved => {
+          if saved is Ok(_) && observe_selection is Some(observe) {
+            observe(selected)
+          }
+          saved
+        })
+      })
+    }
+    if saved is Ok(_) && observe_selection is Some(observe) {
       observe(selected)
     }
-    saved
+    Ok(saved)
   })
 }
 

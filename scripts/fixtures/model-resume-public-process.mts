@@ -37,7 +37,7 @@ type FixtureArguments = {
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   modelAuthorizationLimits?: import('./adopted-model-authorization.mjs').AdoptedModelAuthorizationLimits;
-  checkpointTtlMs?: number; checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
+  checkpointNowMs?: number; leaseMs?: number; reviewRequestBytes?: number; resumeAfterAnswer?: boolean;
   previousGeneration?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; readComposedOther?: boolean;
   immediate?: boolean; removeInferGrant?: boolean;
@@ -48,6 +48,7 @@ type FixtureArguments = {
   lookupAsAdoptedMetadata?: boolean;
   cancelAfterSaved?: 1 | 2;
   finishWaitingModel?: 'cancel' | 'answer-expired';
+  expireWaitingModel?: 'status' | 'wait';
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   providerError?: {input: string; status: number};
@@ -1596,6 +1597,106 @@ const execute = async () => { try {
     }
     const state = await run!.status();
     assert.equal(state.run_id, (summary.subject as RunSubject).runId);
+    if (options.expireWaitingModel !== undefined) {
+      assert.ok(options.checkpointNowMs !== undefined);
+      const originalRun = run!;
+      const expiresAt = Date.parse(summary.expiresAt);
+      const ttl = expiresAt - Date.parse(summary.createdAt);
+      assert.equal(ttl, options.modelAuthorizationLimits?.checkpoint_ttl_ms);
+      assert.ok(ttl > 2);
+      const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+      try {
+        const reserved = audit.prepare(`SELECT reservation_key AS key, reserved_bytes AS bytes,
+          reserved_objects AS objects FROM actql_capacity WHERE namespace = 'publication_payload'
+          ORDER BY reservation_key`);
+        const reservationKeys = (checkpoint: CheckpointSummary) => {
+          const id = checkpoint.checkpointCid;
+          return ['effect-review:' + id, 'model-checkpoint:' + id + '/source/0',
+            'model-checkpoint:continuation:' + id].sort();
+        };
+        const custody = (checkpoint: CheckpointSummary) => {
+          const id = checkpoint.checkpointCid;
+          return audit.prepare(`SELECT record_key AS key, revision, hex(body) AS body FROM actql_records
+            WHERE (namespace = 'effect_review_custody' AND record_key = ?) OR
+            (namespace = 'model_evidence_custody' AND record_key IN (?, ?)) ORDER BY key`)
+            .all(id, id + '/source/0', id + '/continuation');
+        };
+        const assertReservations = (...checkpoints: CheckpointSummary[]) => {
+          const rows = reserved.all();
+          assert.deepEqual(rows.map(row => row.key), checkpoints.flatMap(reservationKeys).sort());
+          for (const {bytes, objects} of rows) {
+            assert.equal(objects, 1);
+            assert.ok(typeof bytes === 'number' && bytes > 0);
+          }
+          return rows;
+        };
+        const startWaiting = async (nonce: string, afterAdmission?: () => void) => {
+          const next = await client!.start({...program, id: 'public-model-' + nonce},
+            {submissionRef: client!.newSubmission({nonce})});
+          afterAdmission?.();
+          const checkpoint = await until(async () => (await client!.checkpoints()).items.find(item =>
+            item.kind === 'model_invocation' && (item.subject as RunSubject).runDefinitionCid === next.ref.runDefinitionCid));
+          assert.equal(custody(checkpoint).length, 3);
+          return {next, checkpoint};
+        };
+        assert.equal(state.status, 'waiting_checkpoint');
+        const sourceHeld = assertReservations(summary);
+        assert.equal(custody(summary).length, 3);
+        mock.timers.setTime(expiresAt - Math.floor(ttl / 2));
+        const sibling = await startWaiting('expiry-sibling');
+        const siblingCustody = custody(sibling.checkpoint);
+        const before = assertReservations(summary, sibling.checkpoint);
+
+        mock.timers.setTime(expiresAt);
+        if (transport === 'https') {
+          const account = read<{entries: {entry_id: string}[]}>('host/source/account.json');
+          const entries = account.entries.filter(entry => entry.entry_id !== 'read-run');
+          assert.equal(entries.length, account.entries.length - 1);
+          deniedModelAccount = Buffer.from(JSON.stringify({...account, entries}));
+          try {
+            await assert.rejects(originalRun.status(), {code: 'ClientConnectionDenied', status: 403});
+            assert.equal(custody(summary).length, 3);
+            assert.deepEqual(assertReservations(summary, sibling.checkpoint), before);
+          } finally {deniedModelAccount = undefined;}
+        }
+        const closed = options.expireWaitingModel === 'status' ? await originalRun.status() :
+          await originalRun.wait({until: 'terminal', signal: AbortSignal.timeout(5000)});
+        assert.equal(closed.run_id, state.run_id);
+        assert.equal(closed.status, 'cancelled');
+        assert.equal(closed.control?.physical_stop, 'confirmed');
+        assert.equal(closed.result_available, false);
+        assert.deepEqual(custody(summary), []);
+        assert.deepEqual(assertReservations(sibling.checkpoint),
+          before.filter(row => reservationKeys(sibling.checkpoint).includes(String(row.key))));
+        assert.deepEqual(custody(sibling.checkpoint), siblingCustody);
+        assert.equal((await sibling.next.status()).status, 'waiting_checkpoint');
+        assert.deepEqual(await originalRun.status(), closed);
+
+        // The next submission must reclaim the now-expired sibling before
+        // acquiring its own reservation, without a read of that sibling.
+        mock.timers.setTime(Date.parse(sibling.checkpoint.expiresAt));
+        assert.deepEqual(custody(sibling.checkpoint), siblingCustody);
+        const third = await startWaiting('expiry-next', () => assert.deepEqual(custody(sibling.checkpoint), []));
+        const finalReservations = assertReservations(third.checkpoint);
+        assert.deepEqual(custody(sibling.checkpoint), []);
+        assert.equal((await sibling.next.status()).status, 'cancelled');
+        if (options.expireWaitingModel === 'status') {
+          // Reconcile is the first operation against the third Run after
+          // its deadline. It must close that exact Run through the same path.
+          mock.timers.setTime(Date.parse(third.checkpoint.expiresAt));
+          const reconciled = await third.next.reconcile();
+          assert.equal(reconciled.run_id, (third.checkpoint.subject as RunSubject).runId);
+          assert.equal(reconciled.status, 'cancelled');
+          assert.equal(reconciled.control?.physical_stop, 'confirmed');
+          assert.equal(reconciled.result_available, false);
+          assert.deepEqual(custody(third.checkpoint), []);
+          assertReservations();
+        }
+        assert.equal(calls().length, 0);
+        output({runId: closed.run_id, status: closed.status, control: closed.control, sourceHeld, finalReservations});
+        return;
+      } finally {audit.close();}
+    }
     if (options.finishWaitingModel !== undefined) {
       assert.equal(state.status, 'waiting_checkpoint');
       const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
@@ -1632,8 +1733,10 @@ const execute = async () => { try {
           assert.ok(wallClockNow() >= expiresAt);
           const originalUses = uses.get()?.uses;
           assert.equal(typeof originalUses, 'number');
-          const assertWaitingIntact = async () => {
-            assert.deepEqual((await run!.status()).control, state.control);
+          const savedRun = audit.prepare("SELECT revision, hex(body) AS body FROM actql_records WHERE namespace = 'client_runs'");
+          const originalRunRow = savedRun.get();
+          const assertWaitingIntact = () => {
+            assert.deepEqual(savedRun.get(), originalRunRow);
             assert.deepEqual(holding.get(key), original);
             assert.deepEqual({...reservation.get(reservationKey)}, {bytes: original.bytes, objects: 1});
             assert.equal(uses.get()?.uses, originalUses);
@@ -1644,7 +1747,7 @@ const execute = async () => { try {
           assert.deepEqual(refused.results, [{
             checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'ResolutionAuthenticationFailed',
           }]);
-          await assertWaitingIntact();
+          assertWaitingIntact();
 
           // Let Node verify the original proofs, then move only the clock
           // back before the original Journal Write takes its time sample.
@@ -1685,7 +1788,7 @@ const execute = async () => { try {
             syncBuiltinESMExports();
             mock.timers.reset();
           }
-          await assertWaitingIntact();
+          assertWaitingIntact();
           const resolution = await client!.resolveCheckpoints([signed]);
           assert.deepEqual(resolution.results, [{
             checkpointCid: summary.checkpointCid, status: 'expired', reason: 'CheckpointExpired',

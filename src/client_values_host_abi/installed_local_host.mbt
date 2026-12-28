@@ -1520,17 +1520,14 @@ fn InstalledLocalRuntime::with_installed_connect_read(
     InstalledLocalRuntimeIssue,
   ],
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let recovery = Ref(None)
-  let reply = if self.configured_https_scope is Some(_) {
-    self.with_installed_source_control_read(_ => connect(recovery))
-  } else {
-    journal.with_original_read(_ => connect(recovery))
-  }
-  let reply = reply.map_err(issue => Adoption(issue)).bind(value => value)
-  match recovery.val {
-    Some(read) => self.return_saved_read(read, reply)
-    None => reply
-  }
+  self.with_checkpoint_maintenance(recovery => {
+    let reply = if self.configured_https_scope is Some(_) {
+      self.with_installed_source_control_read(_ => connect(recovery))
+    } else {
+      journal.with_original_read(_ => connect(recovery))
+    }
+    reply.map_err(issue => Adoption(issue)).bind(value => value)
+  })
 }
 
 ///|

@@ -2013,6 +2013,7 @@ async fn submit_installed_local(
   let stopped = InstalledLocalRuntimeIssue::Submission(AdmissionStopped)
   guard lease.is_open() &&
     original.journal is Some(journal) &&
+    original.runtime is Some(runtime) &&
     original.static_check is None else {
     return Err(stopped)
   }
@@ -2035,6 +2036,47 @@ async fn submit_installed_local(
     // Cancellation stops an unadmitted waiter. An entered submission returns
     // its own Read and physical children through the existing operation ports.
     @async.protect_from_cancel(() => {
+      let clock = now()
+      let recovery = original.with_checkpoint_maintenance(recovery => {
+        journal
+        .with_original_read(_ => {
+          original.recover_installed_checkpoint_reviews_in_original_read(
+            journal,
+            runtime,
+            () => {
+              let maintenance_authority = match authority {
+                ConfiguredHttps(principal, realization, account) => {
+                  // Expiry maintenance uses the original Read as well as the
+                  // current submission authority before changing an older Run.
+                  guard account() is Some(wire) &&
+                    journal.admit_configured_https_run_read_in_original_read(
+                      principal, wire,
+                    )
+                    is Ok(_) else {
+                    return Ok(None)
+                  }
+                  ConfiguredHttps(principal, realization, () => {
+                    guard account() == Some(wire) else { return None }
+                    Some(wire)
+                  })
+                }
+                AdoptedLocal => authority
+              }
+              installed_local_submit_policy(journal, maintenance_authority)
+              .map(policy => Some(policy))
+              .map_err(issue => Submission(issue))
+            },
+            clock,
+            recovery,
+            waiting_only=true,
+          )
+        })
+        .map_err(issue => Adoption(issue))
+        .bind(value => value)
+      })
+      if recovery is Err(issue) {
+        return Err(issue)
+      }
       run_installed_local_submission(
         original,
         lease,

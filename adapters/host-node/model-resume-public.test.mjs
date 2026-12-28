@@ -1292,7 +1292,7 @@ describe('signed Model claim recovery', {concurrency: true}, () => {
   }
 
   test(`public Model ${transport}: expired Checkpoint cannot cause a provider send after restart`, async t => {
-    const f = await fixture(t, {transport, checkpointTtlMs: 1000});
+    const f = await fixture(t, {transport, modelAuthorizationLimits: {checkpoint_ttl_ms: 1000}});
     const waiting = f.phase('wait', {checkpointNowMs: Date.now()});
     const {checkpointCid, checkpointId} = waiting.summary;
     const before = waitingModelReviewCustody(f, checkpointCid);
@@ -1797,6 +1797,21 @@ for (const transport of ['local', 'https']) {
     assert.equal(late.source.sourceReadSessions, 0);
     assertSends(expired, []);
     assert.deepEqual(late.databases, {combined: 1, legacy: []});
+  });
+}
+
+for (const [transport, expireWaitingModel] of [['local', 'status'], ['https', 'wait']]) {
+  test(`public Source and Model ${transport}: expire releases the waiting Source capture without restart`, async t => {
+    const f = await fixture(t, {transport, acquired: true, observeSourceModelBoundary: true,
+      expireWaitingModel,
+      modelAuthorizationLimits: {checkpoint_ttl_ms: 6000}});
+    const closed = f.phase('wait', {checkpointNowMs: Date.now()});
+    assert.equal(closed.status, 'cancelled');
+    assert.equal(closed.control.physical_stop, 'confirmed');
+    assert.equal(closed.sourceHeld.length, 3);
+    assert.equal(closed.finalReservations.length, 3);
+    assert.equal(closed.source.sourceReadSessions, 3);
+    assertSends(f, []);
   });
 }
 
