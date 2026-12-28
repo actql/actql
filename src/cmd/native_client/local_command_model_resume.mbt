@@ -459,10 +459,27 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                   capture.selected_source_model_approval_in_original_read(
                     settings, authorization, environment,
                   )
-                None =>
+                None => {
+                  let environment = if settings.source_file is None {
+                    // Rebuild the submission's registered declarations on
+                    // this Read before comparing its saved resume binding.
+                    let registered = local_command_registered_effect_check(
+                      Some(capture),
+                      settings,
+                      environment,
+                      runtime=Some(runtime),
+                    ) catch {
+                      ClientStop(message) =>
+                        return Err(CommandApplication(message))
+                    }
+                    registered.environment
+                  } else {
+                    environment
+                  }
                   capture.source_free_model_approval_in_original_read(
                     settings, authorization, environment,
                   )
+                }
               }
             }
             approval.map_err(_ => {
