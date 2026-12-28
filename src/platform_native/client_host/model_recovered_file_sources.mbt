@@ -778,19 +778,32 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
       }
       if failure.issue() is LocalExecution(Fenced) &&
         failure.model_start is Some(start) &&
-        settlement_terminal is Some((publisher, reference)) &&
-        selected_model_settlement_refusal(works, operation, publisher)
-        is Some(refusal) &&
-        operation.defer_model_settlement_refusal(
-          publisher,
-          reference,
-          reads.compiled,
-          start,
-          refusal,
-          clock,
-          retain_capacity=content_publication.map(value => value.1),
-        ) {
-        return Ok(DeferredOriginalFileModelRefusal)
+        settlement_terminal is Some((publisher, reference)) {
+        let retain_capacity = content_publication.map(value => value.1)
+        if operation.defer_model_raw_capacity_refusal(
+            publisher,
+            reference,
+            reads.compiled,
+            start,
+            works,
+            clock,
+            retain_capacity~,
+          ) ||
+          (
+            selected_model_settlement_refusal(works, operation, publisher)
+            is Some(refusal) &&
+            operation.defer_model_settlement_refusal(
+              publisher,
+              reference,
+              reads.compiled,
+              start,
+              refusal,
+              clock,
+              retain_capacity~,
+            )
+          ) {
+          return Ok(DeferredOriginalFileModelRefusal)
+        }
       }
       match failure.issue() {
         LocalExecution(ModelApprovalPending(wire)) =>

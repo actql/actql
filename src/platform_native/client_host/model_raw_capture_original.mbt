@@ -267,7 +267,7 @@ fn NativeClientModelRawCapture::persist_in_original_read(
 }
 
 ///|
-fn NativeClientMockModelWork::return_refused_file_effect_raw(
+fn NativeClientMockModelWork::return_refused_model_raw(
   self : Self,
   active : @infer.Execution,
 ) -> Bool {

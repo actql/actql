@@ -308,6 +308,19 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     state.is_unpublished_terminal() {
     return Ok(RecordedModelInputRefusal(state))
   }
+  if failure.issue is Execution(Fenced) &&
+    failure.model_start is Some(start) &&
+    operation.defer_model_raw_capacity_refusal(
+      publisher,
+      reference,
+      self.compiled,
+      start,
+      works,
+      observed_at,
+      retain_capacity~,
+    ) {
+    return Ok(DeferredModelInputRefusal)
+  }
   let refused = if failure.issue is Execution(Fenced) {
     selected_model_settlement_refusal(works, operation, publisher)
   } else {

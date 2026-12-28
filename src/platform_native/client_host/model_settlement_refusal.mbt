@@ -76,7 +76,7 @@ fn model_refusal_predecessors(
 }
 
 ///|
-fn selected_file_effect_raw_capacity_refusal(
+fn selected_model_raw_capacity_refusal(
   works : Array[NativeClientMockModelWork],
   operation : NativeLocalStoreOperation,
   publisher : NativeLocalPublisherBinding,
@@ -141,6 +141,40 @@ fn selected_file_effect_raw_capacity_refusal(
     )
   }
   selected
+}
+
+///|
+fn NativeLocalStoreOperation::defer_model_raw_capacity_refusal(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  start : NativeValuesWorkStart,
+  works : Array[NativeClientMockModelWork],
+  clock : () -> String,
+  retain_capacity~ : ((NativeLocalValuesPublicationStage) -> Unit)? = None,
+  effect~ : NativeLocalEffectCompilation? = None,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
+) -> Bool {
+  guard selected_model_raw_capacity_refusal(works, self, publisher)
+    is Some((raw, refusal)) &&
+    self.defer_model_settlement_refusal(
+      publisher,
+      reference,
+      compiled,
+      start,
+      refusal,
+      clock,
+      retain_capacity~,
+      effect~,
+      returned_source_credentials~,
+    ) else {
+    return false
+  }
+  raw.phase = ReturningCapacityRefusal
+  true
 }
 
 ///|
@@ -256,6 +290,9 @@ fn NativeLocalStoreOperation::defer_model_settlement_refusal(
   clock : () -> String,
   retain_capacity~ : ((NativeLocalValuesPublicationStage) -> Unit)? = None,
   effect~ : NativeLocalEffectCompilation? = None,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
 ) -> Bool {
   guard self.receiver.run_stop_after_return is None else { return false }
   let capture = self.receiver.capture
@@ -271,7 +308,7 @@ fn NativeLocalStoreOperation::defer_model_settlement_refusal(
         model_settlement_refusal=Some(refusal),
         values_failure=refusal.values_failure(),
         stopped_effect=effect,
-        returned_source_credentials=[],
+        returned_source_credentials~,
       )
     })
     .bind(result => result)
