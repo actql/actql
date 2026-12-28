@@ -12,10 +12,11 @@ import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './native-duck
 import {modelConfiguration, scenarios, type FixtureEnvironment} from './source-multi-infer-evidence.mjs';
 
 const [root, transport, database, certificate, baseEnvironment, sourceEnvironment, firstEndpoint, secondEndpoint,
-  scenarioName = 'unicode', approval] =
+  scenarioName = 'unicode', selection] =
   process.argv.slice(2);
 assert(transport === 'local' || transport === 'https');
-assert(approval === undefined || ['--delegate-first-model', '--delegate-second-model'].includes(approval));
+assert(selection === undefined ||
+  ['--delegate-first-model', '--delegate-second-model', '--allow-cancellation'].includes(selection));
 assert(scenarioName === 'unicode' || scenarioName === 'A' || scenarioName === 'B' || scenarioName === 'final');
 const scenario = scenarios[scenarioName];
 const directory = join(root, 'host');
@@ -33,7 +34,7 @@ const {configurationDirectory: source} = await writeNativeDuckDbSources({
   directory, sources: [{sourceRef: 'connector://crm/main/r#v', database, schema: 'main', table: 'records',
     acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}}],
   checkedEnvironment: acquired.environment, capacity: base.host_policy_profile.capacity, resultNames: ['answer'],
-  configuredHttps: transport === 'https', standardResultStore: true,
+  configuredHttps: transport === 'https', standardResultStore: true, cancellation: selection === '--allow-cancellation',
 }, packageDirectory);
 const {tasks} = modelConfiguration(base, scenario);
 const dataPolicy = canonicalText(acquired.dataPolicy);
@@ -76,7 +77,7 @@ account.entries.push(permit('model-issuer', 'credential/' + authorization.issuer
 for (const [index, {task}] of configured.entries()) for (const operation of ['infer', 'model_raw_capture']) {
   account.entries.push({...permit(`model-${index}-${operation}`, task.contract_cid!, operation),
     connection: {any_of: [task.connector_id]},
-    ...(operation === 'infer' && approval === (index === 0 ? '--delegate-first-model' : '--delegate-second-model')
+    ...(operation === 'infer' && selection === (index === 0 ? '--delegate-first-model' : '--delegate-second-model')
       ? {outcome: 'delegate'} : {})});
 }
 account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));

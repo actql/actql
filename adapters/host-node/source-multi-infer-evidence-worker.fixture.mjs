@@ -153,22 +153,26 @@ const restoringAdoptedFirstSaved = phase === 'resume-first-saved-adopted';
 const readingAdoptedFirstSaved = phase === 'read-first-saved-adopted';
 const stoppingPreflight = phase === 'stop-preflight-adopted';
 const recoveringPreflight = phase === 'recover-preflight-adopted';
-const preflight = /^(entry|settlement|successor|successor-entry)-(capture|plain)$/u.exec(inputShape ?? '');
-if (stoppingPreflight || recoveringPreflight) assert.ok(preflight);
+const stoppingCancellation = phase === 'stop-preflight-cancellation';
+const readingCancellation = phase === 'read-preflight-cancellation';
+const preflight = /^(entry|settlement|successor|successor-entry|cancellation)-(capture|plain)$/u.exec(inputShape ?? '');
+if (stoppingPreflight || recoveringPreflight || stoppingCancellation || readingCancellation) assert.ok(preflight);
 const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved ||
-  readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight;
+  readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight || readingCancellation;
 const approvesSecond = restoringAdoptedApproval || phase === 'approve-second';
 const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
 const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
   observationMode === 'disabled' &&
-  (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight || reopeningAdopted)));
+  (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved ||
+    stoppingPreflight || stoppingCancellation || reopeningAdopted)));
 if (emptyScope || stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved ||
-    readingAdoptedFirstSaved || stoppingPreflight || recoveringPreflight) {
+    readingAdoptedFirstSaved || stoppingPreflight || recoveringPreflight || stoppingCancellation || readingCancellation) {
   assert(adopted, 'The first-saved fixture uses the adopted installation');
 }
 const isUrgent = (first, instructions, text) => first && scenarioName !== 'unicode' &&
   (instructions === instructionsA ? text === 'urgent' : text.toLowerCase() === 'urgent');
 const modelPeers = [];
+const pendingResponse = stoppingCancellation ? Promise.withResolvers() : undefined;
 function serialInferProgram() {
   const serial = structuredClone(program);
   serial.id = 'unsupported-serial-infer-evidence';
@@ -270,6 +274,10 @@ try {
         calls.push({providerRequestId, taskCid: installed.tasks[index].contract_cid,
           key: [row.id], instructions, text});
         appendFileSync(callPath, JSON.stringify(calls.at(-1)) + '\n');
+        if (pendingResponse) {
+          pendingResponse.resolve();
+          return new Promise(() => {});
+        }
         return {id: providerRequestId, risk: isUrgent(index === 0, instructions, text) ? 'high' : 'low', reason: text};
       }, {instructions});
       modelPeers.push(peer);
@@ -285,9 +293,10 @@ try {
       execFileSync(process.execPath, [adopter, root, transport, database, certificate,
         typeof environment === 'string' ? environment : fileURLToPath(environment),
         typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints, scenarioName,
-        ...(waitingAdoptedApproval ? [emptyMiddle ? '--delegate-first-model' : '--delegate-second-model'] : [])],
+        ...(waitingAdoptedApproval ? [emptyMiddle ? '--delegate-first-model' : '--delegate-second-model'] :
+          stoppingCancellation ? ['--allow-cancellation'] : [])],
       {timeout: 30000, stdio: 'inherit'});
-      if (waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight) {
+      if (waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight || stoppingCancellation) {
         await writeFile(endpointFile, JSON.stringify(endpoints));
       }
     }
@@ -407,7 +416,7 @@ try {
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: adopted ? {...installation, authorization: {observe}} : installation});
   let run;
-  if (restoringAdoptedFirstSaved || readingAdoptedFirstSaved || recoveringPreflight) {
+  if (restoringAdoptedFirstSaved || readingAdoptedFirstSaved || recoveringPreflight || readingCancellation) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
@@ -448,10 +457,54 @@ try {
   } else {
     const submissionRef = client.newSubmission({nonce: 'source-two-infers'});
     await writeFile(join(root, 'submission-ref.json'), JSON.stringify(submissionRef));
-    run = await client.start(program, {submissionRef}).catch(error => {
+    const submitted = client.start(program, {submissionRef}).catch(error => {
       console.error(inspect({error, observed, calls}, {depth: 12})); throw error;
     });
+    if (stoppingCancellation) {
+      // The original submit can remain active while the provider is held.
+      // Use the already admitted Run to send cancellation on the public path.
+      await Promise.race([pendingResponse.promise, submitted.then(() => {
+        assert.fail('The provider must enter during the original submission');
+      })]);
+      const admitted = await client.lookupSubmission(submissionRef);
+      assert.equal(admitted.kind, 'ready', inspect(admitted));
+      assert.deepEqual(admitted.submissionRef, submissionRef);
+      run = await client.attach(admitted.admission.ref);
+      assert.deepEqual(run.ref, admitted.admission.ref);
+    } else {
+      run = await submitted;
+    }
     await writeFile(join(root, 'run-ref.json'), JSON.stringify(run.ref));
+  }
+  if (stoppingCancellation) {
+    const before = await run.status();
+    assert.equal(before.status, 'running');
+    assert.equal(before.result_available, false);
+    assert.equal(before.control?.cancellation_requested, false);
+    assert.equal(before.control?.physical_stop, 'unknown');
+    const execute = DatabaseSync.prototype.exec;
+    DatabaseSync.prototype.exec = function(sql) {
+      const outcome = execute.call(this, sql);
+      if (sql !== 'COMMIT' ||
+          this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() === undefined) return outcome;
+      const stored = this.prepare(`SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+        .get(run.ref.runDefinitionCid);
+      if (!stored) return outcome;
+      const {cancellation_head: head} = JSON.parse(Buffer.from(stored.body).toString('utf8'));
+      if (!head) return outcome;
+      const accepted = this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'
+        AND record_key = ? AND json_extract(CAST(body AS TEXT), '$.action') = 'accepted'`).get(head.record_key);
+      if (!accepted) return outcome;
+      assert.equal(calls.length, 1);
+      assert.equal(sourceReads(), 1);
+      writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid, runId: before.run_id,
+        detail: {runDefinitionCid: run.ref.runDefinitionCid}, revision: stored.revision,
+        calls, sourceCalls: sourceReads()}));
+      process.exit(77);
+    };
+    await run.cancel({cancelId: 'preflight-pending-model', expectedRevision: before.control.revision});
+    assert.fail('Expected the original accepted cancellation Write');
   }
   // A public wait may expose durable Waiting before the driver's stop hook.
   // Only the confirmed hook above ends this child; the parent bounds failure.
@@ -459,7 +512,7 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight
+  let terminal = readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight || readingCancellation
     ? await run.status() : await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
@@ -482,7 +535,16 @@ try {
       boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
     process.exit(77);
   }
-  if (recoveringPreflight) {
+  if (readingCancellation) {
+    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    assert.equal(terminal.run_id, stopped.runId);
+    assert.equal(terminal.control?.cancellation_requested, true);
+    assert.equal(terminal.control?.physical_stop, 'unknown');
+    assert.equal(terminal.result_available, false);
+    assert.deepEqual(readLines(callPath), stopped.calls);
+    assert.equal(sourceReads(), stopped.sourceCalls);
+    await writeFile(join(root, 'preflight-recovery.json'), JSON.stringify({pid: process.pid, ref: run.ref, terminal}));
+  } else if (recoveringPreflight) {
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.result_available, false);
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
