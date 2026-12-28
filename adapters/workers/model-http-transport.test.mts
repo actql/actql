@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {build} from 'esbuild';
-import type {CheckpointSummary, RunReference, SignedCheckpointAnswer} from '@actql/sdk';
+import type {CheckpointSummary, Execution, RunReference, SignedCheckpointAnswer} from '@actql/sdk';
 
 async function adoptedFiles(directory: string, endpoint: string, ca: string, selection: 'system' | 'configured') {
   const [{nativeLocalDefaultAssets, workerdRuntimeOriginals}, {canonicalJson, contentCid},
@@ -212,6 +212,8 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
           ref: RunReference; rows?: unknown; resultArtifactCid?: string};
         type Response = View & {summary: CheckpointSummary; starts: RunReference[]; snapshot: View;
           modelRows: number; evidence: {namespace: string; key: string; digest: string}[];
+          cancellation?: Awaited<ReturnType<Execution['cancel']>>;
+          recoveredCancellation?: Awaited<ReturnType<Execution['lookupCancellation']>>;
           resolution: {signed: SignedCheckpointAnswer[]; results: {status: string}[]}};
         const send = async (path: string, body: unknown): Promise<Response> => {
           const response = await active.dispatchFetch('http://worker.test/' + path, {method: 'POST',
@@ -337,6 +339,36 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
           assert.equal(requests.length, sent + 1);
           evidence.diagnostic(JSON.stringify({adoptionRow, opening: initial.openingFailure, submission,
             initialConnections: initial.connections, connections, writes, modelRequests: 0, starts: starts.length}));
+        });
+
+        await installedTest.test('cancelling a waiting Model Run before approval retains its receipt without sending', async () => {
+          const before = requests.length;
+          const pending = await send('submit', adoption);
+          assert.equal(pending.state.status, 'waiting_checkpoint');
+          assert.equal(pending.summary.kind, 'model_invocation');
+          assert.deepEqual(pending.starts, [pending.ref]);
+          assert.equal(pending.modelRows, 0);
+          assert.equal(requests.length, before);
+
+          const cancelled = await send('cancel', {ref: pending.ref});
+          const receipt = cancelled.cancellation;
+          assert.equal(receipt?.kind, 'accepted', JSON.stringify(receipt));
+          assert.equal(cancelled.snapshot.state.run_id, pending.state.run_id);
+          assert.deepEqual(cancelled.snapshot.ref, pending.ref);
+          assert.equal(cancelled.snapshot.state.status, 'cancelled');
+          assert.equal(cancelled.snapshot.state.control?.physical_stop, 'confirmed');
+          assert.equal(cancelled.snapshot.rows, undefined);
+          assert.equal(cancelled.snapshot.resultArtifactCid, undefined);
+          assert.deepEqual(cancelled.starts, []);
+          assert.deepEqual(cancelled.evidence, []);
+          assert.equal(requests.length, before);
+
+          const cold = await send('reopen', {ref: pending.ref, cancelRef: receipt.cancellation.cancelRef});
+          assert.deepEqual(cold.snapshot, cancelled.snapshot);
+          assert.deepEqual(cold.recoveredCancellation, {kind: 'found', cancellation: receipt.cancellation});
+          assert.deepEqual(cold.starts, []);
+          assert.deepEqual(cold.evidence, []);
+          assert.equal(requests.length, before);
         });
       } finally {
         await active.dispose();

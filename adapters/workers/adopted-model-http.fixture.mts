@@ -1,4 +1,4 @@
-import {ClientError, type Execution, type RunReference, type SignedCheckpointAnswer} from '@actql/sdk';
+import {ClientError, type CancellationReference, type Execution, type RunReference, type SignedCheckpointAnswer} from '@actql/sdk';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, session, testInstallation} from './installed-host.fixture.mjs';
 import {observeJournalConnections, observeJournalWrites} from './installed-journal-observer.fixture.mjs';
@@ -167,13 +167,15 @@ export default {
           return {state, ref: run.ref, summary: page.items[0], starts, modelRows: modelRows.length};
         }));
       }
-      if (installation && (path === '/resolve' || path === '/reopen')) {
-        const {ref, signed} = await request.json() as {ref: RunReference; signed?: SignedCheckpointAnswer};
+      if (installation && (path === '/resolve' || path === '/cancel' || path === '/reopen')) {
+        const {ref, signed, cancelRef} = await request.json() as {
+          ref: RunReference; signed?: SignedCheckpointAnswer; cancelRef?: CancellationReference;
+        };
         const {open, starts, dispatchFailures} = installation;
         const before = starts.length;
         const result = await session(await open(options), async client => {
           const run = await client.attach(ref);
-          let resolution;
+          let resolution, cancellation;
           if (path === '/resolve' && signed) {
             try {
               resolution = await client.resolveCheckpoints([signed]);
@@ -183,7 +185,12 @@ export default {
             }
             await run.wait({until: 'terminal', signal: AbortSignal.timeout(12000)});
           }
-          return {snapshot: await snapshot(run), starts: starts.slice(before), resolution};
+          if (path === '/cancel') {
+            cancellation = await run.cancel({cancelId: 'cancel-pending-model'});
+            await run.wait({until: 'terminal', signal: AbortSignal.timeout(12000)});
+          }
+          const recoveredCancellation = cancelRef && await run.lookupCancellation(cancelRef);
+          return {snapshot: await snapshot(run), starts: starts.slice(before), resolution, cancellation, recoveredCancellation};
         });
         const evidence = await Promise.all(modelRows.map(async row => ({namespace: row.namespace,
           key: row.key, digest: path === '/reopen' ? await digest(row.read()) : await row.digest})));
