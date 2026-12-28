@@ -39,7 +39,7 @@ pub fn cancel_captured_source_cell_identity(CapturedSourceCellIdentityScan) -> B
 
 pub fn cancel_captured_source_identity_scan(CapturedSourceIdentityScan) -> Bool
 
-pub fn capture_trusted_ordered_query(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @lowering_relation.PreparedKernel, Int32, @execution_relation.CompletedOutput, Int32, @execution_relation.RowWireLimits, CapturedSourcePushdown, () -> Bool) -> Result[(CapturedInputSource, @execution_relation.RowWireIdentity), CapturedSourceIssue]
+pub fn capture_trusted_ordered_query(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @execution_relation.CompletionPreparation, Int32, Int32, @execution_relation.AdmittedOutputRows, Int32, @execution_relation.RowWireLimits, CapturedSourcePushdown, () -> Bool) -> Result[(CapturedInputSource, @execution_relation.RowWireIdentity), CapturedSourceIssue]
 
 pub fn[Proof] capture_verified_ordered_source(OrderedSourceCapturePort[Proof], Proof) -> Result[CapturedInputSource, CapturedSourceIssue]
 
@@ -110,6 +110,8 @@ pub fn clear_captured_source_relation_dependency_bodies(CapturedSourceRelationId
 pub fn[E] drive_captured_source_cell_identity(CapturedSourceCellIdentityScan, (@execution_relation.ExecutionCapacity) -> Result[Unit, E], () -> E, (CapturedSourceIssue) -> E, observe_work? : (Int64) -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn evaluate_query_receipt(QuerySequence, Array[@decode_core.Cursor], Int32, @execution_relation.ValueLimits, @execution_relation.SequenceExecutionLimits) -> Result[@execution_relation.CompletedSequence, QuerySequenceIssue]
+
+pub fn exclusive_ordered_source_prefix(@sourceview_resolution.SourceAcquisition, Array[Int32]) -> Bool
 
 pub fn execute_query_receipt(QuerySequence, QueryReceipt, @execution_relation.SequenceExecutionLimits) -> Result[@execution_relation.CompletedSequence, QuerySequenceIssue]
 

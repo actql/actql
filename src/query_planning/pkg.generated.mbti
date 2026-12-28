@@ -49,6 +49,8 @@ pub fn build_query_record_artifacts(QueryRequirement, @execution_relation.RowWir
 
 pub fn[I, A, R] capture_query_evidence(QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R, QueryEvidenceLimits) -> Result[QueryEvidenceCaptured[I, A, R], QueryEvidenceCustodyIssue]
 
+pub fn checked_ordered_source_take(CheckedSourcePushdown) -> CheckedOrderedSourceTake?
+
 pub fn checked_source_pushdown_steps(CheckedSourcePushdown) -> Array[@check_environment.SourcePushdownStepDecision]
 
 pub fn[Q] choose_acquisition_candidate(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[Int32]?, Int32) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
@@ -192,9 +194,16 @@ pub enum AcquisitionSelection[Q] {
   NoCandidates
 }
 
+pub struct CheckedOrderedSourceTake {
+  take_step : Int32
+  count : Int64
+  offset : Int64
+}
+
 pub struct CheckedSourcePushdown {
   operations : Array[SourcePushdownAssessment]
   required_columns : Array[@relation_schema.FieldName]
+  // private fields
 }
 
 type IssuerCounter

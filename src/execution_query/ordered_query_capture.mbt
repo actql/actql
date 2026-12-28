@@ -10,10 +10,10 @@ priv enum OrderedOrigin {
 pub fn capture_trusted_ordered_query(
   source : @acquisition.SourceAcquisition,
   program : @context.ProgramSourceIdentity,
-  sequence : @lower.PreparedSequence,
-  take : @lower.PreparedKernel,
+  generated : @execution.CompletionPreparation,
+  take_step : Int32,
   max_work : Int32,
-  output : @execution.CompletedOutput,
+  rows : @execution.AdmittedOutputRows,
   validated_rows : Int32,
   wire_limits : @execution.RowWireLimits,
   decision : CapturedSourcePushdown,
@@ -22,18 +22,43 @@ pub fn capture_trusted_ordered_query(
   (CapturedInputSource, @execution.RowWireIdentity),
   CapturedSourceIssue,
 ] {
+  let sequence = @execution.completion_preparation_sequence(generated)
   guard live() &&
+    @lower.sequence_step(sequence, take_step) is Some(@lower.RowStep(take)) &&
     decision.steps.length() == 2 &&
     decision.steps[0] is { step: 0, operation: OrderBy, decision: Exact, } &&
     decision.steps[1] is { step: 1, operation: Limit, decision: Exact, } &&
     ordered_target(source, program, sequence, take, max_work, true) is Ok(port) &&
-    @execution.completed_output_matches_port(output, port.owner, port.target) &&
     ordered_source_count_matches(
       validated_rows.to_int64(),
       validated_rows.to_int64(),
       port.count,
       port.offset,
-      @execution.completed_row_count(output).to_int64(),
+      @execution.admitted_output_row_count(rows).to_int64(),
+    ) else {
+    return Err(Unavailable)
+  }
+  let output = match
+    @execution.prepare_trusted_output_port(
+      generated,
+      port.target,
+      wire_limits.max_columns,
+      wire_limits.max_bytes,
+      fn(proof : @execution.AdmittedOutputRows) {
+        if physical_equal(proof, rows) && live() {
+          Some(rows)
+        } else {
+          None
+        }
+      },
+    ).bind(output => @execution.complete_trusted_output(output, rows)) {
+    Ok(output) => output
+    Err(issue) => return Err(Completion(issue))
+  }
+  guard @execution.completed_output_matches_port(
+      output,
+      port.owner,
+      port.target,
     ) &&
     @execution.identify_completed_rows(output, wire_limits) is Ok(identity) &&
     live() else {

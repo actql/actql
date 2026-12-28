@@ -54,6 +54,17 @@ pub fn[Proof] prepare_trusted_ordered_source_capture(
 }
 
 ///|
+pub fn exclusive_ordered_source_prefix(
+  source : @acquisition.SourceAcquisition,
+  prefix : Array[Int32],
+) -> Bool {
+  let pipeline = @acquisition.source_acquisition_pipeline(source)
+  prefix is [0, 1] &&
+  @pipeline.step_count(pipeline) == 2 &&
+  @pipeline.input_count(pipeline) == 1
+}
+
+///|
 fn ordered_target(
   source : @acquisition.SourceAcquisition,
   program : @context.ProgramSourceIdentity,
@@ -69,14 +80,7 @@ fn ordered_target(
     physical_equal(owner, @lower.kernel_owner(take)) &&
     @lower.kernel_take(take) is Some((count, offset)) &&
     @acquisition.source_acquisition_unary_steps(source, max_work) is Ok(prefix) &&
-    (
-      !exclusive ||
-      (
-        prefix is [0, 1] &&
-        @pipeline.step_count(pipeline) == 2 &&
-        @pipeline.input_count(pipeline) == 1
-      )
-    ) &&
+    (!exclusive || exclusive_ordered_source_prefix(source, prefix)) &&
     prefix.get(0) is Some(sort_step) &&
     prefix.get(1) is Some(take_step) &&
     @lower.kernel_step(take) == take_step &&

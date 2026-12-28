@@ -251,9 +251,6 @@ async fn check_whole_source_publication_fixture(
       acquisition, 1,
     ).unwrap()
     let sequence = @execution.completion_preparation_sequence(generated)
-    guard @lower.sequence_step(sequence, 1) is Some(@lower.RowStep(take)) else {
-      fail("no Take")
-    }
     let buffer = @execution.prepare_bounded_admitted_output(
       @lower.sequence_owner(sequence),
       @pipeline.Step(1),
@@ -273,14 +270,6 @@ async fn check_whole_source_publication_fixture(
       max_text_bytes: 4096,
     }).unwrap()
     let rows = @execution.finish_admitted_output(buffer).unwrap()
-    let port = @execution.prepare_trusted_output_port(
-      generated,
-      @pipeline.Step(1),
-      1,
-      4096,
-      fn(_ : Unit) { Some(rows) },
-    ).unwrap()
-    let output = @execution.complete_trusted_output(port, ()).unwrap()
     @row_source_host.finish_ordered_row_query(
       run,
       acquisition,
@@ -300,10 +289,10 @@ async fn check_whole_source_publication_fixture(
         @query.capture_trusted_ordered_query(
           original,
           @row_source_host.row_input_program(acquisition),
-          sequence,
-          take,
+          generated,
+          1,
           10000,
-          output,
+          rows,
           2,
           limits.wire,
           {
