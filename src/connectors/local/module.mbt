@@ -800,16 +800,15 @@ fn local_guarded_row_text(
       return None
     }
     if @lower.expression_contract(value).shape is @contract.Text(_) {
-      guard @lower.expression_text_output_bytes(
-          value,
-          input_bytes,
-          limits.max_text_bytes,
-          limits.max_depth,
-          work,
-        )
-        is Some(bytes) else {
-        return None
-      }
+      let (quote, remaining) = @lower.expression_text_output_bytes(
+        value,
+        input_bytes,
+        limits.max_text_bytes,
+        limits.max_depth,
+        work.val,
+      )
+      work.val = remaining
+      guard quote is Some(bytes) else { return None }
       largest = Int32::max(largest, bytes)
     }
   }

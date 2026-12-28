@@ -100,7 +100,23 @@ pub fn text_bound_regex_replace(
 ///|
 /// Bound constructed Text from the original checked input and literal terms.
 /// Keep evaluation and its Fragment inventory independent of this output quote.
+/// Return the remaining work even if the quote is refused.
 pub fn expression_text_output_bytes(
+  expression : Expression,
+  input_bytes : Int32,
+  max_bytes : Int32,
+  depth : Int32,
+  work : Int32,
+) -> (Int32?, Int32) {
+  let remaining = Ref(work)
+  let quote = expression_text_output_bytes_with_work(
+    expression, input_bytes, max_bytes, depth, remaining,
+  )
+  (quote, remaining.val)
+}
+
+///|
+fn expression_text_output_bytes_with_work(
   expression : Expression,
   input_bytes : Int32,
   max_bytes : Int32,
@@ -115,7 +131,13 @@ pub fn expression_text_output_bytes(
   }
   work.val -= 1
   let child_quote = fn(child) {
-    expression_text_output_bytes(child, input_bytes, max_bytes, depth - 1, work)
+    expression_text_output_bytes_with_work(
+      child,
+      input_bytes,
+      max_bytes,
+      depth - 1,
+      work,
+    )
   }
   match expression.body {
     Field(_, @relation.InputField(_)) => Some(input_bytes)

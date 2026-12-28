@@ -35,7 +35,6 @@ import {
   "actql/actql/value_contract",
   "actql/actql/vector_typing",
   "moonbitlang/core/debug",
-  "moonbitlang/core/ref",
 }
 
 // Values
@@ -335,7 +334,7 @@ pub fn expression_text_bound_at(Expression, Int32) -> ExpressionTextBound?
 
 pub fn expression_text_bound_count(Expression) -> Int32
 
-pub fn expression_text_output_bytes(Expression, Int32, Int32, Int32, @ref.Ref[Int32]) -> Int32?
+pub fn expression_text_output_bytes(Expression, Int32, Int32, Int32, Int32) -> (Int32?, Int32)
 
 pub fn expression_uses_veca(Expression) -> Bool
 
