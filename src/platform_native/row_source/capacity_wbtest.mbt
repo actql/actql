@@ -715,7 +715,30 @@ test "managed File Query funds the parsed document before the measured projectio
     },
     measure_flat_read=true,
   ).unwrap()
-  let (selected, limits) = provider.query_read(10001).unwrap()
+  let read = @local.installed_projected_file_input_policy(provider.limits.page)
+  let (selected, limits) = provider
+    .query_read(10001, max_bytes=read.page.max_bytes)
+    .unwrap()
+  assert_eq(limits.page.max_bytes, read.page.max_bytes)
+  assert_true(limits.page.max_bytes > provider.limits.page.max_bytes)
+  let extent = 2677854
+  let transport = file_projected_read_capacity(selected, extent).unwrap()
+  let parser = selected
+    .measured_response_capacity(
+      extent,
+      projection=Some(
+        file_query_projection_minimum(selected.prepared_contract, limits.page),
+      ),
+      measured_transport_bytes=Some(extent),
+    )
+    .unwrap()
+  let policy_memory = read.page.max_bytes.to_int64()
+  assert_true(
+    @execution.execution_capacity_execution_bytes(transport) < policy_memory,
+  )
+  assert_true(
+    @execution.execution_capacity_execution_bytes(parser) > policy_memory,
+  )
   assert_eq(
     file_capture_metadata_capacity(
       selected.selection,
@@ -729,7 +752,7 @@ test "managed File Query funds the parsed document before the measured projectio
     ),
   )
 
-  assert_eq(limits.page.max_nodes, limits.page.max_bytes)
+  assert_eq(limits.page.max_nodes, limits.max_work)
   let rows = Array::makei(10001, index => {
     "{\"id\":\"" + index.to_string() + "\",\"value\":" + index.to_string() + "}"
   })
@@ -737,6 +760,7 @@ test "managed File Query funds the parsed document before the measured projectio
   let first = selected
     .measured_response_capacity(
       body.length(),
+      measured_transport_bytes=Some(body.length()),
       projection=Some(
         file_query_projection_minimum(selected.prepared_contract, limits.page),
       ),
@@ -762,6 +786,7 @@ test "managed File Query funds the parsed document before the measured projectio
   let second = selected
     .measured_response_capacity(
       body.length(),
+      measured_transport_bytes=Some(body.length()),
       projection=Some(measured),
       decoded_text=Some(decoded_text),
       admitted_nodes=Some(observed.nodes),

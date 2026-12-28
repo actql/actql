@@ -85,7 +85,7 @@ fn extend_row_run_page_charge_bytes(
       physical.ledger,
       physical.reservation,
       bytes,
-      grow=row_run_projected_document(run),
+      grow=row_run_measures_document_transfer(run),
     ) {
     Ok(_) => ()
     Err(issue) => {

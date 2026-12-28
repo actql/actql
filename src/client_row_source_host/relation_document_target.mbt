@@ -44,6 +44,7 @@ pub fn prepare_relation_document_query_projection(
   ordered : RelationDocumentPreparedKey?,
   max_rows : Int32,
   max_work : Int32,
+  max_bytes~ : Int32 = original.limits.max_bytes,
 ) -> (
   RowPageLimits,
   RelationDocumentPreparedContract,
@@ -52,8 +53,11 @@ pub fn prepare_relation_document_query_projection(
   if ordered is Some(key) && !physical_equal(key.original, original) {
     return None
   }
+  if max_bytes <= 0 {
+    return None
+  }
   let limits = row_query_document_page_limits(
-    original.limits,
+    { ..original.limits, max_bytes, },
     max_rows,
     max_work,
   )

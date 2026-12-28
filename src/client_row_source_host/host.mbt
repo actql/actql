@@ -424,6 +424,13 @@ pub fn row_acquisition_columns(value : RowAcquisition) -> Array[String] {
 }
 
 ///|
+/// The installed file provider grows its original reservation from the
+/// observed document extent. Other query providers retain fixed page credit.
+pub fn row_acquisition_measures_file_query(value : RowAcquisition) -> Bool {
+  value.configuration.file_query_page is Some(_)
+}
+
+///|
 /// The selected residual row limit used by this same acquisition's execution.
 pub fn row_acquisition_max_rows(value : RowAcquisition) -> Int32 {
   value.configuration.limits.execution.rows.max_rows
@@ -768,7 +775,11 @@ pub fn begin_row_run_with_page_limits(
       run, acquisition, page_limits, max_capture_rows, reference_issuer,
     )
   }
-  if run.physical is Some(physical) &&
+  let measured_document = run.configuration
+    is DirectConfiguration(configuration) &&
+    configuration.file_query_page is Some(_)
+  if !measured_document &&
+    run.physical is Some(physical) &&
     page_limits.max_bytes.to_int64() > physical.execution_scratch {
     return Err(Physical(InvalidCharge))
   }
@@ -835,7 +846,7 @@ pub fn charge_row_run_page(
         physical.ledger,
         physical.reservation,
         body.length().to_int64(),
-        grow=row_run_projected_document(run),
+        grow=row_run_measures_document_transfer(run),
       ) {
       Ok(_) => ()
       Err(issue) => {
@@ -861,6 +872,15 @@ pub fn charge_row_run_page(
 fn row_run_projected_document(run : RowRun) -> Bool {
   run.configuration is InputConfiguration(acquisition) &&
   acquisition.preparation.projected_document
+}
+
+///|
+fn row_run_measures_document_transfer(run : RowRun) -> Bool {
+  row_run_projected_document(run) ||
+  (
+    run.configuration is DirectConfiguration(configuration) &&
+    configuration.file_query_page is Some(_)
+  )
 }
 
 ///|

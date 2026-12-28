@@ -194,7 +194,7 @@ pub fn NativeRelationFilePreparedProvider::capacity(Self) -> @execution_relation
 pub fn NativeRelationFilePreparedProvider::has_ordered_key(Self) -> Bool
 pub fn NativeRelationFilePreparedProvider::open_managed_rows(Self, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaRetainedExecution, @client_row_source_host.RowDeclaration, @client_local_host.ClientInstalledSourceRead, NativeManagedFileRowsInput, String, NativeRelationFileSelection, NativeRelationFileLimits, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeRelationFileCapture, NativeRelationFileFailure]
 pub fn NativeRelationFilePreparedProvider::projected_read(Self) -> Self?
-pub fn NativeRelationFilePreparedProvider::query_read(Self, Int32) -> (Self, NativeRelationFileLimits)?
+pub fn NativeRelationFilePreparedProvider::query_read(Self, Int32, max_bytes? : Int32) -> (Self, NativeRelationFileLimits)?
 
 type NativeRelationFileReplacementAck
 pub fn NativeRelationFileReplacementAck::changes_wire(Self) -> String

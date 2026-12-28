@@ -315,7 +315,7 @@ pub fn prepare_relation_document_contract(RowDeclaration, String, String, RowPag
 
 pub fn prepare_relation_document_key_contract(RowDeclaration, String, Array[String], RowPageLimits) -> Result[RelationDocumentPreparedKey, RowMappingIssue]
 
-pub fn prepare_relation_document_query_projection(RelationDocumentPreparedContract, RelationDocumentPreparedKey?, Int32, Int32) -> (RowPageLimits, RelationDocumentPreparedContract, RelationDocumentPreparedKey?)?
+pub fn prepare_relation_document_query_projection(RelationDocumentPreparedContract, RelationDocumentPreparedKey?, Int32, Int32, max_bytes? : Int32) -> (RowPageLimits, RelationDocumentPreparedContract, RelationDocumentPreparedKey?)?
 
 pub fn prepare_relation_row_write_mapping(RowDeclaration, String, String, RowRelationWriteSpec, Array[RowMappingSource], RowDeclarationLimits) -> Result[RowMapping, RowMappingIssue]
 
@@ -482,6 +482,8 @@ pub fn row_acquisition_listing_capacity(RowAcquisition, @execution_relation.Exec
 pub fn row_acquisition_listing_report_bounds(RowAcquisition) -> Result[(Int64, Int64), RowSourceIssue]
 
 pub fn row_acquisition_max_rows(RowAcquisition) -> Int32
+
+pub fn row_acquisition_measures_file_query(RowAcquisition) -> Bool
 
 pub fn row_acquisition_provider_capacity(RowAcquisition, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 

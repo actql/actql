@@ -345,7 +345,7 @@ fn local_native_query_file_row(
   )
   let input = @local.installed_projected_file_input_policy(row.limits.page)
   let (provider, limits) = row.provider
-    .query_read(input.max_rows)
+    .query_read(input.max_rows, max_bytes=input.page.max_bytes)
     .unwrap_or_else(() => raise FilePreparationStop(Capacity))
   (declaration, { ..row, limits, provider, })
 }
@@ -733,14 +733,13 @@ fn collect_native_query_capture_inputs(
       guard file is Some((declaration, row)) else {
         raise FilePreparationStop(Selection)
       }
-      let bytes = row.limits.page.max_bytes.to_int64()
       (
         declaration._retained_declaration,
         FileRow(row.provider, row._retained_selection, row.limits),
         Some(row.provider.capacity()),
         None,
-        bytes,
-        bytes,
+        0L,
+        0L,
       )
     }
     let selected = native_local_file_preparation_result(

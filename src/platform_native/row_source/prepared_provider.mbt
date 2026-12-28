@@ -83,6 +83,7 @@ fn prepare_native_relation_file_provider_original(
       prepared_contract=Some(prepared_contract),
       response_bytes=Some(1),
       ordered_projection=ordered_key is Some(_),
+      measured_transport_bytes=query_projection.map(_ => 0),
       measured_projection=query_projection,
       measured_flat_read=flat_read_measured,
     )
@@ -113,6 +114,7 @@ fn prepare_native_relation_file_provider_original(
 pub fn NativeRelationFilePreparedProvider::query_read(
   self : Self,
   max_rows : Int32,
+  max_bytes~ : Int32 = self.limits.page.max_bytes,
 ) -> (Self, NativeRelationFileLimits)? {
   let original = self.limits
   guard @rows.prepare_relation_document_query_projection(
@@ -120,6 +122,7 @@ pub fn NativeRelationFilePreparedProvider::query_read(
       self.ordered_key,
       max_rows,
       original.max_work,
+      max_bytes~,
     )
     is Some((page, contract, ordered_key)) else {
     return None
@@ -167,6 +170,7 @@ fn NativeRelationFilePreparedProvider::measured_response_capacity(
   projection~ : @rows.RowPageLimits? = None,
   decoded_text~ : @rows.RelationDocumentProjectionText? = None,
   admitted_nodes~ : Int32? = None,
+  measured_transport_bytes~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   file_capture_provider_capacity(
     self.selection,
@@ -178,6 +182,7 @@ fn NativeRelationFilePreparedProvider::measured_response_capacity(
     measured_projection=projection,
     decoded_text~,
     admitted_nodes~,
+    measured_transport_bytes~,
     measured_flat_read=self.flat_read_measured,
   )
 }
