@@ -117,11 +117,29 @@ test "Whole listing without a Catalog row ceiling borrows its original checked H
 // Authority and stop below are explicit fixture ports, not ordinary acceptance.
 #cfg(target="js")
 test "Effect preparation parent grows its original listing RowRun without a seeded capacity substitution" {
+  check_effect_whole_listing_growth(false)
+}
+
+///|
+#cfg(target="js")
+test "registered Effect Whole listing keeps its Site report and opens the same RowRun" {
+  check_effect_whole_listing_growth(true)
+}
+
+///|
+#cfg(target="js")
+fn check_effect_whole_listing_growth(site_listing_report : Bool) -> Unit raise {
   let declaration = whole_listing_effect_declaration()
   let plan = effect_operation_source_plan_fixture(
     whole_inputs=true,
     source_request=Some("{\"paths\":null,\"glob\":null}"),
     source_declaration=Some(declaration),
+    provider=if site_listing_report {
+      @row_source_host.row_listing_report_inventory(3L, 2048L, 2048L)
+    } else {
+      None
+    },
+    site_listing_report~,
   )
   let quote = prepared_installed_effect_managed_requirements(plan)
   // The existing original installation fixture supplies a finite parent, not
@@ -139,7 +157,7 @@ test "Effect preparation parent grows its original listing RowRun without a seed
     plan.request,
     plan,
   ).unwrap()
-  let (read, original, acquisition, _) = begin_installed_effect_managed_whole_source_read(
+  let (read, original, acquisition, selected) = begin_installed_effect_managed_whole_source_read(
     owner,
     plan.prepared,
     plan.request,
@@ -147,6 +165,10 @@ test "Effect preparation parent grows its original listing RowRun without a seed
     0,
   ).unwrap()
   assert_true(read.ledger is Some(actual) && physical_equal(actual, ledger))
+  assert_eq(
+    check_installed_whole_listing_capacity(selected, acquisition),
+    site_listing_report,
+  )
   let run = start_installed_whole_source_read_rows(
     read,
     acquisition,
@@ -154,6 +176,7 @@ test "Effect preparation parent grows its original listing RowRun without a seed
     _ => true,
     2048L,
     2048L,
+    expected_ledger=Some(ledger),
   ).unwrap()
   let issuer = @admitted.bind_reference_issuer((_, _) => true, _ => true)
   @row_source_host.begin_row_run_with_page_limits(

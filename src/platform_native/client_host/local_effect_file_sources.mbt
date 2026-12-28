@@ -190,6 +190,8 @@ fn select_native_local_effect_site_sources(
         profile.declaration,
         capacity,
         input_limits=Some(profile.input_limits),
+        site_listing_report=profile.provider is None &&
+          profile.listing_report is Some(_),
       ) {
       Ok(input) =>
         inputs.push({
