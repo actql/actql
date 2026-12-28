@@ -19,7 +19,7 @@ pub fn NativeClientMockModelWork::select_evaluation(
     (match self.resumption {
       None => true
       Some({ mode: ClaimedModel, owner: CheckpointOwner(_), .. }) => true
-      _ => false
+      Some(resumed) => resumed.direct_successor()
     }) &&
     self.active is None &&
     @host.client_infer_occurrence_target_name(self.graph.occurrence)
@@ -84,9 +84,26 @@ pub fn NativeClientMockModelWork::evaluation_current(
 ///|
 pub fn NativeClientMockModelWork::evaluation_subject(
   self : Self,
+  fresh~ : Self? = None,
 ) -> (String, String, String)? {
-  guard self.evaluation_processed &&
-    !self.closed &&
+  // A completed predecessor owns no new Entry. Only the first publication
+  // with a newly entered sibling can report its missing inventory. Never
+  // select its old response for capture or issue a receipt on a cold read.
+  if !self.evaluation_processed {
+    guard self.resumption is Some(resumed) &&
+      resumed.completion_only() &&
+      self.evidence_slots is None &&
+      fresh is Some(work) &&
+      work.evaluation_processed &&
+      !work.closed &&
+      !work.closing &&
+      physical_equal(self.capture, work.capture) &&
+      physical_equal(self.definition, work.definition) &&
+      physical_equal(self.request, work.request) else {
+      return None
+    }
+  }
+  guard !self.closed &&
     !self.closing &&
     @host.client_infer_occurrence_target_name(self.graph.occurrence)
     is Some(target) else {
