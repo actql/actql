@@ -2392,7 +2392,7 @@ fn account_metadata_read_boundary(
     }
     assert_true(
       issue
-      is (Domain(Accounting(Resource(InvalidLimits)))
+      is (Domain(Accounting(Resource(RetentionLimit)))
       | Read(Resource(RetentionLimit))),
     )
     assert_eq(held(), previous)
