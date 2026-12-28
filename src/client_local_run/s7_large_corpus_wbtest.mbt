@@ -52,24 +52,19 @@ fn assert_s7_large_join_profile_refusal(
 }
 
 ///|
-fn assert_s7_large_sum_check_refusal(source_text : String) -> Unit raise {
+fn assert_s7_large_sum_verified(source_text : String) -> Unit raise {
   let report = original_s7_check_report(source_text)
-  assert_true(report.get("verdict") is Some(String("invalid")))
-  assert_eq(
-    report.get("runnable"),
-    Some(
-      @json.parse(
-        "{\"reasons\":[{\"code\":\"program_invalid\"}],\"verdict\":\"no\"}",
-      ),
-    ),
-  )
+  assert_true(report.get("verdict") is Some(String("verified")))
 }
 
 ///|
 test "S7 large original compat-74 retains its checked profile or original managed refusal" {
   let source_text =
     #|SELECT COUNT(*) AS n, SUM(v) AS s FROM UNNEST(GENERATE_ARRAY(1, 10000)) AS v
-  assert_s7_large_sum_check_refusal(source_text)
+  assert_s7_large_sum_verified(source_text)
+  assert_s7_large_start_capacity_refusal(
+    source_text, "resource.retention_limit",
+  )
 }
 
 ///|
@@ -124,7 +119,8 @@ test "S7 large original compat-77 retains its checked profile or original manage
 test "S7 large original compat-79 retains its checked profile or original managed refusal" {
   let source_text =
     #|SELECT COUNT(*) AS n, SUM(v) AS s FROM UNNEST(GENERATE_ARRAY(1, 100000)) AS v
-  assert_s7_large_sum_check_refusal(source_text)
+  assert_s7_large_sum_verified(source_text)
+  assert_s7_large_managed_refusal(source_text, 0, 1)
 }
 
 ///|
@@ -178,7 +174,8 @@ test "S7 large original compat-83 retains its checked profile or original manage
 test "S7 large original compat-84 retains its checked profile or original managed refusal" {
   let source_text =
     #|SELECT COUNT(*) AS n, SUM(v) AS s FROM UNNEST(GENERATE_ARRAY(1, 1000000)) AS v
-  assert_s7_large_sum_check_refusal(source_text)
+  assert_s7_large_sum_verified(source_text)
+  assert_s7_large_managed_refusal(source_text, 0, 1)
 }
 
 ///|
