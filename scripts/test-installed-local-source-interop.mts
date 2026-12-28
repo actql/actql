@@ -24,7 +24,7 @@ import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
 import {countSourceCredentialJournalEntries} from './fixtures/local-file-credential-journal.fixture.mjs';
 import {committedEffectApprovalExit} from './fixtures/committed-effect-approval.fixture.mjs';
-import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest}
+import {adoptedDirectModelProfile, adoptedDirectModelProgram, checkAdoptedDirectModelRequest, expectedDirectModelResult}
   from './fixtures/direct-model-physical.fixture.mjs';
 import {checkTerminalMockRows, terminalMockScenario}
   from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
@@ -60,7 +60,8 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal' ||
-    selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss'),
+    selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
+    selection === '--project-model-approval'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -3495,6 +3496,156 @@ function checkHttpsModelResumeCompetition() {
   return checkHttpsModelResumeAuthority(['overlap']);
 }
 
+const projectModelApprovalClient = String.raw`
+import assert from 'node:assert/strict';
+import {createPrivateKey, sign} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+import {signCheckpointAnswer} from '@actql/sdk';
+const [project, phase, document] = process.argv.slice(1);
+process.chdir(project);
+const original = JSON.parse(await readFile(document, 'utf8'));
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory: project}});
+try {
+  const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'project-model-approval'}) : original;
+  if (phase === 'submit') {
+    const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
+    assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
+    await client.start(original, {submissionRef});
+  }
+  const lookup = await client.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'ready');
+  const run = await client.attach(lookup.admission.ref);
+  const signal = () => AbortSignal.timeout(15000);
+  if (phase === 'submit' || phase === 'approve') {
+    const waiting = await run.wait({signal: signal()});
+    assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
+    const checkpoint = waiting.checkpoint?.id;
+    assert(checkpoint);
+    const {items} = await client.checkpoints({checkpointId: checkpoint});
+    assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [['model_invocation', checkpoint]]);
+    if (phase === 'submit') {
+      console.log(JSON.stringify({submissionRef, ref: run.ref, runId: waiting.run_id, checkpoint}));
+    } else {
+      const key = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
+      const answer = await signCheckpointAnswer(items[0], 'approved', {
+        keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer', sign: bytes => sign(null, bytes, key),
+      });
+      assert.deepEqual((await client.resolveCheckpoints([answer])).results.map(item => item.status), ['committed']);
+    }
+  }
+  if (phase !== 'submit') {
+    const state = phase === 'cold' ? await run.status() : await run.wait({until: 'terminal', signal: signal()});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, true);
+    console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, rows: await run.result('answer').all()}));
+  }
+} finally {await client.close();}
+`;
+
+async function checkProjectModelApproval() {
+  const scenario = 'direct-project';
+  const profile = adoptedDirectModelProfile(scenario);
+  const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project.mjs', import.meta.url));
+  const root = join(scratch.path, 'project-model-approval');
+  await mkdir(root, {mode: 0o700});
+  const key = join(root, 'key.pem'), certificate = join(root, 'ca.pem');
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key, '-out', certificate,
+    '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
+  let modelSends = 0, restGets = 0;
+  let failure: unknown;
+  const provider = createServer({key: await readFile(key), cert: await readFile(certificate)}, async (request, response) => {
+    try {
+      if (request.method === 'GET') restGets++;
+      assert.equal(request.method, 'POST');
+      assert.equal(request.url, profile.path);
+      modelSends++;
+      let wire = '';
+      for await (const piece of request) { wire += piece; assert(wire.length <= 32768); }
+      checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire);
+      response.writeHead(200, {'content-type': 'application/json', 'x-request-id': 'ph1-original'});
+      response.end(profile.response);
+    } catch (error) { failure ??= error; response.destroy(); }
+  });
+  const listening = once(provider, 'listening');
+  provider.listen(0, '127.0.0.1');
+  await listening;
+  try {
+    const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
+    const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+    assert(runtime);
+    for (const entry of ['cli', 'sdk'] as const) {
+      for (const sources of ['file', 'file-rest'] as const) {
+        const before = modelSends;
+        const name = `${entry}-${sources}`;
+        const project = join(root, name);
+        const home = join(root, 'home-' + name);
+        const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
+          ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+        await mkdir(home, {mode: 0o700});
+        await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate, sources],
+          {cwd: consumer, env, timeout: 30000});
+        const program = join(project, 'original.json'), reference = join(project, 'submission.json');
+        await writeFile(program, canonicalText(adoptedDirectModelProgram));
+        const invoke = async (args: string[], cwd: string, timeout: number) => {
+          const operation = execFileAsync(process.execPath, args, {cwd, env, timeout});
+          const {stdout} = await operation;
+          assert(operation.child.pid);
+          return {pid: operation.child.pid, value: JSON.parse(stdout)};
+        };
+        const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
+          '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
+        const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
+          projectModelApprovalClient, project, phase, document], consumer, 30000);
+        let submitted, approved, runId;
+        if (entry === 'cli') {
+          const fileCheck = join(project, 'list-files.aql');
+          await writeFile(fileCheck, 'FROM LIST_FILES(local) |> SELECT path');
+          const checked = await native('check', '--format', 'aql', '--program-file', basename(fileCheck), '--json');
+          assert.equal(checked.value.report.verdict, 'verified');
+          const issued = await native('new-submission', '--request-id', name);
+          await writeFile(reference, canonicalText(issued.value));
+          submitted = await native('run', '--format', 'json', '--program-file', basename(program), '--json',
+            '--submission-ref-file', basename(reference), '--operation-attempt-id', name);
+          assert.equal(submitted.value.status, 'waiting_checkpoint');
+          runId = submitted.value.run_id;
+          assert.equal(modelSends, before);
+          approved = await native('approve', submitted.value.checkpoint.checkpoint_id,
+            '--signer', 'direct-model-reviewer', '--wait', '--json');
+          assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
+          assert.equal(approved.value.control?.physical_stop, 'confirmed');
+          assert.equal(approved.value.run_id, runId);
+        } else {
+          submitted = await sdk('submit', program);
+          runId = submitted.value.runId;
+          await writeFile(reference, canonicalText(submitted.value.submissionRef));
+          assert.equal(modelSends, before);
+          approved = await sdk('approve', reference);
+          assert.equal(approved.value.runId, runId);
+          assert.deepEqual(approved.value.ref, submitted.value.ref);
+        }
+        if (failure) throw failure;
+        assert.equal(modelSends - before, 1);
+        assert.equal(restGets, 0);
+        const cold = await sdk('cold', reference);
+        assert.equal(cold.value.runId, runId);
+        assert.deepEqual(cold.value.submissionRef, JSON.parse(await readFile(reference, 'utf8')));
+        assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
+        if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
+        assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
+        assert.equal(modelSends - before, 1);
+        assert.equal(restGets, 0);
+        report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid});
+      }
+    }
+  } finally {
+    provider.closeAllConnections();
+    await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));
+  }
+}
+
 async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
@@ -3530,6 +3681,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local', 'approval'), checkJoinedModelClient('remote', 'approval')]));
   checks.push(...await checkAdoptedDependentModelReplyLoss());
+  checks.push(...await Promise.allSettled([checkProjectModelApproval()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeCompetition()]));
   checks.push(...await Promise.allSettled([
@@ -3567,6 +3719,8 @@ try {
   } else if (selection === '--project-file-store') {
     await checkInstalledProjectFileStore({root: join(scratch.path, 'project-file-store'), artifact,
       consumer, platformPackage, cli, report});
+  } else if (selection === '--project-model-approval') {
+    await checkProjectModelApproval();
   } else if (selection === '--adopted-dependent-model-reply-loss') {
     const cases = await checkAdoptedDependentModelReplyLoss();
     const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
