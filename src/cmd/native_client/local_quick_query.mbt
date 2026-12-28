@@ -96,18 +96,20 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   let explain = operation == "explain"
   let saved_explain = explain && optional(child, "run") is Some(_)
   let cancellation = operation == "cancel" || operation == "lookup-cancellation"
+  let submission_lookup = operation == "lookup-submission" ||
+    operation == "lookup-request"
   let checkpoint_action = operation == "approve" ||
     operation == "reject" ||
     operation == "reconcile"
   let simple_command = checking ||
     (explain && !saved_explain) ||
     operation == "new-submission" ||
-    operation == "lookup-submission" ||
+    submission_lookup ||
     cancellation
   let retained_command = status ||
     explain ||
     checking ||
-    operation == "lookup-submission" ||
+    submission_lookup ||
     cancellation
   if status {
     command_preparation_diagnostic.val = RunObservationFailed
@@ -235,6 +237,15 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
                   settings,
                   crypto,
                   input_root,
+                  child,
+                  capture=Some(capture),
+                  namespace_id=Some(adopted.run.namespace_id),
+                )
+              "lookup-request" =>
+                local_request_lookup(
+                  host,
+                  settings,
+                  crypto,
                   child,
                   capture=Some(capture),
                   namespace_id=Some(adopted.run.namespace_id),
