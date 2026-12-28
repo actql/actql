@@ -48,6 +48,8 @@ pub fn[E] local_compute_contribution(LocalDispatchModule, (LocalDispatchIssue) -
 
 pub fn local_dispatch_carrier_path(LocalDispatchModule, Int32) -> Bool
 
+pub fn local_dispatch_failure_diagnostic(LocalDispatchIssue) -> (String, Int32)
+
 pub fn local_dispatch_has_carrier_path(LocalDispatchModule) -> Bool
 
 pub fn local_dispatch_next_carrier_path(LocalDispatchModule) -> Bool

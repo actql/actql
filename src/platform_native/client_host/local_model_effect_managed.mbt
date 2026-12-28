@@ -358,68 +358,8 @@ fn managed_effect_model_failure_reason(
     ModelDispatchRefused(_) => 8
     Estimate(_) => 9
     Compute(_) => 10
-    Driver(Configuration(InputUnavailable)) => 11
-    Driver(Configuration(Execution(InputSet))) => 12
-    Driver(Configuration(Execution(InputOwnership))) => 13
-    Driver(Configuration(Execution(InputExecutionEvidencePending(_)))) => 14
-    Driver(Configuration(Execution(InputRepresentationRequired(_)))) => 15
-    Driver(Configuration(Execution(InputLimit))) => 16
-    Driver(Configuration(Execution(_))) => 17
-    Driver(Configuration(UnsupportedInputShape)) => 32
-    Driver(Configuration(ForeignPreparation)) => 33
-    Driver(Configuration(ForeignRequest(_))) => 34
-    Driver(Configuration(ForeignCapability(_))) => 35
-    Driver(Configuration(CapabilityClosed)) => 36
-    Driver(Configuration(ComputeUnsupported)) => 37
-    Driver(Configuration(NotSelected)) => 38
-    Driver(Configuration(InvalidLimits)) => 39
-    Driver(Configuration(CapacityContract)) => 40
-    Driver(Configuration(CommonInputRows)) => 41
-    Driver(Configuration(ModelItemLimit)) => 42
-    Driver(Configuration(ModelAdditionalRequestRefused)) => 43
-    Driver(Configuration(ComputeAuthorizationDenied)) => 44
-    Driver(Configuration(ModelInputEgressRejected(UnknownDataClassification))) =>
-      45
-    Driver(Configuration(ModelInputEgressRejected(DataPolicyDenied))) => 46
-    Driver(Configuration(CommonFragmentUnsupported)) => 47
-    Driver(Configuration(LogicalIdentityUnsupported)) => 48
-    Driver(Configuration(PlanningLimit)) => 49
-    Driver(Configuration(NegativeQuantity)) => 50
-    Driver(Configuration(Cost(_))) => 51
-    Driver(Configuration(GraphPropertyConflict)) => 52
-    Driver(Configuration(Guard(_))) => 53
-    Driver(Configuration(ControlWorkLimit)) => 54
-    Driver(Configuration(GraphEndpointConflict)) => 55
-    Driver(Configuration(GraphDeltaRejected(_))) => 56
-    Driver(Configuration(GraphWorkLimit)) => 57
-    Driver(Configuration(GraphWorkspaceLimit)) => 58
-    Driver(Configuration(GraphOutputLimit)) => 59
-    Driver(Configuration(GraphNumericPropertyInput)) => 60
-    Driver(Configuration(GraphSubgraphSelectionRejected)) => 61
-    Driver(Configuration(GraphDuplicateNodeKey)) => 62
-    Driver(Configuration(GraphDuplicateEdgeKey)) => 63
-    Driver(Preparation(_)) => 19
-    Driver(Dispatch(_)) => 20
-    Driver(Execution(NotReady)) => 21
-    Driver(Execution(ForeignCandidate)) => 22
-    Driver(Execution(Binding(_))) => 23
-    Driver(Execution(Read(_))) => 24
-    Driver(Execution(Physical(_))) => 25
-    Driver(Execution(_)) => 26
-    Driver(Search(_)) => 27
-    Driver(
-      ManagedValues(_)
-      | ManagedCopy(_)
-      | ManagedRetention(_)
-      | ManagedCompletion(_),
-    ) => 28
-    Driver(IdentityExport(_) | CarrierSnapshot(_)) => 29
-    Driver(ExecutionCapacityRefusal(_, _, _, _)) => 30
-    Driver(
-      ControlWorkLimit(_)
-      | LogicalWorkLimit(_, _, _)
-      | CaptureWorkRefusal(_, _, _, _),
-    ) => 31
+    Driver(original) =>
+      @local_driver.local_dispatch_failure_diagnostic(original).1
   }
 }
 

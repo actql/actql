@@ -13,7 +13,7 @@ test "Values keeps the original incremental execution request and selected limit
 }
 
 ///|
-test "Effect proposal stderr names only the original Driver constructor or proven byte refusal" {
+test "Effect proposal stderr preserves the shared Driver diagnosis and proven byte refusal" {
   local_command_diagnostic_reset()
   let code = "LocalOriginalEffectProposalsUnavailable"
   let prefix = "actql-native-client: " + code + ":EffectHostDriver:"
@@ -29,7 +29,19 @@ test "Effect proposal stderr names only the original Driver constructor or prove
   let execution_bytes = ": execution_bytes limit (requested 1048 additional bytes, 402 bytes available, limit 536870912 bytes)"
   let retained_bytes = ": retained_bytes limit (requested 31 additional bytes, 30 bytes available, limit 100 bytes)"
   let cases : Array[(@local_driver.LocalDispatchIssue, String, String)] = [
-    (Configuration(ForeignRequest(123)), "Configuration", ""),
+    (Configuration(ForeignRequest(123)), "Configuration:ForeignRequest", ""),
+    (
+      Configuration(Execution(InputExecutionEvidencePending(123))),
+      "Configuration:Execution:InputExecutionEvidencePending",
+      "",
+    ),
+    (Configuration(ComputeUnsupported), "Configuration:ComputeUnsupported", ""),
+    (Configuration(Execution(InputSet)), "Configuration:Execution:InputSet", ""),
+    (
+      Configuration(Execution(Rows(123, RowLimit))),
+      "Configuration:Execution",
+      "",
+    ),
     (Preparation(NotSelected), "Preparation", ""),
     (Dispatch(PendingTask), "Dispatch", ""),
     (

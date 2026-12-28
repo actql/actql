@@ -51,30 +51,6 @@ fn local_driver_capacity_message(
 }
 
 ///|
-// The outer dispatch constructor is the closed distinction at this boundary.
-fn local_driver_failure_name(
-  issue : @local_driver.LocalDispatchIssue,
-) -> String {
-  match issue {
-    Configuration(_) => "Configuration"
-    Preparation(_) => "Preparation"
-    Dispatch(_) => "Dispatch"
-    Execution(_) => "Execution"
-    Search(_) => "Search"
-    ManagedValues(_) => "ManagedValues"
-    ManagedCopy(_) => "ManagedCopy"
-    ManagedRetention(_) => "ManagedRetention"
-    ManagedCompletion(_) => "ManagedCompletion"
-    IdentityExport(_) => "IdentityExport"
-    CarrierSnapshot(_) => "CarrierSnapshot"
-    ControlWorkLimit(_) => "ControlWorkLimit"
-    LogicalWorkLimit(_, _, _) => "LogicalWorkLimit"
-    CaptureWorkRefusal(_, _, _, _) => "CaptureWorkRefusal"
-    ExecutionCapacityRefusal(_, _, _, _) => "ExecutionCapacityRefusal"
-  }
-}
-
-///|
 // Existing failed Work variants only. Keep the actual failed occurrence and
 // its cleanup with the caller; counters carry no document, identity or handle.
 fn local_values_failure_tags(

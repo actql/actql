@@ -429,11 +429,10 @@ fn local_effect_proposal_failure_message(
   }
   let labelled = message + ":" + command_preparation_cleanup_cause(original)
   match execution {
-    Driver(issue) =>
-      local_driver_capacity_message(
-        labelled + ":" + local_driver_failure_name(issue),
-        issue,
-      )
+    Driver(issue) => {
+      let (name, _) = @local_driver.local_dispatch_failure_diagnostic(issue)
+      local_driver_capacity_message(labelled + ":" + name, issue)
+    }
     _ => labelled
   }
 }

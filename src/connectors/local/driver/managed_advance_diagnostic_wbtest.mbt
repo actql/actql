@@ -70,6 +70,46 @@ test "managed nonrow causes keep missing row step and never classify a quota dim
 }
 
 ///|
+test "managed Driver keeps the closed name and original timing number with the structured cause" {
+  let cases : Array[(LocalDispatchIssue, String, Int32, String?)] = [
+    (
+      Configuration(InputUnavailable),
+      "Configuration:InputUnavailable",
+      11,
+      Some("compute.input_unavailable"),
+    ),
+    (
+      Configuration(ForeignRequest(7)),
+      "Configuration:ForeignRequest",
+      34,
+      Some("compute.foreign_request"),
+    ),
+    (
+      Configuration(ComputeUnsupported),
+      "Configuration:ComputeUnsupported",
+      37,
+      Some("compute.unsupported"),
+    ),
+    (
+      Configuration(@connector.Execution(InputExecutionEvidencePending(7))),
+      "Configuration:Execution:InputExecutionEvidencePending",
+      14,
+      Some("sequence.input_execution_evidence_pending"),
+    ),
+    (
+      Configuration(@connector.Execution(Rows(-1, RowLimit))),
+      "Configuration:Execution",
+      17,
+      None,
+    ),
+  ]
+  for (issue, name, reason, cause) in cases {
+    assert_eq(local_dispatch_failure_diagnostic(issue), (name, reason))
+    assert_eq(local_managed_failure_cause(issue), cause)
+  }
+}
+
+///|
 test "managed advance diagnoses only the original control-work constructor" {
   assert_eq(
     local_managed_advance_control_work_limit(

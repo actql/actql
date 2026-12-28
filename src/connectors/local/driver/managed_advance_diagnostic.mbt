@@ -46,105 +46,218 @@ pub fn local_managed_failure_cause(issue : LocalDispatchIssue) -> String? {
 }
 
 ///|
-fn local_managed_compute_failure_cause(
-  issue : @connector.FixedComputeIssue,
-) -> String? {
-  Some(
-    match issue {
-      @connector.UnsupportedInputShape => "compute.unsupported_input_shape"
-      @connector.InputUnavailable => "compute.input_unavailable"
-      @connector.ForeignPreparation => "compute.foreign_preparation"
-      @connector.ForeignRequest(_) => "compute.foreign_request"
-      @connector.ForeignCapability(_) => "compute.foreign_capability"
-      @connector.CapabilityClosed => "compute.capability_closed"
-      @connector.ComputeUnsupported => "compute.unsupported"
-      @connector.NotSelected => "compute.not_selected"
-      @connector.InvalidLimits => "compute.invalid_limits"
-      @connector.CapacityContract => "compute.capacity_contract"
-      @connector.CommonInputRows => "compute.common_input_rows"
-      @connector.ModelItemLimit => "compute.model_item_limit"
-      @connector.ModelAdditionalRequestRefused =>
-        "compute.model_additional_request_refused"
-      @connector.ComputeAuthorizationDenied => "compute.authorization_denied"
-      @connector.ModelInputEgressRejected(UnknownDataClassification) =>
-        "compute.model_input_provenance_unknown"
-      @connector.ModelInputEgressRejected(DataPolicyDenied) =>
-        "compute.model_input_egress_denied"
-      @connector.CommonFragmentUnsupported =>
-        "compute.common_fragment_unsupported"
-      @connector.LogicalIdentityUnsupported =>
-        "compute.logical_identity_unsupported"
-      @connector.PlanningLimit => "compute.planning_limit"
-      @connector.NegativeQuantity => "compute.negative_quantity"
-      @connector.Cost(_) => "compute.cost"
-      @connector.GraphPropertyConflict => "compute.graph_property_conflict"
-      @connector.GraphEndpointConflict => "compute.graph_endpoint_conflict"
-      @connector.GraphDeltaRejected(Malformed) =>
-        "compute.graph_delta_malformed"
-      @connector.GraphDeltaRejected(WrongBase) =>
-        "compute.graph_delta_wrong_base"
-      @connector.GraphDeltaRejected(BeforeMismatch) =>
-        "compute.graph_delta_before_mismatch"
-      @connector.GraphDeltaRejected(WrongTarget) =>
-        "compute.graph_delta_wrong_target"
-      @connector.GraphNumericPropertyInput =>
-        "compute.graph_numeric_property_input"
-      @connector.GraphSubgraphSelectionRejected =>
-        "compute.graph_subgraph_selection_rejected"
-      @connector.GraphDuplicateNodeKey => "compute.graph_duplicate_node_key"
-      @connector.GraphDuplicateEdgeKey => "compute.graph_duplicate_edge_key"
-      @connector.GraphWorkLimit => "compute.graph_work_limit"
-      @connector.GraphWorkspaceLimit => "compute.graph_workspace_limit"
-      @connector.GraphOutputLimit => "compute.graph_output_limit"
-      @connector.Guard(_) => "compute.guard"
-      @connector.ControlWorkLimit => "compute.control_work_limit"
-      @connector.Execution(original) =>
-        return local_managed_sequence_failure_cause(original)
-    },
-  )
+// Keep the closed CLI label with the existing Effect Model timing reason.
+// The structured failure causes below retain their established wire names.
+pub fn local_dispatch_failure_diagnostic(
+  issue : LocalDispatchIssue,
+) -> (String, Int32) {
+  match issue {
+    Configuration(original) => {
+      let (name, reason, _) = local_managed_compute_failure_diagnostic(original)
+      (name, reason)
+    }
+    Preparation(_) => ("Preparation", 19)
+    Dispatch(_) => ("Dispatch", 20)
+    Execution(original) => {
+      let reason = match original {
+        NotReady => 21
+        ForeignCandidate => 22
+        Binding(_) => 23
+        Read(_) => 24
+        Physical(_) => 25
+        _ => 26
+      }
+      ("Execution", reason)
+    }
+    Search(_) => ("Search", 27)
+    ManagedValues(_) => ("ManagedValues", 28)
+    ManagedCopy(_) => ("ManagedCopy", 28)
+    ManagedRetention(_) => ("ManagedRetention", 28)
+    ManagedCompletion(_) => ("ManagedCompletion", 28)
+    IdentityExport(_) => ("IdentityExport", 29)
+    CarrierSnapshot(_) => ("CarrierSnapshot", 29)
+    ExecutionCapacityRefusal(_, _, _, _) => ("ExecutionCapacityRefusal", 30)
+    ControlWorkLimit(_) => ("ControlWorkLimit", 31)
+    LogicalWorkLimit(_, _, _) => ("LogicalWorkLimit", 31)
+    CaptureWorkRefusal(_, _, _, _) => ("CaptureWorkRefusal", 31)
+  }
 }
 
 ///|
-fn local_managed_sequence_failure_cause(
-  issue : @execution.SequenceRunIssue,
+fn local_managed_compute_failure_cause(
+  issue : @connector.FixedComputeIssue,
 ) -> String? {
-  Some(
-    match issue {
-      @execution.InvalidLimits => "sequence.invalid_limits"
-      @execution.InputOwnership => "sequence.input_ownership"
-      @execution.InputSet => "sequence.input_set"
-      @execution.InputExecutionEvidencePending(_) =>
-        "sequence.input_execution_evidence_pending"
-      @execution.InputRepresentationRequired(_) =>
-        "sequence.input_representation_required"
-      @execution.InputLimit => "sequence.input_limit"
-      @execution.InputKey(_, _) => "sequence.input_key"
-      @execution.InputScore(_, _) => "sequence.input_score"
-      @execution.Wiring(_) => "sequence.wiring"
-      @execution.Capture(_, original) =>
-        local_managed_capture_failure_cause(original)
-      @execution.Rows(step, original) => {
-        if step < 0 {
-          return None
-        }
-        let cause = @execution.row_failure_diagnostic_cause(original)
-        // Return the existing Some unchanged; do not cohold a second carrier.
-        return match cause {
-          Some(_) => cause
+  let (_, _, cause) = local_managed_compute_failure_diagnostic(issue)
+  cause
+}
+
+///|
+fn local_managed_compute_failure_diagnostic(
+  issue : @connector.FixedComputeIssue,
+) -> (String, Int32, String?) {
+  let (name, reason, cause) = match issue {
+    @connector.UnsupportedInputShape =>
+      (
+        "Configuration:UnsupportedInputShape", 32, "compute.unsupported_input_shape",
+      )
+    @connector.InputUnavailable =>
+      ("Configuration:InputUnavailable", 11, "compute.input_unavailable")
+    @connector.ForeignPreparation =>
+      ("Configuration:ForeignPreparation", 33, "compute.foreign_preparation")
+    @connector.ForeignRequest(_) =>
+      ("Configuration:ForeignRequest", 34, "compute.foreign_request")
+    @connector.ForeignCapability(_) =>
+      ("Configuration:ForeignCapability", 35, "compute.foreign_capability")
+    @connector.CapabilityClosed =>
+      ("Configuration:CapabilityClosed", 36, "compute.capability_closed")
+    @connector.ComputeUnsupported =>
+      ("Configuration:ComputeUnsupported", 37, "compute.unsupported")
+    @connector.NotSelected =>
+      ("Configuration:NotSelected", 38, "compute.not_selected")
+    @connector.InvalidLimits =>
+      ("Configuration:InvalidLimits", 39, "compute.invalid_limits")
+    @connector.CapacityContract =>
+      ("Configuration:CapacityContract", 40, "compute.capacity_contract")
+    @connector.CommonInputRows =>
+      ("Configuration:CommonInputRows", 41, "compute.common_input_rows")
+    @connector.ModelItemLimit =>
+      ("Configuration:ModelItemLimit", 42, "compute.model_item_limit")
+    @connector.ModelAdditionalRequestRefused =>
+      (
+        "Configuration:ModelAdditionalRequestRefused", 43, "compute.model_additional_request_refused",
+      )
+    @connector.ComputeAuthorizationDenied =>
+      (
+        "Configuration:ComputeAuthorizationDenied", 44, "compute.authorization_denied",
+      )
+    @connector.ModelInputEgressRejected(UnknownDataClassification) =>
+      (
+        "Configuration:ModelInputEgressRejected:UnknownDataClassification", 45, "compute.model_input_provenance_unknown",
+      )
+    @connector.ModelInputEgressRejected(DataPolicyDenied) =>
+      (
+        "Configuration:ModelInputEgressRejected:DataPolicyDenied", 46, "compute.model_input_egress_denied",
+      )
+    @connector.CommonFragmentUnsupported =>
+      (
+        "Configuration:CommonFragmentUnsupported", 47, "compute.common_fragment_unsupported",
+      )
+    @connector.LogicalIdentityUnsupported =>
+      (
+        "Configuration:LogicalIdentityUnsupported", 48, "compute.logical_identity_unsupported",
+      )
+    @connector.PlanningLimit =>
+      ("Configuration:PlanningLimit", 49, "compute.planning_limit")
+    @connector.NegativeQuantity =>
+      ("Configuration:NegativeQuantity", 50, "compute.negative_quantity")
+    @connector.Cost(_) => ("Configuration:Cost", 51, "compute.cost")
+    @connector.GraphPropertyConflict =>
+      (
+        "Configuration:GraphPropertyConflict", 52, "compute.graph_property_conflict",
+      )
+    @connector.GraphEndpointConflict =>
+      (
+        "Configuration:GraphEndpointConflict", 55, "compute.graph_endpoint_conflict",
+      )
+    @connector.GraphDeltaRejected(Malformed) =>
+      ("Configuration:GraphDeltaRejected", 56, "compute.graph_delta_malformed")
+    @connector.GraphDeltaRejected(WrongBase) =>
+      ("Configuration:GraphDeltaRejected", 56, "compute.graph_delta_wrong_base")
+    @connector.GraphDeltaRejected(BeforeMismatch) =>
+      (
+        "Configuration:GraphDeltaRejected", 56, "compute.graph_delta_before_mismatch",
+      )
+    @connector.GraphDeltaRejected(WrongTarget) =>
+      (
+        "Configuration:GraphDeltaRejected", 56, "compute.graph_delta_wrong_target",
+      )
+    @connector.GraphNumericPropertyInput =>
+      (
+        "Configuration:GraphNumericPropertyInput", 60, "compute.graph_numeric_property_input",
+      )
+    @connector.GraphSubgraphSelectionRejected =>
+      (
+        "Configuration:GraphSubgraphSelectionRejected", 61, "compute.graph_subgraph_selection_rejected",
+      )
+    @connector.GraphDuplicateNodeKey =>
+      (
+        "Configuration:GraphDuplicateNodeKey", 62, "compute.graph_duplicate_node_key",
+      )
+    @connector.GraphDuplicateEdgeKey =>
+      (
+        "Configuration:GraphDuplicateEdgeKey", 63, "compute.graph_duplicate_edge_key",
+      )
+    @connector.GraphWorkLimit =>
+      ("Configuration:GraphWorkLimit", 57, "compute.graph_work_limit")
+    @connector.GraphWorkspaceLimit =>
+      ("Configuration:GraphWorkspaceLimit", 58, "compute.graph_workspace_limit")
+    @connector.GraphOutputLimit =>
+      ("Configuration:GraphOutputLimit", 59, "compute.graph_output_limit")
+    @connector.Guard(_) => ("Configuration:Guard", 53, "compute.guard")
+    @connector.ControlWorkLimit =>
+      ("Configuration:ControlWorkLimit", 54, "compute.control_work_limit")
+    @connector.Execution(original) =>
+      return local_managed_sequence_failure_diagnostic(original)
+  }
+  (name, reason, Some(cause))
+}
+
+///|
+fn local_managed_sequence_failure_diagnostic(
+  issue : @execution.SequenceRunIssue,
+) -> (String, Int32, String?) {
+  let (name, reason, cause) = match issue {
+    @execution.InvalidLimits =>
+      ("Configuration:Execution", 17, "sequence.invalid_limits")
+    @execution.InputOwnership =>
+      ("Configuration:Execution:InputOwnership", 13, "sequence.input_ownership")
+    @execution.InputSet =>
+      ("Configuration:Execution:InputSet", 12, "sequence.input_set")
+    @execution.InputExecutionEvidencePending(_) =>
+      (
+        "Configuration:Execution:InputExecutionEvidencePending", 14, "sequence.input_execution_evidence_pending",
+      )
+    @execution.InputRepresentationRequired(_) =>
+      (
+        "Configuration:Execution:InputRepresentationRequired", 15, "sequence.input_representation_required",
+      )
+    @execution.InputLimit =>
+      ("Configuration:Execution:InputLimit", 16, "sequence.input_limit")
+    @execution.InputKey(_, _) =>
+      ("Configuration:Execution", 17, "sequence.input_key")
+    @execution.InputScore(_, _) =>
+      ("Configuration:Execution", 17, "sequence.input_score")
+    @execution.Wiring(_) => ("Configuration:Execution", 17, "sequence.wiring")
+    @execution.Capture(_, original) =>
+      (
+        "Configuration:Execution",
+        17,
+        local_managed_capture_failure_cause(original),
+      )
+    @execution.Rows(step, original) => {
+      let cause = if step < 0 {
+        None
+      } else {
+        match @execution.row_failure_diagnostic_cause(original) {
+          Some(_) as cause => cause
           None => Some("sequence.rows")
         }
       }
-      @execution.Store(_) => "sequence.store"
-      @execution.OrderedContext(_, _) => "sequence.ordered_context"
-      @execution.FragmentContext(_, _) => "sequence.fragment_context"
-      @execution.MissingFragmentContext(_) =>
-        "sequence.missing_fragment_context"
-      @execution.MixedExecutionConfiguration =>
-        "sequence.mixed_execution_configuration"
-      @execution.UnsupportedRowComparison(_, _) =>
-        "sequence.unsupported_row_comparison"
-    },
-  )
+      return ("Configuration:Execution", 17, cause)
+    }
+    @execution.Store(_) => ("Configuration:Execution", 17, "sequence.store")
+    @execution.OrderedContext(_, _) =>
+      ("Configuration:Execution", 17, "sequence.ordered_context")
+    @execution.FragmentContext(_, _) =>
+      ("Configuration:Execution", 17, "sequence.fragment_context")
+    @execution.MissingFragmentContext(_) =>
+      ("Configuration:Execution", 17, "sequence.missing_fragment_context")
+    @execution.MixedExecutionConfiguration =>
+      ("Configuration:Execution", 17, "sequence.mixed_execution_configuration")
+    @execution.UnsupportedRowComparison(_, _) =>
+      ("Configuration:Execution", 17, "sequence.unsupported_row_comparison")
+  }
+  (name, reason, Some(cause))
 }
 
 ///|
