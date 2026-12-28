@@ -304,21 +304,44 @@ fn scan_keyed_lookup_identity_bodies(
   }
   lookup.identity_scan = Some(scan)
   while true {
-    guard @execution.completed_relation_identity_scan_next_construction_capacity(
-        scan,
-      )
-      is Some(next) else {
-      return Err(Assembly("body_next_capacity"))
+    let advanced = match
+      @execution.completed_relation_identity_scan_slice_capacity(scan) {
+      Some((capacity, quantum)) if quantum > 1 =>
+        match grow(capacity) {
+          Ok(_) =>
+            Some(
+              @execution.advance_completed_relation_identity_scan_funded_slice(
+                scan, quantum,
+              ),
+            )
+          // The larger scratch slice may exceed the available bytes while
+          // the original single transition still fits.
+          Err(Physical(@resources.RetentionLimit | @resources.ExecutionLimit)) =>
+            None
+          Err(issue) => return Err(issue)
+        }
+      _ => None
     }
-    match grow(next) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    let advanced = match advanced {
+      Some(result) => result
+      None => {
+        guard @execution.completed_relation_identity_scan_next_construction_capacity(
+            scan,
+          )
+          is Some(next) else {
+          return Err(Assembly("body_next_capacity"))
+        }
+        match grow(next) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+        @execution.advance_completed_relation_identity_scan(
+          scan,
+          31,
+          construction_capacity=Some(next),
+        )
+      }
     }
-    let advanced = @execution.advance_completed_relation_identity_scan(
-      scan,
-      31,
-      construction_capacity=Some(next),
-    )
     lookup.identity_work = @execution.completed_relation_identity_scan_work(
       scan,
     )
