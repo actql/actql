@@ -930,6 +930,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
       now,
       stop_requested,
       Some(issue),
+      values_failure=original_file_result_store_capacity_failure(issue),
     )
   }
   match saved {
@@ -1127,6 +1128,29 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
 }
 
 ///|
+/// Both File writers use the Result Store. A preparation refusal has
+/// returned staged payloads. A cleanup or commit issue must keep its fence.
+fn original_file_result_store_capacity_failure(
+  issue : NativeLocalValuesExecutionPublicationIssue,
+) -> NativeLocalValuesTerminalFailure? {
+  match issue {
+    SourceSave(
+      Prepare(
+        CapturedPublication(
+          Prepare(Output(_, Store(Database(CapacityExceeded)))),
+        ),
+      ),
+    )
+    | Preparation(
+      Prepare(
+        Publication(Prepare(Output(_, Store(Database(CapacityExceeded))))),
+      ),
+    ) => Some(ResultStoreCapacityExceeded)
+    _ => None
+  }
+}
+
+///|
 async fn NativeLocalJournalCapture::publish_original_local_file(
   self : Self,
   host : NativeLocalHostConnection,
@@ -1249,7 +1273,15 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         work.start is FirstValuesStart(start) {
         let start_fenced = work.access.base.primary
           is Some(Start(NeedsOriginalReconciliation))
+        let capacity_failure = original_file_result_store_capacity_failure(
+          issue,
+        )
         let managed = match (work.access.source, issue) {
+          (
+            ManagedRelationFiles(owner, _)
+            | ManagedWholeRelationFiles(owner, _),
+            _,
+          ) if capacity_failure is Some(_) => Some(owner)
           (ManagedRelationFiles(owner, _), _) if work.placed_execution =>
             Some(owner)
           (
@@ -1278,7 +1310,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             placed: work.placed_execution,
             returned_source_credentials: work.returned_source_credentials,
           }
-          if start_fenced &&
+          if (start_fenced || capacity_failure is Some(_)) &&
             !work.placed_execution &&
             custody.val is None &&
             work.close() {
@@ -1293,6 +1325,10 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
                 selection.original.reference,
                 run.compiled,
                 now,
+                values_failure=capacity_failure,
+                observe_capacity_failure=capacity_failure.map(_ => {
+                  state => retain(ObservedCapacityFailure(state))
+                }),
               ),
             )
           }

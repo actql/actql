@@ -305,6 +305,8 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
   reference : NativeClientSubmissionReference,
   compiled : @host.ClientCompiledRun,
   now : () -> String,
+  values_failure~ : NativeLocalValuesTerminalFailure? = None,
+  observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> NativeLocalSourceAcquisitionFailure {
   let finish = returned => {
     self.with_original_read(_ => {
@@ -316,6 +318,8 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
         compiled,
         now(),
         source_failure=source.failure,
+        values_failure~,
+        observe_capacity_failure~,
         returned_source_credentials=source.returned_source_credentials,
       )
       is Ok(_)
@@ -336,6 +340,7 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
   now : () -> String,
   stop_requested : Bool,
   primary : NativeLocalValuesExecutionPublicationIssue?,
+  values_failure~ : NativeLocalValuesTerminalFailure? = None,
 ) -> Result[
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
@@ -360,9 +365,11 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
       now(),
       execution_unknown~,
       source_failure=source.failure,
+      values_failure~,
       returned_source_credentials=source.returned_source_credentials,
     ) {
-    Ok(saved) => Ok((saved, primary))
+    Ok(saved) =>
+      Ok((saved, if values_failure is Some(_) { None } else { primary }))
     // A peer cancellation advances the Run beyond the failure writer's
     // original revision. The common cancellation writer must authenticate
     // the accepted head and witness before reclaiming or retaining anything.
@@ -402,6 +409,8 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
   compiled : @host.ClientCompiledRun,
   now : String,
   source_failure~ : NativeLocalSourceReadFailure? = None,
+  values_failure~ : NativeLocalValuesTerminalFailure? = None,
+  observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
@@ -447,9 +456,15 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         now,
         execution_unknown=source_failure is Some(HttpAsyncQueryUnresolved),
         source_failure~,
+        values_failure~,
         returned_source_credentials~,
       )
-      .map(_ => ())
+      .map(saved => {
+        if values_failure is Some(ResultStoreCapacityExceeded) &&
+          observe_capacity_failure is Some(observe) {
+          observe(saved)
+        }
+      })
     Err(issue) => Err(issue)
   }
 }
