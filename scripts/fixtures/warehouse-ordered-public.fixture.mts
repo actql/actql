@@ -277,6 +277,12 @@ for (const scenario of scenarios) {
       results: {[results]: {from: {stage: 'scan', result: 'rows'}}},
     };
     const document = JSON.stringify(program);
+    const observe = () => ({
+      provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
+      identity: value.identity, sql: value.statement, transferred: value.physicalRows?.length,
+      requests: provider.seen().map(request => [request.method, request.pathname, request.query]),
+    });
+    let phase = 'check';
     try {
       const checked = await client.check(program, {kind: 'program', scope: 'bound_input', signal});
       assert.deepEqual(provider.seen(), []);
@@ -284,6 +290,7 @@ for (const scenario of scenarios) {
         assert('report' in checked && checked.report.verdict === 'invalid', JSON.stringify(checked));
         assert(checked.report.reasons.some(({code, location}) => code === 'program_invalid' &&
           location?.kind === 'structured' && location.pointer === '/stages/0/steps/0'), JSON.stringify(checked));
+        phase = 'keyless submission';
         await assert.rejects(client.startSource(document, {format: 'json', signal}), (cause: unknown) => {
           const outcome = getSubmissionOutcome(cause);
           assert(outcome?.kind === 'not_accepted');
@@ -297,9 +304,12 @@ for (const scenario of scenarios) {
         return;
       }
       assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
+      phase = 'submission';
       const run = await client.startSource(document, {format: 'json', signal});
+      phase = 'terminal';
       const state = await run.wait({until: 'terminal', signal});
       assert.equal(state.control?.physical_stop, 'confirmed', JSON.stringify(state));
+      phase = 'warehouse acquisition';
       assert.deepEqual(provider.seen().map(request => request.method), bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
       assert(value.statement && value.identity && value.physicalRows);
       assert.equal(value.statement.startsWith('WITH __actql_order_seed'), !residual);
@@ -322,14 +332,21 @@ for (const scenario of scenarios) {
         assert.equal(value.physicalRows[0]?.ID, null);
         assert.equal(value.physicalRows[0]?.SCORE, null);
         await assert.rejects(run.result(results).all({signal}), {code: 'ResultUnavailable'});
-        console.log(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
-          identity: value.identity, run: run.ref, sql: value.statement, transferred: value.physicalRows.length,
+        t.diagnostic(JSON.stringify({...observe(), run: run.ref,
           validation: scenario.invalid, terminal: state.terminal_error, resultAvailable: false}));
       } else {
         assert.equal(state.status, 'succeeded', JSON.stringify(state));
         const expected = (await value.data.hostRows(scenario.offset, residual))
           .map(row => ({ID: cellWire(row.ID), SCORE: cellWire(row.SCORE)}));
-        assert.deepEqual(canonicalRows(await run.result(results).all({signal})), expected);
+        phase = 'result';
+        const actual = canonicalRows(await run.result(results).all({signal}));
+        assert.deepEqual(actual, expected);
+        if (!residual) {
+          assert.equal(value.physicalRows[0]?.__actql_order_probe, expected.length === 0);
+          assert.equal(String(value.physicalRows[0]?.__actql_order_invalid), '0');
+        }
+        t.diagnostic(JSON.stringify({...observe(), run: run.ref, result: actual}));
+        phase = 'explain';
         const explanation = await run.explain({signal});
         assert.deepEqual(explanation.run_ref, run.ref);
         const decisions = explanation.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];
@@ -344,15 +361,12 @@ for (const scenario of scenarios) {
             assert.equal(decision.decision, 'exact');
           }
         }
-        console.log(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
-          identity: value.identity, run: run.ref, sql: value.statement, transferred: value.physicalRows.length,
-          result: expected, decisions}));
+        t.diagnostic(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
+          run: explanation.run_ref, decisions}));
       }
       value.scratch.passed();
     } catch (issue) {
-      t.diagnostic(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
-        identity: value.identity, sql: value.statement, transferred: value.physicalRows?.length,
-        requests: provider.seen().map(request => [request.method, request.pathname, request.query])}));
+      t.diagnostic(JSON.stringify({...observe(), phase}));
       throw issue;
     } finally {
       await client.close();
