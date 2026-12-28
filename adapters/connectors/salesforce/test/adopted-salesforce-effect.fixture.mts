@@ -887,7 +887,8 @@ export function registerSalesforceFileEffectTest() {
 }
 
 export function registerSalesforceFileSiteEffectTest() {
-  registerSalesforceSourceEffectTest('file-site');
+  registerSalesforceSourceEffectTest('file-site', 'sdk');
+  registerSalesforceSourceEffectTest('file-site', 'native');
 }
 
 async function checkAdoptedSalesforceIdentities(
