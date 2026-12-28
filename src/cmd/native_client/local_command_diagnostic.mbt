@@ -420,12 +420,21 @@ fn local_effect_proposal_failure_message(
   message : String,
   primary : LocalCommandPreparationIssue?,
 ) -> String {
-  if message == "LocalOriginalEffectProposalsUnavailable" &&
+  guard message == "LocalOriginalEffectProposalsUnavailable" &&
     primary
-    is Some(CommandBusinessEffectProposals(HostExecution(_)) as original) {
-    message + ":" + command_preparation_cleanup_cause(original)
-  } else {
-    message
+    is Some(
+      CommandBusinessEffectProposals(HostExecution(execution)) as original,
+    ) else {
+    return message
+  }
+  let labelled = message + ":" + command_preparation_cleanup_cause(original)
+  match execution {
+    Driver(issue) =>
+      local_driver_capacity_message(
+        labelled + ":" + local_driver_failure_name(issue),
+        issue,
+      )
+    _ => labelled
   }
 }
 
