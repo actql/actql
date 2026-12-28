@@ -311,10 +311,10 @@ function observeWorkerdJournal(): Plugin {
   return {
     name: 'observe-workerd-journal',
     setup(build) {
-      const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+      const installedHttp = fileURLToPath(new URL('./host-http.mjs', import.meta.url));
       const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
       build.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
-        args.importer === installedHost ? {path: observer} : undefined);
+        args.importer === installedHttp ? {path: observer} : undefined);
     },
   };
 }

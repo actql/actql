@@ -135,14 +135,14 @@ function commentProgram() {
 
 test('the installed Workerd Operator approves one original Effect and reopens its applied state',
   {timeout: 75000}, async t => {
-    const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+    const installedHttp = fileURLToPath(new URL('./host-http.mjs', import.meta.url));
     const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
     const {outputFiles: [worker]} = await build({
       entryPoints: [fileURLToPath(new URL('./adopted-operator-effect.fixture.mjs', import.meta.url))],
       bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
       plugins: [{name: 'observe-effect-journal', setup(builder) {
         builder.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
-          args.importer === installedHost ? {path: observer} : undefined);
+          args.importer === installedHttp ? {path: observer} : undefined);
       }}],
     });
     checkWorkerNodeBuiltins(worker.text);

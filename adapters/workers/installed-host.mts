@@ -1,6 +1,5 @@
 import {ClientError} from '@actql/sdk';
 import type {EmbeddedLocalOptions} from '@actql/sdk/host-port';
-import {instantiate} from '../../_build/workers/modules/bridge.mjs';
 import {openInstalledSdkHost, type InstalledSdkOperations, type InstalledSdkPorts} from '../host-common/installed-sdk-port.mjs';
 import {openInstalledResourceDiscovery} from '../host-common/installed-resource-discovery.mjs';
 import {requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
@@ -9,7 +8,7 @@ import {authorizedLocalResultFrames} from '../host-node/in-process-result.mjs';
 import type {InstalledRuntimeOpening} from '../host-node/installed-host-cleanup.mjs';
 import type {InstalledSiteInitialization} from '../host-node/installed-site-initialization.mjs';
 import {bindWorkerdEffectHttp, type WorkerdEffectSecret} from './host-effect-http.mjs';
-import {workerdHttp} from './host-http.mjs';
+import {instantiateWorkerdHttp, type workerdHttp} from './host-http.mjs';
 
 type Http = ReturnType<typeof workerdHttp>;
 type Initialize = InstalledSiteInitialization<Http['prepareSource'], Http['prepareModel']>['clientInitializeInstalledLocalPorts'];
@@ -81,7 +80,7 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
   const {hashSeed, originals, storage, now, isProxy, protectedValues, adoptOperator} = installation;
   const cryptoModule = typeof process === 'object' ? process.getBuiltinModule?.('node:crypto') : undefined;
   if (cryptoModule === undefined) throw new ClientError('LocalHostOpeningUnavailable');
-  const host = instantiate({hashSeed});
+  const {host, openLocalSdk} = instantiateWorkerdHttp(hashSeed);
   const filesystem = host.clientWorkerdFilesystem(storage.effectiveUser, storage.readEffectiveAccount,
     storage.operatorHome, storage.projectFiles ?? [], storage.projectDirectory, storage.stateParent, adoptOperator === true);
   if (filesystem.$tag === 0) throw new ClientError('LocalHostOpeningUnavailable', {cause: filesystem._0});
@@ -91,8 +90,7 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
     const selected = requireInstalledHostOperation(host.clientAdmitInstalledLocalOptions(options, isProxy),
       (code, cause) => new ClientError(code, {cause}));
     const {project, ...connectionOptions} = options;
-    const http = workerdHttp(host);
-    const opened = host.clientOpenInstalledWorkerdSdk(originals.wire, originals.sourceSha, originals.sha256,
+    const {opened, initializeLocalPorts} = openLocalSdk(originals.wire, originals.sourceSha, originals.sha256,
       storage.stateParent, storage.operatorHome, selected, filesystem._0, cryptoModule,
       journal, now, storage.projectDirectory,
       protectedValues === undefined ? undefined : new Uint8Array(protectedValues.account ?? []),
@@ -103,11 +101,11 @@ export function installWorkersHost(installation: WorkerdHostInstallation) {
         requireInstalledHostOperation(configured, (code, cause) => new ClientError(code, {cause}));
       }
       const discovery = openInstalledResourceDiscovery();
-      const initialized = await host.clientInitializeInstalledLocalPorts(original, '',
+      const initialized = await initializeLocalPorts(original,
         async () => {await discovery.close(); return true;},
-        async () => prepareLocalRunObserver(installation.observe), http.prepareModel,
+        async () => prepareLocalRunObserver(installation.observe),
         async () => installation.initializeFileSite?.(host, original) ?? true,
-        http.prepareSource, installation.resolveSourceSecret, undefined, installation.decodeSourceBody);
+        installation.resolveSourceSecret, installation.decodeSourceBody);
       if (initialized.$tag === 0) throw new ClientError(initialized._0.code, {cause: initialized._0.cause});
       const resolveEffectSecret = installation.resolveEffectSecret;
       const requestSite = initialized._0 ? installation.requestSite ??

@@ -1,4 +1,7 @@
 import {originalHttpDeadline} from '@actql/client-wire';
+import {ClientError} from '@actql/sdk';
+import {instantiate} from '../../_build/workers/modules/bridge.mjs';
+import type {InstalledSiteInitialization} from '../host-node/installed-site-initialization.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 
 type HttpHost = {
@@ -127,7 +130,7 @@ export function prepareWorkerdFetch(request: Request, controller: AbortControlle
   };
 }
 
-export function workerdHttp(host: HttpHost) {
+function workerdHttpPorts(host: HttpHost, checkedModelBody: boolean) {
   return Object.freeze({
     async prepareSource(ca: Uint8Array | undefined, responseBound: number, quantum: number, _requestBound: number,
       origin: string, url: string, credential: Uint8Array, authentication: Authentication,
@@ -173,7 +176,8 @@ export function workerdHttp(host: HttpHost) {
           !Number.isSafeInteger(maxHeaderBytes) || maxHeaderBytes < 1 ||
           method !== 'POST' || url.protocol !== 'https:' || url.href !== endpoint ||
           url.username || url.password || url.hash || names.length !== values.length ||
-          body.length > requestBound || new TextEncoder().encode(body).byteLength > requestBound) {
+          body.length > requestBound ||
+          (!checkedModelBody && new TextEncoder().encode(body).byteLength > requestBound)) {
         throw new Error('InvalidInstalledModelHttp');
       }
       const headers = new Headers();
@@ -203,4 +207,38 @@ export function workerdHttp(host: HttpHost) {
       };
     },
   });
+}
+
+export function workerdHttp(host: HttpHost) {
+  return workerdHttpPorts(host, false);
+}
+
+type HttpPorts = ReturnType<typeof workerdHttp>;
+type Initialization = InstalledSiteInitialization<HttpPorts['prepareSource'], HttpPorts['prepareModel']>;
+type Ports = Parameters<Initialization['clientInitializeInstalledLocalPorts']>;
+
+export function instantiateWorkerdHttp(hashSeed: number) {
+  const host = instantiate({hashSeed});
+  const open = host.clientOpenInstalledWorkerdSdk.bind(host);
+  const initialize = host.clientInitializeInstalledLocalPorts.bind(host);
+  const http = workerdHttpPorts({clientWorkerdHttp: host.clientWorkerdHttp.bind(host)}, true);
+  return {
+    host,
+    openLocalSdk(...options: Parameters<typeof open>) {
+      const opened = open(...options);
+      const adopted = opened.$tag === 1 ? opened._0 : undefined;
+      return {
+        opened,
+        initializeLocalPorts(original: Ports[0], close: Ports[2], observe: Ports[3], initializeFileSite: Ports[5],
+          resolveSourceSecret: Ports[7], decodeSourceBody: Ports[9]) {
+          if (adopted === undefined || original !== adopted) throw new ClientError('LocalHostOpeningUnavailable');
+          // This Runtime alone receives the callback for its original. Model
+          // Work admits the original Bytes against the same bound, strictly
+          // decodes them, and supplies that immutable String and bound directly.
+          return initialize(original, '', close, observe, http.prepareModel,
+            initializeFileSite, http.prepareSource, resolveSourceSecret, undefined, decodeSourceBody);
+        },
+      };
+    },
+  };
 }

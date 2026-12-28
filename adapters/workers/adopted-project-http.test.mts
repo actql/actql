@@ -27,14 +27,14 @@ type Snapshot = Readonly<{
 
 test('an adopted HTTP Project reopens its original named Result without fetching or starting again in Workerd',
   {timeout: 60000}, async t => {
-    const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+    const installedHttp = fileURLToPath(new URL('./host-http.mjs', import.meta.url));
     const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
     const {outputFiles} = await build({
       entryPoints: [fileURLToPath(new URL('./adopted-project-http.fixture.mjs', import.meta.url))],
       bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
       plugins: [{name: 'observe-source-journal', setup(builder) {
         builder.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
-          args.importer === installedHost ? {path: observer} : undefined);
+          args.importer === installedHttp ? {path: observer} : undefined);
       }}],
     });
     checkWorkerNodeBuiltins(outputFiles[0].text);

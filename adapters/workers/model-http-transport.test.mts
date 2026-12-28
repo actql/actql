@@ -106,15 +106,18 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
       });
 
     const requests: {method: string | undefined; path: string | undefined; authorization: string | undefined; body: string}[] = [];
+    const requestBodies: Buffer[] = [];
     let handshakes = 0;
     let installedReply: string | undefined;
     let markClosed!: () => void;
     const peerClosed = new Promise<void>(resolve => {markClosed = resolve;});
     const server = createServer({key: await readFile(key), cert: await readFile(ca)}, async (request, response) => {
-      request.setEncoding('utf8');
-      let body = '';
-      for await (const part of request) body += part;
-      requests.push({method: request.method, path: request.url, authorization: request.headers.authorization, body});
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(part);
+      const bytes = Buffer.concat(parts);
+      requestBodies.push(bytes);
+      requests.push({method: request.method, path: request.url, authorization: request.headers.authorization,
+        body: bytes.toString('utf8')});
       response.writeHead(200, {'content-type': 'application/json'});
       if (request.url === '/deadline') {
         response.on('close', markClosed);
@@ -141,13 +144,13 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
       import {instantiate} from '../../_build/workers/modules/bridge.mjs';
       const http = workerdHttp(instantiate({hashSeed: 1}));
       export default {async fetch(request) {
-        const {endpoint, customCa, connectMs, timeout} = await request.json();
+        const {endpoint, customCa, connectMs, timeout, maximum = 128, body: requestBody = '{"prompt":"original"}'} = await request.json();
         let port;
         try {
           port = await http.prepareModel(customCa ? new Uint8Array([1]) : undefined, connectMs,
-            timeout, 128, 256, 64, 8, 2048, ['content-type'], 'POST', endpoint,
-            ['authorization', 'content-type'], ['Bearer owned-test-model', 'application/json'], '{"prompt":"original"}');
-        } catch (error) {return Response.json({refused: error.code});}
+            timeout, maximum, 256, 64, 8, 2048, ['content-type'], 'POST', endpoint,
+            ['authorization', 'content-type'], ['Bearer owned-test-model', 'application/json'], requestBody);
+        } catch (error) {return Response.json({refused: error.code ?? error.message});}
         let body = '', status, interrupted = false;
         try {
           const response = await port.invoke();
@@ -166,7 +169,7 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
     checkWorkerNodeBuiltins(worker.text);
     const runtime = new Miniflare(convertV4MiniflareOptions({...runtimeProfile, modules: true, script: worker.text}));
     t.after(() => runtime.dispose());
-    async function dispatch(path: string, options: {customCa?: boolean; connectMs?: number; timeout: number}) {
+    async function dispatch(path: string, options: {customCa?: boolean; connectMs?: number; timeout: number; maximum?: number; body?: string}) {
       const response = await runtime.dispatchFetch('http://worker.test/', {method: 'POST',
         body: JSON.stringify({endpoint: origin + path, ...options}), signal: AbortSignal.timeout(15_000)});
       assert.equal(response.status, 200, await response.clone().text());
@@ -190,19 +193,42 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
         authorization: 'Bearer owned-test-model', body: '{"prompt":"original"}'})));
     });
 
+    await t.test('direct Model text keeps its UTF-8 byte boundary before physical start', async () => {
+      const sent = requests.length;
+      const connections = handshakes;
+      const body = 'é' + 'x'.repeat(6);
+      assert.equal(Buffer.byteLength(body), 8);
+      assert.deepEqual(await dispatch('/direct-too-large', {timeout: 4000, maximum: 7, body}),
+        {refused: 'InvalidInstalledModelHttp'});
+      assert.equal(requests.length, sent);
+      assert.equal(handshakes, connections);
+      assert.deepEqual(await dispatch('/direct-at-limit', {timeout: 4000, maximum: 8, body}),
+        {status: 200, body: '{"answer":true}', interrupted: false, returned: true});
+      assert.deepEqual(requestBodies[sent], Buffer.from(body));
+      const loneSurrogate = String.fromCharCode(0xD800);
+      assert.deepEqual(await dispatch('/direct-replacement-too-large', {timeout: 4000, maximum: 2, body: loneSurrogate}),
+        {refused: 'InvalidInstalledModelHttp'});
+      assert.deepEqual(await dispatch('/direct-replacement-at-limit', {timeout: 4000, maximum: 3, body: loneSurrogate}),
+        {status: 200, body: '{"answer":true}', interrupted: false, returned: true});
+      // The original admission counts the replacement extent. Workerd's
+      // Request owns the encoding of an isolated UTF-16 surrogate on the wire.
+      assert.equal(requestBodies[sent + 1].byteLength, 3);
+      assert.equal(requests.length, sent + 2);
+    });
+
     await t.test('the installed Operator resolves the original Model checkpoint and reopens its result', async installedTest => {
       const [{signCheckpointAnswer}, {directChatRequest, directChatResponse, directChatLogicalResultCid}] = await Promise.all([
         import('@actql/sdk'), import('../../scripts/fixtures/direct-model-physical.fixture.mjs'),
       ]);
       installedReply = directChatResponse;
-      const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+      const installedHttp = fileURLToPath(new URL('./host-http.mjs', import.meta.url));
       const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
       const {outputFiles: [installed]} = await build({
         entryPoints: [fileURLToPath(new URL('./adopted-model-http.fixture.mjs', import.meta.url))],
         bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
         plugins: [{name: 'observe-model-journal', setup(builder) {
           builder.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
-            args.importer === installedHost ? {path: observer} : undefined);
+            args.importer === installedHttp ? {path: observer} : undefined);
         }}],
       });
       checkWorkerNodeBuiltins(installed.text);
