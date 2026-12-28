@@ -569,6 +569,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
         @checkpoint.ReadAccess {
         Some(ResumeComputation(original))
       } else {
+        self.registered_effect_stop = Some((saved, original))
         Some(RunRegisteredEffect)
       }
       wire

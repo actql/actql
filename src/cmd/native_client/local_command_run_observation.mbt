@@ -334,7 +334,9 @@ fn LocalCommandPreparationOriginal::close_run_observation(
     original.saved_effect_answer = None
   }
   original.root_bridge = None
-  let closed = if mode == ReturnObservationForContinuation {
+  // A registered answer still needs this Journal after its Store returns.
+  let closed = if mode == ReturnObservationForContinuation ||
+    self.registered_effect_stop is Some(_) {
     original.operation.return_captured_observation_store()
   } else {
     original.operation.close_captured_journal_database()

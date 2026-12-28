@@ -108,6 +108,10 @@ priv struct LocalCommandPreparationOriginal {
   mut read_inventory_recorded : Bool
   mut business_inventory_recorded : Bool
   mut run_observation : LocalCommandRunObservationOriginal?
+  mut registered_effect_stop : (
+    @local_host.NativeLocalSavedEffectAnswer,
+    @local_host.NativeLocalCheckpointSelection,
+  )?
   mut project : LocalProjectConfiguration?
   file : @local_host.NativeLocalFileRun
   http_sources : @local_host.NativeLocalHttpSourceCleanup
@@ -240,6 +244,7 @@ fn prepare_local_command_preparation_original(
     read_inventory_recorded: false,
     business_inventory_recorded: false,
     run_observation: None,
+    registered_effect_stop: None,
     project: None,
     file,
     http_sources: @local_host.NativeLocalHttpSourceCleanup::new(),
@@ -838,6 +843,30 @@ fn LocalCommandPreparationOriginal::close_checked(
     )
     self.cleanup_stage = "business-operation"
     command_preparation_value(self.close_business_operation())
+    if self.registered_effect_stop is Some((answer, selected)) {
+      guard self.journal is Some(journal) else {
+        return Err(CommandRunObservationPending)
+      }
+      // Return the transport in the still-live Read. Entering final Host
+      // cleanup would retire the pair needed to observe the original Run.
+      self.cleanup_stage = "registered-effect-transport"
+      if !self.http_sources.returned() &&
+        !command_preparation_value(
+          journal
+          .with_original_read(_ => self.http_sources.close())
+          .map_err(issue => CommandAdoption(issue)),
+        ) {
+        return Err(CommandRemoteHttpCleanup)
+      }
+      self.cleanup_stage = "registered-effect-stop"
+      command_preparation_value(
+        answer
+        .observe_returned_registered_effect_stop(journal, selected, None)
+        .map_err(issue => CommandAdoption(issue)),
+      )
+      |> ignore
+      self.registered_effect_stop = None
+    }
     if self.journal is Some(journal) {
       command_preparation_value(
         journal
