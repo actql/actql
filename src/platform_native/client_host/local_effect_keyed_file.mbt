@@ -167,7 +167,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
         close => self.acquisition.site_returns.push(close),
       ).map_err(issue => {
         match issue {
-          KeyedHttpSource(failure) =>
+          SiteReadFailure(failure) =>
             NativeLocalFileEffectAcquisitionIssue::SiteRefused(failure)
           _ => NativeLocalFileEffectAcquisitionIssue::KeyedSource(issue)
         }
