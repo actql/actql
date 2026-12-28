@@ -5,24 +5,33 @@ fn native_file_effect_model_demand_fixture(
 ) -> (NativeLocalEffectCompilation, Ref[Int32]) raise {
   let task =
     #|{"authored_model_selector":"fixture-risk-model","connector_id":"models/fixture","contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","data_handling":{"accepted_classifications":["public","internal"],"allowed_regions":["fixture-region"],"contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retention":"none","training_use":"forbidden"},"generation_config":{"max_output_tokens":32,"seed_requested":-7,"temperature":0,"top_p":1},"input_contract":{"additional_properties":false,"fields":{"text":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"input_schema_cid":"sha256:57887e29c270383ae1e005ba3476a81c8b0012a8b566db860c75abba9c786dd7","max_items":2,"output_contract":{"additional_properties":false,"fields":{"reason":{"nullable":true,"type":"string"},"risk":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"},"output_schema_cid":"sha256:d67003c78c0eb8b7ab0499bbed57bc8d5895c43ed0b3ce27755b656a65fd49f3","prompt_template_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retrieval_policy":"none","schema":"actql.model_task/0.1","streaming":false,"task_id":"model-task:risk-score.v1","task_kind":"structured_generate","tool_policy":"none","version":"1"}
-  let mapping =
-    #|{"connector_manifest_cid":"sha256:b1b75d3b468de053f98c678ec9eedfb2f1fe7b6fcb76562b0f392121378ec7c1","conversions":[],"mapping_contract_cid":"sha256:b33be9bd0858236f6fb818543facbcbecc01d9c19a0e38db553cb8c0a651a9c8","mapping_ref":"mapping:crm.account.v1","permission_rules":[{"effect_kind":"update","permissions":["scope:update"],"selector_class":"id","write_fields":["Name"]}],"primary_identity":"Id","required_fields":[],"required_permissions":[],"resource_identity_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","row_mapping":{"Name":{"field":"id","null_behavior":"reject"}},"schema":"actql.mapping_contract/0.1","target_ref":"connector://crm/account","target_schema":{"additional_properties":false,"fields":{"Id":{"nullable":false,"type":"string"},"Name":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"target_schema_identity":"sha256:bb7f22131b239944c4d7f01ddc3eaf675c34e38ca195527a90c6863668150e66","version":"salesforce-v1","writable_fields":["Name"]}
-  // The check Environment selects this UPDATE Mapping and Model Task
-  // alongside the existing Native Effect fixture's Catalog.
-  let prior = "sha256:e6433204cceaa8b4fc712f099bb6da00dd1b280990f8064978c42a686f602f0e"
+  // Borrow the existing Catalog and Mapping declaration. The demand fixture
+  // selects the same target with an UPDATE permission and bindable row field.
+  let fixture = @json.parse(native_client_effect_fixture_environment_wire)
+  guard fixture is Object(fields) &&
+    fields["mapping_contracts"] is Array([Object(mapping)]) &&
+    mapping["row_mapping"] is Object(row_mapping) &&
+    row_mapping["Name"] is Object(name) else {
+    fail("Expected the original File Effect fixture Mapping")
+  }
+  mapping["permission_rules"] = @json.parse(
+    (
+      #|[{"effect_kind":"update","permissions":["scope:update"],"selector_class":"id","write_fields":["Name"]}]
+    ),
+  )
+  name["field"] = Json::string("id")
+  mapping["mapping_contract_cid"] = Json::string(
+    "sha256:b33be9bd0858236f6fb818543facbcbecc01d9c19a0e38db553cb8c0a651a9c8",
+  )
   let selected = "sha256:0d3208a010e5d667f2b5199abda44aa07bf5f179e477bdae9a8fe9e2411b0e7c"
-  let wire = native_client_effect_fixture_environment_wire
-    .replace(old=prior, new=selected)
-    .replace(
-      old=(
-        #|{"connector_manifest_cid":"sha256:b1b75d3b468de053f98c678ec9eedfb2f1fe7b6fcb76562b0f392121378ec7c1","conversions":[],"mapping_contract_cid":"sha256:fb9ba256deb659155010fa77843ee9ea9324b57d77aaf59942eddf64a0559c3f","mapping_ref":"mapping:crm.account.v1","permission_rules":[{"effect_kind":"create","permissions":["scope:create"],"selector_class":"none","write_fields":["Name"]}],"primary_identity":"Id","required_fields":[],"required_permissions":[],"resource_identity_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","row_mapping":{"Name":{"field":"value","null_behavior":"reject"}},"schema":"actql.mapping_contract/0.1","target_ref":"connector://crm/account","target_schema":{"additional_properties":false,"fields":{"Id":{"nullable":false,"type":"string"},"Name":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"target_schema_identity":"sha256:bb7f22131b239944c4d7f01ddc3eaf675c34e38ca195527a90c6863668150e66","version":"salesforce-v1","writable_fields":["Name"]}
-      ),
-      new=mapping,
-    )
-    .replace(
-      old="\"model_task_contracts\":[]",
-      new="\"model_task_contracts\":[" + task + "]",
-    )
+  fields["evidence_bundle_cid"] = Json::string(selected)
+  fields["model_task_contracts"] = Json::array([@json.parse(task)])
+  let wire = @canonical.stringify_value(
+    @canonical.from_json(fixture, 8192, 64, 65536),
+    65536,
+    8192,
+    64,
+  )
   let environment = @host.admit_local_relation_check_environment(wire, selected).native_request_stage(
     "File Effect check Environment",
   )
