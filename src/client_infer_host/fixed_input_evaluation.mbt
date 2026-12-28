@@ -74,6 +74,8 @@ pub fn ClientPreparedModelEvaluationInput::emit(
     @encode.end_object(writer)
   }
   @encode.end_array(writer)
+  @encode.key(writer, "maxBytes")
+  @encode.number_value(writer, self.audience.max_bytes.to_double())
   emit_deferred_model_text(writer, "policyCid", self.audience.policy_cid)
   emit_deferred_model_text(writer, "target", self.audience.target)
   @encode.end_object(writer)

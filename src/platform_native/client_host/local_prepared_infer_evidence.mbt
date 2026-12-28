@@ -300,22 +300,23 @@ fn confirm_optional_model_evaluation_input(
 }
 
 ///|
-pub fn NativeClientMockModelWork::original_evaluation_decision(
+pub fn NativeClientMockModelWork::original_evaluation_policy(
   self : Self,
   audience : @host.ClientModelEvaluationAudience,
-) -> @model.ModelUsageCompletion? {
+) -> (Int32, @model.ModelUsageCompletion?) {
   if self.resumption.bind(resumed => resumed.input())
     is Some({ evaluation: Some(evidence), .. }) &&
     self.scope is Some(scope) {
-    return Some(
-      if evidence.original_at(scope, audience, 0) is Some(_) {
-        Complete
-      } else {
-        RequiredUnavailable
-      },
-    )
+    if evidence.max_bytes_for(scope, audience) is Some(max_bytes) &&
+      evidence.original_at(scope, audience, 0) is Some(_) {
+      return (max_bytes, Some(Complete))
+    }
+    return (audience.max_bytes, Some(RequiredUnavailable))
   }
-  self.evaluation_preparation.bind(preparation => preparation.decision)
+  (
+    audience.max_bytes,
+    self.evaluation_preparation.bind(preparation => preparation.decision),
+  )
 }
 
 ///|
