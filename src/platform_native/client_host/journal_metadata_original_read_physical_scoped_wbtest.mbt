@@ -279,7 +279,7 @@ test "Journal metadata retains multiple decoded originals on one real Read throu
           @arena.Read(
             @arena.Domain(
               @bootstrap.Accounting(
-                @resources.Resource(@resources.InvalidLimits),
+                @resources.Resource(@resources.RetentionLimit),
               ),
             ),
           ),
