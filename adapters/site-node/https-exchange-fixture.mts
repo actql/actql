@@ -25,7 +25,8 @@ export type Exchange = Readonly<{
   body: string;
 }>;
 type Match = {method?: string; pathname?: string | RegExp; bodyIncludes?: string};
-type Reply = {status?: number; headers?: Record<string, string>; body?: unknown; rawBody?: Uint8Array};
+type Reply = {status?: number; headers?: Record<string, string>; body?: unknown;
+  rawBody?: Uint8Array; disconnectAfterBytes?: number};
 type Route = Match & {handle: (exchange: Exchange) => Reply | PromiseLike<Reply>};
 type Fault = Match & {kind: 'lose-reply' | 'reply' | 'apply-then-lose-reply'; times?: number; reply?: Reply};
 type Credential = {name: string} & ({value: string} | {verify(value: string): boolean});
@@ -65,12 +66,18 @@ function matches({method, pathname, bodyIncludes}: Match, exchange: Exchange) {
     (bodyIncludes === undefined || exchange.body.includes(bodyIncludes));
 }
 
-function send(response: ServerResponse, {status = 200, headers = {}, body = '', rawBody}: Reply = {}) {
+function send(response: ServerResponse, {status = 200, headers = {}, body = '', rawBody,
+  disconnectAfterBytes}: Reply = {}) {
   const bytes = rawBody ?? Buffer.from(typeof body === 'string' ? body
     : JSON.stringify(body), 'utf8');
   response.writeHead(status, {'content-type': 'application/json', ...headers,
     'content-length': bytes.byteLength});
-  response.end(bytes);
+  if (disconnectAfterBytes === undefined) {
+    response.end(bytes);
+  } else {
+    assert(Number.isInteger(disconnectAfterBytes) && disconnectAfterBytes > 0 && disconnectAfterBytes < bytes.byteLength);
+    response.write(bytes.subarray(0, disconnectAfterBytes), () => response.destroy());
+  }
 }
 
 // Open the fixture for one test. `routes` are `{method?, pathname?, handle}`

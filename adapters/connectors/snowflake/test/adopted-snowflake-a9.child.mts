@@ -14,7 +14,7 @@ function assertUnresolved(state: RunState) {
 
 const [directory, consumer, record, sql, outcome] = process.argv.slice(2);
 assert(directory && consumer && record && sql);
-assert(outcome === 'unknown' || outcome === 'success' || outcome === 'refused');
+assert(outcome === 'unknown' || outcome === 'success' || outcome === 'refused' || outcome === 'completed-refusal');
 const resolveInstalled = createRequire(join(consumer, 'package.json')).resolve;
 const {connect}: typeof import('@actql/node') = await import(pathToFileURL(resolveInstalled('@actql/node')).href);
 const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
@@ -43,7 +43,7 @@ try {
     assertUnresolved(reconciled);
     assert.equal(reconciled.run_id, first.run_id);
   } else {
-    assert.equal(state.status, outcome === 'refused' ? 'failed' : 'succeeded');
+    assert.equal(state.status, outcome === 'success' ? 'succeeded' : 'failed');
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, outcome === 'success');
   }
@@ -51,7 +51,8 @@ try {
   let rows;
   if (outcome === 'success') rows = await run.result('records').all({signal});
   else await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable'});
-  console.log(JSON.stringify({pid: process.pid, ref: run.ref, runId: state.run_id, rows,
+  console.log(JSON.stringify({pid: process.pid, ref: run.ref, runId: state.run_id, revision: state.revision,
+    terminalCode: state.terminal_error?.code, rows,
     firstStatus: first?.status, physicalStop: first?.control?.physical_stop, resultAvailable: first?.result_available}));
 } finally {
   await client.close();

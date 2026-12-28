@@ -107,34 +107,39 @@ pub fn snowflake_statement_codec(
           handle,
         ) {
         Ok(Running(observed)) =>
-          Ok({
-            handle: observed,
-            progress: JobRunning,
-            response: @local.installed_http_source_consumed(
-              if poll_delay == 0L {
-                Observation
-              } else {
-                ObservationAfter(poll_delay)
-              },
-            ),
-          })
+          Ok(
+            Projected({
+              handle: observed,
+              progress: JobRunning,
+              response: @local.installed_http_source_consumed(
+                if poll_delay == 0L {
+                  Observation
+                } else {
+                  ObservationAfter(poll_delay)
+                },
+              ),
+            }),
+          )
         Ok(Results) =>
           match phase {
             SubmitQuery | PollQuery =>
-              @read.project_statement_first_result(
-                body,
-                limits,
-                contracts,
-                max_contract_pairs,
-                handle,
-                ordered_envelope=ordered is Some(_),
-              )
-              .map_err(statement_codec_issue)
-              .map(value => {
-                let (metadata, rows) = value
-                original.val = Some(metadata)
-                statement_page(metadata, 0, columns, rows)
-              })
+              match
+                @read.project_completed_statement_first_result(
+                  body,
+                  limits,
+                  contracts,
+                  max_contract_pairs,
+                  handle,
+                  ordered_envelope=ordered is Some(_),
+                ) {
+                Ok((metadata, rows)) => {
+                  original.val = Some(metadata)
+                  Ok(Projected(statement_page(metadata, 0, columns, rows)))
+                }
+                Err((Some(observed), issue)) =>
+                  Ok(CompletedRefusal(observed, statement_codec_issue(issue)))
+                Err((None, issue)) => Err(statement_codec_issue(issue))
+              }
             ReadQueryPage(ordinal) => {
               guard original.val is Some(metadata) &&
                 handle == Some(@catalog.result_set_handle(metadata)) else {
@@ -142,7 +147,9 @@ pub fn snowflake_statement_codec(
               }
               @read.project_statement_partition(body, metadata, ordinal, limits)
               .map_err(statement_codec_issue)
-              .map(rows => statement_page(metadata, ordinal, columns, rows))
+              .map(rows => {
+                Projected(statement_page(metadata, ordinal, columns, rows))
+              })
             }
           }
         Err(ForeignHandle) => Err(IdentityMismatch)

@@ -48,23 +48,52 @@ pub fn project_statement_first_result(
   (@response.ResultSet, Array[Array[@admitted.CheckedValue]]),
   ReadIssue,
 ] {
-  let result = match
-    @response.project_result_set_with_contracts(
+  project_completed_statement_first_result(
+    body,
+    limits,
+    contracts,
+    max_contract_pairs,
+    expected_handle,
+    ordered_envelope~,
+  ).map_err(issue => issue.1)
+}
+
+///|
+/// Keep completion evidence only after matching the original accepted handle.
+pub fn project_completed_statement_first_result(
+  body : Bytes,
+  limits : @response.ResponseLimits,
+  contracts : Array[(String, @contract.Contract)],
+  max_contract_pairs : Int32,
+  expected_handle : String?,
+  ordered_envelope~ : Bool = false,
+) -> Result[
+  (@response.ResultSet, Array[Array[@admitted.CheckedValue]]),
+  (String?, ReadIssue),
+] {
+  match
+    @response.project_completed_result_set_with_contracts(
       body,
       limits,
       contracts,
       max_contract_pairs,
       ordered_envelope~,
     ) {
-    Ok(value) => value
-    Err(@response.ContractMismatch(name)) => return Err(SchemaMismatch(name))
-    Err(issue) => return Err(Response(issue))
+    Ok(value) =>
+      if expected_handle.map_or(true, expected => {
+          expected == @response.result_set_handle(value)
+        }) {
+        Ok(@response.result_set_first_page(value))
+      } else {
+        Err((None, WrongStatement))
+      }
+    Err((Some(handle), _)) if !expected_handle.map_or(true, expected => {
+        expected == handle
+      }) => Err((None, WrongStatement))
+    Err((handle, @response.ContractMismatch(name))) =>
+      Err((handle, SchemaMismatch(name)))
+    Err((handle, issue)) => Err((handle, Response(issue)))
   }
-  if expected_handle is Some(expected) &&
-    @response.result_set_handle(result) != expected {
-    return Err(WrongStatement)
-  }
-  Ok(@response.result_set_first_page(result))
 }
 
 ///|

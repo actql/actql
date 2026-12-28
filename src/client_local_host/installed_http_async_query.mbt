@@ -8,6 +8,14 @@ pub(all) struct InstalledHttpAsyncQueryProjection {
 }
 
 ///|
+/// Row admission can fail after the original provider job has finished.
+/// A completed refusal carries the same bounded handle as a successful page.
+pub(all) enum InstalledHttpAsyncQueryReply[Issue] {
+  Projected(InstalledHttpAsyncQueryProjection)
+  CompletedRefusal(String, Issue)
+}
+
+///|
 pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
   ordered : InstalledHttpOrderedQuery?
   request : (@http.AsyncQueryPhase[String], String?, Int64) -> Result[
@@ -19,7 +27,7 @@ pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
     String?,
     InstalledHttpSourceAcceptedReply,
     Int64,
-  ) -> Result[InstalledHttpAsyncQueryProjection, Issue]
+  ) -> Result[InstalledHttpAsyncQueryReply[Issue], Issue]
 }
 
 ///|
@@ -47,6 +55,7 @@ priv struct InstalledHttpAsyncQuery[Issue] {
   mut accepted_handle : String?
   mut prepared : Bool
   mut entered : Bool
+  mut completion_confirmed : Bool
 }
 
 ///|
@@ -56,6 +65,7 @@ priv enum InstalledHttpAsyncQueryIssue[Issue] {
   OriginalUnavailable
   ProviderConfirmedFailure
   CodecRefused(Issue)
+  CompletedCodecRefusal(Issue)
 }
 
 ///|
@@ -72,6 +82,7 @@ fn[Issue] InstalledHttpAsyncQuery::new(
     accepted_handle: None,
     prepared: false,
     entered: false,
+    completion_confirmed: false,
   }
 }
 
@@ -143,7 +154,11 @@ fn[Issue] InstalledHttpAsyncQuery::enter(
 fn[Issue] InstalledHttpAsyncQuery::unresolved(
   self : InstalledHttpAsyncQuery[Issue],
 ) -> Bool {
-  self.entered || (self.accepted_handle is Some(_) && !self.progress.is_idle())
+  !self.completion_confirmed &&
+  (
+    self.entered ||
+    (self.accepted_handle is Some(_) && !self.progress.is_idle())
+  )
 }
 
 ///|
@@ -200,31 +215,42 @@ fn[Issue] InstalledHttpAsyncQuery::consume(
     return Err(State)
   }
   let (phase, _, _) = selected.details()
-  let projected = match
+  let (handle, progress, response) = match
     (self.codec.consume)(phase, self.accepted_handle, accepted, remaining) {
-    Ok(value) => value
+    Ok(Projected(value)) => {
+      guard async_query_projection_matches(
+        value.progress,
+        value.response.projection,
+      ) else {
+        return Err(State)
+      }
+      let response = if value.progress is JobFailed {
+        Err(ProviderConfirmedFailure)
+      } else {
+        Ok(value.response)
+      }
+      (value.handle, value.progress, response)
+    }
+    Ok(CompletedRefusal(handle, issue)) =>
+      (handle, PageAccepted(None), Err(CompletedCodecRefusal(issue)))
     Err(issue) => return Err(CodecRefused(issue))
   }
-  guard !projected.handle.is_empty() &&
-    async_query_projection_matches(
-      projected.progress,
-      projected.response.projection,
-    ) &&
-    self.accepted_handle.map_or(true, handle => handle == projected.handle) &&
-    self.progress.advance(selected, projected.progress) else {
+  guard !handle.is_empty() &&
+    self.accepted_handle.map_or(true, expected => expected == handle) &&
+    self.progress.advance(selected, progress) else {
     return Err(State)
   }
   if phase is SubmitQuery {
-    guard (self.record)(Accepted(projected.handle, accepted.receipt.use_cid)) else {
+    guard (self.record)(Accepted(handle, accepted.receipt.use_cid)) else {
       return Err(OriginalUnavailable)
     }
-    self.accepted_handle = Some(projected.handle)
+    self.accepted_handle = Some(handle)
+  }
+  // Entering a result page requires a confirmed completion on this handle.
+  if progress is (FirstPageReady(_) | PageAccepted(_) | JobFailed) {
+    self.completion_confirmed = true
   }
   self.selected = None
   self.entered = false
-  if projected.progress is JobFailed {
-    Err(ProviderConfirmedFailure)
-  } else {
-    Ok(projected.response)
-  }
+  response
 }

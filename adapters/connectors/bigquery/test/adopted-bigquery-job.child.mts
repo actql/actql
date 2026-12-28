@@ -38,7 +38,7 @@ try {
     const run = await client.startSource(sql, {format: 'sql', submissionRef: ref, signal});
     assert.fail(JSON.stringify(await run.wait({until: 'terminal', signal})));
   }
-  assert(action === 'replay' || action === 'refusal' || action === 'success' || action === 'describe');
+  assert(action === 'replay' || action === 'refusal' || action === 'completed-refusal' || action === 'success' || action === 'describe');
   const ref: SubmissionReference = JSON.parse(await readFile(submissionPath, 'utf8'));
   const lookup = await client.lookupSubmission(ref, {signal});
   assert.equal(lookup.kind, 'ready');
@@ -55,10 +55,10 @@ try {
     assert.equal(reconciled.run_id, status.run_id);
     assert.equal(reconciled.result_available, false);
     await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable'});
-  } else if (action === 'refusal') {
+  } else if (action === 'refusal' || action === 'completed-refusal') {
     assert.equal(status.status, 'failed');
     assert.equal(status.result_available, false);
-    assert.equal(status.terminal_error?.code, 'ACTQL_E_SOURCE_HTTP_REJECTED');
+    if (action === 'refusal') assert.equal(status.terminal_error?.code, 'ACTQL_E_SOURCE_HTTP_REJECTED');
     assert.equal(status.control?.physical_stop, 'confirmed');
     await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable'});
   } else {

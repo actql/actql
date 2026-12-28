@@ -1008,7 +1008,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
       OriginalUnavailable => AsyncQueryOriginalUnavailable
       ProviderConfirmedFailure => AsyncQueryProviderFailed
-      CodecRefused(issue) => Codec(issue)
+      CodecRefused(issue) | CompletedCodecRefusal(issue) => Codec(issue)
     }
   }
   let listing_start = file_listing.map(listing => (listing.monotonic_ms)())
@@ -1092,7 +1092,14 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   let decode_body = fn(
     response : @http.Response,
   ) -> Result[Bytes?, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] {
-    guard driver is AsyncQuery(_) else { return Ok(None) }
+    guard driver is AsyncQuery(job) else { return Ok(None) }
+    let invalid_body = () => {
+      if job.unresolved() {
+        AsyncQueryUnknown
+      } else {
+        ForeignResponse
+      }
+    }
     let encoding = response.headers
       .iter()
       .find_first(header => header.0 == "content-encoding")
@@ -1100,9 +1107,9 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     match @http.http_read_coding(encoding) {
       Some(Identity) => return Ok(None)
       Some(Gzip) => ()
-      None => return Err(AsyncQueryUnknown)
+      None => return Err(invalid_body())
     }
-    guard gzip is Some(decode) else { return Err(AsyncQueryUnknown) }
+    guard gzip is Some(decode) else { return Err(invalid_body()) }
     let maximum = bounds.page.max_bytes
     // The raw charge remains in RowRun while the decoder holds its bounded
     // output workspace and constructs the returned body.
@@ -1121,7 +1128,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     match decode(response.body, maximum) {
       Ok(value) if value.length() <= maximum => Ok(Some(value))
       Err(ResponseCapacity) | Ok(_) => Err(Row(Physical(TransferLimit)))
-      Err(_) => Err(AsyncQueryUnknown)
+      Err(_) => Err(invalid_body())
     }
   }
   let bind = request => {
@@ -1251,7 +1258,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           () => receipt.response.status.to_double(),
           false,
         ) else {
-        if driver is AsyncQuery(job) && !job.refuse(receipt) {
+        if driver is AsyncQuery(job) && job.unresolved() && !job.refuse(receipt) {
           return Err(AsyncQueryUnknown)
         }
         return Err(HttpStatus(receipt.response.status))
@@ -1322,7 +1329,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
             match issue {
               OriginalUnavailable => AsyncQueryOriginalUnavailable
               ProviderConfirmedFailure => AsyncQueryProviderFailed
-              _ => AsyncQueryUnknown
+              CompletedCodecRefusal(issue) => Codec(issue)
+              _ if job.unresolved() => AsyncQueryUnknown
+              CodecRefused(issue) => Codec(issue)
+              State | AttemptsExhausted => ForeignResponse
             }
           })
         Pages(codec) =>

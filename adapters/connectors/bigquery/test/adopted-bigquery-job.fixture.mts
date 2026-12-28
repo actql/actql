@@ -35,7 +35,8 @@ const target = {connectorId: 'bigquery', resource, project: 'acme-project', data
 const peer = {...target, connectorId: 'bigquery-peer', resource: 'usage_peer', table: 'usage_peer'};
 const peerStatement = statement.replace('`usage`', '`usage_peer`');
 type FixtureCase = 'success' | 'filtered' | 'submit-refused' | 'submit-lost' | 'status-refused' | 'sibling' |
-  'malformed-metadata' | 'invalid-table-schema';
+  'malformed-metadata' | 'invalid-table-schema' | 'row-limit-first' | 'row-limit-split' |
+  'row-limit-second' | 'response-limit' | 'response-disconnected' | 'total-mismatch';
 const token = 'bigquery-fixture-secret';
 const sql = 'SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM bigquery.usage_30d WHERE TRUE |> RESULT records';
 const filteredSql = sql.replace('WHERE TRUE', 'WHERE ACTIVE_USERS < 0');
@@ -62,7 +63,15 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-bigquery-', label: 'Adopted BigQuery Job'});
   const jobs = new Map<string, string>();
-  const selectedRows = scenario === 'filtered' ? expected.slice(0, 1) : expected;
+  const limited = scenario.startsWith('row-limit-');
+  const pageSize = scenario === 'row-limit-second' ? 4 : limited ? 8 : 2;
+  const selectedRows = limited
+    ? Array.from({length: scenario === 'row-limit-second' ? 8 : 9}, (_, i) => ({
+      ...expected[0]!, ACCOUNT_ID: `a${i + 1}`,
+    }))
+    : scenario === 'filtered' ? expected.slice(0, 1) : expected;
+  const firstPageSize = scenario === 'total-mismatch' ? 1 : scenario === 'row-limit-second' ? 3
+    : scenario === 'row-limit-split' ? 8 : selectedRows.length;
   const requestedJob = (pathname: string, route: 'jobs' | 'queries') => {
     const id = pathname.slice(paths.length + route.length + 2);
     const query = jobs.get(id);
@@ -104,10 +113,16 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
       }},
       {method: 'GET', pathname: /\/queries\/actql_[0-9a-f]{64}$/u, handle(request) {
         const {id} = requestedJob(request.pathname, 'queries');
-        assert.deepEqual(request.query, {location: 'EU', maxResults: '2', timeoutMs: '0'});
-        return {body: resultBody(id, {selectedFields, total: String(selectedRows.length), rows: selectedRows.map(value => [
-          value.ACCOUNT_ID, value.ACTIVE_USERS, value.TREND,
-        ])}).toString('utf8')};
+        const second = request.query.pageToken === 'second';
+        assert.deepEqual(request.query, {location: 'EU', maxResults: String(pageSize), timeoutMs: '0',
+          ...(second ? {pageToken: 'second'} : {})});
+        if (scenario === 'response-limit') return {body: 'x'.repeat(8192)};
+        const page = second ? selectedRows.slice(firstPageSize) : selectedRows.slice(0, firstPageSize);
+        const next = !second && firstPageSize < selectedRows.length ? 'second' : undefined;
+        return {body: resultBody(id, {selectedFields,
+          total: String(scenario === 'total-mismatch' && second ? 1 : selectedRows.length), token: next,
+          rows: page.map(value => [value.ACCOUNT_ID, value.ACTIVE_USERS, value.TREND])}).toString('utf8'),
+          ...(scenario === 'response-disconnected' ? {disconnectAfterBytes: 30} : {})};
       }},
     ],
   });
@@ -135,10 +150,10 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
         sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}],
       limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 32768,
         maxNodes: 1000, maxDepth: 16, maxFields: 16, maxNameBytes: 4096, maxSchemaBytes: 4096,
-        maxRows: 2, maxResults: 2, maxValueNodes: 1000, maxValueTextBytes: 4096,
+        maxRows: limited ? 8 : 2, maxResults: pageSize, maxValueNodes: 1000, maxValueTextBytes: 4096,
         maxCursorBytes: 256, maxIdentityBytes: 1024, maxTargetBytes: 8192, maxRouteComponentBytes: 1024,
         maxRowsWireBytes: 65536, maxRowsWireNodes: 4096, maxRowsWireDepth: 16, maxRequestBytes: 8192,
-        maxPages: 4, maxRequests: 8, perPage: 2, timeoutMs: 0, maxSecretBytes: 1024, pollDelayMs: 0,
+        maxPages: 4, maxRequests: 8, perPage: pageSize, timeoutMs: 0, maxSecretBytes: 1024, pollDelayMs: 0,
         maximumBytesBilled: '1000000', maxDeclarationBytes: 200000, maxDeclarationNodes: 20000, maxCaBytes: 8192},
     };
   };
@@ -241,6 +256,58 @@ for (const scenario of ['success', 'submit-refused', 'filtered'] as const) {
     assert.notEqual(cold.pid, process.pid);
     assert.deepEqual(cold.ref, original);
     assert.deepEqual(fixture.provider.seen().map(request => request.method), sends);
+    fixture.scratch.passed();
+  });
+}
+
+const completionRefusals = {
+  'row-limit-first': 'ACTQL_E_EXECUTION_LIMIT',
+  'row-limit-split': 'ACTQL_E_EXECUTION_LIMIT',
+  'row-limit-second': 'ACTQL_E_EXECUTION_LIMIT',
+  'response-limit': 'ACTQL_E_EXECUTION_LIMIT',
+  'response-disconnected': 'ACTQL_E_SOURCE_READ_UNAVAILABLE',
+  'total-mismatch': 'ACTQL_E_SOURCE_INVALID_RESPONSE',
+} as const;
+
+for (const [scenario, code] of Object.entries(completionRefusals) as
+  [keyof typeof completionRefusals, typeof completionRefusals[keyof typeof completionRefusals]][]) {
+  test(`adopted BigQuery ${scenario} saves a stopped Run after the original Job completes`, async t => {
+    const fixture = await adopt(t, scenario);
+    const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory: fixture.directory}});
+    const signal = AbortSignal.timeout(30_000);
+    const submissionRef = client.newSubmission({nonce: 'bigquery-' + scenario});
+    let reference;
+    let state;
+    try {
+      await writeFile(fixture.submission, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+      const run = await client.startSource(sql, {format: 'sql', submissionRef, signal});
+      reference = run.ref;
+      state = await run.wait({until: 'terminal', signal});
+      assert.equal(state.status, 'failed');
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.terminal_error?.code, code, JSON.stringify(state));
+      if (code === 'ACTQL_E_EXECUTION_LIMIT') {
+        assert.equal(state.terminal_error?.message, 'Source read exceeded its response capacity');
+      }
+      assert.equal(state.result_available, false);
+      await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
+    } finally {
+      await client.close();
+    }
+    const requests = fixture.provider.seen().map(({method, pathname, query}) => ({method, pathname, query}));
+    const secondPage = scenario === 'row-limit-second' || scenario === 'total-mismatch';
+    assert.deepEqual(requests.map(request => request.method),
+      secondPage ? ['POST', 'GET', 'GET', 'GET'] : ['POST', 'GET', 'GET']);
+    assert.deepEqual(requests.filter(request => request.pathname.includes('/queries/')).map(request => request.query.pageToken),
+      secondPage ? [undefined, 'second'] : [undefined]);
+    const cold = JSON.parse((await child(fixture, 'completed-refusal')).stdout);
+    assert.notEqual(cold.pid, process.pid);
+    assert.deepEqual(cold.ref, reference);
+    assert.equal(cold.status.run_id, state.run_id);
+    assert.equal(cold.status.revision, state.revision);
+    assert.deepEqual(cold.status.terminal_error, state.terminal_error);
+    assert.deepEqual(fixture.provider.seen().map(({method, pathname, query}) => ({method, pathname, query})), requests);
     fixture.scratch.passed();
   });
 }

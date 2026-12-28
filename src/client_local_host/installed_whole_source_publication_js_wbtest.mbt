@@ -580,19 +580,21 @@ async fn check_whole_source_publication_fixture(
               reply.body() == b"mock ordered query reply" else {
               return Err(())
             }
-            Ok({
-              handle: "ordered",
-              progress: PageAccepted(None),
-              response: {
-                projection: TypedRows({
-                  columns: ["id", "score"] + witness.map(field => field.0),
-                  rows,
-                  row_keys: None,
-                  position: Done,
-                }),
-                observed_rows: rows.length(),
-              },
-            })
+            Ok(
+              Projected({
+                handle: "ordered",
+                progress: PageAccepted(None),
+                response: {
+                  projection: TypedRows({
+                    columns: ["id", "score"] + witness.map(field => field.0),
+                    rows,
+                    row_keys: None,
+                    position: Done,
+                  }),
+                  observed_rows: rows.length(),
+                },
+              }),
+            )
           },
         },
         observation => {

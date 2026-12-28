@@ -3279,7 +3279,7 @@ type InstalledEffectPreviewDispatchKeys
 pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
   ordered : InstalledHttpOrderedQuery?
   request : (@connector_io.AsyncQueryPhase[String], String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]
-  consume : (@connector_io.AsyncQueryPhase[String], String?, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpAsyncQueryProjection, Issue]
+  consume : (@connector_io.AsyncQueryPhase[String], String?, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpAsyncQueryReply[Issue], Issue]
 }
 
 pub(all) enum InstalledHttpAsyncQueryObservation {
@@ -3292,6 +3292,11 @@ pub(all) struct InstalledHttpAsyncQueryProjection {
   handle : String
   progress : @connector_io.AsyncQueryProgress[String]
   response : InstalledHttpSourceConsumed
+}
+
+pub(all) enum InstalledHttpAsyncQueryReply[Issue] {
+  Projected(InstalledHttpAsyncQueryProjection)
+  CompletedRefusal(String, Issue)
 }
 
 pub(all) struct InstalledHttpFileListingReceiver {

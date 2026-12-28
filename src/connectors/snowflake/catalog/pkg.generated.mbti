@@ -18,6 +18,8 @@ pub fn partition_response_sha256(Partition) -> String
 
 pub fn partition_row_count(Partition) -> Int32
 
+pub fn project_completed_result_set_with_contracts(Bytes, ResponseLimits, Array[(String, @value_contract.Contract)], Int32, ordered_envelope? : Bool) -> Result[ResultSet, (String?, ResponseIssue)]
+
 pub fn project_partition(Bytes, ResultSet, Int32, ResponseLimits) -> Result[Partition, ResponseIssue]
 
 pub fn project_result_set(Bytes, ResponseLimits) -> Result[ResultSet, ResponseIssue]

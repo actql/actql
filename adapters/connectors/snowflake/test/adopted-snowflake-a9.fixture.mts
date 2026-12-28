@@ -15,7 +15,8 @@ const {connect}: typeof import('@actql/node') = await import(pathToFileURL(resol
 const invoke = promisify(execFile);
 
 for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empty-partition',
-  'preissued-keypair', 'signed-empty-partition'] as const) {
+  'preissued-keypair', 'signed-empty-partition', 'row-limit-first', 'row-limit-split',
+  'row-limit-second', 'foreign-completion', 'response-limit', 'response-disconnected'] as const) {
   test(`adopted Snowflake ${scenario} preserves its original statement across processes`, async t => {
     const fixture = await adopt(t, scenario);
     for (const {name, value} of fixture.environment) {
@@ -31,9 +32,13 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
     const submission = client.newSubmission({nonce: 'snowflake-a9-' + scenario});
     const record = join(fixture.scratch.path, 'submission.json');
     const signal = AbortSignal.timeout(30_000);
-    const unresolved = scenario === 'observe-refused' || scenario === 'observe-lost';
-    const outcome = unresolved ? 'unknown' : scenario === 'post-refused' ? 'refused' : 'success';
-    let reference, runId;
+    const unresolved = scenario === 'observe-refused' || scenario === 'observe-lost' || scenario === 'foreign-completion';
+    const capacityRefusal = scenario.startsWith('row-limit-') || scenario === 'response-limit';
+    const completedRefusal = capacityRefusal || scenario === 'response-disconnected';
+    const outcome = unresolved ? 'unknown' : scenario === 'post-refused' ? 'refused'
+      : completedRefusal ? 'completed-refusal' : 'success';
+    let reference;
+    let state;
     try {
       await writeFile(record, JSON.stringify(submission), {flag: 'wx', mode: 0o600});
       try {
@@ -47,9 +52,8 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
         reference = original.admission.ref;
       }
       const run = await client.attach(reference);
-      const state = unresolved ? await run.status({signal}) : await run.wait({until: 'terminal', signal});
-      runId = state.run_id;
-      assert.equal(state.status, unresolved ? 'needs_reconciliation' : outcome === 'refused' ? 'failed' : 'succeeded');
+      state = unresolved ? await run.status({signal}) : await run.wait({until: 'terminal', signal});
+      assert.equal(state.status, unresolved ? 'needs_reconciliation' : outcome === 'success' ? 'succeeded' : 'failed');
       assert.equal(state.control?.physical_stop, unresolved ? 'unknown' : 'confirmed');
       assert.equal(state.result_available, outcome === 'success');
       if (unresolved) {
@@ -60,6 +64,13 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
         assert.equal(reconciled.result_available, false);
       }
       if (outcome === 'refused') assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_HTTP_REJECTED');
+      if (capacityRefusal) {
+        assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+        assert.equal(state.terminal_error?.message, 'Source read exceeded its response capacity');
+      }
+      if (scenario === 'response-disconnected') {
+        assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_READ_UNAVAILABLE', JSON.stringify(state));
+      }
       if (outcome === 'success') assert.deepEqual(await run.result('records').all({signal}), expected);
       else await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable'});
     } finally {
@@ -69,8 +80,9 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
     assert(sends[0]);
     assert.equal(sends[0][0], 'POST');
     assert.equal(sends[0][1], collection);
-    assert.deepEqual(sends.slice(1), scenario === 'post-refused' ? []
-      : outcome === 'success' ? [['GET', path, {}], ['GET', path, {partition: '1'}]]
+    assert.deepEqual(sends.slice(1), scenario === 'post-refused' || scenario === 'row-limit-first' ? []
+      : outcome === 'success' || scenario === 'row-limit-second' || scenario.startsWith('response-')
+        ? [['GET', path, {}], ['GET', path, {partition: '1'}]]
       : [['GET', path, {}]]);
     const {stdout} = await invoke(process.execPath, [
       fileURLToPath(new URL('./adopted-snowflake-a9.child.mjs', import.meta.url)),
@@ -79,7 +91,11 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
     const cold = JSON.parse(stdout);
     assert.notEqual(cold.pid, process.pid);
     assert.deepEqual(cold.ref, reference);
-    assert.equal(cold.runId, runId);
+    assert.equal(cold.runId, state.run_id);
+    if (completedRefusal) {
+      assert.equal(cold.revision, state.revision);
+      assert.equal(cold.terminalCode, state.terminal_error?.code);
+    }
     if (outcome === 'success') assert.deepEqual(cold.rows, expected);
     const afterRead = fixture.requests();
     assert.deepEqual(afterRead, sends);

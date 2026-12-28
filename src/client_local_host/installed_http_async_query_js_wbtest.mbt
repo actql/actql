@@ -7,13 +7,20 @@ async test "asynchronous HTTP query keeps its original submit and handle through
     3,
   ).unwrap()
   for
-    (statuses, empty_tail, refused_write) in [
-      ([429], true, false),
-      ([202, 429], true, false),
-      ([202], true, false),
-      ([200, 200], true, false),
-      ([200, 200], false, false),
-      ([200], true, true),
+    (statuses, empty_tail, refused_write, refusal) in [
+      ([429], true, false, ""),
+      ([202, 429], true, false, ""),
+      ([202], true, false, ""),
+      ([200, 200], true, false, ""),
+      ([200, 200], false, false, ""),
+      ([200], true, true, ""),
+      ([200], true, false, "completed submit"),
+      ([200, 200], true, false, "completed page"),
+      ([202, 200], true, false, "foreign completion"),
+      ([200, 200], true, false, "lost result page"),
+      ([202, 200], true, false, "lost observation"),
+      ([200], true, false, "unverified completion"),
+      ([200], true, false, "lost acceptance write"),
     ] {
     let plan = effect_operation_source_plan_fixture(
       whole_inputs=true,
@@ -90,44 +97,57 @@ async test "asynchronous HTTP query keeps its original submit and handle through
             }
             decoded.val += 1
             if reply.receipt.response.status == 202 {
-              return Ok({
-                handle: "original",
-                progress: JobRunning,
-                response: installed_http_source_consumed(Observation),
-              })
+              return Ok(
+                Projected({
+                  handle: "original",
+                  progress: JobRunning,
+                  response: installed_http_source_consumed(Observation),
+                }),
+              )
             }
             let first = phase is SubmitQuery
+            match (refusal, first) {
+              ("completed submit" | "lost acceptance write", true) =>
+                return Ok(CompletedRefusal("original", "row capacity"))
+              ("completed page", false) => return Err("row capacity")
+              ("foreign completion", false) =>
+                return Ok(CompletedRefusal("foreign", "row capacity"))
+              ("unverified completion", true) => return Err("row capacity")
+              _ => ()
+            }
             let has_row = first || !empty_tail
             let next = if first { Some("1") } else { None }
-            Ok({
-              handle: "original",
-              progress: PageAccepted(next),
-              response: {
-                projection: Rows({
-                  rows_wire: if has_row {
-                    "[{\"id\":1}]"
-                  } else {
-                    "[]"
-                  },
-                  row_count: if has_row {
+            Ok(
+              Projected({
+                handle: "original",
+                progress: PageAccepted(next),
+                response: {
+                  projection: Rows({
+                    rows_wire: if has_row {
+                      "[{\"id\":1}]"
+                    } else {
+                      "[]"
+                    },
+                    row_count: if has_row {
+                      1
+                    } else {
+                      0
+                    },
+                    row_keys: Some(if has_row { ["1"] } else { [] }),
+                    position: if first {
+                      EmptyTail("1")
+                    } else {
+                      Done
+                    },
+                  }),
+                  observed_rows: if has_row {
                     1
                   } else {
                     0
                   },
-                  row_keys: Some(if has_row { ["1"] } else { [] }),
-                  position: if first {
-                    EmptyTail("1")
-                  } else {
-                    Done
-                  },
-                }),
-                observed_rows: if has_row {
-                  1
-                } else {
-                  0
                 },
-              },
-            })
+              }),
+            )
           },
         },
         observation => {
@@ -138,7 +158,8 @@ async test "asynchronous HTTP query keeps its original submit and handle through
             Refused(429, "receipt-0") => records.push("refused")
             _ => return false
           }
-          !refused_write
+          !refused_write &&
+          !(refusal == "lost acceptance write" && observation is Accepted(_, _))
         },
         (_, reply) => {
           guard reply.receipt.response.body == b"original" else {
@@ -167,6 +188,10 @@ async test "asynchronous HTTP query keeps its original submit and handle through
       (request, ordinal, enter, charge) => {
         guard enter() else { return Err("physical port not entered") }
         sent.push(request.path)
+        if ordinal == 1 &&
+          (refusal == "lost result page" || refusal == "lost observation") {
+          return Err("lost response")
+        }
         let status = statuses[ordinal]
         let body = b"original"
         Ok(
@@ -226,6 +251,33 @@ async test "asynchronous HTTP query keeps its original submit and handle through
       assert_true(result is Err(AsyncQueryOriginalUnavailable))
       assert_eq(records, ["submit"])
       assert_eq(sent, [])
+    } else if refusal != "" {
+      assert_eq(sent.length(), statuses.length())
+      assert_eq(sent[0], "/statements")
+      if statuses.length() == 2 {
+        assert_eq(
+          sent[1],
+          if statuses[0] == 202 {
+            "/statements/original"
+          } else {
+            "/statements/original?partition=1"
+          },
+        )
+      }
+      if refusal == "unverified completion" {
+        assert_eq(records, ["submit"])
+      } else {
+        assert_eq(records, ["submit", "accepted"])
+      }
+      match refusal {
+        "completed submit" | "completed page" =>
+          assert_true(result is Err(Codec("row capacity")))
+        "lost acceptance write" =>
+          assert_true(result is Err(AsyncQueryOriginalUnavailable))
+        "lost result page" =>
+          assert_true(result is Err(Exchange("lost response")))
+        _ => assert_true(result is Err(AsyncQueryUnknown))
+      }
     } else if statuses[0] == 429 {
       assert_true(result is Err(HttpStatus(429)))
       assert_eq(records, ["submit", "refused"])

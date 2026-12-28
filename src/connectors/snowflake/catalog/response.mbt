@@ -194,7 +194,7 @@ pub fn project_result_set(
   bytes : Bytes,
   limits : ResponseLimits,
 ) -> Result[ResultSet, ResponseIssue] {
-  project_result_set_original(bytes, limits, None)
+  project_result_set_original(bytes, limits, None).map_err(issue => issue.1)
 }
 
 ///|
@@ -208,10 +208,28 @@ pub fn project_result_set_with_contracts(
   max_contract_pairs : Int32,
   ordered_envelope~ : Bool = false,
 ) -> Result[ResultSet, ResponseIssue] {
+  project_completed_result_set_with_contracts(
+    bytes,
+    limits,
+    contracts,
+    max_contract_pairs,
+    ordered_envelope~,
+  ).map_err(issue => issue.1)
+}
+
+///|
+/// A confirmed response retains its handle even when row admission fails.
+pub fn project_completed_result_set_with_contracts(
+  bytes : Bytes,
+  limits : ResponseLimits,
+  contracts : Array[(String, @contract.Contract)],
+  max_contract_pairs : Int32,
+  ordered_envelope~ : Bool = false,
+) -> Result[ResultSet, (String?, ResponseIssue)] {
   if max_contract_pairs <= 0 ||
     contracts.is_empty() ||
     contracts.length() > limits.max_columns {
-    return Err(InvalidLimits)
+    return Err((None, InvalidLimits))
   }
   project_result_set_original(
     bytes,
@@ -225,17 +243,17 @@ fn project_result_set_original(
   bytes : Bytes,
   limits : ResponseLimits,
   expected : (Array[(String, @contract.Contract)], Int32, Bool)?,
-) -> Result[ResultSet, ResponseIssue] {
+) -> Result[ResultSet, (String?, ResponseIssue)] {
   let root = match response_root(bytes, limits) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err((None, issue))
   }
   guard @decode.open_object(root) is Ok(object) &&
     required_text(object, "statementHandle") is Some(handle) else {
-    return Err(InvalidResponse)
+    return Err((None, InvalidResponse))
   }
   if !valid_handle(handle, limits) {
-    return Err(InvalidHandle)
+    return Err((None, InvalidHandle))
   }
   guard required_text(object, "sqlState") is Some("00000") &&
     @decode.lookup(object, "resultSetMetaData") is Some(metadata_cursor) &&
@@ -248,84 +266,90 @@ fn project_result_set_original(
     @decode.lookup(metadata, "partitionInfo") is Some(partitions_cursor) &&
     @decode.array_length(partitions_cursor) is Some(partition_count) &&
     partition_count > 0 else {
-    return Err(InvalidResponse)
+    return Err((None, InvalidResponse))
   }
-  if count > limits.max_columns ||
-    partition_count > limits.max_partitions ||
-    total_rows > limits.max_total_rows {
-    return Err(BudgetExceeded)
-  }
-  let columns : Array[Column] = []
-  for index in 0..<count {
-    let column = match
-      project_column(@decode.element_at(columns_cursor, index).unwrap(), limits) {
+  let admit = fn() -> Result[ResultSet, ResponseIssue] {
+    if count > limits.max_columns ||
+      partition_count > limits.max_partitions ||
+      total_rows > limits.max_total_rows {
+      return Err(BudgetExceeded)
+    }
+    let columns : Array[Column] = []
+    for index in 0..<count {
+      let column = match
+        project_column(
+          @decode.element_at(columns_cursor, index).unwrap(),
+          limits,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if columns.any(existing => existing.name == column.name) {
+        return Err(DuplicateColumn(column.name))
+      }
+      columns.push(column)
+    }
+    if expected is Some((contracts, max_pairs, ordered_envelope)) {
+      if contracts.length() != columns.length() {
+        return Err(ContractMismatch("column_count"))
+      }
+      for index, (name, contract) in contracts {
+        let observed = columns[index]
+        if observed.name != name {
+          return Err(ContractMismatch(name))
+        }
+        // UNION with the witness can alter reported nullability. The ordered
+        // decoder admits the wire envelope and the shared receipt checks real
+        // rows against each exact original contract.
+        let observed_type = if ordered_envelope {
+          @contract.with_nullability(observed.contract, contract.nullable)
+        } else {
+          observed.contract
+        }
+        let same = @contract.type_equal(observed_type, contract, max_pairs) catch {
+          _ => return Err(BudgetExceeded)
+        }
+        if !same {
+          return Err(ContractMismatch(name))
+        }
+        // Only raw provider cells are admitted below, using this nominal input
+        // contract. The metadata-created contract is never copied into it.
+        columns[index] = { ..observed, contract, }
+      }
+    }
+    let partitions = []
+    let mut observed_rows = 0L
+    for index in 0..<partition_count {
+      guard @decode.open_object(
+          @decode.element_at(partitions_cursor, index).unwrap(),
+        )
+        is Ok(part) &&
+        nonnegative(part, "rowCount") is Some(rows) else {
+        return Err(InvalidPartition)
+      }
+      if rows > total_rows - observed_rows {
+        return Err(InvalidPartition)
+      }
+      observed_rows += rows
+      partitions.push(rows)
+    }
+    if observed_rows != total_rows {
+      return Err(InvalidPartition)
+    }
+    let rows = match project_rows(object, columns, partitions[0], limits) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if columns.any(existing => existing.name == column.name) {
-      return Err(DuplicateColumn(column.name))
-    }
-    columns.push(column)
+    Ok({
+      handle,
+      columns,
+      partitions,
+      total_rows,
+      rows,
+      response_sha256: @sha.hex(bytes),
+    })
   }
-  if expected is Some((contracts, max_pairs, ordered_envelope)) {
-    if contracts.length() != columns.length() {
-      return Err(ContractMismatch("column_count"))
-    }
-    for index, (name, contract) in contracts {
-      let observed = columns[index]
-      if observed.name != name {
-        return Err(ContractMismatch(name))
-      }
-      // UNION with the witness can alter reported nullability. The ordered
-      // decoder admits the wire envelope and the shared receipt checks real
-      // rows against each exact original contract.
-      let observed_type = if ordered_envelope {
-        @contract.with_nullability(observed.contract, contract.nullable)
-      } else {
-        observed.contract
-      }
-      let same = @contract.type_equal(observed_type, contract, max_pairs) catch {
-        _ => return Err(BudgetExceeded)
-      }
-      if !same {
-        return Err(ContractMismatch(name))
-      }
-      // Only raw provider cells are admitted below, using this nominal input
-      // contract. The metadata-created contract is never copied into it.
-      columns[index] = { ..observed, contract, }
-    }
-  }
-  let partitions = []
-  let mut observed_rows = 0L
-  for index in 0..<partition_count {
-    guard @decode.open_object(
-        @decode.element_at(partitions_cursor, index).unwrap(),
-      )
-      is Ok(part) &&
-      nonnegative(part, "rowCount") is Some(rows) else {
-      return Err(InvalidPartition)
-    }
-    if rows > total_rows - observed_rows {
-      return Err(InvalidPartition)
-    }
-    observed_rows += rows
-    partitions.push(rows)
-  }
-  if observed_rows != total_rows {
-    return Err(InvalidPartition)
-  }
-  let rows = match project_rows(object, columns, partitions[0], limits) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok({
-    handle,
-    columns,
-    partitions,
-    total_rows,
-    rows,
-    response_sha256: @sha.hex(bytes),
-  })
+  admit().map_err(issue => (Some(handle), issue))
 }
 
 ///|

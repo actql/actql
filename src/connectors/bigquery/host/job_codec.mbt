@@ -85,17 +85,19 @@ pub fn bigquery_installed_job_codec(
               return Err(bigquery_query_codec_issue(issue))
             Err(_) => return Err(InvalidResponse)
           }
-          Ok({
-            handle,
-            progress: if failed {
-              JobFailed
-            } else if done {
-              FirstPageReady("")
-            } else {
-              JobRunning
-            },
-            response: observation(phase),
-          })
+          Ok(
+            Projected({
+              handle,
+              progress: if failed {
+                JobFailed
+              } else if done {
+                FirstPageReady("")
+              } else {
+                JobRunning
+              },
+              response: observation(phase),
+            }),
+          )
         }
         ReadQueryPage(_) => {
           let projected = match
@@ -108,11 +110,13 @@ pub fn bigquery_installed_job_codec(
             ) {
             Ok(value) => value
             Err(QueryPending) =>
-              return Ok({
-                handle,
-                progress: PagePending,
-                response: observation(phase),
-              })
+              return Ok(
+                Projected({
+                  handle,
+                  progress: PagePending,
+                  response: observation(phase),
+                }),
+              )
             Err(issue) => return Err(bigquery_query_codec_issue(issue))
           }
           let count = @catalog.query_page_row_count(projected)
@@ -137,19 +141,21 @@ pub fn bigquery_installed_job_codec(
           )
           total.val = Some(advertised)
           received.val = accepted
-          Ok({
-            handle,
-            progress: PageAccepted(next),
-            response: {
-              projection: TypedRows({
-                columns,
-                rows,
-                row_keys: None,
-                position: next.map_or(Done, token => Cursor(token)),
-              }),
-              observed_rows: count,
-            },
-          })
+          Ok(
+            Projected({
+              handle,
+              progress: PageAccepted(next),
+              response: {
+                projection: TypedRows({
+                  columns,
+                  rows,
+                  row_keys: None,
+                  position: next.map_or(Done, token => Cursor(token)),
+                }),
+                observed_rows: count,
+              },
+            }),
+          )
         }
       }
     },

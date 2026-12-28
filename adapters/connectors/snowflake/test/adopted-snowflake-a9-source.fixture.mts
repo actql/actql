@@ -44,7 +44,8 @@ export const path = collection + '/' + handle;
 const rows = [['a1', decimal38, 'down'], ['a2', '0', null], ['a3', '1', 'flat']];
 export const expected = rows.map(([ACCOUNT_ID, ACTIVE_USERS, TREND]) => ({ACCOUNT_ID, ACTIVE_USERS, TREND}));
 type Scenario = 'post-refused' | 'observe-refused' | 'observe-lost' | 'empty-partition' |
-  'preissued-keypair' | 'signed-empty-partition';
+  'preissued-keypair' | 'signed-empty-partition' | 'row-limit-first' | 'row-limit-split' |
+  'row-limit-second' | 'foreign-completion' | 'response-limit' | 'response-disconnected';
 
 async function sourceEnvironment() {
   const base = (await readFile(new URL('spec/local-check-environment.json', local), 'utf8')).trimEnd();
@@ -61,7 +62,17 @@ export async function adopt(t: TestContext, scenario: Scenario, {
 } = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-snowflake-a9-', label: 'Adopted Snowflake statement'});
-  const selectedRows = filtered ? inputRows.filter(([id]) => id === 'a1') : inputRows;
+  const limited = scenario.startsWith('row-limit-') || scenario === 'foreign-completion';
+  const pageSize = scenario === 'row-limit-second' ? 4 : limited ? 8 : 3;
+  const selectedRows = limited
+    ? Array.from({length: scenario === 'row-limit-second' ? 8 : 9}, (_, i) => [`a${i + 1}`, '1', null])
+    : filtered ? inputRows.filter(([id]) => id === 'a1') : inputRows;
+  const firstPageSize = scenario === 'row-limit-second' ? 3
+    : scenario === 'row-limit-split' ? 8 : selectedRows.length;
+  const resultHandle = scenario === 'foreign-completion' ? 'foreign-completed-statement' : handle;
+  const firstResult = () => resultBody({handle: resultHandle,
+    parts: scenario === 'row-limit-first' ? [firstPageSize] : [firstPageSize, selectedRows.length - firstPageSize],
+    rows: selectedRows.slice(0, firstPageSize)});
   let submittedId: string | undefined;
   let submittedStatement: string | undefined;
   let originalToken: string | undefined;
@@ -99,7 +110,7 @@ export async function adopt(t: TestContext, scenario: Scenario, {
           return false;
         }
       }},
-    faults: scenario === 'observe-lost' ? [{kind: 'lose-reply', method: 'GET', pathname: path}] : [],
+    faults: [],
     routes: [
       {method: 'POST', pathname: collection, handle(request) {
         assert.equal(submittedId, undefined, 'statement POST must be one-shot');
@@ -117,9 +128,9 @@ export async function adopt(t: TestContext, scenario: Scenario, {
         });
         submittedStatement = body.statement;
         submittedId = id;
-        return scenario === 'post-refused'
-          ? {status: 429, headers: retryHeader}
-          : {status: 202, body: pending(handle).toString('utf8')};
+        if (scenario === 'post-refused') return {status: 429, headers: retryHeader};
+        if (scenario === 'row-limit-first') return {body: firstResult().toString('utf8')};
+        return {status: 202, body: pending(handle).toString('utf8')};
       }},
       {method: 'GET', pathname: path, handle(request) {
         assert(submittedId, 'a GET uses only the original accepted handle');
@@ -129,10 +140,13 @@ export async function adopt(t: TestContext, scenario: Scenario, {
         }
         if (request.query.partition === '1') {
           assert.deepEqual(request.query, {partition: '1'});
-          return {body: {data: []}};
+          if (scenario === 'response-limit') return {body: 'x'.repeat(readLimits.maxBytes * 2)};
+          return {body: {data: selectedRows.slice(firstPageSize)},
+            ...(scenario === 'response-disconnected' ? {disconnectAfterBytes: 5} : {})};
         }
         assert.deepEqual(request.query, {});
-        const result = resultBody({handle, parts: [selectedRows.length, 0], rows: selectedRows});
+        const result = firstResult();
+        if (scenario === 'observe-lost') return {rawBody: result, disconnectAfterBytes: 30};
         if (keyPair !== undefined) {
           return {headers: gzipHeader, rawBody: gzipSync(result)};
         }
@@ -163,7 +177,7 @@ export async function adopt(t: TestContext, scenario: Scenario, {
     maxResponseBytes: readLimits.maxBytes, maxTotalResponseBytes: readLimits.maxRequests * readLimits.maxBytes,
     maxNodes: readLimits.maxNodes, maxDepth: readLimits.maxDepth, maxColumns: readLimits.maxColumns,
     maxNameBytes: readLimits.maxNameUnits, maxDescriptionBytes: 4096,
-    maxPartitions: readLimits.maxPartitions, maxRows: 3, perPage: 3,
+    maxPartitions: readLimits.maxPartitions, maxRows: limited ? 8 : 3, perPage: pageSize,
     maxPages: readLimits.maxRequests, maxRequests: readLimits.maxRequests,
     maxIdentityBytes: readLimits.maxHandleUnits, maxCursorBytes: readLimits.maxHandleUnits,
     maxTargetBytes: readLimits.maxRequestBytes, maxRouteComponentBytes: readLimits.maxHandleUnits,
