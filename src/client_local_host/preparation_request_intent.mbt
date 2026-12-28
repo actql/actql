@@ -1083,6 +1083,25 @@ pub fn[I] finish_request_native_intake_wire(
   owner.phase = Selecting
   preparation_module_call(
     () => {
+      let (charged_retention, charged_execution) = match
+        @resources.preparation_capacity_working_extents(owner.capacity, input) {
+        Err(issue) => return Err(Capacity(issue))
+        Ok(extents) => extents
+      }
+      // Native parsing already funded the reply controls as execution
+      // scratch. Book only the missing retained extent before retiring it.
+      if r > charged_retention && e <= charged_execution {
+        match
+          @resources.reserve_working_preparation_phase(
+            owner.capacity,
+            input,
+            r,
+            charged_execution,
+          ) {
+          Err(issue) => return Err(Capacity(issue))
+          Ok(_) => ()
+        }
+      }
       match
         @resources.reconcile_working_preparation_phase(
           owner.capacity,
