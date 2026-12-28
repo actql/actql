@@ -569,8 +569,8 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
     @publication.publication_contract_identity(self.original.definition),
     async fn() noraise {
       if file is Some(original) {
-        return self
-          .open_whole_file_work(
+        return match
+          self.open_whole_file_work(
             host,
             original.file,
             original.entry,
@@ -581,8 +581,16 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
             retain_model_issue,
             retain_publication~,
             yield_turn~,
-          )
-          .map_err(issue => ModelFileWork(issue))
+          ) {
+          Err(LocalExecution(issue)) if restored_unknown_failure(
+              Execution(issue),
+              original_model_issue(),
+            ) &&
+            restored_unknown_work(self.works) is Some(_) =>
+            Ok(UnresolvedOriginalModel)
+          Ok(work) => Ok(work)
+          Err(issue) => Err(ModelFileWork(issue))
+        }
       }
       match
         self.open_values_work(host, assets, now, retain_values, yield_turn~) {
