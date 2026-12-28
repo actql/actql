@@ -260,17 +260,16 @@ for (const scenario of ['success', 'submit-refused', 'filtered'] as const) {
   });
 }
 
-const completionRefusals = {
-  'row-limit-first': 'ACTQL_E_EXECUTION_LIMIT',
-  'row-limit-split': 'ACTQL_E_EXECUTION_LIMIT',
-  'row-limit-second': 'ACTQL_E_EXECUTION_LIMIT',
-  'response-limit': 'ACTQL_E_EXECUTION_LIMIT',
-  'response-disconnected': 'ACTQL_E_SOURCE_READ_UNAVAILABLE',
-  'total-mismatch': 'ACTQL_E_SOURCE_INVALID_RESPONSE',
-} as const;
+const completionRefusals = [
+  ['row-limit-first', 'ACTQL_E_EXECUTION_LIMIT'],
+  ['row-limit-split', 'ACTQL_E_EXECUTION_LIMIT'],
+  ['row-limit-second', 'ACTQL_E_EXECUTION_LIMIT'],
+  ['response-limit', 'ACTQL_E_EXECUTION_LIMIT'],
+  ['response-disconnected', 'ACTQL_E_SOURCE_READ_UNAVAILABLE'],
+  ['total-mismatch', 'ACTQL_E_SOURCE_INVALID_RESPONSE'],
+] as const;
 
-for (const [scenario, code] of Object.entries(completionRefusals) as
-  [keyof typeof completionRefusals, typeof completionRefusals[keyof typeof completionRefusals]][]) {
+for (const [scenario, code] of completionRefusals) {
   test(`adopted BigQuery ${scenario} saves a stopped Run after the original Job completes`, async t => {
     const fixture = await adopt(t, scenario);
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
@@ -307,7 +306,11 @@ for (const [scenario, code] of Object.entries(completionRefusals) as
     assert.equal(cold.status.run_id, state.run_id);
     assert.equal(cold.status.revision, state.revision);
     assert.deepEqual(cold.status.terminal_error, state.terminal_error);
-    assert.deepEqual(fixture.provider.seen().map(({method, pathname, query}) => ({method, pathname, query})), requests);
+    const afterRead = fixture.provider.seen().map(({method, pathname, query}) => ({method, pathname, query}));
+    assert.deepEqual(afterRead, requests);
+    t.diagnostic(JSON.stringify({code, parentPid: process.pid, coldPid: cold.pid, runId: state.run_id,
+      revision: state.revision, physicalStop: state.control?.physical_stop,
+      methods: requests.map(request => request.method), coldAdditionalRequests: afterRead.length - requests.length}));
     fixture.scratch.passed();
   });
 }

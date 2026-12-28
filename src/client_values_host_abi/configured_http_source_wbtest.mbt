@@ -100,6 +100,35 @@ async test "configured Source HTTP accepts short fragments at its exact body bou
 }
 
 ///|
+extern "js" fn configured_source_transport_error(code : String) -> Error = "(code) => Object.assign(new Error(code), {code})"
+
+///|
+test "configured Source preserves physical response capacity and distinguishes a truncated body" {
+  let overflow = configured_source_transport_error(
+    "UND_ERR_RES_EXCEEDED_MAX_SIZE",
+  )
+  let truncated = configured_source_transport_error(
+    "UND_ERR_RES_CONTENT_LENGTH_MISMATCH",
+  )
+  assert_true(
+    configured_http_source_physical_failure(
+      OriginalHttpBody(BodyTransport(JsHttpBodyTransport(overflow))),
+    )
+    is ResponseLimit,
+  )
+  assert_true(
+    configured_http_source_physical_failure(OriginalHttpTransport(overflow))
+    is ResponseLimit,
+  )
+  assert_true(
+    configured_http_source_physical_failure(
+      OriginalHttpBody(BodyTransport(JsHttpBodyTransport(truncated))),
+    )
+    is Unavailable,
+  )
+}
+
+///|
 extern "js" fn refused_source_credential(
   close : () -> Bool,
 ) -> JsInstalledSourceCredentialResolution =

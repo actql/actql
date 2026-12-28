@@ -14,7 +14,7 @@ import {adopt, collection, consumer, expected, path, resolveInstalled, sql} from
 const {connect}: typeof import('@actql/node') = await import(pathToFileURL(resolveInstalled('@actql/node')).href);
 const invoke = promisify(execFile);
 
-for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empty-partition',
+for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'observe-disconnected', 'empty-partition',
   'preissued-keypair', 'signed-empty-partition', 'row-limit-first', 'row-limit-split',
   'row-limit-second', 'foreign-completion', 'response-limit', 'response-disconnected'] as const) {
   test(`adopted Snowflake ${scenario} preserves its original statement across processes`, async t => {
@@ -32,7 +32,8 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
     const submission = client.newSubmission({nonce: 'snowflake-a9-' + scenario});
     const record = join(fixture.scratch.path, 'submission.json');
     const signal = AbortSignal.timeout(30_000);
-    const unresolved = scenario === 'observe-refused' || scenario === 'observe-lost' || scenario === 'foreign-completion';
+    const unresolved = scenario === 'observe-refused' || scenario === 'observe-lost' ||
+      scenario === 'observe-disconnected' || scenario === 'foreign-completion';
     const capacityRefusal = scenario.startsWith('row-limit-') || scenario === 'response-limit';
     const completedRefusal = capacityRefusal || scenario === 'response-disconnected';
     const outcome = unresolved ? 'unknown' : scenario === 'post-refused' ? 'refused'
@@ -94,13 +95,14 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
     assert.equal(cold.runId, state.run_id);
     if (completedRefusal) {
       assert.equal(cold.revision, state.revision);
-      assert.equal(cold.terminalCode, state.terminal_error?.code);
+      assert.deepEqual(cold.terminalError, state.terminal_error);
     }
     if (outcome === 'success') assert.deepEqual(cold.rows, expected);
     const afterRead = fixture.requests();
     assert.deepEqual(afterRead, sends);
-    t.diagnostic(JSON.stringify({outcome, methods: sends.map(send => send[0]), coldPid: cold.pid,
-      firstStatus: cold.firstStatus, physicalStop: cold.physicalStop, resultAvailable: cold.resultAvailable,
+    t.diagnostic(JSON.stringify({outcome, methods: sends.map(send => send[0]), parentPid: process.pid,
+      coldPid: cold.pid, runId: cold.runId, revision: cold.revision, terminalCode: cold.terminalError?.code,
+      firstStatus: cold.firstStatus, physicalStop: state.control?.physical_stop, resultAvailable: state.result_available,
       coldAdditionalRequests: afterRead.length - sends.length}));
     fixture.scratch.passed();
   });

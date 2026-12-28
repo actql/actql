@@ -52,7 +52,7 @@ try {
   if (outcome === 'success') rows = await run.result('records').all({signal});
   else await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable'});
   console.log(JSON.stringify({pid: process.pid, ref: run.ref, runId: state.run_id, revision: state.revision,
-    terminalCode: state.terminal_error?.code, rows,
+    terminalError: state.terminal_error, rows,
     firstStatus: first?.status, physicalStop: first?.control?.physical_stop, resultAvailable: first?.result_available}));
 } finally {
   await client.close();

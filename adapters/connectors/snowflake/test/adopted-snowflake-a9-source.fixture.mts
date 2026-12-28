@@ -43,7 +43,7 @@ const handle = 'original-accepted-statement';
 export const path = collection + '/' + handle;
 const rows = [['a1', decimal38, 'down'], ['a2', '0', null], ['a3', '1', 'flat']];
 export const expected = rows.map(([ACCOUNT_ID, ACTIVE_USERS, TREND]) => ({ACCOUNT_ID, ACTIVE_USERS, TREND}));
-type Scenario = 'post-refused' | 'observe-refused' | 'observe-lost' | 'empty-partition' |
+type Scenario = 'post-refused' | 'observe-refused' | 'observe-lost' | 'observe-disconnected' | 'empty-partition' |
   'preissued-keypair' | 'signed-empty-partition' | 'row-limit-first' | 'row-limit-split' |
   'row-limit-second' | 'foreign-completion' | 'response-limit' | 'response-disconnected';
 
@@ -110,7 +110,7 @@ export async function adopt(t: TestContext, scenario: Scenario, {
           return false;
         }
       }},
-    faults: [],
+    faults: scenario === 'observe-lost' ? [{kind: 'lose-reply', method: 'GET', pathname: path}] : [],
     routes: [
       {method: 'POST', pathname: collection, handle(request) {
         assert.equal(submittedId, undefined, 'statement POST must be one-shot');
@@ -146,7 +146,7 @@ export async function adopt(t: TestContext, scenario: Scenario, {
         }
         assert.deepEqual(request.query, {});
         const result = firstResult();
-        if (scenario === 'observe-lost') return {rawBody: result, disconnectAfterBytes: 30};
+        if (scenario === 'observe-disconnected') return {rawBody: result, disconnectAfterBytes: 30};
         if (keyPair !== undefined) {
           return {headers: gzipHeader, rawBody: gzipSync(result)};
         }
