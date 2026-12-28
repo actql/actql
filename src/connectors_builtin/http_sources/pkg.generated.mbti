@@ -20,6 +20,7 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 pub(all) enum InstalledHttpSourceReader {
   Custom(@connector_io.RestHttpsOriginPolicy, (@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue])
   Rest(() -> Result[@declared_list.RestListDefinition, @client_local_host.InstalledHttpSourceInstallationIssue])
+  RestSources(Array[@declared_list.RestListDefinition])
 }
 pub fn InstalledHttpSourceReader::prepare(Self, transform? : ((String) -> String?)?, missing_decode_page? : String?) -> Result[PreparedHttpSourceReader, @client_local_host.InstalledHttpSourceInstallationIssue]
 

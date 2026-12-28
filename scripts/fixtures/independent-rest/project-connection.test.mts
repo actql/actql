@@ -458,6 +458,79 @@ ${error.stderr ?? ''}`));
   project.scratch.passed();
 });
 
+test('one adopted external REST connection joins two named Sources through CLI and SDK', async t => {
+  const project = await restProject();
+  t.after(() => project.scratch.close());
+  const root = project.scratch.path;
+  const token = 'harbor-shared-fixture-token';
+  const provider = await openHttpsExchangeFixture(t, {
+    credential: {name: 'authorization', value: `Bearer ${token}`},
+    routes: [
+      {method: 'GET', pathname: listPath, handle(request) {
+        assert(request.authorized);
+        assert.equal(request.query.limit, '1');
+        if (request.query.after === undefined) {
+          return {rawBody: Buffer.from(sampleRestPageBody(rows, 0))};
+        }
+        assert.equal(request.query.after, cursor);
+        return {rawBody: Buffer.from(sampleRestPageBody(rows, 1))};
+      }},
+      {method: 'GET', pathname: '/v1/inspections', handle(request) {
+        assert(request.authorized);
+        assert.equal(request.path, '/v1/inspections');
+        return {body: {inspections: [
+          {id: 'two', label: 'cleared'},
+          {id: 'unknown', label: 'unmatched'},
+        ]}};
+      }},
+    ],
+  });
+  const original = JSON.parse(await readFile(new URL('./connector.json', import.meta.url), 'utf8'));
+  const entries = original.sources.entries;
+  const inspections = {
+    ...entries,
+    read: {method: 'GET', path: '/v1/inspections'},
+    pagination: {kind: 'single', items: ['inspections']},
+  };
+  const definition = {...original, id: 'harbor', sources: {entries, inspections}};
+  const authored = JSON.stringify(definition);
+  await writeFile(join(root, 'harbor.json'), authored, {flag: 'wx'});
+  await writeFile(join(root, 'harbor.token'), token, {mode: 0o600, flag: 'wx'});
+  await writeFile(join(root, 'invalid-harbor.json'), JSON.stringify({
+    ...definition, sources: {...definition.sources, inspections: {...inspections, uniqueKey: 'missing'}},
+  }), {flag: 'wx'});
+  await assert.rejects(project.native('connector', 'build', 'invalid-harbor.json', 'invalid-harbor'),
+    (error: Error) => /InvalidRestConnectorDefinition/u.test(error.message));
+  await assert.rejects(access(join(root, 'invalid-harbor')), {code: 'ENOENT'});
+  await project.native('connector', 'build', 'harbor.json', 'harbor');
+  const packaged = join(root, 'harbor', 'connector.json');
+  assert.equal(await readFile(packaged, 'utf8'), authored);
+  await project.select('dock', {
+    connector: 'harbor', definition: './harbor/connector.json', api_origin: provider.origin, ca_path: provider.caPath,
+    credentials: {token: {path: './harbor.token'}},
+  });
+  await project.native('adopt', '--json');
+  await project.publish();
+  await unlink(packaged);
+  assert.deepEqual(provider.seen(), []);
+
+  const query = 'SELECT e.id AS id, i.label AS label FROM dock.entries AS e '
+    + 'JOIN dock.inspections AS i ON e.id = i.id MAX_OUTPUT_ROWS 2 |> RESULT entries';
+  const expected = [{id: 'two', label: 'cleared'}];
+  const expectedTargets = [...targets, '/v1/inspections'].sort();
+  const sdk = await project.submit(query, 'harbor-join-sdk', expected);
+  assert.deepEqual(provider.seen().map(request => request.path).sort(), expectedTargets);
+  await writeFile(join(root, 'harbor.sql'), query, {flag: 'wx'});
+  const cli = await project.submitViaCli('harbor.sql', 'harbor-join-cli');
+  assert.notEqual(cli.pid, sdk.pid);
+  const afterRuns = provider.seen().map(request => request.path);
+  assert.deepEqual(afterRuns.slice(expectedTargets.length).sort(), expectedTargets);
+  assert.deepEqual(await project.readCold(sdk, 'harbor-sdk-cold'), expected);
+  assert.deepEqual(await project.readCold(cli, 'harbor-cli-cold'), expected);
+  assert.deepEqual(provider.seen().map(request => request.path), afterRuns);
+  project.scratch.passed();
+});
+
 const reconnectMixedRestProject = `
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';

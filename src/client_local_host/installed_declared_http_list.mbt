@@ -116,41 +116,72 @@ pub fn admit_installed_rest_list(
   transform~ : @list.RestPageTransform? = None,
   missing_decode_page~ : String? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  admit_installed_rest_lists(
+    adoption,
+    [selected],
+    transform~,
+    missing_decode_page~,
+  ).map(admitted => admitted.definition)
+}
+
+///|
+pub fn admit_installed_rest_lists(
+  adoption : InstalledHttpSourceAdoption,
+  sources : Array[@list.RestListDefinition],
+  transform~ : @list.RestPageTransform? = None,
+  missing_decode_page~ : String? = None,
+) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue] {
+  guard sources is [first, ..] else { return Err(Profile) }
   let decoder_available_or_restored = match
-    (selected.transform, transform, missing_decode_page) {
+    (first.transform, transform, missing_decode_page) {
     (Some(_), Some(_), None) | (None, None, None) => true
     (Some(_), None, Some(connection)) => !connection.is_empty()
     _ => false
   }
   guard decoder_available_or_restored else { return Err(Profile) }
+  let definitions = []
+  for selected in sources {
+    guard selected.connector == first.connector &&
+      selected.origin == first.origin &&
+      selected.transform == first.transform else {
+      return Err(Profile)
+    }
+    definitions.push(installed_rest_list_definition(selected))
+  }
+  admit_installed_declared_http_lists(adoption, definitions, (), transform~).map(admitted => {
+      if missing_decode_page is Some(connection) {
+        {
+          ..admitted,
+          definition: {
+            ..admitted.definition,
+            reader: Pages(_ => Err(ProjectDecodePageRequired(connection))),
+          },
+        }
+      } else {
+        admitted
+      }
+    },
+  )
+}
+
+///|
+fn installed_rest_list_definition(
+  selected : @list.RestListDefinition,
+) -> @list.HttpListDefinition[Unit] {
   let request_headers = [("accept", "application/json")]
   if selected.version_header is Some(header) {
     request_headers.push(header)
   }
-  admit_installed_declared_http_list(
-    adoption,
-    {
-      registration: selected.connector,
-      revision: selected.connector + "/0.1",
-      resource_kind: selected.resource_kind,
-      authentication: @http.rest_bearer_auth(),
-      list: selected.list,
-      max_page_size: selected.page_limit,
-      request_headers,
-      response_headers: [],
-    },
-    (),
-    transform~,
-  ).map(definition => {
-    match missing_decode_page {
-      Some(connection) =>
-        {
-          ..definition,
-          reader: Pages(_ => Err(ProjectDecodePageRequired(connection))),
-        }
-      None => definition
-    }
-  })
+  {
+    registration: selected.connector,
+    revision: selected.connector + "/0.1",
+    resource_kind: selected.resource_kind,
+    authentication: @http.rest_bearer_auth(),
+    list: selected.list,
+    max_page_size: selected.page_limit,
+    request_headers,
+    response_headers: [],
+  }
 }
 
 ///|
@@ -162,12 +193,149 @@ pub fn[B] admit_installed_declared_http_list(
   followup~ : @list.HttpDetailRead? = None,
   transform~ : @list.RestPageTransform? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  admit_installed_declared_http_lists(
+    adoption,
+    [definition],
+    binding,
+    configuration_fields~,
+    followup~,
+    transform~,
+  ).map(admitted => admitted.definition)
+}
+
+///|
+priv struct InstalledDeclaredHttpListRead {
+  view : @row_source_host.RowRelationViewSpec
+  columns : Int32
+  capacity : @execution.ExecutionCapacity
+  operations : FixedArray[InstalledHttpSourceOperation]
+  reader : InstalledHttpSourceReaderFactory
+}
+
+///|
+fn[B] admit_installed_declared_http_lists(
+  adoption : InstalledHttpSourceAdoption,
+  definitions : Array[@list.HttpListDefinition[B]],
+  binding : B,
+  configuration_fields~ : Array[String] = [],
+  followup~ : @list.HttpDetailRead? = None,
+  transform~ : @list.RestPageTransform? = None,
+) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue] {
+  guard definitions is [first, ..] else { return Err(Profile) }
   let profile = adoption.profile
   guard profile.fields(["connectorId", "queryAliases"] + configuration_fields)
     is Ok(fields) &&
     @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) else {
     return Err(Profile)
   }
+  let reads = Map([])
+  let views = []
+  let mut columns = 0
+  // The Host applies this allowance to each Source read. Response and cursor
+  // accounting still come from the resource's own reader below.
+  let mut retained_bytes = 0L
+  let mut execution_bytes = 0L
+  for definition in definitions {
+    let read = match
+      prepare_installed_declared_http_list(
+        adoption,
+        definition,
+        binding,
+        followup~,
+        transform~,
+      ) {
+      Ok(read) => read
+      Err(issue) => return Err(issue)
+    }
+    guard !reads.contains(read.view.resource) else { return Err(Profile) }
+    reads[read.view.resource] = read
+    views.push(read.view)
+    columns = Int32::max(columns, read.columns)
+    retained_bytes = Int64::max(retained_bytes, read.capacity.retained_bytes)
+    execution_bytes = Int64::max(execution_bytes, read.capacity.execution_bytes)
+  }
+  guard profile.dimensions is Some(size) &&
+    @execution.execution_capacity(retained_bytes, execution_bytes)
+    is Some(capacity) else {
+    return Err(Limits)
+  }
+  let limits : @row_source_host.RowDeclarationLimits = {
+    max_bytes: size.declaration_bytes,
+    max_nodes: size.declaration_nodes,
+    max_depth: size.response_depth,
+    max_views: views.length(),
+    max_fields: columns,
+  }
+  let classifications = views.map(view => {
+    profile.site_classification(view.resource)
+  })
+  let declaration = if views.length() == 1 {
+    @row_source_host.generate_relation_row_declaration(
+      connector_id,
+      first.registration,
+      first.revision,
+      views,
+      limits,
+      classifications=Some(classifications),
+    ).map_err(_ => Profile)
+  } else {
+    @row_source_host.generate_funded_relation_row_declaration(
+      connector_id,
+      first.registration,
+      first.revision,
+      views,
+      units => {
+        guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+          (adoption.fund)(bytes, bytes) else {
+          return Err(Limits)
+        }
+        Ok(())
+      },
+      _ => Profile,
+      classifications=Some(classifications),
+      limits=Some(limits),
+    )
+  }
+  declaration.map(declaration => {
+    let common : InstalledHttpSourceDefinition = {
+      connector_id,
+      authentication: first.authentication,
+      declaration,
+      capacity,
+      operations: [],
+      reader: Pages(selection => {
+        guard selection.target_resource().bind(name => reads.get(name))
+          is Some({ reader: Pages(prepare), .. }) else {
+          return Err(InvalidResponse)
+        }
+        prepare(selection)
+      }),
+    }
+    if views.length() == 1 && reads.get(first.list.resource) is Some(read) {
+      installed_http_source_admission({
+        ..common,
+        operations: read.operations,
+        reader: read.reader,
+      })
+    } else {
+      let resource_operations = Map([])
+      for name, read in reads {
+        resource_operations[name] = read.operations
+      }
+      { ..installed_http_source_admission(common), resource_operations, }
+    }
+  })
+}
+
+///|
+fn[B] prepare_installed_declared_http_list(
+  adoption : InstalledHttpSourceAdoption,
+  definition : @list.HttpListDefinition[B],
+  binding : B,
+  followup~ : @list.HttpDetailRead?,
+  transform~ : @list.RestPageTransform?,
+) -> Result[InstalledDeclaredHttpListRead, InstalledHttpSourceInstallationIssue] {
+  let profile = adoption.profile
   guard profile.dimensions is Some(size) &&
     installed_json_source_reader_policy(
       if followup is Some(_) {
@@ -224,22 +392,7 @@ pub fn[B] admit_installed_declared_http_list(
       fields,
       size,
     )
-    is Ok(view) &&
-    @row_source_host.generate_relation_row_declaration(
-      connector_id,
-      definition.registration,
-      definition.revision,
-      [view],
-      {
-        max_bytes: size.declaration_bytes,
-        max_nodes: size.declaration_nodes,
-        max_depth: size.response_depth,
-        max_views: 1,
-        max_fields: columns.length(),
-      },
-      classifications=Some([profile.site_classification(view.resource)]),
-    )
-    is Ok(declaration) else {
+    is Ok(view) else {
     return Err(Profile)
   }
   let route = list.request
@@ -259,9 +412,8 @@ pub fn[B] admit_installed_declared_http_list(
     return Err(Limits)
   }
   Ok({
-    connector_id,
-    authentication: definition.authentication,
-    declaration,
+    view,
+    columns: columns.length(),
     capacity,
     operations: FixedArray::from_array(operations),
     reader: Pages(selection => {

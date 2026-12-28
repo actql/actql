@@ -120,6 +120,12 @@ adopts the project with the CLI. The connector definition carries no secret
 or Account rule. See [Configuration files](../reference/configuration.md)
 for the project document and the adoption boundary.
 
+A Project-supplied definition can declare several named tables in
+`sources`. They share the connection and its credential. Each table has its
+own read path, pagination, fields, and key. Refer to each table as
+`connection_alias.source_name` in a query, including when joining tables
+from the same connection. The Host validates every table before adoption.
+
 `actql connector build connector.json sample-http` validates the
 definition and creates a data-only package in a new directory. The package
 keeps the original `connector.json` bytes. Set the Project connection's

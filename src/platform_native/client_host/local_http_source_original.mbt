@@ -66,10 +66,18 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
   let selected_site_current = self.selected_site_file.map(file => {
     () => site_current() && journal.http_source_site_file_current(file)
   })
-  let operations = match
-    self.bind_operations(self.definition.operations, credential_material) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let views = self.definition.declaration.views
+  let operations = if self.definition.operations.is_empty() &&
+    !views.is_empty() &&
+    self.resource_operations.length() == views.length() &&
+    views.all(view => self.resource_operations.contains(view.resource)) {
+    []
+  } else {
+    match
+      self.bind_operations(self.definition.operations, credential_material) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
   }
   let resource_operations = Map([])
   for resource, overrides in self.resource_operations {
@@ -147,6 +155,9 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       let selected_operations = resource
         .bind(name => resource_operations.get(name))
         .unwrap_or(operations)
+      guard !selected_operations.is_empty() else {
+        return Err(Some(HttpInvalidResponse))
+      }
       for operation in selected_operations {
         let (path, route) = match operation.route {
           FixedPath(path, route) => (path, route)

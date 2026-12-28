@@ -3,6 +3,14 @@ fn project_http_configuration_definition(
   selected : NativeLocalProjectHttpConfiguration,
   connector_id : String,
 ) -> @local.InstalledHttpSourceDefinition raise {
+  project_http_configuration_admission(selected, connector_id).definition
+}
+
+///|
+fn project_http_configuration_admission(
+  selected : NativeLocalProjectHttpConfiguration,
+  connector_id : String,
+) -> @local.InstalledHttpSourceAdmission raise {
   let wire : Json = {
     "version": selected.registration.site_version,
     "apiOrigin": selected.connection.origin,
@@ -31,7 +39,7 @@ fn project_http_configuration_definition(
     _,
     _,
   ) => true)
-  .unwrap().definition
+  .unwrap()
 }
 
 ///|
@@ -237,6 +245,72 @@ test "an external Project selects the common REST reader and reports a required 
     project_http_configuration_definition(restored, "installed-harbor").declaration.views.map(view => {
         view.resource
       },
+    ),
+  )
+}
+
+///|
+test "an external REST Site installs each named Source with only its original route" {
+  let document =
+    #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}}}}
+  let wire =
+    #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":{"berths":{"read":{"method":"GET","path":"/v1/berths"},"pagination":{"kind":"single","items":["berths"]},"fields":[{"name":"id","type":"string","nullable":false}],"uniqueKey":"id"},"inspections":{"read":{"method":"GET","path":"/v1/inspections","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["inspections"],"next":["next"],"parameter":"after"},"fields":[{"name":"inspection_id","type":"string","nullable":false}],"uniqueKey":"inspection_id"}}}
+  let connections = @host.admit_client_project_connections(document).unwrap()
+  let selected = prepare_native_local_project_http_configuration(
+    connections,
+    0,
+    "/project",
+    (_, _) => true,
+    definition=Some(wire),
+  ).unwrap()
+  let admitted = project_http_configuration_admission(
+    selected, "installed-harbor",
+  )
+  assert_eq(selected.connection.origin, "https://harbor.test")
+  assert_true(selected.connection.token is Environment("HARBOR_TOKEN"))
+  assert_eq(admitted.definition.connector_id, "installed-harbor")
+  let views = admitted.definition.declaration.views
+  assert_eq(views.length(), 2)
+  assert_true(
+    views.any(view => view.resource == "berths" && view.fields == ["id"]),
+  )
+  assert_true(
+    views.any(view => {
+      view.resource == "inspections" && view.fields == ["inspection_id"]
+    }),
+  )
+  assert_true(admitted.definition.operations.is_empty())
+  assert_eq(admitted.resource_operations.length(), 2)
+  let berths = admitted.resource_operations.get("berths").unwrap()
+  assert_eq(berths.length(), 1)
+  assert_eq(berths[0].name, "harbor:berths:list")
+  assert_true(berths[0].route is FixedPath("/v1/berths", ExactPath))
+  let inspections = admitted.resource_operations.get("inspections").unwrap()
+  assert_eq(inspections.length(), 1)
+  assert_eq(inspections[0].name, "harbor:inspections:list")
+  assert_true(inspections[0].route is FixedPath("/v1/inspections", ExactPath))
+  guard admitted.definition.reader is Pages(prepare) else {
+    fail("expected the original paged readers")
+  }
+  let mismatch = @local.installed_http_source_read_selection(
+    SourceOccurrenceMismatch,
+    views[0].source_ref,
+    "foreign-invocation",
+  )
+  assert_true(prepare(mismatch) is Err(InvalidResponse))
+  let invalid = wire.replace(old="\"id\":\"harbor\"", new="\"id\":\"other\"")
+  assert_true(
+    prepare_native_local_project_http_configuration(
+      connections,
+      0,
+      "/project",
+      (_, _) => true,
+      definition=Some(invalid),
+    )
+    is Err(
+      ProjectHttpConnection(
+        { path: "connections.dock.definition", reason: Invalid, },
+      ),
     ),
   )
 }

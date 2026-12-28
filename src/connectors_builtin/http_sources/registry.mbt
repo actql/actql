@@ -33,6 +33,7 @@ pub(all) enum InstalledHttpSourceReader {
       @local.InstalledHttpSourceInstallationIssue,
     ],
   )
+  RestSources(Array[@list.RestListDefinition])
 }
 
 ///|
@@ -64,6 +65,18 @@ pub fn InstalledHttpSourceReader::prepare(
         }
         { origin: Default(definition.origin), admit, }
       })
+    RestSources(definitions) => {
+      guard definitions is [first, ..] else { return Err(@local.Profile) }
+      let admit = (adoption, _) => {
+        @local.admit_installed_rest_lists(
+          adoption,
+          definitions,
+          transform~,
+          missing_decode_page~,
+        )
+      }
+      Ok({ origin: Default(first.origin), admit, })
+    }
   }
   prepared.map(reader => {
     let admit : InstalledHttpSourceAdmitter = (adoption, original) => {
@@ -89,6 +102,14 @@ fn declared_rest_source_registration(
       _ => Err(@local.Profile)
     }
   }
+  rest_source_registration(name, Rest(definition))
+}
+
+///|
+fn rest_source_registration(
+  name : String,
+  reader : InstalledHttpSourceReader,
+) -> InstalledHttpSourceRegistration {
   let id = name.replace_all(old="_", new="-")
   {
     name,
@@ -98,7 +119,7 @@ fn declared_rest_source_registration(
     keyless_resource: None,
     selected_files: None,
     project_profile_parameters: [],
-    reader: Rest(definition),
+    reader,
     publication_profile_fields: [],
     publication: None,
   }
@@ -114,14 +135,16 @@ pub fn external_rest_source_registration(
   (InstalledHttpSourceRegistration, Bool),
   @list.RestListDefinitionIssue,
 ] {
-  @list.admit_rest_list_definition(wire, external=true).bind(definition => {
-    guard definition.connector == name else { return Err(InvalidConnector) }
-    Ok(
-      (
-        declared_rest_source_registration(name, () => Ok(definition)),
-        definition.transform is Some(_),
-      ),
-    )
+  @list.admit_external_rest_list_definitions(wire).bind(definitions => {
+    guard definitions is [first, ..] && first.connector == name else {
+      return Err(InvalidConnector)
+    }
+    let registration = match definitions {
+      [definition] =>
+        declared_rest_source_registration(name, () => Ok(definition))
+      _ => rest_source_registration(name, RestSources(definitions))
+    }
+    Ok((registration, first.transform is Some(_)))
   })
 }
 
