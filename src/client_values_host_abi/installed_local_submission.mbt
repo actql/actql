@@ -394,7 +394,11 @@ fn installed_local_request_input(
   wire : String,
   limits : @source.ParseLimits,
 ) -> Result[
-  (@host.ClientSubmittedIntent, InstalledLocalSubmissionReference),
+  (
+    @host.ClientSubmittedIntent,
+    InstalledLocalSubmissionReference,
+    (Int64, Int64),
+  ),
   InstalledLocalSubmissionIssue,
 ] {
   let parsed = @json.parse(wire) catch { _ => return Err(InvalidInput) }
@@ -449,8 +453,76 @@ fn installed_local_request_input(
   @installed_host.admit_native_client_submission_reference(
     reference.stringify(),
   )
-  .map(reference => (intent, { reference, attempt, name, restart, }))
+  .map(reference => {
+    (
+      intent,
+      { reference, attempt, name, restart, },
+      installed_submission_control_geometry(request),
+    )
+  })
   .map_err(issue => Reference(issue))
+}
+
+///|
+// Submission identities and the transport's reply correlation remain live.
+// Measure their projection of the already bounded input without including
+// the Program again.
+fn installed_submission_control_geometry(
+  request : Map[String, Json],
+) -> (Int64, Int64) {
+  let mut units = 1L
+  let mut values = 1L
+  for
+    key in [
+      "connection", "submissionRef", "attemptRef", "intentCid", "unresolvedHistory",
+      "requestName",
+    ] {
+    if request.get(key) is Some(value) {
+      let (child_units, child_values) = submission_control_value_geometry(
+        value,
+        connection=key == "connection",
+      )
+      units += key.length().to_int64() + child_units
+      values += child_values
+    }
+  }
+  (units, values)
+}
+
+///|
+fn submission_control_value_geometry(
+  value : Json,
+  connection~ : Bool = false,
+) -> (Int64, Int64) {
+  let mut units = 1L
+  let mut values = 1L
+  match value {
+    Object(fields) =>
+      for key, child in fields {
+        let (child_units, child_values) = submission_control_value_geometry(
+          child,
+        )
+        units += key.length().to_int64() + child_units
+        values += child_values
+        // The same six-unit bound fits every admitted connection label.
+        if connection &&
+          (key == "mode" || key == "owner") &&
+          child is String(label) {
+          units += (Int32::max(6, label.length()) - label.length()).to_int64()
+        }
+      }
+    Array(items) =>
+      for child in items {
+        let (child_units, child_values) = submission_control_value_geometry(
+          child,
+        )
+        units += child_units
+        values += child_values
+      }
+    String(text) => units += text.length().to_int64()
+    Null | True | False | Number(_, ..) => ()
+  }
+  (units, values)
 }
 
 ///|
@@ -1896,12 +1968,13 @@ pub fn client_installed_local_submit(
   site : NodeConfiguredHttpsSite,
   source_decision : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  let pending_wire = Ref(Some(wire))
   lease.start_local_work(lease => {
     submit_installed_local(
       lease.original,
       lease.connection,
       AdoptedLocal,
-      wire,
+      pending_wire,
       now,
       signal,
       {
@@ -1932,6 +2005,7 @@ pub fn client_installed_configured_https_submit(
   request_body : ConfiguredHttpsRequestBody,
   source_decision : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  let pending_wire = Ref(Some(wire))
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
       request_body.phase is Prepared &&
@@ -1949,7 +2023,7 @@ pub fn client_installed_configured_https_submit(
       ConfiguredHttps(
         authenticated_principal, installed_realization, current_account,
       ),
-      wire,
+      pending_wire,
       now,
       signal,
       {
@@ -2003,7 +2077,7 @@ async fn submit_installed_local(
   original : InstalledLocalRuntime,
   lease : @host.ClientLocalConnectionLease,
   authority : InstalledLocalSubmitAuthority,
-  wire : String,
+  wire : Ref[String?],
   now : () -> Double,
   signal : @js_async.AbortSignal,
   physical : InstalledLocalSourcePorts,
@@ -2099,7 +2173,7 @@ async fn submit_installed_local(
 priv enum InstalledLocalSubmissionEntry {
   SubmitOriginal(
     InstalledLocalSubmitAuthority,
-    String,
+    Ref[String?],
     ConfiguredHttpsRequestBody?,
   )
   ResumeCheckpoint(InstalledLocalResumedSubmission, String?)
@@ -2244,6 +2318,7 @@ async fn run_installed_local_submission(
             wire,
             installation.request_limits,
             grow_window=original.has_yielded_submission(),
+            http_body_returned=request_body is Some(_),
           ),
         )
         let accepted : Ref[@installed_host.NativeClientSubmittedRunAdmission?] = Ref(
@@ -2743,11 +2818,13 @@ fn InstalledLocalSubmission::admit_submit_intent(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   input : InstalledLocalSubmissionInput,
-  wire : String,
+  wire : Ref[String?],
   limits : @resources.LedgerLimits,
   grow_window~ : Bool = false,
+  http_body_returned~ : Bool = false,
 ) -> Result[InstalledLocalSubmissionReference, InstalledLocalSubmissionIssue] {
-  guard wire.length() > 0 && wire.length().to_int64() * 3L < 2147483519L else {
+  let units = wire.val.map_or(0, String::length)
+  guard units > 0 && units.to_int64() * 3L < 2147483519L else {
     return Err(InvalidInput)
   }
   try {
@@ -2769,12 +2846,15 @@ fn InstalledLocalSubmission::admit_submit_intent(
     let admitted = parent.bind(parent => {
       self
       .with_request_scope(() => {
-        @client.reserve_request_installed_submission_intake(parent, input, wire)
-        .map_err(issue => Intake(issue))
-        .bind(limits => installed_local_request_input(wire, limits))
-        .bind(pair => {
-          let (intent, reference) = pair
-          @client.finish_request_native_intake_wire(parent, input, intent)
+        take_installed_local_request_input(parent, input, wire).bind(pair => {
+          let (intent, reference, control_geometry) = pair
+          @client.finish_request_native_intake_wire(
+            parent,
+            input,
+            intent,
+            control_geometry~,
+            http_body_returned~,
+          )
           .map_err(issue => Request(issue))
           .map(_ => {
             input.admitted_intent = Some(intent)
@@ -2791,6 +2871,28 @@ fn InstalledLocalSubmission::admit_submit_intent(
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
+}
+
+///|
+// Keep the serialized request only until the common constructor takes it.
+// The waiting submission retains the admitted Intent and its reference.
+fn take_installed_local_request_input(
+  parent : @client.ClientRequestPreparation[InstalledLocalSubmissionInput],
+  input : InstalledLocalSubmissionInput,
+  pending_wire : Ref[String?],
+) -> Result[
+  (
+    @host.ClientSubmittedIntent,
+    InstalledLocalSubmissionReference,
+    (Int64, Int64),
+  ),
+  InstalledLocalSubmissionIssue,
+] {
+  guard pending_wire.val is Some(wire) else { return Err(InvalidInput) }
+  pending_wire.val = None
+  @client.reserve_request_installed_submission_intake(parent, input, wire)
+  .map_err(issue => Intake(issue))
+  .bind(limits => installed_local_request_input(wire, limits))
 }
 
 ///|

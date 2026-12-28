@@ -175,8 +175,19 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
       },
       prepareRequest(request: Request) {
         if (submitting) {
-          return {body: Object.freeze({...request, [configuredRequestBody]: body}),
-            beforeReply() {}, bindRequest() {}, finish};
+          let submitted: Request | undefined = Object.freeze({...request, [configuredRequestBody]: body});
+          return {
+            get body() {
+              if (submitted === undefined) throw failure('ClientOperationUnavailable');
+              return submitted;
+            },
+            takeSubmissionBody() {
+              const request = this.body;
+              submitted = undefined;
+              return request;
+            },
+            beforeReply() {}, bindRequest() {}, finish,
+          };
         }
         finish('returned');
         return {body: request, beforeReply() {}, bindRequest() {}};
@@ -248,13 +259,13 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       engine: loadEngine(signal),
       decide: decisionPort(signal),
     });
-    async function submitIntent(request: Request) {
+    function submitIntent(request: Request) {
       const {principalId, signal} = request;
       const ports = requestPorts(signal);
-      const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
+      return abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
         observedAccount(principalId), requestWire(request), now, signal ?? uncancelledRequest, ports.engine,
-        () => sleep(0, true, {signal}).catch(() => false), ports.site, request[configuredRequestBody], ports.decide);
-      return JSON.parse(operationReply(result));
+        () => sleep(0, true, {signal}).catch(() => false), ports.site, request[configuredRequestBody], ports.decide)
+        .then(result => JSON.parse(operationReply(result)));
     }
     const handler = createClientHttpHandler({...ingress, observeOperation,
       authorizeConnection: ({principalId, connection, operation}) => {

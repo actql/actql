@@ -702,7 +702,7 @@ pub fn[I] finish_request_computation_policy_subjects(ClientRequestPreparation[I]
 
 pub fn[I] finish_request_computation_preparation(ClientRequestPreparation[I], I, update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?) -> Unit raise ClientRequestTerminalIssue
 
-pub fn[I] finish_request_native_intake_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, ClientRequestPreparationIssue]
+pub fn[I] finish_request_native_intake_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, control_geometry? : (Int64, Int64), http_body_returned? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I, retain? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 

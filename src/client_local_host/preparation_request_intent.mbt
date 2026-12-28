@@ -1023,6 +1023,8 @@ pub fn[I] finish_request_native_intake_wire(
   owner : ClientRequestPreparation[I],
   input : I,
   intent : @publication_host.ClientSubmittedIntent,
+  control_geometry~ : (Int64, Int64) = (0L, 0L),
+  http_body_returned~ : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == Open &&
     !owner.intent_attempted &&
@@ -1040,6 +1042,18 @@ pub fn[I] finish_request_native_intake_wire(
     !physical_equal(original, intent) {
     return Err(ForeignOriginal)
   }
+  // Only the completed physical constructor can return the HTTP body debit.
+  // Check its exact last booking so this cannot shrink any later acquisition.
+  let retained_base = if http_body_returned {
+    guard owner.http_input is Some(body) &&
+      body.prepared_extents == Some(base) &&
+      body.work is None else {
+      return Err(WrongPhase)
+    }
+    body.base
+  } else {
+    base
+  }
   let units = @publication_host.client_submitted_intent_wire(intent).length()
   if units > owner.native_intake_wire_bytes {
     return Err(Policy)
@@ -1052,8 +1066,14 @@ pub fn[I] finish_request_native_intake_wire(
       owned_wire_bytes: 0L,
     })
     is Some(retained) &&
-    @execution.checked_preparation_add_product(base.0, retained, 1L) is Some(r) &&
-    @execution.checked_preparation_add_product(base.1, retained, 1L) is Some(e) else {
+    request_snapshot_data_bytes(control_geometry.0, control_geometry.1)
+    is Some(controls) &&
+    @execution.checked_preparation_add_product(retained, controls, 1L)
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(retained_base.0, retained, 1L)
+    is Some(r) &&
+    @execution.checked_preparation_add_product(retained_base.1, retained, 1L)
+    is Some(e) else {
     return Err(Policy)
   }
   // Retain the original before a fallible resize/current boundary. An error
@@ -1083,6 +1103,9 @@ pub fn[I] finish_request_native_intake_wire(
       }
       owner.native_intake_base = None
       owner.native_intake_wire_bytes = 0
+      if http_body_returned {
+        owner.http_input = None
+      }
       Ok(())
     },
     () => owner.phase = Open,

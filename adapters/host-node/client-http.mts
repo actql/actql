@@ -87,6 +87,7 @@ type Terminal = 'failed' | 'returned';
 type RequestFields = Readonly<Record<string, unknown>>;
 type RequestLifetime = Readonly<{
   body: object;
+  takeSubmissionBody?(): object;
   beforeReply(): unknown;
   bindRequest(request: unknown): unknown;
   finish?(terminal: Terminal): unknown;
@@ -222,6 +223,12 @@ async function preparedJson(request: IncomingMessage, maxBytes: number, prepared
   catch { invalid('InvalidClientRequest'); }
 }
 
+function routedRequest(operation: ClientHostOperation, decoded: unknown) {
+  const prepared = prepareClientHostRequest(operation, decoded);
+  if (prepared === undefined) invalid('InvalidClientRequest');
+  return prepared as Readonly<{body: RoutedBody; connection: WireConnection}>;
+}
+
 function sendError(response: ServerResponse, error: unknown) {
   if (!mayReply(response)) {
     response.destroy(error as Error);
@@ -338,12 +345,11 @@ export function createClientHttpHandler({
       } finally {
         bodyAttempt.release();
       }
-      const decoded = await preparedJson(request, maxRequestBytes, bodyLifetime);
-      const prepared = prepareClientHostRequest(operation, decoded);
-      if (prepared === undefined) invalid('InvalidClientRequest');
-      const {body, connection} = prepared as Readonly<{body: RoutedBody; connection: WireConnection}>;
-      const ref = body.ref === undefined ? undefined :
-        Object.freeze({...body.ref});
+      let prepared: ReturnType<typeof routedRequest> | undefined =
+        routedRequest(operation, await preparedJson(request, maxRequestBytes, bodyLifetime));
+      const {connection} = prepared;
+      const ref = prepared.body.ref === undefined ? undefined :
+        Object.freeze({...prepared.body.ref});
       // Widening the structural wire schema must not let an old boolean
       // authorizer silently ignore a new Workspace assertion. Resolve only
       // from the authenticated principal and trusted installation context.
@@ -380,11 +386,33 @@ export function createClientHttpHandler({
         sendJson(await authorized.body);
         return;
       }
-      const originalRequest = Object.freeze({principalId: principal, connection,
-        ...Object.fromEntries(Object.entries(body)
+      requestLifetime = await bodyLifetime.prepareRequest(Object.freeze({principalId: principal, connection,
+        ...Object.fromEntries(Object.entries(prepared.body)
           .filter(([key]) => key !== 'connection' && key !== 'ref')),
-        ...(ref === undefined ? {} : {ref})});
-      requestLifetime = await bodyLifetime.prepareRequest(originalRequest);
+        ...(ref === undefined ? {} : {ref})}));
+      if (operation === 'submit-named-intent' || operation === 'submit-intent' || operation === 'restart-intent') {
+        const lifetime = requestLifetime;
+        const handler = operation === 'submit-named-intent' ? submitNamedIntent : submitIntent;
+        if (typeof handler !== 'function') invalid('ClientOperationUnavailable');
+        // Only these originals are read again when the submission replies.
+        const expected = operation === 'submit-named-intent' ? undefined : {
+          submissionRef: prepared.body.submissionRef, intentCid: prepared.body.intentCid,
+          attemptRef: prepared.body.attemptRef, unresolvedHistory: prepared.body.unresolvedHistory,
+        };
+        prepared = undefined;
+        const submit = async () => {
+          const original = Object.freeze({...(lifetime.takeSubmissionBody?.() ?? lifetime.body)});
+          lifetime.bindRequest(original);
+          return (handler as DispatchedHandler)(original);
+        };
+        const answer = await (observeOperation?.('submit', {traceparent: request.headers.traceparent}, submit) ?? submit());
+        if (expected !== undefined && !validSubmissionAttempt(answer, connection, expected.submissionRef,
+          expected.intentCid, expected.attemptRef, expected.unresolvedHistory)) invalid('InvalidClientHostSubmissionOutcome');
+        sendJson(answer);
+        terminal = 'returned';
+        return;
+      }
+      const {body} = prepared;
       const admittedRequest = requestLifetime.body;
       const invoke = async (handler: HandlerPorts[keyof HandlerPorts] | DispatchedHandler,
         signal?: AbortSignal, preparedProgram?: unknown, consume?: ReplyConsumer) => {
@@ -399,17 +427,8 @@ export function createClientHttpHandler({
       };
       if (operation === 'connect') {
         sendJson(await invoke(negotiate));
-      } else if (operation === 'submit-named-intent') {
-        const submit = () => invoke(submitNamedIntent);
-        sendJson(await (observeOperation?.('submit', {traceparent: request.headers.traceparent}, submit) ?? submit()));
       } else if (operation === 'lookup-submission') {
         sendJson(await invoke(lookupSubmission));
-      } else if (operation === 'submit-intent' || operation === 'restart-intent') {
-        const submit = () => invoke(submitIntent);
-        const answer = await (observeOperation?.('submit', {traceparent: request.headers.traceparent}, submit) ?? submit());
-        if (!validSubmissionAttempt(answer, connection, body.submissionRef,
-          body.intentCid, body.attemptRef, body.unresolvedHistory)) invalid('InvalidClientHostSubmissionOutcome');
-        sendJson(answer);
       } else if (operation === 'result-describe') {
         const observation = observationAttempt(response);
         try {

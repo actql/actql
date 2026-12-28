@@ -7,6 +7,7 @@ priv struct ClientRequestHttpInput {
   mut chunks : Int32
   mut quantum : Int32
   mut json_attempted : Bool
+  mut prepared_extents : (Int64, Int64)?
   mut work : @resources.PreparationPhaseWork64?
 }
 
@@ -69,15 +70,15 @@ fn request_http_copy_bytes(
   let cursor = @source.json_source_preflight_control_extent()
   let work = @resources.preparation_phase_work_construction_inventory()
   // Original own Buffer/backing pairs and old/new chunk reference arrays;
-  // one bounded read/copy overlap, concat and fatal UTF8 decoding. External
-  // IncomingMessage producer allocations are NOT supplied by this inventory.
+  // one bounded read/copy overlap, concat, fatal UTF8 decoding and the
+  // completed debit's two extents. The producer supplies IncomingMessage.
   @execution.preparation_representation_cost({
-    record_headers: 2L * n + 12L + cursor.record_headers + work.record_headers,
+    record_headers: 2L * n + 13L + cursor.record_headers + work.record_headers,
     reference_slots: 4L * n +
-    24L +
+    25L +
     cursor.reference_slots +
     work.reference_slots,
-    scalar_words: 2L * n + 16L + cursor.scalar_words + work.scalar_words,
+    scalar_words: 2L * n + 18L + cursor.scalar_words + work.scalar_words,
     owned_utf16_units: wire.to_int64(),
     owned_wire_bytes: 2L * wire.to_int64() + 2L * quantum.to_int64(),
   })
@@ -132,6 +133,7 @@ pub fn[I] reserve_request_http_input(
       chunks: 0,
       quantum: 0,
       json_attempted: false,
+      prepared_extents: None,
       work: None,
     })
   }
@@ -271,11 +273,13 @@ pub fn[I] prepare_request_http_json(
             return Err(Policy)
           }
           return @resources.reserve_working_preparation_phase(
-            owner.capacity,
-            input,
-            r,
-            e,
-          ).map_err(issue => ClientRequestPreparationIssue::Capacity(issue))
+              owner.capacity,
+              input,
+              r,
+              e,
+            )
+            .map_err(issue => ClientRequestPreparationIssue::Capacity(issue))
+            .map(_ => original.prepared_extents = Some((r, e)))
         }
       } nobreak {
         Err(Policy)
