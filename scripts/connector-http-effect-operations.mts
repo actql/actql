@@ -129,7 +129,7 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
 }
 
 export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEntry[]) {
-  const imports = new Set([
+  const imports = [
     '  "actql/actql/client_local_host" @local,',
     '  "actql/actql/check_environment" @environment,',
     '  "actql/actql/client_row_source_host" @rows,',
@@ -137,7 +137,8 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
     '  "actql/actql/decode_core" @decode,',
     '  "actql/actql/connector_sdk/installed_effect",',
     '  "actql/actql/connector_io" @http,',
-  ]);
+  ];
+  const packageAliases = new Map<string, string>();
   const declarations: string[] = [];
   const entries: string[] = [];
   const literal = JSON.stringify;
@@ -158,8 +159,13 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
       }
       const renderBinding = (field: string, indent: string, optional = false) => {
         const {packageName, symbol: member} = httpEffectBindingReference(handler.bindings[field], handler.package)!;
-        const alias = name + '_' + packageName;
-        imports.add(`  "actql/actql/connectors/${name}/${packageName}" @${alias},`);
+        const path = `actql/actql/connectors/${name}/${packageName}`;
+        let alias = packageAliases.get(path);
+        if (alias === undefined) {
+          alias = `effect_binding_${packageAliases.size}`;
+          packageAliases.set(path, alias);
+          imports.push(`  "${path}" @${alias},`);
+        }
         const reference = `@${alias}.${member}`;
         declarations.push(`${indent}${field}: ${optional ? `Some(${reference})` : reference},`);
       };

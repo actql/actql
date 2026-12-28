@@ -3,45 +3,45 @@
 ///|
 let gcs_effect_0 : InstalledHttpEffectRegistration = SavedMutation({
   source_profile: @http_sources.installed_http_source_profile_version("gcs"),
-  profile_fields: @gcs_catalog.gcs_saved_effect_profile_fields,
-  admit: @gcs_catalog.admit_installed_gcs_saved_effect,
-  declaration: @gcs_catalog.declare_gcs_installed_delete_codec,
-  delivery: @gcs_catalog.admit_gcs_installed_delete_codec,
+  profile_fields: @effect_binding_0.gcs_saved_effect_profile_fields,
+  admit: @effect_binding_0.admit_installed_gcs_saved_effect,
+  declaration: @effect_binding_0.declare_gcs_installed_delete_codec,
+  delivery: @effect_binding_0.admit_gcs_installed_delete_codec,
 })
 
 ///|
 let github_effect_0 : InstalledHttpEffectRegistration = Create({
   site_fields: ["owner", "repo"],
   connection: HttpsAuthorityAndSiteFields(["owner", "repo"]),
-  site_version: @github_catalog.installed_site_version,
-  originals: @github_catalog.admit_installed_comment_originals,
-  target: @github_catalog.admit_installed_comment_target,
-  admit: @github_catalog.admit_installed_comment_create,
-  declaration: @github_catalog.installed_comment_declaration,
-  publish_mappings: @github_catalog.publish_installed_comment_mappings,
+  site_version: @effect_binding_1.installed_site_version,
+  originals: @effect_binding_1.admit_installed_comment_originals,
+  target: @effect_binding_1.admit_installed_comment_target,
+  admit: @effect_binding_1.admit_installed_comment_create,
+  declaration: @effect_binding_1.installed_comment_declaration,
+  publish_mappings: @effect_binding_1.publish_installed_comment_mappings,
 })
 
 ///|
 let hubspot_effect_0 : InstalledHttpEffectRegistration = LinkedMutation({
-  select_source: @hubspot_catalog.installed_update_source_reference,
-  site_reference: @hubspot_catalog.read_installed_update_site_reference,
-  check_publication: @hubspot_catalog.check_installed_update_publication,
+  select_source: @effect_binding_2.installed_update_source_reference,
+  site_reference: @effect_binding_2.read_installed_update_site_reference,
+  check_publication: @effect_binding_2.check_installed_update_publication,
   original: Publication({
-    mapping: @hubspot_catalog.registered_update_mapping_original,
-    declaration: @hubspot_host.installed_hubspot_update_declaration,
-    delivery: @hubspot_host.installed_hubspot_update_delivery_codec,
+    mapping: @effect_binding_2.registered_update_mapping_original,
+    declaration: @effect_binding_3.installed_hubspot_update_declaration,
+    delivery: @effect_binding_3.installed_hubspot_update_delivery_codec,
   }),
 })
 
 ///|
 let kintone_effect_1 : InstalledHttpEffectRegistration = LinkedMutation({
-  select_source: @kintone_host.kintone_effect_source_reference,
-  site_reference: @kintone_host.kintone_effect_site_reference,
-  check_publication: @kintone_host.kintone_effect_check_publication,
+  select_source: @effect_binding_4.kintone_effect_source_reference,
+  site_reference: @effect_binding_4.kintone_effect_site_reference,
+  check_publication: @effect_binding_4.kintone_effect_check_publication,
   original: Source({
-    authentication: @kintone_host.kintone_rest_authentication,
-    declaration: @kintone_host.declare_kintone_installed_mutation,
-    delivery: @kintone_host.admit_kintone_installed_mutation_codec,
+    authentication: @effect_binding_4.kintone_rest_authentication,
+    declaration: @effect_binding_4.declare_kintone_installed_mutation,
+    delivery: @effect_binding_4.admit_kintone_installed_mutation_codec,
   }),
 })
 
@@ -50,23 +50,25 @@ let salesforce_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
   source_profile: @http_sources.installed_http_source_profile_version(
     "salesforce",
   ),
-  admits_writes: @salesforce_host.salesforce_catalog_effect_writes,
-  declaration: @salesforce_host.installed_salesforce_effect_declaration,
-  delivery: @salesforce_host.installed_salesforce_effect_mutation,
+  admits_writes: @effect_binding_5.salesforce_catalog_effect_writes,
+  declaration: @effect_binding_5.installed_salesforce_effect_declaration,
+  delivery: @effect_binding_5.installed_salesforce_effect_mutation,
   write_fields: ["writes"],
   supports_kind: None,
-  credential_command: Some(@salesforce_host.installed_salesforce_effect_command),
-  admit_target: Some(@salesforce_host.admit_installed_salesforce_effect_target),
+  credential_command: Some(
+    @effect_binding_5.installed_salesforce_effect_command,
+  ),
+  admit_target: Some(@effect_binding_5.admit_installed_salesforce_effect_target),
 })
 
 ///|
 let sheets_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
   source_profile: @http_sources.installed_http_source_profile_version("sheets"),
-  admits_writes: @sheets_host.admits_installed_sheets_effect,
-  declaration: @sheets_host.installed_sheets_effect_declaration,
-  delivery: @sheets_host.installed_sheets_range_delivery,
+  admits_writes: @effect_binding_6.admits_installed_sheets_effect,
+  declaration: @effect_binding_6.installed_sheets_effect_declaration,
+  delivery: @effect_binding_6.installed_sheets_range_delivery,
   write_fields: ["sources", "rangeCommand"],
-  supports_kind: Some(@sheets_host.installed_sheets_effect_supports_kind),
+  supports_kind: Some(@effect_binding_6.installed_sheets_effect_supports_kind),
   credential_command: None,
   admit_target: None,
 })
@@ -74,11 +76,11 @@ let sheets_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
 ///|
 let sheets_effect_1 : InstalledHttpEffectRegistration = PublishedMutation({
   source_profile: @http_sources.installed_http_source_profile_version("sheets"),
-  admits_writes: @sheets_host.admits_installed_sheets_effect,
-  declaration: @sheets_host.installed_sheets_effect_declaration,
-  delivery: @sheets_host.installed_sheets_append_delivery,
+  admits_writes: @effect_binding_6.admits_installed_sheets_effect,
+  declaration: @effect_binding_6.installed_sheets_effect_declaration,
+  delivery: @effect_binding_6.installed_sheets_append_delivery,
   write_fields: ["sources", "rangeCommand"],
-  supports_kind: Some(@sheets_host.installed_sheets_effect_supports_kind),
+  supports_kind: Some(@effect_binding_6.installed_sheets_effect_supports_kind),
   credential_command: None,
   admit_target: None,
 })

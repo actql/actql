@@ -130,29 +130,47 @@ test('named HTTP Effect operations preserve the installed profile and reject amb
   assert.throws(() => readHostBundles(root, {names: ['writer']}), /Invalid shared HTTP Effect operations/);
 });
 
-test('two published Effect connectors generate their own target admission without a shared Catalog import', t => {
+test('published Effect bindings keep distinct packages whose paths differ only at the slash', t => {
   const root = fixture(t);
-  const names = ['first', 'second'];
-  for (const name of names) {
+  const connectors = [
+    {name: 'crm', packageName: 'sales_target', resource: 'sales_records', delivery: 'deliver_sales'},
+    {name: 'crm_sales', packageName: 'target', resource: 'sales_contacts', delivery: 'deliver_contact'},
+  ];
+  for (const {name, packageName, resource, delivery} of connectors) {
     const manifest = hostBundleInput(host(root, name, ['effect']));
-    for (const module of ['write', 'target']) {
-      put(root, `src/connectors/${name}/${module}/moon.pkg`, 'supported_targets = "+js+wasm+native"\n');
-    }
+    put(root, `src/connectors/${name}/${packageName}/moon.pkg`, 'supported_targets = "+js+wasm+native"\n');
     const operation = {
-      mappingKind: 'update', mode: 'PublishedMutation', package: 'write',
+      mappingKind: 'update', resource, mode: 'PublishedMutation', package: packageName,
       bindings: {admits_writes: 'admit_writes', declaration: 'declare_write',
-        delivery: 'deliver_write', admit_target: 'target.admit_target'},
+        delivery, admit_target: `${packageName}.admit_target`},
     };
     put(root, `src/connectors/${name}/connector-bundle.json`,
-      JSON.stringify({...manifest, effect: {...manifest.effect, operations: {'record.update': operation}}}));
+      JSON.stringify({...manifest, effect: {...manifest.effect, operations: {
+        'record.delete': {mappingKind: 'delete', resource, implementation: 'record.update'},
+        'record.update': operation,
+      }}}));
   }
-  const selection = connectorManifestSelection(root, {names});
+  const selection = connectorManifestSelection(root, {names: connectors.map(({name}) => name)});
   const {registry, manifest} = renderHttpEffectRegistry(selection);
-  const references = [...registry.matchAll(/admit_target: Some\((@\w+\.admit_target)\)/g)].map(entry => entry[1]);
-  assert.deepEqual(references, ['@first_target.admit_target', '@second_target.admit_target']);
-  assert.match(manifest, /"actql\/actql\/connectors\/first\/target" @first_target,/u);
-  assert.match(manifest, /"actql\/actql\/connectors\/second\/target" @second_target,/u);
-  assert.doesNotMatch(manifest, /\/catalog"/u);
+  const imports = [...manifest.matchAll(/"actql\/actql\/connectors\/([^"\n]+)" @(\w+),/g)];
+  assert.deepEqual(imports.map(([, path]) => path), ['crm/sales_target', 'crm_sales/target']);
+  assert.equal(new Set(imports.map(([, , alias]) => alias)).size, 2);
+  for (const [index, {name, resource, delivery}] of connectors.entries()) {
+    const alias = imports[index]?.[2];
+    const [registration] = registry.matchAll(new RegExp(`let ${name}_effect_1 [^]*?^\\}\\)`, 'gm'));
+    assert.ok(registration);
+    assert.ok(registration[0].includes(`source_profile: @http_sources.installed_http_source_profile_version("${name}"),`));
+    assert.ok(registration[0].includes(`admits_writes: @${alias}.admit_writes,`));
+    assert.ok(registration[0].includes(`delivery: @${alias}.${delivery},`));
+    assert.ok(registration[0].includes(`admit_target: Some(@${alias}.admit_target),`));
+    assert.ok(registry.includes([
+      `  ("${name}", [`, '    {', '      name: "record.delete",',
+      '      mapping_kind: "delete",', `      resource: Some("${resource}"),`,
+      `      handler: ${name}_effect_1,`, '    },', '    {', '      name: "record.update",',
+      '      mapping_kind: "update",', `      resource: Some("${resource}"),`,
+      `      handler: ${name}_effect_1,`, '    },', '  ]),',
+    ].join('\n')));
+  }
 });
 
 test('a portable Source projects the same installation identity as the Node role', t => {
