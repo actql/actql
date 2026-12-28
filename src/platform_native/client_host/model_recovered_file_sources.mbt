@@ -106,6 +106,28 @@ fn[Source, Issue] select_native_recovered_model_source(
 }
 
 ///|
+/// An explicit Operator command can borrow the retained settings before it
+/// builds the Site ports from the Session's selected originals. Only an SDK
+/// adoption owns the SDK Source and Environment check, including its refusal.
+fn NativeLocalJournalCapture::adopted_model_source_in_original_read(
+  self : Self,
+  principal : String,
+) -> Result[NativeLocalInstalledSources?, NativeLocalAdoptionIssue] {
+  if self.opening is JournalAcquired(host) &&
+    !(host.session.retained_product is Some({ sdk_adoption_started: true, .. })) &&
+    host.session.source_originals is Some(selected) &&
+    selected.originals is [HttpsSite(_)] {
+    return self
+      .authorize_source_access(RequireSourceOriginal)
+      .bind(_ => self.read_adopted_source_material(selected, principal, false))
+      .map(_ => Some(selected))
+  }
+  self
+  .adopted_sdk_source_in_original_read()
+  .map(installation => installation.bind(context => context.source))
+}
+
+///|
 /// Restore the held Whole File inputs under the selected Model owner. Keep the
 /// managed owner before returning the Business scope even if that return fails.
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
@@ -169,9 +191,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
         Some(source) => Ok(DeclaredFile(source))
         None =>
           journal
-          .adopted_sdk_source_in_original_read()
+          .adopted_model_source_in_original_read(principal)
           .map_err(issue => WholeModelAdoption(issue))
-          .map(installation => installation.bind(context => context.source))
           .bind(original => {
             match original {
               Some(sources) if sources.originals.length() == 1 =>
