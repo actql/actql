@@ -8,7 +8,9 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {
   residentSourceFixturePermission as permission, writeFiniteValuesOperatorFixture,
 } from '../test-native-local-source-result.mjs';
-import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
+import {
+  adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore,
+} from './native-local-adoption.mjs';
 import {
   projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance,
   projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17,
@@ -136,6 +138,13 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
   if (sourceFiles.length > 0) {
     await mkdir(source, {mode: 0o700});
     await Promise.all(sourceFiles.map(file => writeFile(join(source, file.path), file.body, {flag: 'wx'})));
+    // The positive listing cases keep every original Content and its receipt
+    // in the existing standard Source Store adopted for this isolated case.
+    const runPath = join(configuration, 'run-installation.json');
+    const run = JSON.parse(await readFile(runPath, 'utf8'));
+    run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
+    run.native.run.store_objects = nativeSourceResultStore.maxObjects;
+    await writeFile(runPath, canonicalText(run));
   }
   const config = JSON.parse(await readFile(join(configuration, 'config.json'), 'utf8'));
   const account = JSON.parse(await readFile(join(configuration, 'account.json'), 'utf8'));
