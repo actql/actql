@@ -354,7 +354,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           let before_body = if measured {
             Some((bytes, nodes, depth) => {
               prepare(
-                native_local_effect_canonical_body_capacity(bytes, nodes, depth),
+                @local.installed_effect_canonical_body_capacity(
+                  bytes, nodes, depth,
+                ),
               )
             })
           } else {

@@ -19,8 +19,12 @@ test "Native completed canonical dependencies retain data without accumulating p
     )
     is Err(_),
   )
-  let old = native_local_effect_dependency_body_capacity(16384, 1024, 20).unwrap()
-  let returned = native_local_effect_canonical_body_capacity(16384, 1024, 20).unwrap()
+  let old = @local.installed_effect_normalized_dependency_capacity(
+    16384, 1024, 20,
+  ).unwrap()
+  let returned = @local.installed_effect_canonical_body_capacity(
+    16384, 1024, 20,
+  ).unwrap()
   // Failure and callback-time backing keep the complete original peak. Only
   // nonescaping parser/index/Unicode families stop accumulating as outputs.
   assert_true(
@@ -31,9 +35,13 @@ test "Native completed canonical dependencies retain data without accumulating p
     @execution.execution_capacity_retained_bytes(returned) <
     @execution.execution_capacity_retained_bytes(old),
   )
-  assert_true(native_local_effect_canonical_body_capacity(0, 1024, 20) is None)
-  assert_true(native_local_effect_canonical_body_capacity(16384, 0, 20) is None)
   assert_true(
-    native_local_effect_canonical_body_capacity(16384, 1024, 0) is None,
+    @local.installed_effect_canonical_body_capacity(0, 1024, 20) is None,
+  )
+  assert_true(
+    @local.installed_effect_canonical_body_capacity(16384, 0, 20) is None,
+  )
+  assert_true(
+    @local.installed_effect_canonical_body_capacity(16384, 1024, 0) is None,
   )
 }

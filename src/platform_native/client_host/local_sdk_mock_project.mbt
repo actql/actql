@@ -167,38 +167,28 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
         }
       }),
     )
-    let reads = []
-    let targets = []
-    for source in declarations {
-      let connection = source._retained_connection
-      for view in source._retained_declaration.views {
-        let subject = (connection, view.resource)
-        if !reads.contains(subject) {
-          reads.push(subject)
-        }
-      }
-      for write in source._retained_writes {
-        let subject = (connection, write.mapping.resource)
-        if !targets.contains(subject) {
-          targets.push(subject)
-        }
-      }
-    }
-    let (principal, preferred) = @host.client_local_product_default_control()
     let prepare = units => self.resources.prepare_account_construction(units)
-    guard @authorization.local_mock_control_connection_prepared(
-        preferred,
+    guard local_project_mock_account_subjects(
+        declarations,
+        selected_declarations.tasks.length(),
+        prepare,
+      )
+      is Some(result) else {
+      return Err(ConfigurationLimit)
+    }
+    guard result is Ok((subjects, targets)) &&
+      @authorization.local_mock_control_connection_prepared(
+        subjects.control_connection,
         None,
         None,
-        reads,
+        subjects.sources,
         targets,
         prepare,
       )
-      is Some(Ok(control_connection)) &&
-      control_connection == preferred else {
+      is Some(Ok(control)) &&
+      control == subjects.control_connection else {
       return Err(ForeignAccount)
     }
-    let task_subjects = []
     let profile = if selected_declarations.registry is Some(_) {
       guard @environment.install_model_mock_profile(limits) is Ok(profile) else {
         return Err(MockProjectInput(InvalidBindings))
@@ -211,16 +201,7 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
       saved_only: inputs is MissingAnswer(_, _),
       explicit_output_policy: project.mock_upstream_model_outputs_file()
       is Some(_),
-      subjects: {
-        account_id: principal,
-        principal,
-        control_connection,
-        sources: reads,
-        model_tasks: task_subjects,
-        request_target: None,
-        update_target: None,
-        signing_key_resource: None,
-      },
+      subjects,
       targets,
       sources: declarations,
       profile,
@@ -289,9 +270,7 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
           answers,
           installation: Some(installation),
         })
-        task_subjects.push(
-          @environment.normalized_public_model_task_materials(normalized).1,
-        )
+        add_local_mock_account_task(subjects, normalized)
       }
     }
     Ok(())

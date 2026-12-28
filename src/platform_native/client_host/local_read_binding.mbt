@@ -839,7 +839,7 @@ fn NativeLocalReadPolicyBinding::selected_policy_cids(
         @host.client_request_identity_relation(bound, original) ==
         @host.SameRequest &&
         cid == actual_policy_cid &&
-        local_read_file_same_request(resolved.request, facts.request) &&
+        resolved.request == facts.request &&
         resolved.public_index_entry_cid == facts.public_index_entry_cid &&
         resolved.result_manifest_cid == facts.result_manifest_cid &&
         resolved.result_artifact_cid == facts.result_artifact_cid &&

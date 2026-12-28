@@ -10,6 +10,7 @@ pub(all) enum NativeResultAccessIssue {
 }
 
 ///|
+#derive(Eq)
 pub(all) struct NativeResultAccessRequest {
   namespace_id : String
   authority_scope_cid : String
@@ -475,7 +476,7 @@ pub fn NativeResultAccessSession::matches_original(
 ) -> Bool {
   !self.closed &&
   physical_equal(self.service.store, store) &&
-  same_material_request(self.request, request)
+  self.request == request
 }
 
 ///|

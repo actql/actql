@@ -28,21 +28,6 @@ fn local_read_issue(issue : @local_host.NativeLocalReadBindingIssue) -> String {
 }
 
 ///|
-fn local_same_read_request(
-  left : @local_result.NativeResultAccessRequest,
-  right : @local_result.NativeResultAccessRequest,
-) -> Bool {
-  left.namespace_id == right.namespace_id &&
-  left.authority_scope_cid == right.authority_scope_cid &&
-  left.run_definition_cid == right.run_definition_cid &&
-  left.principal_id == right.principal_id &&
-  left.purpose == right.purpose &&
-  left.result_name == right.result_name &&
-  left.format == right.format &&
-  left.attempt_id == right.attempt_id
-}
-
-///|
 fn local_saved_delivery_request(
   binding : @local_host.NativeLocalReadPolicyBinding,
   principal : String,
@@ -379,7 +364,7 @@ fn local_admitted_result_stream(
   retained.result_refusal = Some(refusal)
   let authority = @local_result.install_native_result_access_authority(
     queried => {
-      if !local_same_read_request(queried, request) {
+      if queried != request {
         return false
       }
       match
@@ -399,7 +384,7 @@ fn local_admitted_result_stream(
       }
     },
     facts => {
-      if !local_same_read_request(facts.request, request) {
+      if facts.request != request {
         return None
       }
       match binding.admit_read(selected.request, store, facts) {
@@ -423,7 +408,7 @@ fn local_admitted_result_stream(
       }
     },
     delivery => {
-      if !local_same_read_request(delivery.request, request) {
+      if delivery.request != request {
         return false
       }
       if material is None {
@@ -456,7 +441,7 @@ fn local_admitted_result_stream(
     }),
     prepare_first_delivery=if store.uses_combined_publication() {
       Some(facts => {
-        if !local_same_read_request(facts.request, request) {
+        if facts.request != request {
           return None
         }
         match

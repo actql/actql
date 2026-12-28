@@ -974,7 +974,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       }).bind(bytes => @execution.execution_capacity(0L, bytes))
       construction
       .prepare_body_result(
-        native_local_effect_dependency_body_capacity(
+        @local.installed_effect_normalized_dependency_capacity(
           Int32::max(1, bytes),
           Int32::max(1, nodes),
           Int32::max(1, depth),
@@ -1023,7 +1023,9 @@ pub fn prepare_native_local_direct_effect_proposals(
           before_body=Some((bytes, nodes, depth) => {
             construction.prepare_body(
               report,
-              native_local_effect_canonical_body_capacity(bytes, nodes, depth),
+              @local.installed_effect_canonical_body_capacity(
+                bytes, nodes, depth,
+              ),
             )
           }),
         )

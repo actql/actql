@@ -85,7 +85,11 @@ fn registered_saved_mutation_material(
       ])
       is Some(binding_units) &&
       binding_units <= 2147482623 &&
-      native_local_effect_dependency_body_capacity(1024 + binding_units, 24, 4)
+      @local.installed_effect_normalized_dependency_capacity(
+        1024 + binding_units,
+        24,
+        4,
+      )
       is Some(capacity) &&
       fund(capacity.retained_bytes, capacity.execution_bytes) &&
       @installed_effect.installed_http_effect_value_cid({

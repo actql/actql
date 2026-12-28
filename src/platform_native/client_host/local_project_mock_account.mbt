@@ -1,14 +1,9 @@
 ///|
-/// Use the resource from an already admitted Mapping. Host adapters retain
-/// different native Mapping carriers but share the subject selection.
-pub fn[T, W] client_project_mock_account_subjects_by_resource(
-  selected : Array[T],
-  connection : (T) -> String,
-  declaration : (T) -> @row_host.RowDeclaration,
-  writes : (T) -> Array[W],
-  write_resource : (W) -> String,
+/// Build the initial account from the same admitted declarations on CLI and
+/// SDK. The caller retains model ownership and lends only installed tasks.
+pub fn local_project_mock_account_subjects(
+  selected : Array[LocalProjectMockSourceDeclaration],
   task_slots : Int32,
-  task_at : (Int32) -> String?,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Result[
   (@authorization.LocalMockAccountSubjects, Array[(String, String)]),
@@ -18,8 +13,8 @@ pub fn[T, W] client_project_mock_account_subjects_by_resource(
   let mut source_slots = 0L
   let mut target_slots = 0L
   for source in selected {
-    source_slots += declaration(source).views.length().to_int64()
-    target_slots += writes(source).length().to_int64()
+    source_slots += source._retained_declaration.views.length().to_int64()
+    target_slots += source._retained_writes.length().to_int64()
   }
   let total_slots = source_slots + target_slots + task_slots.to_int64()
   guard total_slots <= 2147483647L &&
@@ -53,15 +48,15 @@ pub fn[T, W] client_project_mock_account_subjects_by_resource(
   let tasks : Array[String] = Array(capacity=task_slots)
   let targets : Array[(String, String)] = Array(capacity=target_slots.to_int())
   for source in selected {
-    for view in declaration(source).views {
-      let subject = (connection(source), view.resource)
+    for view in source._retained_declaration.views {
+      let subject = (source._retained_connection, view.resource)
       if !sources.contains(subject) {
         sources.push(subject)
       }
     }
     let previous_sources = targets.length()
-    for write in writes(source) {
-      let subject = (connection(source), write_resource(write))
+    for write in source._retained_writes {
+      let subject = (source._retained_connection, write.mapping.resource)
       let mut duplicate = false
       for index, existing in targets {
         if existing == subject {
@@ -77,16 +72,11 @@ pub fn[T, W] client_project_mock_account_subjects_by_resource(
       }
     }
   }
-  for index in 0..<task_slots {
-    guard task_at(index) is Some(task) else { return Some(Err(())) }
-    if !tasks.contains(task) {
-      tasks.push(task)
-    }
-  }
+  let (principal, control_connection) = @host.client_local_product_default_control()
   let subjects : @authorization.LocalMockAccountSubjects = {
-    account_id: "local-cli",
-    principal: "local-cli",
-    control_connection: "local",
+    account_id: principal,
+    principal,
+    control_connection,
     sources,
     model_tasks: tasks,
     request_target: None,
@@ -98,4 +88,16 @@ pub fn[T, W] client_project_mock_account_subjects_by_resource(
     signing_key_resource: None,
   }
   Some(Ok((subjects, targets)))
+}
+
+///|
+/// Only an installed task may contribute its normalized account resource.
+pub fn add_local_mock_account_task(
+  subjects : @authorization.LocalMockAccountSubjects,
+  normalized : @environment.NormalizedPublicModelTask,
+) -> Unit {
+  let task = @environment.normalized_public_model_task_materials(normalized).1
+  if !subjects.model_tasks.contains(task) {
+    subjects.model_tasks.push(task)
+  }
 }

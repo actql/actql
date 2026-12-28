@@ -59,21 +59,6 @@ pub(all) enum NativeResultMaterialIssue {
 }
 
 ///|
-fn same_material_request(
-  left : NativeResultAccessRequest,
-  right : NativeResultAccessRequest,
-) -> Bool {
-  left.namespace_id == right.namespace_id &&
-  left.authority_scope_cid == right.authority_scope_cid &&
-  left.run_definition_cid == right.run_definition_cid &&
-  left.principal_id == right.principal_id &&
-  left.purpose == right.purpose &&
-  left.result_name == right.result_name &&
-  left.format == right.format &&
-  left.attempt_id == right.attempt_id
-}
-
-///|
 /// Observe only committed metadata through the same actual Store before
 /// allocating the bounded row workspace. Caller authorization remains an
 /// independent prerequisite; this constructor never opens a payload reader.
@@ -203,9 +188,7 @@ pub fn NativeResultMaterialReceiver::matches_request(
   self : NativeResultMaterialReceiver,
   request : NativeResultAccessRequest,
 ) -> Bool {
-  !self.closed &&
-  self.primary is None &&
-  same_material_request(self.request, request)
+  !self.closed && self.primary is None && self.request == request
 }
 
 ///|
@@ -346,7 +329,7 @@ pub fn NativeResultMaterialReceiver::attach(
     self.session is Some(_) ||
     self.primary is Some(_) ||
     !physical_equal(self.store, session.service.store) ||
-    !same_material_request(self.request, session.request) ||
+    self.request != session.request ||
     session.resolved.read.durable_result_binding_cid !=
     self.resolved.read.durable_result_binding_cid ||
     session.resolved.read.material_generation_cid !=

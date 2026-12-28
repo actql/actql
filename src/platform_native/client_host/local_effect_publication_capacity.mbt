@@ -1,52 +1,4 @@
 ///|
-// PublicationContract/RunEvidenceValue and CapturedEffectDependencyBody return
-// immutable span-free canonical values, original wire and typed edge records.
-// Their Source parser/index/NFC controls cannot escape. Keep the COMPLETE old
-// construction/failure peak, but only these actual returned families accumulate
-// beside later constructors. The row decoder below keeps its separate recipe.
-pub fn native_local_effect_canonical_body_capacity(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard native_local_effect_dependency_body_capacity(bytes, nodes, depth)
-    is Some(peak) &&
-    @source.json_tree_retained_construction_extent(
-      nodes,
-      nodes - 1,
-      nodes,
-      0,
-      bytes.to_int64(),
-      keep_spans=false,
-    )
-    is Some(tree) &&
-    @execution.preparation_representation_cost({
-      // One body/node/wire/contract wrapper family and at most one typed
-      // dependency-reference record per original JSON node. Reference strings
-      // borrow the SAME canonical tree; the original wire remains alongside it.
-      record_headers: tree.record_headers + 8L + nodes.to_int64(),
-      reference_slots: tree.reference_slots + 32L + 4L * nodes.to_int64(),
-      scalar_words: tree.scalar_words + 8L,
-      owned_utf16_units: tree.owned_utf16_units + bytes.to_int64() + 71L,
-      owned_wire_bytes: bytes.to_int64(),
-    })
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      retained,
-      @execution.execution_capacity_execution_bytes(peak) -
-      @execution.execution_capacity_retained_bytes(peak),
-      1L,
-    )
-    is Some(complete) else {
-    return None
-  }
-  @execution.execution_capacity(
-    retained,
-    Int64::max(complete, @execution.execution_capacity_execution_bytes(peak)),
-  )
-}
-
-///|
 // These plans return the wire only. The installed capture constructor quotes
 // the later parsed plans alongside the original Capture and dependency tree.
 pub fn native_local_effect_plan_wire_capacity(
@@ -131,7 +83,7 @@ fn native_local_effect_public_manifest_capacity(
     sealed_nodes.to_int64(),
     count.to_int64() + 6L,
   ).to_int()
-  guard native_local_effect_canonical_body_capacity(
+  guard @local.installed_effect_canonical_body_capacity(
       sealed_bytes,
       skeleton_nodes,
       Int32::min(2, depth),
@@ -236,7 +188,7 @@ fn native_local_effect_receipt_body_capacity(
   // parser. Retain that actual full returned tree and wire.
   let sealed_bytes = Int64::min(max_bytes.to_int64(), bytes.to_int64() + 100L).to_int()
   let sealed_nodes = Int64::min(max_nodes.to_int64(), nodes.to_int64() + 1L).to_int()
-  guard native_local_effect_canonical_body_capacity(
+  guard @local.installed_effect_canonical_body_capacity(
       sealed_bytes, sealed_nodes, depth,
     )
     is Some(body) &&

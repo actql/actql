@@ -688,7 +688,7 @@ fn NativeRegisteredMutationOriginal::recovery_binding(
       0L
     })
   guard units <= limits.max_wire_bytes.to_int64() &&
-    native_local_effect_dependency_body_capacity(
+    @local.installed_effect_normalized_dependency_capacity(
       units.to_int(),
       Int32::min(units.to_int(), limits.max_nodes),
       limits.max_depth,

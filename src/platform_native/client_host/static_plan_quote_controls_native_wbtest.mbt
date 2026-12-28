@@ -24,15 +24,7 @@ test "static plan quote controls are retained before any dynamic quote" {
   })
   assert_true(result is Err(CapacityExceeded))
   assert_eq(calls, 1)
-  assert_eq(retained, static_plan_quote_control_bytes)
-  assert_eq(
-    @execution.preparation_representation_cost({
-      ..static_plan_quote_controls,
-      scalar_words: static_plan_quote_controls.scalar_words +
-      static_plan_quote_controls.record_headers,
-    }),
-    Some(retained),
-  )
+  assert_eq(retained, @local.client_static_plan_quote_construction_bytes())
 }
 
 ///|
@@ -64,6 +56,20 @@ test "carrier measurement and issuance quotes keep distinct constructors" {
     reference_name_headers: 1L,
     reference_name_utf16: 4L,
     max_reference_name_utf16: 4L,
+  }
+  for
+    sample in [
+      data,
+      presence,
+      { ..data, graph_branch: true, graph_nodes: 3, graph_edges: 2, },
+    ] {
+    let layout = @local.client_static_plan_carrier_measurement_layout(sample).unwrap()
+    let (retained, cost, placement) = native_static_plan_carrier_measurement_working(
+      sample,
+    ).unwrap()
+    assert_eq(retained, 0L)
+    assert_eq(cost, layout.execution_cost)
+    assert_true(test_matches_target_raw_placement(placement))
   }
   let emitted = @local.client_static_plan_carrier_codec_layout(
     presence,

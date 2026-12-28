@@ -500,24 +500,25 @@ pub fn native_local_effect_import_construction(
   // node consumes a byte. The extra one-byte envelopes bound per-body fixed
   // parser controls/depth stacks (at most the existing 4096 body limit), not
   // another logical byte allowance. This ceiling is never reserved eagerly.
-  let maximum_body = native_local_effect_dependency_body_capacity(
+  let maximum_body = @local.installed_effect_normalized_dependency_capacity(
     wire.max_bytes,
     wire.max_bytes,
     wire.max_depth,
   ).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   })
-  let fixed_body = native_local_effect_dependency_body_capacity(
+  let fixed_body = @local.installed_effect_normalized_dependency_capacity(
     1,
     1,
     wire.max_depth,
   ).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   })
-  let metadata = native_local_effect_dependency_body_capacity(16384, 1024, 20).unwrap_or_else(() => {
-      raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
-    },
-  )
+  let metadata = @local.installed_effect_normalized_dependency_capacity(
+    16384, 1024, 20,
+  ).unwrap_or_else(() => {
+    raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
+  })
   let retained_max = @execution.checked_preparation_add_product(
     retained,
     @execution.execution_capacity_retained_bytes(metadata),
@@ -575,34 +576,6 @@ pub fn native_local_effect_import_construction(
     },
     maximum,
   )
-}
-
-///|
-// The dependency parser actually normalizes keys. Preserve that constructor's
-// complete inventory, plus its owned wire/UTF8 conversion and body carriers.
-// Dimensions come from an original immutable wire, not business policy.
-pub fn native_local_effect_dependency_body_capacity(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard @execution.execution_capacity(0L, 0L) is Some(empty) &&
-    @local.installed_json_effect_response_construction_capacity(
-      empty, bytes, nodes, depth,
-    )
-    is Some(decoded) &&
-    @execution.preparation_representation_cost({
-      record_headers: 4L,
-      reference_slots: 6L + nodes.to_int64(),
-      scalar_words: 2L,
-      owned_utf16_units: bytes.to_int64(),
-      owned_wire_bytes: bytes.to_int64(),
-    })
-    is Some(wire) &&
-    @execution.execution_capacity(wire, wire) is Some(encoded) else {
-    return None
-  }
-  @execution.add_execution_capacity(decoded, encoded)
 }
 
 ///|

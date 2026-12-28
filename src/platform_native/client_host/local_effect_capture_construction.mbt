@@ -194,7 +194,7 @@ pub fn NativeLocalEffectCaptureConstruction::retain_wire(
     Err(_) => return Err(Managed(InsufficientCapacity))
   }
   self.prepare_body_result(
-    native_local_effect_canonical_body_capacity(
+    @local.installed_effect_canonical_body_capacity(
       bytes,
       Int32::min(1024, bytes),
       Int32::min(20, bytes),
@@ -421,7 +421,7 @@ pub fn NativeLocalEffectCaptureConstruction::prepare_canonical(
 ) -> Bool {
   self.prepare_body(
     report,
-    native_local_effect_canonical_body_capacity(bytes, nodes, depth),
+    @local.installed_effect_canonical_body_capacity(bytes, nodes, depth),
   )
 }
 
@@ -596,7 +596,7 @@ pub fn NativeLocalEffectCaptureConstruction::prepare_snapshot(
   depth : Int32,
   previous_workspace_returned~ : Bool = false,
 ) -> Bool {
-  let capacity = native_local_effect_dependency_body_capacity(
+  let capacity = @local.installed_effect_normalized_dependency_capacity(
     bytes, nodes, depth,
   ).bind(peak => {
     // The original logical wire also includes the Relation wrapper, so its

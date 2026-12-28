@@ -38,7 +38,7 @@ fn NativeLocalReadPolicyBinding::observed_read_evidence(
     if physical_equal(observed.binding, self) &&
       @host.client_request_identity_relation(observed.original, original) ==
       @host.SameRequest &&
-      local_read_file_same_request(observed.request, facts.request) &&
+      observed.request == facts.request &&
       observed.bodies.authorization.cid == bodies.authorization.cid &&
       observed.bodies.authorization.wire == bodies.authorization.wire &&
       observed.bodies.ceiling.cid == bodies.ceiling.cid &&
@@ -90,19 +90,4 @@ fn NativeLocalReadPolicyBinding::forget_read_evidence(
   if self.capture is Some(owner) {
     owner.clear_read_evidence_observations()
   }
-}
-
-///|
-fn local_read_file_same_request(
-  left : @result_access.NativeResultAccessRequest,
-  right : @result_access.NativeResultAccessRequest,
-) -> Bool {
-  left.namespace_id == right.namespace_id &&
-  left.authority_scope_cid == right.authority_scope_cid &&
-  left.run_definition_cid == right.run_definition_cid &&
-  left.principal_id == right.principal_id &&
-  left.purpose == right.purpose &&
-  left.result_name == right.result_name &&
-  left.format == right.format &&
-  left.attempt_id == right.attempt_id
 }

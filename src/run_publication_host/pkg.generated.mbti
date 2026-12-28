@@ -2125,8 +2125,6 @@ pub fn client_project_local_file_store_access(String, String) -> @execution_auth
 
 pub fn client_project_local_files_issue_code(ClientProjectLocalFilesIssue) -> String
 
-pub fn[T, W] client_project_mock_account_subjects_by_resource(Array[T], (T) -> String, (T) -> @client_row_source_host.RowDeclaration, (T) -> Array[W], (W) -> String, Int32, (Int32) -> String?, (@execution_authorization.AccountConfigurationConstruction) -> Bool) -> Result[(@execution_authorization.LocalMockAccountSubjects, Array[(String, String)]), Unit]?
-
 pub fn client_project_mock_wire(@json.Json) -> Result[String, @client_row_source_host.RowHostIssue]
 
 pub fn client_project_model_environment_projection_inventory(@check_environment.WireEnvironment, Array[@check_environment.NormalizedPublicModelTask]) -> (@check_environment.ModelTaskLimits, @execution_relation.PreparationRepresentationUnits)?
