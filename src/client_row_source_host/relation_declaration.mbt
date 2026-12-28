@@ -689,8 +689,10 @@ pub fn[E] generate_funded_relation_row_declaration(
   classifications~ : Array[@environment.DataClassification]? = None,
   adopted~ : AdoptedRelationCatalogRead? = None,
   retain_unadopted~ : (RowDeclaration) -> Result[Unit, E] = _ => Ok(()),
+  limits~ : RowDeclarationLimits? = None,
 ) -> Result[RowDeclaration, E] {
-  if adopted.bind(original => {
+  if limits is None &&
+    adopted.bind(original => {
       original.generate(
         connector_id,
         registration,
@@ -716,7 +718,7 @@ pub fn[E] generate_funded_relation_row_declaration(
       registration,
       version,
       views,
-      relation_restore_limits,
+      limits.unwrap_or(relation_restore_limits),
       classifications~,
     )
     .map_err(refusal)
