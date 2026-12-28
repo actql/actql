@@ -7,17 +7,19 @@ Features marked ○ are
 ○ BigQuery writes, Google Cloud Storage loads, procedures, and command
 Effects for query jobs are planned. It is the warehouse to reach for when product
 events, sessions or billing data already live in Google Cloud. The installed
-Source selects columns in BigQuery and evaluates filters and aggregates on
-the Host.
+Source selects columns in BigQuery and pushes down eligible leading `WHERE`
+predicates. The Host rechecks the original predicate and evaluates the
+remaining filters and aggregates.
 
 ## Sources
 
 Every table and view in the configured dataset is a source:
 `bigquery.sessions`, `bigquery.orders`, `bigquery.customers`. Columns and
 types come from the dataset's metadata. Nested and repeated fields are read
-as objects and arrays. A Program's filter on a partition or clustering
-column is evaluated on the Host, so that filter does not reduce the
-BigQuery job's bytes scanned.
+as objects and arrays. A filter on a partition or clustering column reaches
+BigQuery only if it qualifies for [pushdown](#capabilities-and-pushdown).
+Filters evaluated only on the Host leave the BigQuery job's bytes scanned
+unchanged.
 
 A table's key is the `PRIMARY KEY` it declares. BigQuery does not enforce
 primary keys, so the Connector treats the declaration as a claim to verify
@@ -125,7 +127,7 @@ writes. Read and write connections can use separate identities.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The query job selects the required declared columns from a single table or view. |
-| `WHERE` | A leading filter can send comparisons of non-nullable signed 64-bit integer fields to integer literals and equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Each term of an `AND` must qualify. The Host verifies the original predicate over the acquired rows. |
+| `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
 | ○ `ORDER BY`, `LIMIT` pushdown | Evaluated on the Host over the acquired rows. |
 | Aggregates, windows, joins | Evaluated on the Host. |
 

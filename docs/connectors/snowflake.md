@@ -4,9 +4,10 @@ The installed Source reads declared tables and views through Snowflake SQL.
 Features marked ○ are
 [planned](../reference/status.md#status-by-environment).
 
-The churn-risk example reads product usage from Snowflake and evaluates
-filters and aggregates on the Host. ○ Staged file reads, writes, and
-procedure and task commands are planned.
+The installed Source pushes down eligible leading `WHERE` predicates. The
+Host rechecks the original predicate and evaluates the remaining filters
+and aggregates. ○ Staged file reads, writes, and procedure and task commands
+are planned.
 
 ## Sources
 
@@ -112,7 +113,7 @@ the Cloud's secret store instead of an environment variable.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The SQL statement selects the required declared columns from a single table or view. |
-| `WHERE` | A leading filter can send comparisons of non-nullable signed 64-bit integer fields to integer literals and equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Each term of an `AND` must qualify. The Host verifies the original predicate over the acquired rows. |
+| `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
 | ○ `ORDER BY`, `LIMIT` pushdown | Evaluated on the Host over the acquired rows. |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
