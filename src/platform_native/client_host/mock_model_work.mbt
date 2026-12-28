@@ -55,7 +55,7 @@ struct NativeClientMockModelWork {
   mut entry_issue : NativeLocalAdoptionIssue?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
-  mut evaluation_processed : Bool
+  mut has_new_model_entry : Bool
   mut full_evaluation : Bool
   mut evaluation_preparation : NativeModelEvaluationPreparation?
   mut evidence_slots : Array[NativeEvaluationSlot]?
@@ -205,7 +205,7 @@ fn prepare_native_client_model_work(
     entry_issue: None,
     settlement_raw_funding: None,
     settlement: None,
-    evaluation_processed: false,
+    has_new_model_entry: false,
     evidence_slots: None,
     full_evaluation: false,
     evaluation_preparation: None,
@@ -1327,11 +1327,9 @@ pub fn NativeClientMockModelWork::persist_entry_in_original_read(
   }
   match self.persist_model_entry_original(prepared, admission, entry) {
     Ok(attempt) => {
-      // Only new persisted Entries qualify. A restored response or a cold
-      // terminal read cannot create another evaluation receipt.
-      if self.evidence_slots is Some(_) {
-        self.evaluation_processed = true
-      }
+      // This is a Run publication witness even when only a predecessor
+      // was selected for evaluation. Restored Entries never set it.
+      self.has_new_model_entry = true
       self.entry_recorded = true
       self.entry_attempt = Some(attempt)
       Ok(())

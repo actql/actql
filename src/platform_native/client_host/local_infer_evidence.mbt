@@ -20,8 +20,7 @@ pub fn NativeClientMockModelWork::select_evaluation(
     (match self.resumption {
       None => true
       Some({ mode: ClaimedModel, owner: CheckpointOwner(_), .. }) => true
-      Some(resumed) if full && resumed.completion_only() =>
-        resumed.input() is Some({ evaluation: Some(_), .. })
+      Some(resumed) if full && resumed.completion_only() => true
       Some(resumed) => resumed.direct_successor()
     }) &&
     self.active is None &&
@@ -107,11 +106,11 @@ pub fn NativeClientMockModelWork::evaluation_subject(
   // A completed predecessor owns no new Entry. Only the first publication
   // with a newly entered sibling can report its missing inventory. Never
   // select its old response for capture or issue a receipt on a cold read.
-  if !self.evaluation_processed {
+  if !self.has_new_model_entry {
     guard self.resumption is Some(resumed) &&
       resumed.completion_only() &&
       fresh is Some(work) &&
-      work.evaluation_processed &&
+      work.has_new_model_entry &&
       !work.closed &&
       !work.closing &&
       physical_equal(self.capture, work.capture) &&
