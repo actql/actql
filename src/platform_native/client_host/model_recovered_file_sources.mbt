@@ -611,7 +611,21 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_file(
             retain~,
             returned_source_credentials=[],
           )
-        Err(issue) => Err(issue)
+        Err(issue) => {
+          if original_file_result_store_capacity_failure(issue) is Some(failure) {
+            self.defer_model_result_capacity_failure(
+              operation,
+              work.start,
+              publisher,
+              reference,
+              run.compiled,
+              failure,
+              retain,
+              returned_source_credentials=work.returned_source_credentials,
+            )
+          }
+          Err(issue)
+        }
       }
       result.map_err(refuse)
     })
