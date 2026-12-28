@@ -391,7 +391,7 @@ function verifyUnresolvedEffectPresentation(ref: RunReference, state: RunState, 
 
 type HeldLocalUpdate = {ref: RunReference; submissionRef: SubmissionReference; held: RunState};
 type LocalUpdateStep = {host: UpdateHost} & (
-  {kind: 'submit'; document: string} |
+  {kind: 'submit'; document: string; reportTerminal?: boolean} |
   {kind: 'approve'; original: HeldLocalUpdate} |
   {kind: 'resume' | 'replay-read'; original: HeldLocalUpdate; answer: SignedCheckpointAnswer}
 );
@@ -428,7 +428,12 @@ async function runLocalUpdateRestartChild(input: LocalUpdateStep) {
       const submissionRef = client.newSubmission({nonce: 'update-local-once'});
       const run = await client.startSource(input.document, {format: 'json', submissionRef});
       const held = await run.wait({signal: AbortSignal.timeout(12_000)});
-      assert.equal(held.status, 'waiting_checkpoint');
+      assert.equal(held.status, 'waiting_checkpoint', input.reportTerminal ? JSON.stringify({
+        status: held.status,
+        terminalCode: held.terminal_error?.code,
+        physicalStop: held.control?.physical_stop,
+        resultAvailable: held.result_available,
+      }) : undefined);
       assert.ok(held.checkpoint);
       reply = {kind: 'submit', ref: run.ref, submissionRef, held};
     } else {
@@ -789,9 +794,18 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     if (model) assert.deepEqual(model.inputs, []);
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
     const siteQueries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
-    const original = nativeEntry
-      ? await submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document)
-      : await runLocalUpdateStep({host, kind: 'submit', document});
+    const initialGets = org.seen.filter(item => item.method === 'GET').length;
+    const original = await (nativeEntry
+      ? submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document)
+      : runLocalUpdateStep({host, kind: 'submit', document, reportTerminal: mixed})).catch(error => {
+      if (mixed) t.diagnostic(JSON.stringify({
+        siteGets: org.seen.filter(item => item.method === 'GET').length - initialGets,
+        siteQueries: siteQueries().length,
+        patches: writes().filter(item => item.method === 'PATCH').length,
+        posts: writes().filter(item => item.method === 'POST').length,
+      }));
+      throw error;
+    });
     assert.equal(original.kind, 'submit');
     assert.deepEqual(writes(), []);
     if (mixed) assert.equal(siteQueries().length, 1);
