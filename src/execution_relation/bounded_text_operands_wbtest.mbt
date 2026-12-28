@@ -220,7 +220,11 @@ test "Text operands refuse before allocation and clear on exact work exhaustion"
 ///|
 test "Text operands reject changed coordinates projection and foreign source" {
   for change in [0, 1, 2] {
-    let fixture = text_operand_fixture("prefix", "prefix", maximum=17)
+    let fixture = text_operand_fixture(
+      "p".repeat(33),
+      "p".repeat(33),
+      maximum=17,
+    )
     assert_true(step_text_operand_fixture(fixture) is Ok(None))
     assert_true(fixture.cursor.tree is TextRowComparison(_))
     let source = if change == 2 {
@@ -328,7 +332,7 @@ test "arbitrary presence and general cell readers retain the checked path" {
         0,
         1,
       )
-      is Ok(None),
+      is Ok(Some(0)),
     )
   }
   assert_true(
@@ -609,8 +613,8 @@ test "Text operands fence the original input after a funding callback changes cu
 
 ///|
 test "Text operands cannot resume under an equal-valued foreign producer source" {
-  let original = text_operand_fixture("same", "same")
-  let foreign = text_operand_fixture("same", "same")
+  let original = text_operand_fixture("s".repeat(33), "s".repeat(33))
+  let foreign = text_operand_fixture("s".repeat(33), "s".repeat(33))
   assert_true(step_text_operand_fixture(original) is Ok(None))
   assert_true(
     bounded_row_comparison_step_with(
@@ -702,4 +706,26 @@ test "JOIN Text cleanup stops an active index sorter before releasing the source
   assert_true(execution.state.pairs.text_source is None)
   assert_eq(execution.state.workspace.live, 0)
   assert_true(inputs.all(producer_read_available))
+}
+
+///|
+test "short text charges both complete UTF8 operands in one term and keeps the split boundary" {
+  for units in [31, 32, 33] {
+    let text = "x".repeat(units - 2) + "😀"
+    let exact = 1 + 2 * (units + 2)
+    let fixture = text_operand_fixture(text, text, work=exact)
+    let (result, steps) = finish_text_operand_fixture(fixture)
+    assert_true(result is Ok(0))
+    assert_eq(steps == 1, units <= 32)
+    assert_eq(fixture.control.remaining, 0)
+    close_text_operand_fixture(fixture)
+    let short = text_operand_fixture(text, text, work=exact - 1)
+    assert_true(finish_text_operand_fixture(short).0 is Err(Limit))
+    assert_eq(short.control.remaining, 3)
+    close_text_operand_fixture(short)
+  }
+  let pair = text_operand_fixture("a", "b😀", work=6)
+  assert_true(finish_text_operand_fixture(pair).0 is Err(Limit))
+  assert_eq(pair.control.remaining, 3)
+  close_text_operand_fixture(pair)
 }

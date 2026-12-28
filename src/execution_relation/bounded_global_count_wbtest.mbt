@@ -370,7 +370,7 @@ test "bounded keyed count cancels at a numeric sort boundary" {
 ///|
 test "bounded keyed count cancels inside a text comparison" {
   let (control, execution, source) = bounded_global_count_fixture(
-    "[{\"id\":\"bb\"},{\"id\":\"aa\"},{\"id\":\"bb\"}]",
+    "[{\"id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}]",
     keyed=true,
     text_key=true,
     max_work=1000,

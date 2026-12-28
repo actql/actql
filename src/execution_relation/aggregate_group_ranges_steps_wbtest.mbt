@@ -1,6 +1,10 @@
 ///|
 test "aggregate group ranges advance canonical text boundaries" {
-  let table = order_table([Text("𠮷a"), Text("𠮷a"), Text("𠮷b")])
+  let table = order_table([
+    Text("𠮷".repeat(17) + "a"),
+    Text("𠮷".repeat(17) + "a"),
+    Text("𠮷".repeat(17) + "b"),
+  ])
   let control : ControlBudget = { remaining: 1000, max_frames: 0, }
   let workspace = row_workspace(2)
   let state = start_aggregate_group_ranges(
@@ -12,7 +16,7 @@ test "aggregate group ranges advance canonical text boundaries" {
     workspace,
   )
   let mut ranges = None
-  for _ in 0..<200 {
+  for _ in 0..<500 {
     if ranges is None {
       let before = control.remaining
       ranges = advance_aggregate_group_ranges(state).unwrap()
@@ -81,7 +85,7 @@ test "aggregate range cancellation and empty global group keep exact limits" {
   let control : ControlBudget = { remaining: 1000, max_frames: 0, }
   let workspace = { ..row_workspace(4), live: 1, peak: 1, }
   let state = start_aggregate_group_ranges(
-    order_table([Text("𠮷"), Text("𠮷")]),
+    order_table([Text("𠮷".repeat(17)), Text("𠮷".repeat(17))]),
     [0, 1],
     [{ column: 0, descending: false, nulls_first: false, }],
     2,

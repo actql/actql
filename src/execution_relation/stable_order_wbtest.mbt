@@ -292,12 +292,12 @@ test "stable merge preparation charges at most one unit per advance" {
 }
 
 ///|
-test "stable merge charges supplementary text one byte per advance" {
+test "stable merge charges long supplementary text one byte per advance" {
   let table = order_table([
-    Text("𠮷b"),
-    Text("𠮷a"),
-    Text("a"),
-    Text("𠮷a"),
+    Text("𠮷".repeat(17) + "b"),
+    Text("𠮷".repeat(17) + "a"),
+    Text("a".repeat(33)),
+    Text("𠮷".repeat(17) + "a"),
   ])
   let control : ControlBudget = { remaining: 10000, max_frames: 0, }
   let workspace = row_workspace(9)
