@@ -49,7 +49,7 @@ type SourceFreeInput = 'query-text' | 'program';
 type NativePhase = {tag: number; name: string; begins: number; ends: number; active: number; unmatched_end: number};
 type WorkReceipt = ReturnType<typeof requireNativeSourceFreeWorkCounts> & {pid: number};
 type NativeReply = {
-  code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string; elapsedMs?: number;
+  code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string; elapsedMs?: number; pid?: number;
   sourceFreeWork?: WorkReceipt;
 };
 type Cli = (args: readonly string[], cwd: string, expectedCode?: number) => Promise<NativeReply>;
@@ -99,7 +99,7 @@ type AttemptRecord = {
   signal?: string | null; stdout?: string; stderr?: string;
 };
 type InstalledRecord = ChildResult & {command: string; args: readonly string[]; cwd: string; elapsedMs: number;
-  sourceFreeWork?: WorkReceipt};
+  sourceFreeWork?: WorkReceipt; pid?: number};
 type RecordedCommand = InstalledRecord | AttemptRecord;
 type ModelSelection = {requireModelTerminal: boolean; requireDependentModel: boolean};
 type OriginalArtifact = Awaited<ReturnType<typeof verifyNativeCliRelease>>['artifacts'][number];
@@ -1530,10 +1530,11 @@ export async function observeNativeResultByteRefusal({project, cli, assets, libr
   const published = JSON.parse((await command(runProgram)).stdout) as NativeRunState;
   assert.equal(published.status, 'succeeded');
   const before = await snapshot();
+  const readRecords = () => nativeCapacityRunRecords(databasePath);
   await writeFile(programPath, JSON.stringify(source(800)));
   for (let attempt = 1; attempt <= 3; attempt++) {
+    const records = readRecords();
     const refused = await command(runProgram, 1);
-    assert.equal(refused.stdout, '');
     const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
     assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
     const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit ([0-9]+) bytes\)/u
@@ -1541,9 +1542,13 @@ export async function observeNativeResultByteRefusal({project, cli, assets, libr
     assert(limit, refused.stderr);
     assert.equal(Number(limit[3]), resultPayloadBytes);
     assert(Number(limit[1]) > Number(limit[2]));
-    assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
     assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
     assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
+    const failed = await assertNativeCapacityFailedRun(refused, 'ACTQL_E_EXECUTION_LIMIT', readRecords, records,
+      runId => command(['status', runId, '--json']));
+    assert(message.includes('originalSubmissionRequestId=' + failed.run_id));
+    assert.equal(failed.terminal_error.message,
+      `Result publication exceeded its byte limit of ${limit[3]}; requested ${limit[1]} with ${limit[2]} available.`);
     assert.deepEqual(await snapshot(), before, `Result byte-limit refusal ${attempt} must release private staging`);
   }
   await unlink(programPath);
@@ -1715,6 +1720,57 @@ export function nativeInstalledIngressSelection() {
     .map(path => fileURLToPath(new URL(path, import.meta.url)));
 }
 
+function nativeCapacityRunRecords(databasePath: string) {
+  const database = new DatabaseSync(databasePath, {readOnly: true});
+  try {
+    return database.prepare(`
+      SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
+      WHERE namespace IN ('client_submitted_intents', 'client_runs', 'client_run_execution_decisions',
+        'public_index', 'committed_result', 'publication_payload')
+      ORDER BY namespace, record_key
+    `).all();
+  } finally { database.close(); }
+}
+
+async function assertNativeCapacityFailedRun(refused: NativeReply, terminalCode: string,
+  readRecords: () => ReturnType<typeof nativeCapacityRunRecords>, before: ReturnType<typeof nativeCapacityRunRecords>,
+  status: (runId: string) => Promise<NativeReply>) {
+  assert.equal(refused.code, 1);
+  assert.equal(refused.signal, null);
+  const failed = JSON.parse(refused.stdout) as NativeRunState & {
+    control: {physical_stop: string};
+    result_available: boolean;
+    terminal_error: {code: string; message: string};
+  };
+  assert.equal(failed.version, 'actql-run-state/0.1');
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.control.physical_stop, 'confirmed');
+  assert.equal(failed.result_available, false);
+  assert.deepEqual(Object.keys(failed.result_availability), ['answer']);
+  const availability = failed.result_availability.answer as {state: string; reason: string};
+  assert.equal(availability.state, 'unavailable');
+  assert.equal(availability.reason, 'not_published');
+  assert.equal(failed.terminal_error.code, terminalCode);
+  assert.match(failed.run_id, /^sha256:[a-f0-9]{64}$/u);
+  const after = readRecords();
+  const countRuns = (records: typeof after) => records.filter(row => row.namespace === 'client_runs').length;
+  assert.equal(countRuns(after), countRuns(before) + 1);
+  const submitted = (records: typeof after) => records.filter(row => row.namespace === 'client_submitted_intents');
+  const previousSubmissions = new Set(submitted(before).map(row => row.record_key));
+  assert.deepEqual(submitted(after).filter(row => !previousSubmissions.has(row.record_key))
+    .map(row => row.record_key), [failed.run_id]);
+  const publication = (records: typeof after) => records.filter(row => row.namespace === 'public_index' ||
+    row.namespace === 'committed_result' || row.namespace === 'publication_payload');
+  assert.deepEqual(publication(after), publication(before));
+  const cold = await status(failed.run_id);
+  assert.equal(cold.code, 0);
+  assert(refused.pid && cold.pid);
+  assert.notEqual(cold.pid, refused.pid);
+  assert.deepEqual(JSON.parse(cold.stdout), failed);
+  assert.deepEqual(readRecords(), after, 'Cold status must neither start new work nor publish a Result');
+  return failed;
+}
+
 async function observeInstalledSourceFree(input: string, observationPath: string,
   {requireModelTerminal, requireDependentModel}: ModelSelection) {
   const directory = resolve(input), manifest = await verifyNativeCliRelease(directory);
@@ -1743,16 +1799,17 @@ async function observeInstalledSourceFree(input: string, observationPath: string
   const execute = promisify(execFile);
   async function run(command: string, args: readonly string[], cwd = root, expectedCode = 0): Promise<NativeReply> {
     const started = Date.now();
+    const child = execute(command, args, {cwd, env, timeout: 180_000,
+      killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024});
     let result: ChildResult;
     try {
-      result = {...await execute(command, args, {cwd, env, timeout: 180_000,
-        killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024}), code: 0, signal: null};
+      result = {...await child, code: 0, signal: null};
     } catch (error) {
       const failed = error as ChildFailure;
       result = {code: failed.code ?? null, signal: failed.signal ?? null,
         killed: failed.killed ?? false, stdout: failed.stdout ?? '', stderr: failed.stderr ?? ''};
     }
-    const record: InstalledRecord = {command, args, cwd, elapsedMs: Date.now() - started, ...result};
+    const record: InstalledRecord = {command, args, cwd, pid: child.child.pid, elapsedMs: Date.now() - started, ...result};
     records.push(record);
     await writeFile(join(root, 'commands.json'), `${JSON.stringify(records, null, 2)}\n`);
     assert.equal(record.code, expectedCode, `${command}: ${record.code}/${record.signal}\n${record.stdout}\n${record.stderr}`);
@@ -1847,18 +1904,24 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     await phase('Native and workerd filtered, grouped equijoin parity', () =>
       observeNativeWorkerdRelation({root, cli}, 'grouped-join', groupedJoinDocument, groupedJoinRows, groupedJoinLogicalResultCid));
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
+    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+    const readCapacityRecords = () => nativeCapacityRunRecords(join(project, '.actql', stateDirectory, journalDatabaseFile));
+    const capacityStatus = (runId: string) => cli(['status', runId, '--json']);
     await phase('Native byte refusal finishes cleanup before returning the original error', async () => {
       const file = 'capacity-cleanup.json';
       await writeFile(join(project, file), JSON.stringify(relationExecutionByteCapacityProgram()));
+      const before = readCapacityRecords();
       const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
-      assert.equal(refused.stdout, '');
       const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
       assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
       assert.match(message, /execution_bytes limit \(requested [0-9]+ additional bytes, [0-9]+ bytes available, limit 536870912 bytes\)/u);
-      assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
       assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
       assert.match(message, /reconcile with lookup-request; do not resend this operation/u);
       await unlink(join(project, file));
+      const failed = await assertNativeCapacityFailedRun(refused, 'ACTQL_E_EXECUTION_LIMIT',
+        readCapacityRecords, before, capacityStatus);
+      assert(message.includes('originalSubmissionRequestId=' + failed.run_id));
+      assert.match(failed.terminal_error.message, /dimension=execution_bytes; .*policy=536870912;/u);
     });
     const defaultUnionMetadata = await phase('union-metadata', () => observeNativeDefaultUnionMetadata({root, cli: sourceFreeCli}));
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));
@@ -1922,11 +1985,17 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       assert.equal(accepted.status, 'succeeded');
       assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
         [{payload: 'x'}]);
-      for (const program of [relationExecutionByteCapacityProgram(), relationCountCapacityProgram(1, 1000)]) {
+      for (const [program, terminalCode, terminalMessage] of [
+        [relationExecutionByteCapacityProgram(), 'ACTQL_E_EXECUTION_LIMIT', /dimension=execution_bytes; .*policy=536870912;/u],
+        [relationCountCapacityProgram(1, 1000), 'ACTQL_E_UNPUBLISHED_RUN', /Run ended before publication: cause=rows\.row_limit\.$/u],
+      ] as const) {
         await writeProgram(program);
+        const before = readCapacityRecords();
         const refused = await cli(runArgs, project, 1);
-        assert.equal(refused.stdout, '');
         assert.equal(JSON.parse(refused.stderr).code, 'ACTQL_E_EXECUTION_LIMIT');
+        const failed = await assertNativeCapacityFailedRun(refused, terminalCode,
+          readCapacityRecords, before, capacityStatus);
+        assert.match(failed.terminal_error.message, terminalMessage);
       }
       await unlink(programPath);
     });
