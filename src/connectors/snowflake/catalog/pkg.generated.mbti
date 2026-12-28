@@ -65,6 +65,7 @@ pub struct Partition {
 pub(all) enum ResponseIssue {
   InvalidLimits
   BudgetExceeded
+  RowLimit
   InvalidResponse
   InvalidHandle
   DuplicateColumn(String)

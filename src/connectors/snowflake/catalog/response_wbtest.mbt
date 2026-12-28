@@ -347,11 +347,11 @@ test "caller bounds are never expanded by provider metadata" {
     is Err(BudgetExceeded),
   )
   assert_true(
-    project_result_set(bytes, { ..limits, max_rows: 0, }) is Err(BudgetExceeded),
+    project_result_set(bytes, { ..limits, max_rows: 0, }) is Err(RowLimit),
   )
   assert_true(
     project_result_set(bytes, { ..limits, max_total_rows: 0L, })
-    is Err(BudgetExceeded),
+    is Err(RowLimit),
   )
   assert_true(
     project_result_set(bytes, { ..limits, max_nodes: 1, })
@@ -470,9 +470,16 @@ test "later partition observes tighter caller metadata limits" {
   ).unwrap()
   let bytes = @utf8.encode("{\"data\":[[\"b\"]]}")
   let limits = test_limits()
+  assert_true(
+    project_partition(bytes, original, 1, { ..limits, max_total_rows: 1L, })
+    is Err(RowLimit),
+  )
+  assert_true(
+    project_partition(bytes, original, 1, { ..limits, max_rows: 0, })
+    is Err(RowLimit),
+  )
   for
     selected in [
-      { ..limits, max_total_rows: 1L, },
       { ..limits, max_partitions: 1, },
       { ..limits, max_name_units: 1, },
       { ..limits, max_handle_units: 1, },

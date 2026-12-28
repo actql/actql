@@ -263,9 +263,9 @@ for (const scenario of ['success', 'submit-refused', 'filtered'] as const) {
 }
 
 const completionRefusals = [
-  ['row-limit-first', 'ACTQL_E_EXECUTION_LIMIT'],
-  ['row-limit-split', 'ACTQL_E_EXECUTION_LIMIT'],
-  ['row-limit-second', 'ACTQL_E_EXECUTION_LIMIT'],
+  ['row-limit-first', 'ACTQL_E_SOURCE_ROW_LIMIT'],
+  ['row-limit-split', 'ACTQL_E_SOURCE_ROW_LIMIT'],
+  ['row-limit-second', 'ACTQL_E_SOURCE_ROW_LIMIT'],
   ['response-limit', 'ACTQL_E_EXECUTION_LIMIT'],
   ['response-disconnected', 'ACTQL_E_SOURCE_READ_UNAVAILABLE'],
   ['total-mismatch', 'ACTQL_E_SOURCE_INVALID_RESPONSE'],
@@ -290,6 +290,9 @@ for (const [scenario, code] of completionRefusals) {
       assert.equal(state.terminal_error?.code, code, JSON.stringify(state));
       if (code === 'ACTQL_E_EXECUTION_LIMIT') {
         assert.equal(state.terminal_error?.message, 'Source read exceeded its response capacity');
+      }
+      if (code === 'ACTQL_E_SOURCE_ROW_LIMIT') {
+        assert.equal(state.terminal_error?.message, 'Source read exceeded its row limit');
       }
       assert.equal(state.result_available, false);
       await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});

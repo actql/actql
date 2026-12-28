@@ -14,6 +14,7 @@ pub(all) struct QueryLimits {
 pub(all) enum QueryIssue {
   InvalidQueryLimits
   QueryLimit
+  RowLimit
   InvalidQueryResponse
   InvalidQueryJob
   ForeignQueryJob
@@ -554,8 +555,11 @@ pub fn project_query_page(
     return Err(InvalidQueryResponse)
   }
   let total_rows = match @scalar.read_decimal_int64(total) {
-    Ok(value) if value >= 0L && value <= limits.max_total_rows => value
+    Ok(value) if value >= 0L => value
     _ => return Err(QueryLimit)
+  }
+  if total_rows > limits.max_total_rows {
+    return Err(RowLimit)
   }
   let page_token = match @decode.lookup(object, "pageToken") {
     None => None
@@ -611,7 +615,10 @@ pub fn project_query_page(
       }
     _ => return Err(InvalidQueryResponse)
   }
-  if count > limits.max_rows || count.to_int64() > total_rows {
+  if count > limits.max_rows {
+    return Err(RowLimit)
+  }
+  if count.to_int64() > total_rows {
     return Err(QueryLimit)
   }
   let rows : Array[Array[@admitted.CheckedValue]] = []

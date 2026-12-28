@@ -20,6 +20,7 @@ fn bigquery_query_codec_issue(
   issue : @catalog.QueryIssue,
 ) -> @local.InstalledHttpSourceCodecIssue {
   match issue {
+    RowLimit => RowBound
     QueryLimit => ResponseCapacity
     ForeignQueryJob => IdentityMismatch
     _ => InvalidResponse

@@ -18,6 +18,7 @@ pub(all) struct ResponseLimits {
 pub(all) enum ResponseIssue {
   InvalidLimits
   BudgetExceeded
+  RowLimit
   InvalidResponse
   InvalidHandle
   DuplicateColumn(String)
@@ -270,10 +271,11 @@ fn project_result_set_original(
     return Err((None, InvalidResponse))
   }
   let admit = fn() -> Result[ResultSet, ResponseIssue] {
-    if count > limits.max_columns ||
-      partition_count > limits.max_partitions ||
-      total_rows > limits.max_total_rows {
+    if count > limits.max_columns || partition_count > limits.max_partitions {
       return Err(BudgetExceeded)
+    }
+    if total_rows > limits.max_total_rows {
+      return Err(RowLimit)
     }
     let columns : Array[Column] = []
     for index in 0..<count {
@@ -388,12 +390,14 @@ pub fn project_partition(
   }
   // Reusing the same immutable metadata does not bypass a later caller's
   // tighter ceiling. These limits remain observations, not a Source grant.
-  if original.total_rows > limits.max_total_rows ||
-    original.columns.length() > limits.max_columns ||
+  if original.columns.length() > limits.max_columns ||
     original.partitions.length() > limits.max_partitions ||
     original.handle.length() > limits.max_handle_units ||
     original.columns.any(column => column.name.length() > limits.max_name_units) {
     return Err(BudgetExceeded)
+  }
+  if original.total_rows > limits.max_total_rows {
+    return Err(RowLimit)
   }
   if ordinal <= 0 || ordinal >= original.partitions.length() {
     return Err(InvalidPartition)

@@ -128,6 +128,7 @@ pub(all) struct DescriptionLimits {
 pub(all) enum QueryIssue {
   InvalidQueryLimits
   QueryLimit
+  RowLimit
   InvalidQueryResponse
   InvalidQueryJob
   ForeignQueryJob

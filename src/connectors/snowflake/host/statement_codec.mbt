@@ -25,6 +25,7 @@ fn statement_codec_issue(
   issue : @read.ReadIssue,
 ) -> @local.InstalledHttpSourceCodecIssue {
   match issue {
+    Response(RowLimit) => RowBound
     Response(BudgetExceeded) => ResponseCapacity
     WrongStatement => IdentityMismatch
     _ => InvalidResponse

@@ -198,7 +198,7 @@ fn project_rows(
     return Err(InvalidResponse)
   }
   if count > limits.max_rows {
-    return Err(BudgetExceeded)
+    return Err(RowLimit)
   }
   if count.to_int64() != expected_rows {
     return Err(InvalidPartition)

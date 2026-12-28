@@ -34,8 +34,8 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'obse
     const signal = AbortSignal.timeout(30_000);
     const unresolved = scenario === 'observe-refused' || scenario === 'observe-lost' ||
       scenario === 'observe-disconnected' || scenario === 'foreign-completion' || scenario === 'foreign-partition';
-    const capacityRefusal = scenario.startsWith('row-limit-') || scenario === 'response-limit';
-    const completedRefusal = capacityRefusal || scenario === 'response-disconnected';
+    const rowRefusal = scenario.startsWith('row-limit-');
+    const completedRefusal = rowRefusal || scenario === 'response-limit' || scenario === 'response-disconnected';
     const outcome = unresolved ? 'unknown' : scenario === 'post-refused' ? 'refused'
       : completedRefusal ? 'completed-refusal' : 'success';
     let reference;
@@ -65,7 +65,11 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'obse
         assert.equal(reconciled.result_available, false);
       }
       if (outcome === 'refused') assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_HTTP_REJECTED');
-      if (capacityRefusal) {
+      if (rowRefusal) {
+        assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_ROW_LIMIT');
+        assert.equal(state.terminal_error?.message, 'Source read exceeded its row limit');
+      }
+      if (scenario === 'response-limit') {
         assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
         assert.equal(state.terminal_error?.message, 'Source read exceeded its response capacity');
       }

@@ -512,7 +512,7 @@ test "query aggregate value node text row total and token limits fail without pa
   )
   assert_true(
     project_query_page(projection, qjob(), bytes, { ..qlimits(), max_rows: 1, })
-    is Err(QueryLimit),
+    is Err(RowLimit),
   )
   assert_true(
     project_query_page(projection, qjob(), bytes, {
@@ -533,7 +533,7 @@ test "query aggregate value node text row total and token limits fail without pa
       ..qlimits(),
       max_total_rows: 1L,
     })
-    is Err(QueryLimit),
+    is Err(RowLimit),
   )
   assert_true(
     project_query_page(
@@ -542,7 +542,7 @@ test "query aggregate value node text row total and token limits fail without pa
       qbody(fields, [], total="101"),
       qlimits(),
     )
-    is Err(QueryLimit),
+    is Err(RowLimit),
   )
   assert_true(
     project_query_page(
@@ -728,7 +728,16 @@ test "query original Job obeys a later tighter byte ceiling without changing its
 test "query totals are exact bounded integers and zero omitted rows remain distinct from missing nonzero rows" {
   let fields = [field("s", "STRING")]
   let projection = qprojection(fields)
-  for total in ["9007199254740993", "18446744073709551615", "-1", "1.5"] {
+  assert_true(
+    project_query_page(
+      projection,
+      qjob(),
+      qbody(fields, [], total="9007199254740993"),
+      qlimits(),
+    )
+    is Err(RowLimit),
+  )
+  for total in ["18446744073709551615", "-1", "1.5"] {
     assert_true(
       project_query_page(
         projection,
