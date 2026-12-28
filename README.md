@@ -371,12 +371,13 @@ algebras: RelA, SGA, VecA, and TEA.)
 The Connector catalogue covers the integrations below. This preview does not
 claim live-service qualification for every provider; mock examples run without
 those services or credentials. Check each Connector's documented scope and setup.
+The ○ mark means planned.
 
 | | |
 | --- | --- |
 | Databases & warehouses | Snowflake · BigQuery · DuckDB |
 | SaaS | Salesforce · HubSpot · Slack · Notion · kintone · GitHub · Tableau |
-| Google | Google Sheets · Google Drive · Gmail · Google Calendar |
+| Google | Google Sheets · ○ Google Drive · Gmail · Google Calendar |
 | Storage & files | Amazon S3 · Google Cloud Storage · local files |
 
 Each Connector's sources, Effects, operations and setup are on its page under
