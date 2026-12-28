@@ -14,11 +14,8 @@ separately from the Site.
 
 The installation selects the database file, schema, table or view, and query
 alias. Programs can read the declared relations through their adopted aliases.
-Columns and types come from the file's catalog. A table's
-key is the `PRIMARY KEY` or `UNIQUE` constraint it declares; DuckDB enforces
-those constraints, so a declared key is a fact the Connector relies on. A
-table without a constraint can still be written when the connection declares
-the key columns for it, and the Connector verifies uniqueness before a write.
+Columns and types come from the file's catalog. A declared `PRIMARY KEY` or
+`UNIQUE` constraint provides key evidence for read planning.
 
 Parquet and CSV files that DuckDB can read are exposed through the
 [Local files](local-files.md) Connector instead; this Connector is for the
@@ -45,15 +42,15 @@ tables inside the database file.
 | `MAP` | `json` | |
 | `JSON` | `json` | |
 | `UUID` | `string` | |
-| `ENUM` | `string` | Writes of a value outside the enum fail the item. |
+| `ENUM` | `string` | |
 
-Writes convert in the other direction with the same rules; a value that does
-not fit the target column fails `check` when it is known statically and the
-item otherwise, never silently truncates.
+For planned writes, those conversions apply in the other direction. An
+out-of-range value or an unknown enum label would fail at `check` if known
+statically, or fail the Effect item otherwise.
 
 ## Effects and operations
 
-Record Effects write by key:
+○ The planned record Effects write by key.
 
 - ○ **insert** — `EFFECT INSERT duckdb.customer_sentiment (col, …)`.
 - ○ **update** — `EFFECT UPDATE duckdb.customer_sentiment ID customer_id SET (…)`.
@@ -61,14 +58,13 @@ Record Effects write by key:
   applied as `INSERT … ON CONFLICT DO UPDATE`.
 - ○ **delete** — `EFFECT DELETE duckdb.customer_sentiment ID customer_id`.
 
-The key named by `ID` must identify exactly one row. A declared `PRIMARY KEY`
-or `UNIQUE` constraint guarantees that; for a key the connection declares
-without a constraint, the Connector verifies it when it builds the Preview,
-and a key that matches several rows makes that item `failed`. An update whose
-source rows carry two different values for the same key is refused at
-`check`.
+The planned `ID` selection requires exactly one matching row. A declared
+`PRIMARY KEY` or `UNIQUE` constraint supplies that evidence. When the connection
+selects key columns without a constraint, the planned Preview would verify
+their uniqueness and fail an item if the key matches several rows. Conflicting
+updates for the same key would fail at `check`.
 
-Tables and content:
+○ Table creation and file copies are also planned.
 
 - ○ **create table** — `|> CREATE [OR REPLACE] TABLE duckdb.active_usage`
   writes the rows as a whole table in the database file.
@@ -76,8 +72,6 @@ Tables and content:
   copies the row's `content` (from `SERIALIZE` or a `contents` source) to a
   file under the connection's `root`, through DuckDB's `COPY`. The path is
   resolved under `root`; a Program cannot name a path outside it.
-
-DuckDB has no operations: everything it does is a read, a write or a table.
 
 ## Use a provisioned Local Source
 
@@ -154,14 +148,13 @@ reconciled from it; the file's checksum alone is not evidence. There is no netwo
 
 ## Limits and cost
 
-- The database file is opened by the Host process. Two Hosts must not write
-  the same file at the same time; the Connector takes DuckDB's file lock and
-  a second writer fails to open the connection rather than corrupting it.
+- The installed Source opens the selected database file read-only in the Host
+  process.
 - Large results stay inside DuckDB until the Program needs them in the
   engine; the Program's row and byte limits apply to what crosses that
   boundary.
-- Reads and writes cost nothing beyond local CPU, memory and disk; the Host's
-  memory ceiling bounds how much DuckDB may hold.
+- Reads use local CPU, memory and disk. The Host's memory ceiling bounds
+  how much DuckDB may hold.
 
 ## Example
 
