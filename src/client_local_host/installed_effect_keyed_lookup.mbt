@@ -73,6 +73,22 @@ pub fn installed_effect_keyed_lookup_original(
 }
 
 ///|
+fn keyed_effect_response_inventory_counts(
+  reservations : Int32,
+  holdings : Int32,
+  rows : Int32,
+) -> (Int32, Int32)? {
+  // Each distinct response can retain its Content custody reservation and
+  // the settled physical attempt that still owns the captured row holding.
+  guard rows >= 0 &&
+    rows <= (2147483647 - reservations) / 2 &&
+    rows <= 2147483647 - holdings else {
+    return None
+  }
+  Some((reservations + 2 * rows, holdings + rows))
+}
+
+///|
 /// Start the existing lookup from this Run's exact captured left. The actual
 /// count grows the same original census before allocating response receivers;
 /// it neither predicts unseen rows nor grants their read/Effect permission.
@@ -142,8 +158,6 @@ pub fn start_installed_effect_keyed_capture_input(
     }
   }
   guard left_rows is Some(rows) &&
-    rows <= 2147483647 - inventory.reservations &&
-    rows <= 2147483647 - inventory.holdings &&
     owner.preparation is Some(PlannedEffectManaged(_, after)) &&
     physical_equal(after, plan) &&
     plan.keyed_inventory is Some(current) &&
@@ -152,9 +166,13 @@ pub fn start_installed_effect_keyed_capture_input(
     @publication_host.client_effect_keyed_original_current(original) else {
     return Err(ForeignOriginal)
   }
-  let reservations = inventory.reservations + rows
-  let holdings = inventory.holdings + rows
-  guard @resources.preparation_inventory_initial_control_slots(
+  guard keyed_effect_response_inventory_counts(
+      inventory.reservations,
+      inventory.holdings,
+      rows,
+    )
+    is Some((reservations, holdings)) &&
+    @resources.preparation_inventory_initial_control_slots(
       inventory.reservations,
       inventory.holdings,
       0,
