@@ -1,0 +1,93 @@
+name: Ordered File Model reply loss
+on:
+  push:
+    branches: [diagnostics/e-ordered-file-model-reply-loss-e26]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  ordered-file-model-reply-loss:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE_SHA: e26e9cd16fba644a8cf3db3a9a25e1e05598e005
+      SOURCE_RUN: '52249666325'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - name: Verify the test-only overlay
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
+          git diff --name-only "$SOURCE_SHA" HEAD | diff -u - <(printf '%s\n' \
+            .github/workflows/ordered-file-model-reply-loss-proof.yml \
+            scripts/fixtures/installed-dependent-model.fixture.mts \
+            scripts/native-cli-model-scenario.mts \
+            scripts/test-installed-local-source-interop.mts)
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Install the original Native and Node packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$(uname -s)/$(uname -m)" = Linux/x86_64
+          originals="$RUNNER_TEMP/ordered-model-originals"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir -p "$originals/native" "$originals/node" "$consumer"
+          fetch_archive() {
+            local name="$1" target="$2" original id digest
+            original="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?name=$name" | \
+              jq -er --arg source "$SOURCE_SHA" --argjson run "$SOURCE_RUN" --arg name "$name" \
+                '[.artifacts[] | select(.name == $name and .workflow_run.id == $run and .workflow_run.head_sha == $source and .expired == false)] |
+                 select(length == 1) | .[0] | [.id, .digest] | @tsv')"
+            read -r id digest <<< "$original"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$originals/$target.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "$originals/$target.zip" | sha256sum -c -
+            unzip -q "$originals/$target.zip" -d "$originals/$target"
+          }
+          fetch_archive "native-cli-linux-local-$SOURCE_RUN-1" native
+          fetch_archive "actql-client-packages-$SOURCE_RUN-1-$SOURCE_SHA" node
+          jq -e --arg source "$SOURCE_SHA" '.revision == $source' "$originals/node/packed-client-packages.json"
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$originals/node"/*.tgz "$originals/native/release"/*.tgz "@duckdb/node-api@$version"
+          platform="$consumer/node_modules/@actql/cli-linux-x64-gnu"
+          local_runtime="$consumer/node_modules/@actql/local-node/_build/local-runtime"
+          cmp "$platform/artifact.json" "$local_runtime/artifact.json"
+          cmp "$platform/local-runtime.json" "$local_runtime/local-runtime.json"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Exercise the ordered File Effect after the second Model reply is lost
+        shell: bash
+        run: |
+          node --input-type=module <<'JS' 2>&1 | tee "$RUNNER_TEMP/ordered-file-model-reply-loss.log"
+          import assert from 'node:assert/strict';
+          import {mkdtemp, realpath} from 'node:fs/promises';
+          import {join} from 'node:path';
+          import {checkOrderedFileModelReplyLoss} from './scripts/fixtures/installed-dependent-model.fixture.mjs';
+          import {admitInstalledNativeArtifact} from './scripts/native-cli-artifact-reader.mjs';
+          const {RUNNER_TEMP, SOURCE_SHA: sourceSha} = process.env;
+          const consumer = join(RUNNER_TEMP, 'phase2-source-consumer');
+          const platformPackage = join(consumer, 'node_modules/@actql/cli-linux-x64-gnu');
+          const artifact = await admitInstalledNativeArtifact(platformPackage, sourceSha);
+          const path = await mkdtemp(join(await realpath(RUNNER_TEMP), 'ordered-file-model-'));
+          const report = [];
+          console.log(JSON.stringify({sourceSha: artifact.sourceSha, binarySha256: artifact.binarySha256}));
+          await checkOrderedFileModelReplyLoss({artifact, platformPackage, consumer, sourceSha, scratch: {path}, report});
+          assert.equal(report.length, 1);
+          console.log(JSON.stringify(report[0]));
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ordered-file-model-reply-loss-${{ github.run_id }}
+          path: ${{ runner.temp }}/ordered-file-model-reply-loss.log
+          if-no-files-found: warn
