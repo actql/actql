@@ -973,23 +973,32 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
     guard original is Some((settings, authorization)) else {
       return Err(ModelAuthorizationOriginalChanged)
     }
+    // Match InstalledLocalSubmission::request_source_context. The adopted SDK
+    // binds registered Effects before adding File and Project declarations.
+    let request_environment = () => {
+      self
+      .adopted_sdk_request_environment_in_original_read(policy)
+      .bind(context => {
+        self.registered_effect_request_environment_in_original_read(
+          context,
+          policy.effect_preparation_visibility(self),
+        )
+      })
+      .map_err(issue => {
+        NativeLocalModelApprovalIssue::ModelAuthorizationAdoption(issue)
+      })
+    }
     if project_selection is Some(cid) {
       return self.project_file_model_recovery_approval_in_original_read(
         settings,
         authorization,
         cid,
         () => {
-          if settings.source_file is None {
-            return self
-              .adopted_operator_environment_in_original_read()
-              .map_err(issue => ModelAuthorizationAdoption(issue))
-              .map(environment => (environment, None))
-          }
-          self
-          .adopted_sdk_source_in_original_read()
-          .map_err(issue => ModelAuthorizationAdoption(issue))
-          .bind(adopted => {
-            guard adopted is Some(context) &&
+          request_environment().bind(context => {
+            if settings.source_file is None && context.source is None {
+              return Ok((context.environment, None))
+            }
+            guard settings.source_file is Some(_) &&
               context.source is Some(sources) &&
               sources.allows_project_directory() else {
               return Err(ModelAuthorizationSourceBindingRequired)
@@ -1000,59 +1009,43 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       )
     }
     if settings.source_file is None {
-      // Restore the same registered Effect projection bound during submission.
-      return self
-        .adopted_sdk_request_environment_in_original_read(policy)
-        .bind(context => {
-          self.registered_effect_request_environment_in_original_read(
-            context,
-            policy.effect_preparation_visibility(self),
+      return request_environment().bind(context => {
+        let environment = context.environment
+        let selected = match self.project_source_selection_in_original_read() {
+          Ok(value) => value
+          Err(issue) => return Err(ModelAuthorizationAdoption(issue))
+        }
+        let check = match selected {
+          Some(selection) =>
+            self
+            .prepare_selected_project_file_check(
+              selection,
+              environment,
+              settings.principal,
+            )
+            .map(project => project.map(value => value.0))
+          None =>
+            self
+            .prepare_project_listing_check(
+              environment,
+              settings.principal,
+              None,
+            )
+            .map(project => project.map(value => value.check.environment))
+        }
+        check
+        .map_err(_ => ModelAuthorizationBindingUnavailable)
+        .bind(project => {
+          self.source_free_model_approval_in_original_read(
+            settings,
+            authorization,
+            project.unwrap_or(environment),
           )
         })
-        .map_err(issue => ModelAuthorizationAdoption(issue))
-        .bind(context => {
-          let environment = context.environment
-          let selected = match
-            self.project_source_selection_in_original_read() {
-            Ok(value) => value
-            Err(issue) => return Err(ModelAuthorizationAdoption(issue))
-          }
-          let check = match selected {
-            Some(selection) =>
-              self
-              .prepare_selected_project_file_check(
-                selection,
-                environment,
-                settings.principal,
-              )
-              .map(project => project.map(value => value.0))
-            None =>
-              self
-              .prepare_project_listing_check(
-                environment,
-                settings.principal,
-                None,
-              )
-              .map(project => project.map(value => value.check.environment))
-          }
-          check
-          .map_err(_ => ModelAuthorizationBindingUnavailable)
-          .bind(project => {
-            self.source_free_model_approval_in_original_read(
-              settings,
-              authorization,
-              project.unwrap_or(environment),
-            )
-          })
-        })
+      })
     }
-    self
-    .adopted_sdk_source_in_original_read()
-    .map_err(issue => ModelAuthorizationAdoption(issue))
-    .bind(source => {
-      guard source is Some(context) &&
-        context.source is Some(sources) &&
-        sources.originals.length() == 1 else {
+    request_environment().bind(context => {
+      guard context.source is Some(sources) && sources.originals.length() == 1 else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
       let selected_source = sources.originals[0]
