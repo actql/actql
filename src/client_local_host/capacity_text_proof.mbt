@@ -210,6 +210,66 @@ fn client_local_decimal_text_bound(
 }
 
 ///|
+fn client_local_closed_text_graph(
+  graph : @strategy.CheckedDAG?,
+  graph_offset : Int32,
+  sequence_count : Int32,
+  max_work : Int32,
+) -> @strategy.CheckedDAG? {
+  guard graph is Some(graph) &&
+    graph_offset == 0 &&
+    @strategy.graph_captured_prefix(graph) == 0 &&
+    @strategy.graph_task_count(graph) == sequence_count &&
+    sequence_count > 0 &&
+    max_work > 0 else {
+    return None
+  }
+  Some(graph)
+}
+
+///|
+// Debit the caller's proof work in traversal order. Each input must borrow
+// exactly one preceding member of the same checked graph.
+fn client_local_closed_text_task_preparation(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  owner : @lower.BoundPrepared,
+  remaining : Ref[Int32],
+) -> @lower.Prepared? {
+  if remaining.val < 1 {
+    return None
+  }
+  remaining.val -= 1
+  guard @strategy.graph_task_owner(graph, task) is Some(expected) &&
+    physical_equal(owner, expected) else {
+    return None
+  }
+  let prepared = @lower.bound_preparation(owner)
+  for input in 0..<@lower.preparation_input_count(prepared) {
+    let mut found = false
+    for index in 0..<@strategy.graph_data_count(graph) {
+      if remaining.val < 1 {
+        return None
+      }
+      remaining.val -= 1
+      guard @strategy.graph_data_at(graph, index) is Some(edge) else {
+        return None
+      }
+      if edge.consumer == task && edge.input == input {
+        if found || edge.producer < 0 || edge.producer >= task {
+          return None
+        }
+        found = true
+      }
+    }
+    if !found {
+      return None
+    }
+  }
+  Some(prepared)
+}
+
+///|
 // Borrow cached literal geometry only through the same closed checked graph.
 // Field selection, filtering, sorting, limiting and proved scalar bindings
 // cannot create Text. Actual immutable parameter literals contribute their own
@@ -225,12 +285,13 @@ fn client_local_original_values_copy_text_bound(
   graph_offset : Int32,
   max_work~ : Int32 = client_local_schema_proof_work(),
 ) -> (Int32, Int32, Int32)? {
-  guard graph is Some(graph) &&
-    graph_offset == 0 &&
-    @strategy.graph_captured_prefix(graph) == 0 &&
-    @strategy.graph_task_count(graph) == sequences.length() &&
-    !sequences.is_empty() &&
-    max_work > 0 else {
+  guard client_local_closed_text_graph(
+      graph,
+      graph_offset,
+      sequences.length(),
+      max_work,
+    )
+    is Some(graph) else {
     return None
   }
   let remaining = Ref(max_work)
@@ -238,39 +299,13 @@ fn client_local_original_values_copy_text_bound(
   let mut literal_seeds = 0
   let mut text_fields = 0L
   for task, sequence in sequences {
-    if remaining.val < 1 {
-      return None
-    }
-    remaining.val -= 1
     let original = @execution.generated_prepared_sequence(sequence)
     let owner = @lower.sequence_owner(original)
-    guard @strategy.graph_task_owner(graph, task) is Some(expected) &&
-      physical_equal(owner, expected) else {
+    guard client_local_closed_text_task_preparation(
+        graph, task, owner, remaining,
+      )
+      is Some(prepared) else {
       return None
-    }
-    let prepared = @lower.bound_preparation(owner)
-    // Each input must borrow a preceding member of this SAME checked graph.
-    // Missing, supplied and captured inputs cannot inherit literal geometry.
-    for input in 0..<@lower.preparation_input_count(prepared) {
-      let mut found = false
-      for index in 0..<@strategy.graph_data_count(graph) {
-        if remaining.val < 1 {
-          return None
-        }
-        remaining.val -= 1
-        guard @strategy.graph_data_at(graph, index) is Some(edge) else {
-          return None
-        }
-        if edge.consumer == task && edge.input == input {
-          if found || edge.producer < 0 || edge.producer >= task {
-            return None
-          }
-          found = true
-        }
-      }
-      if !found {
-        return None
-      }
     }
     for step in 0..<@lower.sequence_count(original) {
       if remaining.val < 1 {
