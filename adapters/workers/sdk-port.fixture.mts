@@ -1,5 +1,6 @@
-// Independent ABI replies for testing the SDK transport on workerd. The
+// Independent ABI replies for testing the installed SDK transport. The
 // installed runtime's admission and journal have separate acceptance cases.
+import type {Client} from '@actql/sdk';
 import {openInstalledSdkHost, type InstalledSdkOperations, type InstalledSdkPorts} from '../host-common/installed-sdk-port.mjs';
 import {authorizedLocalResultFrames} from '../host-node/in-process-result.mjs';
 import {originalSubmission, readySubmissionAttempt, submissionEpoch} from '../../packages/sdk/submission-fixture.mjs';
@@ -19,7 +20,11 @@ const state = {version: 'actql-run-state/0.1', run_id: 'worker-run', revision: 4
 const ok = <T,>(value: T) => ({$tag: 1 as const, _0: value});
 const wire = (value: unknown) => ok(JSON.stringify(value));
 
-async function exercise() {
+export async function exercise({signal, observeClient, observeWaitSignal}: {
+  signal?: AbortSignal;
+  observeClient?: (client: Client) => void;
+  observeWaitSignal?: (signal: AbortSignal) => void;
+} = {}) {
   const events: string[] = [];
   const original = {}, lease = {};
   const check = (value: unknown, name: string) => {
@@ -37,7 +42,11 @@ async function exercise() {
       return wire(readySubmissionAttempt(JSON.parse(request), {ref, durability: 'volatile', revision: 1}));
     },
     async clientInstalledLocalStatus(value) {check(value, 'status'); return wire(state);},
-    async clientInstalledLocalWait(value) {check(value, 'wait'); return wire(state);},
+    async clientInstalledLocalWait(value, _request, _now, _stopped, delay) {
+      check(value, 'wait');
+      if (observeWaitSignal !== undefined) await delay(0);
+      return wire(state);
+    },
     async clientInstalledLocalRead(value, request, write, finish) {
       check(value, 'read');
       if (JSON.parse(request).format !== 'jsonl') throw Error('InvalidDelivery');
@@ -63,16 +72,21 @@ async function exercise() {
   const ports: InstalledSdkPorts = {authorizedLocalResultFrames, now: Date.now, requestSite: () => undefined,
     engine: () => async () => {throw Error('UnexpectedEngine');},
     discoverSite: async () => {throw Error('UnexpectedDiscovery');},
-    observeOperation: undefined, decision: undefined, yieldTurn: async () => true, delay: async () => true};
+    observeOperation: undefined, decision: undefined, yieldTurn: async () => true,
+    async delay(_milliseconds, pending) {
+      observeWaitSignal?.(pending);
+      return true;
+    }};
   const host = await openInstalledSdkHost(operations as InstalledSdkOperations, ok(original), false,
     async () => ({connectionOptions, ports}));
   try {
     const client = await host.connect();
+    observeClient?.(client);
     try {
       const run = await client.startSource('{"version":"actql/0.1"}',
         {format: 'json', submissionRef: originalSubmission('worker'), attemptId: 'first'});
       const status = await run.status();
-      const waited = await run.wait();
+      const waited = await run.wait({signal});
       const rows = await run.result('answer').all();
       const cancelled = await run.cancel({cancelId: 'original', expectedRevision: 19});
       return {status: status.status, waited: waited.status, rows, cancellation: cancelled.kind, events};

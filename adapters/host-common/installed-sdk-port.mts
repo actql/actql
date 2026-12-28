@@ -108,6 +108,10 @@ export type InstalledSdkPorts = Readonly<{
   now: () => number;
 }>;
 
+// A timeout-backed composite can outlive the connection. Do not capture
+// the closing client's stack in its abort reason.
+const connectionClosed = Object.freeze(new DOMException('This operation was aborted', 'AbortError'));
+
 // One SDK connection owns one lease. Host-owned work after a committed
 // resolution must be able to finish after the requesting client disconnects.
 function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
@@ -302,7 +306,7 @@ function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
       },
       seal() {
         host.clientSealInstalledLocalSdk(lease);
-        lifetime.abort();
+        lifetime.abort(connectionClosed);
       },
       async close() {
         requireHostOperationReply(await host.clientCloseInstalledLocalSdk(lease));

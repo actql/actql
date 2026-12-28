@@ -31,6 +31,7 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
+
 import {checkReasonSchemaCid, checkOutcomeSchemaCid} from '@actql/client-wire';
 import {connect, ClientError, getCheckInput, getSubmissionInput, getSubmissionOutcome, explainSubmission, explainRunObservationFailure, resolveCheckLocation, explainCheckReason, explainCheckOutcome, getCheckPresentationInfo} from './index.mjs';
 import {submissionEpoch, originalSubmission, readySubmissionAttempt, submissionAttempt} from './submission-fixture.mjs';
@@ -38,6 +39,48 @@ import type {ConnectionOptions, SubmissionReference} from './index.mjs';
 
 type RequestFixture = {body: string; headers: Record<string, string>};
 type RecordedRequest = {operation: string | undefined; body: Record<string, unknown>; headers?: Record<string, string>};
+
+test('completed timeout-backed waits do not retain closed SDK clients', t => {
+  const fixture = new URL('../../adapters/workers/sdk-port.fixture.mjs', import.meta.url);
+  const output = execFileSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {setImmediate as turn} from 'node:timers/promises';
+    import {exercise} from ${JSON.stringify(fixture.href)};
+
+    const clients = [];
+    const callerSignals = [];
+    for (let index = 0; index < 5; index++) {
+      const signal = AbortSignal.timeout(60_000);
+      callerSignals.push(signal);
+      let waitSignal;
+      const result = await exercise({
+        signal,
+        observeClient(client) { clients.push(new WeakRef(client)); },
+        observeWaitSignal(pending) {
+          assert.equal(pending.aborted, false);
+          waitSignal = pending;
+        },
+      });
+      assert.equal(result.waited, 'succeeded');
+      assert.deepEqual(result.events.slice(-3), ['seal', 'release', 'close']);
+      assert.equal(waitSignal.aborted, true);
+      const {name, message, code} = waitSignal.reason;
+      assert.deepEqual({name, message, code},
+        {name: 'AbortError', message: 'This operation was aborted', code: 20});
+    }
+
+    for (let pass = 0; pass < 8; pass++) {
+      await turn();
+      globalThis.gc();
+    }
+    assert.ok(callerSignals.every(signal => !signal.aborted));
+    console.log(JSON.stringify({node: process.version, closed: clients.length,
+      retained: clients.filter(ref => ref.deref() !== undefined).length}));
+  `], {encoding: 'utf8', timeout: 20_000});
+  const observed = JSON.parse(output);
+  t.diagnostic(output.trim());
+  assert.deepEqual(observed, {node: process.version, closed: 5, retained: 0});
+});
 
 test('check presentation revisions are immutable and separate from schema identity', () => {
   for (const [options, locale] of [[undefined, 'en'], [{locale: 'en'}, 'en'],
