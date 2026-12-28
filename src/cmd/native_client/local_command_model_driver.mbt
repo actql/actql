@@ -123,7 +123,7 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
             @local_values.ModelAwaitPhysical(() => {
               let refusal = Ref(None)
               let driven = in_original_read(() => {
-                self.drive_original_model_io(
+                self.original.drive_original_model_io(
                   work,
                   store,
                   require_call=true,

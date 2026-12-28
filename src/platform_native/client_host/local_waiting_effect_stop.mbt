@@ -11,6 +11,32 @@ priv struct NativeWaitingCheckpointProducer {
 }
 
 ///|
+fn NativeWaitingCheckpointProducer::from_waiting_effect(
+  waiting : NativeClientRunRecord,
+  request : @host.ClientRequestIdentity,
+  definition_cid : String,
+  prior_waiting_revision : Int64?,
+) -> NativeWaitingCheckpointProducer? {
+  guard waiting.checkpoint is Some(checkpoint) &&
+    @host.client_effect_run_checkpoint(checkpoint.artifact) &&
+    checkpoint.state.status == @publication.WaitingCheckpoint &&
+    checkpoint.resolution_cid is None &&
+    waiting.publication_binding is Some(store_binding) else {
+    return None
+  }
+  Some({
+    request,
+    definition_cid,
+    store_binding,
+    revision: waiting.revision,
+    checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+    state_wire: checkpoint.state.wire,
+    kind: checkpoint.artifact.checkpoint.kind,
+    prior_waiting_revision,
+  })
+}
+
+///|
 fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   self : Self,
   reference : NativeClientSubmissionReference,
@@ -23,11 +49,13 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(host.journal, start.journal) &&
-    waiting.checkpoint is Some(checkpoint) &&
-    @host.client_effect_run_checkpoint(checkpoint.artifact) &&
-    checkpoint.state.status == @publication.WaitingCheckpoint &&
-    checkpoint.resolution_cid is None &&
-    waiting.publication_binding is Some(binding) else {
+    NativeWaitingCheckpointProducer::from_waiting_effect(
+      waiting,
+      start.request,
+      start.definition_cid,
+      None,
+    )
+    is Some(producer) else {
     return Err(Journal(CustodyLost))
   }
   let prior_waiting_revision = match start.target_claim {
@@ -36,8 +64,8 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
       guard physical_equal(claim.lease.journal, host.journal) &&
         claim.lease.request == start.request &&
         claim.replaced_wait is Some((revision, cid)) &&
-        cid == checkpoint.artifact.checkpoint_cid &&
-        waiting.revision == start.observed_revision + 1L else {
+        cid == producer.checkpoint_cid &&
+        producer.revision == start.observed_revision + 1L else {
         return Err(Journal(CustodyLost))
       }
       Some(revision)
@@ -45,16 +73,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   }
   self.retain_waiting_checkpoint_stop_after_return(
     reference,
-    {
-      request: start.request,
-      definition_cid: start.definition_cid,
-      store_binding: binding,
-      revision: waiting.revision,
-      checkpoint_cid: checkpoint.artifact.checkpoint_cid,
-      state_wire: checkpoint.state.wire,
-      kind: checkpoint.artifact.checkpoint.kind,
-      prior_waiting_revision,
-    },
+    { ..producer, prior_waiting_revision, },
     policy.subjects(),
     policy.configured_https_write().map(pair => pair.1),
     returned_source_credentials,

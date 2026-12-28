@@ -386,6 +386,43 @@ test "keyed Source content reports a confirmed Store capacity refusal" {
 }
 
 ///|
+test "Model Effect preparation distinguishes confirmed capacity refusals from unobserved Store writes" {
+  let reservation : Array[(Error, String)] = [
+    (
+      NativeLocalDirectFileEffectIssue::Evidence(
+        Installed(Preparation(Resource(RetentionLimit))),
+      ),
+      "Preparing the Effect exceeded the Run's retained memory limit",
+    ),
+    (
+      NativeLocalDirectFileEffectIssue::Evidence(
+        Installed(Preparation(Resource(ExecutionLimit))),
+      ),
+      "Preparing the Effect exceeded the Run's execution memory limit",
+    ),
+  ]
+  for (failure, message) in reservation {
+    assert_eq(
+      file_effect_terminal_failure(failure).unwrap().diagnostic(),
+      ("ACTQL_E_EXECUTION_LIMIT", message),
+    )
+  }
+  for
+    issue in [
+      @publication_store.NativePublicationStoreIssue::CleanupPending,
+      Database(Busy),
+      PrivateCaptureRollback(Database(CapacityExceeded), Busy),
+    ] {
+    assert_true(
+      file_effect_terminal_failure(
+        NativeLocalDirectFileEffectIssue::Review(Persistence(Store(issue))),
+      )
+      is None,
+    )
+  }
+}
+
+///|
 test "a refused write value exposes only the checked field, reason and type" {
   let value = native_local_effect_write_value_refusal(
     "Choices__c", "format", "array",

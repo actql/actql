@@ -490,19 +490,87 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
 }
 
 ///|
+pub(all) enum NativeRegisteredModelEffectSelectionIssue {
+  ResumeEffectConfiguration
+  ResumeEffectUnsupported
+  ResumeEffectJournal(NativeLocalAdoptionIssue)
+}
+
+///|
+pub struct NativeRegisteredModelEffectSelection {
+  plan : NativeRegisteredEffectPlan
+  priv query_contracts : (String, String)
+  priv readers : NativeLocalRequestSourceReaders
+  installation : @local.ClientLocalRunInstallationData
+}
+
+///|
+/// Prepare the original installed Effect and its checked Query readers while
+/// the Journal Read is still entered. The frontend lends the physical reader.
+pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_read(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  policy : NativeLocalRunPolicyBinding,
+  installation : @local.ClientLocalRunInstallationData,
+  file : NativeLocalFileRun,
+  saved : @host.ClientModelResumePreparationOriginal,
+  materials : @host.ClientEffectRunMaterials,
+  http_sizing : NativeSavedCreateTransportSizing?,
+  cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
+) -> Result[
+  NativeRegisteredModelEffectSelection,
+  NativeRegisteredModelEffectSelectionIssue,
+] {
+  guard runtime.query_contract_assets() is Ok(Some(query_contracts)) &&
+    saved.retention is Some(retention) &&
+    installation.store_record_bytes > 0L &&
+    installation.store_record_bytes <= 2147483647L else {
+    return Err(ResumeEffectConfiguration)
+  }
+  let adopted = match self.adopted_sdk_source_in_original_read() {
+    Ok(Some(context)) if context.source.bind(source => source.resident())
+      is Some(_) => context.source
+    Ok(_) => return Err(ResumeEffectUnsupported)
+    Err(issue) => return Err(ResumeEffectJournal(issue))
+  }
+  let (principal, _) = policy.subjects()
+  self
+  .prepare_registered_effect_in_original_read(
+    materials.prepared,
+    http_sizing,
+    store_principal=Some(principal),
+  )
+  .map_err(issue => ResumeEffectJournal(issue))
+  .bind(plan => {
+    guard plan is Some(plan) else { return Err(ResumeEffectUnsupported) }
+    let readers = file.request_source_readers(
+      adopted,
+      self,
+      None,
+      declarations=None,
+      cooperative~,
+    )
+    Ok({
+      plan,
+      query_contracts,
+      readers,
+      installation: { ..installation, retention, },
+    })
+  })
+}
+
+///|
 /// Adopt the selected installed Effect Plan on the Model's original
 /// recovery Request. Catalog selection lends checked input capacity only.
-pub fn[I] NativeRegisteredEffectPlan::adopt_resumed_model_work(
+pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   self : Self,
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
   model : NativeClientMockModelWork,
   parent : @local.ClientRequestPreparation[I],
   input : I,
-  query_contracts : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
-  readers : NativeLocalRequestSourceReaders,
   retain : (NativeLocalFileEffectWork) -> Unit,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
@@ -516,14 +584,14 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_resumed_model_work(
   // The registered scheduler observes an empty HTTP Work slot while it
   // selects the Plan. Fill that same slot with the claimed Work before use.
   let captures : Array[NativeClientMockModelWork] = []
-  self
+  self.plan
   .prepare_registered_file_effect_plan(
     first,
-    Some(query_contracts),
+    Some(self.query_contracts),
     contracts,
     assets,
     captures,
-    Some(readers),
+    Some(self.readers),
     None,
   )
   .bind(selected => {

@@ -56,7 +56,7 @@ fn LocalCommandBusinessPreparation::settle_original_model_step(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::drive_original_model_io(
+fn LocalCommandPreparationOriginal::drive_original_model_io(
   self : Self,
   work : @local_host.NativeClientMockModelWork,
   store : @local_store.Store,
@@ -66,7 +66,7 @@ fn LocalCommandBusinessPreparation::drive_original_model_io(
   let transport_unavailable = "LocalOriginalModelTransportUnavailable"
   let dispatch_refused = Ref(false)
   let result = work.drive_native_model_http_step(
-    self.original.runtime,
+    self.runtime,
     store,
     issue => {
       if record_dispatch_refusal is Some(record) &&
@@ -75,15 +75,15 @@ fn LocalCommandBusinessPreparation::drive_original_model_io(
         record(refusal)
         return transport_unavailable
       }
-      self.original.retain_primary(CommandBusinessModel(issue))
+      self.retain_primary(CommandBusinessModel(issue))
       transport_unavailable
     },
     issue => {
-      self.original.retain_primary(CommandBusinessModel(issue))
+      self.retain_primary(CommandBusinessModel(issue))
       "LocalOriginalModelRawUnavailable"
     },
     issue => {
-      self.original.retain_primary(CommandBusinessModel(issue))
+      self.retain_primary(CommandBusinessModel(issue))
       "LocalOriginalModelExecutionUnavailable"
     },
     missing_call=if require_call {

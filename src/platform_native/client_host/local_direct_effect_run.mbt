@@ -166,6 +166,25 @@ pub fn NativeRegisteredEffectPlan::bind_transport(
 }
 
 ///|
+/// Bind the target selected by the registered Plan to the caller's physical
+/// transport or to its already adopted File Store.
+pub fn NativeRegisteredEffectPlan::bind_original_target(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  close_key : NativeLocalHttpSourceCleanup,
+  diagnostic_ceiling : Int32,
+  transport : () -> NativeRegisteredCreateTransport[Unit],
+) -> NativeLocalRegisteredEffectTarget? {
+  if self.uses_http() {
+    Some(
+      self.bind_transport(runtime, transport(), close_key, diagnostic_ceiling),
+    )
+  } else {
+    self.bind_project_file_store(close_key)
+  }
+}
+
+///|
 /// A Project-only plan needs no HTTP transport or credential owner.
 pub fn NativeRegisteredEffectPlan::bind_project_file_store(
   self : Self,
@@ -289,56 +308,20 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
       guard started is Some((accepted, start, operation, store)) else {
         raise failure
       }
-      // A physical dispatch or publication may already have committed.
-      // The retained direct ledger owns recovery after this boundary.
-      if failure
-        is (DirectRegisteredApplication(_) | DirectRegisteredReceipts(_)) ||
-        self._retained_direct_publication is Some(_) {
-        raise failure
-      }
-      self.read_lifetime.stop()
-      let targets_returned = match registered {
-        Some(physical) =>
-          @async.protect_from_cancel(async fn() {
-            physical.target.return_targets()
-          }) catch {
-            _ => false
-          }
-        None => true
-      }
-      // Return the same entered transport before the File Work drops the
-      // live attempt. The terminal writer still requires every child back.
-      @async.protect_from_cancel(async fn() {
-        for work in model.models {
-          if work.http_unknown_observed(awaiting_stop=true) {
-            work.retire_cooperative_model_http() |> ignore
-          }
-        }
-      }) catch {
-        _ => ()
-      }
-      match
-        self.retain_failed_file_effect_in_original_read(
-          journal,
-          policy,
-          submission.reference,
-          operation,
-          store,
-          start,
-          run,
-          model.models,
-          ports,
-          targets_returned,
-          file_effect_terminal_failure(failure),
-        ) {
-        Ok(None) =>
-          { accepted, failure: Some(failure), evaluation_issuer: None, }
-        Ok(Some((saved, stopped))) if stopped || saved.is_unpublished_terminal() =>
-          { accepted, failure: Some(failure), evaluation_issuer: None, }
-        Ok(_) => raise failure
-        Err(recording) =>
-          raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
-      }
+      let _ = self.finish_failed_file_effect_in_original_read(
+        journal,
+        policy,
+        submission.reference,
+        operation,
+        store,
+        start.effect_work_start(),
+        run,
+        model.models,
+        ports,
+        registered,
+        failure,
+      )
+      { accepted, failure: Some(failure), evaluation_issuer: None, }
     }
   }
 }
@@ -1030,7 +1013,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     NativeLocalStoreOperation,
     @publication_store.Store,
   ) -> Unit raise Error,
-) -> Unit raise Error {
+) -> String raise Error {
   guard self.source_start is None &&
     self.scopes is Some([scope]) &&
     self.first._retained_models is [selected] &&
@@ -1089,37 +1072,65 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     ports,
     Some(registered),
     reference,
-  )
+  ) catch {
+    failure => {
+      guard journal.opening is JournalAcquired(host) &&
+        operation.receiver.run_stop_after_return is None &&
+        run_observation_store_binding(store, installation.namespace_id)
+        is Ok(binding) else {
+        raise failure
+      }
+      let start = ResumedModelValuesStart({
+        journal: host.journal,
+        request: self.first.request,
+        owner: CheckpointOwner(claim),
+        binding,
+        clock: ports.clock,
+      })
+      guard self.finish_failed_file_effect_in_original_read(
+          journal,
+          policy,
+          reference,
+          operation,
+          store,
+          start,
+          run,
+          models,
+          ports,
+          Some(registered),
+          failure,
+        )
+        is Some(terminal) else {
+        raise failure
+      }
+      return terminal.wire()
+    }
+  }
   guard operation.receiver.run_stop_after_return is None &&
     self.source_review
     is Some({ waiting: Some(waiting), prior_waiting_revision: Some(prior), .. }) &&
-    waiting.checkpoint is Some(checkpoint) &&
-    waiting.publication_binding is Some(store_binding) &&
-    checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
-    checkpoint.state.status == @publication.WaitingCheckpoint &&
-    checkpoint.resolution_cid is None else {
+    NativeWaitingCheckpointProducer::from_waiting_effect(
+      waiting,
+      self.first.request,
+      claim.selected.run_definition_cid(),
+      Some(prior),
+    )
+    is Some(producer) &&
+    producer.kind == @checkpoint.EffectSet else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
   operation.receiver.run_stop_after_return = Some(() => {
     journal
     .retain_waiting_checkpoint_stop_after_return(
       reference,
-      {
-        request: self.first.request,
-        definition_cid: claim.selected.run_definition_cid(),
-        store_binding,
-        revision: waiting.revision,
-        checkpoint_cid: checkpoint.artifact.checkpoint_cid,
-        state_wire: checkpoint.state.wire,
-        kind: @checkpoint.EffectSet,
-        prior_waiting_revision: Some(prior),
-      },
+      producer,
       policy.subjects(),
       policy.configured_https_write().map(pair => pair.1),
       self.acquisition.returned_source_credentials,
     )
     .map(_ => None)
   })
+  producer.state_wire
 }
 
 ///|
@@ -1156,15 +1167,20 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     guard @execution.preparation_array_representation(2L, count * 2L, true)
       is Some(inventory) &&
       @execution.preparation_representation_cost(inventory) is Some(bytes) &&
-      @execution.execution_capacity(bytes, bytes) is Some(quote) &&
+      @execution.execution_capacity(bytes, bytes) is Some(quote) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    match
       @local.reserve_effect_unit_publication_capacity(
         run,
         self._retained_plan,
         first.request,
         quote,
-      )
-      is Ok(_) else {
-      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+      ) {
+      Ok(_) => ()
+      Err(Preparation(Resource(RetentionLimit | ExecutionLimit)) as cause) =>
+        raise NativeLocalDirectFileEffectIssue::Evidence(Installed(cause))
+      Err(_) => raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
     models.map(selected => selected.graph)
   })

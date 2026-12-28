@@ -11,19 +11,46 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
 ) -> @local_host.NativeLocalFileEffectPorts[
   @initial_arena.InstalledArenaRetainedExecutionIssue,
 ] {
+  let project = project_body_error.unwrap_or(issue => {
+    self.stop_mock_file_effect(issue)
+  })
+  self.original.borrow_file_effect_ports(
+    self.capture,
+    state,
+    run,
+    business,
+    arena,
+    execution,
+    fn() raise Error {
+      let store = self.open_mock_effect_store(installation)
+      (business.operation.unwrap(), store)
+    },
+    project,
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::borrow_file_effect_ports(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  state : LocalNativeMockEffectPlan,
+  run : @local_values.ClientInstalledManagedRun,
+  business : LocalCommandBusinessOriginal,
+  arena : @initial_arena.InstalledArenaHost,
+  execution : @initial_arena.InstalledArenaRetainedExecution,
+  open_store : () -> (@local_host.NativeLocalStoreOperation, @local_store.Store) raise Error,
+  project_body_error : (Error) -> Unit raise ClientStop,
+) -> @local_host.NativeLocalFileEffectPorts[
+  @initial_arena.InstalledArenaRetainedExecutionIssue,
+] {
   {
     arena,
     execution,
     root_primitives: None,
-    open_store: fn() raise Error {
-      let store = self.open_mock_effect_store(installation)
-      (business.operation.unwrap(), store)
-    },
-    owner_current: () => self.owns_file_effect_read(state, run),
+    open_store,
+    owner_current: () => self.owns_file_effect_read(capture, state, run),
     execution_current: () => {
-      !self.original.closing &&
-      !self.original.closed &&
-      !business.request_retiring
+      !self.closing && !self.closed && !business.request_retiring
     },
     clock: local_utc_now,
     enter_request: () => {
@@ -50,16 +77,13 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
     },
     request_body_error: (issue, returned) => {
       try {
-        match project_body_error {
-          Some(project) => project(issue)
-          None => self.stop_mock_file_effect(issue)
-        }
+        project_body_error(issue)
         issue
       } catch {
         ClientStop(message) as error => {
-          self.original.retain_primary(CommandApplication(message))
+          self.retain_primary(CommandApplication(message))
           if returned is Err(failure) {
-            self.original.retain_primary(
+            self.retain_primary(
               local_original_request_preparation_issue(failure),
             )
           }
@@ -68,10 +92,10 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
       }
     },
     report_proposal: issue => {
-      self.original.retain_primary(CommandBusinessEffectProposals(issue))
+      self.retain_primary(CommandBusinessEffectProposals(issue))
     },
     report_target: issue => {
-      self.original.retain_primary(local_effect_target_cause(issue))
+      self.retain_primary(local_effect_target_cause(issue))
     },
   }
 }

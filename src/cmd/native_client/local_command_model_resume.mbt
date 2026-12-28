@@ -402,6 +402,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   }
   let execution = match selected {
     CheckpointModelReplay(checkpoint) => {
+      let effect : Ref[(async () -> String raise ClientStop)?] = Ref(None)
       let resumed = command_preparation_result(
         capture.prepare_original_model_resume_driver(
           runtime,
@@ -535,12 +536,29 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           operation_issue,
           native_http_diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
           file_admission=Some(file_admission),
+          adopt_effect=Some((saved, materials, model) => {
+            try {
+              effect.val = Some(
+                self.prepare_original_model_effect_resume(
+                  capture, runtime, configuration, installation, reference, request,
+                  assets, saved, materials, model,
+                ),
+              )
+              Ok(())
+            } catch {
+              ClientStop(message) => Err(CommandApplication(message))
+            }
+          }),
         ),
       )
       match resumed {
         @local_host.OriginalModelResumeReady(execution) => execution
-        @local_host.OriginalEffectModelResumeReady =>
-          stop("LocalOriginalModelExecutionUnavailable")
+        @local_host.OriginalEffectModelResumeReady => {
+          guard effect.val is Some(run) else {
+            stop("LocalOriginalModelExecutionUnavailable")
+          }
+          return Some(run())
+        }
         @local_host.OriginalModelResumeStopped(state) => return Some(state)
         @local_host.OriginalModelResumeNotClaimed(_) =>
           stop("LocalOriginalModelClaimUnavailable")
@@ -690,6 +708,118 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   match published {
     Ok(saved) => Some(saved.wire())
     Err(message) => stop(message)
+  }
+}
+
+///|
+/// The command retains its original Work and lends the same Native transport
+/// and Request turns used by a fresh registered Effect.
+fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  runtime : @local_host.NativeLocalPackagedRuntime,
+  configuration : LocalCommandConfiguration,
+  installation : LocalRunInstallation,
+  reference : @local_host.NativeClientSubmissionReference,
+  request : @local_host.NativeOriginalModelResumeRequest[
+    LocalCommandBusinessInput,
+  ],
+  assets : @run_host.ClientLocalProductAssets,
+  saved : @run_host.ClientModelResumePreparationOriginal,
+  materials : @run_host.ClientEffectRunMaterials,
+  model : @local_host.NativeClientMockModelWork,
+) -> (async () -> String raise ClientStop) raise ClientStop {
+  guard self.business is Some(business) &&
+    self.host is Some(arena) &&
+    business.execution is Some(execution) &&
+    business.effect_model is None &&
+    business.request_run is None else {
+    stop("LocalOriginalEffectContinuationUnavailable")
+  }
+  let policy = local_registered_checkpoint_policy(capture, configuration)
+  let selection = command_preparation_result(
+    capture
+    .select_registered_model_effect_in_original_read(
+      runtime,
+      policy,
+      installation,
+      business.file,
+      saved,
+      materials,
+      Some(native_registered_create_sizing()),
+    )
+    .map_err(issue => {
+      match issue {
+        ResumeEffectConfiguration | ResumeEffectUnsupported =>
+          CommandApplication("LocalOriginalEffectContinuationUnavailable")
+        ResumeEffectJournal(cause) => CommandAdoption(cause)
+      }
+    }),
+  )
+  let (work, managed) = self.with_business_request(capture, () => {
+    let adopted = selection.adopt_resumed_model_work(
+      saved,
+      materials,
+      model,
+      request.parent,
+      request.input,
+      request.contracts,
+      assets,
+      work => business.effect_model = Some(work),
+    )
+    guard adopted is Ok((work, managed)) else {
+      stop("LocalOriginalEffectPlanUnavailable")
+    }
+    business.request_run = Some(managed)
+    business.request_parent = None
+    (work, managed)
+  })
+  let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
+  self.http_sources.retain(() => close_key.close())
+  guard selection.plan.bind_original_target(
+      runtime,
+      close_key,
+      self.profile.diagnostic_ceiling,
+      () => {
+        self
+        .registered_create_transport(capture, runtime, request.operation)
+        .capture_transport()
+      },
+    )
+    is Some(target) else {
+    stop("LocalOriginalEffectContinuationUnavailable")
+  }
+  let ports = self.borrow_file_effect_ports(
+    capture,
+    work,
+    managed,
+    business,
+    arena,
+    execution,
+    () => (request.operation, request.store),
+    _ => (),
+  )
+  let original_installation = selection.installation
+  async fn() raise ClientStop {
+    work.run_resumed_model_in_original_read(
+      capture,
+      managed,
+      policy,
+      request.operation,
+      request.store,
+      original_installation,
+      saved,
+      model,
+      ports,
+      { target, stop: () => (), },
+      reference,
+      original_installation.store_record_bytes.to_int(),
+      fn(work, _, store) raise Error {
+        self.drive_original_model_io(work, store)
+      },
+    ) catch {
+      _ => stop("LocalOriginalEffectContinuationUnavailable")
+    }
   }
 }
 

@@ -136,6 +136,21 @@ pub fn prepare_client_checkpoint_replacement(
   if !authorized {
     return Err(ReplacementLeaseEnded)
   }
+  let lease_expires_ms = model_lease.map_or(intent.lease_expires_ms, lease => {
+    intent.lease_expires_ms.min(lease.grant_expires_ms)
+  })
+  let lease_expires_ms = match approval.bind(value => value.expires_at) {
+    Some(expires) => {
+      guard @values.timestamp_epoch_milliseconds(expires) is Some(deadline) else {
+        return Err(ReplacementOriginalChanged)
+      }
+      lease_expires_ms.min(deadline)
+    }
+    None => lease_expires_ms
+  }
+  if now_ms >= lease_expires_ms {
+    return Err(ReplacementLeaseEnded)
+  }
   let (archived_locator, archive_row) = match
     prepare_client_checkpoint_archive(
       locator,
@@ -208,6 +223,8 @@ pub fn prepare_client_checkpoint_replacement(
           }),
         ) {
         Ok(step) => step
+        Err(Encoding(CapacityExceeded)) =>
+          return Err(ReplacementCapacityExceeded)
         Err(issue) => return Err(ReplacementEffect(issue))
       }
       let plan = step.write_plan()
@@ -223,7 +240,7 @@ pub fn prepare_client_checkpoint_replacement(
           ],
           mutations: FixedArray::from_array(mutations),
         },
-        lease_expires_ms: intent.lease_expires_ms,
+        lease_expires_ms,
         prior_waiting_revision: waiting_revision,
         next: step.record,
       })
@@ -356,7 +373,7 @@ pub fn prepare_client_checkpoint_replacement(
       mutations: FixedArray::from_array(mutations),
       exact_replacement: None,
     },
-    lease_expires_ms: intent.lease_expires_ms,
+    lease_expires_ms,
     prior_waiting_revision: waiting_revision,
     next: waiting,
   })

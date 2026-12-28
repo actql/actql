@@ -315,13 +315,27 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           Err(issue) => return Err(Journal(issue))
         }
         let owns = match origin {
-          StartedEffectReview(first) =>
+          StartedEffectReview(first) => {
+            if first.target_claim is Some(claim) &&
+              physical_equal(first.journal, host.journal) &&
+              claim.lease.request == record.request &&
+              claim.replacement_expired((claim.clock)()) {
+              return Err(Journal(Checkpoint(Expired)))
+            }
             physical_equal(first.journal, host.journal) &&
             record.revision >= first.observed_revision &&
             first.owns_execution(record)
-          ResumedModelEffectReview(claim, _, _) =>
+          }
+          ResumedModelEffectReview(claim, _, _) => {
+            let at = current_time()
+            if claim.matches_run(record) &&
+              @values.timestamp_epoch_milliseconds(at) is Some(now) &&
+              claim.effect_replacement_expired(at, now) {
+              return Err(Journal(Checkpoint(Expired)))
+            }
             claim.permits_entry &&
-            claim.owns_recorded_model_response(record, current_time())
+            claim.owns_recorded_model_response(record, at)
+          }
         }
         if !owns ||
           origin.definition_cid() !=
@@ -443,18 +457,8 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             (match origin {
               StartedEffectReview(first) if first.target_claim is Some(claim) =>
                 self.wait_after_target_read(
-                  host,
-                  queries,
-                  namespace_id,
-                  store_binding,
-                  first,
-                  claim,
-                  persisted,
-                  resume_binding,
-                  target,
-                  current_time(),
-                  current,
-                  stage,
+                  host, queries, namespace_id, store_binding, first, claim, persisted,
+                  resume_binding, target, current, stage,
                 )
               StartedEffectReview(_) =>
                 host.journal.wait_effect_checkpoint_with_operations(
@@ -520,6 +524,16 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   } catch {
     NativeMockModelStop(issue) => Err(issue)
   }
+}
+
+///|
+fn NativeClaimedModelResume::effect_replacement_expired(
+  self : Self,
+  at : String,
+  now : Int64,
+) -> Bool {
+  now >= self.acknowledged_expiry_ms ||
+  at >= @checkpoint.model_invocation_grant_expires_at(self.original.grant)
 }
 
 ///|
@@ -607,6 +621,9 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
         claim.selected.checkpoint_cid() else {
         return Err(CustodyLost)
       }
+      if claim.effect_replacement_expired(at, now) {
+        return Err(Checkpoint(Expired))
+      }
       let capture = match host.configured_https_policy {
         Some(policy) =>
           original.effect_capture_original(
@@ -657,38 +674,73 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
         Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
         Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
       }
-      match stage() {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
-      guard current() &&
-        @values.timestamp_epoch_milliseconds(clock()) is Some(now) &&
-        replacement.write_plan(now) is Ok(plan) else {
-        return Err(AuthorizationDenied)
-      }
-      if queries.stage_journal_write_plan(plan)
-        is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {
-        return Err(issue)
-      }
-      guard current() &&
-        @values.timestamp_epoch_milliseconds(clock()) is Some(now) &&
-        replacement.write_plan(now) is Ok(_) else {
-        return Err(AuthorizationDenied)
-      }
-      match host.journal.retained(request, reads~) {
-        Ok(Some(record)) if record.revision == before.revision + 1L &&
-          record.checkpoint is Some(saved) &&
-          saved.artifact == replacement.next.artifact &&
-          saved.binding == next_binding &&
-          saved.state == replacement.next.state &&
-          saved.effect_authorization == replacement.next.effect_authorization =>
-          Ok((record, replacement.prior_waiting_revision))
-        Ok(_) => Err(CustodyLost)
-        Err(issue) => Err(issue)
-      }
+      host.journal.stage_original_waiting_replacement(
+        queries,
+        request,
+        before.revision,
+        replacement,
+        () => @values.timestamp_epoch_milliseconds(clock()),
+        _ => if current() { Ok(()) } else { Err(AuthorizationDenied) },
+        stage,
+      )
     },
     reads~,
   )
+}
+
+///|
+/// The evidence and both journal rows are staged inside the caller's single
+/// Write. Refusing any check rolls that Write back before custody can move.
+fn NativeClientRunJournal::stage_original_waiting_replacement(
+  self : Self,
+  queries : NativeLocalJournalReadQueries,
+  request : @host.ClientRequestIdentity,
+  prior_revision : Int64,
+  replacement : @host.ClientCheckpointReplacement,
+  clock : () -> Int64?,
+  require_current : (Int64) -> Result[Unit, NativeClientRunJournalIssue],
+  stage : () -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[(NativeClientRunRecord, Int64), NativeClientRunJournalIssue] {
+  fn current_plan() -> Result[
+    @host.ClientJournalPhysicalWritePlan,
+    NativeClientRunJournalIssue,
+  ] {
+    guard clock() is Some(now) && now >= 0L else {
+      return Err(AuthorizationDenied)
+    }
+    guard replacement.write_plan(now) is Ok(plan) else {
+      return Err(Checkpoint(Expired))
+    }
+    require_current(now).map(_ => plan)
+  }
+  if current_plan() is Err(issue) {
+    return Err(issue)
+  }
+  if stage() is Err(issue) {
+    return Err(issue)
+  }
+  let plan = match current_plan() {
+    Ok(plan) => plan
+    Err(issue) => return Err(issue)
+  }
+  if queries.stage_journal_write_plan(plan)
+    is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {
+    return Err(issue)
+  }
+  if current_plan() is Err(issue) {
+    return Err(issue)
+  }
+  match self.retained(request, reads=Some(queries.access())) {
+    Ok(Some(record)) if record.revision == prior_revision + 1L &&
+      record.checkpoint is Some(saved) &&
+      saved.artifact == replacement.next.artifact &&
+      saved.binding == replacement.next.binding &&
+      saved.state == replacement.next.state &&
+      saved.effect_authorization == replacement.next.effect_authorization =>
+      Ok((record, replacement.prior_waiting_revision))
+    Ok(_) => Err(CustodyLost)
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|

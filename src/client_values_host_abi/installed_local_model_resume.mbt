@@ -540,57 +540,43 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
   let submission = self.submission
   guard submission.model.ready is None &&
     submission.parent is Some(parent) &&
-    submission.scope.original_execution() is Some((arena, execution)) &&
-    runtime.query_contract_assets() is Ok(Some(query_contracts)) &&
-    saved.retention is Some(retention) &&
-    self.installation.store_record_bytes > 0L &&
-    self.installation.store_record_bytes <= 2147483647L else {
+    submission.scope.original_execution() is Some((arena, execution)) else {
     return Err(Configuration)
-  }
-  let adopted = match journal.adopted_sdk_source_in_original_read() {
-    Ok(Some(context)) if context.source.bind(source => source.resident())
-      is Some(_) => context.source
-    Ok(_) => return Err(UnsupportedProfile)
-    Err(issue) => return Err(Journal(issue))
   }
   let sizing = if ports.site.has_create_transport() {
     Some(ports.site.registered_create_sizing())
   } else {
     None
   }
-  let (principal, _) = self.policy.subjects()
-  let registered = match
-    journal.prepare_registered_effect_in_original_read(
-      materials.prepared,
+  let selection = match
+    journal.select_registered_model_effect_in_original_read(
+      runtime,
+      self.policy,
+      self.installation,
+      submission.file,
+      saved,
+      materials,
       sizing,
-      store_principal=Some(principal),
+      cooperative=Some(registration => {
+        @engine.installed_engine_read(ports.engine, registration)
+      }),
     ) {
-    Ok(Some(plan)) => plan
-    Ok(None) => return Err(UnsupportedProfile)
-    Err(issue) => return Err(Journal(issue))
+    Ok(selection) => selection
+    Err(ResumeEffectConfiguration) => return Err(Configuration)
+    Err(ResumeEffectUnsupported) => return Err(UnsupportedProfile)
+    Err(ResumeEffectJournal(issue)) => return Err(Journal(issue))
   }
-  let readers = submission.file.request_source_readers(
-    adopted,
-    journal,
-    None,
-    declarations=None,
-    cooperative=Some(registration => {
-      @engine.installed_engine_read(ports.engine, registration)
-    }),
-  )
   let (work, managed) = match
     submission.with_request_preparation(journal, () => {
-      registered
+      selection
       .adopt_resumed_model_work(
         saved,
         materials,
         model,
         parent,
         self.input,
-        query_contracts,
         contracts,
         assets,
-        readers,
         work => submission.effect_work = Some(work),
       )
       .map(adopted => {
@@ -611,7 +597,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
   }
   let target = match
     submission.bind_file_effect_target(
-      registered,
+      selection.plan,
       ports.site,
       runtime,
       journal,
@@ -620,7 +606,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
     Ok(target) => target
     Err(issue) => return Err(issue)
   }
-  let installation = { ..self.installation, retention, }
+  let installation = selection.installation
   submission.model.ready = Some(async fn(_now, _yield_turn) noraise {
     let mut proposal = None
     let mut target_issue = None
@@ -633,7 +619,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
       issue => if proposal is None { proposal = Some(issue) },
       issue => if target_issue is None { target_issue = Some(issue) },
     )
-    work.run_resumed_model_in_original_read(
+    let _ = work.run_resumed_model_in_original_read(
       journal,
       managed,
       self.policy,

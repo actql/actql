@@ -54,20 +54,18 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
       }
       let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
       self.original.http_sources.retain(() => close_key.close())
-      let target = if plan.uses_http() {
-        plan.bind_transport(
+      guard plan.bind_original_target(
           runtime,
-          self.original
-          .registered_create_transport(self.capture, runtime, operation)
-          .capture_transport(),
           close_key,
           self.original.profile.diagnostic_ceiling,
+          () => {
+            self.original
+            .registered_create_transport(self.capture, runtime, operation)
+            .capture_transport()
+          },
         )
-      } else {
-        guard plan.bind_project_file_store(close_key) is Some(target) else {
-          stop("LocalOriginalEffectContinuationUnavailable")
-        }
-        target
+        is Some(target) else {
+        stop("LocalOriginalEffectContinuationUnavailable")
       }
       Some({ target, stop: () => (), })
     }
@@ -120,7 +118,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
       approval,
       select_evaluation: None,
       await_io: fn(work, _, store) raise Error {
-        self.drive_original_model_io(work, store)
+        self.original.drive_original_model_io(work, store)
       },
     },
     registered~,
@@ -179,18 +177,19 @@ fn[T] LocalCommandBusinessPreparation::report_file_effect_source_capture(
 }
 
 ///|
-fn LocalCommandBusinessPreparation::owns_file_effect_read(
+fn LocalCommandPreparationOriginal::owns_file_effect_read(
   self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
   state : LocalNativeMockEffectPlan,
   run : @local_values.ClientInstalledManagedRun,
 ) -> Bool {
   // The shared recorder may lend this Work's Compute scope back to its
   // original Read. The physical receiver checks the scope for that loan.
-  !self.original.closing &&
-  !self.original.closed &&
-  self.original.journal is Some(capture) &&
-  physical_equal(capture, self.capture) &&
-  self.original.business is Some(business) &&
+  !self.closing &&
+  !self.closed &&
+  self.journal is Some(original) &&
+  physical_equal(original, capture) &&
+  self.business is Some(business) &&
   !business.request_retiring &&
   business.effect_model is Some(current) &&
   physical_equal(current, state) &&

@@ -2114,7 +2114,7 @@ fn verify_model_effect_checkpoint_replacement(
     scope_cid: scope,
     resolution_cid: approval.resolution_cid,
     verified_resolution_cid: approval.verified_resolution_cid,
-    grant_expires_ms: @values.timestamp_epoch_milliseconds(expires).unwrap(),
+    grant_expires_ms: now + 30000L,
   }
   let original : ClientCheckpointJournalRecord = {
     ..waiting,
@@ -2168,7 +2168,12 @@ fn verify_model_effect_checkpoint_replacement(
     ..capture,
     model_effect_packet_wire: run.effect_material_originals,
   }
-  fn replace(binding, next_binding, acknowledged) {
+  fn replace(
+    binding,
+    next_binding,
+    acknowledged,
+    fund : (Int32, Int32, Int32) -> Bool,
+  ) {
     prepare_client_checkpoint_replacement(
       before,
       locator,
@@ -2178,14 +2183,42 @@ fn verify_model_effect_checkpoint_replacement(
       now,
       effect,
       at,
-      (_, _, _) => true,
+      fund,
       _ => Ok(()),
       model_lease=Some(acknowledged),
       next_binding=Some(next_binding),
       target_capture=Some((captured, [])),
     )
   }
-  let next = match replace(model_binding, effect_binding, lease) {
+  let archive_funding = Ref(0)
+  prepare_client_checkpoint_archive(
+    locator,
+    run.request,
+    model,
+    2L,
+    original_wire,
+    (_, _, _) => {
+      archive_funding.val += 1
+      true
+    },
+  ).unwrap()
+  |> ignore
+  assert_true(archive_funding.val > 0)
+  for refused in [1, archive_funding.val + 1] {
+    let funding = Ref(0)
+    assert_true(
+      replace(model_binding, effect_binding, lease, (_, _, _) => {
+        funding.val += 1
+        funding.val != refused
+      })
+      is Err(ReplacementCapacityExceeded),
+    )
+    assert_eq(funding.val, refused)
+  }
+  // A refusal never offers a Write. The same original rows still prepare an
+  // atomic archive and waiting Effect together when both allocations fit.
+  let allow = (_, _, _) => true
+  let next = match replace(model_binding, effect_binding, lease, allow) {
     Ok(value) => value
     Err(ReplacementOriginalChanged) =>
       fail("Original Model or Effect binding changed")
@@ -2196,6 +2229,11 @@ fn verify_model_effect_checkpoint_replacement(
     Err(ReplacementEffect(_)) => fail("Next Effect waiting was rejected")
   }
   let plan = next.write_plan(now).unwrap()
+  assert_true(lease.grant_expires_ms < lease.lease_expires_ms)
+  assert_true(next.write_plan(lease.grant_expires_ms - 1L) is Ok(_))
+  assert_true(
+    next.write_plan(lease.grant_expires_ms) is Err(ReplacementLeaseEnded),
+  )
   assert_eq(plan.guards.length(), 2)
   let original_guard = plan.guards[0].row
   assert_eq(
@@ -2212,11 +2250,16 @@ fn verify_model_effect_checkpoint_replacement(
   assert_true(next.next.resolution_cid is None)
   assert_true(next.next.effect_ledger.is_empty())
   assert_true(
-    replace(reconstructed, effect_binding, lease)
+    replace(reconstructed, effect_binding, lease, allow)
     is Err(ReplacementOriginalChanged),
   )
   assert_true(
-    replace(model_binding, effect_binding, { ..lease, binding: reconstructed, })
+    replace(
+      model_binding,
+      effect_binding,
+      { ..lease, binding: reconstructed, },
+      allow,
+    )
     is Err(ReplacementOriginalChanged),
   )
   assert_true(
@@ -2227,6 +2270,7 @@ fn verify_model_effect_checkpoint_replacement(
         environment_binding_cid: reconstructed.environment_binding_cid,
       },
       lease,
+      allow,
     )
     is Err(ReplacementOriginalChanged),
   )

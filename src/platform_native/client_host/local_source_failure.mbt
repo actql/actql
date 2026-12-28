@@ -915,17 +915,51 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               ResumedTargetReadValuesStart(start) =>
                 stopped_target = Some((start, observed_at))
               ResumedModelValuesStart(start) => {
-                guard values_failure
-                  is Some(
-                    ValuesCapacityExceeded(_)
-                    | ResultStoreCapacityExceeded,
-                  ) &&
+                let capacity_refused = match
+                  (values_failure, effect_failure, stopped_effect) {
+                  (
+                    Some(
+                      ValuesCapacityExceeded(_)
+                      | ResultStoreCapacityExceeded,
+                    ),
+                    None,
+                    None,
+                  ) => true
+                  (
+                    None,
+                    Some(
+                      RetentionLimit
+                      | ExecutionLimit
+                      | ReviewStoreCapacityExceeded,
+                    ),
+                    Some(_),
+                  ) => true
+                  _ => false
+                }
+                guard capacity_refused &&
                   !execution_unknown &&
                   !run.cancellation_requested() &&
                   physical_equal(start.journal, journal) &&
                   run.publication_binding == Some(start.binding) &&
                   start.owner.owns_recorded_model_response(run, observed_at) else {
                   return Err(CustodyLost)
+                }
+                if stopped_effect is Some(effect) {
+                  guard run.effect_material_originals is Some(wire) else {
+                    return Err(CustodyLost)
+                  }
+                  match
+                    confirm_stopped_file_effect_materials(
+                      journal.database,
+                      operations.reads,
+                      wire,
+                      effect,
+                      original,
+                      run,
+                    ) {
+                    Ok(_) => ()
+                    Err(issue) => return Err(issue)
+                  }
                 }
                 match
                   journal.recheck_model_run_cut(
@@ -1100,11 +1134,17 @@ fn file_effect_terminal_failure(
     | NativeLocalFileEffectTargetIssue::_ => Some(TargetUnavailable)
     NativeLocalDirectFileEffectIssue::Evidence(
       Ledger(RetentionLimit)
-      | Installed(Ledger(RetentionLimit)),
+      | Installed(
+        Ledger(RetentionLimit)
+        | Preparation(Resource(RetentionLimit)),
+      ),
     ) => Some(RetentionLimit)
     NativeLocalDirectFileEffectIssue::Evidence(
       Ledger(ExecutionLimit)
-      | Installed(Ledger(ExecutionLimit)),
+      | Installed(
+        Ledger(ExecutionLimit)
+        | Preparation(Resource(ExecutionLimit)),
+      ),
     ) => Some(ExecutionLimit)
     NativeLocalFileEffectAcquisitionIssue::Advance(
       Document(ListingLimit(ListingEvidence))
@@ -1169,6 +1209,67 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
 }
 
 ///|
+/// Return the original Effect and Model children before writing their stopped
+/// outcome. An approved Model claim can record only a known capacity refusal
+/// during Effect preparation, while its original Run and packet are current.
+async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  policy : NativeLocalRunPolicyBinding,
+  reference : NativeClientSubmissionReference,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  start : NativeValuesWorkStart,
+  run : @local.ClientInstalledManagedRun,
+  models : Array[NativeClientMockModelWork],
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  registered : NativeLocalRegisteredEffectPorts?,
+  failure : Error,
+) -> NativeClientSavedRunState? raise Error {
+  // A physical dispatch or publication may already have committed. The
+  // retained direct ledger owns recovery after this boundary.
+  if failure is (DirectRegisteredApplication(_) | DirectRegisteredReceipts(_)) ||
+    self._retained_direct_publication is Some(_) {
+    raise failure
+  }
+  let effect_failure = file_effect_terminal_failure(failure)
+  if start is ResumedModelValuesStart(_) &&
+    !(effect_failure
+    is Some(RetentionLimit | ExecutionLimit | ReviewStoreCapacityExceeded)) {
+    raise failure
+  }
+  self.read_lifetime.stop()
+  let targets_returned = match registered {
+    Some(physical) =>
+      @async.protect_from_cancel(async fn() { physical.target.return_targets() }) catch {
+        _ => false
+      }
+    None => true
+  }
+  @async.protect_from_cancel(async fn() {
+    for work in models {
+      if work.http_unknown_observed(awaiting_stop=true) {
+        work.retire_cooperative_model_http() |> ignore
+      }
+    }
+  }) catch {
+    _ => ()
+  }
+  match
+    self.retain_failed_file_effect_in_original_read(
+      journal, policy, reference, operation, store, start, run, models, ports, targets_returned,
+      effect_failure,
+    ) {
+    Ok(None) => None
+    Ok(Some((saved, stopped))) if stopped || saved.is_unpublished_terminal() =>
+      Some(saved)
+    Ok(_) => raise failure
+    Err(recording) =>
+      raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
+  }
+}
+
+///|
 /// Publish the failed observation on the same started Run. Preserve a Model
 /// transport outcome before returning the physical children that prove it.
 fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_read(
@@ -1178,7 +1279,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   reference : NativeClientSubmissionReference,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
   run : @local.ClientInstalledManagedRun,
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -1208,13 +1309,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }
   // The terminal Write waits for the original Effect children to return.
   if targets_returned &&
-    start.target_claim is None &&
+    start is FirstValuesStart(_) &&
     self.first.model_compiled is Some(compiled) &&
     operation.defer_model_raw_capacity_refusal(
       publisher,
       reference,
       compiled,
-      start.effect_work_start(),
+      start,
       models,
       ports.clock,
       effect=Some(self.first),
@@ -1261,6 +1362,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       _ => false
     })
   let execution_unknown = unsettled_call || !returned
+  if execution_unknown && start is ResumedModelValuesStart(_) {
+    return Err(Journal(CustodyLost))
+  }
   let stopped_http_entry = if returned { stopped_entry } else { None }
   let model_failure = match model_failure {
     _ if execution_unknown => None
@@ -1276,7 +1380,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }
   journal
   .retain_original_work_failure_in_original_read(
-    start.effect_work_start(),
+    start,
     publisher,
     reference,
     names,
@@ -1285,7 +1389,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     effect_failure~,
     model_failure~,
     stopped_http_entry~,
-    stopped_effect=stopped_http_entry.map(_ => self.first),
+    stopped_effect=match start {
+      ResumedModelValuesStart(_) => Some(self.first)
+      _ => stopped_http_entry.map(_ => self.first)
+    },
     returned_source_credentials=if execution_unknown {
       []
     } else {

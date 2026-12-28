@@ -524,8 +524,22 @@ test "claimed read atomically archives the signed original before another target
     replace(Some(target), target.artifact, locator, false)
     is Err(ReplacementCapacityExceeded),
   )
+  let expires = permit.approval.unwrap().expires_at.unwrap()
+  assert_true(
+    active.prepare_waiting(
+      locator,
+      target.artifact,
+      first.resume_binding(),
+      Some(target),
+      expires,
+      (_, _, _) => true,
+      _ => Ok(()),
+    )
+    is Err(ReplacementLeaseEnded),
+  )
   for (gate, next) in [(Some(target), target.artifact), (None, preview)] {
     let replacement = replace(gate, next, locator, true).unwrap()
+    assert_true(replacement.write_plan(clock + 999L) is Ok(_))
     assert_true(
       replacement.write_plan(clock + 1000L) is Err(ReplacementLeaseEnded),
     )

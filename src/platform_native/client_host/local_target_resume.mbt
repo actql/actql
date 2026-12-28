@@ -41,6 +41,36 @@ fn NativeLocalTargetReadClaim::current_before_commit(self : Self) -> Bool {
 }
 
 ///|
+fn NativeLocalTargetReadClaim::replacement_expired(
+  self : Self,
+  now : Int64,
+) -> Bool {
+  now >= self.lease.acknowledged_expiry_ms ||
+  (
+    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+    self.lease.approval.expires_at is Some(expires) &&
+    at >= expires
+  )
+}
+
+///|
+fn NativeLocalTargetReadClaim::require_current_replacement(
+  self : Self,
+  now : Int64,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if self.replacement_expired(now) {
+    return Err(Checkpoint(Expired))
+  }
+  guard self.ledger_revision is None &&
+    (self.current)() &&
+    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+    @checkpoint.resumed_approval_current(self.lease.approval, at) else {
+    return Err(AuthorizationDenied)
+  }
+  Ok(())
+}
+
+///|
 fn NativeLocalTargetReadClaim::owns_wait(
   self : Self,
   record : NativeClientRunRecord,
@@ -150,6 +180,7 @@ fn NativeLocalJournalCapture::target_resume_in_write(
   binding : String,
   start : NativeClientWorkFirstStart,
   claim : NativeLocalTargetReadClaim,
+  replacing~ : Bool = false,
 ) -> Result[
   (@host.ClientJournalPhysicalRow, @host.ClientEffectTargetResume),
   NativeClientRunJournalIssue,
@@ -157,8 +188,14 @@ fn NativeLocalJournalCapture::target_resume_in_write(
   guard host.journal.transaction_active &&
     physical_equal(claim.lease.journal, host.journal) &&
     physical_equal(start.journal, host.journal) &&
-    start.request == claim.lease.request &&
-    claim.current_before_commit() else {
+    start.request == claim.lease.request else {
+    return Err(ForeignRun)
+  }
+  if replacing {
+    if claim.require_current_replacement((claim.clock)()) is Err(issue) {
+      return Err(issue)
+    }
+  } else if !claim.current_before_commit() {
     return Err(ForeignRun)
   }
   let (locator, closed) = match
@@ -180,6 +217,10 @@ fn NativeLocalJournalCapture::target_resume_in_write(
     closed.checkpoint.resolution_cid == Some(claim.lease.resolution_cid) else {
     return Err(Checkpoint(StaleRevision))
   }
+  let now = (claim.clock)()
+  if replacing && claim.replacement_expired(now) {
+    return Err(Checkpoint(Expired))
+  }
   closed
   .admit_target_resume(
     start.request,
@@ -187,7 +228,7 @@ fn NativeLocalJournalCapture::target_resume_in_write(
     claim.lease.intent_id,
     claim.lease.claim,
     binding,
-    (claim.clock)(),
+    now,
   )
   .map(value => (locator, value))
   .map_err(_ => Checkpoint(NeedsOriginalContinuation))
@@ -207,7 +248,6 @@ fn NativeLocalJournalCapture::wait_after_target_read(
   persisted : @checkpoint.PersistedCheckpoint,
   next_binding : @checkpoint.ResumeBinding,
   target : @host.ClientEffectReadWaiting?,
-  at : String,
   current : () -> Bool,
   stage : () -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
@@ -220,10 +260,23 @@ fn NativeLocalJournalCapture::wait_after_target_read(
       }
       let (locator, prior) = match
         self.target_resume_in_write(
-          host, queries, namespace_id, binding, first, claim,
+          host,
+          queries,
+          namespace_id,
+          binding,
+          first,
+          claim,
+          replacing=true,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
+      }
+      let now = (claim.clock)()
+      if claim.replacement_expired(now) {
+        return Err(Checkpoint(Expired))
+      }
+      guard @values.epoch_milliseconds_timestamp(now) is Some(at) else {
+        return Err(AuthorizationDenied)
       }
       let replacement = match
         prior.prepare_waiting(
@@ -245,36 +298,23 @@ fn NativeLocalJournalCapture::wait_after_target_read(
         ) {
         Ok(value) => value
         Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)
+        Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
         Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
       }
-      if stage() is Err(issue) {
-        return Err(issue)
-      }
-      guard current() &&
-        claim.current_before_commit() &&
-        replacement.write_plan((claim.clock)()) is Ok(plan) else {
-        return Err(AuthorizationDenied)
-      }
-      if queries.stage_journal_write_plan(plan)
-        is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {
-        return Err(issue)
-      }
-      guard current() &&
-        claim.current_before_commit() &&
-        replacement.write_plan((claim.clock)()) is Ok(_) else {
-        return Err(AuthorizationDenied)
-      }
-      match host.journal.retained(first.request, reads~) {
-        Ok(Some(record)) if record.revision == first.observed_revision + 1L &&
-          record.checkpoint is Some(saved) &&
-          saved.artifact == replacement.next.artifact &&
-          saved.binding == next_binding &&
-          saved.state == replacement.next.state &&
-          saved.effect_authorization == replacement.next.effect_authorization =>
-          Ok((record, replacement.prior_waiting_revision))
-        Ok(_) => Err(CustodyLost)
-        Err(issue) => Err(issue)
-      }
+      host.journal.stage_original_waiting_replacement(
+        queries,
+        first.request,
+        first.observed_revision,
+        replacement,
+        () => Some((claim.clock)()),
+        now => {
+          if !current() {
+            return Err(AuthorizationDenied)
+          }
+          claim.require_current_replacement(now)
+        },
+        stage,
+      )
     },
     reads~,
   )

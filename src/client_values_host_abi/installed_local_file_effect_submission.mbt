@@ -66,24 +66,22 @@ fn InstalledLocalSubmission::bind_file_effect_target(
   InstalledLocalSubmissionIssue,
 ] {
   let close_key = @installed_host.NativeLocalHttpSourceCleanup::new()
-  let target = if plan.uses_http() {
-    let transport_owner : InstalledRegisteredEffectWork = {
-      site,
-      active: false,
-      transport: None,
-      returning: None,
-    }
-    plan.bind_transport(
+  guard plan.bind_original_target(
       runtime,
-      transport_owner.create_transport(journal, owner).capture_transport(),
       close_key,
       owner.diagnostic_ceiling,
+      () => {
+        let transport_owner : InstalledRegisteredEffectWork = {
+          site,
+          active: false,
+          transport: None,
+          returning: None,
+        }
+        transport_owner.create_transport(journal, owner).capture_transport()
+      },
     )
-  } else {
-    guard plan.bind_project_file_store(close_key) is Some(target) else {
-      return Err(UnsupportedProfile)
-    }
-    target
+    is Some(target) else {
+    return Err(UnsupportedProfile)
   }
   self.registered_target = Some(target)
   Ok(target)

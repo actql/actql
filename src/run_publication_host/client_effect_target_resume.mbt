@@ -68,8 +68,11 @@ pub fn ClientEffectTargetResume::prepare_waiting(
   let inventory = review.inventory
   guard review.resume_binding() == next_binding &&
     self.permit.approval is Some(approval) &&
-    @checkpoint.resumed_approval_current(approval, at) else {
+    @values.timestamp_epoch_milliseconds(at) is Some(_) else {
     return Err(ReplacementOriginalChanged)
+  }
+  if !@checkpoint.resumed_approval_current(approval, at) {
+    return Err(ReplacementLeaseEnded)
   }
   let authorization = match target {
     Some(waiting) => {
