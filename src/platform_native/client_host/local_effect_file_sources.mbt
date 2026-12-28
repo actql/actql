@@ -506,8 +506,7 @@ pub(all) enum NativeRegisteredModelEffectSelectionIssue {
 ///|
 pub struct NativeRegisteredModelEffectSelection {
   plan : NativeRegisteredEffectPlan
-  priv query_contracts : (String, String)
-  priv readers : NativeLocalRequestSourceReaders
+  priv queries : ((String, String), NativeLocalRequestSourceReaders)?
   installation : @local.ClientLocalRunInstallationData
 }
 
@@ -528,17 +527,10 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   NativeRegisteredModelEffectSelection,
   NativeRegisteredModelEffectSelectionIssue,
 ] {
-  guard runtime.query_contract_assets() is Ok(Some(query_contracts)) &&
-    saved.retention is Some(retention) &&
+  guard saved.retention is Some(retention) &&
     installation.store_record_bytes > 0L &&
     installation.store_record_bytes <= 2147483647L else {
     return Err(ResumeEffectConfiguration)
-  }
-  let adopted = match self.adopted_sdk_source_in_original_read() {
-    Ok(Some(context)) if context.source.bind(source => source.resident())
-      is Some(_) => context.source
-    Ok(_) => return Err(ResumeEffectUnsupported)
-    Err(issue) => return Err(ResumeEffectJournal(issue))
   }
   let (principal, _) = policy.subjects()
   self
@@ -550,19 +542,34 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   .map_err(issue => ResumeEffectJournal(issue))
   .bind(plan => {
     guard plan is Some(plan) else { return Err(ResumeEffectUnsupported) }
-    let readers = file.request_source_readers(
-      adopted,
-      self,
-      None,
-      declarations=None,
-      cooperative~,
-    )
-    Ok({
-      plan,
-      query_contracts,
-      readers,
-      installation: { ..installation, retention, },
-    })
+    let queries = if native_effect_has_no_source_acquisitions(
+        materials.prepared,
+      ) {
+      None
+    } else {
+      guard runtime.query_contract_assets() is Ok(Some(query_contracts)) else {
+        return Err(ResumeEffectConfiguration)
+      }
+      let adopted = match self.adopted_sdk_source_in_original_read() {
+        Ok(Some(context)) if context.source.bind(source => source.resident())
+          is Some(_) => context.source
+        Ok(_) => return Err(ResumeEffectUnsupported)
+        Err(issue) => return Err(ResumeEffectJournal(issue))
+      }
+      Some(
+        (
+          query_contracts,
+          file.request_source_readers(
+            adopted,
+            self,
+            None,
+            declarations=None,
+            cooperative~,
+          ),
+        ),
+      )
+    }
+    Ok({ plan, queries, installation: { ..installation, retention, }, })
   })
 }
 
@@ -583,9 +590,12 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
 ] {
+  let has_queries = self.queries is Some(_)
   guard restore_native_local_effect_model_compilation(saved, materials, model)
     is Ok(first) &&
-    native_model_plan_quantities([model.graph]) is Some(quantities) else {
+    native_model_plan_quantities([model.graph]) is Some(quantities) &&
+    model.claimed_model_resume() is Some(claim) &&
+    has_queries != claim.source_captures().is_empty() else {
     return Err(ModelBounds)
   }
   // The registered scheduler observes an empty HTTP Work slot while it
@@ -594,15 +604,15 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   self.plan
   .prepare_registered_file_effect_plan(
     first,
-    Some(self.query_contracts),
+    self.queries.map(pair => pair.0),
     contracts,
     assets,
     captures,
-    Some(self.readers),
+    self.queries.map(pair => pair.1),
     None,
   )
   .bind(selected => {
-    guard !selected.catalog.is_empty() &&
+    guard selected.catalog.is_empty() != has_queries &&
       selected.site is None &&
       selected.content is None else {
       return Err(Plan(ForeignOriginal))

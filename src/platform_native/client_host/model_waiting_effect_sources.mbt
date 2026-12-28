@@ -238,6 +238,24 @@ fn read_waiting_effect_query_source(
 }
 
 ///|
+fn NativeLocalFileEffectWork::checked_source_free_model_plan(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+) -> @local.ClientInstalledEffectManagedPlan? {
+  let prepared = self._retained_prepared
+  let request = self.first.request
+  guard native_effect_has_no_source_acquisitions(prepared) &&
+    @local.installed_effect_managed_operation_plan(run, prepared, request)
+    is Ok(plan) &&
+    physical_equal(plan, self._retained_plan) &&
+    @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
+    is Ok(None) else {
+    return None
+  }
+  Some(plan)
+}
+
+///|
 fn NativeLocalFileEffectWork::save_effect_model_waiting(
   self : Self,
   run : @local.ClientInstalledManagedRun,
@@ -250,7 +268,7 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
   started : String,
   completed : String,
   report : (Error) -> Unit,
-  source_free~ : Bool,
+  source_free~ : @local.ClientInstalledEffectManagedPlan?,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
   guard work.awaiting_model_approval() &&
     physical_equal(work.graph, self.model_graph()) &&
@@ -282,15 +300,8 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
     connection,
     approval,
     () => {
-      if source_free {
-        guard self.model_read is Some(held) &&
-          self.acquisition.catalog_captures.is_empty() &&
-          self.acquisition.captured_inputs.is_empty() &&
-          self.acquisition.restored_queries.is_empty() &&
-          held.captures.is_empty() &&
-          held.identities.is_empty() &&
-          held.observations.is_empty() &&
-          held.logicals.is_empty() &&
+      if source_free is Some(plan) {
+        guard physical_equal(plan, self._retained_plan) &&
           self.read_lifetime.is_live() else {
           return Err(model_issue(ForeignOriginal))
         }

@@ -938,31 +938,36 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       )
     }
   })
-  let source_free_model = approval is Some(_) &&
-    self.acquisition.catalog_captures.is_empty() &&
-    registered is Some(_) &&
-    native_effect_has_no_source_acquisitions(self._retained_prepared)
   let waiting = match (approval, models) {
-    (Some(approval), [only]) if source_free_model ||
-      !self.acquisition.catalog_captures.is_empty() => {
-      guard only.enable_model_waiting() else {
-        raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    (Some(approval), [only]) => {
+      let source_free = if registered is Some(_) &&
+        self.acquisition.catalog_captures.is_empty() {
+        self.checked_source_free_model_plan(run)
+      } else {
+        None
       }
-      Some((model, report) => {
-        self.save_effect_model_waiting(
-          run,
-          model,
-          operation,
-          store,
-          accepted,
-          policy,
-          approval,
-          started,
-          completed,
-          report,
-          source_free=source_free_model,
-        )
-      })
+      if source_free is None && self.acquisition.catalog_captures.is_empty() {
+        None
+      } else {
+        guard only.enable_model_waiting() else {
+          raise NativeLocalFileEffectModelIssue::WorkUnavailable
+        }
+        Some((model, report) => {
+          self.save_effect_model_waiting(
+            run,
+            model,
+            operation,
+            store,
+            accepted,
+            policy,
+            approval,
+            started,
+            completed,
+            report,
+            source_free~,
+          )
+        })
+      }
     }
     _ => None
   }
@@ -1052,8 +1057,14 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     .map_err(issue => NativeClientMockModelIssue::SourceCapture(issue))
     |> require_model_effect_step
   })
-  guard self.acquisition.restored_queries.get(0) is Some(original) else {
-    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  let (started, completed) = match self.acquisition.restored_queries.get(0) {
+    Some(original) => (original.started, original.completed)
+    None => {
+      // The checked empty capture has no Source clock. Start this Model
+      // Read at the current clock without manufacturing a Source holding.
+      let now = (ports.clock)()
+      (now, now)
+    }
   }
   let models = [work]
   self.run_managed_effect_models_in_original_read(
@@ -1063,8 +1074,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     store,
     models,
     scope,
-    original.started,
-    original.completed,
+    started,
+    completed,
     retention,
     record_bytes,
     await_io,

@@ -72,14 +72,25 @@ fn NativeClaimedModelResume::restore_effect_queries(
     is SameRequest &&
     @host.client_effect_normalization_materials_cid(materials) ==
     Some(effect.materials.materials_cid) &&
-    !bodies.is_empty() &&
     current() &&
     @local.installed_effect_managed_operation_plan(run, prepared, request)
     is Ok(plan) &&
+    @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
+    is Ok(checked) else {
+    return Err(BindingMismatch)
+  }
+  if bodies.is_empty() {
+    return if checked is None &&
+      native_effect_has_no_source_acquisitions(prepared) &&
+      current() {
+      Ok(())
+    } else {
+      Err(BindingMismatch)
+    }
+  }
+  guard checked is Some(occurrences) &&
     @local.installed_effect_source_acquisition_ledger(run, prepared, request)
     is Ok(ledger) &&
-    @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
-    is Ok(Some(occurrences)) &&
     @host.client_direct_acquisition_occurrence_count(occurrences) ==
     bodies.length() else {
     return Err(BindingMismatch)
