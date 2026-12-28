@@ -1371,6 +1371,33 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
   });
 }
 
+test('public Model local: a separate connection can describe the original Result immediately after wait', async t => {
+  // Adopt the same held-provider profile used by the Host-close comparison
+  // before the original checkpoint is saved.
+  const f = await fixture(t, {transport: 'local', onNonSuccess: 'fail', holdApprovalReply: false});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assertSends(f, []);
+
+  const approved = f.phase('approve-shared-observer', {attachOriginal: true});
+  assertSameRun(waiting, approved);
+  assert.equal(approved.resolution.results[0].status, 'committed');
+  assert.equal(approved.status, 'succeeded');
+  assert.equal(approved.control.physical_stop, 'confirmed');
+  assert.deepEqual(approved.columns.map(({name}) => name), ['id', 'outcome', 'value']);
+  assert.deepEqual(approved.rows, expectedRows());
+  assertSends(f, ['alpha']);
+
+  const cold = f.phase('host-close-cold', {attachOriginal: true});
+  assertSameRun(waiting, cold);
+  assert.ok(Number.isSafeInteger(approved.pid) && Number.isSafeInteger(cold.pid));
+  assert.notEqual(cold.pid, approved.pid);
+  assert.equal(cold.status, 'succeeded');
+  assert.equal(cold.control.physical_stop, 'confirmed');
+  assert.deepEqual(cold.rows, approved.rows);
+  assertSends(f, ['alpha']);
+});
+
 for (const transport of ['local', 'https']) {
   for (const holdApprovalReply of [false, true]) {
     test(`public Model ${transport}: Host close returns approved Work when the provider ${holdApprovalReply ? 'does not reply' : 'replies'}`, async t => {
