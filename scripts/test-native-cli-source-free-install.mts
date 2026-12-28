@@ -22,6 +22,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {admitInstalledLocalRuntime, installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
+import {assertNativeCapacityFailedRun, nativeCapacityRunRecords} from './fixtures/native-capacity-failed-run.mjs';
 import {nativeFiniteRunPolicyFixture, numericPublicationCapacity, numericResultStore} from './fixtures/native-finite-run-policy.mjs';
 import {assertLargeDefaultResult, largeDefaultResultProgram} from './fixtures/large-default-result.mjs';
 import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
@@ -1318,7 +1319,9 @@ export async function observeNativeNumericOperatorScale({project, cli, assets, l
   // Statically excessive Values rows are RowsExceeded/InvalidInput in the
   // existing checker; this is distinct from an unclassified preparation failure.
   assert.equal(JSON.parse(refused.stderr).code, 'ACTQL_E_PROGRAM_INVALID');
-  const lowUnionRowPolicy = await observeNativeUnionRowPolicy({project: lowProject,
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const readRecords = () => nativeCapacityRunRecords(join(lowProject, stateDirectory, journalDatabaseFile));
+  const lowUnionRowPolicy = await observeNativeUnionRowPolicy({project: lowProject, readRecords,
     cli: (args, cwd, code = 0) => {
       assert.equal(cwd, lowProject);
       return lowCli(args, code);
@@ -1718,57 +1721,6 @@ export async function withInstalledFileCapacityObservations<Value>(environment: 
 export function nativeInstalledIngressSelection() {
   return ['./test-native-local-cli.test.mjs', './test-native-file-source-queries.test.mjs']
     .map(path => fileURLToPath(new URL(path, import.meta.url)));
-}
-
-function nativeCapacityRunRecords(databasePath: string) {
-  const database = new DatabaseSync(databasePath, {readOnly: true});
-  try {
-    return database.prepare(`
-      SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
-      WHERE namespace IN ('client_submitted_intents', 'client_runs', 'client_run_execution_decisions',
-        'public_index', 'committed_result', 'publication_payload')
-      ORDER BY namespace, record_key
-    `).all();
-  } finally { database.close(); }
-}
-
-async function assertNativeCapacityFailedRun(refused: NativeReply, terminalCode: string,
-  readRecords: () => ReturnType<typeof nativeCapacityRunRecords>, before: ReturnType<typeof nativeCapacityRunRecords>,
-  status: (runId: string) => Promise<NativeReply>) {
-  assert.equal(refused.code, 1);
-  assert.equal(refused.signal, null);
-  const failed = JSON.parse(refused.stdout) as NativeRunState & {
-    control: {physical_stop: string};
-    result_available: boolean;
-    terminal_error: {code: string; message: string};
-  };
-  assert.equal(failed.version, 'actql-run-state/0.1');
-  assert.equal(failed.status, 'failed');
-  assert.equal(failed.control.physical_stop, 'confirmed');
-  assert.equal(failed.result_available, false);
-  assert.deepEqual(Object.keys(failed.result_availability), ['answer']);
-  const availability = failed.result_availability.answer as {state: string; reason: string};
-  assert.equal(availability.state, 'unavailable');
-  assert.equal(availability.reason, 'not_published');
-  assert.equal(failed.terminal_error.code, terminalCode);
-  assert.match(failed.run_id, /^sha256:[a-f0-9]{64}$/u);
-  const after = readRecords();
-  const countRuns = (records: typeof after) => records.filter(row => row.namespace === 'client_runs').length;
-  assert.equal(countRuns(after), countRuns(before) + 1);
-  const submitted = (records: typeof after) => records.filter(row => row.namespace === 'client_submitted_intents');
-  const previousSubmissions = new Set(submitted(before).map(row => row.record_key));
-  assert.deepEqual(submitted(after).filter(row => !previousSubmissions.has(row.record_key))
-    .map(row => row.record_key), [failed.run_id]);
-  const publication = (records: typeof after) => records.filter(row => row.namespace === 'public_index' ||
-    row.namespace === 'committed_result' || row.namespace === 'publication_payload');
-  assert.deepEqual(publication(after), publication(before));
-  const cold = await status(failed.run_id);
-  assert.equal(cold.code, 0);
-  assert(refused.pid && cold.pid);
-  assert.notEqual(cold.pid, refused.pid);
-  assert.deepEqual(JSON.parse(cold.stdout), failed);
-  assert.deepEqual(readRecords(), after, 'Cold status must neither start new work nor publish a Result');
-  return failed;
 }
 
 async function observeInstalledSourceFree(input: string, observationPath: string,

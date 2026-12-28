@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
+import {assertNativeCapacityFailedRun, type nativeCapacityRunRecords} from './fixtures/native-capacity-failed-run.mjs';
 
 type Row = {n: number};
 type CommandResult = {code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string;
-  sourceFreeWork?: {pid: number} | null};
+  pid?: number; sourceFreeWork?: {pid: number} | null};
 type Cli = (args: readonly string[], cwd: string, expectedCode?: number) => Promise<CommandResult>;
 type CheckReport = {outcome: string; report?: {verdict: string; runnable?: {verdict: string}}};
 type RunState = {version: string; status: string; run_id: string};
@@ -99,7 +100,8 @@ export async function observeNativeUnionRows({root, cli}: {root: string; cli: Cl
 // A UNION's one-row inlets can pass checking while its actual combined output
 // exceeds the selected runtime policy. Require the real typed refusal, not a
 // generic failure or an authorization mismatch. The ordinary project is unchanged.
-export async function observeNativeUnionRowPolicy({project, cli}: {project: string; cli: Cli}) {
+export async function observeNativeUnionRowPolicy({project, cli, readRecords}:
+  {project: string; cli: Cli; readRecords: () => ReturnType<typeof nativeCapacityRunRecords>}) {
   await writeFile(join(project, 'union-before.sql'), 'SELECT 79 AS n', {flag: 'wx', mode: 0o600});
   const prior = JSON.parse((await cli(['run', 'union-before.sql', '--format', 'sql', '--json'], project)).stdout) as RunState;
   assert.equal(prior.status, 'succeeded');
@@ -111,17 +113,20 @@ export async function observeNativeUnionRowPolicy({project, cli}: {project: stri
   assert.equal(checked.outcome, 'completed');
   assert.equal(checked.report!.verdict, 'verified');
   assert.equal(checked.report!.runnable!.verdict, 'yes');
+  const before = readRecords();
   const refused = await cli(['run', 'union-low.sql', '--format', 'sql', '--json'], project, 1);
-  assert.equal(refused.stdout, ''); assert.equal(refused.signal, null);
   assert.deepEqual(JSON.parse(refused.stderr), {code: 'ACTQL_E_EXECUTION_LIMIT',
     message: 'Local row execution exceeded its admitted row or workspace limit.'});
   await unlink(join(project, 'union-low.sql'));
+  const failed = await assertNativeCapacityFailedRun(refused, 'ACTQL_E_UNPUBLISHED_RUN', readRecords, before,
+    runId => cli(['status', runId, '--json'], project), 'main');
+  assert.equal(failed.terminal_error.message, 'Run ended before publication: cause=rows.row_limit.');
   completeRows((await cli(['result', prior.run_id, '--format', 'jsonl'], project)).stdout, [{n: 79}]);
   const recovered = await cli(['sql', 'SELECT 83 AS n', '--format', 'jsonl'], project);
   completeRows(recovered.stdout, [{n: 83}]);
   return {explicitRowPolicy: 1, originalRejectedRows: 2, recoveryRows: [{n: 83}],
     classification: 'runtime-row-or-workspace-limit', checkRunnable: true,
-    publicFailureOutputEmpty: true, priorSavedAfterRefusal: true,
+    publicFailureStateReturned: true, coldSavedFailure: true, coldAddedRuns: 0, priorSavedAfterRefusal: true,
     sameParentBudgetRefusal: 'not-tested',
     recoveryFirstCloseObserved: false, physicalAckIndependentlyObserved: false};
 }

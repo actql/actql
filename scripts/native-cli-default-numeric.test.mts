@@ -106,11 +106,17 @@ for (const fault of ['late-row', 'duplicate', 'schema', 'close', 'cold', 'csv-nu
   });
 }
 
-for (const fault of [null, 'generic', 'static', 'partial', 'saved', 'recovery', 'check']) {
+for (const fault of [null, 'generic', 'static', 'partial', 'empty', 'cold', 'restart', 'saved', 'recovery', 'check']) {
   test(`UNION row-policy oracle ${fault ? `refuses ${fault}` : 'retains typed runtime failure and prior Saved'}`, async t => {
     const project = await mkdtemp(join(tmpdir(), 'native-union-row-policy-oracle-'));
     t.after(() => rm(project, {recursive: true, force: true}));
     let unionAttempts = 0, priorReads = 0;
+    const failed = {version: 'actql-run-state/0.1', run_id: 'sha256:' + '1'.repeat(64), status: 'failed',
+      control: {physical_stop: 'confirmed'}, result_available: false,
+      result_availability: {main: {state: 'unavailable', reason: 'not_published'}},
+      terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'Run ended before publication: cause=rows.row_limit.'}};
+    const records = [{namespace: 'client_runs', record_key: 'original-one-row'}];
+    const readRecords = () => records.slice();
     const cli = async (args: CommandArgs, cwd: string, code = 0) => {
       assert.equal(cwd, project);
       if (args[0] === 'run') {
@@ -122,7 +128,9 @@ for (const fault of [null, 'generic', 'static', 'partial', 'saved', 'recovery', 
         unionAttempts += 1;
         assert.equal(code, 1);
         assert.equal(await readFile(join(project, args[1]), 'utf8'), 'SELECT 0 AS n UNION ALL SELECT 1 AS n');
-        return {stdout: fault === 'partial' ? '{"n":0}\n' : '', signal: null,
+        records.push({namespace: 'client_runs', record_key: 'refused-run'},
+          {namespace: 'client_submitted_intents', record_key: failed.run_id});
+        return {code: 1, pid: 421, stdout: fault === 'partial' ? '{"n":0}\n' : fault === 'empty' ? '' : JSON.stringify(failed), signal: null,
           stderr: JSON.stringify({code: fault === 'generic' ? 'ACTQL_E_COMMAND_FAILED' :
             fault === 'static' ? 'ACTQL_E_PROGRAM_INVALID' : 'ACTQL_E_EXECUTION_LIMIT',
           message: 'Local row execution exceeded its admitted row or workspace limit.'})};
@@ -138,16 +146,25 @@ for (const fault of [null, 'generic', 'static', 'partial', 'saved', 'recovery', 
         if (priorReads === 2) await assert.rejects(readFile(join(project, 'union-before.sql')), {code: 'ENOENT'});
         return {stdout: fault === 'saved' && priorReads === 2 ? '{"n":78}\n' : '{"n":79}\n'};
       }
+      if (args[0] === 'status') {
+        assert.equal(code, 0);
+        assert.deepEqual(args, ['status', failed.run_id, '--json']);
+        await assert.rejects(readFile(join(project, 'union-low.sql')), {code: 'ENOENT'});
+        if (fault === 'restart') records.push({namespace: 'client_run_execution_decisions', record_key: 'unexpected-replay'});
+        return {code: 0, signal: null, pid: 422, stdout: JSON.stringify(fault === 'cold' ? {...failed, status: 'running'} : failed)};
+      }
       assert.deepEqual(args, ['sql', 'SELECT 83 AS n', '--format', 'jsonl']);
       return {stdout: fault === 'recovery' ? '{"n":84}\n' : '{"n":83}\n'};
     };
-    if (fault) await assert.rejects(observeNativeUnionRowPolicy({project, cli: cli as UnionPolicyCli}));
+    if (fault) await assert.rejects(observeNativeUnionRowPolicy({project, readRecords, cli: cli as UnionPolicyCli}));
     else {
-      const observed = await observeNativeUnionRowPolicy({project, cli: cli as UnionPolicyCli});
+      const observed = await observeNativeUnionRowPolicy({project, readRecords, cli: cli as UnionPolicyCli});
       assert.deepEqual(observed.recoveryRows, [{n: 83}]);
       assert.equal(observed.classification, 'runtime-row-or-workspace-limit');
       assert.equal(observed.priorSavedAfterRefusal, true);
-      assert.equal(observed.publicFailureOutputEmpty, true);
+      assert.equal(observed.publicFailureStateReturned, true);
+      assert.equal(observed.coldSavedFailure, true);
+      assert.equal(observed.coldAddedRuns, 0);
       assert.equal(unionAttempts, 1);
       assert.equal(observed.sameParentBudgetRefusal, 'not-tested');
       assert.equal(observed.recoveryFirstCloseObserved, false);

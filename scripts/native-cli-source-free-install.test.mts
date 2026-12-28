@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {test, type TestContext} from 'node:test';
 import {spawnSync, type SpawnSyncReturns} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
 import {nativeFileSourceQueries, nativeReadonlyMockQueries, nativeInstalledSourceQueries, observeNativeFileSourceQuery,
   nativeFileSourceQueryEnvironment, retainNativeFileCapacityStderr} from './fixtures/native-file-source-queries.mjs';
 import {nativeLocalDefaultAssets} from './native-cli-default-assets.mjs';
@@ -849,6 +850,11 @@ test('Native numeric operator harness uses one selected install and preserves di
   const project = join(parent, 'operator');
   let unionAttempts = 0;
   const original = {version: 'actql-run-state/0.1', run_id: 'one-original', status: 'succeeded'};
+  const failed = {version: 'actql-run-state/0.1', run_id: 'sha256:' + '1'.repeat(64), status: 'failed',
+    control: {physical_stop: 'confirmed'}, result_available: false,
+    result_availability: {main: {state: 'unavailable', reason: 'not_published'}},
+    terminal_error: {code: 'ACTQL_E_UNPUBLISHED_RUN', message: 'Run ended before publication: cause=rows.row_limit.'}};
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
   const report = await (observeNativeNumericOperatorScale as WithFixturePort<typeof observeNativeNumericOperatorScale>)({project, ...numericOperatorInputs(),
     cli: async (all, cwd, expected = 0) => {
       assert.deepEqual(all.slice(0, 3), ['--mode', 'local', '--config-root']);
@@ -858,6 +864,13 @@ test('Native numeric operator harness uses one selected install and preserves di
       assert.equal(environment.host_policy_profile.capacity.max_relation_output_rows, low ? 1 : 100000);
       if (args[0] === 'adopt') {
         assert.deepEqual(args, ['adopt', '--initialize-signing', '--json']);
+        if (low) {
+          await mkdir(join(cwd, stateDirectory));
+          const journal = new DatabaseSync(join(cwd, stateDirectory, journalDatabaseFile));
+          try {
+            journal.exec('CREATE TABLE actql_records (namespace TEXT, record_key TEXT, revision INTEGER, body BLOB)');
+          } finally { journal.close(); }
+        }
         return {code: 0, signal: null, stdout: JSON.stringify({kind: 'local_host_adopted'})};
       }
       if (low) {
@@ -868,6 +881,11 @@ test('Native numeric operator harness uses one selected install and preserves di
         if (args[0] === 'result') {
           assert.deepEqual(args, ['result', 'prior-one-row', '--format', 'jsonl']);
           return {stdout: '{"n":79}\n'};
+        }
+        if (args[0] === 'status') {
+          assert.equal(expected, 0);
+          assert.deepEqual(args, ['status', failed.run_id, '--json']);
+          return {code: 0, signal: null, pid: 119, stdout: JSON.stringify(failed)};
         }
         if (args[0] === 'run') {
           if (args[1] === 'union-before.sql') {
@@ -884,8 +902,15 @@ test('Native numeric operator harness uses one selected install and preserves di
             assert.deepEqual(args, ['run', 'union-low.sql', '--format', 'sql', '--json']);
             assert.equal(await readFile(join(cwd, 'union-low.sql'), 'utf8'),
               'SELECT 0 AS n UNION ALL SELECT 1 AS n');
+            const journal = new DatabaseSync(join(cwd, stateDirectory, journalDatabaseFile));
+            try {
+              const save = journal.prepare("INSERT INTO actql_records VALUES (?, ?, 0, x'00')");
+              save.run('client_runs', 'refused-run');
+              save.run('client_submitted_intents', failed.run_id);
+            } finally { journal.close(); }
           }
-          return {code: 1, signal: null, stdout: '', stderr: JSON.stringify(args[1] === 'low.json'
+          return {code: 1, signal: null, pid: 118,
+            stdout: args[1] === 'low.json' ? '' : JSON.stringify(failed), stderr: JSON.stringify(args[1] === 'low.json'
             ? {code: 'ACTQL_E_PROGRAM_INVALID'}
             : {code: 'ACTQL_E_EXECUTION_LIMIT', message: 'Local row execution exceeded its admitted row or workspace limit.'})};
         }
@@ -910,7 +935,7 @@ test('Native numeric operator harness uses one selected install and preserves di
   assert.equal(report.operator.maxRows, 100000);
   assert.deepEqual(report.operator.lowUnionRowPolicy, {explicitRowPolicy: 1, originalRejectedRows: 2,
     recoveryRows: [{n: 83}], classification: 'runtime-row-or-workspace-limit',
-    checkRunnable: true, publicFailureOutputEmpty: true, priorSavedAfterRefusal: true,
+    checkRunnable: true, publicFailureStateReturned: true, coldSavedFailure: true, coldAddedRuns: 0, priorSavedAfterRefusal: true,
     sameParentBudgetRefusal: 'not-tested', recoveryFirstCloseObserved: false,
     physicalAckIndependentlyObserved: false});
 });
