@@ -1454,6 +1454,35 @@ jobs:
           grep -qx '# pass 8' "$tap"
           grep -qx '# skipped 0' "$tap"
 
+      - name: Exercise original BigQuery keys through the matching SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.diagnostic_job == 'phase2-source-run' }}
+        env:
+          ACTQL_TEST_ORDERED_WAREHOUSE: bigquery
+          ACTQL_TEST_WAREHOUSE_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/warehouse-order"
+          tap="$RUNNER_TEMP/warehouse-order/bigquery-original-key.tap"
+          node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-original-key-public.fixture.mjs | tee "$tap"
+          grep -qx '# tests 4' "$tap"
+          grep -qx '# pass 4' "$tap"
+          grep -qx '# skipped 0' "$tap"
+      - name: Exercise original Snowflake keys through the matching SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.diagnostic_job == 'phase2-source-run' }}
+        env:
+          ACTQL_TEST_ORDERED_WAREHOUSE: snowflake
+          ACTQL_TEST_WAREHOUSE_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/warehouse-order"
+          tap="$RUNNER_TEMP/warehouse-order/snowflake-original-key.tap"
+          node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-original-key-public.fixture.mjs | tee "$tap"
+          grep -qx '# tests 4' "$tap"
+          grep -qx '# pass 4' "$tap"
+          grep -qx '# skipped 0' "$tap"
+
       - name: Preserve the ordered warehouse contrasts
         if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.diagnostic_job == 'phase2-source-run' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
