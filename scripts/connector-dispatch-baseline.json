@@ -627,7 +627,7 @@
   "src/remote_site_protocol/site_admission_poll_test.mbt": 2,
   "src/remote_site_protocol/source_observation_test.mbt": 1,
   "src/run_publication/effect_preview_identity_wbtest.mbt": 5,
-  "src/run_publication/file_listing_reports_wbtest.mbt": 13,
+  "src/run_publication/file_listing_reports_wbtest.mbt": 12,
   "src/run_publication/protocol_schema_wbtest.mbt": 1,
   "src/run_publication_host/client_composed_effect_fixture_wbtest.mbt": 2,
   "src/run_publication_host/client_effect_local_update_normalization_wbtest.mbt": 1,
