@@ -3,16 +3,29 @@ test "fixed terms read once and retain the original JOIN debits" {
   let orders : Array[ColumnOrder] = [
     { column: 0, descending: false, nulls_first: false, },
   ]
-  for value in [Null, Number(1.0), Boolean(true), capture(@admitted.signed64_value(2L))] {
+  for
+    value in [
+      Null,
+      Number(1.0),
+      Boolean(true),
+      capture(@admitted.signed64_value(2L)),
+    ] {
     for units in 0..<7 {
       let budget : ControlBudget = { remaining: units, max_frames: 0, }
       let reads = Ref(0)
       let cursor = initial_numeric_sort_test_comparison()
       let result = bounded_row_comparison_step_with(
-        cursor, orders, budget, (_, _) => {
+        cursor,
+        orders,
+        budget,
+        (_, _) => {
           reads.val += 1
           Some(value)
-        }, 0, 1, 1, join_pair_debits=true,
+        },
+        0,
+        1,
+        1,
+        join_pair_debits=true,
       )
       assert_eq(reads.val, 2)
       if units < 5 {
@@ -37,16 +50,40 @@ test "a fixed term never borrows the next key across a resume" {
   let budget : ControlBudget = { remaining: 10, max_frames: 0, }
   let live = Ref(true)
   let read : (Int32, Int32) -> Value? = (_, _) => {
-    if live.val { Some(Boolean(false)) } else { None }
+    if live.val {
+      Some(Boolean(false))
+    } else {
+      None
+    }
   }
-  assert_true(bounded_row_comparison_step_with(
-    cursor, orders, budget, read, 0, 1, 2, join_pair_debits=true,
-  ) is Ok(None))
+  assert_true(
+    bounded_row_comparison_step_with(
+      cursor,
+      orders,
+      budget,
+      read,
+      0,
+      1,
+      2,
+      join_pair_debits=true,
+    )
+    is Ok(None),
+  )
   assert_eq(budget.remaining, 6)
   live.val = false
-  assert_true(bounded_row_comparison_step_with(
-    cursor, orders, budget, read, 0, 1, 2, join_pair_debits=true,
-  ) is Err(InvalidInput))
+  assert_true(
+    bounded_row_comparison_step_with(
+      cursor,
+      orders,
+      budget,
+      read,
+      0,
+      1,
+      2,
+      join_pair_debits=true,
+    )
+    is Err(InvalidInput),
+  )
   assert_eq(budget.remaining, 6)
 }
 
@@ -65,7 +102,9 @@ test "JOIN rechecks the original before the next numeric probe" {
         reached = true
         break
       }
-      assert_true(advance_bounded_join(execution, 1).unwrap() is BoundedJoinContinue(..))
+      assert_true(
+        advance_bounded_join(execution, 1).unwrap() is BoundedJoinContinue(..),
+      )
     }
     assert_true(reached)
     live.val = false

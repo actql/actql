@@ -417,8 +417,12 @@ let pending_row_ordering : Result[Int32?, OrderingIssue] = Ok(None)
 ///|
 fn fixed_comparison_operand(value : Value) -> Bool {
   match value {
-    Null | Number(_) | Boolean(_) | Captured(@admitted.Signed64(_))
-    | Captured(@admitted.Null) | Captured(@admitted.Number(_))
+    Null
+    | Number(_)
+    | Boolean(_)
+    | Captured(@admitted.Signed64(_))
+    | Captured(@admitted.Null)
+    | Captured(@admitted.Number(_))
     | Captured(@admitted.Boolean(_)) => true
     _ => false
   }
@@ -621,8 +625,10 @@ fn bounded_row_comparison_step_inner(
   }
   // One bounded term. No text scan, owner callback or tree traversal can
   // occur between the debit and the comparison of these two local values.
-  let fixed = cursor.phase == 0 && presence is None &&
-    fixed_comparison_operand(left) && fixed_comparison_operand(right)
+  let fixed = cursor.phase == 0 &&
+    presence is None &&
+    fixed_comparison_operand(left) &&
+    fixed_comparison_operand(right)
   if fixed {
     guard spend_control(control, 1) else { return Err(Limit) }
     // JOIN charges one unit on every entry into its pair machine. Preserve
