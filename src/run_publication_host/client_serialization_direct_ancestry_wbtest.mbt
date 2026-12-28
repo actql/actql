@@ -76,3 +76,69 @@ test "terminal serialization distinguishes two Whole inputs in one original task
     is None,
   )
 }
+
+///|
+test "terminal serialization keeps its Whole Source when only UNPIVOT labels add unknown provenance" {
+  let document =
+    #|{"version":"actql/0.1","id":"whole-unpivot-content","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","derive":{"first":{"field":"id"},"second":{"field":"id"}},"as":"selected"},{"unpivot":{"columns":["first","second"],"keep":["id"],"name_column":"metric","value_column":"value"},"as":"reshaped"},{"assert_rows":{"unique_by":["id","metric"]}},{"serialize":{"format":"jsonl","fields":["id","metric","value"],"name":"rows.jsonl","order_by":[{"id":"asc"},{"metric":"asc"}],"bounds":{"max_rows":102,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
+  let with_other_unknown = document.replace(
+    old="\"second\":{\"field\":\"id\"}",
+    new="\"second\":{\"literal\":9}",
+  )
+  for (text, only_labels) in [(document, true), (with_other_unknown, false)] {
+    let owner = multi_source_prepared(text)
+    guard prepared_client_serialization_occurrences(owner) is [(task, step)] else {
+      fail("Expected one original serialization occurrence")
+    }
+    let checked = @strategy.graph_program(owner.graph)
+    let policy = @checked.prepare_serialization_output_source_policy(
+      checked, 0, step, 10000, 1000000, 100000, 100,
+    ).unwrap()
+    let source = @checked.publication_policy_source_at(policy, 0).unwrap()
+    assert_false(
+      @checked.source_execution_subject(source).direct_policy.unwrap().unknown_provenance,
+    )
+    assert_true(policy.unknown_provenance)
+    assert_eq(
+      @checked.publication_policy_only_unpivot_labels_unknown(policy),
+      only_labels,
+    )
+    let coverage = client_serialization_direct_source_coverage(
+      owner, task, 0, policy, 10000,
+    )
+    assert_eq(coverage is Some(_), only_labels)
+    if !only_labels {
+      continue
+    }
+    let planned = issue_prepared_client_acquired_serialization_plan_graph(
+      owner,
+      task,
+      step,
+      102,
+      8192,
+      100000,
+      client_standard_values_sequence_limits(),
+      1000000,
+      100000,
+      100,
+    )
+    let component = match planned {
+      Ok(component) => component
+      Err(UnsupportedGraph) =>
+        fail("The checked serialization graph was rejected")
+      Err(Preparation(_)) => fail("Serialization preparation was rejected")
+      Err(Input(_)) => fail("Serialization input was rejected")
+      Err(PolicyClosure(_)) => fail("The policy closure was rejected")
+      Err(_) => fail("The serialization plan could not be issued")
+    }
+    assert_eq(
+      @publication.captured_effect_dependency_body_cid(component.policy),
+      policy.cid,
+    )
+    let direct = client_serialization_plan_direct_occurrences(component, owner)
+    assert_eq(
+      client_direct_acquisition_occurrence_at(direct.unwrap(), 0),
+      Some((0, 0, task)),
+    )
+  }
+}

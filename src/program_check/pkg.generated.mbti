@@ -883,6 +883,8 @@ pub fn publication_policy_nest_at(PublicationSourcePolicy, Int32) -> Publication
 
 pub fn publication_policy_nest_count(PublicationSourcePolicy) -> Int32
 
+pub fn publication_policy_only_unpivot_labels_unknown(PublicationSourcePolicy) -> Bool
+
 pub fn publication_policy_pivot_at(PublicationSourcePolicy, Int32) -> PublicationPolicyPivot?
 
 pub fn publication_policy_pivot_count(PublicationSourcePolicy) -> Int32

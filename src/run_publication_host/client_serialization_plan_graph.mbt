@@ -572,7 +572,12 @@ fn client_serialization_direct_source_coverage(
   // An exact Direct read may permanently have unclassified request values.
   // Preserve its original unknown policy and CID; capture coverage does not
   // furnish a classification, declassification, or an egress grant.
-  guard !policy.unknown_provenance || source_policy_unknown else { return None }
+  // Authored UNPIVOT labels add no Source input to the checked prefix.
+  guard !policy.unknown_provenance ||
+    source_policy_unknown ||
+    @checked.publication_policy_only_unpivot_labels_unknown(policy) else {
+    return None
+  }
   let mut same_stage = 0
   for index in 0..<count {
     guard client_direct_acquisition_occurrence_at(occurrences, index)

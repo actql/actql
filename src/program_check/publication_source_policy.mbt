@@ -8,6 +8,7 @@ pub struct PublicationSourcePolicy {
   target : @pipeline.Target
   unknown_provenance : Bool
   imported_publication : PublicationExecution?
+  priv only_unpivot_labels_unknown : Bool
   priv predicates : Array[PublicationPolicyPredicate]
   priv slices : Array[PublicationPolicySlice]
   priv sources : Array[SourceExecution]
@@ -223,6 +224,15 @@ pub fn publication_policy_unpivot_at(
   index : Int32,
 ) -> PublicationPolicyUnpivot? {
   value.unpivots.get(index)
+}
+
+///|
+/// The checked body adds unknown provenance only through its authored UNPIVOT
+/// labels. Each Source request still carries its original policy.
+pub fn publication_policy_only_unpivot_labels_unknown(
+  value : PublicationSourcePolicy,
+) -> Bool {
+  value.only_unpivot_labels_unknown
 }
 
 ///|
@@ -870,6 +880,7 @@ fn prepare_target_source_policy(
     }
   }
   let mut unknown = false
+  let mut unknown_unpivot_labels = false
   let mut local_import = false
   while pending.pop() is Some(target) {
     identity_charge(budget, 1)
@@ -1007,7 +1018,7 @@ fn prepare_target_source_policy(
                 }
                 unpivots.push({ step: index, operation, })
                 // These fixed field-reference labels become output values.
-                unknown = unknown ||
+                unknown_unpivot_labels = unknown_unpivot_labels ||
                   publication_authored_value_unknown(model_egress, true)
               }
               Lag => {
@@ -1697,7 +1708,7 @@ fn prepare_target_source_policy(
   }
   let effective = prepare_effective_policy(
     occurrences,
-    unknown,
+    unknown || unknown_unpivot_labels,
     budget,
     model_egress~,
   )
@@ -1726,6 +1737,7 @@ fn prepare_target_source_policy(
     cid,
     target: original,
     unknown_provenance: effective.unknown_provenance,
+    only_unpivot_labels_unknown: unknown_unpivot_labels && !unknown,
     predicates,
     slices,
     sources,
