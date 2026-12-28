@@ -286,6 +286,42 @@ async function recordInterruptedAcceptance({transport, boundary, root, firstPid,
       observationMode: saved.observationMode, otlpRequests: saved.otlpRequests, complete: true}, null, 2) + '\n');
 }
 
+test('public Local records a selected settled predecessor once when only its sibling starts',
+  {timeout: 180000}, async t => {
+    assert(runtime, 'The Source and both Models must use the adopted installation');
+    const root = await mkdtemp(join(tmpdir(), 'actql-settled-predecessor-evidence-'));
+    let complete = false;
+    t.after(async () => {
+      if (complete && !runtime.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+        await rm(root, {recursive: true, force: true});
+      } else t.diagnostic(`Retained predecessor Evidence Run: ${root}`);
+    });
+    const firstPid = await executeHost(root, 'local', 'unicode', 'disabled',
+      'stop-first-saved-adopted', 77, 'first-evidence-only');
+    const original = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    const restoredPid = await executeHost(root, 'local', 'unicode', 'disabled',
+      'resume-first-saved-adopted', 0, 'first-evidence-only');
+    const restored = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
+    assert.equal(restored.ref.runDefinitionCid, original.detail.runDefinitionCid);
+    assert.equal(restored.terminal.run_id, original.runId);
+    assert.equal(restored.sourceCalls, 1);
+    assert.deepEqual(restored.calls.slice(0, 2), original.calls);
+    assert.deepEqual(restored.manifests.map(receipt => receipt.target), ['first_assessment']);
+    assert.equal(restored.manifests[0].manifest.status, 'complete');
+    assert.equal(restored.manifests[0].manifest.items.length, 2);
+    const journal = join(root, 'host', 'state', 'client.sqlite3');
+    const counts = originalModelCallCounts(journal, restored.ref.runDefinitionCid);
+    assert.deepEqual({...counts}, {entries: 4, settlements: 4});
+    const coldPid = await executeHost(root, 'local', 'unicode', 'disabled',
+      'read-first-saved-adopted', 0, 'first-evidence-only');
+    assert.equal(new Set([firstPid, restoredPid, coldPid]).size, 3);
+    const cold = JSON.parse(await readFile(join(root, 'first-saved-cold.json'), 'utf8'));
+    assert.deepEqual(cold.ref, restored.ref);
+    assert.deepEqual(cold.calls, restored.calls);
+    assert.deepEqual(originalModelCallCounts(journal, restored.ref.runDefinitionCid), counts);
+    complete = true;
+  });
+
 for (const transport of ['local', 'https']) {
   test(`public ${transport} restores original approval materials for the second Source-backed INFER`, {timeout: 180000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-source-multi-infer-approval-'));
