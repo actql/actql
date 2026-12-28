@@ -449,6 +449,37 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
   NativeClientRelationFileWorkEntry,
   NativeClientRelationFileWorkFailure,
 ]? {
+  self.prepare_original_managed_file_work_entry(
+    operation,
+    principal,
+    connection,
+    request,
+    prepared,
+    compiled,
+    definition,
+    managed,
+    Query(inputs),
+    publisher,
+  )
+}
+
+///|
+fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
+  self : NativeLocalHostConnection,
+  operation : NativeLocalStoreOperation,
+  principal : String,
+  connection : String,
+  request : @host.ClientRequestIdentity,
+  prepared : @host.PreparedClientProgram,
+  compiled : @host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  managed : @local.ClientInstalledManagedRun,
+  inputs : NativeLocalManagedFileSources,
+  publisher : NativeLocalPublisherBinding?,
+) -> Result[
+  NativeClientRelationFileWorkEntry,
+  NativeClientRelationFileWorkFailure,
+]? {
   if !self.source_work_original_read_matches(
       operation, request, prepared, compiled, definition,
     ) {
@@ -465,25 +496,67 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
     receiver.original is Some(original) else {
     return None
   }
-  if !managed_relation_file_sources_match(managed, prepared, request, inputs) {
+  let sources_match = match inputs {
+    Query(sources) =>
+      managed_relation_file_sources_match(managed, prepared, request, sources)
+    WholeSet(sources) =>
+      managed_whole_relation_file_sources_match(
+        managed, prepared, request, sources,
+      )
+  }
+  if !sources_match {
     return Some(Err(relation_file_work_failure(FileWorkSourceBinding)))
   }
-  guard @local.installed_managed_preparation_admission_original(
-      managed, prepared, request,
-    )
-    is Some(admission) &&
-    native_relation_files_work_control_capacity(
-      inputs,
-      @host.prepared_client_graph(prepared),
-    )
-    is Some(capacity) else {
-    return Some(Err(relation_file_work_failure(FileWorkControlQuote)))
+  let admission = @local.installed_managed_preparation_admission_original(
+    managed, prepared, request,
+  )
+  let (admission, capacity) = match inputs {
+    Query(sources) => {
+      guard admission is Some(admission) &&
+        native_relation_files_work_control_capacity(
+          sources,
+          @host.prepared_client_graph(prepared),
+        )
+        is Some(capacity) else {
+        return Some(Err(relation_file_work_failure(FileWorkControlQuote)))
+      }
+      (admission, capacity)
+    }
+    WholeSet(sources) => {
+      // Quote the supplied-input physical graph of the same Whole Plan.
+      guard admission is Some(admission) &&
+        @local.installed_managed_file_work_graph(
+          managed, prepared, request, compiled, definition,
+        )
+        is Some(graph) else {
+        return Some(Err(relation_file_work_failure(OriginalRunNotCurrent)))
+      }
+      guard native_relation_whole_files_work_control_capacity(
+          sources,
+          graph,
+          model=@host.client_compiled_run_has_infers(compiled),
+          terminal=@host.client_compiled_run_serialization(compiled) is Some(_),
+        )
+        is Some(capacity) else {
+        return Some(Err(relation_file_work_failure(FileWorkControlQuote)))
+      }
+      (admission, capacity)
+    }
   }
-  // The enclosing original Read already backs this exact finite snapshot.
-  // Copy every path before canonical admission can invoke original current:
-  // the callback may mutate the caller's vector, including its cardinality.
-  // No subsequent constructor/quote/retention reads that mutable vector.
-  let sources = snapshot_managed_relation_file_sources(inputs)
+  // Snapshot the quoted inputs before admission invokes the current callback.
+  // The callback can change the caller's paths or append to its source array.
+  let source = match inputs {
+    Query(sources) =>
+      ManagedRelationFiles(
+        managed,
+        snapshot_managed_relation_file_sources(sources),
+      )
+    WholeSet(sources) =>
+      ManagedWholeRelationFiles(
+        managed,
+        snapshot_managed_whole_relation_file_sources(sources),
+      )
+  }
   let acquired = match
     original.host.prepare_domain_nonmodel_prepared_work_entry(
       original.pair,
@@ -509,7 +582,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
     self.source_work_original_read_matches(
       operation, request, prepared, compiled, definition,
     ) &&
-    managed_relation_file_sources_match(managed, prepared, request, sources)
+    managed_relation_file_originals_match(source, prepared, request)
   let access : NativeLocalRelationOriginalAccess = {
     base: {
       operation,
@@ -521,7 +594,7 @@ pub fn NativeLocalHostConnection::prepare_original_managed_relation_files_work_e
       source_delegation: None,
       primary: None,
     },
-    source: ManagedRelationFiles(managed, sources),
+    source,
   }
   let entry : NativeClientRelationFileWorkEntry = {
     access: Some(access),

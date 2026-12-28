@@ -191,124 +191,16 @@ pub fn NativeLocalHostConnection::prepare_original_managed_whole_relation_files_
   NativeClientRelationFileWorkEntry,
   NativeClientRelationFileWorkFailure,
 ]? {
-  if !self.source_work_original_read_matches(
-      operation, request, prepared, compiled, definition,
-    ) {
-    return None
-  }
-  guard configured_https_work_publisher_authority(operation, request, publisher)
-    is Ok(configured_https) else {
-    return Some(
-      Err(relation_file_work_failure(OriginalOperation(AuthorizationDenied))),
-    )
-  }
-  let receiver = operation.receiver
-  guard receiver.domain is StoreBusinessDomain(execution) &&
-    receiver.original is Some(original) else {
-    return None
-  }
-  if !managed_whole_relation_file_sources_match(
-      managed, prepared, request, inputs,
-    ) {
-    return Some(Err(relation_file_work_failure(FileWorkSourceBinding)))
-  }
-  guard @local.installed_managed_preparation_admission_original(
-      managed, prepared, request,
-    )
-    is Some(admission) else {
-    return Some(Err(relation_file_work_failure(OriginalRunNotCurrent)))
-  }
-  // The original logical graph still has captured Source roots. Quote the
-  // SAME Whole Plan's supplied-input physical graph, as the CLI preback and
-  // existing single-Whole entry already do. This is no graph reconstruction.
-  guard @local.installed_managed_file_work_graph(
-      managed, prepared, request, compiled, definition,
-    )
-    is Some(physical_graph) else {
-    return Some(Err(relation_file_work_failure(OriginalRunNotCurrent)))
-  }
-  guard native_relation_whole_files_work_control_capacity(
-      inputs,
-      physical_graph,
-      model=@host.client_compiled_run_has_infers(compiled),
-      terminal=@host.client_compiled_run_serialization(compiled) is Some(_),
-    )
-    is Some(capacity) else {
-    return Some(Err(relation_file_work_failure(FileWorkControlQuote)))
-  }
-  // The enclosing original Read already backs this exact finite snapshot.
-  // Copy every path before canonical admission can invoke original current:
-  // the callback may mutate the caller's vector, including its cardinality.
-  // No subsequent constructor/quote/retention reads that mutable vector.
-  let sources = snapshot_managed_whole_relation_file_sources(inputs)
-  let acquired = match
-    original.host.prepare_domain_nonmodel_prepared_work_entry(
-      original.pair,
-      original.read,
-      execution,
-      admission,
-      prepared,
-      @execution.execution_capacity_retained_bytes(capacity),
-      @execution.execution_capacity_execution_bytes(capacity),
-    ) {
-    None => return None
-    Some(Err(issue)) =>
-      return Some(Err(relation_file_work_failure(FileWorkEntry(issue))))
-    Some(Ok(value)) => value
-  }
-  let arena = match acquired {
-    @arena.ReadyNonModelWorkEntry(value)
-    | @arena.PendingNonModelWorkEntry(value) => value
-  }
-  // The admission's current callback may revoke the original Read or Plan.
-  // Recheck that SAME snapshot, not later caller replacements or path growth.
-  let ready = acquired is @arena.ReadyNonModelWorkEntry(_) &&
-    self.source_work_original_read_matches(
-      operation, request, prepared, compiled, definition,
-    ) &&
-    managed_whole_relation_file_sources_match(
-      managed, prepared, request, sources,
-    )
-  let access : NativeLocalRelationOriginalAccess = {
-    base: {
-      operation,
-      host: self,
-      principal,
-      connection,
-      request,
-      configured_https,
-      source_delegation: None,
-      primary: None,
-    },
-    source: ManagedWholeRelationFiles(managed, sources),
-  }
-  let entry : NativeClientRelationFileWorkEntry = {
-    access: Some(access),
-    original,
-    arena,
-    payload: Some((prepared, compiled, definition)),
-    capacity,
-    file_input: None,
-    unavailable: Err(relation_file_work_failure(Configuration)),
-    unavailable_current: Err(OriginalRunNotCurrent),
-    unavailable_export: Err(OriginalRunNotCurrent),
-    ready,
-    used: false,
-    closed: false,
-  }
-  if ready {
-    Some(Ok(entry))
-  } else {
-    Some(
-      Err(
-        relation_file_work_failure(
-          match arena.prepared_capacity_failure() {
-            Some(issue) => FileWorkPreparedCapacity(issue)
-            None => OriginalRunNotCurrent
-          },
-          entry=Some(entry),
-        ),
-      ),
-    )
-  }
+  self.prepare_original_managed_file_work_entry(
+    operation,
+    principal,
+    connection,
+    request,
+    prepared,
+    compiled,
+    definition,
+    managed,
+    WholeSet(inputs),
+    publisher,
+  )
 }
