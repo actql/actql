@@ -276,7 +276,7 @@ fn admit_physical_usage(
       }
       if mapping.contract.shape is @contract.Signed64 {
         guard @admitted.parse_canonical_signed64(text) is Some(_) else {
-          return Err(OutOfRange)
+          return Err(Signed64SumOutOfRange)
         }
         String(text)
       } else {

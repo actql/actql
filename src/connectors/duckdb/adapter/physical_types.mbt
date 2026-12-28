@@ -31,6 +31,7 @@ pub(all) enum ValueIssue {
   LossyTimestamp
   ImplicitTimezone
   OutOfRange
+  Signed64SumOutOfRange
   Decode(@decode.Issue)
   Admission(@admitted.Issue)
 }

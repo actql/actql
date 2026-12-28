@@ -45,6 +45,7 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
       Some("comparison.comparison_domain_not_implemented")
     Aggregation(InvalidOperand) => Some("aggregation.invalid_operand")
     Aggregation(ArithmeticFailure) => Some("aggregation.arithmetic_failure")
+    Signed64SumOutOfRange => Some("aggregation.signed64_sum_out_of_range")
     Aggregation(ComparisonDomainNotImplemented) =>
       Some("aggregation.comparison_domain_not_implemented")
     RowLimit => Some("rows.row_limit")
@@ -97,6 +98,7 @@ pub fn row_failure_diagnostic_cause(issue : RowIssue) -> String? {
 pub fn row_failure_is_data_rejection(issue : RowIssue) -> Bool {
   match issue {
     Evaluation(_, _, { kind: Scalar(ArithmeticFailure), .. })
+    | Signed64SumOutOfRange
     | AssertionPredicate(_)
     | AssertionNullKey(_, _)
     | AssertionDuplicate(_, _)
@@ -157,6 +159,8 @@ pub fn row_failure_diagnostic_explanation(cause : String) -> String? {
     Some(
       "Expected a canonical UTC TIMESTAMP such as 2026-01-02T03:04:05.123Z: use T, Z and 3-9 fractional digits, with no redundant trailing zeros beyond 3 digits; no spaces or offsets.",
     )
+  } else if cause == "aggregation.signed64_sum_out_of_range" {
+    Some("SUM(INT64) exceeds the signed 64-bit range.")
   } else {
     None
   }

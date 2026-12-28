@@ -3265,6 +3265,7 @@ pub(all) enum RowIssue {
   Evaluation(Int32, Int32, EvalIssue)
   Comparison(ScalarIssue)
   Aggregation(ScalarIssue)
+  Signed64SumOutOfRange
   DedupeTopTie(Int32, Int32)
   DedupeIdentityCollision
   AssertionPredicate(Int32)

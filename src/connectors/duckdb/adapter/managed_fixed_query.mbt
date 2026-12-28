@@ -64,7 +64,7 @@ fn compile_managed_fixed_create_schema(
       }
       sql_identifier(create, @schema.reference_name(field.name))
       sql_text(create, " ")
-      let (id, decimal) = match parameter_type(field.contract) {
+      let (id, decimal) = match import_parameter_type(field.contract) {
         Ok(value) => value
         Err(issue) => return Err(Parameter(issue))
       }

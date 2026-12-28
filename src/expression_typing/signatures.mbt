@@ -869,7 +869,8 @@ fn infer(
       }
       if !allowed.contains(type_name(actual)) {
         let reason = match (actual.shape, target.shape) {
-          (@contract.Signed64, @contract.Number) => "INT64 cannot be cast to Number"
+          (@contract.Signed64, @contract.Number) =>
+            "INT64 cannot be cast to Number"
           (@contract.Signed64, @contract.Decimal(..)) =>
             "INT64 cannot be cast to Decimal"
           _ => "cast input"

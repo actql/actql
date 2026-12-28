@@ -186,7 +186,10 @@ test "DuckDB narrows only compiled signed64 sum output and rejects overflow" {
   ).unwrap()
   let fields = [("__actql_output_0", Decimal(precision=38, scale=0))]
   let limits : PhysicalResultLimits = {
-    max_rows: 8, max_cells: 8, max_nodes: 8, max_text_bytes: 256,
+    max_rows: 8,
+    max_cells: 8,
+    max_nodes: 8,
+    max_text_bytes: 256,
   }
   let expected = ["__actql_output_0"]
   assert_true(
@@ -194,22 +197,36 @@ test "DuckDB narrows only compiled signed64 sum output and rejects overflow" {
     is Err(FieldType(0, TypeMismatch)),
   )
   let receiver = prepare_physical_result_named(
-    schema, expected, fields, limits, 256, signed_sum_columns=[true],
+    schema,
+    expected,
+    fields,
+    limits,
+    256,
+    signed_sum_columns=[true],
   ).unwrap()
   let cells = payload(
     "[\"9223372036854775807\",\"-9223372036854775808\",\"9007199254740993\",null]",
   )
   let rows = admit_physical_chunk(receiver, 4, [cells]).unwrap()
-  assert_true(physical_batch_cell(rows, 0, 0).unwrap().value is @admitted.Signed64(9223372036854775807L))
-  guard physical_batch_cell(rows, 1, 0).unwrap().value is @admitted.Signed64(minimum) else {
+  assert_true(
+    physical_batch_cell(rows, 0, 0).unwrap().value
+    is @admitted.Signed64(9223372036854775807L),
+  )
+  guard physical_batch_cell(rows, 1, 0).unwrap().value
+    is @admitted.Signed64(minimum) else {
     fail("The signed minimum must be admitted exactly.")
   }
   assert_eq(minimum, -9223372036854775807L - 1L)
-  assert_true(physical_batch_cell(rows, 2, 0).unwrap().value is @admitted.Signed64(9007199254740993L))
+  assert_true(
+    physical_batch_cell(rows, 2, 0).unwrap().value
+    is @admitted.Signed64(9007199254740993L),
+  )
   assert_true(physical_batch_cell(rows, 3, 0).unwrap().value is @admitted.Null)
   assert_true(
     admit_physical_chunk(receiver, 1, [payload("[\"9223372036854775808\"]")])
-    is Err(Cell(4, 0, OutOfRange)),
+    is Err(Cell(4, 0, Signed64SumOutOfRange)),
   )
-  assert_true(admit_physical_chunk(receiver, 1, [payload("[\"0\"]")]) is Err(Terminal))
+  assert_true(
+    admit_physical_chunk(receiver, 1, [payload("[\"0\"]")]) is Err(Terminal),
+  )
 }

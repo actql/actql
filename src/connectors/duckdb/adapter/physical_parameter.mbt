@@ -59,12 +59,23 @@ fn parameter_type(
     @contract.Boolean => Ok(("BOOLEAN", None))
     @contract.Text(_) => Ok(("VARCHAR", None))
     @contract.Number => Ok(("DOUBLE", None))
-    @contract.Signed64 => Ok(("DECIMAL", Some((19, 0))))
     @contract.Date => Ok(("DATE", None))
     @contract.Timestamp => Ok(("TIMESTAMP_TZ", None))
     @contract.Decimal(precision~, scale~) =>
       Ok(("DECIMAL", Some((precision, scale))))
     _ => Err(UnsupportedType)
+  }
+}
+
+///|
+// Fixed imports retain the exact integer as a Decimal coefficient. Keep the
+// regular scalar parameter and output policy unchanged.
+fn import_parameter_type(
+  contract : @contract.Contract,
+) -> Result[(String, (Int32, Int32)?), ValueIssue] {
+  match contract.shape {
+    @contract.Signed64 => Ok(("DECIMAL", Some((19, 0))))
+    _ => parameter_type(contract)
   }
 }
 
@@ -118,7 +129,7 @@ fn parameter_from_cell(
   contract : @contract.Contract,
   cell : @execution.Value,
 ) -> Result[PhysicalParameter, ValueIssue] {
-  let (id, decimal) = match parameter_type(contract) {
+  let (id, decimal) = match import_parameter_type(contract) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

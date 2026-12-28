@@ -78,7 +78,11 @@ fn prepare_fixed_compute_receiving_impl(
   let received_result = match fixed_query_output_names(compute.query) {
     Some(names) =>
       prepare_physical_result_named(
-        schema, names, fields, physical, max_metadata_work,
+        schema,
+        names,
+        fields,
+        physical,
+        max_metadata_work,
         signed_sum_columns=match compute.query {
           CountGroup(group) => group.signed_sum_columns
           _ => []
@@ -204,12 +208,7 @@ fn receive_fixed_compute_physical_chunk(
   )
   let maximum = match value.compute.query {
     FilterSelect(_) => input_rows
-    CountGroup(query) =>
-      if query.key_count == 0 {
-        1
-      } else {
-        input_rows
-      }
+    CountGroup(query) => if query.key_count == 0 { 1 } else { input_rows }
     // Output growth is not bounded by either input. Physical chunk admission
     // below enforces the selected/authored ceiling, before retaining results.
     InnerJoin(_) => value.physical.limits.max_rows

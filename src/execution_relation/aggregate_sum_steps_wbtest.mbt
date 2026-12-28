@@ -141,20 +141,23 @@ test "endpoint steps return the first and last non-null member" {
 test "signed64 sum narrows only the final exact accumulator" {
   let minimum = -9223372036854775807L - 1L
   let maximum = 9223372036854775807L
-  for (input, expected) in [
-    ([maximum], Some(maximum)),
-    ([minimum], Some(minimum)),
-    ([maximum, 9007199254740993L, -9007199254740993L], Some(maximum)),
-    ([minimum, -9007199254740993L, 9007199254740993L], Some(minimum)),
-    ([maximum, maximum, minimum], Some(maximum - 1L)),
-    ([minimum, minimum, maximum, 1L], Some(minimum)),
-    ([maximum, 1L], None),
-    ([minimum, -1L], None),
-  ] {
+  for
+    (input, expected) in [
+      ([maximum], Some(maximum)),
+      ([minimum], Some(minimum)),
+      ([maximum, 9007199254740993L, -9007199254740993L], Some(maximum)),
+      ([minimum, -9007199254740993L, 9007199254740993L], Some(minimum)),
+      ([maximum, maximum, minimum], Some(maximum - 1L)),
+      ([minimum, minimum, maximum, 1L], Some(minimum)),
+      ([maximum, 1L], None),
+      ([minimum, -1L], None),
+    ] {
     let values = input.map(value => Captured(@admitted.signed64_value(value)))
     let work : ControlBudget = { remaining: input.length(), max_frames: 0, }
     let space = row_workspace(2)
-    assert_true(start_aggregate_signed64_sum(values, work, row_workspace(1)) is None)
+    assert_true(
+      start_aggregate_signed64_sum(values, work, row_workspace(1)) is None,
+    )
     let state = start_aggregate_signed64_sum(values, work, space).unwrap()
     for _ in input {
       assert_true(advance_aggregate_signed64_sum(state) is Ok(None))
@@ -167,7 +170,7 @@ test "signed64 sum narrows only the final exact accumulator" {
         }
         assert_eq(actual, value)
       }
-      None => assert_true(observed is Err(Aggregation(ArithmeticFailure)))
+      None => assert_true(observed is Err(Signed64SumOutOfRange))
     }
     assert_eq(work.remaining, 0)
     assert_eq(space.live, 0)

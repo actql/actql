@@ -522,7 +522,12 @@ fn managed_output_open_named(
       )
     Some(names) =>
       @duckdb.prepare_managed_physical_output_named(
-        values, names, physical_fields, physical, max_metadata_work, signed_sum_columns~,
+        values,
+        names,
+        physical_fields,
+        physical,
+        max_metadata_work,
+        signed_sum_columns~,
       )
   }
   let receiver = match prepared {

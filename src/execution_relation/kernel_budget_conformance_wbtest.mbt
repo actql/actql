@@ -25,6 +25,7 @@ fn row_issue_label(issue : RowIssue) -> String {
     Evaluation(_, _, _) => "Evaluation"
     Comparison(_) => "Comparison"
     Aggregation(_) => "Aggregation"
+    Signed64SumOutOfRange => "Signed64SumOutOfRange"
     DedupeTopTie(_, _) => "DedupeTopTie"
     DedupeIdentityCollision => "DedupeIdentityCollision"
     AssertionPredicate(_) => "AssertionPredicate"

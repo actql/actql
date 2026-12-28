@@ -105,7 +105,7 @@ fn prepare_physical_result_named(
           // This conversion belongs only to a compiled signed SUM output.
           if physical is Decimal(precision=38, scale=0) &&
             field.contract.shape is @contract.Signed64 {
-            Ok({ physical, contract: field.contract })
+            Ok({ physical, contract: field.contract, })
           } else {
             Err(TypeMismatch)
           }

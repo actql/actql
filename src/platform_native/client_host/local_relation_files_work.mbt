@@ -1296,12 +1296,22 @@ fn original_source_compute_refusal(
     ) if cause
       is (Execution(Rows(_, RowLimit)) | Guard(Execution(Rows(_, RowLimit)))) =>
       Some(ComputeRowLimit)
+    LocalExecution(
+      Driver(
+        Configuration(Execution(Rows(_, Signed64SumOutOfRange)))
+        | Execution(
+          @strategy.Compute(Execution(Rows(_, Signed64SumOutOfRange))),
+        ),
+      ),
+    ) => Some(ComputeSigned64SumOutOfRange)
     LocalExecution(execution) if original_values_terminal_failure(
         Execution(execution),
       )
       is ValuesCapacityExceeded(message) => Some(ComputeCapacity(message))
     LocalExecution(Compute(@native_engine.Strategy(physical))) =>
       match source_compute_import_limit(issue) {
+        None if physical.is_signed64_sum_out_of_range() =>
+          Some(ComputeSigned64SumOutOfRange)
         Some(refusal) => Some(refusal)
         None if physical.is_missing_task_offer() => Some(ComputeUnsupported)
         None => physical.search_refusal().bind(source_compute_search_limit)

@@ -4695,6 +4695,7 @@ pub enum NativeLocalSourceReadFailure {
   SourceUnavailable
   HttpRetryWaitFailed
   ComputeRowLimit
+  ComputeSigned64SumOutOfRange
   ComputeCapacity(String)
   ComputeSearchLimit(String)
   DelegationUnavailable

@@ -114,7 +114,14 @@ pub fn compile_fixed_count_group(
   let output_names = Array::makei(width, count_group_output_name)
   let signed_sum_columns = Array::make(width, false)
   try {
-    sql_text(sql, if key_count > 0 { "SELECT * FROM (SELECT " } else { "SELECT " })
+    sql_text(
+      sql,
+      if key_count > 0 {
+        "SELECT * FROM (SELECT "
+      } else {
+        "SELECT "
+      },
+    )
     for i in 0..<width {
       if i > 0 {
         sql_text(sql, ", ")
@@ -222,7 +229,14 @@ pub fn compile_fixed_count_group(
         sql_text(sql, " ASC NULLS FIRST")
       }
     }
-    Ok({ owner, key_count, table, sql: sql.builder.to_string(), output_names, signed_sum_columns })
+    Ok({
+      owner,
+      key_count,
+      table,
+      sql: sql.builder.to_string(),
+      output_names,
+      signed_sum_columns,
+    })
   } catch {
     TextLimit => Err(Limit)
     BadIdentifier => Err(InvalidIdentifier)

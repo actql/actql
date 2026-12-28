@@ -217,8 +217,6 @@ pub fn managed_fixed_compute_demand_matches(ManagedFixedComputeDemand, FixedComp
 
 pub fn managed_fixed_compute_demand_usage(ManagedFixedComputeDemand) -> FixedComputeDemandUsage
 
-pub fn[T] managed_fixed_query_signed_sum_columns(ManagedFixedQuery[T]) -> Array[Bool]
-
 pub fn[T] managed_fixed_query_column_file_sql(ManagedFixedQuery[T], Int32) -> String?
 
 pub fn[T] managed_fixed_query_column_file_sql_at(ManagedFixedQuery[T], Int32, Int32) -> String?
@@ -268,6 +266,8 @@ pub fn[T] managed_fixed_query_parquet_file_view_sql_at(ManagedFixedQuery[T], Int
 pub fn[T] managed_fixed_query_requires_fragment(ManagedFixedQuery[T]) -> Bool
 
 pub fn[T] managed_fixed_query_retains_host_join_keys(ManagedFixedQuery[T]) -> Bool
+
+pub fn[T] managed_fixed_query_signed_sum_columns(ManagedFixedQuery[T]) -> Array[Bool]
 
 pub fn[T] managed_fixed_query_sql(ManagedFixedQuery[T]) -> String
 
@@ -845,6 +845,7 @@ pub(all) enum ValueIssue {
   LossyTimestamp
   ImplicitTimezone
   OutOfRange
+  Signed64SumOutOfRange
   Decode(@decode_core.Issue)
   Admission(@value_admission.Issue)
 }

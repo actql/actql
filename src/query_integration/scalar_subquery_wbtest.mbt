@@ -1,6 +1,7 @@
 ///|
 fn source_free_subquery_retained_fixture(
   text : String,
+  structured~ : Bool = false,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(fields) &&
@@ -14,57 +15,67 @@ fn source_free_subquery_retained_fixture(
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
   let limits = @publication_host.client_standard_program_preparation_limits()
-  let lexical : @snowflake_query_syntax.LexicalLimits = {
-    max_source_bytes: 10000,
-    max_tokens: 1000,
-    max_literal_bytes: 10000,
-    max_work: 20000,
-  }
-  let query = @snowflake_query_syntax.parse_query(text, {
-    lexical,
-    expression: { lexical, max_nodes: 1000, max_depth: 100, max_work: 10000, },
-    max_syntax_nodes: 1000,
-    max_cte_count: 20,
-    max_work: 20000,
-  }).unwrap()
-  let input = limits.checking.input
-  let program = @snowflake_query_program.compile(
-    query,
-    {
-      program_id: "scalar-subquery",
-      stage_id: "main",
-      stage_result: "rows",
-      result_name: "main",
-      captured_stage: Some("capture"),
-      parameter_declarations: None,
-      inputs: [],
-      input_schemas: [],
-      source_catalog: None,
-      query_only_source: _ => false,
-      model_tasks: None,
-      calendar_profile: None,
-    },
-    {
-      source: {
-        source: input.source,
-        tree: input.tree,
-        max_origin_entries: 20000,
-        max_output_bytes: 100000,
+  let preparation = if structured {
+    @publication_host.prepare_effect_free_client_program(
+      text,
+      Json,
+      environment,
+      None,
+      limits,
+    )
+  } else {
+    let lexical : @snowflake_query_syntax.LexicalLimits = {
+      max_source_bytes: 10000,
+      max_tokens: 1000,
+      max_literal_bytes: 10000,
+      max_work: 20000,
+    }
+    let query = @snowflake_query_syntax.parse_query(text, {
+      lexical,
+      expression: { lexical, max_nodes: 1000, max_depth: 100, max_work: 10000, },
+      max_syntax_nodes: 1000,
+      max_cte_count: 20,
+      max_work: 20000,
+    }).unwrap()
+    let input = limits.checking.input
+    let program = @snowflake_query_program.compile(
+      query,
+      {
+        program_id: "scalar-subquery",
+        stage_id: "main",
+        stage_result: "rows",
+        result_name: "main",
+        captured_stage: Some("capture"),
+        parameter_declarations: None,
+        inputs: [],
+        input_schemas: [],
+        source_catalog: None,
+        query_only_source: _ => false,
+        model_tasks: None,
+        calendar_profile: None,
       },
-      program: input,
-      max_expression_work: 10000,
-      max_join_output_rows: Some(1000L),
-      max_collection_items: 1000L,
-      max_collection_bytes: 10000L,
-    },
-  ).unwrap()
-  let prepared = match
+      {
+        source: {
+          source: input.source,
+          tree: input.tree,
+          max_origin_entries: 20000,
+          max_output_bytes: 100000,
+        },
+        program: input,
+        max_expression_work: 10000,
+        max_join_output_rows: Some(1000L),
+        max_collection_items: 1000L,
+        max_collection_bytes: 10000L,
+      },
+    ).unwrap()
     @publication_host.prepare_parsed_effect_free_client_program(
       program,
       environment,
       None,
       limits,
-    ) {
+    )
+  }
+  let prepared = match preparation {
     Ok(value) => value
     Err(Check(diagnostic)) => raise @program_check.diagnostic_cause(diagnostic)
     Err(_) => fail("scalar Program preparation failed")
@@ -491,6 +502,27 @@ test "signed64 sums share exact final narrowing across global grouped and window
   }
   assert_eq(
     @local_driver.local_managed_failure_cause(issue),
-    Some("aggregation.arithmetic_failure"),
+    Some("aggregation.signed64_sum_out_of_range"),
   )
+}
+
+///|
+test "SQL, Pipe and structured Program retain the same exact signed64 sum" {
+  let input = "UNNEST(ARRAY<INT64>[CAST('9223372036854775807' AS INT64), CAST('9007199254740993' AS INT64), CAST('-9007199254740993' AS INT64), NULL]) AS n"
+  let program =
+    #|{"version":"actql/0.1","id":"signed64-sum","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"int64","nullable":true}},"rows":[{"n":"9223372036854775807"},{"n":"9007199254740993"},{"n":"-9007199254740993"},{"n":null}]},"as":"input"},{"from":"input","group":{"by":[],"aggregates":{"total":{"fn":"sum","field":"n"}}},"as":"sum"}],"results":{"rows":{"from":"sum","fields":["total"]}}}],"results":{"main":{"from":{"stage":"main","result":"rows"}}}}
+  for
+    (source, structured) in [
+      ("SELECT SUM(n) AS total FROM " + input, false),
+      ("FROM " + input + " |> AGGREGATE SUM(n) AS total", false),
+      (program, true),
+    ] {
+    let result = @client_local_host.execute_source_free_local_tasks_guarded(
+      source_free_subquery_retained_fixture(source, structured~),
+      16,
+      10000,
+      () => true,
+    ).unwrap()
+    assert_eq(result.rows().unwrap(), ["{\"total\":\"9223372036854775807\"}"])
+  }
 }

@@ -265,7 +265,8 @@ fn aggregate_output(
   let c = input.unwrap()
   let valid = match function {
     CountIf => c.shape is @contract.Boolean
-    Sum => c.shape is (@contract.Number | @contract.Decimal(..) | @contract.Signed64)
+    Sum =>
+      c.shape is (@contract.Number | @contract.Decimal(..) | @contract.Signed64)
     Avg | PercentileCont | VarPop | VarSamp | StddevPop | StddevSamp =>
       c.shape is @contract.Number
     Min | Max | PercentileDisc => @order.author_orderable(c)

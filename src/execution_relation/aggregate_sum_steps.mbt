@@ -274,7 +274,15 @@ fn start_aggregate_signed64_sum(
   workspace : RowWorkspace,
 ) -> AggregateSigned64Sum? {
   guard begin_slot_scope(workspace, 2) is Some(storage) else { return None }
-  Some({ values, control, storage, index: 0, high: 0L, low: 0UL, closed: false })
+  Some({
+    values,
+    control,
+    storage,
+    index: 0,
+    high: 0L,
+    low: 0UL,
+    closed: false,
+  })
 }
 
 ///|
@@ -298,7 +306,7 @@ fn advance_aggregate_signed64_sum(
     let result = state.low.reinterpret_as_int64()
     let expected_high = if result < 0L { -1L } else { 0L }
     if state.high != expected_high {
-      return Err(Aggregation(ArithmeticFailure))
+      return Err(Signed64SumOutOfRange)
     }
     return Ok(Some(Captured(@admitted.signed64_value(result))))
   }

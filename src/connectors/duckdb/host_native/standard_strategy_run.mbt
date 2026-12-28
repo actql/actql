@@ -97,6 +97,21 @@ pub fn NativeStandardStrategyRunIssue::is_data_rejection(self : Self) -> Bool {
   match self {
     Dispatch(issue) => issue.is_data_rejection()
     Local(issue) => issue.is_data_rejection()
+    _ => self.is_signed64_sum_out_of_range()
+  }
+}
+
+///|
+pub fn NativeStandardStrategyRunIssue::is_signed64_sum_out_of_range(
+  self : Self,
+) -> Bool {
+  guard self is DuckDB(Execution(failure)) &&
+    failure.primary is Physical(Compute(issue)) else {
+    return false
+  }
+  match issue {
+    Receiving(Physical(Cell(_, _, Signed64SumOutOfRange)))
+    | ManagedValues(Physical(Cell(_, _, Signed64SumOutOfRange))) => true
     _ => false
   }
 }
