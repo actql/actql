@@ -19,6 +19,7 @@ type Snapshot = Readonly<{
   status: string;
   stop: string;
   resultAvailable: boolean;
+  terminalError?: RunState['terminal_error'];
   resultArtifactCid?: string;
   rows?: unknown[];
 }>;
@@ -37,7 +38,7 @@ test('an adopted HTTP Project reopens its original named Result without fetching
       method: 'GET',
       authorization: 'Bearer ' + sampleRestToken,
     }));
-    function fixtureRuntime(holdSecondPage?: (body: string) => ReadableStream<Uint8Array>) {
+    function fixtureRuntime(secondPageBody?: (body: string) => string | ReadableStream<Uint8Array>) {
       const requests: typeof expectedRequests = [];
       const runtime = new Miniflare(convertV4MiniflareOptions({
         ...runtimeProfile, modules: true, script: outputFiles[0].text,
@@ -52,7 +53,7 @@ test('an adopted HTTP Project reopens its original named Result without fetching
             return new Response('Unexpected request to the fixture Source', {status: 503});
           }
           const body = sampleRestPageBody(sampleRestRows, page === 0 ? 0 : 1);
-          return new Response(page === 1 && holdSecondPage ? holdSecondPage(body) : body, {
+          return new Response(page === 1 && secondPageBody ? secondPageBody(body) : body, {
             headers: {'content-type': 'application/json'},
           });
         },
@@ -167,6 +168,39 @@ test('an adopted HTTP Project reopens its original named Result without fetching
       } finally {
         release.resolve();
         await held.dispose();
+      }
+    });
+
+    await t.test('the standard Source body limit rejects one extra byte without publishing the Run', async evidence => {
+      const standardResponseBytes = 1_000_000;
+      for (const overLimit of [false, true]) {
+        const responseBytes = standardResponseBytes + Number(overLimit);
+        const {runtime: bounded, requests: visits} = fixtureRuntime(body => {
+          // Pad the same valid JSON so only the received byte count changes.
+          return body + ' '.repeat(responseBytes - Buffer.byteLength(body));
+        });
+        try {
+          const first = await request('/submit', input, bounded);
+          assert.equal(first.snapshot.status, overLimit ? 'failed' : 'succeeded', JSON.stringify(first.snapshot));
+          assert.equal(first.snapshot.stop, 'confirmed');
+          assert.deepEqual(first.snapshot.terminalError, overLimit ? {
+            code: 'ACTQL_E_EXECUTION_LIMIT', message: 'Source read exceeded its response capacity',
+          } : undefined);
+          assert.equal(first.snapshot.resultAvailable, !overLimit);
+          assert.deepEqual(first.snapshot.rows, overLimit ? undefined : sampleRestRows);
+          if (overLimit) assert.equal(first.snapshot.resultArtifactCid, undefined);
+          assert.deepEqual(first.starts, [first.snapshot.ref]);
+          assert.deepEqual(visits, expectedRequests);
+
+          const cold = await request('/reopen', first.snapshot.ref, bounded);
+          assert.deepEqual(cold.snapshot, first.snapshot);
+          assert.deepEqual(cold.starts, []);
+          assert.deepEqual(visits, expectedRequests);
+          evidence.diagnostic(JSON.stringify({responseBytes, runId: cold.snapshot.runId, status: cold.snapshot.status,
+            stop: cold.snapshot.stop, terminalError: cold.snapshot.terminalError, requests: visits.length}));
+        } finally {
+          await bounded.dispose();
+        }
       }
     });
   });

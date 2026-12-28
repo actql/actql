@@ -16,8 +16,8 @@ const project = {version: 'actql-config/0.1', state_dir: './state', connectors: 
 const connectionOptions = {...options, project};
 
 async function snapshot(run: Execution) {
-  const {run_id: runId, revision, status, control, result_available: resultAvailable} = await run.status();
-  const state = {ref: run.ref, runId, revision, status, stop: control?.physical_stop, resultAvailable};
+  const {run_id: runId, revision, status, control, result_available: resultAvailable, terminal_error: terminalError} = await run.status();
+  const state = {ref: run.ref, runId, revision, status, stop: control?.physical_stop, resultAvailable, terminalError};
   if (!resultAvailable) return state;
   const result = run.result(resultName);
   const {resultArtifactCid} = await result.describe();
