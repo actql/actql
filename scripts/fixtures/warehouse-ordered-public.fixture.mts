@@ -217,6 +217,7 @@ async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
       : {maxColumns: 16, maxDescriptionBytes: 4096, maxPartitions: 4, timeoutSeconds: 60, maxContractPairs: 10}),
   };
   const profile = {version: 'actql-installed-' + providerName + '-source/0.1', ...target, limits,
+    ...(keyed ? {key: ['ID']} : {}),
     metadataPath: join(configuration, metadataFile), siteProfilePath: join(configuration, siteFile),
     accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
       entries: [{...residentSourceFixturePermission('table-read', resource, 'read'),
