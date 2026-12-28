@@ -59,6 +59,16 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
     ).require_original_effect_model_source_input()
     let selected = match self.retained_model_source_unit(unit) {
       Some(value) if value.manifest is Some(_) => value
+      Some(value) if held.captures.is_empty() &&
+        @host.client_compiled_run_source_free_result_policy_body(work.compiled)
+        is Some(_) &&
+        (
+          @host.prepared_client_uses_graph_carrier(work.compiled.owner) ||
+          @host.prepared_client_has_graph_task_output(work.compiled.owner)
+        ) =>
+        self.prepare_effect_model_values_unit(
+          run, value, work, retention, report,
+        )
       _ => {
         let originals = self.original_effect_model_source_unit_inputs(held)
         self.prepare_effect_model_source_unit(
@@ -87,6 +97,70 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
   if needs_keyed_result {
     require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
   }
+}
+
+///|
+fn NativeLocalFileEffectWork::prepare_effect_model_values_unit(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  unit : NativeLocalEffectModelSourceUnit,
+  work : NativeClientMockModelWork,
+  retention : @publication.PublicationContract,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> NativeLocalEffectModelSourceUnit raise Error {
+  guard unit.results is [entry] &&
+    unit.original is None &&
+    entry.exported is Some(exported) &&
+    entry.stream is None else {
+    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+  }
+  let limits = work._retained_limits
+  let wire = limits.identity.wire
+  let (bytes, nodes, depth) = (wire.max_bytes, wire.max_nodes, wire.max_depth)
+  let (_, receipt) = finish_original_effect_source_result_export(
+    exported,
+    256,
+    wire,
+    limits.output_work,
+    stream => entry.stream = Some(stream),
+    original => entry.receipt = Some(original),
+    report,
+  )
+  let plan = self._retained_plan
+  let request = self.first.request
+  let (invocation, artifact, scope) = @local.prepare_installed_effect_model_values_unit_artifact(
+      run,
+      plan,
+      request,
+      work.compiled,
+      work.graph,
+      unit.inputs,
+      exported,
+      receipt,
+      retention,
+      bytes,
+      nodes,
+      depth,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+    .require_native_local_effect_proposal(report)
+  entry.artifact = Some(artifact)
+  unit.manifest = Some(
+    @local.prepare_installed_effect_model_unit_manifest(
+      run,
+      plan,
+      request,
+      invocation,
+      [artifact],
+      bytes,
+      nodes,
+      depth,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+    .require_native_local_effect_proposal(report),
+  )
+  unit.original = Some(ComputedValues(scope))
+  unit
 }
 
 ///|
@@ -222,6 +296,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_source_unit(
 ///|
 pub enum NativeEffectModelUnitOriginal {
   AcquiredSource(@host.ClientEffectCombinedSourceUnit)
+  ComputedValues(@publication.PublicationContract)
   CompletedModel(
     @infer.PreconsumerModelUnitEvidence,
     @host.ClientEffectModelAcquiredEvidence,
@@ -335,6 +410,8 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
           run, plan, request, inputs, exported, combined, receipt, admission, definition,
           bytes, nodes, depth,
         )
+      ComputedValues(_) =>
+        refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
       CompletedModel(evidence, _, _) =>
         @infer.prepare_installed_effect_model_unit_artifact(
           run,
@@ -360,6 +437,8 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
   let invocation = match original {
     AcquiredSource(combined) =>
       @host.client_effect_combined_source_unit_invocation(combined)
+    ComputedValues(_) =>
+      refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
     CompletedModel(_, acquired, _) =>
       @host.client_effect_model_acquired_invocation(acquired)
   }

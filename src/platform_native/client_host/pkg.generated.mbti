@@ -1664,6 +1664,7 @@ type NativeEffectCaptureHoldings
 
 pub enum NativeEffectModelUnitOriginal {
   AcquiredSource(@run_publication_host.ClientEffectCombinedSourceUnit)
+  ComputedValues(@actql/actql/run_publication.PublicationContract)
   CompletedModel(@client_infer_host.PreconsumerModelUnitEvidence, @run_publication_host.ClientEffectModelAcquiredEvidence, @execution_relation.CompletedRelationIdentityScan)
 }
 

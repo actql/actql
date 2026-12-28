@@ -13,3 +13,184 @@ test "Source-free Effect Result accepts only the canonical empty acquisition sco
   assert_true(source_free_effect_result_scope_matches(empty))
   assert_false(source_free_effect_result_scope_matches(nonempty))
 }
+
+///|
+test "source-free Graph preconsumer borrows the original Run Result policy only" {
+  let (_, base, limits) = client_composed_effect_base_fixture()
+  let environment = client_composed_effect_test_environment(base)
+  let environment_wire = @checked.checking_environment_wire(environment)
+  let writer = @encode.writer(100000, 10000, 64)
+  @environment.emit(environment_wire, writer)
+  let body = @encode.finish(writer)
+    .replace(
+      old="\"evidence_bundle_cid\":\"" +
+        @environment.cid(environment_wire) +
+        "\",",
+      new="",
+    )
+    .replace(
+      old="\"max_graph_input_edges\":",
+      new="\"max_graph_construction_edges\":1000,\"max_graph_construction_input_rows\":1000," +
+        "\"max_graph_construction_nodes\":1000,\"max_graph_input_edges\":",
+    )
+  let unsigned = parse_plan_identity_value(body, 100000, 10000, 64).unwrap()
+  let cid = @canonical.cid_value(unsigned, 100000, 10000, 64)
+  let wire = @canonical.stringify_value(
+    @canonical.object_with_string_field(unsigned, "evidence_bundle_cid", cid).unwrap(),
+    100000,
+    10000,
+    64,
+  )
+  let environment = admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: true, tea: false, calendar: false, text_rank: false, },
+    graph=true,
+  ).unwrap()
+  let document =
+    #|{"version":"actql/0.1","id":"graph-effect-policy","stages":[{
+    #|  "id":"graph_rows","inputs":{},"steps":[
+    #|    {"values":{"schema":{"source_id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false},"amount":{"type":"number","nullable":false}},"rows":[{"source_id":"a","text":"original","amount":1}]},"as":"seed"},
+    #|    {"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"Record","from":"seed","key":["source_id"],"labels":[{"name":"Record","properties":{"mode":"columns","columns":[{"from":"text","to":"text"},{"from":"amount","to":"amount"}]}}]}],"edges":[]},"as":"graph"},
+    #|    {"from":"graph","node_rows":{"definition":"Record"}},
+    #|    {"select":[{"id":"source_id"},"text","amount"],"as":"selected"}],
+    #|  "results":{"rows":{"from":"selected","fields":["id","text","amount"]}}
+    #|},{"id":"classify","inputs":{"rows":{"result":{"stage":"graph_rows","result":"rows"}}},"steps":[
+    #|    {"assert_rows":{"unique_by":["id"]},"as":"checked"},
+    #|    {"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},
+    #|    {"join":{"with":"checked","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"value":"right.amount"}},"as":"effect_rows"}],
+    #|  "results":{"rows":{"from":"effect_rows","fields":["value"]}},
+    #|  "effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"}}}}
+    #|}],"results":{"published":{"from":{"stage":"classify","result":"rows"}}}}
+  let prepared = prepare_client_effect_computation(
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    { ..limits, program: client_standard_program_preparation_limits(), },
+  ).unwrap()
+  assert_true(
+    prepared_client_effect_publication_data_policy_cid(prepared) is None,
+  )
+  let occurrence = prepared_client_effect_infer_occurrence(prepared).unwrap()
+  assert_true(prepared_client_has_graph_task_output(occurrence.owner))
+  let bounds = run_materials_limits()
+  let receiver = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    client_infer_graph_test_execution(
+      occurrence.owner,
+      occurrence=Some(occurrence),
+    ),
+    bounds.sequence,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
+  let compilation = issue_prepared_client_effect_compilation(
+    prepared,
+    run_materials_manifests(),
+    bounds.sequence,
+    bounds.max_sequence_steps,
+    bounds.max_sequence_work,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+    infer=Some(receiver),
+  ).unwrap()
+  let allowed = issue_client_effect_allowed_run(
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2026-10-16T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_effect_run_definition(
+    allowed, "graph-policy-scope", "graph-policy-run", "2026-10-15T00:00:00.000Z",
+    "2026-10-16T00:00:00.000Z",
+  ).unwrap()
+  let expected = serialization_plan_test_policy()
+  let policy_cid = @publication.captured_effect_dependency_body_cid(expected)
+  let policy_wire = @publication.captured_effect_dependency_body_json(expected)
+  let compiled = client_effect_allowed_infer_run_with_policy_body(
+    allowed,
+    Some(policy_cid),
+    Some(policy_wire),
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  let original = compiled.source_free_result_policy.unwrap()
+  let available = Some(@publication.publication_contract_identity(definition))
+  let retention = @publication.issue_result_retention_for_data_policy(
+    product_expiry_original_retention(product_test_originals()),
+    policy_cid,
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  let borrow = (candidate, selected, captured, unit, port, bounds) => {
+    checked_preconsumer_source_free_effect_result_policy(
+      candidate, selected, definition, captured, unit, port, bounds, 10000, 1000,
+      20,
+    )
+  }
+  let policy = borrow(compiled, receiver, available, 0, "rows", retention).unwrap()
+  assert_true(physical_equal(policy, original))
+  assert_eq(
+    @publication.captured_effect_dependency_body_cid(policy),
+    policy_cid,
+  )
+  assert_eq(
+    @publication.captured_effect_dependency_body_json(policy),
+    policy_wire,
+  )
+  assert_true(
+    borrow(compiled, receiver, available, 1, "rows", retention)
+    is Err(ForeignDefinition),
+  )
+  assert_true(
+    borrow(compiled, receiver, available, 0, "another", retention)
+    is Err(ForeignDefinition),
+  )
+  assert_true(
+    borrow(compiled, { ..receiver, }, available, 0, "rows", retention)
+    is Err(ForeignRun),
+  )
+  assert_true(
+    borrow(compiled, receiver, None, 0, "rows", retention) is Err(ForeignRun),
+  )
+  assert_true(
+    borrow(
+      compiled,
+      receiver,
+      Some("sha256:" + "c".repeat(64)),
+      0,
+      "rows",
+      retention,
+    )
+    is Err(ForeignRun),
+  )
+  assert_true(
+    borrow(
+      { ..compiled, source_free_result_policy: None, },
+      receiver,
+      available,
+      0,
+      "rows",
+      retention,
+    )
+    is Err(ForeignRun),
+  )
+  let other_retention = @publication.issue_result_retention_for_data_policy(
+    retention,
+    "sha256:" + "d".repeat(64),
+    10000,
+    1000,
+    20,
+  ).unwrap()
+  assert_true(
+    borrow(compiled, receiver, available, 0, "rows", other_retention)
+    is Err(Context(@publication.ForeignRetention)),
+  )
+}

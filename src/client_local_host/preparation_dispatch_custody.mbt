@@ -1587,6 +1587,78 @@ pub fn prepare_installed_effect_model_source_unit_artifact(
 }
 
 ///|
+/// Fund the original producer artifact on the installed Model Plan and pass
+/// the same checked Run and Model component to the common evidence issuer.
+pub fn prepare_installed_effect_model_values_unit_artifact(
+  value : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  receiver : @publication_host.ClientInferPlanGraph,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (
+    @publication_host.ClientEffectLocalInvocation,
+    @publication_host.ClientEffectLocalResultArtifact,
+    @publication.PublicationContract,
+  ),
+  ClientEffectUnitPreparationIssue,
+] {
+  guard effect_unit_publication_body(value, plan, request) is Ok(_) &&
+    plan.model is Some(model) &&
+    physical_equal(model.compiled, compiled) &&
+    physical_equal(model.graph, receiver) &&
+    prepared_installed_effect_source_occurrences(plan, plan.prepared, request)
+    is Ok(None) else {
+    return Err(Run(ForeignOriginal))
+  }
+  let mut refusal = None
+  let result = @publication_host.issue_preconsumer_source_free_effect_result(
+    compiled,
+    receiver,
+    model.definition,
+    inputs,
+    exported,
+    receipt,
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    geometry => {
+      guard effect_unit_publication_capacity(
+          geometry,
+          @publication.publication_contract_identity(model.definition),
+        )
+        is Some(capacity) else {
+        refusal = Some(InsufficientCapacity)
+        return false
+      }
+      match
+        reserve_effect_unit_publication_capacity(value, plan, request, capacity) {
+        Ok(_) => true
+        Err(issue) => {
+          refusal = Some(issue)
+          false
+        }
+      }
+    },
+  )
+  if refusal is Some(issue) {
+    return Err(Run(issue))
+  }
+  guard effect_unit_publication_body(value, plan, request) is Ok(_) else {
+    return Err(Run(Retired))
+  }
+  result.map_err(issue => Artifact(issue))
+}
+
+///|
 pub fn prepare_installed_effect_model_unit_manifest(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,

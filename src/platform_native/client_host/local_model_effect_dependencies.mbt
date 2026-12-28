@@ -240,6 +240,12 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
           append_originals(
             @host.client_effect_combined_source_unit_dependency_bodies(combined),
           )
+        ComputedValues(scope) =>
+          append(
+            "acquisition_scope",
+            Some(@publication.publication_contract_identity(scope)),
+            @publication.publication_contract_json(scope),
+          )
         CompletedModel(evidence, previous, scan) => {
           append_model_scope(previous)
           guard @infer.preconsumer_model_unit_dependency_bodies(
