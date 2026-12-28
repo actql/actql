@@ -196,9 +196,13 @@ async function prepareProjectListing(root: string, destination: string, artifact
   }
 }
 
+const commentReviewerId = 'github-comment-reviewer';
+const commentReviewerKey = 'github-comment-key';
+
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
   adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource,
-  modelSource, valuesModel = false, storeObjects, resultStoreBytes, modelItems = 1, modelApproval = false}: {
+  modelSource, valuesModel = false, storeObjects, resultStoreBytes, modelItems = 1, modelApproval = false,
+  configuredEffectSigner = false}: {
     faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
     reversedProfiles?: boolean;
@@ -210,7 +214,8 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     resultStoreBytes?: {total: number; perResult: number};
     modelItems?: number;
     modelApproval?: boolean;
-    adoptedTransport?: 'local' | 'https'} = {}) {
+    adoptedTransport?: 'local' | 'https';
+    configuredEffectSigner?: boolean} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   if (issueSource !== undefined) {
     const repository = state.repositories.get('R_hello');
@@ -306,6 +311,39 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const connection = `github:${new URL(api.origin).host}/octocat/hello`;
   const accountPath = join(source, 'account.json');
   const account = JSON.parse(await readFile(accountPath, 'utf8'));
+  const hostConfiguration = configuredEffectSigner ? join(source, 'host.json') : undefined;
+  const reviewerFile = 'comment-reviewer.json';
+  const signingKeyFile = 'comment-signing-key.json';
+  if (hostConfiguration !== undefined) {
+    const {privateKey, publicKey} = generateKeyPairSync('ed25519');
+    const privateFile = 'comment-reviewer.key.pem';
+    const publicFile = 'comment-reviewer.pub.pem';
+    const pem = publicKey.export({type: 'spki', format: 'pem'});
+    const reviewer = {principal: adoptedPrincipal, connection: adoptedConnection, enabled: true,
+      key_id: commentReviewerKey, public_key_pem: pem};
+    const checkpointKinds = ['effect_set'];
+    const signingResource = 'key/' + commentReviewerKey;
+    const declarations = {
+      [reviewerFile]: {version: 'actql-config/0.1', native: {
+        effect_reviewer: {...reviewer, reviewer_id: commentReviewerId},
+      }},
+      [signingKeyFile]: {version: 'actql-config/0.1', native: {signing_key: {...reviewer,
+        private_key_file: privateFile, checkpoint_kinds: checkpointKinds,
+        purpose: 'reviewer_proof', resource: signingResource,
+      }}},
+      'host.json': {version: 'actql-host/0.1', signers: {
+        [commentReviewerId]: {principal: adoptedPrincipal, key_id: commentReviewerKey,
+          private_key: './' + privateFile, public_key: './' + publicFile, checkpoint_kinds: checkpointKinds},
+      }},
+    };
+    await Promise.all([
+      ...Object.entries(declarations).map(([file, value]) =>
+        writeFile(join(source, file), canonicalJson(value), {mode: 0o600, flag: 'wx'})),
+      writeFile(join(source, privateFile), privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600, flag: 'wx'}),
+      writeFile(join(source, publicFile), pem, {mode: 0o600, flag: 'wx'}),
+    ]);
+    account.entries.push(residentSourceFixturePermission('comment-reviewer-sign', signingResource, 'sign'));
+  }
   const providerAccess = [entry('comment-commit', commit ?? 'delegate', connection, 'issue_comments', 'effect'),
     {...entry('target-read', 'allow', connection, 'issues', 'read'),
       resource: {any_of: ['issue_comments', 'issues']}}];
@@ -411,6 +449,12 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     publication_file: basename(publicationPath), issuer_file: issuerFile};
   let otherMapping;
   const selectedFiles = new Set([...Object.values(originals), ...(project?.files ?? [])]);
+  if (hostConfiguration !== undefined) {
+    config.native.local.reviewer_file = reviewerFile;
+    config.native.local.effect_review_readers = [adoptedPrincipal];
+    selectedFiles.add(reviewerFile);
+    selectedFiles.add(signingKeyFile);
+  }
   if (twoMappings) {
     // Two Mapping profiles share the same signed Site, publication, and issuer.
     const documents = {...originals, profile_file: 'other-effect.json'};
@@ -478,7 +522,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   await writeFile(configFile, canonicalJson(config));
   const observeJournal = existingCombined ? observeCombinedRunJournal(hostRoot) : undefined;
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory: hostRoot,
-    configurationDirectory: source, initializeSigning: true});
+    configurationDirectory: source, initializeSigning: true, hostConfiguration});
   if (project) await publishSource({directory: hostRoot, projectDirectory: source});
   let original: RunReference | undefined;
   if (model !== undefined && existingCombined) {
@@ -507,7 +551,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     adopted: {...adoptedAuthorization, accountPath, transport: adoptedTransport}});
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
-  return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved, project,
+  return {api, state, mapping, otherMapping, hostRoot, hostConfiguration, openHost, httpOptions, openLocal, coldInput, coldSaved, project,
     original, observeJournal, model, calendar, cert: tlsCertificate.toString('utf8'),
     resolvedEffectCredentials: () => resolvedEffectCredentials,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
@@ -718,6 +762,7 @@ async function prepareNativeCommentSubmission(setup: Installation, requestId: st
       ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(artifactDirectory)}};
   const native = (...args: string[]) => execFileAsync(cli, [
     '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+    ...(setup.hostConfiguration === undefined ? [] : ['--host-config', setup.hostConfiguration]),
     '--input-root', setup.hostRoot, ...args,
   ], options);
   const issued = await native('new-submission', '--request-id', requestId);
@@ -733,6 +778,73 @@ async function prepareNativeCommentSubmission(setup: Installation, requestId: st
     '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
   return {native, submit, checked, submissionFile, submissionRef: JSON.parse(issued.stdout) as ReturnType<Client['newSubmission']>};
 }
+
+test('Native CLI approval uses the explicitly named registered GitHub Effect reviewer', async t => {
+  const setup = await installation(t, {adoptedTransport: 'local', configuredEffectSigner: true});
+  const rows = [githubCommentApprovalRow];
+  const {native, submit, submissionFile, submissionRef} = await prepareNativeCommentSubmission(
+    setup, 'named-effect-reviewer', rows);
+  const producer = submit();
+  const submitted = JSON.parse((await producer).stdout);
+  const preview = requireGithubCommentPreview(submitted.state ?? submitted);
+  const lookup = () => native('lookup-submission', '--submission-ref-file', submissionFile);
+  const accepted = JSON.parse((await lookup()).stdout);
+  assert.equal(accepted.phase, 'ready');
+  assert.deepEqual(accepted.submissionRef, submissionRef);
+  const refFile = 'named-effect-run.json';
+  await writeFile(join(setup.hostRoot, refFile), canonicalJson(accepted.ref), {flag: 'wx'});
+  const references = ['--ref-file', refFile, '--submission-ref-file', submissionFile];
+  const status = () => native('status', ...references, '--json');
+  const readReviewerGrants = () => {
+    const journal = new DatabaseSync(join(setup.hostRoot, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      return journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_local_grant_originals'
+        ORDER BY record_key`).all().map(({body}) => JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')))
+        .filter(original => original.signing_purpose === 'reviewer_proof')
+        .map(original => JSON.parse(original.grant));
+    } finally {
+      journal.close();
+    }
+  };
+  const requestsBeforeApproval = [...setup.api.seen()];
+  assert.deepEqual(commentSends(setup.api), []);
+  await assert.rejects(native('approve', preview.checkpointId, '--signer', 'unregistered-comment-reviewer'),
+    (error: {stderr?: string}) => {
+      assert.match(error.stderr ?? '', /LocalConfiguredCheckpointSignerUnavailable/u);
+      return true;
+    });
+  assert.deepEqual(readReviewerGrants(), []);
+  assert.deepEqual(requireGithubCommentPreview(JSON.parse((await status()).stdout).state), preview);
+  assert.deepEqual(setup.api.seen(), requestsBeforeApproval);
+
+  const approval = native('approve', preview.checkpointId, '--signer', commentReviewerId, '--wait', '--json');
+  const completed = JSON.parse((await approval).stdout);
+  assert.equal(completed.run_id, preview.runId);
+  assert.equal(completed.status, 'succeeded');
+  assert.equal(completed.control?.physical_stop, 'confirmed');
+  assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+    [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
+  const originalGrants = readReviewerGrants();
+  assert.equal(originalGrants.length, 2);
+  for (const grant of originalGrants) {
+    assert.equal(grant.key_id, commentReviewerKey);
+    assert.equal(grant.checkpoint_kind, 'effect_set');
+    assert.equal(grant.checkpoint_cid, preview.checkpointCid);
+  }
+  const requests = [...setup.api.seen()];
+  const cold = status();
+  const observed = JSON.parse((await cold).stdout).state;
+  assert.equal(new Set([producer.child.pid, approval.child.pid, cold.child.pid]).size, 3);
+  assert.equal(observed.run_id, preview.runId);
+  assert.equal(observed.status, 'succeeded');
+  assert.equal(observed.result_available, true);
+  assert.deepEqual(JSON.parse((await lookup()).stdout).ref, accepted.ref);
+  const {stdout} = await native('read', ...references, '--result-name', 'answer', '--purpose', 'inspection',
+    '--format', 'jsonl', '--attempt-id', 'named-effect-reviewer-read', '--max-output-bytes', '65536');
+  assert.deepEqual(stdout.trim().split('\n').map(line => JSON.parse(line)), rows);
+  assert.deepEqual(setup.api.seen(), requests);
+  assert.deepEqual(readReviewerGrants(), originalGrants);
+});
 
 for (const entry of ['cli', 'sdk'] as const) {
   test(`an installed ${entry.toUpperCase()} rejects an unavailable write profile during Check and before sending`, async t => {

@@ -40,10 +40,10 @@ export function signedMockReadmeAdopter(command: (executable: string, args: stri
 
 export async function adoptNativeLocalForTest({
   runtime = checkoutRuntime, directory, configurationDirectory, cwd = dirname(directory), environment = process.env,
-  initializeSigning = false,
+  initializeSigning = false, hostConfiguration,
 }: {
   runtime?: string; directory: string; configurationDirectory?: string; cwd?: string; environment?: NodeJS.ProcessEnv;
-  initializeSigning?: boolean;
+  initializeSigning?: boolean; hostConfiguration?: string;
 }) {
   const cli = environment.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'The installed Local fixture needs its staged Native executable');
@@ -51,6 +51,7 @@ export async function adoptNativeLocalForTest({
   const configuration = configurationDirectory === undefined
     ? ['--state-dir', directory]
     : ['--config-root', configurationDirectory, '--config-file', 'config.json'];
+  if (hostConfiguration !== undefined) configuration.push('--host-config', hostConfiguration);
   const signing = initializeSigning ? ['--initialize-signing'] : [];
   execFileSync(cli, ['--mode', 'local', ...configuration, 'adopt', ...signing, '--json'],
     {cwd, env, timeout: 15000});
