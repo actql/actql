@@ -450,11 +450,14 @@ pub fn issue_installed_effect_direct_sources_invocation(
           is Some((_, input, task)) else {
           return Err(ForeignOriginal)
         }
+        // A completed predecessor closed its receiving read. Publication
+        // still requires the original Source to be held at the same port.
         if !@strategy.captured_source_input_original_matches(
             dag,
             task,
             input,
             sources[slot],
+            after_completion=@strategy.captured_task_completed(dag, task),
           ) {
           matches = false
         }

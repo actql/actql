@@ -1200,6 +1200,29 @@ async fn check_split_whole_keyed_predecessors(
   assert_true(@strategy.captured_task_completed(dag, 0))
   assert_true(@strategy.captured_task_completed(dag, 1))
   assert_eq(@strategy.next_captured_task(dag), Some(task))
+  for producer, source in captures {
+    assert_false(
+      @strategy.captured_source_input_original_matches(dag, producer, 0, source),
+    )
+    assert_true(
+      @strategy.captured_source_input_original_matches(
+        dag,
+        producer,
+        0,
+        source,
+        after_completion=true,
+      ),
+    )
+    assert_false(
+      @strategy.captured_source_input_original_matches(
+        dag,
+        producer,
+        0,
+        captures[1 - producer],
+        after_completion=true,
+      ),
+    )
+  }
   let borrower = scope.borrow_effect_predecessors(host).unwrap()
   guard @acquisition.keyed_join_left(keyed.binding.join) is @pipeline.Step(left) else {
     fail("original UNION ALL step")

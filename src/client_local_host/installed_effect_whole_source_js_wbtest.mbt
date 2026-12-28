@@ -121,7 +121,9 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
       ledger,
     ),
   )
-  let bound = effect_parent_bound_run(plan.prepared)
+  let (compilation, allowed, definition, bound) = effect_publication_binding_materials(
+    plan.prepared,
+  )
   assert_true(
     open_installed_effect_managed_host(owner, bound, [sources[1], sources[0]])
     is Err(ForeignOriginal),
@@ -339,6 +341,9 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
   }
   assert_true(@strategy.captured_task_completed(dag, 0))
   assert_true(@strategy.captured_task_completed(dag, 1))
+  assert_false(
+    @strategy.captured_source_input_original_matches(dag, 0, 0, sources[0]),
+  )
   let source_read = @query.captured_source_original_input_read(sources[0]).unwrap()
   assert_false(
     @strategy.source_input_dag_retains_completed_read_at(dag, source_read, 1),
@@ -368,6 +373,113 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     ),
   )
   output_live.val = true
+  let limits = original_keyed_content_workspace().export_limits
+  let authority = @publication_host.client_request_authority_scope_cid(
+    plan.request,
+  )
+  let policy = @publication_host.prepared_client_effect_publication_data_policy_cid(
+    plan.prepared,
+  ).unwrap()
+  let started = "2026-11-15T00:00:00.000Z"
+  let completed = "2026-11-15T00:00:01.000Z"
+  let identities = []
+  let logicals = []
+  let observations = []
+  for slot, source in sources {
+    let (_, original) = plan.whole_sources[slot].unwrap()
+    let (_, _, task) = @publication_host.client_direct_acquisition_occurrence_at(
+      coordinates, slot,
+    ).unwrap()
+    let identity = @query.identify_captured_source_relation(
+      source,
+      3,
+      limits.values,
+      limits.payload_wire,
+      limits.logical_wire,
+      limits.schema,
+      limits.max_batch_bytes,
+    ).unwrap()
+    let logical = @publication_host.issue_captured_whole_source_input_logical(
+      plan.graph,
+      source,
+      identity,
+      original.original,
+      task~,
+    ).unwrap()
+    let facts = @row_source_host.row_input_acquisition_facts(
+      original.acquisition,
+    )
+    observations.push(
+      @row_source_host.issue_row_input_source_evidence(
+        original.acquisition,
+        rows[slot],
+        identity,
+        logical,
+        authority,
+        facts.source_data_policy_cid,
+        completed,
+      ).unwrap(),
+    )
+    identities.push(identity)
+    logicals.push(logical)
+  }
+  retain_installed_effect_operation_controls_before_construction(
+    owner,
+    plan.prepared,
+    plan.request,
+    plan,
+  ).unwrap()
+  |> ignore
+  let publication = issue_installed_effect_direct_sources_invocation(
+    owner,
+    plan.prepared,
+    plan.request,
+    plan,
+    bound,
+    captured,
+    compilation,
+    @publication_host.client_effect_allowed_run_admission(allowed),
+    definition,
+    sources,
+    identities,
+    observations,
+    logicals,
+    authority,
+    policy,
+    started,
+    completed,
+    1000000,
+    100000,
+    64,
+  )
+  assert_true(physical_equal(owner.publication_definition.unwrap(), definition))
+  let issued = match publication {
+    Ok(value) => value
+    Err(ForeignOriginal) =>
+      fail("released receiving read rejected the retained Whole original")
+    Err(PublicationInvocation(issue)) =>
+      fail("Whole Source publication: " + @debug.to_string(issue))
+    Err(_) => fail("Whole Source invocation")
+  }
+  assert_true(
+    physical_equal(
+      owner.publication_invocation.unwrap(),
+      @publication_host.client_effect_direct_sources_publication_invocation(
+        issued,
+      ),
+    ),
+  )
+  let observation = @publication_host.client_effect_direct_sources_publication_observation(
+    issued,
+  )
+  let observation_json = @publication.run_evidence_value_json(observation)
+  for original in observations {
+    assert_true(
+      observation_json.contains(
+        @publication.run_evidence_value_identity(original),
+      ),
+    )
+  }
   // Availability may synchronously stop this exact Run. The original slot
   // cannot remain custody-current after that callback, even if it returns true.
   stop_on_output_check.val = true
