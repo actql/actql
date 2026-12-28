@@ -432,6 +432,8 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       declared_file=registered_effect.bind(_ => {
         self.original.file.declared_sources()
       }),
+      registered_site_available=registered_effect is Some(_) &&
+        self.site is Some(_),
       registered_source_available=registered_effect is Some(_) &&
         (
           self.site is Some(_) ||

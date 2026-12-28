@@ -418,8 +418,12 @@ fn NativeLocalEffectCompilation::http_effect_whole_sources_match(
   plan : @local.ClientInstalledEffectManagedPlan,
 ) -> Bool {
   if self._retained_models.any(selected => selected.provider is HttpModel(_)) {
-    for index, source in self._retained_sources {
-      if !native_http_effect_whole_source_matches(plan, index, source) {
+    for source in self._retained_sources {
+      if !native_http_effect_whole_source_matches(
+          plan,
+          source._retained_slot,
+          source,
+        ) {
         return false
       }
     }
@@ -612,15 +616,50 @@ fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
 }
 
 ///|
-fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
+async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
+  operation : NativeLocalStoreOperation,
+  start : NativeClientWorkFirstStart,
+  policy : NativeLocalRunPolicyBinding,
+  namespace_id : String,
+  registered : NativeLocalRegisteredEffectPorts?,
+  current : () -> Bool,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   authorize : (String, String) -> Unit raise Error,
   progress : () -> Unit raise Error,
-) -> (String, String) raise Error {
+) -> (String, String, NativeLocalRelationOriginalAccess?) raise Error {
   let started = (ports.clock)()
+  if !self.acquisition.catalog_queries.is_empty() {
+    let (_, connection) = policy.subjects()
+    self.capture_catalog_sources(
+      run,
+      operation,
+      start,
+      policy,
+      namespace_id,
+      connection,
+      authorize,
+      () => self.read_lifetime.is_live() && (ports.owner_current)(),
+    )
+    return (started, (ports.clock)(), None)
+  }
+  let site = self.acquisition.registered_site
+  let access = if site is Some(site) {
+    guard operation.registered_effect_original_access(
+        start,
+        policy,
+        self.first.definition,
+      )
+      is Some(base) &&
+      registered is Some(_) else {
+      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+    }
+    Some({ base, source: RegisteredEffectSources(site.sources), })
+  } else {
+    None
+  }
   let observe_open = if journal.installed_run_observation() is Some(observer) &&
     self.source_start is Some(start) &&
     @publication.run_definition_namespace(self.first.definition)
@@ -636,20 +675,52 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
   } else {
     None
   }
-  self.acquisition.capture_all(
-    self.first,
-    run,
-    ports.arena,
-    ports.execution,
-    authorize~,
-    progress~,
-    observe_open?,
-    open_in_request=task => ports.with_request(journal, () => task()),
-    with_request=task => ports.with_request(journal, () => task()),
-    root_primitives?=ports.root_primitives,
-  )
-  let completed = (ports.clock)()
-  (started, completed)
+  let files = self.first._retained_sources
+  let site_count = site.map(port => port.sources.length()).unwrap_or(0)
+  let stopped = Ref(false)
+  let mut file_index = 0
+  let mut site_index = 0
+  let count = files.length() + site_count
+  for slot in 0..<count {
+    if files.get(file_index) is Some(file) && file._retained_slot == slot {
+      self.acquisition.capture_at(
+        self.first,
+        run,
+        file_index,
+        ports.arena,
+        ports.execution,
+        authorize~,
+        progress~,
+        observe_open?,
+        open_in_request=task => ports.with_request(journal, () => task()),
+        with_request=task => ports.with_request(journal, () => task()),
+        root_primitives?=ports.root_primitives,
+      )
+      file_index += 1
+    } else {
+      guard site is Some(site) &&
+        site.sources.get(site_index) is Some(source) &&
+        source.slot == slot &&
+        access is Some(access) &&
+        registered is Some(physical) else {
+        raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+      }
+      self.capture_registered_source(
+        run,
+        operation,
+        start,
+        access,
+        namespace_id,
+        site,
+        source,
+        stopped,
+        physical.stop,
+        current,
+      )
+      site_index += 1
+    }
+  }
+  (started, (ports.clock)(), access)
 }
 
 ///|
@@ -814,29 +885,23 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       raise NativeLocalFileEffectModelIssue::Authority(issue)
     }
   }
-  let (started, completed) = if self.acquisition.catalog_queries.is_empty() {
-    self.capture_file_sources_in_original_read(journal, run, ports, authorize, fn() raise Error {
+  let (started, completed, _) = self.capture_original_sources(
+    journal,
+    run,
+    operation,
+    original_start,
+    policy,
+    installation.namespace_id,
+    registered,
+    current,
+    ports,
+    authorize,
+    fn() raise Error {
       if work.require_effect_read_progress_in_original_read() is Err(issue) {
         raise NativeLocalFileEffectModelIssue::Authority(issue)
       }
-    })
-  } else {
-    guard work.first_start is Some(start) else {
-      raise NativeLocalFileEffectModelIssue::WorkUnavailable
-    }
-    let started = (ports.clock)()
-    self.capture_catalog_sources(
-      run,
-      operation,
-      start,
-      policy,
-      installation.namespace_id,
-      connection,
-      authorize,
-      () => self.read_lifetime.is_live() && (ports.owner_current)(),
-    )
-    (started, (ports.clock)())
-  }
+    },
+  )
   guard self.scopes is Some(scopes) &&
     scopes.length() == models.length() &&
     scopes is [scope, ..] else {
@@ -1019,53 +1084,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     )
   }
   let source = self.acquisition.registered_site
-  let source_access : NativeLocalRelationOriginalAccess? = if source
-    is Some(site) {
-    guard operation.registered_effect_original_access(
-        start,
-        policy,
-        self.first.definition,
-      )
-      is Some(base) else {
-      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-    }
-    Some({ base, source: RegisteredEffectSources(site.sources), })
-  } else {
-    None
-  }
-  let (started, completed) = if registered is Some(physical) &&
-    source is Some(site) &&
-    source_access is Some(access) {
-    let started = (ports.clock)()
-    self.capture_registered_sources(
-      run,
-      operation,
-      start,
-      access,
-      installation.namespace_id,
-      site,
-      physical.stop,
-      current,
-    )
-    (started, (ports.clock)())
-  } else if !self.acquisition.catalog_queries.is_empty() {
-    let started = (ports.clock)()
-    self.capture_catalog_sources(
-      run,
-      operation,
-      start,
-      policy,
-      installation.namespace_id,
-      connection,
-      authorize,
-      () => self.read_lifetime.is_live() && (ports.owner_current)(),
-    )
-    (started, (ports.clock)())
-  } else {
-    self.capture_file_sources_in_original_read(
-      journal, run, ports, authorize, progress,
-    )
-  }
+  let (started, completed, source_access) = self.capture_original_sources(
+    journal,
+    run,
+    operation,
+    start,
+    policy,
+    installation.namespace_id,
+    registered,
+    current,
+    ports,
+    authorize,
+    progress,
+  )
   let (host, captured, direct) = self.capture_direct_effect_in_original_read(
     journal,
     run,
