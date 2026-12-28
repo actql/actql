@@ -10,7 +10,9 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {
   residentSourceFixturePermission as permission, writeFiniteValuesOperatorFixture,
 } from '../test-native-local-source-result.mjs';
-import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
+import {
+  adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore,
+} from './native-local-adoption.mjs';
 import {
   projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance,
   projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17,
