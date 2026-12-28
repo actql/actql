@@ -9,6 +9,7 @@ struct NativeSettledModelCompletion {
   binding : String
   saved : NativeCompletedModelScope
   preceding : Array[NativeCompletedModelScope]
+  preflight_input : @host.ClientModelResumeInputOriginal?
   overrun : @publication.BoundModelHttpFailure?
   submitted : NativeClientSubmittedIntentRecord
 }
@@ -427,6 +428,21 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             Ok(_) => return Err(CustodyLost)
             Err(issue) => return Err(issue)
           }
+          let recover_without_settlement = () => {
+            initial_model_entry_without_input(
+              definition_cid,
+              queries,
+              reads,
+              self.max_snapshot_bytes,
+              () => self.has_saved_initial_model_materials(snapshot),
+            ).map(found => {
+              if found && current() {
+                Some(ReconciliationRequired(run))
+              } else {
+                None
+              }
+            })
+          }
           let index = match
             (reads.read_bounded)(
               "client_model_call_scopes",
@@ -435,20 +451,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             ) {
             Ok(value) => value
             Err(@sqlite.NotFound) if settled_only => return Ok(None)
-            Err(@sqlite.NotFound) =>
-              return initial_model_entry_without_input(
-                definition_cid,
-                queries,
-                reads,
-                self.max_snapshot_bytes,
-                () => self.has_saved_initial_model_materials(snapshot),
-              ).map(found => {
-                if found && current() {
-                  Some(ReconciliationRequired(run))
-                } else {
-                  None
-                }
-              })
+            Err(@sqlite.NotFound) => return recover_without_settlement()
             Err(issue) => return Err(Physical(issue))
           }
           guard @model.read_model_scope_index(index.revision, index.body)
@@ -499,6 +502,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
           let scopes : Array[NativeCompletedModelScope] = Array(
             capacity=locations.length(),
           )
+          let mut preflight_input = None
           let mut retained = 0L
           let mut overrun = None
           let at = (request.clock)()
@@ -558,6 +562,16 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             }
             if settled_only && !cancelling && !inventory.is_complete() {
               return Ok(None)
+            }
+            // An optional locator may precede slot zero's settlement. Under
+            // the original census, that scope is still an unentered or
+            // unanswered successor, not a recovered response.
+            if !cancelling &&
+              input.evaluation is Some(_) &&
+              inventory.is_unsettled_preflight() {
+              guard preflight_input is None else { return Err(CustodyLost) }
+              preflight_input = Some(input)
+              continue
             }
             match
               require_model_recovery_anchor(
@@ -652,7 +666,13 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               @publication.model_invocation_scope_boundary(b.input.scope).task_index,
             )
           })
-          guard scopes.pop() is Some(saved) else { return Err(CustodyLost) }
+          guard scopes.pop() is Some(saved) else {
+            guard preflight_input is Some(_) else { return Err(CustodyLost) }
+            if settled_only {
+              return Ok(None)
+            }
+            return recover_without_settlement()
+          }
           if !current() {
             return Err(AuthorizationDenied)
           }
@@ -672,6 +692,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             binding,
             saved,
             preceding: scopes,
+            preflight_input,
             overrun,
             submitted,
           }
@@ -1114,6 +1135,17 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       guard captured <= graphs.length() else {
         return Err(issue(ResumeJournal(CustodyLost)))
       }
+      if settled.preflight_input is Some(input) {
+        let boundary = @publication.model_invocation_scope_boundary(input.scope)
+        guard graphs.get(captured) is Some(successor) &&
+          boundary.task_index ==
+          @host.client_infer_occurrence_coordinates(successor.occurrence).0.to_int64() &&
+          boundary.inference_barrier_cid ==
+          @host.client_infer_plan_graph_barrier_cid(successor) &&
+          boundary.principal == request.subjects.0 else {
+          return Err(issue(ResumeJournal(CustodyLost)))
+        }
+      }
       let mut terminal = settled.overrun
       for i in 0..<captured {
         let observed = settled.preceding.get(i).unwrap_or(settled.saved)
@@ -1309,6 +1341,16 @@ fn NativeClientMockModelWork::read_direct_successor(
   resumed : NativeModelWorkResumption,
   scope : @publication.BoundModelInvocationScope,
 ) -> Result[NativeModelRecoveryInventory, NativeLocalAdoptionIssue] {
+  // The successor is reconstructed by the existing task and authority gates.
+  // A preflight receipt cannot replace its independently admitted scope.
+  if resumed.owner is SettledOwner(original) &&
+    original.preflight_input is Some(input) &&
+    @publication.model_invocation_scope_boundary(input.scope).task_index ==
+    @publication.model_invocation_scope_boundary(scope).task_index &&
+    @publication.model_invocation_scope_cid(input.scope) !=
+    @publication.model_invocation_scope_cid(scope) {
+    return Err(CustodyLost)
+  }
   let (fund, _) = self.capture.original_model_resume_read_funding()
   resumed.owner.with_recorded_model_run(
     self.capture,
@@ -1341,6 +1383,11 @@ fn NativeModelRecoveryInventory::is_uncaptured_successor(self : Self) -> Bool {
     self.inventory.unresolved &&
     self.slots.get(0) is Some(Pending({ has_ordinal: true, .. }))
   )
+}
+
+///|
+fn NativeModelRecoveryInventory::is_unsettled_preflight(self : Self) -> Bool {
+  self.inventory.slots > 0 && self.is_uncaptured_successor()
 }
 
 ///|

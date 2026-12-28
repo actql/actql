@@ -162,6 +162,29 @@ test "only explicit File replay can advance from fully settled inputs to a later
 }
 
 ///|
+test "a preflight locator never turns an unentered or unanswered slot into a settlement" {
+  let attempt : NativeRecoveredModelAttempt = {
+    cid: "sha256:" + "a".repeat(64),
+    has_ordinal: true,
+  }
+  let unentered = model_replay_test_inventory([Untouched], None).unwrap()
+  let unanswered = model_replay_test_inventory(
+    [Pending(attempt)],
+    Some((7L, 1L)),
+  ).unwrap()
+  for original in [unentered, unanswered] {
+    assert_true(original.is_unsettled_preflight())
+    assert_false(original.is_complete())
+    assert_false(original.can_resume_direct_group())
+  }
+  let settled = model_replay_test_inventory([Settled(attempt)], Some((12L, 2L))).unwrap()
+  assert_false(settled.is_unsettled_preflight())
+  assert_true(settled.can_resume_direct_group())
+  let empty = model_replay_test_inventory([], None).unwrap()
+  assert_false(empty.is_unsettled_preflight())
+}
+
+///|
 test "restored uncertainty preserves each original attempt and admits only settled additions" {
   let alpha : NativeRecoveredModelAttempt = {
     cid: "sha256:" + "a".repeat(64),

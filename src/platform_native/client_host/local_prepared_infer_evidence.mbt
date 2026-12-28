@@ -37,6 +37,9 @@ fn NativeClientMockModelWork::prepare_evaluation_before_entry(
     count > 0 else {
     return Ok(None)
   }
+  if self.saved_preflight_evaluation_input(scope) is Some(_) {
+    return Ok(None)
+  }
   let original_current = () => {
     !self.closing &&
     !self.closed &&
@@ -300,13 +303,42 @@ fn confirm_optional_model_evaluation_input(
 }
 
 ///|
+fn NativeClientMockModelWork::saved_preflight_evaluation_input(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+) -> @host.ClientModelResumeInputOriginal? {
+  guard self.resumption is Some(resumed) &&
+    resumed.direct_successor() &&
+    resumed.owner is SettledOwner(original) &&
+    original.preflight_input is Some(input) &&
+    @publication.model_invocation_scope_cid(input.scope) ==
+    @publication.model_invocation_scope_cid(scope) else {
+    return None
+  }
+  Some(input)
+}
+
+///|
+fn NativeClientMockModelWork::saved_evaluation_input(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+) -> @host.ClientSavedModelEvaluationInput? {
+  match self.resumption.bind(resumed => resumed.input()) {
+    Some(input) => input.evaluation
+    None =>
+      self
+      .saved_preflight_evaluation_input(scope)
+      .bind(input => input.evaluation)
+  }
+}
+
+///|
 pub fn NativeClientMockModelWork::original_evaluation_policy(
   self : Self,
   audience : @host.ClientModelEvaluationAudience,
 ) -> (Int32, @model.ModelUsageCompletion?) {
-  if self.resumption.bind(resumed => resumed.input())
-    is Some({ evaluation: Some(evidence), .. }) &&
-    self.scope is Some(scope) {
+  if self.scope is Some(scope) &&
+    self.saved_evaluation_input(scope) is Some(evidence) {
     if evidence.max_bytes_for(scope, audience) is Some(max_bytes) &&
       evidence.original_at(scope, audience, 0) is Some(_) {
       return (max_bytes, Some(Complete))
