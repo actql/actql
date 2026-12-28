@@ -51,6 +51,7 @@ int32_t actql_native_acceptance_enabled(void);
 void actql_native_model_confirmation_observation(int32_t kind, const uint16_t *wire, int32_t length);
 void actql_native_model_preview_failure(int32_t stage, int32_t managed_reason);
 void actql_native_model_dependency_failure(int32_t stage, int32_t reason);
+void actql_native_effect_execution_failure(int32_t task, const uint16_t *cause, int32_t length);
 void actql_native_acceptance_identity(int32_t tag, int32_t ordinal,
     const uint16_t *identity, int32_t length);
 void actql_native_acceptance_incomplete(void);

@@ -368,6 +368,38 @@ void actql_native_model_dependency_failure(int32_t stage, int32_t reason) {
   }
   errno = saved_errno;
 }
+
+/* The dedicated diagnostic emits only the first closed cause and its task. */
+void actql_native_effect_execution_failure(int32_t task, const uint16_t *cause, int32_t length) {
+  int saved_errno = errno;
+  const char *selected = getenv("ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS");
+  char name[72];
+  if (!selected || strcmp(selected, "effect-execution-failure") != 0 ||
+      !cause || length <= 0 || length >= (int32_t)sizeof(name) || task < -1) {
+    errno = saved_errno;
+    return;
+  }
+  for (int32_t i = 0; i < length; i++) {
+    uint16_t unit = cause[i];
+    if (!((unit >= 'a' && unit <= 'z') ||
+          (unit >= '0' && unit <= '9') || unit == '.' || unit == '_')) {
+      errno = saved_errno;
+      return;
+    }
+    name[i] = (char)unit;
+  }
+  name[length] = '\0';
+  static _Atomic bool recorded;
+  if (!atomic_exchange_explicit(&recorded, true, memory_order_relaxed)) {
+    char line[160];
+    int size = task == -1
+      ? snprintf(line, sizeof(line), "ACTQL_NATIVE_EFFECT_EXECUTION_FAILURE {\"cause\":\"%s\",\"task\":null}\n", name)
+      : snprintf(line, sizeof(line), "ACTQL_NATIVE_EFFECT_EXECUTION_FAILURE {\"cause\":\"%s\",\"task\":%" PRId32 "}\n", name, task);
+    if (size > 0 && (size_t)size < sizeof(line)) actql_timing_emit(line, (size_t)size);
+  }
+  errno = saved_errno;
+}
+
 /* Only the confirmed accounting record and acknowledged Raw descriptor use
  * this probe. Their closed schemas contain identifiers and scalar facts. */
 void actql_native_model_confirmation_observation(int32_t kind, const uint16_t *wire, int32_t length) {

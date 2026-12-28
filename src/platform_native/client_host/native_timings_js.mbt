@@ -72,6 +72,15 @@ fn native_model_dependency_failure(_stage : Int32, _reason : Int32) -> Unit {
 }
 
 ///|
+fn native_effect_execution_failure(
+  _task : Int32,
+  _cause : String,
+  _length : Int32,
+) -> Unit {
+  ()
+}
+
+///|
 fn native_model_confirmation_observation(
   _kind : Int32,
   _wire : String,

@@ -69,6 +69,14 @@ extern "C" fn native_model_dependency_failure(
 ) -> Unit = "actql_native_model_dependency_failure"
 
 ///|
+#borrow(cause)
+extern "C" fn native_effect_execution_failure(
+  task : Int32,
+  cause : String,
+  length : Int32,
+) -> Unit = "actql_native_effect_execution_failure"
+
+///|
 #borrow(wire)
 extern "C" fn native_model_confirmation_observation(
   kind : Int32,

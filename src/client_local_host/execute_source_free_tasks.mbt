@@ -1124,6 +1124,13 @@ fn[Output] prepare_local_tasks_guarded(
       return Err(reject(UnsupportedGraph))
     }
     let reject_task = issue => reject_with_task(issue, Some(index))
+    let reject_retained_execution = issue => {
+      if continuation && issue is Driver(Execution(_)) {
+        reject_task(issue)
+      } else {
+        reject(issue)
+      }
+    }
     if compute is Some(selected_compute) {
       let selected = (selected_compute.select)(index, producer => {
         guard tasks.get(producer) is Some(Some(task)) &&
@@ -1287,7 +1294,8 @@ fn[Output] prepare_local_tasks_guarded(
           @local_driver.local_dispatch_registration(installed),
         ) {
         Ok(_) => ()
-        Err(issue) => return Err(reject(Driver(Execution(issue))))
+        Err(issue) =>
+          return Err(reject_retained_execution(Driver(Execution(issue))))
       }
     }
     let operations = match
@@ -1366,7 +1374,7 @@ fn[Output] prepare_local_tasks_guarded(
       if rows > 0 {
         match initialize() {
           Ok(_) => ()
-          Err(issue) => return Err(reject(issue))
+          Err(issue) => return Err(reject_retained_execution(issue))
         }
       }
       let shared = if rows > 0 &&
@@ -1396,7 +1404,7 @@ fn[Output] prepare_local_tasks_guarded(
         for row in offset..<end {
           match copy_row(row) {
             Ok(_) => ()
-            Err(issue) => return Err(reject(issue))
+            Err(issue) => return Err(reject_retained_execution(issue))
           }
         }
         if !available.val {

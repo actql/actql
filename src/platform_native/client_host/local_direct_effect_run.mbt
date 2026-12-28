@@ -1988,9 +1988,17 @@ fn NativeLocalFileEffectWork::execute_direct_effect_capture(
     }
     Err(failure) => {
       self.suffix_failure = Some(failure)
-      raise NativeLocalDirectFileEffectIssue::Execution(
-        @local.local_values_execution_failure_issue(failure),
-      )
+      let issue = @local.local_values_execution_failure_issue(failure)
+      if issue is Driver(Execution(_) as driver) &&
+        @local_driver.local_managed_failure_cause(driver) is Some(cause) {
+        let task = @local.local_values_execution_failure_task(failure)
+        native_effect_execution_failure(
+          task.unwrap_or(-1),
+          cause,
+          cause.length(),
+        )
+      }
+      raise NativeLocalDirectFileEffectIssue::Execution(issue)
     }
   }
   execution
