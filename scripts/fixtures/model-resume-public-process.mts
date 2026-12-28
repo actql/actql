@@ -49,6 +49,7 @@ type FixtureArguments = {
   cancelAfterSaved?: 1 | 2;
   finishWaitingModel?: 'cancel' | 'answer-expired';
   expireWaitingModel?: 'status' | 'wait';
+  expireCancelledModel?: boolean;
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   providerError?: {input: string; status: number};
@@ -1639,6 +1640,60 @@ const execute = async () => { try {
           assert.equal(custody(checkpoint).length, 3);
           return {next, checkpoint};
         };
+        if (options.expireCancelledModel) {
+          const cancel = async (next: typeof originalRun, checkpoint: CheckpointSummary) => {
+            const cancellation = await cancelPausedModelRun(next, deadline);
+            const closed = await next.status();
+            assert.equal(closed.run_id, (checkpoint.subject as RunSubject).runId);
+            assert.equal(closed.status, 'cancelled');
+            assert.equal(closed.control?.physical_stop, 'confirmed');
+            assert.equal(closed.control?.cancellation_requested, true);
+            assert.equal(closed.result_available, false);
+            const id = checkpoint.checkpointCid;
+            assert.deepEqual(custody(checkpoint).map(row => row.key), [id, id + '/continuation']);
+            const held = reserved.all().filter(row => reservationKeys(checkpoint).includes(String(row.key)));
+            assert.deepEqual(held.map(row => row.key), ['effect-review:' + id, 'model-checkpoint:continuation:' + id]);
+            assert(held.every(row => row.objects === 1 && typeof row.bytes === 'number' && row.bytes > 0));
+            return {next, checkpoint, cancellation, closed, held};
+          };
+          const first = await cancel(originalRun, summary);
+          const secondWaiting = await startWaiting('cancelled-expiry-reconcile');
+          const second = await cancel(secondWaiting.next, secondWaiting.checkpoint);
+          const thirdWaiting = await startWaiting('cancelled-expiry-submission');
+          const third = await cancel(thirdWaiting.next, thirdWaiting.checkpoint);
+          assert.deepEqual(reserved.all().map(row => row.key),
+            [first, second, third].flatMap(item => item.held.map(row => row.key)).sort());
+          mock.timers.setTime(expiresAt - Math.floor(ttl / 2));
+          const sibling = await startWaiting('cancelled-expiry-live');
+          const siblingCustody = custody(sibling.checkpoint);
+          const siblingReservations = reserved.all()
+            .filter(row => reservationKeys(sibling.checkpoint).includes(String(row.key)));
+          assert.equal(siblingReservations.length, 3);
+          mock.timers.setTime(expiresAt);
+          const observed = options.expireWaitingModel === 'status' ? await originalRun.status() :
+            await originalRun.wait({until: 'terminal', signal: AbortSignal.timeout(5000)});
+          assert.deepEqual(observed, first.closed);
+          assert.deepEqual(custody(summary), []);
+          assert.equal(custody(second.checkpoint).length, 2);
+          assert.equal(custody(third.checkpoint).length, 2);
+          assert.deepEqual(await second.next.reconcile(), second.closed);
+          assert.deepEqual(custody(second.checkpoint), []);
+          assert.equal(custody(third.checkpoint).length, 2);
+          const admitted = await startWaiting('cancelled-expiry-next',
+            () => assert.deepEqual(custody(third.checkpoint), []));
+          assert.deepEqual(custody(sibling.checkpoint), siblingCustody);
+          const remaining = assertReservations(sibling.checkpoint, admitted.checkpoint);
+          assert.deepEqual(remaining.filter(row => reservationKeys(sibling.checkpoint).includes(String(row.key))),
+            siblingReservations);
+          for (const item of [first, second, third]) {
+            assert.deepEqual(await item.next.status(), item.closed);
+            const recovered = await item.next.lookupCancellation(item.cancellation.cancelRef);
+            assert.deepEqual(recovered, {kind: 'found', cancellation: item.cancellation});
+          }
+          assert.equal(calls().length, 0);
+          output({status: 'cancelled', cancelledReviews: 3, remaining, modelCalls: calls().length});
+          return;
+        }
         assert.equal(state.status, 'waiting_checkpoint');
         const sourceHeld = assertReservations(summary);
         assert.equal(custody(summary).length, 3);
@@ -1815,7 +1870,9 @@ const execute = async () => { try {
           }]);
           assert.deepEqual(await run!.status(), closed);
           assert.equal(uses.get()?.uses, cancelledUses);
-          assert.equal(marker.get(summary.checkpointCid), undefined);
+          assert.deepEqual({...marker.get(summary.checkpointCid)}, {
+            revision: 0, body: 'expired\n' + summary.checkpointId,
+          });
           assert.equal(holding.get(key), undefined);
           assert.equal(reservation.get(reservationKey), undefined);
         }

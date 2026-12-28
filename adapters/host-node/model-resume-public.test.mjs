@@ -1813,6 +1813,18 @@ for (const [transport, expireWaitingModel] of [['local', 'status'], ['https', 'w
     assert.equal(closed.source.sourceReadSessions, 3);
     assertSends(f, []);
   });
+
+  test(`public Source and Model ${transport}: expire retires cancelled unanswered Reviews on the open host`, async t => {
+    const f = await fixture(t, {transport, acquired: true, permitCancellation: true,
+      observeSourceModelBoundary: true, expireWaitingModel, expireCancelledModel: true,
+      modelAuthorizationLimits: {checkpoint_ttl_ms: 6000}});
+    const closed = f.phase('wait', {checkpointNowMs: Date.now()});
+    assert.equal(closed.status, 'cancelled');
+    assert.equal(closed.cancelledReviews, 3);
+    assert.equal(closed.remaining.length, 6);
+    assert.equal(closed.source.sourceReadSessions, 5);
+    assertSends(f, []);
+  });
 }
 
 for (const [finishWaitingModel, title] of [

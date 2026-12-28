@@ -94,7 +94,14 @@ fn InstalledPublicationStatusOwner::saved_status(
       let first = restore(journal, authority, selected)
       if first is Ok(Ok(state)) &&
         state.owner_observation() is Some(observed) &&
-        observed.status == @publication.WaitingCheckpoint &&
+        (
+          observed.status == @publication.WaitingCheckpoint ||
+          (
+            observed.status == @publication.Cancelled &&
+            observed.physical_stop_confirmed &&
+            state.cancellation_requested()
+          )
+        ) &&
         original.runtime is Some(runtime) {
         return original
           .recover_installed_checkpoint_reviews_in_original_read(

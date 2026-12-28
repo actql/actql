@@ -154,7 +154,7 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   now : Double,
   recovery : Ref[InstalledLocalSavedRead?],
   configured_subject~ : (String, Bytes)? = None,
-  waiting_only~ : Bool = false,
+  open_host_only~ : Bool = false,
   selected~ : (
     @installed_host.NativeClientOriginalRunSelection,
     @installed_host.NativeLocalPolicyAuthority,
@@ -171,10 +171,7 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
   }
   let due = match selected {
     Some((run, _, _)) =>
-      journal.has_expired_waiting_checkpoint_in_original_read(
-        run,
-        now.to_int64(),
-      )
+      journal.has_expired_open_host_review_in_original_read(run, now.to_int64())
     None => journal.has_checkpoint_review_holdings_in_original_read()
   }
   due
@@ -223,7 +220,7 @@ fn InstalledLocalRuntime::recover_installed_checkpoint_reviews_in_original_read(
               pending_effect=read.publication_store.operation.map(operation => {
                 (operation, configured_subject)
               }),
-              waiting_only~,
+              open_host_only~,
             )
             Ok(false)
           }

@@ -2068,7 +2068,7 @@ async fn submit_installed_local(
             },
             clock,
             recovery,
-            waiting_only=true,
+            open_host_only=true,
           )
         })
         .map_err(issue => Adoption(issue))

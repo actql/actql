@@ -42,7 +42,7 @@ fn has_checkpoint_review_holdings(
 }
 
 ///|
-fn NativeClientRunJournal::expired_waiting_checkpoint(
+fn NativeClientRunJournal::expired_open_host_review(
   self : Self,
   original : NativeClientOriginalRunSelection,
   now : String,
@@ -56,25 +56,47 @@ fn NativeClientRunJournal::expired_waiting_checkpoint(
       @publication.publication_contract_identity(original.definition) else {
       return Err(CustodyLost)
     }
-    guard !run.cancellation_requested() &&
-      run.checkpoint is Some(checkpoint) &&
-      checkpoint.state.status == @publication.WaitingCheckpoint &&
-      checkpoint.resolution_cid is None &&
-      (
-        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-        @host.client_effect_run_checkpoint(checkpoint.artifact)
-      ) &&
-      @checkpoint.checkpoint_expired_at(checkpoint.artifact, now) == Ok(true) else {
-      return Ok(None)
-    }
-    Ok(Some(checkpoint))
+    open_host_expired_review(run, now, reads)
   })
+}
+
+///|
+fn open_host_expired_review(
+  run : NativeClientRunRecord,
+  now : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeClientCheckpointRecord?, NativeClientRunJournalIssue] {
+  guard run.checkpoint is Some(checkpoint) &&
+    checkpoint.resolution_cid is None &&
+    @checkpoint.checkpoint_expired_at(checkpoint.artifact, now) == Ok(true) else {
+    return Ok(None)
+  }
+  let artifact = checkpoint.artifact
+  match checkpoint.state.status {
+    @publication.WaitingCheckpoint if !run.cancellation_requested() &&
+      (
+        artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+        @host.client_effect_run_checkpoint(artifact)
+      ) => Ok(Some(checkpoint))
+    @publication.Cancelled if run.cancellation_requested() &&
+      artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+      checkpoint.verified_wire is None =>
+      native_expired_effect_review_marker(reads.database, Some(reads), artifact).map(retired => {
+          if retired {
+            None
+          } else {
+            Some(checkpoint)
+          }
+        },
+      )
+    _ => Ok(None)
+  }
 }
 
 ///|
 /// Check the selected Run before opening a maintenance Store. No other Run
 /// can become eligible through this selection.
-pub fn NativeLocalJournalCapture::has_expired_waiting_checkpoint_in_original_read(
+pub fn NativeLocalJournalCapture::has_expired_open_host_review_in_original_read(
   self : Self,
   original : NativeClientOriginalRunSelection,
   now_ms : Int64,
@@ -84,7 +106,7 @@ pub fn NativeLocalJournalCapture::has_expired_waiting_checkpoint_in_original_rea
   }
   self.with_original_journal_queries((host, queries) => {
     host.journal
-    .expired_waiting_checkpoint(original, now, queries.access())
+    .expired_open_host_review(original, now, queries.access())
     .map(checkpoint => checkpoint is Some(_))
     .map_err(issue => Journal(issue))
   })
@@ -130,11 +152,7 @@ pub fn NativeLocalJournalCapture::recover_selected_expired_review_in_original_re
           Err(issue) => return Err(Journal(issue))
         }
         let checkpoint = match
-          host.journal.expired_waiting_checkpoint(
-            original,
-            now,
-            operations.reads,
-          ) {
+          host.journal.expired_open_host_review(original, now, operations.reads) {
           Ok(Some(checkpoint)) => checkpoint
           Ok(None) => return Ok(false)
           Err(issue) => return Err(Journal(issue))
@@ -237,7 +255,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
   now_ms : Int64,
   model_policy~ : NativeLocalRunPolicyBinding? = None,
   pending_effect~ : (NativeLocalStoreOperation, (String, Bytes)?)? = None,
-  waiting_only~ : Bool = false,
+  open_host_only~ : Bool = false,
 ) -> Unit {
   guard @values.epoch_milliseconds_timestamp(now_ms) is Some(now) &&
     self.retain_effect_journal_route_controls() is Ok(_) else {
@@ -302,7 +320,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
           namespace_id,
           model_policy,
           pending_effect,
-          waiting_only,
+          open_host_only,
           now,
           after,
           queries,
@@ -332,7 +350,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
   namespace_id : String,
   model_policy : NativeLocalRunPolicyBinding?,
   pending_effect : (NativeLocalStoreOperation, (String, Bytes)?)?,
-  waiting_only : Bool,
+  open_host_only : Bool,
   now : String,
   after : String,
   queries : NativeLocalJournalReadQueries,
@@ -365,7 +383,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
       revision: row.revision,
     }
     let decoded = @host.decode_client_checkpoint_locator(locator)
-    let current = if waiting_only {
+    let current = if open_host_only {
       guard decoded is Ok(location) &&
         location.state is @host.ActiveCheckpointLocator &&
         model_policy is Some(policy) &&
@@ -373,11 +391,8 @@ fn NativeLocalHostConnection::recover_expired_review_page(
         @host.client_request_authority_scope_cid(location.request) &&
         self.journal.retained(location.request, reads=Some(reads))
         is Ok(Some(run)) &&
-        run.checkpoint is Some(checkpoint) &&
-        checkpoint.state.status == @publication.WaitingCheckpoint &&
-        checkpoint.resolution_cid is None &&
-        !run.cancellation_requested() &&
-        @checkpoint.checkpoint_expired_at(checkpoint.artifact, now) == Ok(true) else {
+        open_host_expired_review(run, now, reads) is Ok(Some(checkpoint)) &&
+        checkpoint.artifact.checkpoint_cid == location.checkpoint_cid else {
         continue
       }
       Some(() => {
@@ -405,7 +420,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
           )
         }
       Ok(location) if location.state is @host.ActiveCheckpointLocator => {
-        if !waiting_only &&
+        if !open_host_only &&
           model_policy is Some(policy) &&
           pending_effect is Some((operation, subject)) &&
           policy.scope ==
