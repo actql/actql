@@ -313,9 +313,20 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
       _ => return Err(Plan(Unsupported))
     }
   }
-  let provider_factory = match model {
-    Some(selected) => _ => selected.providers
-    None => native_local_request_provider_factory()
+  let provider_factory = match (model, first.model_compiled) {
+    (Some(selected), Some(compiled)) if @host.prepared_client_uses_graph_carrier(
+        compiled.owner,
+      ) ||
+      @host.prepared_client_has_graph_task_output(compiled.owner) =>
+      base => {
+        // The original Model and Graph providers keep their checked slots.
+        // The Local module verifies unique selection and quotes each provider.
+        let providers = selected.providers.copy()
+        providers.append(@installed_families.graph_only_providers(base))
+        providers
+      }
+    (Some(selected), _) => _ => selected.providers
+    (None, _) => native_local_request_provider_factory()
   }
   let catalog = match catalog_readers {
     None => []
