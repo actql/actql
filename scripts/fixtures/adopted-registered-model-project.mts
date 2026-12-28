@@ -1,6 +1,6 @@
 // Prepare the same adopted Operator originals used by the public SDK fixture.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, realpath, rename, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
@@ -92,7 +92,7 @@ export function registeredTaskOriginals(task: Task, handling: Handling, template
     backoff: canonicalText(backoff)}};
 }
 
-async function prepare(project: string, cert: string, expectedSha: string, plan: Plan) {
+async function prepare(project: string, cert: string, expectedSha: string, plan: Plan, checkProgram?: string) {
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'The registered Model fixture requires the same-cohort Native adopter');
   const runtime = await realpath('node_modules/@actql/local-node/_build/local-runtime');
@@ -209,10 +209,32 @@ async function prepare(project: string, cert: string, expectedSha: string, plan:
   const adopted = execFileSync(cli, ['--mode', 'local', '--config-root', source, '--config-file', 'config.json',
     'adopt', '--initialize-signing', '--json'], {cwd: project, env, timeout: 15000, encoding: 'utf8'});
   assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
+  if (checkProgram !== undefined) {
+    const filename = 'unavailable-model.json';
+    await writeFile(join(project, filename), await readFile(checkProgram), {mode: 0o600, flag: 'wx'});
+    const args = ['--mode', 'local', '--config-root', source, '--config-file', 'config.json', '--input-root', project];
+    const invoke = (command: string[]) => execFileSync(cli, [...args, ...command],
+      {cwd: project, env, timeout: 15000, encoding: 'utf8'});
+    const check = JSON.parse(invoke(['check', '--program-file', filename, '--format', 'json', '--json']));
+    assert.equal(check.outcome, 'completed');
+    assert.equal(check.report.verdict, 'verified');
+    assert.deepEqual(check.report.runnable, {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
+
+    const nonce = 'registered-model-without-native-runtime';
+    const reference = 'unavailable-model-submission.json';
+    await writeFile(join(project, reference), invoke(['new-submission', '--request-id', nonce]),
+      {mode: 0o600, flag: 'wx'});
+    const run = spawnSync(cli, [...args, 'run', '--program-file', filename, '--format', 'json', '--json',
+      '--submission-ref-file', reference, '--request-id', nonce, '--operation-attempt-id', nonce],
+      {cwd: project, env, timeout: 15000, encoding: 'utf8'});
+    assert.ifError(run.error);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /LocalValuesExecutionProfileNotSupported/u);
+  }
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [project, certificate, sourceSha, plan] = process.argv.slice(2);
+  const [project, certificate, sourceSha, plan, checkProgram] = process.argv.slice(2);
   assert(project && certificate && sourceSha && plan);
-  await prepare(project, certificate, sourceSha, await original(plan));
+  await prepare(project, certificate, sourceSha, await original(plan), checkProgram);
 }

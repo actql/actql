@@ -80,6 +80,15 @@ function observeModelOriginals(ref: RunReference, adoptedCheckpointCid?: string)
   } finally {database.close();}
 }
 const providerId = 'models/http', task = 'model-task:first', selector = 'fixture-selector';
+const program = {version: 'actql/0.1', id: 'normal-text',
+  stages: [{id: 'main', inputs: {}, steps: [
+    {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
+      rows: [{id: 'original-text', text: 'first'}]}, as: 'input'},
+    {assert_rows: {unique_by: ['id']}, as: 'unique'},
+    {infer: {contract: task, key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
+    results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
+  results: {answer: {from: {stage: 'main', result: 'answer'}}}};
+const checkModelAvailability = park && caseId === 'registered-checkpoint';
 const endpoint = 'https://api.openai.com/v1/chat/completions';
 const taskCid = 'sha256:35c61f54ca9853031befb1adb0e5230c14d616d6ba776bdab78a1bd9432177a1';
 const handling = {schema: 'actql.contract/0.1', id: 'openai-public-provider-contract',
@@ -119,8 +128,13 @@ if (park) {
       sdk: {packageName: sdk.packageName, version: sdk.version, lockCid: lock.cid},
       instructions: 'Return the exact boolean.', input: {text: 'string'}, output: {answer: 'boolean'},
     }]});
+    const checkArguments: string[] = [];
+    if (checkModelAvailability) {
+      await put('registered-model-check.json', program);
+      checkArguments.push(resolve('registered-model-check.json'));
+    }
     execFileSync(process.execPath, [adoptedProvisioner!, resolve('.state'), resolve('project.crt'), sourceSha!,
-      resolve('adopted-model-project.json')], {timeout: 30000, stdio: 'pipe'});
+      resolve('adopted-model-project.json'), ...checkArguments], {timeout: 30000, stdio: 'pipe'});
   }
 }
 const secret = 'registered-checkpoint-synthetic-key';
@@ -371,8 +385,30 @@ try {
     advancedTime = Date.parse(checkpoint.expiresAt) + 1;
     installFixtureClock();
   }
+  let physicalStarts = 0;
+  const observe = (name: string) => {
+    if (name === 'physical_start_reserved') physicalStarts++;
+  };
+  if (checkModelAvailability) {
+    const withoutRegistration = await open({stateDir: '.state', installation: {authorization: {observe}}});
+    try {
+      const check = await withoutRegistration.check(program, {kind: 'program', scope: 'bound_input'});
+      assert.equal(check.outcome, 'completed');
+      assert.equal(check.report.verdict, 'verified');
+      assert.deepEqual(check.report.runnable, {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
+      const submissionRef = withoutRegistration.newSubmission({nonce: 'registered-model-without-sdk-runtime'});
+      await assert.rejects(withoutRegistration.start(program, {submissionRef}));
+    } finally {await withoutRegistration.close();}
+    assert.equal(physicalStarts, 0);
+    const database = new DatabaseSync(modelJournalPath, {readOnly: true});
+    try {
+      assert.equal(database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
+      assertNoModelEntries(database);
+    } finally {database.close();}
+  }
   const openClient = async () => {
-    const installation = {modelSdkRegistrations, llm: {transport: modelTransport()}};
+    const installation = {modelSdkRegistrations, llm: {transport: modelTransport()},
+      ...(checkModelAvailability ? {authorization: {observe}} : {})};
     if (!httpsRoute) return open({stateDir: '.state', installation});
     const principal = 'numeric-operator', cert = await readFile('project.crt');
     tls.setDefaultCACertificates([...tls.getCACertificates('default'), cert.toString('utf8')]);
@@ -396,14 +432,13 @@ try {
   const client = await openClient();
   try {
     assert.equal(credentialReads, 0);
-    const program = {version: 'actql/0.1', id: 'normal-text',
-      stages: [{id: 'main', inputs: {}, steps: [
-        {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: false}},
-          rows: [{id: 'original-text', text: 'first'}]}, as: 'input'},
-        {assert_rows: {unique_by: ['id']}, as: 'unique'},
-        {infer: {contract: task, key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
-        results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
-      results: {answer: {from: {stage: 'main', result: 'answer'}}}};
+    if (checkModelAvailability) {
+      const check = await client.check(program, {kind: 'program', scope: 'bound_input'});
+      assert.equal(check.outcome, 'completed');
+      assert.equal(check.report.verdict, 'verified');
+      assert.deepEqual(check.report.runnable, {verdict: 'yes', reasons: []});
+      assert.deepEqual([physicalStarts, tlsAttempts, posts, credentialReads], [0, 0, 0, 0]);
+    }
     if (park) {
       async function parkRun(nonce: string) {
         const submissionRef = client.newSubmission({nonce});
