@@ -384,6 +384,42 @@ if (phase === 'immediate-crash-saved' || phase === 'approve-crash-saved' || phas
 function contenderStage(stage: 'opening' | 'opened' | 'submitting' | 'same-run' | 'failed' | 'closing') {
   if (phase === 'contending-open') process.stderr.write(`contender:${stage}\n`);
 }
+
+const directContenderRole = phase === 'resume-contended' ? 'writer' :
+  phase === 'contending-open' && options.previousGeneration === undefined ? 'observer' : undefined;
+type DirectContenderStep = 'lookup' | 'attach' | 'status-before' | 'submit' |
+  'lookup-after' | 'status-after' | 'observed';
+let directContenderStep: DirectContenderStep | undefined;
+function observeDirectContenderStep(step: DirectContenderStep) {
+  if (directContenderRole === undefined) return;
+  directContenderStep = step;
+  process.stderr.write(`contender:${directContenderRole}:next:${step}\n`);
+}
+
+function reportDirectContenderFailure(error: unknown) {
+  if (directContenderStep === undefined) return;
+  const codes: string[] = [];
+  let cause = error;
+  // The Local SDK preserves the opaque, closed Host issue below ClientError.
+  // Record its constructor tags only. Error text and variant payloads stay in the child.
+  for (let index = 0; index < 2 && cause instanceof Error; index++) {
+    const code = (cause as ErrorDetail).code;
+    if (code === 'SubmissionUnknown' || code === 'ClientHostFailure' ||
+        code === 'RunStateAccessDenied' || code === 'RunStateObservationUnavailable') codes.push(code);
+    cause = cause.cause;
+  }
+  const tags: number[] = [];
+  for (let depth = 0; depth < 6 && cause !== null && typeof cause === 'object'; depth++) {
+    const tag: unknown = Object.getOwnPropertyDescriptor(cause, '$tag')?.value;
+    if (typeof tag !== 'number' || !Number.isSafeInteger(tag)) break;
+    tags.push(tag);
+    cause = Object.getOwnPropertyDescriptor(cause, '_0')?.value;
+  }
+  process.stderr.write(`contender:${directContenderRole}:refused:${JSON.stringify({
+    step: directContenderStep, codes, tags,
+  })}\n`);
+}
+
 function checkContendingProcess() {
   const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
     input: JSON.stringify({...options, phase: 'contending-open'}), encoding: 'utf8', timeout: 10_000,
@@ -607,7 +643,11 @@ function openDirectObserver() {
   });
   const exited = once(child, 'exit');
   const wait = async (stage: Promise<void>) => {
-    await Promise.race([stage, exited.then(() => assert.fail('Direct observer exited before its observation'))]);
+    const ended = await Promise.race([stage, exited]);
+    if (ended === undefined) return;
+    const [status, signal] = ended;
+    process.stderr.write(`contender:exit:${JSON.stringify({status, signal})}\n`);
+    assert.fail('Direct observer exited before its observation');
   };
   child.stdin!.end(JSON.stringify({...options, phase: 'contending-open'}));
   return {
@@ -643,7 +683,20 @@ async function observeFinalCall() {
     assert.equal(rows('client_model_call_originals').length, 3);
     assert.equal(rows('client_model_call_settlements').length, 2);
     assert.ok(directObserver);
-    await directObserver.observe();
+    try {
+      await directObserver.observe();
+    } catch (error) {
+      let sameOriginalRows: boolean | undefined;
+      let physicalCalls: number | undefined;
+      try {
+        sameOriginalRows = isDeepStrictEqual(snapshot(), before);
+        physicalCalls = calls().length;
+      } catch { /* Preserve the original refusal when the diagnostic Read is unavailable. */ }
+      process.stderr.write(`contender:in-flight:${JSON.stringify({
+        sameOriginalRows, physicalCalls,
+      })}\n`);
+      throw error;
+    }
     assert.ok(isDeepStrictEqual(snapshot(), before), 'The observer must not change the active writer');
   } finally {db.close();}
 }
@@ -1497,10 +1550,13 @@ const execute = async () => { try {
   }
   contenderStage('submitting');
   if (phase === 'contending-open' && options.previousGeneration === undefined) {
+    observeDirectContenderStep('lookup');
     const receipt = await client!.lookupSubmission(submissionRef);
     assert.equal(receipt.kind, 'ready');
+    observeDirectContenderStep('attach');
     const observed = await client!.attach(receipt.admission.ref);
     assert.deepEqual(observed.ref, receipt.admission.ref);
+    observeDirectContenderStep('status-before');
     assert.equal((await observed.status()).status, 'running');
   }
   if (firstSaved && firstEntered) {
@@ -1577,7 +1633,10 @@ const execute = async () => { try {
     await open();
     run = await client!.attach(ref);
     assert.deepEqual(run.ref, ref);
-  } else run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
+  } else {
+    observeDirectContenderStep('submit');
+    run = lookupOnly ? await client!.attach(read<RunReference>('run.json')) : await client!.start(program, {submissionRef});
+  }
   if (existsSync(path('run.json'))) {
     const original = read<RunReference>('run.json');
     assert.deepEqual(run!.ref, original);
@@ -1586,9 +1645,11 @@ const execute = async () => { try {
   if (phase === 'contending-open') {
     // The parent is waiting for this child inside COMMIT or the final POST.
     // Terminal observation belongs after the parent has returned.
+    observeDirectContenderStep('lookup-after');
     const receipt = await client!.lookupSubmission(submissionRef);
     assert.equal(receipt.kind, 'ready');
     assert.deepEqual(receipt.admission.ref, run!.ref);
+    observeDirectContenderStep('status-after');
     const current = await run!.status();
     if (options.previousGeneration !== undefined) {
       assert.equal(current.status, 'resuming');
@@ -1599,6 +1660,7 @@ const execute = async () => { try {
       assert.ok(!observations.some(({name}) => name === 'physical_start_reserved'));
     }
     output({runId: current.run_id, status: current.status});
+    observeDirectContenderStep('observed');
     if (options.previousGeneration === undefined) process.send!('observed');
     return;
   }
@@ -2227,6 +2289,7 @@ const execute = async () => { try {
   }
 } catch (error) {
   contenderStage('failed');
+  reportDirectContenderFailure(error);
   const state = await run?.status().catch(statusError => ({
     error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
   }));
