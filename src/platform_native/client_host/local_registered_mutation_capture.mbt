@@ -369,14 +369,20 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       physical,
       self.transport.return_transport,
       current,
-      (body, receipt) => {
+      (body, receipt, receive_returned) => {
         let base = if check.role != Metadata {
           self.plan.extents.target
         } else {
           self.plan.extents.metadata
         }
         match
-          fund_mutation_read_input(body, check, base, receipt.response.body) {
+          fund_mutation_read_input(
+            body,
+            check,
+            base,
+            receipt.response.body,
+            receive_returned,
+          ) {
           Ok(_) =>
             match (check.project)(receipt) {
               Some(Absent(_) as absent) if receipt.response.status == 404 &&
@@ -391,6 +397,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       slot~,
       ordinal~,
       allow_missing_target=check.role == TargetOrNotFound,
+      staged_projection=check.input is Some(_),
     )
     match projected {
       Ok(observed) => observed

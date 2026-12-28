@@ -119,15 +119,22 @@ fn fund_mutation_read_input(
   check : @installed_effect.InstalledEffectMutationRead,
   initial : @execution.ExecutionCapacity,
   response : Bytes,
+  receive_returned : Bool,
 ) -> Result[Unit, @local.ClientInstalledManagedRunIssue] {
   let quote = match check.input_capacity(response) {
     Ok(None) => return Ok(())
     Ok(Some(extra)) => extra
     Err(_) => return Err(InsufficientCapacity)
   }
-  guard @execution.add_execution_capacity(initial, quote) is Some(total) else {
-    return Err(InsufficientCapacity)
+  // The admitted maximum still covers overlap. Only the joined receive makes
+  // its scratch disjoint from the measured parser, while its retained output
+  // and cleanup backing remain charged on the same physical occurrence.
+  let total = if receive_returned {
+    @execution.preparation_sequence_capacity([initial, quote])
+  } else {
+    @execution.add_execution_capacity(initial, quote)
   }
+  guard total is Some(total) else { return Err(InsufficientCapacity) }
   let request = check.request
   effect_mutation_extent(
     request.operation,

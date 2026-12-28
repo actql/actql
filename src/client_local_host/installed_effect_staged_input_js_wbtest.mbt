@@ -177,6 +177,71 @@ test "full response InputBegin preserves the coheld execution refusal" {
 }
 
 ///|
+test "joined receive and measured projection share execution and preserve the original read" {
+  let receive = @execution.execution_capacity(50L, 120L).unwrap()
+  let projection = @execution.execution_capacity(7L, 20L).unwrap()
+  let (prepared, request, plan, owner, ledger) = staged_effect_input_fixture(
+    physical_initial=Some(receive),
+  )
+  let child = borrow_installed_effect_operation(
+    owner, prepared, request, plan, 0, true, 0, 0, "send",
+  ).unwrap()
+  start_installed_effect_operation(child).unwrap()
+  charge_installed_effect_operation(child, 2L).unwrap()
+  let reserved = @resources.ledger_usage(ledger)
+  let limit = @resources.ledger_limits(ledger).execution_bytes
+  let other = @resources.reserve_capacity(
+    ledger,
+    0L,
+    limit - reserved.reserved_execution_bytes,
+  ).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  let coheld = prepare_installed_effect_operation_extent(
+    "send",
+    @execution.add_execution_capacity(receive, projection).unwrap(),
+    7L,
+    true,
+  ).unwrap()
+  assert_true(
+    begin_installed_effect_operation_input(child, coheld)
+    is Err(Ledger(@resources.ExecutionLimit)),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  let capacity = @execution.preparation_sequence_capacity([receive, projection]).unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(capacity), 57L)
+  assert_eq(@execution.execution_capacity_execution_bytes(capacity), 120L)
+  let joined = prepare_installed_effect_operation_extent(
+    "send", capacity, 7L, true,
+  ).unwrap()
+  begin_installed_effect_operation_input(child, joined).unwrap()
+  let projecting = @resources.ledger_usage(ledger)
+  assert_eq(projecting, {
+    ..before,
+    reserved_retention_bytes: before.reserved_retention_bytes + 7L,
+    peak_retention_bytes: Int64::max(
+      before.peak_retention_bytes,
+      before.reserved_retention_bytes + 7L,
+    ),
+  })
+  assert_true(retire_installed_effect_operation(child, false) is Ok(false))
+  assert_eq(@resources.ledger_usage(ledger), projecting)
+  assert_true(retire_installed_effect_operation(child, true).unwrap())
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq(returned.attempts, before.attempts)
+  assert_eq(returned.transferred_bytes, before.transferred_bytes)
+  assert_eq(
+    returned.reserved_retention_bytes,
+    before.reserved_retention_bytes - 50L,
+  )
+  assert_eq(
+    returned.reserved_execution_bytes,
+    before.reserved_execution_bytes - 120L,
+  )
+  @resources.settle_capacity(ledger, other).unwrap()
+  retire_installed_managed_run(owner).unwrap()
+}
+
+///|
 test "full response InputBegin admits the bounded input and returns only parser execution" {
   let (prepared, request, plan, owner, ledger) = staged_effect_input_fixture(
     physical_initial=Some(staged_effect_initial_response_capacity),
