@@ -456,7 +456,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                 ClientStop(message) => return Err(CommandApplication(message))
               }
               let prepare_declared_environment = environment => {
-                self.prepare_declared_model_resume_environment(
+                self.prepare_model_resume_file_environment(
                   capture, configuration, environment, prepare_environment,
                 )
               }
@@ -484,7 +484,29 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                     )
                   })
                 None if settings.source_file is None =>
-                  prepare_environment(environment).bind(environment => {
+                  self
+                  .prepare_model_resume_file_environment(
+                    capture,
+                    configuration,
+                    environment,
+                    prepare_environment,
+                    include_project_files=true,
+                  )
+                  .bind(environment => {
+                    capture
+                    .prepare_project_http_sources_in_original_read(
+                      environment, principal,
+                    )
+                    .map_err(issue => {
+                      @local_host.ModelAuthorizationAdoption(issue)
+                    })
+                    .map(project => {
+                      project
+                      .map(value => value.check.environment)
+                      .unwrap_or(environment)
+                    })
+                  })
+                  .bind(environment => {
                     capture.source_free_model_approval_in_original_read(
                       settings, authorization, environment,
                     )
@@ -708,9 +730,9 @@ fn local_original_model_resume_issue(
 }
 
 ///|
-/// Check the independent Project on the same registered base as submission.
+/// Check the Project on the same registered base as submission.
 /// A declared File's own approval still uses the pre-Project Environment.
-fn LocalCommandPreparationOriginal::prepare_declared_model_resume_environment(
+fn LocalCommandPreparationOriginal::prepare_model_resume_file_environment(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
@@ -719,6 +741,7 @@ fn LocalCommandPreparationOriginal::prepare_declared_model_resume_environment(
     @checked.CheckEnvironment,
     @local_host.NativeLocalModelApprovalIssue,
   ],
+  include_project_files~ : Bool = false,
 ) -> Result[
   @checked.CheckEnvironment,
   @local_host.NativeLocalModelApprovalIssue,
@@ -743,7 +766,13 @@ fn LocalCommandPreparationOriginal::prepare_declared_model_resume_environment(
       configuration.settings.principal,
     )
     .map_err(_ => @local_host.ModelAuthorizationBindingUnavailable)
-    .map(_ => environment)
+    .map(project => {
+      if include_project_files && project is Some((checked, _, _)) {
+        checked
+      } else {
+        environment
+      }
+    })
   })
 }
 

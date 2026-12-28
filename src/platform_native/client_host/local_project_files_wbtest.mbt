@@ -24,6 +24,84 @@ test "Project file Media Type uses the last path suffix" {
 }
 
 ///|
+test "a source-free Model claim retains the Project File declaration in its environment" {
+  let authored =
+    #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"../data","tables":{"events":{"format":"csv","path":"events.csv","key":["id"],"columns":{"id":"int64","name":"string"}}}}}}
+  let catalog = @host.admit_client_project_connections(authored)
+    .unwrap()
+    .local_files(0, project_file_listing_limits.max_path_bytes, 32)
+    .unwrap()
+    .prepare_catalog_specification("/project/data", project_file_listing_limits)
+    .unwrap()
+    .issue()
+    .unwrap()
+  let wire = @host.client_local_product_assets().environment
+  guard @json.parse(wire) is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(cid)) else {
+    fail("Original Product Check Environment")
+  }
+  let base = @host.admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let account = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"numeric-operator","entries":[{"entry_id":"ph1-file","outcome":"allow","principal":{"any_of":["numeric-operator"]},"connection":{"any_of":["local"]},"resource":{"any_of":["files"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let declaration = () => {
+    @host.prepare_funded_client_project_local_file_check(
+      base,
+      [catalog],
+      account,
+      "numeric-operator",
+      _ => Ok(()),
+      issue => issue,
+    ).unwrap().environment
+  }
+  let binding = environment => {
+    @host.client_checkpoint_installation_resume_binding({
+      owner_principal: "numeric-operator",
+      account_id: Some(account.account_id()),
+      configuration_cid: Some(account.configuration_cid()),
+      source_configuration_cid: None,
+      effect_target: None,
+      effect_targets: None,
+      sources: None,
+      site_key: "actql-remote-host",
+      realization_key: "source-free-values",
+      environment_cid: @checked.checking_environment_cid(environment),
+      authority_scope_cid: "sha256:" + "a".repeat(64),
+    }).unwrap()
+  }
+  let original = binding(declaration())
+  let without_project = binding(base)
+  assert_eq(
+    original.authorization_context_cid,
+    without_project.authorization_context_cid,
+  )
+  assert_not_eq(
+    original.environment_binding_cid,
+    without_project.environment_binding_cid,
+  )
+  let pending : @checkpoint.ResumeIntentView = {
+    state: ResumePending,
+    generation: 0L,
+    claimant: "",
+    lease_expires_ms: 0L,
+  }
+  let claim = current => {
+    @checkpoint.decide_resume_claim(
+      pending, "worker", 1000L, 500L, original, current,
+    )
+  }
+  assert_true(claim(without_project) is Ok(ClaimInvalidated(1L)))
+  assert_true(claim(binding(declaration())) is Ok(ClaimIntent(1L, 1500L)))
+}
+
+///|
 test "a mixed Project Check publishes the File and HTTP aliases of the same environment" {
   let declaration = relation_snapshot_fixture_declaration()
   let view = declaration.views[0]
