@@ -2596,6 +2596,29 @@ fn client_program_acquisition_prefix(
 }
 
 ///|
+/// A checked task declaration is not an installed Model runtime. Apply the
+/// same requirement to the original checked Program before reporting or
+/// selecting a pure local Run.
+pub fn client_program_model_runtime_available(
+  program : @checked.CheckedProgram,
+  model_installed : Bool,
+) -> Bool {
+  if model_installed {
+    return true
+  }
+  for stage in 0..<@checked.unit_count(program) {
+    let pipeline = @checked.unit_pipeline(program, stage).unwrap()
+    for index in 0..<@pipeline.step_count(pipeline) {
+      if @pipeline.step_at(pipeline, index).unwrap().operation
+        is @pipeline.Infer(_) {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
 /// The ordinary local plan acquires its independent Direct inputs before
 /// Compute. A later Direct Source has neither a producer edge nor a supplied
 /// read. Model and serialization plans own their input binding separately.

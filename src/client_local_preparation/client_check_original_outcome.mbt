@@ -31,6 +31,7 @@ pub fn client_program_project_original_check_outcome(
   original_parameters~ : String? = None,
   original_document~ : String? = None,
   document_format~ : @syntax.Format = Json,
+  model_installed~ : Bool = true,
 ) -> String {
   if !["program", "text"].contains(input_kind) {
     return check_failed_json("check_request_invalid", correlation_ref)
@@ -198,9 +199,10 @@ pub fn client_program_project_original_check_outcome(
   } else {
     match outcome {
       @checked.Checked(checked) => {
-        runtime_available = !@host.client_program_requires_staged_direct_sources(
-          checked,
-        )
+        runtime_available = @host.client_program_model_runtime_available(
+            checked, model_installed,
+          ) &&
+          !@host.client_program_requires_staged_direct_sources(checked)
         Report
       }
       @checked.NeedsInputs(requests) => {

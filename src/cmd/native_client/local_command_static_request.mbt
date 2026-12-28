@@ -631,6 +631,8 @@ fn LocalCheckContext::project_request(
         input.parameters,
         input.declarations,
         observation.unwrap(),
+        model_installed=configuration.settings.model_http_installations
+          is Some(_),
       ) {
       Ok(wire) => wire
       Err(Capacity(_)) => stop("LocalCheckReportCapacityUnavailable")

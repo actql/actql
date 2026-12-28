@@ -587,10 +587,10 @@ async fn InstalledLocalSubmission::prepare(
       checked.map_err(issue => Preparation(issue)),
     )
     self.body = Some(body)
-    let model_http = owner.runtime is Some(runtime) &&
-      runtime.has_model_http_transport()
     if @installed_host.native_client_submitted_preparation(prepared)
       is EffectComputation(effect) {
+      let model_http = owner.runtime is Some(runtime) &&
+        runtime.has_model_http_transport()
       let count = @host.prepared_client_effect_infer_count(effect)
       let selected_models = count is Some(size) &&
         (size == 0 || model_http || journal.sdk_mock_project_selected())
@@ -627,9 +627,7 @@ async fn InstalledLocalSubmission::prepare(
         contracts,
         assets,
         installation.request_limits,
-        model_installed=model_http ||
-          owner.registered_sdk is Some(_) ||
-          journal.sdk_mock_project_selected(),
+        model_installed=owner.has_selected_pure_model(journal),
         use_supplied_runtime_budget=true,
         source_free_max_work=installation.source_free.bind(values => {
           values.max_work

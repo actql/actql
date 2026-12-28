@@ -1128,7 +1128,10 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   let model = @host.prepared_client_composed_infer_count(prepared)
     .map(count => count > 0)
     .unwrap_or(false)
-  if model && !model_installed {
+  if !@host.client_program_model_runtime_available(
+      @strategy.graph_program(@host.prepared_client_graph(prepared)),
+      model_installed,
+    ) {
     return Err(ModelUnavailable)
   }
   if has_sources {

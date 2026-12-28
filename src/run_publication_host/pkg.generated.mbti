@@ -2109,6 +2109,8 @@ pub async fn[State, Issue] client_poll_run_until(async () -> Result[State?, Issu
 
 pub fn client_preparation_checkpoint_id(ClientSubmissionReferenceRecord) -> String?
 
+pub fn client_program_model_runtime_available(@program_check.CheckedProgram, Bool) -> Bool
+
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 
 pub fn client_program_query_syntax_limits(ClientProgramPreparationLimits) -> @query_syntax.QueryLimits

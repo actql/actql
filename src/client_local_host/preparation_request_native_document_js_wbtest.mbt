@@ -991,3 +991,75 @@ test "static Effect report admits both findings per header before its exact orig
     }
   }
 }
+
+///|
+test "bound Check needs the selected Model runtime even with an original task declaration" {
+  let (environment, _) = effect_model_plan_source()
+  let publication_wire = (
+    {
+      "environmentCid": @checked.checking_environment_cid(environment),
+      "aliases": [],
+    } : Json).stringify()
+  let publication = @source_publication.prepare_published_query_environment(
+    environment, publication_wire,
+  ).unwrap()
+  let document =
+    #|{"version":"actql/0.1","id":"model-capability","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":1,"text":"hello"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  for model_installed in [true, false] {
+    let (owner, input) = native_driver_parent(document)
+    let checked = Ok(
+      prepare_request_native_document_check(
+        owner,
+        input,
+        document,
+        @frontend.Json,
+        None,
+        None,
+        environment,
+        publication,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    assert_true(checked is Ok(_))
+    let outcome = project_local_bound_check(
+      owner,
+      input,
+      checked,
+      document,
+      @frontend.Json,
+      None,
+      None,
+      {
+        publication_wire,
+        reference: "ctx:" + "a".repeat(64),
+        revision: "rev:" + "b".repeat(64),
+        declarations_revision: None,
+        parameters_revision: None,
+        correlation: "corr:" + "c".repeat(32),
+        source_namespace: None,
+        selector_namespace: None,
+        registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
+      },
+      model_installed~,
+    ).unwrap()
+    guard @json.parse(outcome) is Object(reply) &&
+      reply.get("report") is Some(Object(report)) else {
+      fail(outcome)
+    }
+    assert_eq(report["verdict"], "verified")
+    let expected : Json = if model_installed {
+      { "reasons": [], "verdict": "yes" }
+    } else {
+      { "reasons": [{ "code": "implementation_limit" }], "verdict": "no" }
+    }
+    assert_eq(report["runnable"], expected)
+    assert_true(
+      owner.compiled_program is None &&
+      owner.submitted_intent is None &&
+      !owner.program_body_attempted,
+    )
+    abort_request_preparation_after_cleanup(owner).unwrap()
+    assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+  }
+}

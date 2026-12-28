@@ -444,6 +444,16 @@ fn InstalledLocalCheckWork::prepare_static_mock_graphs(
 }
 
 ///|
+fn InstalledLocalRuntime::has_selected_pure_model(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+) -> Bool {
+  (self.runtime is Some(runtime) && runtime.has_model_http_transport()) ||
+  self.registered_sdk is Some(_) ||
+  journal.sdk_mock_project_selected()
+}
+
+///|
 fn InstalledLocalCheckWork::run(
   self : Self,
   original : InstalledLocalRuntime,
@@ -643,6 +653,7 @@ fn InstalledLocalCheckWork::run(
     input.parameters,
     input.declarations,
     observation,
+    model_installed=original.has_selected_pure_model(journal),
   ).map_err(_ => "ClientHostFailure")
 }
 

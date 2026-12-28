@@ -234,6 +234,44 @@ test "a late direct Source differs from the same acquisition staged before the J
     }
     assert_eq(report["runnable"], expected)
     abort_request_preparation_after_cleanup(owner).unwrap()
+    if direct {
+      let (template_owner, template_input) = native_driver_parent(document)
+      let template = project_local_template_check(
+        template_owner,
+        template_input,
+        document,
+        @frontend.Json,
+        None,
+        environment,
+        {
+          publication_wire: visibility,
+          reference: "ctx:" + "a".repeat(64),
+          revision: "rev:" + "b".repeat(64),
+          declarations_revision: None,
+          parameters_revision: None,
+          correlation: "corr:" + "c".repeat(32),
+          source_namespace: None,
+          selector_namespace: None,
+          registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
+        },
+      ).unwrap()
+      guard @json.parse(template) is Object(reply) &&
+        reply.get("report") is Some(Object(report)) else {
+        fail(template)
+      }
+      assert_eq(report["verdict"], "undetermined")
+      assert_eq(report["runnable"], expected)
+      assert_true(
+        template_owner.submitted_intent is None &&
+        template_owner.compiled_program is None &&
+        !template_owner.program_body_attempted,
+      )
+      abort_request_preparation_after_cleanup(template_owner).unwrap()
+      assert_eq(
+        @resources.ledger_usage(template_owner.ledger).live_reservations,
+        0,
+      )
+    }
     let prepared = match
       @publication_host.prepare_effect_free_client_program(
         document,

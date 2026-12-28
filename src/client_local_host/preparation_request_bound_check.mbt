@@ -178,6 +178,7 @@ pub fn[I] project_local_bound_check(
   parameters : String?,
   declarations : String?,
   observation : LocalBoundCheckObservation,
+  model_installed~ : Bool = true,
 ) -> Result[String, LocalBoundCheckIssue] {
   let {
     publication_wire,
@@ -219,6 +220,7 @@ pub fn[I] project_local_bound_check(
         registered_mappings~,
         original_parameters=parameters,
         original_document=if kind == "program" { Some(document) } else { None },
+        model_installed~,
         document_format=if format == @frontend.Yaml {
           @syntax.Yaml
         } else {
