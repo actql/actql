@@ -858,8 +858,7 @@ fn client_effect_unsent_checkpoint_exit(
     @checkpoint.FenceCurrent else {
     return Err(ResumeFenceStale)
   }
-  if !checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) ||
-    !checkpoint.unknown_effects.is_empty() {
+  if !checkpoint.has_only_unsent_effect_rows() {
     return Ok((EffectAlreadyEntered, None))
   }
   guard now_ms > 0L && @values.epoch_milliseconds_timestamp(now_ms) is Some(at) else {

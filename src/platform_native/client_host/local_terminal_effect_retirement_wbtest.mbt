@@ -316,14 +316,59 @@ test "capacity refusal retirement requires the approved returned claim and indep
   let name = "approved-effect-capacity-retirement"
   let database = epoch_test_database(name)
   let (journal, request, _) = resume_test_approved(database)
+  let abandoned = effect_row_test_claim(journal, request)
+  let claimed = journal.retained(request).unwrap().unwrap()
+  database.close_checked().unwrap()
+
+  // The first process stopped after its claim COMMIT and before any dispatch.
+  let database = epoch_test_database(name)
+  let journal = open_native_client_run_journal(database, 8).unwrap()
   let operations = standalone_journal_access(database)
-  let claim = effect_row_test_claim(journal, request)
+  assert_eq(
+    journal.retained(request).unwrap().unwrap().revision,
+    claimed.revision,
+  )
+  assert_true(
+    resume_test_claim(
+      journal,
+      request,
+      "recovered",
+      1099L,
+      100L,
+      resume_test_binding(),
+      () => true,
+      operations~,
+    )
+    is Ok(Busy),
+  )
+  let claim = effect_row_test_claim(
+    journal,
+    request,
+    claimant="recovered",
+    at=1100L,
+  )
   let original = journal.retained(request).unwrap().unwrap()
+  let checkpoint = original.checkpoint.unwrap()
+  assert_true(claim.claim.generation > abandoned.claim.generation)
+  assert_eq(
+    checkpoint.resolution_cid,
+    claimed.checkpoint.unwrap().resolution_cid,
+  )
+  assert_true(checkpoint.has_only_unsent_effect_rows())
+  assert_true(
+    @host.client_effect_unsent_capacity_successor(
+      checkpoint,
+      abandoned.intent_id,
+      abandoned.claim,
+      1101L,
+    )
+    is Err(ResumeFenceStale),
+  )
   guard @host.client_effect_unsent_capacity_successor(
       original.checkpoint.unwrap(),
       claim.intent_id,
       claim.claim,
-      1001L,
+      1101L,
     )
     is Ok((ClosedUnsentEffect(_), Some(next))) else {
     fail("expected the exact original unsent capacity failure")

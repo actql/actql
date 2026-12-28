@@ -452,6 +452,36 @@ fn NativeLocalSavedEffectApprovalOriginal::is_registered_store_set(
 }
 
 ///|
+fn NativeLocalSavedEffectReview::registered_store_exceeds_public_result_capacity(
+  self : Self,
+  approval : NativeLocalSavedEffectApprovalOriginal,
+) -> Bool {
+  guard self.target_inputs is Some((original, _)) &&
+    approval.is_registered_store_set() else {
+    return false
+  }
+  let max_payload_bytes = original.installation.result_payload_bytes
+  let computation = approval.computation
+  for
+    index in 0..<@publication.retained_effectful_computation_result_count(
+      computation,
+    ) {
+    if @publication.retained_effectful_computation_result_at(computation, index)
+      is Some(snapshot) {
+      let (bytes, _, _) = @publication.captured_result_snapshot_payload_extent(
+        snapshot,
+      )
+      if @native_publication.effectful_result_payload_exceeds_limit(
+          bytes, max_payload_bytes,
+        ) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
 pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -486,6 +516,11 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .application_original_in_original_read()
       .map_err(issue => SavedEffectAnswerResume(issue)),
     )
+    if continuation.needs_unsent_store_publication_capacity_refusal() {
+      return self.retain_pending_application_capacity_refusal(
+        operation, continuation,
+      )
+    }
     // A saved STORE set has no target reads. Its Writer still checks the
     // original signed Approval, current files.write and the adopted Root.
     if target_answer is Some(answer) && !approval.is_registered_store_set() {
@@ -804,7 +839,10 @@ priv enum NativeLocalSavedEffectAction[Reply] {
     Ref[Bool],
     (NativeLocalSavedEffectAnswerResult) -> Reply,
   )
-  Settlement((NativeClientSavedRunState) -> Reply)
+  Settlement(
+    (NativeClientSavedRunState) -> Reply,
+    (NativeLocalCheckpointSelection) -> Reply,
+  )
   ResumeApplication((NativeLocalEffectResumeOriginal) -> Reply)
 }
 
@@ -832,7 +870,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
     ConfiguredAnswer(Reconcile, _) => Reconcile
     SignedAnswer(resolution, approval, _, _) =>
       SignedResolution(resolution, approval)
-    Settlement(_) | ResumeApplication(_) => Reconcile
+    Settlement(_, _) | ResumeApplication(_) => Reconcile
   }
   try {
     self.restore(
@@ -918,7 +956,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         continuation.configured_effect_account = configured_effect_owner
         Ok(emit(continuation))
       }
-      Settlement(emit) => {
+      Settlement(emit, continue_registered) => {
         guard self.continuation is Some(continuation) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
@@ -926,6 +964,9 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
           return self
             .finish_unsent_result_payload_refusal(operation, continuation)
             .map(emit)
+        }
+        if continuation.needs_unsent_store_publication_capacity_refusal() {
+          return Ok(continue_registered(selected))
         }
         if !continuation.settlement_only {
           return Ok(emit(self.finish(journal, operation, store, original, now)))
@@ -1118,7 +1159,9 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
 ] {
   let answer = match action {
     Reconcile if selected.kind != @checkpoint.ReadAccess =>
-      Settlement(state => SavedEffectAnswered(state.wire()))
+      Settlement(state => SavedEffectAnswered(state.wire()), selected => {
+        SavedEffectApprovedForDispatch("", selected)
+      })
     _ => ConfiguredAnswer(action, reply => reply)
   }
   self.perform_action(

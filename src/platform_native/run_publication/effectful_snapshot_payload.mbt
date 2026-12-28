@@ -22,6 +22,16 @@ pub(all) struct NativePublishedEffectfulResult {
 }
 
 ///|
+/// The adopted publication ceiling applies to the checked payload's exact
+/// encoded size. Equality is allowed in both admission and persistence.
+pub fn effectful_result_payload_exceeds_limit(
+  payload_bytes : Int32,
+  max_payload_bytes : Int64,
+) -> Bool {
+  payload_bytes.to_int64() > max_payload_bytes
+}
+
+///|
 /// Persist the transferred SAME fully validated snapshot through the existing
 /// Store payload owner. The caller's original Read funds the full serializer
 /// extent before entry and retains failed child custody until real cleanup.
@@ -42,7 +52,7 @@ pub fn persist_effectful_result_snapshot_native(
     snapshot,
   )
   if bytes < 1 ||
-    bytes.to_int64() > context.max_payload_bytes ||
+    effectful_result_payload_exceeds_limit(bytes, context.max_payload_bytes) ||
     max_wire_bytes < 1 ||
     max_nodes < 1 ||
     max_depth < 1 {

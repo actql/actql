@@ -489,7 +489,7 @@ test "standard native publication reconciles one durable Run commit" {
     publication_attempt: preparation.publication_attempt(),
     store_authority_cid: authority,
     material_generation_cid: publication_test_cid(token + "-restored-material"),
-    max_payload_bytes: 64L,
+    max_payload_bytes: 13L,
   }
   assert_true(
     persist_effectful_result_snapshot_native(
@@ -521,6 +521,22 @@ test "standard native publication reconciles one durable Run commit" {
     4096,
     32,
   ).unwrap()
+  assert_true(
+    persist_effectful_result_snapshot_native(
+      store,
+      snapshot,
+      { ..context, max_payload_bytes: 12L, },
+      evidence.orderings[0],
+      evidence.binding_schema_wires[0],
+      publication_test_cid(token + "-codec"),
+      65536,
+      4096,
+      32,
+      schema_original=Some(schema_original),
+    )
+    is Err(InvalidOutputConfiguration),
+  )
+  // The same generation remains available at the exact size.
   let restored = persist_effectful_result_snapshot_native(
     store,
     snapshot,

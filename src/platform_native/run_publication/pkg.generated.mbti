@@ -24,6 +24,8 @@ pub fn commit_prepared_effectful_run_publication_native(NativeRunPublicationServ
 
 pub fn commit_recovered_effectful_index_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, () -> Bool) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
 
+pub fn effectful_result_payload_exceeds_limit(Int32, Int64) -> Bool
+
 pub fn install_native_run_publication_authority((NativeRunPublicationAuthorization) -> Bool) -> NativeRunPublicationAuthority
 
 pub fn install_native_run_publication_context_authority((NativeRunPublicationAuthorization) -> Bool, (@actql/actql/run_publication.PublicationRequestContext, NativeRunPublicationAuthorization) -> Bool, observe_committed? : ((@actql/actql/run_publication.PublicationRequestContext, NativeRunPublicationAuthorization) -> Bool)?) -> NativeRunPublicationAuthority

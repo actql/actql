@@ -467,7 +467,16 @@ test "unsent revalidation closes only the current claim without entered or unkno
     ledger.max_nodes,
     ledger.max_depth,
   ).unwrap()
+  let applied = @effect.issue_next_effect_ledger_entry(
+    dispatching,
+    "applied",
+    Some("sha256:" + "e".repeat(64)),
+    ledger.max_wire_bytes,
+    ledger.max_nodes,
+    ledger.max_depth,
+  ).unwrap()
   let unsent = { ..original, effect_ledger: [prepared], }
+  assert_true(unsent.has_only_unsent_effect_rows())
   guard client_effect_unsent_checkpoint_successor(
       unsent, "original-intent", claim, now, false, true,
     )
@@ -508,9 +517,11 @@ test "unsent revalidation closes only the current claim without entered or unkno
   for
     retained in [
       { ..original, effect_ledger: [prepared, dispatching], },
+      { ..original, effect_ledger: [prepared, dispatching, applied], },
       { ..original, effect_ledger: [prepared, dispatching, unknown], },
       { ..unsent, unknown_effects: ["original-effect"], },
     ] {
+    assert_false(retained.has_only_unsent_effect_rows())
     assert_true(
       client_effect_unsent_checkpoint_successor(
         retained, "original-intent", claim, now, false, true,

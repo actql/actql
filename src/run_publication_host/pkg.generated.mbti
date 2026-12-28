@@ -5112,6 +5112,7 @@ pub fn ClientCheckpointJournalRecord::cancelled_model_source_retirement(Self, Cl
 pub fn ClientCheckpointJournalRecord::completed_model_source_retirement(Self, ClientRetainedRunStateOriginal, Int64) -> ClientCompletedModelSourceRetirement?
 pub fn ClientCheckpointJournalRecord::expiry_milliseconds(Self) -> Int64?
 pub fn ClientCheckpointJournalRecord::failed_model_source_retirement(Self, ClientRetainedRunStateOriginal, Int64) -> ClientCompletedModelSourceRetirement?
+pub fn ClientCheckpointJournalRecord::has_only_unsent_effect_rows(Self) -> Bool
 pub fn ClientCheckpointJournalRecord::is_unapproved_cancellation(Self) -> Bool
 pub fn ClientCheckpointJournalRecord::is_unsent_cancelled_effect(Self) -> Bool
 pub fn ClientCheckpointJournalRecord::prepare_verified_answer(Self, @checkpoint_runtime.VerifiedResolution, String, @checkpoint_runtime.WireLimits, check_commit_deadline~ : Bool, cancellation_requested~ : Bool) -> Result[ClientCheckpointAnswerMutation, ClientCheckpointAnswerIssue]

@@ -357,6 +357,16 @@ fn[E] client_effect_ledger_original_suffix(
 }
 
 ///|
+/// The retained ledger has no started row or uncertain outcome. This only
+/// classifies the record; the original claim and physical witness fence writes.
+pub fn ClientCheckpointJournalRecord::has_only_unsent_effect_rows(
+  self : Self,
+) -> Bool {
+  self.unknown_effects.is_empty() &&
+  self.effect_ledger.all(entry => entry.state is @effect.Prepared)
+}
+
+///|
 /// Verify the independent witness before any row enters physical dispatch.
 /// A Prepared row records the approved intent and leaves the witness at zero.
 pub fn[E] confirm_client_unsent_effect_ledger_witness(

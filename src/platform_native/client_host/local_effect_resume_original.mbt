@@ -48,6 +48,7 @@ struct NativeLocalEffectResumeOriginal {
   invocation_cid : String
   unit_definition_cid : String
   settlement_only : Bool
+  store_publication_over_capacity : Bool
   mut subject : NativeLocalOriginalEffectSigningSubjectRead?
   mut configured_effect_account : (String, () -> Bytes?)?
   mut host_key : NativeLocalInitialHostSigningOriginal?
@@ -134,6 +135,12 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
       Err(issue) => return Err(HostAttestationOriginal(issue))
     }
   }
+  let store_publication_over_capacity = match
+    preparation.reviewer_current.subject {
+    SavedSigningSubject(read) =>
+      read.owner.registered_store_exceeds_public_result_capacity(read.original)
+    _ => false
+  }
   let original : NativeLocalEffectResumeOriginal = {
     host,
     crypto: binding.crypto,
@@ -148,6 +155,7 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     invocation_cid: run_invocation_cid,
     unit_definition_cid,
     settlement_only: false,
+    store_publication_over_capacity,
     registered_grant_accounting_open: false,
     configured_effect_account: None,
     subject: Some(preparation.reviewer_current.subject),
@@ -282,25 +290,36 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     bytes > 0 else {
     return Err(SavedResolutionUnavailable)
   }
-  // An incomplete registered HTTP Set may take the next generation after
-  // expiry. The application Read must partition its original rows before I/O.
-  // A fully receipted Set keeps the existing publication recovery path.
-  let resume_registered = registered_application &&
-    settlement_only is None &&
+  let store_publication_over_capacity = self.registered_store_exceeds_public_result_capacity(
+    approval,
+  )
+  // Expiry only enables acquiring the next claim. An oversized STORE with no
+  // entered rows may reclaim solely to record its original capacity refusal.
+  // An incomplete Set otherwise keeps its existing settlement/dispatch rule.
+  let resume_registered = settlement_only is None &&
     intent.state == @checkpoint.ResumeClaimed &&
     intent.lease_expires_ms <= @env.now().reinterpret_as_int64() &&
-    checkpoint.unknown_effects.is_empty() &&
-    registered_effect_set_row_count(
-      approval.preview,
-      approval.connector_recovery,
-      approval.row_keys,
+    (
+      (
+        store_publication_over_capacity &&
+        checkpoint.has_only_unsent_effect_rows()
+      ) ||
+      (
+        registered_application &&
+        checkpoint.unknown_effects.is_empty() &&
+        registered_effect_set_row_count(
+          approval.preview,
+          approval.connector_recovery,
+          approval.row_keys,
+        )
+        is Ok(count) &&
+        checkpoint.effect_ledger
+        .iter()
+        .filter(entry => entry.state is @effect.Applied)
+        .count() <
+        count
+      )
     )
-    is Ok(count) &&
-    checkpoint.effect_ledger
-    .iter()
-    .filter(entry => entry.state is @effect.Applied)
-    .count() <
-    count
   let settling = intent.state == @checkpoint.ResumeClaimed && !resume_registered
   if self.refused_result_payload() is Some(issue) &&
     (
@@ -440,6 +459,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     ),
     unit_definition_cid: approval.unit_definition_cid,
     settlement_only: settling,
+    store_publication_over_capacity,
     registered_grant_accounting_open: false,
     configured_effect_account: None,
     subject: Some(SavedSigningSubject({ owner: self, original: approval, })),
@@ -456,6 +476,17 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
   }
   original.prepared = true
   Ok(original)
+}
+
+///|
+// The Journal still requires a current claim and independent proof on return.
+fn NativeLocalEffectResumeOriginal::needs_unsent_store_publication_capacity_refusal(
+  self : Self,
+) -> Bool {
+  self.store_publication_over_capacity &&
+  !self.settlement_only &&
+  self.record.checkpoint is Some(checkpoint) &&
+  checkpoint.has_only_unsent_effect_rows()
 }
 
 ///|

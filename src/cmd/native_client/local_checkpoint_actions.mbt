@@ -61,7 +61,8 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
         let state = self.continue_registered_effect_in_original_read(
           capture, configuration,
         )
-        if operation == "approve" && child.flags.get("wait").unwrap_or(false) {
+        if operation == "reconcile" ||
+          (operation == "approve" && child.flags.get("wait").unwrap_or(false)) {
           self.run_reply = Some(RunJson)
         }
         PresentedCommand(state)
