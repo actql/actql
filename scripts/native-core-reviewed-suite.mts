@@ -25,6 +25,7 @@ export const reviewedNativeCoreNames = Object.freeze([
   'relation file resource-only preflight preserves mapping and selection refusals',
   'Source caller preparation covers mapping work within the selected span',
   'Native target Text response backing keeps original guards and maximum',
+  'managed File Query funds the parsed document before the measured projection',
 ]);
 // Closed reviewed scope, not all tests in this platform package. Layout
 // witnesses still run on both OSes; no Darwin case is retired by this list.
