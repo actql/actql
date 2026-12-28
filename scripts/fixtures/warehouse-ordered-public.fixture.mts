@@ -305,13 +305,14 @@ async function checkTextOrder(
     transferred: original.physicalRows.length, result: actual, decisions}));
 }
 
-async function checkOmittedRequiredNull(t: TestContext, statement: string) {
+async function checkOmittedRequiredNull(t: TestContext, statement: string, document: string) {
   const value = await fixture(t, true, nineRows, true);
   const {client, provider} = value;
   const signal = AbortSignal.timeout(30_000);
-  const query = 'SELECT SCORE FROM ' + queryTable + ' ' + order + ' LIMIT 1 |> RESULT ' + results;
   try {
-    const run = await client.startSource(query, {format: 'sql', signal});
+    const checked = await client.check(JSON.parse(document), {kind: 'program', scope: 'bound_input', signal});
+    assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
+    const run = await client.startSource(document, {format: 'json', signal});
     const state = await run.wait({until: 'terminal', signal});
     assert.equal(value.statement, statement);
     assert.deepEqual(provider.seen().map(request => request.method), bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
@@ -471,7 +472,11 @@ for (const scenario of scenarios) {
           await checkTextOrder(t, value,
             'SELECT ID FROM ' + queryTable + ' ' + order + suffix,
             'sql', expected.map(row => ({ID: row.ID})), statement);
-          await checkOmittedRequiredNull(t, statement);
+          const projected = {...program, stages: program.stages.map(stage => ({
+            ...stage, steps: [...stage.steps, {select: ['SCORE'], as: 'projected'}],
+            results: {rows: {from: 'projected', fields: ['SCORE']}},
+          }))};
+          await checkOmittedRequiredNull(t, statement, JSON.stringify(projected));
         }
         if (scenario.name === 'residual WHERE') {
           const [first] = (await value.data.hostRows(0, 1, false))
