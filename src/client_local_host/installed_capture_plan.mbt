@@ -929,7 +929,12 @@ pub fn complete_installed_whole_source_input(
     @query.captured_source_matches_selected_acquisition(source, input.original) else {
     raise Run(ForeignCapture)
   }
-  match @strategy.complete_captured_source_input(run, task, source) {
+  let order_residual = owner.reads
+    .get(occurrence)
+    .bind(read => read)
+    .bind(read => read.order_residual)
+  match
+    @strategy.complete_captured_source_input(run, task, source, order_residual~) {
     Ok(_) => ()
     Err(issue) => raise Run(issue)
   }

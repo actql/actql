@@ -312,6 +312,31 @@ async fn check_whole_source_publication_fixture(
   let score_wire = if offset == 2 { "null" } else { "\"4\"" }
   let expected_row = "{\"id\":\"\{offset + 1}\",\"score\":\{score_wire}}"
   let pushed = ordered && !host_only
+  if host_only {
+    let selected = installed_http_source_read_selection(
+      OriginalWholeRead(read, original, acquisition, source),
+      "remote",
+      "sha256:" + "6".repeat(64),
+    )
+    assert_true(
+      selected.ordered_query(
+        "SELECT id, score FROM selected_records",
+        {
+          identifier: name => name,
+          field_projection: (name, _) => Ok((None, name)),
+          comparable: _ => false,
+          witness_projection: (name, _) => name,
+        },
+        8192,
+      )
+      is None,
+    )
+    guard read.order_residual is Some(steps) else {
+      fail("the original whole Read must retain the fallback reason")
+    }
+    assert_true(steps[0].decision is Residual(SemanticMismatch))
+    assert_true(steps[1].decision is Residual(EarlierResidual))
+  }
   if pushed {
     let selected = installed_http_source_read_selection(
       OriginalWholeRead(read, original, acquisition, source),
@@ -669,6 +694,23 @@ async fn check_whole_source_publication_fixture(
     Err(CapacityExceeded(_)) => fail("reserve publication: CapacityExceeded")
     Err(_) => fail("reserve publication: Other")
   }
+  let observed = []
+  if ordered {
+    @strategy.install_managed_strategy_recorder(dag, (run, task, choice) => {
+      guard physical_equal(run, dag) && task == 0 else {
+        return Err(ForeignCapture)
+      }
+      match choice {
+        OrderedSource(_) if pushed => observed.push("ordered")
+        ManagedComputeSourceResidual(_, steps) if !pushed &&
+          steps[0].decision is Residual(SemanticMismatch) &&
+          steps[1].decision is Residual(EarlierResidual) =>
+          observed.push("residual")
+        _ => return Err(ForeignCapture)
+      }
+      Ok(())
+    }).unwrap()
+  }
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
   let executed = if pending {
@@ -704,6 +746,9 @@ async fn check_whole_source_publication_fixture(
       () => true,
     ).unwrap()
     assert_eq(acquired, [(0, 0, 0, 0)])
+    if ordered {
+      assert_eq(observed, [if pushed { "ordered" } else { "residual" }])
+    }
     if pushed {
       let saved = @strategy.captured_task_output(dag, 0, @pipeline.Step(1)).unwrap()
       assert_eq(@execution.completed_row_count(saved), expected_rows)
