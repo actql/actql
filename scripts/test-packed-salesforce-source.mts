@@ -89,15 +89,16 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
-const targetReadApprovalEnabled = !effectCommitRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
+const graphRawCapacityOnly = process.argv.includes('--graph-raw-capacity-only');
+const targetReadApprovalEnabled = !graphRawCapacityOnly && !effectCommitRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
-const optionalCases = effectCommitRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
+const optionalCases = graphRawCapacityOnly || effectCommitRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
 const selectedCompositionCases = effectCommitRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
   : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
   : process.argv.includes('--optional-effect-only') ? []
-  : process.argv.includes('--composed-graph-node') ? ['infer-graph-node']
+  : graphRawCapacityOnly || process.argv.includes('--composed-graph-node') ? ['infer-graph-node']
   : process.argv.includes('--composed-graph-edge') ? ['infer-graph-edge']
   : process.argv.includes('--composed-graph') ? ['infer-graph-node','infer-graph-edge']
   : process.argv.includes('--composed-text') ? ['infer-text']
@@ -998,6 +999,13 @@ function recordSignedSource() {
     ...(foreignAdmissionActor ? {writes: signedSourceJournal.writeCount(installation.directory)} : {}),
   }));
 }
+function assertGraphRawCapacityState(state) {
+  assert.equal(state.status, 'failed');
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_UNPUBLISHED_RUN',
+    message: 'Result publication exceeded the Store capacity.'});
+}
 function recordRestartBoundary(boundary, ref) {
   appendFileSync('restart-boundaries.jsonl', JSON.stringify({boundary, ref,
     transport: process.env.PACKED_RCE_TRANSPORT}) + '\\n');
@@ -1709,6 +1717,17 @@ try {
       throw error;
     }
     const state = await execution.wait();
+    if (graphFamily === 'node' && process.argv[3] === 'graph-raw-capacity') {
+      assertGraphRawCapacityState(state);
+      assert.deepEqual((await client.checkpoints()).items, []);
+      writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
+      writeFileSync('graph-raw-capacity-run.json', JSON.stringify({
+        ref: execution.ref, runId: state.run_id, pid: process.pid,
+        status: state.status, physicalStop: state.control.physical_stop,
+      }));
+      await client.close();
+      await terminate('graph-raw-capacity-failed', execution.ref);
+    }
     const expectedStatus = optionalKind && !optionalEnabled ? 'succeeded' : 'waiting_checkpoint';
     if (state.status !== expectedStatus) {
       const failure = {boundary: 'initial-composition-wait', ref: execution.ref,
@@ -1813,6 +1832,9 @@ try {
       return ['succeeded', 'failed', 'needs_reconciliation', 'cancelled']
         .includes(current.status) ? current : undefined;
     });
+    if (graphFamily === 'node' && process.argv[3] === 'graph-raw-capacity-cold') {
+      assertGraphRawCapacityState(state);
+    }
     if (modelApproval) assert.equal(state.run_id, JSON.parse(readFileSync(
       'model-approval-checkpoint.json', 'utf8')).subject.runId);
     if (adoptedSourceEffect) {
@@ -2588,7 +2610,8 @@ try {
     ? compositionKind.slice('infer-graph-'.length) as GraphFamily : undefined;
   const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
-  for (const transport of admissionHttpsOnly ? ['https'] : ['local', 'https']) {
+  for (const transport of graphRawCapacityOnly ? ['local']
+    : admissionHttpsOnly ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
     let rceEnvironment: ProfileEnvironment = {...effectEnvironment,
@@ -2750,6 +2773,50 @@ try {
       'source-calls.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).length : 0;
     const modelCallsBefore = composed ? (await readFile(join(root,
       'model-calls.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).length : 0;
+    if (graphRawCapacityOnly) {
+      const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR;
+      const fixture = JSON.parse(await readFile(join(directory, 'source', 'run-installation.json'), 'utf8'));
+      assert.equal(fixture.native.run.store_objects, 8);
+      function originalCallsAndSettlement() {
+        const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const records = journal.prepare(
+            'SELECT record_key, body FROM actql_records WHERE namespace = ? ORDER BY record_key');
+          const entries = records.all('client_model_call_originals');
+          assert.equal(entries.length, 2);
+          const holdings = records.all('model_evidence_custody');
+          assert.equal(holdings.length, 8);
+          const settlements = records.all('client_model_call_settlements');
+          assert.equal(settlements.length, 1);
+          assert.ok(settlements[0].body instanceof Uint8Array);
+          const body = Buffer.from(settlements[0].body);
+          const original = JSON.parse(body.toString('utf8'));
+          assert.equal(original.slot, 0);
+          assert.equal(original.evidence.length, 7);
+          return {entries, holdings, settlement: {key: settlements[0].record_key, body}};
+        } finally {journal.close();}
+      }
+      const before = server.seen.length;
+      assert.equal((await runChild('effect-run.mjs', rceEnvironment,
+        ['rce-submit', 'graph-raw-capacity'], 77)).trim(), 'held');
+      assert.equal(server.seen.length, before, 'capacity refusal must precede Salesforce I/O');
+      assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs);
+      const original = JSON.parse(await readFile(join(root, 'graph-raw-capacity-run.json'), 'utf8'));
+      const originalModel = originalCallsAndSettlement();
+      const cold = JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
+        ['rce-resume', 'graph-raw-capacity-cold'])).trim());
+      assert.notEqual(cold.pid, original.pid);
+      assert.deepEqual(cold, {...original, pid: cold.pid});
+      assert.deepEqual(originalCallsAndSettlement(), originalModel);
+      assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs);
+      assert.equal(server.seen.length, before, 'cold refusal performs no Salesforce I/O');
+      console.log('packed Graph Raw capacity refusal ' + JSON.stringify({
+        runId: original.runId, physicalStop: original.physicalStop,
+        submitPid: original.pid, coldPid: cold.pid, retainedSettlements: 1,
+        modelInputs: expectedModelInputs, writes: patches().length, addedRequests: server.seen.length - before,
+      }));
+      continue;
+    }
     const effectWriteCounts: number[] = [];
     let normalResult;
     if (modelApproval) {
@@ -3556,7 +3623,7 @@ try {
     assert.deepEqual(pair[0].selections.map(eligibility), pair[1].selections.map(eligibility),
       'the same priority and input requirements remain eligible with or without the Effect');
   }
-  if (composed && !immediateAfterApprovalOnly) {
+  if (composed && !immediateAfterApprovalOnly && !graphRawCapacityOnly) {
     const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
       .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
     for (const transport of ['local', 'https']) {
@@ -3567,7 +3634,7 @@ try {
     }
     console.log('packed composed Host + execution process termination at durable capture and approval passed');
   }
-  console.log('packed public Client Read→Compute→Effect passed');
+  if (!graphRawCapacityOnly) console.log('packed public Client Read→Compute→Effect passed');
   if (!admissionOnly && compositionCases.includes('source')) {
     const name = 'packed-source-authorization.mjs';
     await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
