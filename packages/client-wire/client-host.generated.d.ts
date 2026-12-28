@@ -2429,8 +2429,6 @@ export declare function effectHttpOriginal(origin: string, resourceOrigin: strin
       authorize(maximum: () => number, borrowSecret: (reference: string, expiresAt: number) => unknown,
         beforeClock: () => void): Promise<readonly [string, string]>;
     }>;
-    /** Returns a positive safe integer while authorized, or zero. */
-    remainingAuthorizationMilliseconds(expiresAt: number, observed: number): number;
   }> | undefined;
 export declare function credentialHttpBearerPrefix(): string;
 export declare function credentialHttpAuthorizationHeaders(
