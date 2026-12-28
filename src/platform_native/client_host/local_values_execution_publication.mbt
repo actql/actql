@@ -1483,36 +1483,17 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     Err(issue) => {
       let returned = return_original_read()
       if returned is Ok(_) &&
-        original_values_publication_capacity_failure(issue) is Some(failure) &&
-        operation.receiver.run_stop_after_return is None {
-        // The Result failed before publication. Let the original cleanup
-        // return both the Model and Values Work before recording that failure.
-        let start = work.start
-        operation.receiver.run_stop_after_return = Some(() => {
-          let observed_at = match start {
-            FirstValuesStart(_) | ResumedTargetReadValuesStart(_) =>
-              @values.epoch_milliseconds_timestamp(
-                @env.now().reinterpret_as_int64(),
-              ).unwrap_or("")
-            ResumedModelValuesStart(original) => (original.clock)()
-          }
-          self
-          .with_original_read(_ => {
-            self
-            .retain_original_work_failure_in_original_read(
-              start,
-              publisher,
-              reference,
-              @host.client_compiled_run_result_names(compiled),
-              observed_at,
-              values_failure=Some(failure),
-              returned_source_credentials=[],
-            )
-            .map(saved => retain(ObservedCapacityFailure(saved)))
-          })
-          .bind(value => value)
-          .map(_ => None)
-        })
+        original_values_publication_capacity_failure(issue) is Some(failure) {
+        self.defer_model_result_capacity_failure(
+          operation,
+          work.start,
+          publisher,
+          reference,
+          compiled,
+          failure,
+          retain,
+          returned_source_credentials=[],
+        )
       }
       return Err(refuse(Preparation(issue)))
     }
@@ -1533,6 +1514,50 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     model~,
   )
   .map_err(refuse)
+}
+
+///|
+/// A settled Model can still fail to prepare its Result. Record that refusal
+/// only after the original Model and its Values or File Work have returned.
+fn NativeLocalJournalCapture::defer_model_result_capacity_failure(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  start : NativeValuesWorkStart,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+  failure : NativeLocalValuesTerminalFailure,
+  retain : (NativeLocalValuesPublicationStage) -> Unit,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
+) -> Unit {
+  guard operation.receiver.run_stop_after_return is None else { return }
+  operation.receiver.run_stop_after_return = Some(() => {
+    let observed_at = match start {
+      FirstValuesStart(_) | ResumedTargetReadValuesStart(_) =>
+        @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()).unwrap_or(
+          "",
+        )
+      ResumedModelValuesStart(original) => (original.clock)()
+    }
+    self
+    .with_original_read(_ => {
+      self
+      .retain_original_work_failure_in_original_read(
+        start,
+        publisher,
+        reference,
+        @host.client_compiled_run_result_names(compiled),
+        observed_at,
+        values_failure=Some(failure),
+        returned_source_credentials~,
+      )
+      .map(saved => retain(ObservedCapacityFailure(saved)))
+    })
+    .bind(value => value)
+    .map(_ => None)
+  })
 }
 
 ///|
