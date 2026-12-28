@@ -378,6 +378,7 @@ struct InstalledLocalRuntime {
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
+  effect_waits : Array[InstalledLocalEffectWait]
   mut debug_work : InstalledLocalDebugWork?
   requires_registered_sdk : Bool
   mut registered_sdk : InstalledRegisteredSdk?
@@ -516,6 +517,7 @@ fn open_installed_local_runtime(
       saved_read: None,
       static_check: None,
       checkpoint_answer: None,
+      effect_waits: [],
       debug_work: None,
       requires_registered_sdk: selection.registered_sdk,
       registered_sdk: None,

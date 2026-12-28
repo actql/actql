@@ -1,4 +1,43 @@
 ///|
+// A live observer keeps only the outcome of its own already answered Work.
+// Observing a refusal never changes the signed answer, Run or dispatch state.
+priv struct InstalledLocalEffectWait {
+  reference : InstalledLocalRunRef
+  mut failure : InstalledLocalRuntimeIssue?
+}
+
+///|
+fn InstalledLocalEffectWait::observe_returned_failure(
+  self : Self,
+  reference : InstalledLocalRunRef,
+  issue : InstalledLocalRuntimeIssue,
+) -> Unit {
+  if self.reference == reference && self.failure is None {
+    self.failure = Some(issue)
+  }
+}
+
+///|
+fn InstalledLocalEffectWait::after_original_status(
+  self : Self,
+  wire : String,
+  limits : @publication.CommittedPublicationLimits,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  if self.failure is Some(issue) &&
+    @publication.decode_run_wait_state(
+      wire,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    is Ok(state) &&
+    state.status is @publication.Resuming {
+    return Err(issue)
+  }
+  Ok(wire)
+}
+
+///|
 fn installed_local_wait_issue(
   issue : @installed_host.NativeLocalStatusWatchIssue[
     InstalledLocalRuntimeIssue,
@@ -232,6 +271,14 @@ async fn wait_original_installed_run(
       )
     },
     owner => {
+      let observer : InstalledLocalEffectWait = { reference, failure: None, }
+      original.effect_waits.push(observer)
+      defer (for index, current in original.effect_waits {
+        if physical_equal(observer, current) {
+          ignore(original.effect_waits.remove(index))
+          break
+        }
+      })
       @installed_host.watch_original_local_run_status(
         {
           interrupted,
@@ -257,7 +304,7 @@ async fn wait_original_installed_run(
               reference,
               now,
               realization~,
-            )
+            ).bind(wire => observer.after_original_status(wire, limits))
             installed_local_wait_after_model_return(
               state,
               reference,

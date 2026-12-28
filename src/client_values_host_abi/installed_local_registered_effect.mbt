@@ -264,6 +264,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
     Err(issue) => return Err(issue)
   }
   let effect_owner = Ref(configured_reviewer)
+  let observed_reference : Ref[InstalledLocalRunRef?] = Ref(None)
   let result = journal
     .with_original_read_async(
       async fn(_) noraise {
@@ -327,6 +328,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           Ok(_) => ()
           Err(issue) => return Err(installed_saved_effect_answer_issue(issue))
         }
+        observed_reference.val = Some(reference)
         let registered = {
           site,
           active: true,
@@ -401,6 +403,13 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
       }
       Ok(None) => ()
       Err(issue) => return result.bind(_ => Err(Adoption(issue)))
+    }
+  }
+  if returned is Ok(_) &&
+    result is Err(issue) &&
+    observed_reference.val is Some(reference) {
+    for observer in original.effect_waits {
+      observer.observe_returned_failure(reference, issue)
     }
   }
   result.bind(state => returned.map(_ => state))

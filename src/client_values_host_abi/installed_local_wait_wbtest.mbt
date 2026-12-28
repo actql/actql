@@ -47,3 +47,46 @@ test "a current Run observation waits for the original Model return from any con
   original.val = None
   assert_true(observe(Ok(terminal), reference) is Ok(Some(_)))
 }
+
+///|
+test "a live wait reports only its returned Effect refusal while the same Run is resuming" {
+  let reference : InstalledLocalRunRef = {
+    namespace_id: "workspace",
+    scope: "scope",
+    definition_cid: "run",
+  }
+  let observer : InstalledLocalEffectWait = { reference, failure: None, }
+  let limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: 65536,
+    nodes: 1024,
+    depth: 16,
+  }
+  let resuming =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"resuming","revision":9,"updated_at":"2026-10-16T00:00:00.000Z","result_available":false,"result_availability":{},"next_action":{"kind":"none"}}
+  let issue : InstalledLocalRuntimeIssue = EffectCheckpointAnswer(
+    SavedEffectAnswerResume(HostAttestationUnavailable),
+  )
+  observer.observe_returned_failure({ ..reference, scope: "foreign", }, issue)
+  assert_true(observer.after_original_status(resuming, limits) is Ok(_))
+  observer.observe_returned_failure(reference, issue)
+  observer.observe_returned_failure(
+    reference,
+    Adoption(OriginalResourceScopePending),
+  )
+  assert_true(
+    observer.after_original_status(resuming, limits)
+    is Err(
+      EffectCheckpointAnswer(
+        SavedEffectAnswerResume(HostAttestationUnavailable),
+      ),
+    ),
+  )
+  assert_eq(
+    installed_local_wait_issue(Callback(issue)),
+    "RunStateObservationUnavailable",
+  )
+  for status in ["succeeded", "needs_reconciliation"] {
+    let state = resuming.replace_all(old="resuming", new=status)
+    assert_true(observer.after_original_status(state, limits) is Ok(_))
+  }
+}
