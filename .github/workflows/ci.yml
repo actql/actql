@@ -1229,7 +1229,7 @@ jobs:
     # This job runs each packed connector suite in sequence with its own case deadlines.
     timeout-minutes: 30
     env:
-      ACTQL_FILE_SCALE_DIAGNOSTIC: ${{ inputs.diagnostic_job == 'phase2-source-run' && github.ref == 'refs/heads/diagnostics/z-rv17-read-handoff-d111' }}
+      ACTQL_FILE_SCALE_DIAGNOSTIC: ${{ inputs.diagnostic_job == 'phase2-source-run' && github.ref == 'refs/heads/diagnostics/z-rv17-yield-020ea9' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
