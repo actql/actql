@@ -5,9 +5,9 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
-import type {Client, RunReference} from '@actql/sdk';
+import type {Client, RunReference, RunState} from '@actql/sdk';
 import {githubCommentApprovalRow, githubCommentProgram, githubCommentWorld,
-  logicalCommentBody} from '../connectors/github/test/github-comment-exchange.fixture.mjs';
+  logicalCommentBody, loseCommentReply, requireUnresolvedGithubComment} from '../connectors/github/test/github-comment-exchange.fixture.mjs';
 import {graphqlRoute} from '../connectors/github/test/github-graphql.fixture.mjs';
 import {githubReadFixtureConnectorId, githubReadFixtureDeclaration} from '../connectors/github/test/github-publication.fixture.mjs';
 import {nativeLocalDefaultAssets, workerdRuntimeOriginals} from '../../scripts/native-cli-default-assets.mjs';
@@ -147,22 +147,33 @@ test('the installed Workerd Operator approves one original Effect and reopens it
     });
     checkWorkerNodeBuiltins(worker.text);
     const world = githubCommentWorld();
-    const route = graphqlRoute(() => world);
-    const requests: {query: string; variables: Record<string, string>}[] = [];
-    const runtime = new Miniflare(convertV4MiniflareOptions({
-      ...runtimeProfile, modules: true, script: worker.text,
-      async outboundService(request) {
-        const body = await request.text();
-        assert.equal(request.method, 'POST');
-        assert.equal(request.url, origin + '/graphql');
-        assert.equal(request.headers.get('authorization'), 'Bearer owned-effect-token');
-        requests.push(JSON.parse(body));
-        const reply = await route.handle({body});
-        return Response.json(reply.body, {status: reply.status, headers: reply.headers});
-      },
-    }));
-    const send = async (path: string, body: unknown) => {
-      const reply = await runtime.dispatchFetch('http://worker.test/' + path, {
+    function fixtureRuntime(state: typeof world, loseMutationReply = false) {
+      const route = graphqlRoute(() => state);
+      const requests: {query: string; variables: Record<string, string>}[] = [];
+      const runtime = new Miniflare(convertV4MiniflareOptions({
+        ...runtimeProfile, modules: true, script: worker.text,
+        async outboundService(request) {
+          const body = await request.text();
+          assert.equal(request.method, 'POST');
+          assert.equal(request.url, origin + '/graphql');
+          assert.equal(request.headers.get('authorization'), 'Bearer owned-effect-token');
+          const exchange = JSON.parse(body) as typeof requests[number];
+          requests.push(exchange);
+          const reply = await route.handle({body});
+          if (loseMutationReply && exchange.query.startsWith(loseCommentReply.bodyIncludes)) {
+            // The mock has already applied the mutation. Fail while returning its response.
+            return new Response(new ReadableStream({pull(controller) {
+              controller.error(new Error('Lost the original mutation response'));
+            }}), {status: reply.status, headers: reply.headers});
+          }
+          return Response.json(reply.body, {status: reply.status, headers: reply.headers});
+        },
+      }));
+      return {runtime, requests};
+    }
+    const {runtime, requests} = fixtureRuntime(world);
+    const send = async (path: string, body: unknown, target = runtime) => {
+      const reply = await target.dispatchFetch('http://worker.test/' + path, {
         method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
       });
       assert.equal(reply.status, 200, await reply.clone().text());
@@ -170,9 +181,9 @@ test('the installed Workerd Operator approves one original Effect and reopens it
         checkpoint: {kind: string; checkpoint_id: string}; starts: RunReference[];
         receiptWrites: number; receipt: {body: string; key: string};
         approval: Awaited<ReturnType<Client['approve']>>; snapshot: {
-          ref: RunReference; runId: string; revision: number; status: string;
-          stop: string; resultAvailable: boolean;
-          result: {resultArtifactCid: string; resultSchemaCid: string; rows: unknown};
+          ref: RunReference; runId: string; revision: number; status: RunState['status'];
+          stop: string; resultAvailable: boolean; nextAction: RunState['next_action'];
+          result?: {resultArtifactCid: string; resultSchemaCid: string; rows: unknown};
           effects: {snapshot: {value: {state: string}}; history: {state: string; entryCid: string}[]}[];
         }}>;
     };
@@ -192,6 +203,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
       assert.equal(approved.snapshot.status, 'succeeded');
       assert.equal(approved.snapshot.stop, 'confirmed');
       assert.equal(approved.snapshot.resultAvailable, true);
+      assert.ok(approved.snapshot.result);
       assert.deepEqual(approved.snapshot.result.rows, [githubCommentApprovalRow]);
       assert.match(approved.snapshot.result.resultArtifactCid, /^sha256:[a-f0-9]{64}$/u);
       assert.match(approved.snapshot.result.resultSchemaCid, /^sha256:[a-f0-9]{64}$/u);
@@ -227,6 +239,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
       const count = requests.length;
       const restored = await send('reopen', waiting.ref);
       assert.deepEqual(restored.snapshot, approved.snapshot);
+      assert.ok(restored.snapshot.result);
       assert.deepEqual(restored.receipt, approved.receipt);
       assert.equal(restored.receiptWrites, 1);
       assert.deepEqual(restored.starts, []);
@@ -244,6 +257,55 @@ test('the installed Workerd Operator approves one original Effect and reopens it
     } finally {
       await runtime.dispose();
     }
+
+    await t.test('an applied Effect with a lost reply is not resent after reopening', async evidence => {
+      const original = githubCommentWorld();
+      const {runtime: faulted, requests: visits} = fixtureRuntime(original, true);
+      const mutations = () => visits.filter(({query}) => query.startsWith(loseCommentReply.bodyIncludes));
+      try {
+        const originals = workerdRuntimeOriginals('a'.repeat(40));
+        const waiting = await send('submit', {
+          originals, files: await operatorFiles(originals.wire, original), program: commentProgram(),
+        }, faulted);
+        assert.equal(waiting.status, 'waiting_checkpoint');
+        assert.equal(waiting.checkpoint.kind, 'effect_set');
+        assert.deepEqual(waiting.starts, [waiting.ref]);
+        assert.deepEqual(mutations(), []);
+
+        const unknown = await send('approve', waiting.ref, faulted);
+        requireUnresolvedGithubComment({run_id: unknown.snapshot.runId,
+          status: unknown.snapshot.status, next_action: unknown.snapshot.nextAction}, waiting.runId);
+        assert.deepEqual(unknown.snapshot.ref, waiting.ref);
+        assert.equal(unknown.snapshot.resultAvailable, false);
+        assert.equal(unknown.snapshot.result, undefined);
+        assert.deepEqual(unknown.starts, []);
+        assert.equal(mutations().length, 1);
+        const {subjectId, body} = mutations()[0].variables;
+        assert.equal(subjectId, githubCommentApprovalRow.node_id);
+        assert.equal(logicalCommentBody(body), githubCommentApprovalRow.comment);
+        assert.deepEqual(original.comments, [{subjectId, body, fullDatabaseId: '1000'}]);
+
+        const prior = visits.length;
+        const restored = await send('reopen', waiting.ref, faulted);
+        assert.deepEqual(restored.snapshot, unknown.snapshot);
+        assert.deepEqual(restored.starts, []);
+        const additionalRequestsOnReopen = visits.length - prior;
+        assert.equal(additionalRequestsOnReopen, 0);
+        const reconciled = await send('reconcile', waiting.ref, faulted);
+        requireUnresolvedGithubComment({run_id: reconciled.snapshot.runId,
+          status: reconciled.snapshot.status, next_action: reconciled.snapshot.nextAction}, waiting.runId);
+        assert.deepEqual(reconciled.snapshot.ref, waiting.ref);
+        assert.equal(reconciled.snapshot.resultAvailable, false);
+        assert.deepEqual(reconciled.starts, []);
+        assert.equal(mutations().length, 1);
+        assert.deepEqual(original.comments, [{subjectId, body, fullDatabaseId: '1000'}]);
+        evidence.diagnostic(JSON.stringify({runId: restored.snapshot.runId, revision: restored.snapshot.revision,
+          status: restored.snapshot.status, stop: restored.snapshot.stop, resultAvailable: restored.snapshot.resultAvailable,
+          mutations: mutations().length, additionalRequestsOnReopen, additionalStarts: restored.starts.length}));
+      } finally {
+        await faulted.dispose();
+      }
+    });
 
     await t.test('the adopted Source-free work limit survives the original failed Run reopening', async evidence => {
       const workLimit = 100000;

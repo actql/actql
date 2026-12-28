@@ -43,7 +43,7 @@ function install({originals, files, program}: InstallInput) {
 async function snapshot(run: Execution) {
   const state = await run.status();
   const result = run.result('answer');
-  const {resultArtifactCid, resultSchemaCid} = await result.describe();
+  const description = state.result_available ? await result.describe() : undefined;
   const observations = await run.observeOwners({maxEntries: 16});
   const effects = observations.owners.flatMap(owner => {
     if (owner.owner !== 'effect') return [];
@@ -54,8 +54,9 @@ async function snapshot(run: Execution) {
   });
   return {
     ref: run.ref, runId: state.run_id, revision: state.revision, status: state.status,
-    stop: state.control?.physical_stop, resultAvailable: state.result_available,
-    result: {resultArtifactCid, resultSchemaCid, rows: await result.all()}, effects,
+    stop: state.control?.physical_stop, resultAvailable: state.result_available, nextAction: state.next_action,
+    result: description && {resultArtifactCid: description.resultArtifactCid,
+      resultSchemaCid: description.resultSchemaCid, rows: await result.all()}, effects,
   };
 }
 
@@ -108,7 +109,7 @@ export default {
         const snapshot = await session(await open(options), async client => budgetSnapshot(await client.attach(ref)));
         return Response.json({snapshot, starts: starts.slice(before)});
       }
-      if (installation && (path === '/approve' || path === '/reopen')) {
+      if (installation && (path === '/approve' || path === '/reopen' || path === '/reconcile')) {
         const ref = await request.json() as RunReference;
         const {open, starts} = installation;
         const before = starts.length;
@@ -126,9 +127,9 @@ export default {
               const after = await run.status().catch(statusError => String(statusError));
               throw new Error(JSON.stringify({approval: String(error), after, diagnostics: installation?.diagnostics}));
             }
-            const completed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
-            if (completed.status !== 'succeeded') throw new Error(JSON.stringify(completed));
+            await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
           }
+          if (path === '/reconcile') await run.reconcile();
           return {snapshot: await snapshot(run), starts: starts.slice(before), approval};
         });
         const receipt = receipts[0];
