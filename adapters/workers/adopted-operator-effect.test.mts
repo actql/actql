@@ -276,6 +276,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
         requireUnresolvedGithubComment({run_id: unknown.snapshot.runId,
           status: unknown.snapshot.status, next_action: unknown.snapshot.nextAction}, waiting.runId);
         assert.deepEqual(unknown.snapshot.ref, waiting.ref);
+        assert.equal(unknown.snapshot.stop, 'confirmed');
         assert.equal(unknown.snapshot.resultAvailable, false);
         assert.equal(unknown.snapshot.result, undefined);
         assert.deepEqual(unknown.starts, []);
@@ -295,6 +296,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
         requireUnresolvedGithubComment({run_id: reconciled.snapshot.runId,
           status: reconciled.snapshot.status, next_action: reconciled.snapshot.nextAction}, waiting.runId);
         assert.deepEqual(reconciled.snapshot.ref, waiting.ref);
+        assert.equal(reconciled.snapshot.stop, 'confirmed');
         assert.equal(reconciled.snapshot.resultAvailable, false);
         assert.deepEqual(reconciled.starts, []);
         assert.equal(mutations().length, 1);
