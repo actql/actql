@@ -522,8 +522,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       execution,
       action => self.in_business(journal, action),
       issue => {
-        if approval.is_registered_store_set() &&
-          issue
+        if issue
           is Entry(
             Resource(RetentionLimit | ExecutionLimit)
             | Domain(Accounting(Resource(RetentionLimit | ExecutionLimit))),
