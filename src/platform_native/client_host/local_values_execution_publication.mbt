@@ -1050,6 +1050,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                       managed: entry.managed,
                       failure: None,
                       placed: false,
+                      cancel_only: false,
                       // Resident DuckDB does not borrow HTTP Source credentials.
                       returned_source_credentials: [],
                     },
@@ -1095,6 +1096,7 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
                   managed: entry.managed,
                   failure: diagnostic,
                   placed: false,
+                  cancel_only: false,
                   // Resident DuckDB does not borrow HTTP Source credentials.
                   returned_source_credentials: [],
                 }
@@ -1194,6 +1196,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         now,
         decision_store=Some(store),
         keyed_publisher=Some(publisher),
+        project_file_site=original.project_site,
         yield_turn~,
         select_placed=original.select_placed_task(publisher, intent, occurrence),
         compute_engine=original.compute,
@@ -1308,6 +1311,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             managed,
             failure: None,
             placed: work.placed_execution,
+            cancel_only: false,
             returned_source_credentials: work.returned_source_credentials,
           }
           if (start_fenced || capacity_failure is Some(_)) &&

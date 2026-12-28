@@ -73,6 +73,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   current_time : () -> String,
   decision_store~ : @publication_store.Store? = None,
   keyed_publisher~ : NativeLocalPublisherBinding? = None,
+  project_file_site~ : NativeLocalSiteSources? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   retain_model_sources~ : ((
     Array[@host.ClientInferComposedSources],
@@ -340,6 +341,72 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
     }
   }
+  let returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = []
+  let pure_file = model_graphs is None &&
+    (match access.source {
+      ManagedRelationFiles(_, inputs) =>
+        inputs.all(input => {
+          match input.physical {
+            FileRow(_, _, _) => true
+            SiteRow(_, _, site, None) =>
+              project_file_site is Some(original) &&
+              physical_equal(site, original)
+            SiteRow(_, _, _, Some(_)) | CatalogQuery(_) => false
+          }
+        })
+      ManagedWholeRelationFiles(_, inputs) =>
+        inputs.all(input => {
+          match input.physical {
+            FileInput(_, _, _, _) => true
+            SiteInput(_, _, read, _) =>
+              project_file_site is Some(original) &&
+              physical_equal(read, original.read)
+            CatalogInput(_) | CapturedCatalogInput(_, _) => false
+          }
+        })
+      _ => false
+    })
+  let failed_start = (
+    issue : NativeClientSourceWorkIssue,
+    failure : NativeLocalSourceReadFailure?,
+    placed : Bool,
+    retain_failure : Bool,
+  ) => {
+    guard start is FirstValuesStart(original) else { return None }
+    // A failed current read proves neither cancellation nor a failed Run.
+    // Keep only the original start for a cancellation check after return.
+    let cancel_only = if pure_file &&
+      issue is OriginalOperation(Start(Journal(cause))) {
+      guard cause is Physical(Busy | Collision) else { return None }
+      true
+    } else {
+      false
+    }
+    guard cancel_only || retain_failure else { return None }
+    Some(NativeLocalFailedSourceWork::{
+      start: original,
+      managed,
+      failure,
+      placed,
+      cancel_only,
+      returned_source_credentials,
+    })
+  }
+  let refuse_after_start = (issue, diagnostic, retain_failure) => {
+    Err(
+      relation_file_work_failure(
+        issue,
+        access=Some(access.base),
+        entry=Some(entry),
+        cleanup=Some(cleanup),
+        failed_acquisition=failed_start(
+          issue, diagnostic, false, retain_failure,
+        ),
+      ),
+    )
+  }
   let current = (observe_fresh_run : Bool) => {
     access.base.require_work_current(
       start,
@@ -352,7 +419,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     Some((recovery, _)) => recovery.snapshots[0].started
   }
   if current(false) is Err(issue) {
-    return refuse(OriginalOperation(issue))
+    return refuse_after_start(OriginalOperation(issue), None, false)
   }
   // Borrow the filesystem already supplied by the adopted Local Host.
   // Native can still open through the entered Read when it supplied no port.
@@ -480,9 +547,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     NativeClientSourceWorkIssue,
     NativeLocalSourceReadFailure?,
   )? = None
-  let returned_source_credentials : Array[
-    @credential_resource.NativeReturnedSourceReadGrant,
-  ] = []
   let retain_source_credential = grant => {
     returned_source_credentials.push(grant)
   }
@@ -566,27 +630,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       @local.Fenced
     })
   }
-  let refuse_acquisition = (issue, diagnostic) => {
-    Err(
-      relation_file_work_failure(
-        issue,
-        access=Some(access.base),
-        entry=Some(entry),
-        cleanup=Some(cleanup),
-        failed_acquisition=match start {
-          FirstValuesStart(first) =>
-            Some({
-              start: first,
-              managed,
-              failure: diagnostic,
-              placed: false,
-              returned_source_credentials,
-            })
-          ResumedModelValuesStart(_) | ResumedTargetReadValuesStart(_) => None
-        },
-      ),
-    )
-  }
   let captured_inputs : Array[@execution_query.CapturedInputSource] = []
   let pre_captured_rows : Array[@rows.RowSourceCapture] = []
   let pre_captured = if resumed is Some((recovery, _)) {
@@ -636,12 +679,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           let (issue, diagnostic) = acquisition_failure.unwrap_or(
             (NeedsOriginalReconciliation, None),
           )
-          return refuse_acquisition(issue, diagnostic)
+          return refuse_after_start(issue, diagnostic, true)
         }
       }
     }
     match capture_finished() {
-      Err(issue) => return refuse(issue)
+      Err(issue) => return refuse_after_start(issue, None, false)
       Ok(value) => Some(value)
     }
   } else if model_graphs is Some(_) {
@@ -663,7 +706,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           )
           retain_physical_child(observed.close)
           guard observed.capture is Some(capture) else {
-            return refuse_acquisition(Configuration, observed.failure)
+            return refuse_after_start(Configuration, observed.failure, true)
           }
           capture
         }
@@ -680,7 +723,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
               let (issue, diagnostic) = acquisition_failure.unwrap_or(
                 (NeedsOriginalReconciliation, None),
               )
-              return refuse_acquisition(issue, diagnostic)
+              return refuse_after_start(issue, diagnostic, true)
             }
           }
         }
@@ -710,7 +753,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
     }
     match capture_finished() {
-      Err(issue) => return refuse(issue)
+      Err(issue) => return refuse_after_start(issue, None, false)
       Ok(value) => Some(value)
     }
   } else {
@@ -1119,26 +1162,19 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     failure : NativeLocalSourceReadFailure?,
     deterministic_compute : Bool,
   ) => {
-    guard start is FirstValuesStart(original) &&
-      (
-        acquisition_failure is Some(_) ||
-        owner.placed_execution ||
-        deterministic_compute ||
-        cancellation_requested() ||
-        (
-          model_graphs is None &&
-          issue is OriginalOperation(Start(NeedsOriginalReconciliation))
-        )
-      ) else {
-      return None
-    }
-    Some(NativeLocalFailedSourceWork::{
-      start: original,
-      managed,
+    failed_start(
+      issue,
       failure,
-      placed: owner.placed_execution,
-      returned_source_credentials,
-    })
+      owner.placed_execution,
+      acquisition_failure is Some(_) ||
+      owner.placed_execution ||
+      deterministic_compute ||
+      cancellation_requested() ||
+      (
+        model_graphs is None &&
+        issue is OriginalOperation(Start(NeedsOriginalReconciliation))
+      ),
+    )
   }
   let selected_compute = owner.compute.map(compute => {
     compute.tasks(() => current(true) is Ok(_))

@@ -273,6 +273,7 @@ priv struct NativeLocalFailedSourceWork {
   managed : @local.ClientInstalledManagedRun
   failure : NativeLocalSourceReadFailure?
   placed : Bool
+  cancel_only : Bool
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ]
@@ -347,19 +348,28 @@ fn NativeLocalJournalCapture::defer_late_source_failure(
 ) -> NativeLocalSourceAcquisitionFailure {
   let finish = returned => {
     self.with_original_read(_ => {
-      finish_stopped_source_execution(operation, source.managed, returned) &&
-      self.finish_returned_run_in_original_read(
-        source.start,
-        publisher,
-        reference,
-        compiled,
-        now(),
-        source_failure=source.failure,
-        values_failure~,
-        observe_capacity_failure~,
-        returned_source_credentials=source.returned_source_credentials,
-      )
-      is Ok(_)
+      guard finish_stopped_source_execution(operation, source.managed, returned) else {
+        return false
+      }
+      if source.cancel_only {
+        self.finish_returned_source_cancellation(
+          source, publisher, reference, compiled,
+        )
+        is Ok(_)
+      } else {
+        self.finish_returned_run_in_original_read(
+          source.start,
+          publisher,
+          reference,
+          compiled,
+          now(),
+          source_failure=source.failure,
+          values_failure~,
+          observe_capacity_failure~,
+          returned_source_credentials=source.returned_source_credentials,
+        )
+        is Ok(_)
+      }
     })
     is Ok(true)
   }
@@ -382,6 +392,17 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
 ] {
+  if source.cancel_only {
+    return match
+      self.finish_returned_source_cancellation(
+        source, publisher, reference, compiled,
+      ) {
+      Ok(Some(saved)) => Ok((saved, None))
+      Err(issue) if issue.requires_transaction_reconciliation() =>
+        Err(CancelledTerminal(issue))
+      Err(_) | Ok(None) => Err(primary.unwrap_or(CancelUnconfirmed))
+    }
+  }
   let execution_unknown = source.failure is Some(HttpAsyncQueryUnresolved)
   if stop_requested && !execution_unknown {
     return self
@@ -452,26 +473,9 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  let observation = self.with_original_journal_queries((host, queries) => {
-    let journal = host.journal
-    let reads = queries.operation_access().reads
-    self
-    .current_original_adoption_material(host, queries)
-    .bind(material => {
-      guard publisher.authority.current_with_material_for(
-        journal,
-        start.request,
-        material,
-      ) else {
-        return Err(Journal(AuthorizationDenied))
-      }
-      queries.with_original_journal_snapshot(reads, () => {
-        journal
-        .observe_returned_run(start, reference, publisher.store_binding, reads)
-        .map_err(issue => Journal(issue))
-      })
-    })
-  })
+  let observation = self.observe_returned_run_in_original_read(
+    start, publisher, reference,
+  )
   match observation {
     Ok(AlreadyTerminal) => Ok(())
     Ok(Cancelled) if !(source_failure is Some(HttpAsyncQueryUnresolved)) =>
@@ -504,6 +508,63 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
       })
     Err(issue) => Err(issue)
   }
+}
+
+///|
+// After the Work and original Read have returned, only an accepted
+// cancellation can settle a current-read conflict.
+fn NativeLocalJournalCapture::finish_returned_source_cancellation(
+  self : Self,
+  source : NativeLocalFailedSourceWork,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  compiled : @host.ClientCompiledRun,
+) -> Result[NativeClientSavedRunState?, NativeLocalAdoptionIssue] {
+  self
+  .observe_returned_run_in_original_read(source.start, publisher, reference)
+  .bind(observation => {
+    match observation {
+      Cancelled =>
+        self
+        .finish_cancelled_local_values_in_original_read(
+          publisher,
+          reference,
+          compiled,
+          returned_source_credentials=source.returned_source_credentials,
+        )
+        .map(state => Some(state))
+      AlreadyTerminal | Failed => Ok(None)
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::observe_returned_run_in_original_read(
+  self : Self,
+  start : NativeClientWorkFirstStart,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+) -> Result[NativeReturnedRun, NativeLocalAdoptionIssue] {
+  self.with_original_journal_queries((host, queries) => {
+    let journal = host.journal
+    let reads = queries.operation_access().reads
+    self
+    .current_original_adoption_material(host, queries)
+    .bind(material => {
+      guard publisher.authority.current_with_material_for(
+        journal,
+        start.request,
+        material,
+      ) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      queries.with_original_journal_snapshot(reads, () => {
+        journal
+        .observe_returned_run(start, reference, publisher.store_binding, reads)
+        .map_err(issue => Journal(issue))
+      })
+    })
+  })
 }
 
 ///|
