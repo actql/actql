@@ -201,7 +201,9 @@ pub fn CapturedContentCustody::matches_confirmed(
 ///|
 pub fn CapturedContentCustody::abandon_unpublished_generated(
   _self : Self,
+  before_stop? : @sqlite.NativeStoreOperationOriginal,
 ) -> Result[Bool, NativePublicationStoreIssue] {
+  ignore(before_stop)
   Err(UnsupportedTarget)
 }
 

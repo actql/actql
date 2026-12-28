@@ -813,11 +813,21 @@ pub fn CapturedContentCustody::finish_published_generated(
 ///|
 /// The command calls this only after proving its publication was never
 /// entered. A sealed private holding then has no public Result borrower.
+/// Before a deferred stop, only the exact live Store operation may retire
+/// its confirmed generation without switching the parent to final cleanup.
 pub fn CapturedContentCustody::abandon_unpublished_generated(
   self : Self,
+  before_stop? : @sqlite.NativeStoreOperationOriginal,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   guard self.original is Generated(_) else { return Err(StateCollision) }
-  self.retire_generated_or_close(discard=true, final_close=true)
+  if before_stop is Some(original) {
+    guard self.registered &&
+      self.confirmed_bytes_current() &&
+      self.store.matches_original_operation(original) else {
+      return Err(StateCollision)
+    }
+  }
+  self.retire_generated_or_close(discard=true, final_close=before_stop is None)
 }
 
 ///|
