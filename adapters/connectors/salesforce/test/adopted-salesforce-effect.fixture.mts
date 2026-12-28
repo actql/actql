@@ -585,33 +585,40 @@ if (process.argv[2] === 'read-committed-source-update') {
 }
 
 async function submitSalesforceQueryEffectThroughCli(
-  host: UpdateHost, directory: string, profilePath: string, staging: string, document: string,
+  host: UpdateHost, directory: string, profilePaths: readonly string[], staging: string, document: string,
+  {reviewDenied = true, nonce = 'duckdb-effect-native'} = {},
 ): Promise<{kind: 'submit'} & HeldLocalUpdate> {
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli);
-  const site = JSON.parse(await readFile(profilePath, 'utf8'));
+  const sites = await Promise.all(profilePaths.map(async path => JSON.parse(await readFile(path, 'utf8')) as {
+    cliAlias: string; cliUsername: string; orgId: string; apiOrigin: string;
+  }));
   const bin = join(directory, 'fixture-bin');
   const trace = join(directory, 'fixture-command-trace');
   await mkdir(bin);
-  const argumentsByCommand = [
-    ['org', 'display', '--target-org', site.cliAlias, '--json'],
-    ['org', 'auth', 'show-access-token', '--target-org', site.cliUsername, '--json'],
-  ];
-  const connection = {alias: site.cliAlias, username: site.cliUsername, id: site.orgId, instanceUrl: site.apiOrigin};
+  const displays = sites.map(site => ({
+    args: ['org', 'display', '--target-org', site.cliAlias, '--json'],
+    connection: {alias: site.cliAlias, username: site.cliUsername, id: site.orgId, instanceUrl: site.apiOrigin},
+  }));
+  const tokens = [...new Set(sites.map(site => site.cliUsername))]
+    .map(name => ['org', 'auth', 'show-access-token', '--target-org', name, '--json']);
   const credentialCommand = join(bin, 'sf');
   await writeFile(credentialCommand, `#!/usr/bin/env node
 const {appendFileSync} = require('node:fs');
-const expected = ${JSON.stringify(argumentsByCommand)};
+const displays = ${JSON.stringify(displays)};
+const tokens = ${JSON.stringify(tokens)};
 const trace = ${JSON.stringify(trace)};
 const record = event => appendFileSync(trace, event + String.fromCharCode(10));
 record('started');
-const index = expected.findIndex(args => JSON.stringify(args) === JSON.stringify(process.argv.slice(2)));
-if (index < 0) {
+const supplied = JSON.stringify(process.argv.slice(2));
+const display = displays.find(item => JSON.stringify(item.args) === supplied);
+const token = tokens.some(args => JSON.stringify(args) === supplied);
+if (!display && !token) {
   record('unexpected_arguments');
   process.exit(1);
 }
-record(index === 0 ? 'display' : 'token');
-const result = index === 0 ? ${JSON.stringify(connection)} : {accessToken: 'test-only-secret'};
+record(display ? 'display' : 'token');
+const result = display ? display.connection : {accessToken: 'test-only-secret'};
 console.log(JSON.stringify({status: 0, result}));
 `, {mode: 0o700});
   await promisify(execFile)(process.execPath, ['--check', credentialCommand]);
@@ -623,7 +630,6 @@ console.log(JSON.stringify({status: 0, result}));
     '--input-root', staging, ...args,
   ], {cwd: staging, timeout: 30_000, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
     PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter)}});
-  const nonce = 'duckdb-effect-native';
   const issued = await run('new-submission', '--request-id', nonce);
   const submissionRef: SubmissionReference = JSON.parse(issued.stdout);
   await writeFile(join(staging, 'native-submission.json'), issued.stdout);
@@ -647,10 +653,12 @@ console.log(JSON.stringify({status: 0, result}));
     const {checkpoint_id: checkpointId, checkpoint_cid: checkpointCid} = nativeState.checkpoint;
     assert.equal(checkpointId, held.checkpoint.checkpoint_id);
     assert.equal(checkpointCid, held.checkpoint.checkpoint_cid);
-    const checkpoint = await updateCheckpoint(client, checkpointId, checkpointCid);
-    await assert.rejects(client.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
-    assert.deepEqual((await readFile(trace, 'utf8')).trimEnd().split('\n'),
-      ['started', 'display', 'started', 'token', 'started', 'display']);
+    if (reviewDenied) {
+      const checkpoint = await updateCheckpoint(client, checkpointId, checkpointCid);
+      await assert.rejects(client.reviewCheckpoint(checkpoint), {code: 'CheckpointReviewDenied'});
+      assert.deepEqual((await readFile(trace, 'utf8')).trimEnd().split('\n'),
+        ['started', 'display', 'started', 'token', 'started', 'display']);
+    }
     return {kind: 'submit', ref: found.ref, submissionRef, held};
   } finally {
     await close();
@@ -729,7 +737,7 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
     if (model) assert.deepEqual(model.inputs, []);
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
     const original = !inferQuery && process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1'
-      ? await submitSalesforceQueryEffectThroughCli(host, directory, org.profilePath, staging, document)
+      ? await submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document)
       : await runLocalUpdateStep({host, kind: 'submit', document});
     assert.equal(original.kind, 'submit');
     assert.deepEqual(writes(), []);
@@ -1915,9 +1923,11 @@ async function assertRevokedSalesforceApproval(
   assert.equal(fixture.credentialRequests(), credentials + member);
 }
 
-async function holdComposedSalesforceApproval(t: TestContext, transport: Transport) {
+async function holdComposedSalesforceApproval(t: TestContext, transport: Transport, nativeEntry = false) {
   const rows = [{left: 'left-original', right: 'right-original'}];
-  const installed = await installAdoptedSalesforceUpdate(t, {create: 'two-sites', effectReviewReaders: [principal]});
+  const installed = await installAdoptedSalesforceUpdate(t, {
+    create: 'two-sites', effectReviewReaders: [principal], distinctCliAliases: nativeEntry,
+  });
   const {members, directory, open} = installed;
   assert.equal(members.length, 2);
   const [first, second] = members;
@@ -1940,10 +1950,19 @@ async function holdComposedSalesforceApproval(t: TestContext, transport: Transpo
   assert.deepEqual(traffic(), published);
   assert.equal(installed.credentialRequests(), 0);
   const before = await capturedPayloadFiles(directory);
+  const nativeSubmit = nativeEntry ? async (document: string) => {
+    const staging = join(dirname(directory), 'composed-native-input');
+    await mkdir(staging, {mode: 0o700});
+    return submitSalesforceQueryEffectThroughCli(
+      installed.hostInput, directory,
+      members.map(member => join(installed.configurationDirectory, member.installation.site_file)),
+      staging, document, {reviewDenied: false, nonce: 'salesforce-composed-effect'},
+    );
+  } : undefined;
   const fixture = await holdAdoptedSalesforceUpdate(t, 'salesforce-composed-effect', {
     initialTransport: transport, observeRetirement: true,
     valuesProgram: () => JSON.stringify(program),
-  }, installed);
+  }, installed, nativeSubmit);
   const {held, writes} = fixture;
   assert.ok(held.checkpoint);
   const review = await open(transport);
@@ -2006,7 +2025,9 @@ export function registerSalesforceRecoveryTests() {
   for (const transport of ['local', 'https'] as const) {
     const name = `a cold Salesforce approval sends only the unsent CREATE to its original organization after ${transport} receipt`;
     test(name, {timeout: 35_000}, async t => {
-      const {fixture, rows, traffic, journal, approved, signed, projection} = await holdComposedSalesforceApproval(t, transport);
+      const nativeEntry = transport === 'local' && process.env.ACTQL_TEST_SALESFORCE_COMPOSED_NATIVE_ENTRY === '1';
+      const {fixture, rows, traffic, journal, approved, signed, projection} =
+        await holdComposedSalesforceApproval(t, transport, nativeEntry);
       const {directory, members, hostInput, run, held, open} = fixture;
       const mark = join(dirname(directory), 'composed-create.lease-expiry');
       await stopAtUpdateReceipt(transport, {host: hostInput, ref: run.ref, at: 'typed-receipt', mark,
