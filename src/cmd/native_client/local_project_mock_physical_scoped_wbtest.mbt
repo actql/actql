@@ -698,7 +698,7 @@ fn native_project_mock_write_mapping_in_original_read(
   assert_eq(original.sources[1]._retained_writes.length(), 0)
   let write = source._retained_writes[0]
   assert_eq(write.aliases, ["salesforce.Opportunity"])
-  assert_eq(write._retained_observe_permission, "salesforce:record:observe")
+  assert_eq(write.observe_permission, "salesforce:record:observe")
   guard @json.parse(write.mapping.body) is Object(mapping) &&
     mapping.get("primary_identity") == Some(Json::string("id")) &&
     mapping.get("target_schema") is Some(Object(schema)) &&

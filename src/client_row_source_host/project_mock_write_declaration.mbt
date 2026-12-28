@@ -3,6 +3,7 @@
 // Observe and write permissions retain their separate authored meanings.
 pub struct ProjectMockWriteDeclaration {
   mapping : RowMapping
+  operation : String
   writable_fields : Array[String]
   aliases : Array[String]
   observe_permission : String
@@ -83,6 +84,22 @@ pub fn prepare_project_mock_write_declarations(
 }
 
 ///|
+/// File supports composite identities and insert-capable operations.
+/// SDK and funded Project callers retain the closed UPDATE/DELETE profile.
+pub fn prepare_project_file_mock_write_declarations(
+  entry : Json,
+  declaration : RowDeclaration,
+) -> Result[Array[ProjectMockWriteDeclaration], RowMappingIssue] {
+  prepare_project_mock_writes(
+    entry,
+    declaration,
+    None,
+    issue => issue,
+    file_operations=true,
+  )
+}
+
+///|
 // Keep the authored aliases and Mapping results on the original Project
 // reservation. The projected JSON and observer work are charged before either
 // adapted input is created; the installed Mapping constructor has its own
@@ -143,7 +160,9 @@ fn project_mock_write_projection_inventory(
       16L * nodes +
       128L * (observations + count) +
       4L * physical_matches,
+      // Operation is borrowed by both the original tuple and issued declaration.
       reference_slots: 48L +
+      2L * count +
       34L * nodes +
       192L * (observations + count) +
       8L * physical_matches,
@@ -170,6 +189,7 @@ fn[E] prepare_project_mock_writes(
   declaration : RowDeclaration,
   funding : ProjectMockWriteFunding[E]?,
   refusal : (RowMappingIssue) -> E,
+  file_operations~ : Bool = false,
 ) -> Result[Array[ProjectMockWriteDeclaration], E] {
   guard entry is Object(fields) else {
     return Err(refusal(InvalidSpecification))
@@ -202,7 +222,7 @@ fn[E] prepare_project_mock_writes(
   }
   let adapted : Array[Json] = []
   let originals : Array[
-    (String, Array[String], Array[String], Array[String], String),
+    (String, String, Array[String], Array[String], Array[String], String),
   ] = []
   for write in writes {
     guard write is Object(body) else {
@@ -211,10 +231,16 @@ fn[E] prepare_project_mock_writes(
     let operation = match body.get("operation") {
       None | Some(String("update")) => "update"
       Some(String("delete")) => "delete"
+      Some(String("create")) if file_operations => "create"
+      Some(String("upsert")) if file_operations => "upsert"
       _ => return Err(refusal(InvalidSpecification))
     }
     guard project_mock_declaration_text(write, "resource") is Some(resource) &&
-      project_mock_declaration_text(write, "primary_identity") is Some(identity) &&
+      body.get("primary_identity") is Some(identity) &&
+      (
+        (file_operations && identity is Object(_)) ||
+        project_mock_declaration_text(write, "primary_identity") is Some(_)
+      ) &&
       project_mock_declaration_text(write, "permission") is Some(permission) &&
       project_mock_declaration_text(write, "observe_permission")
       is Some(observe) &&
@@ -230,9 +256,8 @@ fn[E] prepare_project_mock_writes(
       .find_first(candidate => {
         project_mock_declaration_text(candidate, "resource") == Some(resource)
       })
-      is Some(physical) &&
-      project_mock_declaration_text(physical, "primary_identity") ==
-      Some(identity) else {
+      is Some(Object(physical)) &&
+      physical.get("primary_identity") == Some(identity) else {
       return Err(refusal(InvalidSpecification))
     }
     let specification : Json = if operation == "delete" {
@@ -253,7 +278,7 @@ fn[E] prepare_project_mock_writes(
       None => {
         let value : Json = {
           "resource": Json::string(resource),
-          "primary_identity": Json::string(identity),
+          "primary_identity": identity,
         }
         adapted.push(value)
         value
@@ -263,31 +288,33 @@ fn[E] prepare_project_mock_writes(
       return Err(refusal(InvalidSpecification))
     }
     fields[operation] = specification
-    originals.push((resource, names, selected, aliases, observe))
+    originals.push((resource, operation, names, selected, aliases, observe))
   }
   let wire = match
-    relation_declaration_projection_wire(
-      { "writes": Json::array(adapted) },
-      declaration_limits.max_bytes,
-      declaration_limits.max_nodes,
-      declaration_limits.max_depth,
-    ) {
+    project_mock_relation_wire({ "writes": Json::array(adapted) }) {
     Ok(value) => value
     Err(_) => return Err(refusal(InvalidSpecification))
   }
   let result : Array[ProjectMockWriteDeclaration] = []
-  for index, (resource, names, selected, aliases, observe) in originals {
+  for
+    index, (resource, operation, names, selected, aliases, observe) in originals {
     let sources = project_mock_write_sources(writes[index], selected)
     let construct = () => {
-      if names.is_empty() {
-        prepare_row_delete_mapping_from_writes(declaration, wire, resource)
-      } else {
-        prepare_row_update_mapping(declaration, wire, resource, sources)
+      match operation {
+        "delete" =>
+          prepare_row_delete_mapping_from_writes(declaration, wire, resource)
+        "update" =>
+          prepare_row_update_mapping(declaration, wire, resource, sources)
+        "create" =>
+          prepare_row_file_create_mapping(declaration, wire, resource, sources)
+        "upsert" =>
+          prepare_row_file_upsert_mapping(declaration, wire, resource, sources)
+        _ => Err(InvalidSpecification)
       }
     }
     let admitted = if funding is Some(funding) {
       let source_wire = match
-        relation_declaration_projection_wire(
+        project_mock_relation_wire(
           Json::array(
             sources.map(source => {
               "target": Json::string(source.target),
@@ -295,9 +322,6 @@ fn[E] prepare_project_mock_writes(
               "null_behavior": Json::string(source.null_behavior),
             }),
           ),
-          declaration_limits.max_bytes,
-          declaration_limits.max_nodes,
-          declaration_limits.max_depth,
         ) {
         Ok(value) => value
         Err(_) => return Err(refusal(InvalidSpecification))
@@ -325,6 +349,7 @@ fn[E] prepare_project_mock_writes(
     }
     result.push({
       mapping,
+      operation,
       writable_fields,
       aliases,
       observe_permission: observe,
@@ -334,7 +359,7 @@ fn[E] prepare_project_mock_writes(
 }
 
 ///|
-pub fn project_mock_write_fields(
+fn project_mock_write_fields(
   body : Map[String, Json],
   operation : String,
 ) -> (Array[String], Array[String])? {
@@ -374,7 +399,7 @@ pub fn project_mock_write_fields(
 }
 
 ///|
-pub fn project_mock_write_sources(
+fn project_mock_write_sources(
   write : Json,
   selected : Array[String],
 ) -> Array[RowMappingSource] {

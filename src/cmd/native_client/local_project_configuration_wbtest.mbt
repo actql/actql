@@ -1244,7 +1244,7 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
     ] {
     let write = writes[index]
     assert_eq(
-      write._retained_observe_permission,
+      write.observe_permission,
       "fixture:observe-" + operation,
     )
     assert_true(
@@ -1616,7 +1616,7 @@ test "Native saved Effect operations select original metadata without reopening 
       source._retained_writes[0].mapping.write_fields.contains("NextStep"),
     )
     assert_false(
-      source._retained_writes[0]._retained_observe_permission.is_empty(),
+      source._retained_writes[0].observe_permission.is_empty(),
     )
     let mut clocks = 0
     assert_true(

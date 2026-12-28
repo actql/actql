@@ -14,13 +14,13 @@ pub(all) struct LocalProjectMockSourceDeclaration {
 
 ///|
 // Original adapter writer/parser ceilings, also read by its construction quote.
-pub let local_project_mock_relation_wire_bytes : Int32 = 4000000
+pub let local_project_mock_relation_wire_bytes : Int32 = @rows.declaration_limits.max_bytes
 
 ///|
-pub let local_project_mock_relation_wire_nodes : Int32 = 400000
+pub let local_project_mock_relation_wire_nodes : Int32 = @rows.declaration_limits.max_nodes
 
 ///|
-pub let local_project_mock_relation_wire_depth : Int32 = 64
+pub let local_project_mock_relation_wire_depth : Int32 = @rows.declaration_limits.max_depth
 
 ///|
 // Mechanical adapter encoding under the existing Relation declaration bounds.
@@ -28,23 +28,7 @@ pub let local_project_mock_relation_wire_depth : Int32 = 64
 pub fn local_project_mock_relation_wire(
   value : Json,
 ) -> Result[String, @rows.RowHostIssue] {
-  try {
-    let canonical = @canonical.from_json(
-      value,
-      local_project_mock_relation_wire_nodes,
-      local_project_mock_relation_wire_depth,
-      local_project_mock_relation_wire_bytes,
-      data_keys=true,
-    )
-    Ok(
-      @canonical.stringify_value(
-        canonical, local_project_mock_relation_wire_bytes, local_project_mock_relation_wire_nodes,
-        local_project_mock_relation_wire_depth,
-      ),
-    )
-  } catch {
-    _ => Err(@rows.RowHostIssue::InvalidSpecification)
-  }
+  @rows.project_mock_relation_wire(value)
 }
 
 ///|
@@ -660,13 +644,7 @@ pub fn local_project_mock_row_bindings(
 ///|
 // Original declared write DATA and Common's Mapping, not an installed grant.
 // Observe and write permissions retain their separate authored meanings.
-pub(all) struct LocalProjectMockWriteDeclaration {
-  mapping : @rows.RowMapping
-  operation : String
-  writable_fields : Array[String]
-  aliases : Array[String]
-  _retained_observe_permission : String
-}
+pub type LocalProjectMockWriteDeclaration = @rows.ProjectMockWriteDeclaration
 
 ///|
 // These selections already share the Project's one exact data file. Compare

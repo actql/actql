@@ -240,7 +240,7 @@ pub let local_project_mock_relation_wire_nodes : Int32
 
 pub fn local_project_mock_row_bindings(@json.Json, @client_row_source_host.RowDeclaration, Array[LocalProjectMockFileBinding], String, fund_ordered? : ((@execution_relation.ExecutionCapacity) -> Bool)?) -> Result[Array[LocalProjectMockRowBinding], @client_row_source_host.RowHostIssue]
 
-pub fn local_project_mock_write_declarations(@json.Json, @client_row_source_host.RowDeclaration) -> Result[Array[LocalProjectMockWriteDeclaration], @client_row_source_host.RowMappingIssue]
+pub fn local_project_mock_write_declarations(@json.Json, @client_row_source_host.RowDeclaration) -> Result[Array[@client_row_source_host.ProjectMockWriteDeclaration], @client_row_source_host.RowMappingIssue]
 
 pub fn local_project_mock_write_installations(LocalProjectMockSourceDeclaration, String, String) -> Result[Array[LocalProjectMockWriteInstallation], NativeLocalFileWriteInstallationIssue]
 
@@ -916,20 +916,12 @@ pub(all) struct LocalProjectMockSourceDeclaration {
   _retained_declaration : @client_row_source_host.RowDeclaration
   _retained_files : Array[LocalProjectMockFileBinding]
   _retained_rows : Array[LocalProjectMockRowBinding]
-  _retained_writes : Array[LocalProjectMockWriteDeclaration]
-}
-
-pub(all) struct LocalProjectMockWriteDeclaration {
-  mapping : @client_row_source_host.RowMapping
-  operation : String
-  writable_fields : Array[String]
-  aliases : Array[String]
-  _retained_observe_permission : String
+  _retained_writes : Array[@client_row_source_host.ProjectMockWriteDeclaration]
 }
 
 pub(all) struct LocalProjectMockWriteInstallation {
   _retained_source : LocalProjectMockSourceDeclaration
-  write : LocalProjectMockWriteDeclaration
+  write : @client_row_source_host.ProjectMockWriteDeclaration
   codec : @installed_effect.InstalledFileEffectCodec
   binding : String
   owner : (String, String)
@@ -5706,6 +5698,8 @@ pub(all) enum RegisteredSdkRouteIssue {
 }
 
 // Type aliases
+pub using @client_row_source_host {type ProjectMockWriteDeclaration as LocalProjectMockWriteDeclaration}
+
 pub using @run_publication_host {type ClientCancellationJournalEncoding as NativeClientCancellationRecord}
 
 pub type NativeDirectEffectHttpSend[Cause] = async (@effect_application.EffectLedgerEntry, (NativeLocalJournalCapture) -> Bool) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise

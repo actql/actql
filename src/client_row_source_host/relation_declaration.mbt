@@ -1,4 +1,15 @@
 ///|
+/// Canonical data keys and limits shared by Project declarations and File.
+pub fn project_mock_relation_wire(value : Json) -> Result[String, RowHostIssue] {
+  relation_declaration_projection_wire(
+    value,
+    declaration_limits.max_bytes,
+    declaration_limits.max_nodes,
+    declaration_limits.max_depth,
+  )
+}
+
+///|
 // Mechanical public catalogue projection through the existing canonical Owner.
 // The caller retains the original Json and funds these constructors before
 // entry. Encoder bounds are not capacity, permission or Source admission.

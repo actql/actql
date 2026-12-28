@@ -79,7 +79,7 @@ fn parse_row_views(text : String) -> Array[RowViewSpec]? {
 }
 
 ///|
-let declaration_limits : RowDeclarationLimits = {
+pub let declaration_limits : RowDeclarationLimits = {
   max_bytes: 4000000,
   max_nodes: 400000,
   max_depth: 64,
