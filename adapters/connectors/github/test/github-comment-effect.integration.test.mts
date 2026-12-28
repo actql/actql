@@ -148,13 +148,14 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
 }
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource, valuesModel = false, storeObjects, modelItems = 1, modelApproval = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource, valuesModel = false, storeObjects, resultStoreBytes, modelItems = 1, modelApproval = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
     reversedProfiles?: boolean;
     fileInput?: 'rows' | 'model';
     issueSource?: GithubCommentRow;
     valuesModel?: boolean;
     storeObjects?: number;
+    resultStoreBytes?: {total: number; perResult: number};
     modelItems?: number;
     modelApproval?: boolean;
     adoptedTransport?: 'local' | 'https'} = {}) {
@@ -199,6 +200,13 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
     directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer',
     ...(objectLimit === undefined ? {} : {storeObjects: objectLimit})});
+  if (resultStoreBytes !== undefined) {
+    const path = join(source, 'run-installation.json');
+    const settings = JSON.parse(await readFile(path, 'utf8'));
+    settings.native.run.store_capacity_bytes = resultStoreBytes.total;
+    settings.native.run.result_payload_bytes = resultStoreBytes.perResult;
+    await writeFile(path, canonicalJson(settings));
+  }
   const files = fileInput ? nativeJoinedFileInput() : undefined;
   const filePayload = join(hostRoot, 'source-data.json');
   if (files !== undefined) {
@@ -1780,6 +1788,101 @@ for (const [name, rows, bodies] of [
       assert.equal(setup.api.seen().length, requests);
       assert.deepEqual(sent(), bodies);
     });
+}
+
+for (const entrance of ['local', 'https', 'native'] as const) {
+  test(`a declared File feeds a Result whose Store capacity refusal keeps the original Run over ${entrance}`, async t => {
+    const adoptedTransport = entrance === 'https' ? 'https' : 'local';
+    const setup = await installation(t, {adoptedTransport, fileInput: 'rows', resultStoreBytes: {total: 300, perResult: 160}});
+    const fixture = nativeJoinedFileInput();
+    const program = JSON.stringify({version: 'actql/0.1', id: 'file-result-store-capacity', stages: [fixture.source],
+      results: {answer: {from: {stage: 'source', result: 'rows'}}}});
+    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+    const client = await host.as('owner-token');
+    const signal = AbortSignal.timeout(60_000);
+    const successful = [];
+    for (const nonce of ['file-result-capacity-first', 'file-result-capacity-second']) {
+      const execution = await client.startSource(program, {format: 'json', submissionRef: client.newSubmission({nonce}), signal});
+      assert.equal((await execution.wait({until: 'terminal', signal})).status, 'succeeded');
+      assert.deepEqual(await execution.result('answer').all(), [{id: 'I_7', ...fixture.expectedInput}]);
+      successful.push(execution.ref);
+    }
+    const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+    function savedCounts() {
+      const db = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const counts = db.prepare(`SELECT
+          count(*) FILTER (WHERE namespace = 'client_runs') AS runs,
+          count(*) FILTER (WHERE namespace = 'public_index') AS results,
+          count(*) FILTER (WHERE namespace = 'publication_payload') AS payloads
+          FROM actql_records`).get();
+        const capacity = db.prepare(`SELECT sum(reserved_objects) AS objects, sum(reserved_bytes) AS bytes
+          FROM actql_capacity WHERE namespace = 'publication_payload'`).get();
+        return {...counts, ...capacity};
+      } finally {db.close();}
+    }
+    const retained = {results: 2, payloads: 2, objects: 2, bytes: 260};
+    assert.deepEqual(savedCounts(), {runs: 2, ...retained});
+
+    const nonce = 'file-result-capacity-third';
+    let submissionRef: ReturnType<Client['newSubmission']>;
+    let ref: RunReference;
+    let state: Awaited<ReturnType<Execution['status']>>;
+    let producerPid = process.pid;
+    if (entrance === 'native') {
+      await host.close();
+      const native = await nativeModelFixtureCommand(setup.hostRoot);
+      const {stdout: issued} = await native('new-submission', '--request-id', nonce);
+      submissionRef = JSON.parse(issued);
+      await writeFile(join(setup.hostRoot, 'capacity-submission.json'), issued, {flag: 'wx', mode: 0o600});
+      await writeFile(join(setup.hostRoot, 'capacity-program.json'), program, {flag: 'wx', mode: 0o600});
+      const producer = native('run', '--program-file', 'capacity-program.json', '--format', 'aql-json', '--json',
+        '--submission-ref-file', 'capacity-submission.json', '--request-id', nonce, '--operation-attempt-id', nonce);
+      assert.ok(producer.child.pid);
+      producerPid = producer.child.pid;
+      await producer.catch((error: NodeJS.ErrnoException) => assert.equal(typeof error.code, 'number'));
+      const lookup = JSON.parse((await native('lookup-submission', '--submission-ref-file', 'capacity-submission.json')).stdout);
+      assert.equal(lookup.phase, 'ready');
+      assert.equal(lookup.history, 'retained');
+      assert.deepEqual(lookup.submissionRef, submissionRef);
+      ref = lookup.ref;
+      await writeFile(join(setup.hostRoot, 'capacity-ref.json'), JSON.stringify(ref), {flag: 'wx', mode: 0o600});
+      const observer = native('status', '--ref-file', 'capacity-ref.json',
+        '--submission-ref-file', 'capacity-submission.json', '--json');
+      assert.notEqual(observer.child.pid, producerPid);
+      const saved = JSON.parse((await observer).stdout);
+      assert.deepEqual(saved.ref, ref);
+      assert.deepEqual(saved.submissionRef, submissionRef);
+      state = saved.state;
+    } else {
+      submissionRef = client.newSubmission({nonce});
+      const execution = await client.startSource(program, {format: 'json', submissionRef, signal});
+      ref = execution.ref;
+      state = await execution.wait({until: 'terminal', signal});
+      await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      await host.close();
+    }
+    assertModelStoreCapacityFailure(state);
+    assert.ok(successful.every(original => original.runDefinitionCid !== ref.runDefinitionCid));
+    const counts = {runs: 3, ...retained};
+    assert.deepEqual(savedCounts(), counts);
+    function starts() {
+      const db = new DatabaseSync(journal, {readOnly: true});
+      try {
+        return db.prepare(`SELECT record_key, revision FROM actql_records
+          WHERE namespace = 'client_run_execution_decisions' ORDER BY record_key`).all();
+      } finally {db.close();}
+    }
+    const decisions = starts();
+    assert.equal(decisions.length, 3);
+    const cold = await readColdSaved({...setup.coldInput(ref, false), submissionRef, expectedState: state}, 75_000);
+    assert.notEqual(cold.pid, process.pid);
+    assert.notEqual(cold.pid, producerPid);
+    assert.deepEqual(starts(), decisions);
+    assert.equal(cold.runId, state.run_id);
+    assert.deepEqual(savedCounts(), counts);
+    assert.deepEqual(commentSends(setup.api), []);
+  });
 }
 
 for (const adoptedTransport of ['local', 'https'] as const) {
