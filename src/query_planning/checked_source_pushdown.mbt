@@ -18,6 +18,38 @@ pub struct SourcePushdownAssessment {
 pub struct CheckedSourcePushdown {
   operations : Array[SourcePushdownAssessment]
   required_columns : Array[@schema.FieldName]
+  priv exclusive_sort_take : Bool
+}
+
+///|
+pub struct CheckedOrderedSourceTake {
+  take_step : Int32
+  count : Int64
+  offset : Int64
+}
+
+///|
+/// The ordered receipt can replace only the exact, exclusive Sort/Take.
+pub fn checked_ordered_source_take(
+  assessment : CheckedSourcePushdown,
+) -> CheckedOrderedSourceTake? {
+  guard assessment.exclusive_sort_take &&
+    assessment.operations
+    is [
+      { step: 0, requirement: Some(OrderKeys(_)), decision: Exact, .. },
+      {
+        step: 1,
+        requirement: Some(LimitRows(count~, offset~, order=limit_order)),
+        decision: Exact,
+        ..
+      },
+    ] &&
+    @pipeline.order_predecessor(limit_order) == Some(@pipeline.Step(0)) &&
+    count > 0L &&
+    offset >= 0L else {
+    return None
+  }
+  Some({ take_step: 1, count, offset, })
 }
 
 ///|
@@ -110,6 +142,7 @@ pub fn assess_checked_source_pushdown(
   }
   Ok({
     operations,
+    exclusive_sort_take: @query.exclusive_ordered_source_prefix(source, steps),
     required_columns: source_pushdown_required_columns(
       pipeline,
       output,

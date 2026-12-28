@@ -64,20 +64,8 @@ pub fn compile_native_source_order(
     is Ok(assessment) else {
     return Err(UnsupportedShape)
   }
-  guard assessment.operations.get(0)
-    is Some(
-      { requirement: Some(OrderKeys(_)), decision: Exact, step: sort_step, .. },
-    ) &&
-    assessment.operations.get(1)
-    is Some(
-      {
-        requirement: Some(LimitRows(count~, offset~, order=limit_order)),
-        decision: Exact,
-        step: take_step,
-        ..
-      },
-    ) &&
-    @pipeline.order_predecessor(limit_order) == Some(@pipeline.Step(sort_step)) &&
+  guard @planning.checked_ordered_source_take(assessment)
+    is Some({ count, offset, take_step, }) &&
     ordered_kernel.val is Some(kernel) else {
     return Err(UnsupportedShape)
   }

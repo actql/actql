@@ -114,39 +114,19 @@ pub fn capture_validated_duckdb_query(
       query,
       query.source,
       @lower.sequence_owner(sequence),
-    ) &&
-    @lower.sequence_step(sequence, query.take_step)
-    is Some(@lower.RowStep(take)) &&
-    @lower.kernel_take(take) == Some((query.count, query.offset)) else {
+    ) else {
     return Err(@query.Unavailable)
   }
-  @execution.prepare_trusted_output_port(
+  @query.capture_trusted_ordered_query(
+    query.source,
+    program,
     generated,
-    @pipeline.Step(query.take_step),
-    wire.max_columns,
-    wire.max_bytes,
-    fn(rows : @execution.AdmittedOutputRows) {
-      if physical_equal(rows, slice) && live() {
-        Some(slice)
-      } else {
-        None
-      }
-    },
+    query.take_step,
+    max_work,
+    slice,
+    validated_rows,
+    wire,
+    { registration, steps: query.pushdown_steps, },
+    live,
   )
-  .bind(port => @execution.complete_trusted_output(port, slice))
-  .map_err(issue => @query.Completion(issue))
-  .bind(output => {
-    @query.capture_trusted_ordered_query(
-      query.source,
-      program,
-      sequence,
-      take,
-      max_work,
-      output,
-      validated_rows,
-      wire,
-      { registration, steps: query.pushdown_steps, },
-      live,
-    )
-  })
 }
