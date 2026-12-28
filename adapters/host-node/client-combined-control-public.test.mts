@@ -23,7 +23,7 @@ import {adoptNativeFileQuery} from '../../scripts/fixtures/native-file-query-ado
 const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
 const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
 const packageDirectory = fileURLToPath(new URL('../../packages/local-node/', import.meta.url));
-const {ClientError} = await import('../../packages/sdk/index.mjs');
+const {ClientError, connect} = await import('../../packages/sdk/index.mjs');
 const execFileAsync = promisify(execFile);
 
 test('adopted Local File cancellation retains the stopped original Run across processes', async t => {
@@ -375,19 +375,39 @@ test('adopted Local records a failed Vectors Run after its partial Result writer
 });
 
 for (const sourceFreeMaxWork of [102, 103]) {
+  const input = JSON.parse(retainedValuesProgram(scalarRows, 'true'));
+  const checkWorkLimit = (open: Parameters<typeof checkRetainedValues>[0]) => sourceFreeMaxWork === 102
+    ? checkRetainedValuesFailure(open, input, 'sequence.input_limit')
+    : checkRetainedValues(open, input, scalarRows);
   test(`adopted Local preserves the scalar chain outcome at work limit ${sourceFreeMaxWork}`, async t => {
     const scratch = await controlScratch(t);
     const directory = join(scratch.path, 'host');
     await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(), sourceFreeMaxWork});
     await requireCombined(directory);
-    const input = JSON.parse(retainedValuesProgram(scalarRows, 'true'));
-    const open = () => connectLocal({mode: 'local', owner: 'local', installation: {directory}});
-    if (sourceFreeMaxWork === 102) {
-      await checkRetainedValuesFailure(open, input, 'sequence.input_limit');
-    } else {
-      await checkRetainedValues(open, input, scalarRows);
-    }
+    await checkWorkLimit(() => connectLocal({mode: 'local', owner: 'local', installation: {directory}}));
     scratch.passed();
+  });
+  test(`adopted HTTPS preserves the scalar chain outcome at work limit ${sourceFreeMaxWork}`, async t => {
+    const scratch = await controlScratch(t);
+    const directory = join(scratch.path, 'host');
+    const environment = JSON.parse(await readFile(join(packageDirectory, '_build/local-runtime/data/environment.json'),
+      'utf8'));
+    const hostCapacityPolicy = {...environment.host_policy_profile.capacity, max_nested_value_bytes: 4096};
+    const accountFile = await adoptValuesHost(directory, {
+      configuredHttps: true, resultNames: [...retainedValuesResultNames].sort(), sourceFreeMaxWork,
+      maxNestedValueBytes: hostCapacityPolicy.max_nested_value_bytes,
+    });
+    await requireCombined(directory);
+    const starts: RunReference[] = [];
+    const fixture = await openCombinedControl(t, 'remote', {
+      scratch, accountFile, realization: 'source-free-values', hostCapacityPolicy,
+      observe(name, detail) {if (name === 'physical_start_reserved') starts.push(detail.ref);},
+    });
+    const {endpoint} = fixture;
+    assert.ok(endpoint);
+    await checkWorkLimit(() => connect({mode: 'remote', endpoint, token: 'combined-control'}));
+    assert.equal(starts.length, 1);
+    fixture.passed();
   });
 }
 

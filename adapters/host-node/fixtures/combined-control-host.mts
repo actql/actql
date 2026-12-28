@@ -26,6 +26,7 @@ export async function openCombinedControl(t: TestContext, mode: 'local' | 'remot
   observe?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe'];
   decide?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['decide'];
   currentAccount?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['currentAccount'];
+  hostCapacityPolicy?: Parameters<typeof openInstalledRemoteHttpHost>[0]['hostCapacityPolicy'];
 }) {
   const scratch = original?.scratch ?? await controlScratch(t);
   const directory = join(scratch.path, 'host');
@@ -60,6 +61,7 @@ export async function openCombinedControl(t: TestContext, mode: 'local' | 'remot
   });
   const account = await readFile(accountFile);
   host = await openInstalledRemoteHttpHost({directory,
+    ...(original?.hostCapacityPolicy === undefined ? {} : {hostCapacityPolicy: original.hostCapacityPolicy}),
     authorization: {principal: sitePrincipal, connection: siteConnection,
       realization: original?.realization ?? 'source-free-values',
       currentAccount: original?.currentAccount ?? (principal => principal === sitePrincipal ? account : undefined),
