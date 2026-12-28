@@ -84,12 +84,11 @@ pub fn build_native_local_effect_computation(
     Some(original) => [original]
     None => []
   }
+  let keyed_source = proposals.keyed_source_unit
+  let direct = proposals.has_direct_source_publication() ||
+    values_publication is Some(_)
   guard proposals.materials is Some(materials) &&
-    (
-      proposals.acquired is Some(_) ||
-      !proposals._retained_combined_source_units.is_empty() ||
-      values_publication is Some(_)
-    ) &&
+    (proposals.acquired is Some(_) || direct) &&
     preview._retained_dependency_inventory is Some(inventory) &&
     proposals.construction is Some(construction) else {
     raise NativeLocalEffectComputationIssue::Unavailable
@@ -98,8 +97,6 @@ pub fn build_native_local_effect_computation(
   let policy = @host.client_standard_effect_computation_limits()
   let max_nodes = policy.effects.max_admission_nodes
   let max_depth = policy.effects.max_admission_depth
-  let direct = !proposals._retained_combined_source_units.is_empty() ||
-    values_publication is Some(_)
   if direct {
     // Dependency construction returned its scratch. Re-enter the original
     // capture workspace before issuing the public receipt and snapshot.
@@ -274,6 +271,16 @@ pub fn build_native_local_effect_computation(
             materials,
             proposals.inputs,
             combined,
+            original,
+            index,
+            preview._retained_invocation,
+            preview._retained_observation,
+          )
+        (None, []) if keyed_source is Some(source) =>
+          @host.client_effect_keyed_source_public_result_evidence_refs(
+            materials,
+            proposals.inputs,
+            source,
             original,
             index,
             preview._retained_invocation,

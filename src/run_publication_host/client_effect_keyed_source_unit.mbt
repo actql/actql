@@ -23,15 +23,28 @@ priv enum ClientEffectKeyedCompletion {
 /// Retained Unit H1/R8 and its relation/source/scope arrays and construction
 /// tuples coexist with the encoded local invocation. All protocol, captured
 /// rows and body strings remain owned by their existing lookup/Read.
-pub fn client_effect_keyed_source_unit_construction_inventory() -> @execution.PreparationRepresentationUnits {
-  let arrays = @execution.preparation_array_representation(3L, 6L, true).unwrap()
-  {
-    record_headers: arrays.record_headers + 5L,
-    reference_slots: arrays.reference_slots + 13L,
-    scalar_words: arrays.scalar_words + 4L,
+pub fn client_effect_keyed_source_unit_construction_inventory(
+  lookup : ClientKeyedLookupInput,
+) -> @execution.PreparationRepresentationUnits? {
+  guard lookup.left.composed is Some(original) &&
+    !original.sources.is_empty() &&
+    @execution.preparation_array_representation(
+      3L,
+      3L * (original.sources.length().to_int64() + 1L),
+      true,
+    )
+    is Some(arrays) else {
+    return None
+  }
+  Some({
+    // Selection record, Source projection and selector join the same Unit
+    // and three arrays. Only one projected Source is live during enumeration.
+    record_headers: arrays.record_headers + 8L,
+    reference_slots: arrays.reference_slots + 26L,
+    scalar_words: arrays.scalar_words + 5L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
-  }
+  })
 }
 
 ///|
@@ -39,8 +52,12 @@ fn client_effect_keyed_source_completed(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
 ) -> Bool {
+  guard lookup.left.composed is Some(original) && !original.sources.is_empty() else {
+    return false
+  }
   if parent.generic is Some(state) {
-    return client_effect_keyed_generic_completed(parent, lookup, state)
+    return state.sources.length() == original.sources.length() &&
+      client_effect_keyed_generic_completed(parent, lookup, state)
   }
   client_effect_keyed_lookup_matches_parent(lookup, parent, parent.ledger) &&
   lookup.native_completion is Some(completed) &&
@@ -51,7 +68,7 @@ fn client_effect_keyed_source_completed(
   completed.authority_scope_cid ==
   client_request_authority_scope_cid(parent.request) &&
   lookup.native_sources is Some(sources) &&
-  sources.sources.length() == 1 &&
+  sources.sources.length() == original.sources.length() &&
   sources.relation is Some(_) &&
   sources.request is Some(request) &&
   client_request_identity_relation(parent.request, request) is SameRequest
@@ -292,6 +309,29 @@ pub fn issue_client_effect_keyed_captured_invocation(
 }
 
 ///|
+priv struct ClientEffectKeyedPublicationSelection {
+  completed : ClientEffectKeyedCompletion
+  observation : String
+  relation : @publication.PublicationContract
+  scope : @publication.PublicationContract
+  observed_requests : Array[String]?
+}
+
+///|
+// A derivation's relation references form a CID set. The invocation and the
+// original captures still retain the individual Source occurrences.
+fn sort_keyed_effect_relation_cids(relations : Array[String]) -> Unit {
+  relations.sort_by(@canonical_value.compare_utf16)
+  let mut index = relations.length() - 1
+  while index > 0 {
+    if relations[index] == relations[index - 1] {
+      relations.remove(index) |> ignore
+    }
+    index -= 1
+  }
+}
+
+///|
 pub fn prepare_client_effect_keyed_source_unit(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
@@ -302,29 +342,92 @@ pub fn prepare_client_effect_keyed_source_unit(
   max_depth : Int32,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectKeyedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
+  guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
+    lookup.publication_identity is Some(identity) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
   if parent.generic is Some(state) {
-    return prepare_client_effect_generic_keyed_source_unit(
+    guard state.completed is Some(completed) &&
+      physical_equal(identity.scope, completed.scope) &&
+      @publication.result_retention_bounds_equal(completed.retention, retention) else {
+      return Err(Invocation(ForeignCapturedInput))
+    }
+    return assemble_client_effect_keyed_source_unit(
       parent,
       lookup,
-      state,
       host,
       retention,
+      {
+        completed: GenericSourceCompleted(completed),
+        observation: @publication.run_evidence_value_identity(
+          completed.observation.source,
+        ),
+        relation: completed.lookup_relation,
+        scope: completed.scope,
+        observed_requests: Some(completed.response_request_cids),
+      },
+      state.sources,
+      source => {
+        (source.observation, source.scope, source.relation, source.retention)
+      },
       max_bytes,
       max_nodes,
       max_depth,
-      before_body~,
+      before_body,
     )
   }
-  guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
-    lookup.native_completion is Some(completed) &&
+  guard lookup.native_completion is Some(completed) &&
     lookup.native_sources is Some(sources) &&
-    sources.relation is Some(_) &&
-    lookup.publication_identity is Some(identity) &&
-    @publication.result_retention_bounds_equal(completed.retention, retention) &&
-    sources.sources.all(source => {
-      @publication.result_retention_bounds_equal(source.retention, retention)
-    }) &&
-    client_keyed_acquisition_coordinates(parent.keyed) is Some((unit, _, _)) else {
+    @publication.result_retention_bounds_equal(completed.retention, retention) else {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  // The Native semantic witness retains the original attempts and barrier.
+  // Generic has captured responses and the checked derivation, with no Native witness.
+  assemble_client_effect_keyed_source_unit(
+    parent,
+    lookup,
+    host,
+    retention,
+    {
+      completed: NativeSourceCompleted(completed),
+      observation: @publication.publication_contract_identity(
+        completed.evidence,
+      ),
+      relation: completed.relation,
+      scope: identity.scope,
+      observed_requests: None,
+    },
+    sources.sources,
+    source => {
+      (source.observation, source.scope, source.relation, source.retention)
+    },
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body,
+  )
+}
+
+///|
+fn[Source] assemble_client_effect_keyed_source_unit(
+  parent : ClientEffectKeyedOriginal,
+  lookup : ClientKeyedLookupInput,
+  host : @strategy.CapturedEffectRunDAG,
+  retention : @publication.PublicationContract,
+  selected : ClientEffectKeyedPublicationSelection,
+  sources : Array[Source],
+  original : (Source) -> (
+    @publication.RunEvidenceValue,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+  ),
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[ClientEffectKeyedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
+  guard client_keyed_acquisition_coordinates(parent.keyed) is Some((unit, _, _)) else {
     return Err(Invocation(ForeignCapturedInput))
   }
   let program = @checked.effect_program_static_checked_computation(
@@ -337,17 +440,23 @@ pub fn prepare_client_effect_keyed_source_unit(
     @checked.unit_import_cid_count(program, unit) == Some(0) else {
     return Err(Invocation(MissingUnit))
   }
-  let observations = sources.sources.map(value => {
-    @publication.run_evidence_value_identity(value.observation)
-  })
-  // The completed lookup's semantic witness retains its actual barrier,
-  // key set, attempts, validated relation and Source observation. A generic
-  // Source observation alone cannot make that dependency closure reachable.
-  observations.push(
-    @publication.publication_contract_identity(completed.evidence),
-  )
-  let scopes = sources.sources.map(value => value.scope)
-  scopes.push(identity.scope)
+  let observations = []
+  let scopes = []
+  let relations = []
+  for source in sources {
+    let (observation, scope, relation, source_retention) = original(source)
+    guard @publication.result_retention_bounds_equal(
+      source_retention, retention,
+    ) else {
+      return Err(Invocation(ForeignCapturedInput))
+    }
+    observations.push(@publication.run_evidence_value_identity(observation))
+    scopes.push(scope)
+    relations.push(@publication.publication_contract_identity(relation))
+  }
+  observations.push(selected.observation)
+  scopes.push(selected.scope)
+  relations.push(@publication.publication_contract_identity(selected.relation))
   let scope = match
     @publication.issue_combined_acquisition_scope(
       scopes,
@@ -355,6 +464,9 @@ pub fn prepare_client_effect_keyed_source_unit(
       max_nodes,
       max_depth,
       before_body~,
+      observed_requests=selected.observed_requests.map(requests => {
+        (selected.scope, requests)
+      }),
     ) {
     Err(issue) => return Err(Relation(issue))
     Ok(value) => value
@@ -376,26 +488,37 @@ pub fn prepare_client_effect_keyed_source_unit(
     Err(issue) => return Err(Invocation(issue))
     Ok(value) => value
   }
-  let relations = sources.sources.map(value => {
-    @publication.publication_contract_identity(value.relation)
-  })
-  relations.push(@publication.publication_contract_identity(completed.relation))
-  relations.sort_by(@canonical_value.compare_utf16)
+  sort_keyed_effect_relation_cids(relations)
   guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
-    lookup.native_completion is Some(same) &&
-    physical_equal(same, completed) else {
+    client_effect_keyed_completion_matches(parent, lookup, selected.completed) else {
     return Err(Invocation(ForeignCapturedInput))
   }
   Ok({
     parent,
     lookup,
-    completed: NativeSourceCompleted(completed),
+    completed: selected.completed,
     host,
     invocation,
     scope,
     relations,
     retention,
   })
+}
+
+///|
+fn client_effect_keyed_completion_matches(
+  parent : ClientEffectKeyedOriginal,
+  lookup : ClientKeyedLookupInput,
+  completed : ClientEffectKeyedCompletion,
+) -> Bool {
+  match completed {
+    NativeSourceCompleted(completed) =>
+      lookup.native_completion is Some(same) && physical_equal(completed, same)
+    GenericSourceCompleted(completed) =>
+      parent.generic is Some(state) &&
+      state.completed is Some(same) &&
+      physical_equal(completed, same)
+  }
 }
 
 ///|
@@ -442,15 +565,11 @@ fn client_effect_keyed_source_unit_current(
   (value.lookup.read is Some(same) && physical_equal(same, read)) &&
   (value.lookup.holding is Some(same) && physical_equal(same, holding)) &&
   @resources.holding_available(value.parent.ledger, holding) &&
-  (match value.completed {
-    NativeSourceCompleted(completed) =>
-      value.lookup.native_completion is Some(same) &&
-      physical_equal(completed, same)
-    GenericSourceCompleted(completed) =>
-      value.parent.generic is Some(state) &&
-      state.completed is Some(same) &&
-      physical_equal(completed, same)
-  })
+  client_effect_keyed_completion_matches(
+    value.parent,
+    value.lookup,
+    value.completed,
+  )
 }
 
 ///|

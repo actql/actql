@@ -562,14 +562,7 @@ pub fn prepare_client_keyed_native_left_relation(
       let inputs = state.sources.map(value => {
         @publication.publication_contract_identity(value.relation)
       })
-      inputs.sort()
-      let mut index = inputs.length() - 1
-      while index > 0 {
-        if inputs[index] == inputs[index - 1] {
-          inputs.remove(index) |> ignore
-        }
-        index -= 1
-      }
+      sort_keyed_effect_relation_cids(inputs)
       let ordering = match
         @publication.issue_local_result_occurrence_evidence(
           left.producer_contract_cid,

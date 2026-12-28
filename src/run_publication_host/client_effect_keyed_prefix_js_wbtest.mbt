@@ -569,6 +569,20 @@ fn check_split_keyed_effect(
     is Err(_),
   )
   assert_true(client_effect_keyed_source_host_matches(parent, lookup, host))
+  // Both left captures are complete here. These are imports of two separate
+  // Unit Results, so they still belong to the checked import path.
+  assert_true(
+    prepare_client_effect_keyed_source_unit(
+      parent,
+      lookup,
+      host,
+      generic_keyed_retention_fixture(),
+      1000000,
+      100000,
+      100,
+    )
+    is Err(Invocation(MissingUnit)),
+  )
   if compute is Some((execute, row_limits)) {
     check_split_keyed_result_and_writer(
       prepared,

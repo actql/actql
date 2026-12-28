@@ -10,6 +10,79 @@ fn lookup_key_test_body(tuples : String) -> String {
 }
 
 ///|
+test "combined scope binds concrete response requests to the original keyed Source" {
+  let original = "sha256:" + "b".repeat(64)
+  let static_request = "sha256:" + "2".repeat(64)
+  let other_source = "sha256:" + "3".repeat(64)
+  let response = "sha256:" + "4".repeat(64)
+  let keys = seal_publication_contract(
+    "request_key_set",
+    lookup_key_test_body("[[2]]"),
+    10000,
+    1000,
+    30,
+  ).unwrap()
+  let keyed = issue_keyed_source_acquisition_scope(
+    original, static_request, keys, 10000, 1000, 30,
+  ).unwrap()
+  let direct = issue_single_source_acquisition_scope(
+    other_source, response, 10000, 1000, 30,
+  ).unwrap()
+  let combined = issue_combined_acquisition_scope(
+    [direct, keyed],
+    10000,
+    1000,
+    30,
+    observed_requests=Some((keyed, [response, response])),
+  ).unwrap()
+  guard @json.object_field(combined.value, "sources")
+    is Some(@json.Array(entries)) else {
+    fail("combined scope sources")
+  }
+  assert_eq(@json.array_count(entries), 3)
+  let response_sources = []
+  for entry in @json.array_values(entries) {
+    if evidence_string(entry, "request_values_cid") == Some(response) {
+      assert_true(
+        @json.object_field(entry, "request_key_set_cid") is Some(@json.Null),
+      )
+      response_sources.push(evidence_string(entry, "source_contract_cid"))
+    } else {
+      assert_eq(evidence_string(entry, "source_contract_cid"), Some(original))
+      assert_eq(
+        evidence_string(entry, "request_values_cid"),
+        Some(static_request),
+      )
+      assert_eq(
+        evidence_string(entry, "request_key_set_cid"),
+        Some(keys.identity),
+      )
+    }
+  }
+  assert_eq(response_sources, [Some(other_source), Some(original)])
+  assert_true(
+    issue_combined_acquisition_scope(
+      [direct],
+      10000,
+      1000,
+      30,
+      observed_requests=Some((keyed, [response])),
+    )
+    is Err(WrongScope),
+  )
+  assert_true(
+    issue_combined_acquisition_scope(
+      [direct, keyed],
+      10000,
+      1000,
+      30,
+      observed_requests=Some((direct, [response])),
+    )
+    is Err(WrongScope),
+  )
+}
+
+///|
 test "lookup key set derives numeric typed order and one identity across enumeration and duplicates" {
   let contract = @contract.primitive(@contract.NumberType, nullable=false)
   let two = @admitted.checked_number_value(2.0, contract).unwrap()

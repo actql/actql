@@ -32,6 +32,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     lookup.identity_bodies is Some(right_bodies) &&
     lookup.publication_identity is Some(identity) &&
     lookup.left.composed is Some(original) &&
+    completed.response_request_cids.length() == lookup.known.length() &&
     !state.sources.is_empty() &&
     state.sources.length() == original.sources.length() else {
     return Err(ForeignInput)
@@ -332,6 +333,20 @@ fn build_client_effect_keyed_generic_dependency_bodies(
         ("acquisition_scope", completed.relation_scope),
         ("acquisition_scope", completed.scope),
         ("result_retention_policy", completed.retention),
+        ("acquisition_relation", completed.lookup_relation),
+        ("result_retention_policy", completed.lookup_retention),
+        (
+          "ordering_evidence",
+          @publication.result_ordering_evidence_contract(
+            completed.lookup_ordering,
+          ),
+        ),
+        (
+          "derivation_evidence",
+          @publication.result_ordering_derivation_contract(
+            completed.lookup_ordering,
+          ),
+        ),
         ("request_key_set", identity.keys),
       ] {
       contract(kind, value)
@@ -373,12 +388,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       component.barrier.logical_cid,
       @encode.document_text(component.barrier_body),
     )
-    guard @lower.preparation_carrier_at(
-        @lower.bound_preparation(parent.keyed.owner),
-        component.original.fragments.left_target,
-      )
-      is Some(left_carrier) &&
-      parent.keyed.composed_model_input_slot() is Some(right_input) &&
+    guard parent.keyed.composed_model_input_slot() is Some(right_input) &&
       @pipeline.input_at(
         @lower.pipeline(@lower.bound_preparation(parent.keyed.owner)),
         right_input,
@@ -386,20 +396,8 @@ fn build_client_effect_keyed_generic_dependency_bodies(
       is Some((_, right_carrier)) else {
       return Err(ForeignInput)
     }
-    let first = state.sources[0].identity
-    guard @query.captured_source_relation_dependency_bodies(
-        first,
-        original.sources[0],
-      )
-      is Some((_, left_schema)) else {
-      return Err(ForeignInput)
-    }
-    carrier(
-      left_carrier,
-      component.left.output_contract_cid,
-      @query.captured_source_relation_schema_cid(first),
-      left_schema,
-    )
+    // The observed left Source already carries its exact relation schema.
+    // The lookup Barrier selects this checked right output carrier.
     carrier(
       right_carrier,
       component.barrier.output_contract_cid,
@@ -409,20 +407,16 @@ fn build_client_effect_keyed_generic_dependency_bodies(
     // Each original Request is DATA of the actual generic RowRun. Its opaque
     // attempt/capture remains borrowed on lookup.known; there is no archive,
     // Native call-slot, activation, attempt-event or adoption to manufacture.
-    for (wire, _, original_history) in lookup.known {
+    for index, (wire, _, original_history) in lookup.known {
       guard original_history is Some(history) &&
         history.wire_bytes > 0 &&
         history.wire_nodes > 0 &&
         physical_equal(history.request.left, lookup.left) else {
         return Err(ForeignInput)
       }
-      let cid = match @sha.text_hex(wire) {
-        Ok(value) => "sha256:" + value
-        Err(_) => return Err(Dependency(InvalidBody))
-      }
       append_measured(
         "request_values",
-        cid,
+        completed.response_request_cids[index],
         wire,
         Some((history.wire_bytes, history.wire_nodes)),
         true,

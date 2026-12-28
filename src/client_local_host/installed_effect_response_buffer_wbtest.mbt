@@ -354,6 +354,51 @@ test "paired native wire output retires private input index while preserving eve
 }
 
 ///|
+test "saved effect response borrows observed quoted extents and keeps the contract retention floor" {
+  let item = "{\"e\\u0301\":\"" + "r".repeat(64) + "\"}"
+  let wire = "[" + Array::make(1024, item).join(",") + "]"
+  let geometry = installed_effect_dependency_wire_geometry(
+    wire,
+    100000,
+    8192,
+    16,
+    _ => true,
+  ).unwrap()
+  assert_eq(geometry.longest_quoted_raw_utf16, 64)
+  assert_true(
+    geometry.quoted_raw_utf16_units > geometry.longest_quoted_raw_utf16,
+  )
+  let conservative = installed_effect_contract_response_construction_capacity(
+    geometry.input_bytes,
+    geometry.node_upper,
+    geometry.depth_upper,
+  ).unwrap()
+  let observed = installed_effect_contract_response_construction_capacity(
+    geometry.input_bytes,
+    geometry.node_upper,
+    geometry.depth_upper,
+    source_geometry=Some(geometry),
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(observed),
+    @execution.execution_capacity_retained_bytes(conservative),
+  )
+  assert_true(
+    @execution.execution_capacity_execution_bytes(observed) <
+    @execution.execution_capacity_execution_bytes(conservative),
+  )
+  assert_true(
+    installed_effect_contract_response_construction_capacity(
+      geometry.input_bytes + 1,
+      geometry.node_upper,
+      geometry.depth_upper,
+      source_geometry=Some(geometry),
+    )
+    is None,
+  )
+}
+
+///|
 test "standard constructor absence preserves native capacity without invented JSON output" {
   let native = @execution.execution_capacity(17L, 23L).unwrap()
   let empty = @execution.execution_capacity(0L, 0L).unwrap()

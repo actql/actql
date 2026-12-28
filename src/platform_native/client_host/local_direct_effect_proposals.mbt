@@ -38,6 +38,14 @@ pub(all) struct NativeLocalEffectProposals {
 }
 
 ///|
+fn NativeLocalEffectProposals::has_direct_source_publication(
+  self : Self,
+) -> Bool {
+  self.keyed_source_unit is Some(_) ||
+  !self._retained_combined_source_units.is_empty()
+}
+
+///|
 pub(all) struct NativeLocalEffectProposalMember {
   plan : @strategy.CapturedEffectProposalPlan
   mut capture_operation : @local.ClientInstalledEffectOperationBorrow?
