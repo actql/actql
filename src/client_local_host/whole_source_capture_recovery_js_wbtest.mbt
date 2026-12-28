@@ -44,7 +44,7 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
         plan.request,
         occurrence,
       ).unwrap(),
-      "whole-input",
+      WholeSourceInput,
     )
     let (read, original, acquisition, selected) = begin_installed_effect_managed_whole_source_read(
       owner,
@@ -652,7 +652,7 @@ test "tiny Whole restore needs only actual demand under large finite policy ceil
     original.original,
     plan.whole_sources[0].unwrap().0,
     plan.installed_contracts,
-    None,
+    NoRowCapacity,
     large,
     1000000000L,
     plan.sequences,

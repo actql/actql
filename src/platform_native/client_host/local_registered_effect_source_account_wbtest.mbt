@@ -40,7 +40,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
   let input_limits = @local.installed_row_input_policy(3, 2048, 128, 16, 3)
   let input = @local.prepare_installed_effect_row_source_input(
     declaration,
-    None,
+    NoRowCapacity,
     input_limits=Some(input_limits),
   ).unwrap()
   let channel_account = registered_effect_source_account_fixture(["channels"])

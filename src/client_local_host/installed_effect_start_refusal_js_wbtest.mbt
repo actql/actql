@@ -46,7 +46,7 @@ test "captured JOIN start refusal retires the same original Whole Sources and Le
         plan.request,
         occurrence,
       ).unwrap(),
-      "whole-input",
+      WholeSourceInput,
     )
     let (read, original, acquisition, selected) = begin_installed_effect_managed_whole_source_read(
       owner,

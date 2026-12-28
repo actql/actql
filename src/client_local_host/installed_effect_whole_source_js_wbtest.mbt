@@ -46,7 +46,7 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
         plan.request,
         occurrence,
       ).unwrap(),
-      "whole-input",
+      WholeSourceInput,
     )
     let (read, original, acquisition, selected) = begin_installed_effect_managed_whole_source_read(
       owner,
@@ -596,7 +596,10 @@ test "Effect whole input consumes the installed row and page policy without an e
 test "Effect whole input refuses an absent installed policy rather than selecting defaults" {
   let plan = effect_operation_source_plan_fixture(whole_inputs=true)
   let declaration = plan.whole_sources[0].unwrap().0
-  let input = prepare_installed_effect_row_source_input(declaration, None).unwrap()
+  let input = prepare_installed_effect_row_source_input(
+    declaration,
+    NoRowCapacity,
+  ).unwrap()
   assert_true(
     prepare_installed_effect_managed_source_plan(
       plan.prepared,
@@ -680,7 +683,7 @@ fn retained_effect_whole_source_export_control(
         plan.request,
         occurrence,
       ).unwrap(),
-      "whole-input",
+      WholeSourceInput,
     )
     let (read, original, acquisition, selected) = begin_installed_effect_managed_whole_source_read(
       owner,

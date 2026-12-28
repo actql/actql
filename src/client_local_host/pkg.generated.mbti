@@ -830,7 +830,7 @@ pub fn installed_effect_managed_registered_query_capture(ClientInstalledManagedR
 
 pub fn installed_effect_managed_run_requirements(@run_publication_host.PreparedClientEffectComputation, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
-pub fn installed_effect_managed_source_input_kind(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[String, ClientInstalledManagedRunIssue]
+pub fn installed_effect_managed_source_input_kind(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[ClientInstalledEffectSourceInputKind, ClientInstalledManagedRunIssue]
 
 pub fn installed_effect_managed_source_occurrence(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(Int32, Int32, Int32), ClientInstalledManagedRunIssue]
 
@@ -1436,7 +1436,7 @@ pub fn prepare_installed_effect_registered_query_source_input(ClientRegisteredQu
 
 pub fn prepare_installed_effect_result_publication_work(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_effect_row_source_input(@client_row_source_host.RowDeclaration, @execution_relation.ExecutionCapacity?, input_limits? : @client_row_source_host.RowInputLimits?, site_listing_report? : Bool) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_effect_row_source_input(@client_row_source_host.RowDeclaration, ClientInstalledEffectRowCapacity, input_limits? : @client_row_source_host.RowInputLimits?) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_source_unit_inputs(ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, Int32, Int32, Int32) -> Result[@run_publication_host.ClientEffectSourceUnitInputs, @run_publication.RunEvidenceValueIssue]
 
@@ -2593,7 +2593,19 @@ pub(all) enum ClientInstalledEffectResultPublicationIssue {
   Transform(@run_publication_host.CapturedClientResultTransformationIssue)
 }
 
+pub(all) enum ClientInstalledEffectRowCapacity {
+  NoRowCapacity
+  RowProviderCapacity(@execution_relation.ExecutionCapacity)
+  SiteListingReportCapacity(@execution_relation.ExecutionCapacity)
+}
+
 type ClientInstalledEffectSourceInput
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientInstalledEffectSourceInputKind {
+  WholeSourceInput
+  QuerySourceInput
+}
 
 type ClientInstalledKeyedSourceRead
 

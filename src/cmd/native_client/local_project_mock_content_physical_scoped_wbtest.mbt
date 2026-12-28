@@ -442,7 +442,7 @@ fn native_mock_readme_content_join(
           first.request,
           index,
         ).native_content_join_stage("actual file Plan Source kind"),
-        "whole-input",
+        WholeSourceInput,
       )
     }
     @local_values.quiesce_installed_managed_run(run).native_content_join_stage(
@@ -605,7 +605,7 @@ fn native_mock_readme_content_join_adopt(
       index,
     ).unwrap()
     let mut evidence_original : NativeMockSourceEvidenceOriginal? = None
-    let capture = if kind == "whole-input" {
+    let capture = if kind is WholeSourceInput {
       let (read, original, acquisition, capacity) = @local_values.begin_installed_effect_managed_whole_source_read(
         owner,
         prepared,
@@ -639,7 +639,7 @@ fn native_mock_readme_content_join_adopt(
           )
       }
     } else {
-      assert_eq(kind, "query")
+      assert_eq(kind, QuerySourceInput)
       let (read, _, acquisition, _) = @local_values.begin_installed_effect_managed_source_read(
         owner, declaration, index,
       ).native_content_join_stage("original Query Source read")

@@ -1,13 +1,30 @@
 ///|
+pub(all) enum ClientInstalledEffectRowCapacity {
+  NoRowCapacity
+  RowProviderCapacity(@execution.ExecutionCapacity)
+  SiteListingReportCapacity(@execution.ExecutionCapacity)
+}
+
+///|
+fn ClientInstalledEffectRowCapacity::query_capacity(
+  self : Self,
+) -> @execution.ExecutionCapacity? {
+  match self {
+    NoRowCapacity => None
+    RowProviderCapacity(capacity) | SiteListingReportCapacity(capacity) =>
+      Some(capacity)
+  }
+}
+
+///|
 /// Installation DATA only. The Plan binds these existing originals to each
 /// checked direct occurrence; this description issues no read or resource.
 /// The Row extent may quote a Site's listing report instead of a row provider.
 enum ClientInstalledEffectSourceInput {
   InstalledEffectRowSource(
     @row_source_host.RowDeclaration,
-    @execution.ExecutionCapacity?,
+    ClientInstalledEffectRowCapacity,
     @row_source_host.RowInputLimits?,
-    Bool,
   )
   InstalledEffectRegisteredQuerySource(ClientRegisteredQuerySource)
 }
@@ -15,18 +32,10 @@ enum ClientInstalledEffectSourceInput {
 ///|
 pub fn prepare_installed_effect_row_source_input(
   declaration : @row_source_host.RowDeclaration,
-  provider : @execution.ExecutionCapacity?,
+  capacity : ClientInstalledEffectRowCapacity,
   input_limits~ : @row_source_host.RowInputLimits? = None,
-  site_listing_report~ : Bool = false,
 ) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue] {
-  if site_listing_report && provider is None {
-    return Err(Unsupported)
-  }
-  Ok(
-    InstalledEffectRowSource(
-      declaration, provider, input_limits, site_listing_report,
-    ),
-  )
+  Ok(InstalledEffectRowSource(declaration, capacity, input_limits))
 }
 
 ///|
@@ -154,9 +163,8 @@ fn prepare_installed_effect_source_inputs(
       guard input
         is InstalledEffectRowSource(
           declaration,
-          provider,
+          row_capacity,
           Some(input_limits),
-          site_listing_report,
         ) else {
         return Err(Unsupported)
       }
@@ -168,15 +176,10 @@ fn prepare_installed_effect_source_inputs(
           original,
           declaration,
           contracts,
-          if site_listing_report {
-            None
-          } else {
-            provider
-          },
+          row_capacity,
           input_limits,
           transport_execution[index],
           sequences,
-          site_listing_report~,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -195,7 +198,7 @@ fn prepare_installed_effect_source_inputs(
         }
         Some(source.rows)
       }
-      InstalledEffectRowSource(_, _, _, _) => None
+      InstalledEffectRowSource(_, _, _) => None
     }
     let requirement = match
       prepare_local_query_requirement_owned(
@@ -213,7 +216,7 @@ fn prepare_installed_effect_source_inputs(
       Err(_) => return Err(Unsupported)
     }
     match input {
-      InstalledEffectRowSource(declaration, provider, _, _) => {
+      InstalledEffectRowSource(declaration, capacity, _) => {
         let acquisition = match
           @row_source_host.prepare_row_acquisition(
             declaration, requirement, query_contract, evidence_contract,
@@ -221,6 +224,7 @@ fn prepare_installed_effect_source_inputs(
           Ok(value) => value
           Err(_) => return Err(Unsupported)
         }
+        let provider = capacity.query_capacity()
         let selected = match provider {
           None => installed_row_capture_capacity(acquisition)
           Some(_) =>
@@ -315,11 +319,10 @@ fn prepare_installed_effect_whole_source_capacity(
   original : @sourceviews.SourceAcquisition,
   declaration : @row_source_host.RowDeclaration,
   contracts : ClientInstalledSequenceContracts,
-  provider : @execution.ExecutionCapacity?,
+  row_capacity : ClientInstalledEffectRowCapacity,
   input_limits : @row_source_host.RowInputLimits,
   transport_execution : Int64,
   sequences : Array[@execution.GeneratedSequence],
-  site_listing_report~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   if transport_execution < input_limits.page.max_bytes.to_int64() {
     return Err(Unsupported)
@@ -349,6 +352,11 @@ fn prepare_installed_effect_whole_source_capacity(
     ) {
     Ok(value) => value
     Err(_) => return Err(Unsupported)
+  }
+  let (provider, site_listing_report) = match row_capacity {
+    NoRowCapacity => (None, false)
+    RowProviderCapacity(capacity) => (Some(capacity), false)
+    SiteListingReportCapacity(_) => (None, true)
   }
   if site_listing_report &&
     !@row_source_host.row_input_acquisition_is_listing(acquisition) {

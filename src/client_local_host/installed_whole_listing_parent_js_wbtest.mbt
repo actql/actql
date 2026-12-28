@@ -134,12 +134,15 @@ fn check_effect_whole_listing_growth(site_listing_report : Bool) -> Unit raise {
     whole_inputs=true,
     source_request=Some("{\"paths\":null,\"glob\":null}"),
     source_declaration=Some(declaration),
-    provider=if site_listing_report {
-      @row_source_host.row_listing_report_inventory(3L, 2048L, 2048L)
+    whole_capacity=if site_listing_report {
+      Some(
+        SiteListingReportCapacity(
+          @row_source_host.row_listing_report_inventory(3L, 2048L, 2048L).unwrap(),
+        ),
+      )
     } else {
       None
     },
-    site_listing_report~,
   )
   let quote = prepared_installed_effect_managed_requirements(plan)
   // The existing original installation fixture supplies a finite parent, not

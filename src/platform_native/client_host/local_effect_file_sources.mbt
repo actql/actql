@@ -106,7 +106,7 @@ pub fn prepare_native_local_file_effect_sources(
     )
     guard @local.prepare_installed_effect_row_source_input(
         source._retained_declaration,
-        Some(provider),
+        RowProviderCapacity(provider),
         input_limits=Some(bounds),
       )
       is Ok(input) else {
@@ -185,13 +185,18 @@ fn select_native_local_effect_site_sources(
       Ok(capacity) => capacity
       Err(_) => return Err(InsufficientCapacity)
     }
+    let row_capacity : @local.ClientInstalledEffectRowCapacity = match
+      capacity {
+      None => NoRowCapacity
+      Some(report) if profile.provider is None &&
+        profile.listing_report is Some(_) => SiteListingReportCapacity(report)
+      Some(provider) => RowProviderCapacity(provider)
+    }
     match
       @local.prepare_installed_effect_row_source_input(
         profile.declaration,
-        capacity,
+        row_capacity,
         input_limits=Some(profile.input_limits),
-        site_listing_report=profile.provider is None &&
-          profile.listing_report is Some(_),
       ) {
       Ok(input) =>
         inputs.push({
@@ -523,7 +528,7 @@ pub fn NativeLocalFileEffectSources::open(
     @local.installed_effect_managed_source_input_kind(
       run, prepared, request, slot,
     ) {
-    Ok("whole-input") => {
+    Ok(WholeSourceInput) => {
       let (read, source, acquisition, capacity) = match
         @local.begin_installed_effect_managed_whole_source_read(
           run, prepared, request, declaration, slot,
@@ -558,7 +563,7 @@ pub fn NativeLocalFileEffectSources::open(
           )
       }
     }
-    Ok("query") => {
+    Ok(QuerySourceInput) => {
       guard selected._retained_reader is Rows(binding) else {
         return Err(Route)
       }
@@ -585,7 +590,6 @@ pub fn NativeLocalFileEffectSources::open(
         root_primitives?,
       )
     }
-    Ok(_) => return Err(Route)
     Err(issue) => return Err(Read(issue))
   }
   match capture {
@@ -803,7 +807,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
       request,
       source.slot,
     ) {
-    Ok("whole-input") =>
+    Ok(WholeSourceInput) =>
       match
         @local.prepared_installed_effect_managed_whole_source(
           self._retained_plan,
@@ -813,7 +817,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
           WholeEffectInput(selected, acquisition)
         Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
       }
-    Ok("query") =>
+    Ok(QuerySourceInput) =>
       match
         @local.prepared_installed_effect_managed_source(
           self._retained_plan,
@@ -823,7 +827,6 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
           QueryEffectInput(acquisition, source.profile.input_limits)
         Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
       }
-    Ok(_) => raise NativeLocalDirectFileEffectIssue::Host(Unsupported)
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
   }
   let ledger = match

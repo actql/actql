@@ -743,7 +743,13 @@ fn prepare_installed_effect_managed_plan_owned(
       }
       let mut providers = 0
       for input in inputs {
-        if input is InstalledEffectRowSource(_, Some(_), _, _) {
+        if input
+          is InstalledEffectRowSource(
+            _,
+            RowProviderCapacity(_)
+            | SiteListingReportCapacity(_),
+            _,
+          ) {
           providers += 1
         }
       }

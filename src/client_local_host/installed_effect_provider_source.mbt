@@ -195,6 +195,13 @@ pub fn begin_installed_effect_original_source_read(
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum ClientInstalledEffectSourceInputKind {
+  WholeSourceInput
+  QuerySourceInput
+}
+
+///|
 /// Immutable variant and owner correspondence only; opening a physical read
 /// remains the separate current-fenced managed read entrance.
 pub fn installed_effect_managed_source_input_kind(
@@ -202,7 +209,10 @@ pub fn installed_effect_managed_source_input_kind(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   occurrence : Int32,
-) -> Result[String, ClientInstalledManagedRunIssue] {
+) -> Result[
+  ClientInstalledEffectSourceInputKind,
+  ClientInstalledManagedRunIssue,
+] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
     owner.ledger is Some(_) &&
@@ -213,7 +223,7 @@ pub fn installed_effect_managed_source_input_kind(
     plan.whole_sources.get(occurrence) is Some(selected) else {
     return Err(ForeignOriginal)
   }
-  Ok(if selected is Some(_) { "whole-input" } else { "query" })
+  Ok(if selected is Some(_) { WholeSourceInput } else { QuerySourceInput })
 }
 
 ///|

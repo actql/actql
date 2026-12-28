@@ -4770,12 +4770,12 @@ fn original_composed_keyed_installed_plan(
       Some([
         prepare_installed_effect_row_source_input(
           declaration,
-          None,
+          NoRowCapacity,
           input_limits=Some(installed_row_input_policy(2, 4096, 10000, 32, 2)),
         ).unwrap(),
         prepare_installed_effect_row_source_input(
           declaration,
-          None,
+          NoRowCapacity,
           input_limits=Some(installed_row_input_policy(2, 4096, 10000, 32, 2)),
         ).unwrap(),
       ])
