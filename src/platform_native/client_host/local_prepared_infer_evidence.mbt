@@ -226,25 +226,28 @@ fn NativeClientMockModelWork::retain_original_evaluation_input(
           scope_cid,
           fund_physical,
         ).bind(index => {
-          capture
-          .read_saved_model_evidence_key(host, reads)
-          .bind(key => {
-            staged = true
-            store
-            .stage_model_captured_input_in_journal_write(
-              write.rows,
-              input.receipt,
-              input.body,
-              capture.crypto,
-              key,
-              fund_physical,
-            )
-            .map_err(issue => PublicationObservation(issue))
-            .bind(_ => {
-              apply_client_journal_mutation(host.database, index, operations)
-              .map(_ => ())
-              .map_err(issue => Physical(issue))
-            })
+          // This key is optional here. A missing key must not mark the
+          // original Read failed as it would for required replay custody.
+          let key = match native_content_evidence_key(host, reads) {
+            Ok(value) => value
+            Err(Epoch(issue)) => return Err(Epoch(issue))
+            Err(_) => return Err(CustodyLost)
+          }
+          staged = true
+          store
+          .stage_model_captured_input_in_journal_write(
+            write.rows,
+            input.receipt,
+            input.body,
+            capture.crypto,
+            key,
+            fund_physical,
+          )
+          .map_err(issue => PublicationObservation(issue))
+          .bind(_ => {
+            apply_client_journal_mutation(host.database, index, operations)
+            .map(_ => ())
+            .map_err(issue => Physical(issue))
           })
         })
       },
