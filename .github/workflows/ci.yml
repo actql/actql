@@ -1229,7 +1229,7 @@ jobs:
     # This job runs each packed connector suite in sequence with its own case deadlines.
     timeout-minutes: 30
     env:
-      ACTQL_FILE_SCALE_DIAGNOSTIC: ${{ inputs.diagnostic_job == 'phase2-source-run' && github.ref == 'refs/heads/diagnostics/w-jn2-jn4-6852759e77' }}
+      ACTQL_FILE_SCALE_DIAGNOSTIC: ${{ inputs.diagnostic_job == 'phase2-source-run' && github.ref == 'refs/heads/diagnostics/z-rv17-read-handoff-d111' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1287,37 +1287,18 @@ jobs:
           console.log(JSON.stringify({run: Number(process.env.GITHUB_RUN_ID), sha: process.env.GITHUB_SHA, packageDigests}));
           NODE
           cp "$receipts/official-digests.json" "$evidence/official-digests.json"
-      - name: Exercise the installed JN2 equality Join
-        if: ${{ !cancelled() && steps.file_scale_receipts.outcome == 'success' }}
-        run: |
-          node --experimental-sqlite scripts/fixtures/installed-file-scale.mjs run jn2 \
-            "$RUNNER_TEMP/phase2-source-consumer" "$RUNNER_TEMP/file-scale-evidence/runs" \
-            "$GITHUB_SHA" "$RUNNER_TEMP/file-scale-receipts" 2>&1 | tee "$RUNNER_TEMP/file-scale-evidence/jn2.log"
-        shell: bash
-      - name: Exercise the installed JN4 wide CSV
-        if: ${{ !cancelled() && steps.file_scale_receipts.outcome == 'success' }}
-        run: |
-          node --experimental-sqlite scripts/fixtures/installed-file-scale.mjs run jn4 \
-            "$RUNNER_TEMP/phase2-source-consumer" "$RUNNER_TEMP/file-scale-evidence/runs" \
-            "$GITHUB_SHA" "$RUNNER_TEMP/file-scale-receipts" 2>&1 | tee "$RUNNER_TEMP/file-scale-evidence/jn4.log"
-        shell: bash
       - name: Prepare the adopted packed INFER consumer
         id: adopted_model_inputs
         if: ${{ !cancelled() && steps.file_scale_receipts.outcome == 'success' }}
         run: |
           node scripts/test-packed-infer-evaluation.mjs --prepare-installed-source-evidence \
             "$RUNNER_TEMP/phase2-source-consumer" "$RUNNER_TEMP/file-scale-evidence/model" "$GITHUB_SHA"
-      - name: Exercise the four adopted two-INFER recovery cases in 005
-        if: ${{ !cancelled() && steps.adopted_model_inputs.outcome == 'success' }}
-        run: |
-          node scripts/fixtures/installed-model-evidence-diagnostic.mjs 005 \
-            "$RUNNER_TEMP/phase2-source-consumer" "$RUNNER_TEMP/file-scale-evidence/model"
       - name: Exercise RV17 with the adopted empty middle File INFER
         if: ${{ !cancelled() && steps.adopted_model_inputs.outcome == 'success' }}
         run: |
           node scripts/fixtures/installed-model-evidence-diagnostic.mjs rv17 \
             "$RUNNER_TEMP/phase2-source-consumer" "$RUNNER_TEMP/file-scale-evidence/model"
-      - name: Retain the JN2, JN4, 005 and RV17 receipts
+      - name: Retain the RV17 original receipts and timestamps
         if: ${{ always() && env.ACTQL_FILE_SCALE_DIAGNOSTIC == 'true' && steps.file_scale_receipts.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

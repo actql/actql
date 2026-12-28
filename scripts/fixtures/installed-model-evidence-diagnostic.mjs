@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {assertAllTestsPassed, nodeTestArguments} from '../test-execution.mjs';
 
 const selections = {
@@ -54,6 +54,10 @@ for (const name of ['NODE_PATH','NODE_OPTIONS','MOON_HOME','ACTQL_LOCAL_SOURCE_P
   'ACTQL_LOCAL_EFFECT_PROFILE','ACTQL_LOCAL_STATE_DIR']) delete env[name];
 
 const file = join(consumer,'adapters/host-node/source-multi-infer-evidence-public.test.mjs');
+if (group === 'rv17') {
+  const observer = pathToFileURL(join(repository, 'scripts/fixtures/observe-d111-rv17.mjs')).href;
+  env.NODE_OPTIONS = '--import=' + observer;
+}
 const args = nodeTestArguments(['--test-name-pattern='+selection.pattern, file]);
 args[1] = '--test-reporter='+join(consumer,'scripts/test-execution-reporter.mjs');
 const result = spawnSync(process.execPath,args,{cwd:consumer, env, encoding:'utf8',
@@ -65,9 +69,52 @@ writeFileSync(join(evidence,group+'-process.json'),JSON.stringify({
   revision:inputs.revision, group, status:result.status, signal:result.signal, error:result.error?.code,
 })+'\n');
 
+function rv17OriginalHandoff(db, root) {
+  const refPath = join(root, 'run-ref.json');
+  if (!existsSync(refPath)) return {originalFound: false};
+  const ref = JSON.parse(readFileSync(refPath, 'utf8'));
+  const readRows = db.prepare('SELECT record_key AS key, revision, body FROM actql_records WHERE namespace = ?');
+  const decode = body => typeof body === 'string' ? JSON.parse(body) :
+    body instanceof Uint8Array ? JSON.parse(Buffer.from(body).toString('utf8')) : body;
+  const run = readRows.all('client_runs')
+    .map(row => ({revision: row.revision, record: decode(row.body)}))
+    .find(row => decode(row.record.run_definition).run_definition_cid === ref.runDefinitionCid);
+  if (!run) return {originalFound: false};
+  const checkpoint = decode(run.record.checkpoint);
+  const claim = decode(checkpoint?.resume_intent);
+  const locator = readRows.all('client_checkpoint_id_index')
+    .map(row => decode(row.body))
+    .filter(row => JSON.stringify(decode(row.request)) === JSON.stringify(decode(run.record.request)))
+    .map(row => ({checkpointCid: row.checkpoint_cid, state: row.state, waitingRevision: row.waiting_revision}));
+  const marker = readRows.all('client_model_empty_scope_originals')
+    .filter(row => row.key.startsWith(ref.runDefinitionCid + ':'))
+    .map(row => ({scopeCid: row.key.slice(ref.runDefinitionCid.length + 1),
+      inputCid: Buffer.from(row.body).toString('utf8'), revision: row.revision}));
+  const scopes = readRows.all('client_model_call_scopes')
+    .find(row => row.key === ref.runDefinitionCid);
+  const status = decode(checkpoint?.state);
+  const attempts = readRows.all('client_model_call_originals').map(row => decode(row.body))
+    .filter(row => row.run_definition_cid === ref.runDefinitionCid);
+  const attemptIds = new Set(attempts.map(row => decode(row.attempt).self_cid));
+  const settled = readRows.all('client_model_call_settlements').map(row => decode(row.body))
+    .filter(row => row.run_definition_cid === ref.runDefinitionCid)
+    .map(row => ({entryPresent: attemptIds.has(row.attempt_cid), scopeCid: row.scope_cid,
+      settledAt: row.settled_at}))
+    .sort((first, second) => first.settledAt.localeCompare(second.settledAt));
+  const providerCalls = join(root, 'provider-calls.jsonl');
+  const provider = existsSync(providerCalls) ? {
+    count: readFileSync(providerCalls, 'utf8').split('\n').filter(line => line.length > 0).length,
+    lastAppendAt: statSync(providerCalls).mtime.toISOString(),
+  } : {count: 0};
+  return {originalFound: true, runRevision: run.revision, status: status?.status, statusAt: status?.updated_at,
+    claim: claim && {state: claim.state, generation: claim.generation, leaseExpiresMs: claim.lease_expires_ms},
+    marker, locator, scopeIndexRevision: scopes?.revision, provider, entries: attempts.length, settled};
+}
+
 // Preserve public test receipts and counts, excluding local keys and raw journals.
 const recorded = ['run-ref.json','submission-ref.json','stop.json','recovery.json','failed-recovery.json',
-  'first-saved-cold.json','empty-middle-result.json','empty-middle-cold.json'];
+  'first-saved-cold.json','empty-middle-result.json','empty-middle-cold.json',
+  ...(group === 'rv17' && result.status !== 0 ? ['rv17-cut.jsonl'] : [])];
 for (const name of readdirSync(scratch).filter(name=>name.startsWith('actql-source-'))) {
   const root = join(scratch,name);
   const target = join(evidence,group+'-originals',name);
@@ -79,6 +126,10 @@ for (const name of readdirSync(scratch).filter(name=>name.startsWith('actql-sour
   try {
     const counters = db.prepare("SELECT namespace,count(*) AS records,max(revision) AS revision FROM actql_records WHERE namespace LIKE 'client_model_call_%' OR namespace IN ('client_runs','public_index') GROUP BY namespace ORDER BY namespace").all();
     writeFileSync(join(target,'journal-counts.json'),JSON.stringify(counters)+'\n');
+    if (group === 'rv17' && result.status !== 0) {
+      const handoff = rv17OriginalHandoff(db, root);
+      writeFileSync(join(target, 'rv17-original-handoff.json'), JSON.stringify(handoff) + '\n');
+    }
   } finally {db.close();}
 }
 const {counts} = assertAllTestsPassed('node',process.execPath,args,result);
