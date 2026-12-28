@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile, execFileSync, fork, spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {constants, writeFileSync} from 'node:fs';
 import {copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile} from 'node:fs/promises';
@@ -1022,6 +1023,14 @@ export function registerSalesforceApprovalTests() {
       const signal = AbortSignal.timeout(15_000);
       let savedAnswer: SignedCheckpointAnswer | undefined;
       if (entry !== 'sdk') {
+        const installedKey = () => readSourceJournal(directory, db => {
+          const row = db.prepare('SELECT revision, body FROM actql_records WHERE namespace = ? AND record_key = ?')
+            .get('client_local_installation_originals', readSigner.signingFile);
+          assert.ok(row);
+          return {revision: row.revision, digest: createHash('sha256').update(row.body as Uint8Array).digest('hex')};
+        });
+        const keyOriginal = installedKey();
+        assert.equal(keyOriginal.revision, 0);
         const unavailable = (error: {stderr?: string}) =>
           /LocalConfiguredCheckpointSignerUnavailable/u.test(error.stderr ?? '');
         const approve = (reviewer: string) =>
@@ -1039,11 +1048,13 @@ export function registerSalesforceApprovalTests() {
           const saved = await savedStatus();
           assert.equal(saved.status, 'waiting_checkpoint');
           assert.deepEqual(saved.checkpoint, checkpoint);
+          assert.deepEqual(installedKey(), keyOriginal);
           assert.deepEqual(reviewerGrants(), []);
           assert.equal(org.seen.length, first);
           return;
         }
         await approve(readSigner.reviewerId);
+        assert.deepEqual(installedKey(), keyOriginal);
       } else {
         assert.ok(signer);
         const {client, close} = await open('local');
