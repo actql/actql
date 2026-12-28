@@ -379,6 +379,7 @@ struct InstalledLocalRuntime {
   mut static_check : InstalledLocalCheckWork?
   mut checkpoint_answer : InstalledLocalCheckpointAnswerWork?
   effect_waits : Array[InstalledLocalEffectWait]
+  mut returned_effect_wait_failures : Array[InstalledLocalReturnedEffectFailure]
   mut debug_work : InstalledLocalDebugWork?
   requires_registered_sdk : Bool
   mut registered_sdk : InstalledRegisteredSdk?
@@ -518,6 +519,7 @@ fn open_installed_local_runtime(
       static_check: None,
       checkpoint_answer: None,
       effect_waits: [],
+      returned_effect_wait_failures: [],
       debug_work: None,
       requires_registered_sdk: selection.registered_sdk,
       registered_sdk: None,
@@ -864,6 +866,10 @@ fn installed_connection_public_issue(
 #export_name("clientSealInstalledLocalSdk")
 pub fn client_seal_installed_local_sdk(lease : InstalledLocalSdkLease) -> Unit {
   lease.connection.seal()
+  lease.original.returned_effect_wait_failures = lease.original.returned_effect_wait_failures.filter(failure => {
+      !physical_equal(failure.connection, lease.connection)
+    },
+  )
 }
 
 ///|

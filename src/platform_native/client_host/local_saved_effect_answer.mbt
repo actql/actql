@@ -1011,21 +1011,54 @@ pub fn NativeLocalSavedEffectAnswer::restore_application_in_original_read(
 }
 
 ///|
+fn saved_effect_unclaimed_failure_revision(
+  record : NativeClientRunRecord,
+  metadata : NativeClientOriginalCheckpointMetadata,
+  now : Int64,
+) -> Int64? {
+  guard now >= 0L &&
+    now <= 9007199254740991L &&
+    record.revision == metadata.revision &&
+    @publication.publication_contract_identity(record.definition) ==
+    metadata.run_definition_cid &&
+    !record.cancellation_requested() &&
+    record.checkpoint is Some(checkpoint) &&
+    checkpoint.artifact.checkpoint_cid == metadata.checkpoint_cid &&
+    checkpoint.state.status == @publication.Resuming &&
+    checkpoint.resolution_cid is Some(_) &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.state != @checkpoint.ResumeCompleted else {
+    return None
+  }
+  // Test the existing lease carried by this exact record. Constructing the
+  // fence coordinates here does not borrow the other Work's execution claim.
+  if @checkpoint.decide_resume_fence(
+      intent,
+      { claimant: intent.claimant, generation: intent.generation, },
+      now,
+    ) ==
+    @checkpoint.FenceCurrent {
+    return None
+  }
+  Some(record.revision)
+}
+
+///|
 /// Version of the original resuming checkpoint observed by this failed Work.
-/// A restored claim must still be the current generation. Before claiming,
-/// the review's admitted revision already identifies the original snapshot.
-pub fn NativeLocalSavedEffectAnswer::failed_application_revision_in_original_read(
+/// A restored claim must be current. Without a claim, the same Review
+/// revision must still be current and free of any live resume holder.
+pub fn NativeLocalSavedEffectAnswer::failed_application_observation_in_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
   now : Int64,
-) -> Int64? {
+) -> (Int64, Int64)? {
   guard self.review is Some(review) &&
     review._retained_original is Some(metadata) &&
     metadata.state.status == @publication.Resuming &&
     !metadata.cancellation_requested else {
     return None
   }
-  match self.continuation {
+  let record = match self.continuation {
     Some(original) if original.action is Some(Claimed(claim)) =>
       capture
       .with_current_adoption_material_in_original_read((host, _, operations) => {
@@ -1035,12 +1068,33 @@ pub fn NativeLocalSavedEffectAnswer::failed_application_revision_in_original_rea
           now,
           reads=Some(operations.reads),
         )
-        .map(record => record.revision)
         .map_err(issue => Journal(issue))
       })
       .to_option()
-    _ => Some(metadata.revision)
+    _ =>
+      capture
+      .with_current_adoption_material_in_original_read((host, _, operations) => {
+        host.journal
+        .retained(review.selected.request, reads=Some(operations.reads))
+        .map(record => {
+          record.filter(record => {
+            saved_effect_unclaimed_failure_revision(record, metadata, now)
+            is Some(_)
+          })
+        })
+        .map_err(issue => Journal(issue))
+      })
+      .to_option()
+      .bind(value => value)
   }
+  guard record is Some(record) &&
+    @publication.run_definition_lifetime(record.definition)
+    is Some((_, expires)) &&
+    @values.timestamp_epoch_milliseconds(expires) is Some(deadline) &&
+    now < deadline else {
+    return None
+  }
+  Some((record.revision, deadline))
 }
 
 ///|

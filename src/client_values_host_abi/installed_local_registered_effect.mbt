@@ -252,6 +252,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   ports : InstalledLocalCheckpointPorts,
   configured_reviewer : (String, () -> Bytes?)?,
   effect_current_account~ : ((String) -> Bytes?)? = None,
+  answer_connection~ : @host.ClientLocalConnectionLease? = None,
 ) -> Result[
   @installed_host.NativeClientSavedRunState,
   InstalledLocalRuntimeIssue,
@@ -264,7 +265,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
     Err(issue) => return Err(issue)
   }
   let effect_owner = Ref(configured_reviewer)
-  let observed_failure : Ref[(InstalledLocalRunRef, Int64)?] = Ref(None)
+  let observed_failure : Ref[(InstalledLocalRunRef, Int64, Int64)?] = Ref(None)
   let result = journal
     .with_original_read_async(
       async fn(_) noraise {
@@ -312,11 +313,11 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
         }
         let observe_failure = () => {
           observed_failure.val = saved
-            .failed_application_revision_in_original_read(
+            .failed_application_observation_in_original_read(
               journal,
               now().to_int64(),
             )
-            .map(revision => (reference, revision))
+            .map(observed => (reference, observed.0, observed.1))
         }
         match
           saved.restore_application_in_original_read(
@@ -419,9 +420,15 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   }
   if returned is Ok(_) &&
     result is Err(issue) &&
-    observed_failure.val is Some((reference, revision)) {
+    observed_failure.val is Some((reference, revision, expires_ms)) {
     for observer in original.effect_waits {
-      observer.observe_returned_failure(reference, revision, issue)
+      observer.observe_returned_failure(reference, revision, expires_ms, issue)
+    }
+    if answer_connection is Some(connection) {
+      original.retain_returned_effect_wait_failure(
+        { connection, reference, revision, expires_ms, issue, },
+        now().to_int64(),
+      )
     }
   }
   result.bind(state => returned.map(_ => state))

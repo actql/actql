@@ -3,7 +3,53 @@
 // Observing a refusal never changes the signed answer, Run or dispatch state.
 priv struct InstalledLocalEffectWait {
   reference : InstalledLocalRunRef
-  mut failure : (Int64, InstalledLocalRuntimeIssue)?
+  mut failure : (Int64, Int64, InstalledLocalRuntimeIssue)?
+}
+
+///|
+// A Work may already have returned when the caller receives its signed reply.
+// This observation is retained only for its original answering connection.
+priv struct InstalledLocalReturnedEffectFailure {
+  connection : @host.ClientLocalConnectionLease
+  reference : InstalledLocalRunRef
+  revision : Int64
+  expires_ms : Int64
+  issue : InstalledLocalRuntimeIssue
+}
+
+///|
+fn InstalledLocalReturnedEffectFailure::lend(
+  self : Self,
+  observer : InstalledLocalEffectWait,
+  connection : @host.ClientLocalConnectionLease,
+) -> Unit {
+  if connection.is_open() && physical_equal(connection, self.connection) {
+    observer.observe_returned_failure(
+      self.reference,
+      self.revision,
+      self.expires_ms,
+      self.issue,
+    )
+  }
+}
+
+///|
+fn InstalledLocalRuntime::retain_returned_effect_wait_failure(
+  self : Self,
+  failure : InstalledLocalReturnedEffectFailure,
+  now : Int64,
+) -> Unit {
+  self.returned_effect_wait_failures = self.returned_effect_wait_failures.filter(old => {
+      old.connection.is_open() &&
+      now < old.expires_ms &&
+      !(physical_equal(old.connection, failure.connection) &&
+      old.reference == failure.reference &&
+      old.revision <= failure.revision)
+    },
+  )
+  if failure.connection.is_open() && now < failure.expires_ms {
+    self.returned_effect_wait_failures.push(failure)
+  }
 }
 
 ///|
@@ -11,11 +57,12 @@ fn InstalledLocalEffectWait::observe_returned_failure(
   self : Self,
   reference : InstalledLocalRunRef,
   revision : Int64,
+  expires_ms : Int64,
   issue : InstalledLocalRuntimeIssue,
 ) -> Unit {
   if self.reference == reference &&
     self.failure.map_or(true, prior => prior.0 < revision) {
-    self.failure = Some((revision, issue))
+    self.failure = Some((revision, expires_ms, issue))
   }
 }
 
@@ -24,8 +71,11 @@ fn InstalledLocalEffectWait::after_original_status(
   self : Self,
   wire : String,
   limits : @publication.CommittedPublicationLimits,
+  now : Int64,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  if self.failure is Some((revision, issue)) &&
+  if self.failure is Some((revision, expires_ms, issue)) &&
+    now >= 0L &&
+    now < expires_ms &&
     @publication.decode_run_wait_state(
       wire,
       limits.wire_bytes,
@@ -307,7 +357,14 @@ async fn wait_original_installed_run(
               reference,
               now,
               realization~,
-            ).bind(wire => observer.after_original_status(wire, limits))
+            ).bind(wire => {
+              if owner is LocalStatus(lease, _) {
+                for failure in original.returned_effect_wait_failures {
+                  failure.lend(observer, lease.connection)
+                }
+              }
+              observer.after_original_status(wire, limits, now().to_int64())
+            })
             installed_local_wait_after_model_return(
               state,
               reference,

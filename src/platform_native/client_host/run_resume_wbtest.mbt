@@ -92,6 +92,124 @@ fn resume_test_approved(
 
 ///|
 #cfg(target="native")
+fn resume_test_metadata(
+  record : NativeClientRunRecord,
+) -> NativeClientOriginalCheckpointMetadata {
+  let checkpoint = record.checkpoint.unwrap()
+  {
+    checkpoint_cid: checkpoint.artifact.checkpoint_cid,
+    run_definition_cid: @publication.publication_contract_identity(
+      record.definition,
+    ),
+    revision: record.revision,
+    cancellation_requested: record.cancellation_requested(),
+    state: checkpoint.state,
+  }
+}
+
+///|
+#cfg(target="native")
+test "an early Effect refusal has the original revision without a competing claim" {
+  let database = epoch_test_database("client-effect-unclaimed-refusal")
+  let (journal, request, approved) = resume_test_approved(database)
+  guard journal.lookup(request, true) is Ok(Retained(original)) else {
+    fail("original approval missing")
+  }
+  assert_eq(
+    saved_effect_unclaimed_failure_revision(
+      original,
+      resume_test_metadata(approved),
+      1000L,
+    ),
+    Some(approved.revision),
+  )
+  assert_eq(original.checkpoint.unwrap().resume_intent.unwrap().generation, 0L)
+  assert_true(original.checkpoint.unwrap().effect_ledger.is_empty())
+  database.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
+test "an early Effect refusal cannot borrow the revision of a competing claim" {
+  let a = epoch_test_database("client-effect-competing-refusal")
+  let (journal_a, request, approved) = resume_test_approved(a)
+  let selected = resume_test_metadata(approved)
+  let b = epoch_test_database("client-effect-competing-refusal")
+  let journal_b = open_native_client_run_journal(b, 8).unwrap()
+  let operations = standalone_journal_access(b)
+  guard resume_test_claim(
+      journal_b,
+      request,
+      "second-host",
+      1000L,
+      100L,
+      resume_test_binding(),
+      () => true,
+      expected_revision=Some(selected.revision),
+      operations~,
+    )
+    is Ok(Claimed(claim)) else {
+    fail("second Host did not claim the original approval")
+  }
+  guard journal_a.lookup(request, true) is Ok(Retained(restored)) else {
+    fail("original approval missing during first Host restoration")
+  }
+  assert_eq(restored.revision, approved.revision + 1L)
+  assert_eq(
+    saved_effect_unclaimed_failure_revision(restored, selected, 1001L),
+    None,
+  )
+  assert_eq(
+    saved_effect_unclaimed_failure_revision(
+      restored,
+      resume_test_metadata(restored),
+      1001L,
+    ),
+    None,
+  )
+  let reads = Some(operations.reads)
+  let completed = journal_b
+    .transaction_with_reads(
+      () => {
+        journal_b
+        .require_current_effect_resume_record_locked(claim, 1001L, reads~)
+        .bind(record => {
+          saved_effect_unsent_refusal_successor(
+            record.checkpoint.unwrap(),
+            claim,
+            1001L,
+          ).bind(checkpoint => {
+            journal_b.save_with_operations(
+              { ..record, checkpoint: Some(checkpoint), },
+              operations~,
+            )
+          })
+        })
+      },
+      reads~,
+    )
+    .unwrap()
+  let checkpoint = completed.checkpoint.unwrap()
+  assert_eq(checkpoint.state.status, @publication.Failed)
+  assert_eq(
+    checkpoint.resume_intent.unwrap().generation,
+    claim.claim.generation,
+  )
+  assert_true(checkpoint.effect_ledger.is_empty())
+  assert_eq(
+    saved_effect_unclaimed_failure_revision(
+      completed,
+      resume_test_metadata(restored),
+      1002L,
+    ),
+    None,
+  )
+  b.close_checked().unwrap()
+  a.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
 test "Native pre-claim approval fences a competing exact-revision claim" {
   let database = epoch_test_database("client-resume-first-claim")
   let (journal, request, approved) = resume_test_approved(database)
