@@ -416,6 +416,20 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
 }
 
 ///|
+fn local_effect_proposal_failure_message(
+  message : String,
+  primary : LocalCommandPreparationIssue?,
+) -> String {
+  if message == "LocalOriginalEffectProposalsUnavailable" &&
+    primary
+    is Some(CommandBusinessEffectProposals(HostExecution(_)) as original) {
+    message + ":" + command_preparation_cleanup_cause(original)
+  } else {
+    message
+  }
+}
+
+///|
 // Fixed preparation messages contain no supplied values or authored text.
 // Other original command messages are bounded and quoted for terminal safety.
 fn local_command_failure_text(
@@ -469,12 +483,8 @@ fn local_command_failure_text(
         message + ":" + cause
       }
     }
-  } else if message == "LocalOriginalEffectProposalsUnavailable" &&
-    primary
-    is Some(CommandBusinessEffectProposals(HostExecution(_)) as original) {
-    message + ":" + command_preparation_cleanup_cause(original)
   } else {
-    message
+    local_effect_proposal_failure_message(message, primary)
   }
   // Legacy failures can carry complete cancellation/Unknown or saved-Run
   // recovery metadata. Only the original typed preparation rejection selects

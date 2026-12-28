@@ -100,6 +100,67 @@ test "public run failure correlation preserves Unknown cleanup responsibility an
 }
 
 ///|
+test "Effect proposal execution label precedes fresh submission correlation" {
+  local_command_diagnostic_reset()
+  let reference = cli_nonce_reference("original-nonce")
+  let explicit : LocalRunSubmission = {
+    reference,
+    attempt: "original-attempt",
+    fresh: false,
+  }
+  let fresh = { ..explicit, fresh: true, }
+  let original = "LocalOriginalEffectProposalsUnavailable"
+  let labelled = original + ":EffectHostCompute"
+  let correlation = " originalSubmissionRequestId=" +
+    @local_host.native_client_submission_request_id(reference) +
+    " originalOperationAttemptId=original-attempt" +
+    " (reconcile with lookup-request; do not resend this operation)"
+  let cases : Array[(String, LocalCommandPreparationIssue, String)] = [
+    (
+      original,
+      CommandBusinessEffectProposals(
+        HostExecution(
+          Compute(Failure("PRIVATE_VALUE PRIVATE_BODY /private/path")),
+        ),
+      ),
+      labelled,
+    ),
+    (
+      original,
+      CommandBusinessEffectProposals(ImportObservation(ForeignInput)),
+      original,
+    ),
+    (
+      original + " (the Run failure could not be recorded)",
+      CommandBusinessEffectProposals(HostExecution(Fenced)),
+      original + " (the Run failure could not be recorded)",
+    ),
+  ]
+  for (code, primary, expected) in cases {
+    assert_eq(
+      local_run_submission_failure(explicit, code, primary=Some(primary)),
+      code,
+    )
+    let correlated = local_run_submission_failure(
+      fresh,
+      code,
+      primary=Some(primary),
+    )
+    assert_eq(correlated, expected + correlation)
+    for json in [false, true] {
+      assert_eq(
+        local_command_failure_text(code, json, primary=Some(primary)),
+        "actql-native-client: " + expected,
+      )
+      assert_eq(
+        local_command_failure_text(correlated, json, primary=Some(primary)),
+        "actql-native-client: " + expected + correlation,
+      )
+    }
+  }
+}
+
+///|
 test "Native Result byte refusal omits lookup guidance only with confirmed reclamation" {
   let reference = cli_nonce_reference("original-nonce")
   let fresh : LocalRunSubmission = {
