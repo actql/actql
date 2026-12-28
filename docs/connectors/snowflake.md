@@ -4,9 +4,9 @@ The installed Source reads declared tables and views through Snowflake SQL.
 Features marked ○ are
 [planned](../reference/status.md#status-by-environment).
 
-The installed Source pushes down eligible leading `WHERE` predicates. The
-Host rechecks the original predicate and evaluates the remaining filters
-and aggregates. ○ Staged file reads, writes, and procedure and task commands
+The installed Source can push down eligible leading `WHERE` predicates
+for Sources without a declared read key. The Host rechecks the original
+predicate and evaluates remaining filters and aggregates. ○ Staged file reads, writes, and procedure and task commands
 are planned.
 
 ## Sources
@@ -142,7 +142,7 @@ the Cloud's secret store instead of an environment variable.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The SQL statement selects the required declared columns from a single table or view. |
-| `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
+| `WHERE` | Without a declared read key, the Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
 | `ORDER BY`, `LIMIT` | Eligible single-Source Sort followed by Take can be delegated to the warehouse. See [Ordered reads](#ordered-reads). |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
@@ -158,8 +158,10 @@ order.
 The delegated statement verifies the key across the full input before
 returning the slice. A duplicate key or a violation of the required input
 types or nullability fails the read without rows, even outside the requested
-slice. A leading `WHERE` uses the separate filter path. When a read relies on
-the declared key, validation must cover rows that the predicate excludes.
+slice. For a Source with a declared read key, the leading `WHERE` runs on
+the Host. The Host checks the key across all pages of the original input
+before returning any filtered rows, so it catches duplicates even when the
+filter would discard one of the rows.
 
 ## Preview and reconciliation
 
