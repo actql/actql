@@ -3574,18 +3574,20 @@ async function checkProjectModelApproval() {
   await listening;
   try {
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
-    const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
-    assert(runtime);
     for (const entry of ['cli', 'sdk'] as const) {
+      // The public CLI resolves its runtime from the Native platform package.
+      // Adopt its library paths before opening the same installation through it.
+      const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       for (const sources of ['file', 'file-rest'] as const) {
         const before = modelSends;
         const name = `${entry}-${sources}`;
         const project = join(root, name);
         const home = join(root, 'home-' + name);
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
-          ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+          ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
         await mkdir(home, {mode: 0o700});
-        await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate, sources],
+        await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
+          sources, ...runtimeArguments],
           {cwd: consumer, env, timeout: 30000});
         const program = join(project, 'original.json'), reference = join(project, 'submission.json');
         await writeFile(program, canonicalText(adoptedDirectModelProgram));

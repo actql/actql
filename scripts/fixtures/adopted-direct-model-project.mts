@@ -24,7 +24,8 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 });
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
-  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest') {
+  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest',
+  runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime') {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
   assert.equal(endpoint.protocol, 'https:');
@@ -34,7 +35,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   assert.equal(endpoint.href, endpoint.origin + endpoint.pathname);
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'The direct Model fixture requires the same-run Native adopter');
-  const runtime = await realpath('node_modules/@actql/local-node/_build/local-runtime');
+  const runtime = await realpath(runtimeDirectory);
   const {sourceSha, platform, localRuntime, binarySha256} = await json(join(runtime, 'artifact.json'));
   assert.equal(sourceSha, expectedSha);
   assert.equal(createHash('sha256').update(await readFile(cli)).digest('hex'), binarySha256);
@@ -143,7 +144,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
 }
 
-const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources] = process.argv.slice(2);
+const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources, runtimeDirectory] = process.argv.slice(2);
 assert(isAdoptedDirectModelCase(caseId));
 assert(sources === undefined || sources === 'file' || sources === 'file-rest');
-await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources);
+await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory);
