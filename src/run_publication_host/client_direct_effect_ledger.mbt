@@ -330,6 +330,7 @@ fn ClientDirectEffectPredecessor::stage_direct_effect_ledger(
       waiting_revision,
       prior,
       (bytes, nodes, depth) => fund(bytes, nodes, depth, 0) is Ok(_),
+      archive_retained=true,
     ) {
     Ok(archive) => archive
     Err(CheckpointLocatorCapacityExceeded) => return Err(EffectDispatchCapacity)
@@ -342,13 +343,9 @@ fn ClientDirectEffectPredecessor::stage_direct_effect_ledger(
       local_run_policy_originals=policy,
       run_observation_originals=observation,
       measure_construction=true,
+      // The archive and locator were retained by the preceding reservations.
       before_construction=Some((bytes, nodes, depth) => {
-        fund(
-          bytes,
-          nodes,
-          depth,
-          archived_locator.body.length() + archive_row.body.length(),
-        )
+        fund(bytes, nodes, depth, 0)
       }),
     ) {
     Ok(body) if body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => body

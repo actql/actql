@@ -939,13 +939,17 @@ test "Checkpoint replacement binds the Run archive to its Control locator" {
     body: client_checkpoint_locator_body(request, artifact, 3L).unwrap(),
   }
   let wire = "{\"original\":\"承認\"}"
+  let original_funding : Array[Int32] = []
   let (locator, archive) = prepare_client_checkpoint_archive(
     original,
     request,
     artifact,
     3L,
     wire,
-    (_, _, _) => true,
+    (bytes, _, _) => {
+      original_funding.push(bytes)
+      true
+    },
   ).unwrap()
   assert_eq(locator.target.namespace_name, "client_checkpoint_id_index")
   assert_eq(locator.target.key, key)
@@ -955,6 +959,23 @@ test "Checkpoint replacement binds the Run archive to its Control locator" {
   assert_eq(archive.expected_revision, None)
   assert_eq(archive.body, @utf8.encode(wire))
   assert_false(@utf8.decode(locator.body).contains("承認"))
+  let incremental_funding : Array[Int32] = []
+  let (funded_locator, funded_archive) = prepare_client_checkpoint_archive(
+    original,
+    request,
+    artifact,
+    3L,
+    wire,
+    (bytes, _, _) => {
+      incremental_funding.push(bytes)
+      true
+    },
+    archive_retained=true,
+  ).unwrap()
+  assert_eq(funded_locator.body, locator.body)
+  assert_eq(funded_archive.body, archive.body)
+  assert_eq(incremental_funding[0], archive.body.length())
+  assert_eq(incremental_funding[1], original_funding[1] - archive.body.length())
   let closed = { ..original, revision: 1L, body: locator.body, }
   let reference = decode_client_checkpoint_locator(closed).unwrap()
   assert_true(reference.is_archived())

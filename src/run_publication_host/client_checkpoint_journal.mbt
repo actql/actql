@@ -1592,6 +1592,7 @@ fn prepare_client_checkpoint_archive(
   waiting_revision : Int64,
   wire : String,
   fund : (Int32, Int32, Int32) -> Bool,
+  archive_retained~ : Bool = false,
 ) -> Result[
   (ClientJournalPhysicalMutation, ClientJournalPhysicalMutation),
   ClientCheckpointLocatorIssue,
@@ -1611,7 +1612,15 @@ fn prepare_client_checkpoint_archive(
       waiting_revision,
       CheckpointArchiveReference(cid),
       fund=Some((bytes, nodes, depth) => {
-        fund(bytes + body.length(), nodes, depth)
+        fund(
+          if archive_retained {
+            bytes
+          } else {
+            bytes + body.length()
+          },
+          nodes,
+          depth,
+        )
       }),
     ) {
     Ok(location) => location
