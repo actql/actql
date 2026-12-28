@@ -365,9 +365,10 @@ for (const capped of [false, true]) {
     assert.equal(manifest.items.length, 2);
     if (capped) {
       assert.equal(manifest.status, 'incomplete');
-      assert.equal(manifest.reason, 'BudgetExceeded');
+      assert.equal(manifest.reason, 'EvaluationBudgetExceeded');
       assert(manifest.items.every(item => item.references === undefined));
       assert.deepEqual(restored.captureScopes, []);
+      assert.equal(restored.sinkCaptureCalls, 0);
     } else assert.equal(manifest.status, 'complete');
     const journal = join(root, 'host', 'state', 'client.sqlite3');
     const counts = originalModelCallCounts(journal, restored.ref.runDefinitionCid);
