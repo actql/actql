@@ -1106,6 +1106,7 @@ priv enum NativeLocalFileEffectTerminalFailure {
   TargetUnavailable
   RetentionLimit
   ExecutionLimit
+  ReviewPreparationCapacityExceeded
   ReviewStoreCapacityExceeded
   SourceRefused(NativeLocalSourceReadFailure)
   WriteValueRefused(NativeLocalEffectWriteValueRefusal)
@@ -1152,6 +1153,9 @@ fn file_effect_terminal_failure(
     | NativeLocalDirectFileEffectIssue::Evidence(
       Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
     ) => Some(SourceRefused(FileListingEvidenceLimit))
+    NativeLocalDirectFileEffectIssue::Review(
+      Persistence(Review(Journal(CapacityExceeded))),
+    ) => Some(ReviewPreparationCapacityExceeded)
     // The capture and Checkpoint are saved by the Store. The final Review
     // reservation belongs to the waiting transaction. A failed rollback
     // still belongs to its original recovery owner.
@@ -1174,6 +1178,10 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
   match self {
     AccountDenied =>
       (@authorization.ACCOUNT_DENIED_CODE, "The Account denied the Effect")
+    ReviewPreparationCapacityExceeded =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect review exceeded the Run's capacity.",
+      )
     ReviewStoreCapacityExceeded => {
       let (code, _) = @publication.unpublished_run_diagnostic()
       (code, "Saving the Effect review exceeded the Store capacity.")

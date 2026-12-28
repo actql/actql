@@ -11,6 +11,7 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
   additional~ : (Int32, Int32, Int32)? = None,
   additional_controls~ : @execution.PreparationRepresentationUnits? = None,
   retain_output~ : Bool = false,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing &&
     self.original_resources is Some(original) &&
@@ -87,6 +88,7 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
     total_retained,
     total_execution,
     raw,
+    optional_limit~,
   )
   .map_err(issue => OriginalResources(@arena.Read(issue)))
   .map(_ => if retain_output { original.retain_metadata_total(total_retained) })

@@ -267,7 +267,6 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
     Store(DigestMismatch),
     Store(PrivateCaptureRollback(Database(CapacityExceeded), Busy)),
     Review(Journal(AuthorizationDenied)),
-    Review(Journal(CapacityExceeded)),
     Review(Journal(PublicationObservation(StateCollision))),
     Review(
       Journal(
@@ -286,6 +285,34 @@ test "Effect review reports only confirmed Store exhaustion across both save bou
       is None,
     )
   }
+}
+
+///|
+test "Effect review distinguishes replacement capacity from an unconfirmed rollback" {
+  let definite = file_effect_terminal_failure(
+    NativeLocalDirectFileEffectIssue::Review(
+      Persistence(Review(Journal(CapacityExceeded))),
+    ),
+  ).unwrap()
+  assert_eq(
+    definite.diagnostic(),
+    (
+      "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect review exceeded the Run's capacity.",
+    ),
+  )
+  let unknown : NativeClientRunJournalIssue = JournalStepFailed(
+    ScopeStep(@sqlite.Rollback, OriginalResourceScopePending, None),
+    Some(CapacityExceeded),
+  )
+  assert_true(unknown.requires_transaction_reconciliation())
+  assert_true(
+    file_effect_terminal_failure(
+      NativeLocalDirectFileEffectIssue::Review(
+        Persistence(Review(Journal(unknown))),
+      ),
+    )
+    is None,
+  )
 }
 
 ///|

@@ -645,6 +645,7 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
           )
       }
       guard capture is Some(capture) else { return Err(CustodyLost) }
+      let construction_unavailable = Ref(false)
       let replacement = match
         @host.prepare_client_checkpoint_replacement(
           before,
@@ -656,13 +657,9 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
           persisted.artifact,
           at,
           (bytes, nodes, depth) => {
-            self.prepare_model_entry_construction(
-              Some(bytes),
-              nodes~,
-              depth~,
-              retain_output=true,
+            self.fund_checkpoint_replacement(
+              bytes, nodes, depth, construction_unavailable,
             )
-            is Ok(_)
           },
           value => queries.prepare_run_decode(value),
           model_lease=Some(claim.lease),
@@ -670,6 +667,8 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
           target_capture=Some((capture, [])),
         ) {
         Ok(replacement) => replacement
+        Err(ReplacementCapacityExceeded) if construction_unavailable.val =>
+          return Err(CustodyLost)
         Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)
         Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
         Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
@@ -686,6 +685,41 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
     },
     reads~,
   )
+}
+
+///|
+/// A finite construction refusal may be settled after rollback. Losing the
+/// original Read or its backing does not establish that refusal.
+fn NativeLocalJournalCapture::fund_checkpoint_replacement(
+  self : Self,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  construction_unavailable : Ref[Bool],
+) -> Bool {
+  match
+    self.prepare_model_entry_construction(
+      Some(bytes),
+      nodes~,
+      depth~,
+      retain_output=true,
+      optional_limit=true,
+    ) {
+    Ok(_) => true
+    Err(
+      ConfigurationLimit
+      | OriginalResources(
+        Read(
+          Domain(Accounting(Resource(InvalidLimits)))
+          | Read(Resource(RetentionLimit | ExecutionLimit)),
+        ),
+      ),
+    ) => false
+    Err(_) => {
+      construction_unavailable.val = true
+      false
+    }
+  }
 }
 
 ///|

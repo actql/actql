@@ -278,6 +278,7 @@ fn NativeLocalJournalCapture::wait_after_target_read(
       guard @values.epoch_milliseconds_timestamp(now) is Some(at) else {
         return Err(AuthorizationDenied)
       }
+      let construction_unavailable = Ref(false)
       let replacement = match
         prior.prepare_waiting(
           locator,
@@ -286,17 +287,15 @@ fn NativeLocalJournalCapture::wait_after_target_read(
           target,
           at,
           (bytes, nodes, depth) => {
-            self.prepare_model_entry_construction(
-              Some(bytes),
-              nodes~,
-              depth~,
-              retain_output=true,
+            self.fund_checkpoint_replacement(
+              bytes, nodes, depth, construction_unavailable,
             )
-            is Ok(_)
           },
           construction => queries.prepare_run_decode(construction),
         ) {
         Ok(value) => value
+        Err(ReplacementCapacityExceeded) if construction_unavailable.val =>
+          return Err(CustodyLost)
         Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)
         Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
         Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
