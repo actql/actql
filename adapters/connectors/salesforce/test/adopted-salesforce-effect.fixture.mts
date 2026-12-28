@@ -1026,6 +1026,7 @@ export function registerSalesforceApprovalTests() {
       const startedAt = performance.now();
       const signal = AbortSignal.timeout(15_000);
       const targetPath = '/services/data/v62.0/sobjects/' + resource;
+      const expectedReads = [['GET', targetPath + '/describe'], ['GET', targetPath + '/' + id]];
       const calls = () => org.seen.slice(first).map(({method, path}) => [method, path?.split('?')[0]]);
       let savedAnswer: SignedCheckpointAnswer | undefined;
       if (entry !== 'sdk') {
@@ -1142,7 +1143,7 @@ export function registerSalesforceApprovalTests() {
         } finally {await close();}
       }
 
-      assert.deepEqual(calls(), [['GET', targetPath + '/describe'], ['GET', targetPath + '/' + id]]);
+      assert.deepEqual(calls(), expectedReads);
       const grants = reviewerGrants();
       assert.equal(grants.length, entry === 'sdk' ? 0 : 2);
       for (const grant of grants) {
@@ -1186,7 +1187,7 @@ export function registerSalesforceApprovalTests() {
       assert.deepEqual(afterDenied.checkpoint, cold.checkpoint);
       assert.deepEqual(afterDenied.control, cold.control);
       assert.deepEqual(reviewerGrants(), grants);
-      assert.deepEqual(calls(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
+      assert.deepEqual(calls(), expectedReads);
     });
   }
 
