@@ -248,7 +248,9 @@ fn NativeLocalHostConnection::require_distinct_signing_key_locked(
     }
     // An authenticated row is not proof that its original physical generation
     // still exists. Missing or replaced peer custody cannot prove key separation.
-    if self.session.source_root.restore_private_file_projection(other) is Err(_) {
+    if self.session.source_root.restore_private_file_projection(other) is Err(_) &&
+      !(self.configured_effect_signing_root(file.name) is Some(root) &&
+      root.restore_private_file_projection(other) is Ok(_)) {
       return Err(CustodyLost)
     }
     // Offsets refer to the closed AQLPFP01 private export protocol, not a
@@ -443,7 +445,8 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
                   return Err(CustodyLost)
                 }
                 let projection = local_signing_installation_value(
-                  self.host.session.source_root
+                  self.host
+                  .signing_installation_root(self.file.name, self.kind)
                   .adopt_private_file_projection(private_key_file)
                   .map_err(_ => CustodyLost),
                 )
@@ -531,7 +534,8 @@ fn NativeLocalSigningAccountBinding::signing_key_original(
       return Err(SigningOriginalUnavailable)
     }
     let projection = local_signing_original_value(
-      self.host.session.source_root
+      self.host
+      .signing_installation_root(self.file.name, self.kind)
       .restore_private_file_projection(exported)
       .map_err(_ => SigningOriginalUnavailable),
     )
