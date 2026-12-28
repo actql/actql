@@ -1338,9 +1338,11 @@ test('Native CLI settlement keeps the original Model Store capacity failure for 
 });
 
 test('a declared File feeds a Model resumed by Native CLI with registered declarations', async t => {
-  const setup = await installation(t, {fileInput: 'model', modelApproval: true, adoptedTransport: 'local', storeObjects: 11});
+  // The original holds nine Model evidence and five publication reservations
+  // through the named Result commit.
+  const setup = await installation(t, {fileInput: 'model', modelApproval: true, adoptedTransport: 'local', storeObjects: 14});
   const native = await nativeModelFixtureCommand(setup.hostRoot);
-  const requestId = 'signed-native-file-model-capacity';
+  const requestId = 'signed-native-file-model';
   const submissionFile = 'file-model-submission.json';
   const programFile = 'file-model-program.json';
   const {stdout: referenceWire} = await native('new-submission', '--request-id', requestId);
@@ -1364,33 +1366,43 @@ test('a declared File feeds a Model resumed by Native CLI with registered declar
   const runFile = 'file-model-run.json';
   await writeFile(join(setup.hostRoot, runFile), JSON.stringify(lookup.ref), {flag: 'wx', mode: 0o600});
   const approval = native('approve', checkpoint, '--wait', '--json');
-  const approved = await approval.catch((error: NodeJS.ErrnoException & {stderr?: string}) => {
-    assert.equal(typeof error.code, 'number');
-    t.diagnostic(error.stderr?.trim() ?? String(error.code));
-    return undefined;
-  });
-  const checking = native('status', '--ref-file', runFile, '--submission-ref-file', submissionFile, '--json');
+  const responseAfterApproval = JSON.parse((await approval).stdout);
+  const approved = responseAfterApproval.state ?? responseAfterApproval;
+  assert.equal(approved.run_id, waiting.run_id);
+  assert.equal(approved.status, 'succeeded');
+  const refs = ['--ref-file', runFile, '--submission-ref-file', submissionFile];
+  const checking = native('status', ...refs, '--json');
   const saved: {ref: RunReference; submissionRef: typeof submissionRef; state: Awaited<ReturnType<Execution['status']>>} =
     JSON.parse((await checking).stdout);
   assert.deepEqual(saved.ref, lookup.ref);
   assert.deepEqual(saved.submissionRef, submissionRef);
   assert.equal(saved.state.run_id, waiting.run_id);
-  assertModelStoreCapacityFailure(saved.state);
-  if (approved !== undefined) {
-    const reply = JSON.parse(approved.stdout);
-    assert.deepEqual(reply.state ?? reply, saved.state);
-  }
+  assert.equal(saved.state.status, 'succeeded');
+  assert.equal(saved.state.control?.physical_stop, 'confirmed');
   const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
   const originals = readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1);
-  assert.deepEqual(originals.calls.map(call => call.kind), ['saved']);
   assert.equal(originals.runId, waiting.run_id);
+  assert.deepEqual(originals.calls.map(call => call.kind), ['saved']);
   assert.equal(setup.model?.calls(), 1);
-  const cold = await readColdSaved({...setup.coldInput(lookup.ref, false), submissionRef, expectedState: saved.state}, 75_000);
+  const githubRequests = setup.api.seen().length;
+  const reading = native('read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
+    '--format', 'jsonl', '--attempt-id', 'native-file-model-answer-read', '--max-output-bytes', '65536');
+  const rows = (await reading).stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(rows, [{id: 'I_7', outcome: 'ok'}]);
+  const cold = await readColdSaved({...setup.coldInput(lookup.ref, true), submissionRef}, 75_000);
   assert.equal(cold.runId, waiting.run_id);
-  assert.equal(new Set([producing.child.pid, approval.child.pid, checking.child.pid, cold.pid]).size, 4);
+  assert.equal(cold.status, 'succeeded');
+  assert.equal(cold.resultAvailable, true);
+  assert.deepEqual(cold.rows, rows);
   assert.equal(setup.model?.calls(), 1);
   assert.deepEqual(readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1), originals);
   assert.deepEqual(commentSends(setup.api), []);
+  assert.equal(setup.api.seen().length, githubRequests);
+  const pids = [producing.child.pid, approval.child.pid, checking.child.pid, reading.child.pid, cold.pid];
+  assert(pids.every(pid => pid !== undefined && pid !== process.pid));
+  assert.equal(new Set(pids).size, pids.length);
+  t.diagnostic(JSON.stringify({runId: cold.runId, pids, rows, stop: saved.state.control.physical_stop,
+    modelSends: setup.model?.calls(), additionalGithubRequests: setup.api.seen().length - githubRequests}));
 });
 
 test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
