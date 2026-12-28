@@ -13,8 +13,6 @@ jobs:
     env:
       SOURCE_SHA: 17c965daecbedc345b1181554de63707a9ef53e2
       SOURCE_RUN: '52242345324'
-      ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
-      ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -33,7 +31,7 @@ jobs:
           test "$(uname -s)/$(uname -m)" = Linux/x86_64
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           originals="$RUNNER_TEMP/g6-originals"
-          consumer="$ACTQL_TEST_SALESFORCE_PACKED_CONSUMER"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
           mkdir -p "$originals/native" "$originals/node" "$consumer"
           fetch_archive() {
             local id="$1" digest="$2" target="$3"
@@ -62,6 +60,8 @@ jobs:
           console.log(JSON.stringify({sourceSha: material.sourceSha, binarySha256: material.binarySha256}));
           JS
           node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+          printf 'ACTQL_TEST_SALESFORCE_PACKED_CONSUMER=%s\n' "$consumer" >> "$GITHUB_ENV"
+          printf 'ACTQL_TEST_NATIVE_LOCAL_CLI=%s/bin/actql-native-client\n' "$platform" >> "$GITHUB_ENV"
       - name: Exercise the existing signed Query UPDATE from the installed CLI
         env:
           ACTQL_TEST_SALESFORCE_NATIVE_ENTRY: '1'
