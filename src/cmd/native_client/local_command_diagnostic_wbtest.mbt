@@ -878,6 +878,41 @@ test "Checkpoint failure presentation borrows the first closed cause without pri
 }
 
 ///|
+test "Effect proposal stderr distinguishes only the retained execution cause" {
+  local_command_diagnostic_reset()
+  let code = "LocalOriginalEffectProposalsUnavailable"
+  let legacy = "actql-native-client: " + code
+  let compute = CommandBusinessEffectProposals(
+    HostExecution(Compute(Failure("PRIVATE_VALUE PRIVATE_BODY /private/path"))),
+  )
+  let fenced = CommandBusinessEffectProposals(HostExecution(Fenced))
+  let other = CommandBusinessEffectProposals(ImportObservation(ForeignInput))
+  for json in [false, true] {
+    assert_eq(
+      local_command_failure_text(code, json, primary=Some(compute)),
+      legacy + ":EffectHostCompute",
+    )
+    assert_eq(
+      local_command_failure_text(code, json, primary=Some(fenced)),
+      legacy + ":EffectHostFenced",
+    )
+    assert_eq(local_command_failure_text(code, json), legacy)
+    assert_eq(
+      local_command_failure_text(code, json, primary=Some(other)),
+      legacy,
+    )
+    assert_eq(
+      local_command_failure_text(
+        "LocalOriginalModelWorkUnavailable",
+        json,
+        primary=Some(compute),
+      ),
+      "actql-native-client: LocalOriginalModelWorkUnavailable",
+    )
+  }
+}
+
+///|
 test "Effect Mapping rule refusal describes the exact-set fix without retaining values" {
   local_command_diagnostic_reset()
   defer local_command_diagnostic_reset()

@@ -424,8 +424,7 @@ fn local_command_failure_text(
   primary~ : LocalCommandPreparationIssue? = None,
 ) -> String {
   // Borrow the already retained first failure before command cleanup. Only
-  // these two closed legacy fronts disclose constructor labels; no payload,
-  // callback, acquisition or replacement error is evaluated here.
+  // specific legacy failures disclose their closed constructor labels.
   let message = if message == "LocalCheckpointOriginalUnavailable" ||
     message == "LocalCheckpointResolutionUnavailable" {
     match primary {
@@ -470,6 +469,10 @@ fn local_command_failure_text(
         message + ":" + cause
       }
     }
+  } else if message == "LocalOriginalEffectProposalsUnavailable" &&
+    primary
+    is Some(CommandBusinessEffectProposals(HostExecution(_)) as original) {
+    message + ":" + command_preparation_cleanup_cause(original)
   } else {
     message
   }
