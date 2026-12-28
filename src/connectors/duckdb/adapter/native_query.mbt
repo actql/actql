@@ -235,6 +235,15 @@ fn compile_native_filter_select_base(
       }
     }
   }
+  // Imports and returned columns have different physical mappings. Only the
+  // checked projection needs to fit the regular result receiver.
+  let projected = @lower.kernel_output_schema(projection)
+  for index in 0..<@schema.field_count(projected) {
+    let field = @schema.field_at(projected, index).unwrap()
+    if parameter_type(field.contract) is Err(issue) {
+      return Err(Parameter(issue))
+    }
+  }
   let output = { builder: StringBuilder(), remaining: limits.max_sql_bytes, }
   try {
     sql_text(output, "SELECT ")

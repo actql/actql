@@ -176,14 +176,7 @@ test "unsupported expressions remain eligible only for separately offered local 
       "id + 1 > 2", "id > id", "id > 1 AND id < 3", "if(id > 0, true, false)",
     ] {
     let (_, owner) = query_sequence_fixture(filter~)
-    assert_true(
-      @duckdb.check_fixed_compute_static(
-        owner,
-        ["owned_input"],
-        native_compile_limits(),
-      )
-      is Err(UnsupportedPredicate),
-    )
+    assert_fixed_filter_eligibility(owner, predicate_supported=false)
     assert_true(
       @duckdb.compile_native_filter_select(
         owner,
@@ -218,4 +211,110 @@ test "unsupported expressions remain eligible only for separately offered local 
     native_parameter_wire(compiled),
     "{\"type\":{\"id\":\"DOUBLE\"},\"value\":null}",
   )
+}
+
+///|
+fn assert_fixed_filter_eligibility(
+  owner : @lower.BoundPrepared,
+  predicate_supported~ : Bool = true,
+  output_supported~ : Bool = true,
+) -> Unit raise {
+  let candidate = @duckdb.check_fixed_compute_static(
+    owner,
+    ["owned_input"],
+    native_compile_limits(),
+  )
+  match (candidate, predicate_supported, output_supported) {
+    (Ok(_), true, true)
+    | (Err(UnsupportedPredicate), false, true)
+    | (Err(Parameter(UnsupportedType)), true, false) => ()
+    _ => fail("Unexpected fixed filter eligibility.")
+  }
+}
+
+///|
+fn mixed_integer_filter_fixture(projected : String) -> @lower.BoundPrepared {
+  let schema = @schema.from_fields(
+    [
+      (
+        @schema.Unqualified("score"),
+        @value_contract.primitive(@value_contract.NumberType, nullable=false),
+      ),
+      (
+        @schema.Unqualified("value"),
+        @value_contract.primitive(@value_contract.Signed64Type, nullable=true),
+      ),
+    ],
+    max_fields=2,
+    max_name_bytes=100,
+  ).unwrap()
+  let pipeline = @pipeline.check(
+    input_cursor(
+      "[{\"filter\":\"score > 0\",\"as\":\"filtered\"},{\"select\":[\"" +
+      projected +
+      "\"],\"as\":\"selected\"}]",
+    ),
+    [("fixed", schema)],
+    None,
+    None,
+    {
+      max_steps: 2,
+      max_work: 10000,
+      max_text_bytes: 10000,
+      max_nodes: 1000,
+      max_tokens: 1000,
+      max_depth: 100,
+    },
+  ).unwrap()
+  @lower.bind_parameters(
+    @lower.prepare(pipeline, {
+      max_nodes: 100,
+      max_references: 100,
+      max_work: 10000,
+      max_identifier_bytes: 1000,
+    }).unwrap(),
+    None,
+    max_parameters=0,
+    max_name_bytes=0,
+  ).unwrap()
+}
+
+///|
+test "filtering with selected int64 uses Local and preserves every exact result" {
+  let owner = mixed_integer_filter_fixture("value")
+  assert_fixed_filter_eligibility(owner, output_supported=false)
+  let limits = run_limits()
+  let input = @execution.capture_input(
+    owner,
+    0,
+    [
+      input_cursor("{\"score\":0,\"value\":\"7\"}"),
+      input_cursor("{\"score\":1,\"value\":\"-9223372036854775808\"}"),
+      input_cursor("{\"score\":2,\"value\":\"-9007199254740993\"}"),
+      input_cursor("{\"score\":3,\"value\":null}"),
+      input_cursor("{\"score\":4,\"value\":\"9007199254740993\"}"),
+      input_cursor("{\"score\":5,\"value\":\"9223372036854775807\"}"),
+    ],
+    max_rows=limits.max_rows,
+    limits.input_values,
+  ).unwrap()
+  let completed = @execution.execute_generated_sequence(
+    query_generated(owner),
+    [input],
+    compute_test_limits(),
+  ).unwrap()
+  let output = @execution.completed_output(completed, Step(1)).unwrap()
+  let actual = Array::makei(@execution.completed_row_count(output), row => {
+    @execution.completed_output_row_wire(output, row, 100, 1000, 8).unwrap()
+  })
+  assert_eq(actual, [
+    "{\"value\":\"-9223372036854775808\"}", "{\"value\":\"-9007199254740993\"}",
+    "{\"value\":null}", "{\"value\":\"9007199254740993\"}", "{\"value\":\"9223372036854775807\"}",
+  ])
+}
+
+///|
+test "filtering with number output still accepts an unselected int64 input" {
+  let owner = mixed_integer_filter_fixture("score")
+  assert_fixed_filter_eligibility(owner)
 }
