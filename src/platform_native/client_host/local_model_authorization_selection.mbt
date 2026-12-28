@@ -325,7 +325,11 @@ pub fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_origin
         })
       _ => Err(ModelAuthorizationSourceBindingRequired)
     }
-    environment.bind(environment => {
+    // A selected Project extends the registered submission Environment.
+    // The adopted SDK checker already supplies the registered original.
+    environment
+    .bind(prepare_environment)
+    .bind(environment => {
       self
       .prepare_selected_project_file_check(
         selection,
@@ -337,15 +341,13 @@ pub fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_origin
         guard project is Some((environment, _, _)) else {
           return Err(ModelAuthorizationSourceBindingRequired)
         }
-        prepare_environment(environment).bind(environment => {
-          self.model_approval_on_selected_configuration(
-            settings,
-            original,
-            environment,
-            None,
-            project=Some(selection),
-          )
-        })
+        self.model_approval_on_selected_configuration(
+          settings,
+          original,
+          environment,
+          None,
+          project=Some(selection),
+        )
       })
     })
   })
