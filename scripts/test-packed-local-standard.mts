@@ -150,6 +150,22 @@ for (const phase of ['fresh', 'cold']) {
   console.log(run(process.execPath, [mockEffectFixture, phase],
     mockEffectProject, {...mockInferEnvironment, HOME: mockEffectHome}).trimEnd());
 }
+const mockCancelFixture = 'packed-mock-cancel-reuse.mjs';
+for (const fixture of [mockCancelFixture, 'work-observation.fixture.mjs']) {
+  await copyFile(join(repository, 'adapters/host-node/fixtures', fixture), join(root, fixture));
+}
+for (const template of ['churn-risk-mock', 'deal-review-mock'] as const) {
+  const project = join(root, `cancel-reuse-${template}`);
+  const home = join(project, 'home');
+  await mkdir(home, {recursive: true, mode: 0o700});
+  for (const [name, contents] of Object.entries(projectTemplateFiles(template))) {
+    const path = join(project, name);
+    await mkdir(dirname(path), {recursive: true});
+    await writeFile(path, contents, {flag: 'wx', mode: 0o600});
+  }
+  console.log(run(process.execPath, [join(root, mockCancelFixture), template],
+    project, {...mockInferEnvironment, HOME: home}).trimEnd());
+}
 for (const fixture of ['large-default-result.mjs', 'packed-mock-large-default-result.mjs']) {
   await copyFile(join(repository, 'scripts/fixtures', fixture), join(root, fixture));
 }

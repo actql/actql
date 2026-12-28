@@ -475,6 +475,84 @@ test "actual original mock uses same Run entry typed enum output and child-first
 }
 
 ///|
+test "original Mock releases the finished Run's Task for a fresh checked Task" {
+  let calls = Ref(0)
+  let (active, installation, profile, read, ledger, _, _) = original_mock_fixture(
+    calls,
+  )
+  let work = match fixture_finish(active, initial_work=active.work) {
+    Settling(_, work~) => work
+    _ => abort("the original Mock must retain its settlement")
+  }
+  assert_true(
+    @model.acknowledge_model_call_settlement(call_settlement(active).unwrap()),
+  )
+  assert_true(fixture_finish(active, initial_work=work) is Complete(_, ..))
+  assert_eq(calls.val, 1)
+
+  let normalized = @model.original_model_mock_declaration(installation).unwrap()
+  let limits : @environment.ModelTaskLimits = {
+    bodies: {
+      max_bytes: 100000,
+      max_nodes: 10000,
+      max_depth: 100,
+      max_members: 1000,
+    },
+    contracts: { max_nodes: 1000, max_depth: 100, max_text_bytes: 10000, },
+    max_work: 10000000,
+  }
+  let (wire, cid, _) = @environment.read_project_public_model_task_environment(
+    infer_fixture_environment,
+    infer_fixture_environment_cid,
+    [normalized],
+    limits,
+  ).unwrap()
+  let environment = @environment.read(@utf8.encode(wire), cid, limits.bodies).unwrap()
+  let task = @environment.resolve_model_task(
+    @environment.check_model_tasks(environment, limits).unwrap(),
+    "model-task:mock.v1",
+  ).unwrap()
+  let (material, material_cid, retry, _, backoff, _) = @environment.model_mock_execution_materials(
+    profile, normalized, limits,
+  ).unwrap()
+  let next = @environment.read_model_execution_contract(
+    task,
+    @utf8.encode(material),
+    material_cid,
+    limits.bodies,
+    limits.max_work,
+  ).unwrap()
+  let (_, _, prompt, _) = @environment.normalized_public_model_task_materials(
+    normalized,
+  )
+  let read_next = () => {
+    @model.read_original_model_mock_dependencies(
+      installation,
+      next,
+      Some(@utf8.encode(prompt)),
+      Some(@utf8.encode(retry)),
+      Some(@utf8.encode(backoff)),
+      limits.bodies,
+      limits.max_work,
+    )
+  }
+  assert_true(read_next() is Err(_))
+  assert_true(cleanup(active).unwrap())
+  let deps = read_next().unwrap()
+  let admitted = @model.admit_original_model_mock_provider(
+    installation, next, deps,
+  ).unwrap()
+  assert_true(@model.admitted_model_provider_for(admitted, next) is Some(_))
+  assert_eq(calls.val, 1)
+  assert_true(@model.retire_original_model_mock(installation).unwrap())
+  assert_true(@environment.retire_model_mock_profile(profile))
+  @publication_host.settle_client_model_read(read, true).unwrap()
+  assert_true(
+    @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
+  )
+}
+
+///|
 test "actual original mock current revocation refuses before explicit default or override" {
   let calls = Ref(0)
   let (active, installation, profile, read, ledger, current, _) = original_mock_fixture(

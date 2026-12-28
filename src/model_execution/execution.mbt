@@ -1599,6 +1599,11 @@ fn cleanup_model_execution_owned(
       if execution.state.source is Provider(provider) &&
         provider.invocation is OriginalMock(original) {
         original.users -= 1
+        if original.users == 0 {
+          // The last execution returned its checked Task. The installed mock
+          // still owns the declaration and can admit a fresh checked Task.
+          original.task = None
+        }
       }
       // Retire the added adapter captures only after original physical cleanup
       // succeeds. Escaped terminal ACKs still retain their original Owner.
