@@ -994,37 +994,44 @@ test "Effect Plan keeps the registered Query and its downstream Model on one Req
 test "SQL prefilter uses the checked Source and falls back when the request does not fit" {
   let schema =
     #|{"id":{"nullable":false,"type":"number"},"name":{"nullable":false,"type":"string"},"tag":{"nullable":true,"type":"string"}}
-  let declaration = @row_source_host.generate_relation_row_declaration(
-    "operation-source",
-    "fixture",
-    "fixture/0.1",
-    [
-      {
-        resource: "r",
-        resource_kind: "relation",
-        schema_wire: schema,
-        schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema)),
-        request_schema_wire: None,
-        facts_wire: None,
-        acquisition_wire: None,
-      },
-    ],
-    {
-      max_bytes: 10000,
-      max_nodes: 1000,
-      max_depth: 32,
-      max_views: 1,
-      max_fields: 3,
-    },
-    pushdown=Some([[Projection, Filter]]),
+  let key = @row_source_host.relation_candidate_key_facts_wire(
+    ["id"],
+    128,
+    16,
+    8,
   ).unwrap()
   for
-    (predicate, expected) in [
-      ("name = 'a1'", Some("\"name\" = 'a1'")),
-      ("tag = 'a1'", None),
-      ("name = 'é'", None),
-      ("name = 'a1' AND 1 / id > 0", None),
+    (predicate, facts_wire, expected) in [
+      ("name = 'a1'", None, Some("\"name\" = 'a1'")),
+      ("tag = 'a1'", None, None),
+      ("name = 'é'", None, None),
+      ("name = 'a1' AND 1 / id > 0", None, None),
+      ("name = 'a1'", Some(key), None),
     ] {
+    let declaration = @row_source_host.generate_relation_row_declaration(
+      "operation-source",
+      "fixture",
+      "fixture/0.1",
+      [
+        {
+          resource: "r",
+          resource_kind: "relation",
+          schema_wire: schema,
+          schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema)),
+          request_schema_wire: None,
+          facts_wire,
+          acquisition_wire: None,
+        },
+      ],
+      {
+        max_bytes: 10000,
+        max_nodes: 1000,
+        max_depth: 32,
+        max_views: 1,
+        max_fields: 3,
+      },
+      pushdown=Some([[Projection, Filter]]),
+    ).unwrap()
     let plan = effect_operation_source_plan_fixture(
       source_declaration=Some(declaration),
       document_for=Some(document => {
