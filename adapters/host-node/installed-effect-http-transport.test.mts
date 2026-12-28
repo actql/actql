@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledCreateHttp, bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
-import {createOriginalUndiciFetch, originalModelHttpEndpoint, prepareOriginalUndiciFetch,
+import {createOriginalUndiciFetch, prepareOriginalUndiciFetch,
   standardOriginalModelAcquisitionLimits} from './original-model-http-transport.mjs';
 
 import type {TestContext} from 'node:test';
@@ -139,7 +139,15 @@ test('the installed Effect sends the exact conditional GCS PATCH target over HTT
   const server = await openHttpsExchangeFixture(t, {routes: [{method: 'PATCH', pathname,
     handle: () => ({status: 200, headers: {'x-goog-metageneration': '3'}, body: '{"metageneration":"3"}'})}]});
   const endpoint = server.origin + target;
-  assert.throws(() => originalModelHttpEndpoint(endpoint, 'ModelEndpointRefused'), {code: 'ModelEndpointRefused'});
+  assert.throws(() => createOriginalUndiciFetch({
+    endpoint,
+    requestLimits: {maxBytes: Buffer.byteLength(patch), maxHeaderBytes: 16384, maxHeaders: 32},
+    responseLimits: {maxBytes: 4096, maxChunkBytes: 4096, maxChunks: 256, maxHeaderBytes: 16384,
+      observedHeaders: []},
+    physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
+    certificateAuthority: server.ca,
+  }), {code: 'UndiciOriginalEndpointUnavailable'});
+  assert.deepEqual(server.seen(), []);
 
   const operation = 'gcs:object:metadata:update';
   const credentialUses: Readonly<Record<string, unknown>>[] = [];

@@ -319,10 +319,6 @@ function selectOriginalUndiciFetch({endpoint, requestLimits, responseLimits, phy
 
 // Normalize neither the installed path nor its authority. The connector and
 // SDK must hand the exact selected endpoint to the same physical transport.
-export function originalModelHttpEndpoint(endpoint: string, code: string, {allowHttp = false} = {}): URL {
-  return checkedOriginalHttpEndpoint(endpoint, code, allowHttp);
-}
-
 function checkedOriginalHttpEndpoint(endpoint: string, code: string, allowHttp: boolean): URL {
   let url: URL;
   try { url = new URL(endpoint); } catch { throw issue(code); }
