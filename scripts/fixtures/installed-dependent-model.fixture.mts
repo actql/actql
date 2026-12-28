@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {promisify} from 'node:util';
@@ -16,17 +16,22 @@ const execFileAsync = promisify(execFile);
 const joinedModelClient = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {dirname, join} from 'node:path';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
-const [project, phase, input, mode, certificate, effectResult] = process.argv.slice(1);
+const [project, phase, input, mode, certificate, effectResult, unknownHandoff] = process.argv.slice(1);
 const denied = phase.endsWith('-without-infer');
 const submitting = phase.startsWith('submit');
 const replyLoss = phase.endsWith('-reply-loss');
+const observeOnly = phase === 'read-reply-loss';
 process.chdir(project);
 let host, listener, client, replyLossObservation, hostClose;
+function observeRunState(state) {
+  return {status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
+    hasCheckpoint: state.checkpoint != null, resultAvailable: state.result_available};
+}
 try {
   const local = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory: project}};
   if (mode === 'remote') {
@@ -65,8 +70,11 @@ try {
         if (original.kind === 'ready') {
           const attached = await client.attach(original.admission.ref);
           const state = await attached.status({signal});
-          runState = {status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
-            hasCheckpoint: state.checkpoint != null, resultAvailable: state.result_available};
+          runState = observeRunState(state);
+          if (unknownHandoff !== undefined) {
+            await writeFile(unknownHandoff, JSON.stringify({ref: attached.ref, submissionRef,
+              pid: process.pid, runId: state.run_id, runState}), {flag: 'wx', mode: 0o600});
+          }
         }
       } catch (refused) {
         observationError = refused.code ?? refused.name;
@@ -79,7 +87,17 @@ try {
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.admission.ref, run.ref);
   const signal = () => AbortSignal.timeout(15000);
-  if (replyLoss) {
+  if (observeOnly) {
+    const state = await run.status({signal: signal()});
+    assert.notEqual(process.pid, inputValue.pid);
+    assert.equal(state.run_id, inputValue.runId);
+    assert.deepEqual(observeRunState(state), inputValue.runState);
+    assert.equal(state.result_available, false);
+    assert.equal(state.checkpoint ?? null, null);
+    await assert.rejects(run.result(effectResult).all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    replyLossObservation = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status,
+      runState: observeRunState(state)};
+  } else if (replyLoss) {
     const state = submitting ? await run.wait({until: 'terminal', signal: signal()}) : await run.status();
     assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
     assert.equal(state.control.physical_stop, 'confirmed');
@@ -219,12 +237,16 @@ export function retainedDependentModelPrefix(project: string, ref: RunReference)
 }
 
 export type JoinedModelPhase = 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer' |
-  'submit-reply-loss' | 'saved-reply-loss' | 'submit-for-approval' | 'approve-saved';
+  'submit-reply-loss' | 'saved-reply-loss' | 'read-reply-loss' | 'submit-for-approval' | 'approve-saved';
 
 export async function invokeJoinedModelClient(consumer: string, project: string, mode: 'local' | 'remote', certificate: string,
-  environment: NodeJS.ProcessEnv, phase: JoinedModelPhase, path: string, effectResult?: string) {
+  environment: NodeJS.ProcessEnv, phase: JoinedModelPhase, path: string, effectResult?: string, unknownHandoff?: string) {
   const processArgs = ['--input-type=module', '-e', joinedModelClient, project, phase, path, mode, certificate];
   if (effectResult !== undefined) processArgs.push(effectResult);
+  if (unknownHandoff !== undefined) {
+    assert(effectResult);
+    processArgs.push(unknownHandoff);
+  }
   const child = execFileAsync(process.execPath, processArgs, {
     // Two durable approvals each include signing and revalidation.
     // Bound the process separately from the wait after each reply.
@@ -252,9 +274,11 @@ export async function checkOrderedFileModelReplyLoss(context: Parameters<typeof 
         const target = join(project, 'mock/data.json');
         const before = await effectTargetSnapshot(target);
         assert.equal(before.bytes, fixture.before);
+        const unknownHandoff = join(inputs.root, 'unknown-original.json');
         const invoke = (phase: JoinedModelPhase, path: string) =>
-          invokeJoinedModelClient(consumer, project, 'local', certificate, inputs.environment, phase, path, fixture.resultName);
-        const initial = await invoke('submit-reply-loss', join(project, fixture.document)).catch(error => {
+          invokeJoinedModelClient(consumer, project, 'local', certificate, inputs.environment, phase, path,
+            fixture.resultName, unknownHandoff);
+        const initial = await invoke('submit-reply-loss', join(project, fixture.document)).catch(async error => {
           const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
           let counts: unknown;
           try {
@@ -270,6 +294,22 @@ export async function checkOrderedFileModelReplyLoss(context: Parameters<typeof 
           }
           console.error(JSON.stringify({stage: 'submit-reply-loss', providerCalls: providerCalls(),
             journal: counts ?? 'unavailable'}));
+          try {
+            const original = JSON.parse(await readFile(unknownHandoff, 'utf8'));
+            assert.equal(providerCalls(), 2);
+            const prefix = retainedDependentModelPrefix(project, original.ref);
+            const reopened = await invoke('read-reply-loss', unknownHandoff);
+            assert.equal(reopened.original.clientClose, 'returned');
+            assert.deepEqual(reopened.original.ref, original.ref);
+            assert.deepEqual(retainedDependentModelPrefix(project, reopened.original.ref), prefix);
+            assert.deepEqual(await effectTargetSnapshot(target), before);
+            assert.equal(providerCalls(), 2);
+            console.error(JSON.stringify({stage: 'cold-original-submission', pid: reopened.pid,
+              runState: original.runState, additionalProviderCalls: 0, targetUnchanged: true}));
+          } catch (observationError) {
+            console.error(JSON.stringify({stage: 'cold-original-submission',
+              issue: observationError instanceof Error ? observationError.name : 'unknown'}));
+          }
           throw error;
         });
         assert.equal(initial.original.clientClose, 'returned');
