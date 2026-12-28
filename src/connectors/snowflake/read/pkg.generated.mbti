@@ -57,7 +57,7 @@ pub fn prepared_read_acquisition(PreparedRead) -> @client_row_source_host.RowAcq
 
 pub fn prepared_read_projection(PreparedRead) -> @description.ReadProjection
 
-pub fn project_statement_first_result(Bytes, @catalog.ResponseLimits, Array[(String, @value_contract.Contract)], Int32, String?) -> Result[(@catalog.ResultSet, Array[Array[@value_admission.CheckedValue]]), ReadIssue]
+pub fn project_statement_first_result(Bytes, @catalog.ResponseLimits, Array[(String, @value_contract.Contract)], Int32, String?, ordered_envelope? : Bool) -> Result[(@catalog.ResultSet, Array[Array[@value_admission.CheckedValue]]), ReadIssue]
 
 pub fn project_statement_partition(Bytes, @catalog.ResultSet, Int32, @catalog.ResponseLimits) -> Result[Array[Array[@value_admission.CheckedValue]], ReadIssue]
 

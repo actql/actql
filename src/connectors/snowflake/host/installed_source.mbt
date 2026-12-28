@@ -183,6 +183,7 @@ pub fn admit_snowflake_http_source(
         description_limits,
         declaration_limits,
         key_facts_geometry~,
+        declared_key=key is Some(_),
       )
     }) {
     Ok(value) => value
@@ -242,6 +243,60 @@ pub fn admit_snowflake_http_source(
       let request_id = @read.statement_request_id_for_invocation(
         selection.invocation_cid,
       )
+      let contracts = []
+      for index, name in names {
+        guard selection.column_contract(index) is Some(contract) else {
+          return Err(InvalidResponse)
+        }
+        contracts.push((name, contract))
+      }
+      if selection.ordered_query(
+          @description.read_projection_statement(projection),
+          @description.snowflake_ordered_sql_dialect(projection),
+          size.request_bytes,
+        )
+        is Some(ordered) {
+        let witness = @local.installed_http_order_witness_columns(
+          number=@contract.decimal_contract(19, 0, nullable=false).unwrap(),
+        )
+        if @local.installed_http_ordered_column_contracts(
+            contracts.map(field => field.1),
+            witness~,
+          )
+          is Some(ordered_contracts) &&
+          @description.snowflake_ordered_projection(projection, ordered.sql)
+          is Some(projected) &&
+          @read.prepare_statement_request_material(
+            projected,
+            index => selection.column_contract(index),
+            request_id,
+            warehouse,
+            role,
+            timeout,
+            size.request_bytes,
+          )
+          is Ok(request) {
+          let names = names + witness.map(field => field.0)
+          let limits = {
+            ..response,
+            max_columns: Int32::max(response.max_columns, names.length()),
+            max_name_units: witness.fold(init=response.max_name_units, (
+              max,
+              field,
+            ) => Int32::max(max, field.0.length())),
+          }
+          return Ok(
+            snowflake_statement_codec(
+              request,
+              names.mapi((index, name) => (name, ordered_contracts[index])),
+              limits,
+              max_contract_pairs,
+              poll_delay.to_int64(),
+              ordered=Some(ordered),
+            ),
+          )
+        }
+      }
       guard selection.prepare_with_leading_filter(
           projection,
           (projection, expression) => {
@@ -265,13 +320,6 @@ pub fn admit_snowflake_http_source(
         )
         is Ok((_, request)) else {
         return Err(InvalidResponse)
-      }
-      let contracts = []
-      for index, name in names {
-        guard selection.column_contract(index) is Some(contract) else {
-          return Err(InvalidResponse)
-        }
-        contracts.push((name, contract))
       }
       Ok(
         snowflake_statement_codec(

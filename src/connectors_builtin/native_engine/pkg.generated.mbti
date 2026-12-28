@@ -31,8 +31,6 @@ pub fn finish_installed_duckdb_ordered_read(ClientDuckDBOrderedRead, @client_row
 
 pub fn installed_compute_engine_capability(String) -> @connector_sdk.CapabilityDescription?
 
-pub fn installed_duckdb_order_shape(@run_publication_host.PreparedClientProgram) -> Bool
-
 pub fn installed_duckdb_ordered_statement(ClientDuckDBOrderedRead) -> String
 
 pub fn installed_duckdb_static_source_order(@client_local_host.ClientInstalledWholeSourceCapacity, String, String, Int32, Int32) -> @run_publication_host.ClientStaticSourcePushdown?

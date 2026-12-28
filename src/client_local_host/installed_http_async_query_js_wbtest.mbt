@@ -59,6 +59,7 @@ async test "asynchronous HTTP query keeps its original submit and handle through
       },
       AsyncQuery(
         {
+          ordered: None,
           request: (phase, handle, _) => {
             let path = match (phase, handle) {
               (SubmitQuery, None) => "/statements"

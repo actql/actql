@@ -227,6 +227,68 @@ pub fn admit_bigquery_http_source(
         is Ok(job) else {
         return Err(InvalidResponse)
       }
+      let contracts = []
+      for index in 0..<names.length() {
+        guard selection.column_contract(index) is Some(contract) else {
+          return Err(InvalidResponse)
+        }
+        contracts.push(contract)
+      }
+      // The candidate is selected before any lease can submit a request. If
+      // the physical schema or request extent cannot carry the proof, keep the
+      // existing full reader and let Common execute Sort/Take.
+      if selection.ordered_query(
+          @catalog.read_projection_statement(projection),
+          @catalog.bigquery_ordered_sql_dialect(projection),
+          size.request_bytes,
+        )
+        is Some(ordered) {
+        let witness = @local.installed_http_order_witness_columns()
+        if @local.installed_http_ordered_column_contracts(contracts)
+          is Some(ordered_contracts) &&
+          @catalog.bigquery_ordered_projection(projection, ordered.sql, witness)
+          is Some(projected) &&
+          @read.prepare_job_transport(
+            projected,
+            job,
+            maximum,
+            max_results,
+            timeout,
+            size.request_bytes,
+          )
+          is Ok(transport) {
+          let geometry = witness.fold(init=0, (bytes, field) => {
+            bytes + field.0.length() + 7
+          })
+          let limits = {
+            ..query_limits,
+            description: {
+              ..description_limits,
+              max_fields: Int64::min(
+                2147483647L,
+                description_limits.max_fields.to_int64() +
+                witness.length().to_int64(),
+              ).to_int(),
+              max_name_bytes: Int64::min(
+                2147483647L,
+                description_limits.max_name_bytes.to_int64() +
+                geometry.to_int64(),
+              ).to_int(),
+            },
+          }
+          return Ok(
+            bigquery_installed_job_codec(
+              transport,
+              projected,
+              job,
+              ordered_contracts,
+              limits,
+              poll.to_int64(),
+              ordered=Some(ordered),
+            ),
+          )
+        }
+      }
       guard selection.prepare_with_leading_filter(
           projection,
           (projection, expression) => {
@@ -249,13 +311,6 @@ pub fn admit_bigquery_http_source(
         )
         is Ok((projection, transport)) else {
         return Err(InvalidResponse)
-      }
-      let contracts = []
-      for index in 0..<names.length() {
-        guard selection.column_contract(index) is Some(contract) else {
-          return Err(InvalidResponse)
-        }
-        contracts.push(contract)
       }
       Ok(
         bigquery_installed_job_codec(

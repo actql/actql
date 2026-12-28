@@ -36,6 +36,7 @@ pub fn bigquery_installed_job_codec(
   column_contracts : Array[@contract.Contract],
   limits : @catalog.QueryLimits,
   delay : Int64,
+  ordered~ : @local.InstalledHttpOrderedQuery? = None,
 ) -> @local.InstalledHttpAsyncQueryCodec[@local.InstalledHttpSourceCodecIssue] {
   let (_, handle, _) = @catalog.query_job_reference(job)
   let columns = @catalog.read_projection_fields(projection)
@@ -51,6 +52,7 @@ pub fn bigquery_installed_job_codec(
     )
   }
   {
+    ordered,
     request: (phase, original_handle, _) => {
       guard phase is SubmitQuery || original_handle == Some(handle) else {
         return Err(IdentityMismatch)

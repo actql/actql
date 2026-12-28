@@ -424,9 +424,15 @@ fn admit_installed_projected_http_reader(
       AsyncQuery(selection => {
         project(selection).bind(selected => {
           prepare(selection).map(codec => {
+            let width = selected.1 +
+              (if codec.ordered is Some(_) {
+                installed_http_order_witness_columns().length()
+              } else {
+                0
+              })
             let quote = installed_projected_response_accountant(
               limits,
-              selected.1,
+              width,
               size.request_bytes,
               (_, _) => Ok(None),
             )

@@ -65,7 +65,7 @@ pub fn compile_native_source_order(
     return Err(UnsupportedShape)
   }
   guard @planning.checked_ordered_source_take(assessment)
-    is Some({ count, offset, take_step, }) &&
+    is Some({ order: _, count, offset, take_step, }) &&
     ordered_kernel.val is Some(kernel) else {
     return Err(UnsupportedShape)
   }

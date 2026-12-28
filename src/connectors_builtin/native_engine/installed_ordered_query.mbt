@@ -40,7 +40,7 @@ async fn InstalledNativeWholeTransport::validated_query(
 ) -> Result[ClientDuckDBOrderedRead?, Unit] noraise {
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
   let bounds = self.bounds.result
-  guard installed_duckdb_order_shape(prepared) &&
+  guard @local.installed_ordered_source_shape(prepared) &&
     client_duckdb_order_candidate(
       capacity,
       source.database_schema,

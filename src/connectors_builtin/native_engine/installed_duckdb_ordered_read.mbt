@@ -17,21 +17,6 @@ pub struct ClientDuckDBOrderedRead {
 }
 
 ///|
-pub fn installed_duckdb_order_shape(
-  prepared : @publication.PreparedClientProgram,
-) -> Bool {
-  let graph = @publication.prepared_client_graph(prepared)
-  // The public Program still has a captured prefix. Its adopted whole-Source
-  // Plan later exposes that same occurrence as a supplied input.
-  let supplied = graph.supplied_slots_count()
-  let captured = @strategy.graph_captured_prefix(graph)
-  ((supplied == 0 && captured == 1) || (supplied == 1 && captured == 0)) &&
-  !@strategy.graph_program_has_effects(graph) &&
-  @publication.prepared_client_serialization_occurrences(prepared).is_empty() &&
-  @publication.prepared_client_composed_infer_occurrences(prepared) is Some([])
-}
-
-///|
 /// Compile the actual candidate used by both static disclosure and the Source
 /// reader. The reader alone admits the second statement against measured use.
 fn client_duckdb_order_candidate(
@@ -138,7 +123,7 @@ pub fn prepare_installed_duckdb_ordered_read(
   header_bytes : Int64,
   widest_row_bytes : Int64,
 ) -> Result[ClientDuckDBOrderedRead?, @row_source_host.RowHostIssue] {
-  guard installed_duckdb_order_shape(prepared) &&
+  guard @local.installed_ordered_source_shape(prepared) &&
     whole_rows >= 0 &&
     whole_rows <= max_rows &&
     whole_cells >= 0L &&

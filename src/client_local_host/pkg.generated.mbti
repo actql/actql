@@ -870,6 +870,10 @@ pub fn installed_http_list_catalog(InstalledHttpSourceAdoption, String, Array[@d
 
 pub fn installed_http_list_json_body(Array[(String, InstalledHttpListJsonField)], Int32) -> String raise @encode_core.EncodeFailure
 
+pub fn installed_http_order_witness_columns(number? : @value_contract.Contract) -> Array[(String, @value_contract.Contract)]
+
+pub fn installed_http_ordered_column_contracts(Array[@value_contract.Contract], witness? : Array[(String, @value_contract.Contract)]) -> Array[@value_contract.Contract]?
+
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
 pub fn installed_http_source_admission(InstalledHttpSourceDefinition) -> InstalledHttpSourceAdmission
@@ -1001,6 +1005,8 @@ pub fn installed_node_model_caller_control_inventory(@model_execution.ModelProvi
 pub fn installed_node_model_deadline_capacity() -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_node_model_sdk_v4_request_capacity(Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_ordered_source_shape(@run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn installed_original_explanation_capture_wires(ClientOriginalExplanationCapture) -> Result[(String, String), ClientOriginalExplanationCaptureIssue]
 
@@ -3271,6 +3277,7 @@ pub(all) enum InstalledEffectPreviewDispatchIssue {
 type InstalledEffectPreviewDispatchKeys
 
 pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
+  ordered : InstalledHttpOrderedQuery?
   request : (@connector_io.AsyncQueryPhase[String], String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]
   consume : (@connector_io.AsyncQueryPhase[String], String?, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpAsyncQueryProjection, Issue]
 }
@@ -3355,6 +3362,11 @@ pub(all) struct InstalledHttpListPreparation {
 pub(all) enum InstalledHttpListVerification {
   AfterFinalPage(InstalledHttpListObservation)
   AfterEveryPage(InstalledHttpListObservation)
+}
+
+pub struct InstalledHttpOrderedQuery {
+  sql : @query_planning.OrderedSourceSql
+  // private fields
 }
 
 pub(all) struct InstalledHttpProfilePublication {
@@ -3660,6 +3672,7 @@ pub struct InstalledHttpSourceReadSelection {
 pub fn InstalledHttpSourceReadSelection::column_contract(Self, Int32) -> @value_contract.Contract?
 pub fn InstalledHttpSourceReadSelection::columns(Self) -> Array[String]?
 pub fn InstalledHttpSourceReadSelection::leading_row_filter(Self) -> InstalledHttpSourceQueryFilter?
+pub fn InstalledHttpSourceReadSelection::ordered_query(Self, String, @query_planning.OrderedSqlDialect, Int32) -> InstalledHttpOrderedQuery?
 pub fn[T, Prepared, Issue] InstalledHttpSourceReadSelection::prepare_with_leading_filter(Self, T, (T, @lowering_relation.Expression) -> Result[(T, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason], (T) -> Result[Prepared, Issue]) -> Result[(T, Prepared), Issue]
 pub fn InstalledHttpSourceReadSelection::request_wire(Self) -> String?
 pub fn InstalledHttpSourceReadSelection::source_identity(Self) -> (String, String)?

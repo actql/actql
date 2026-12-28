@@ -206,6 +206,7 @@ pub fn project_result_set_with_contracts(
   limits : ResponseLimits,
   contracts : Array[(String, @contract.Contract)],
   max_contract_pairs : Int32,
+  ordered_envelope~ : Bool = false,
 ) -> Result[ResultSet, ResponseIssue] {
   if max_contract_pairs <= 0 ||
     contracts.is_empty() ||
@@ -215,7 +216,7 @@ pub fn project_result_set_with_contracts(
   project_result_set_original(
     bytes,
     limits,
-    Some((contracts, max_contract_pairs)),
+    Some((contracts, max_contract_pairs, ordered_envelope)),
   )
 }
 
@@ -223,7 +224,7 @@ pub fn project_result_set_with_contracts(
 fn project_result_set_original(
   bytes : Bytes,
   limits : ResponseLimits,
-  expected : (Array[(String, @contract.Contract)], Int32)?,
+  expected : (Array[(String, @contract.Contract)], Int32, Bool)?,
 ) -> Result[ResultSet, ResponseIssue] {
   let root = match response_root(bytes, limits) {
     Ok(value) => value
@@ -266,7 +267,7 @@ fn project_result_set_original(
     }
     columns.push(column)
   }
-  if expected is Some((contracts, max_pairs)) {
+  if expected is Some((contracts, max_pairs, ordered_envelope)) {
     if contracts.length() != columns.length() {
       return Err(ContractMismatch("column_count"))
     }
@@ -275,7 +276,15 @@ fn project_result_set_original(
       if observed.name != name {
         return Err(ContractMismatch(name))
       }
-      let same = @contract.type_equal(observed.contract, contract, max_pairs) catch {
+      // UNION with the witness can alter reported nullability. The ordered
+      // decoder admits the wire envelope and the shared receipt checks real
+      // rows against each exact original contract.
+      let observed_type = if ordered_envelope {
+        @contract.with_nullability(observed.contract, contract.nullable)
+      } else {
+        observed.contract
+      }
+      let same = @contract.type_equal(observed_type, contract, max_pairs) catch {
         _ => return Err(BudgetExceeded)
       }
       if !same {

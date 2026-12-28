@@ -376,3 +376,14 @@ pub fn assess_pushdown_candidate(
 pub fn source_sql_filter_operations() -> Array[PushdownOperation] {
   [Filter, Projection]
 }
+
+///|
+pub fn source_sql_ordered_operations(
+  declared_key : Bool,
+) -> Array[PushdownOperation] {
+  let operations = source_sql_filter_operations()
+  if declared_key {
+    operations.append([OrderBy, Limit])
+  }
+  operations
+}
