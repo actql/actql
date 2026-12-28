@@ -1264,7 +1264,7 @@ jobs:
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
           node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
-      - name: Exercise listed Project File STORE on the matching CLI and SDK
+      - name: Time the listed 82-file Project STORE through the matching SDK
         if: ${{ !cancelled() && inputs.diagnostic_job == 'phase2-source-run' && steps.install.outcome == 'success' }}
         shell: bash
         run: |
@@ -1272,19 +1272,18 @@ jobs:
           evidence="$RUNNER_TEMP/project-file-store-inventory"
           mkdir -p "$evidence"
           failed=0
-          for inventory in cli-82 sdk-82 cli-101 sdk-101 cli-51-50 sdk-51-50 sdk-low; do
-            if ! ACTQL_TEST_PROJECT_FILE_STORE_REPORT="$evidence/$inventory.json" \
-              node scripts/test-installed-local-source-interop.mjs "$consumer" \
-                "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$GITHUB_SHA" \
-                "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" \
-                --project-file-store-inventory "$inventory" 2>&1 | tee "$evidence/$inventory.log"; then
-              failed=1
-            fi
-            if [[ ! -s "$evidence/$inventory.json" ]]; then
-              echo "Missing inventory record: $inventory" >&2
-              failed=1
-            fi
-          done
+          if ! ACTQL_TEST_PROJECT_FILE_STORE_TIMING=1 \
+            ACTQL_TEST_PROJECT_FILE_STORE_REPORT="$evidence/sdk-82.json" \
+            node scripts/test-installed-local-source-interop.mjs "$consumer" \
+              "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$GITHUB_SHA" \
+              "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" \
+              --project-file-store-inventory sdk-82 2>&1 | tee "$evidence/sdk-82.log"; then
+            failed=1
+          fi
+          if [[ ! -s "$evidence/sdk-82.json" ]]; then
+            echo "Missing inventory record: sdk-82" >&2
+            failed=1
+          fi
           exit "$failed"
       - name: Preserve the separate Project File STORE inventory records
         if: ${{ !cancelled() && inputs.diagnostic_job == 'phase2-source-run' && steps.install.outcome == 'success' }}
