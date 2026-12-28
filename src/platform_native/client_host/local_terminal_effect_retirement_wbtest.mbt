@@ -312,6 +312,132 @@ test "registered revalidation retirement requires an exact stopped unsent approv
 
 ///|
 #cfg(target="native")
+test "capacity refusal retirement requires the approved returned claim and independently unsent journal" {
+  let name = "approved-effect-capacity-retirement"
+  let database = epoch_test_database(name)
+  let (journal, request, _) = resume_test_approved(database)
+  let operations = standalone_journal_access(database)
+  let claim = effect_row_test_claim(journal, request)
+  let original = journal.retained(request).unwrap().unwrap()
+  guard @host.client_effect_unsent_capacity_successor(
+      original.checkpoint.unwrap(),
+      claim.intent_id,
+      claim.claim,
+      1001L,
+    )
+    is Ok((ClosedUnsentEffect(_), Some(next))) else {
+    fail("expected the exact original unsent capacity failure")
+  }
+  let stopped = journal
+    .transaction(() => {
+      journal.save_observed_run(
+        { ..original, checkpoint: Some(next), },
+        original,
+        operations,
+      )
+    })
+    .unwrap()
+  assert_eq(stopped.revision, original.revision + 1L)
+  database.close_checked().unwrap()
+
+  let database = epoch_test_database(name)
+  defer database.close_checked().unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let run = journal.retained(request).unwrap().unwrap()
+  let checkpoint = run.checkpoint.unwrap()
+  assert_eq(run.revision, stopped.revision)
+  assert_eq(checkpoint.state.wire, next.state.wire)
+  assert_eq(
+    checkpoint.resolution_cid,
+    original.checkpoint.unwrap().resolution_cid,
+  )
+  let returned = terminal_effect_retirement_test_observation(
+    run,
+    run.work_control(true).unwrap(),
+    checkpoint.state,
+  )
+  assert_true(
+    stopped_unsent_application_capacity(run, checkpoint, Some(returned)),
+  )
+  let unconfirmed = terminal_effect_retirement_test_observation(
+    run,
+    run.work_control(false).unwrap(),
+    checkpoint.state,
+  )
+  assert_false(
+    stopped_unsent_application_capacity(run, checkpoint, Some(unconfirmed)),
+  )
+  assert_false(stopped_unsent_application_capacity(run, checkpoint, None))
+  assert_false(
+    stopped_unsent_application_capacity(
+      run,
+      { ..checkpoint, unknown_effects: ["WriteOne"], },
+      Some(returned),
+    ),
+  )
+  assert_false(
+    stopped_unsent_application_capacity(
+      run,
+      { ..checkpoint, verified_wire: None, },
+      Some(returned),
+    ),
+  )
+  let namespace_id = @publication.run_definition_namespace(run.definition).unwrap()
+  let reads = standalone_journal_access(database).reads
+  let provisional = () => {
+    confirm_unsent_effect_without_save(
+      database, run, checkpoint, namespace_id, 65536, reads,
+    )
+  }
+  assert_true(provisional() is Ok(_))
+  let key = @publication.publication_contract_identity(run.definition)
+  database
+  .insert(
+    @publication_store.CANCELLABLE_SAVE_NAMESPACE,
+    key,
+    b"pending original save",
+  )
+  .unwrap()
+  |> ignore
+  assert_true(provisional() is Err(CustodyLost))
+  assert_true(
+    database.scan_after("client_effect_ledger_entries", "")
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(database.scan_after("public_index", "") is Err(@sqlite.NotFound))
+}
+
+///|
+#cfg(target="native")
+fn terminal_effect_retirement_test_observation(
+  run : NativeClientRunRecord,
+  control : @publication.RunControlFacts,
+  state : @checkpoint.RunStateView,
+) -> @host.ClientRetainedRunStateOriginal {
+  let revision = run.revision + 1L
+  let observation = @publication.prepare_run_state_observation(
+    state.wire,
+    state.run_id,
+    revision,
+    65536,
+    8192,
+    64,
+    control=Some(control),
+  ).unwrap()
+  let original = @host.prepare_client_unpublished_run_state_original(
+    run.definition,
+    observation.wire(revision).unwrap(),
+  ).unwrap()
+  @host.admit_client_retained_run_state_original(
+    run.definition,
+    original.wire(),
+    revision,
+    observation.key(),
+  ).unwrap()
+}
+
+///|
+#cfg(target="native")
 test "approved Effect ciphertext retirement requires the stopped cancellation and untouched ledger" {
   let name = "approved-effect-cancellation-retirement"
   let database = epoch_test_database(name)
@@ -358,27 +484,8 @@ test "approved Effect ciphertext retirement requires the stopped cancellation an
     checkpoint: Some(next),
   }
   let checkpoint = next
-  let revision = run.revision + 1L
-  let retained = (control, state : @checkpoint.RunStateView) => {
-    let observation = @publication.prepare_run_state_observation(
-      state.wire,
-      state.run_id,
-      revision,
-      65536,
-      8192,
-      64,
-      control=Some(control),
-    ).unwrap()
-    let original = @host.prepare_client_unpublished_run_state_original(
-      run.definition,
-      observation.wire(revision).unwrap(),
-    ).unwrap()
-    @host.admit_client_retained_run_state_original(
-      run.definition,
-      original.wire(),
-      revision,
-      observation.key(),
-    ).unwrap()
+  let retained = (control, state) => {
+    terminal_effect_retirement_test_observation(run, control, state)
   }
   let returned = retained(run.work_control(true).unwrap(), checkpoint.state)
   assert_true(

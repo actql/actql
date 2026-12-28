@@ -20,7 +20,7 @@ struct NativeLocalSavedEffectAnswer {
 ///|
 priv enum NativeRegisteredUnsentEffectStopReason {
   CancelledRegisteredEffect
-  RegisteredEffectApplicationCapacity
+  EffectApplicationCapacityRefused
 }
 
 ///|
@@ -317,6 +317,8 @@ fn NativeLocalSavedEffectAnswer::finish(
     }
   }
   if physical is Some((physical, raw)) {
+    native_timing_begin(36)
+    defer native_timing_end(36)
     let capacity = saved_file_target_capacity(
       rows.length(),
       physical,
@@ -327,12 +329,23 @@ fn NativeLocalSavedEffectAnswer::finish(
         SavedEffectAnswerAdoption(ConfigurationLimit),
       )
     })
-    work.apply_in_original_read(
+    continuation
+    .prepare_saved_publication_construction_in_original_read()
+    .map_err(issue => SavedEffectAnswerApplication(Publication(issue)))
+    |> require_saved_effect_answer
+    continuation
+    .prepare_file_application_controls_in_original_read()
+    .map_err(issue => SavedEffectAnswerApplication(Resume(issue)))
+    |> require_saved_effect_answer
+    if self.enter_application_or_retain_capacity_refusal(
+        work, journal, operation, continuation, capacity, raw, execution,
+      )
+      is Some(refused) {
+      return refused
+    }
+    work.apply_entered_file_rows_in_original_read(
       journal,
       continuation,
-      capacity,
-      raw,
-      execution,
       operation,
       rows,
       action => self.in_business(journal, action),
@@ -515,29 +528,11 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       registered.application_capacity() is Some(capacity) else {
       return Err(SavedEffectAnswerAdoption(ConfigurationLimit))
     }
-    let mut capacity_refused = false
-    work.enter_application(
-      capacity,
-      0L,
-      execution,
-      action => self.in_business(journal, action),
-      issue => {
-        if issue
-          is Entry(
-            Resource(RetentionLimit | ExecutionLimit)
-            | Domain(Accounting(Resource(RetentionLimit | ExecutionLimit))),
-          ) {
-          capacity_refused = true
-        } else {
-          self.failed = true
-        }
-      },
-    ) catch {
-      SavedEffectApplicationInterrupted(_) if capacity_refused =>
-        return self.retain_pending_registered_capacity_refusal(
-          operation, continuation,
-        )
-      issue => raise issue
+    if self.enter_application_or_retain_capacity_refusal(
+        work, journal, operation, continuation, capacity, 0L, execution,
+      )
+      is Some(refused) {
+      return Ok(refused)
     }
     claim_saved_effect_application(
       operation,
@@ -614,9 +609,51 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
 }
 
 ///|
+fn NativeLocalSavedEffectAnswer::enter_application_or_retain_capacity_refusal(
+  self : Self,
+  work : NativeLocalSavedEffectFileWork,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  continuation : NativeLocalEffectResumeOriginal,
+  capacity : @execution.ExecutionCapacity,
+  raw : Int64,
+  execution : @arena.InstalledArenaRetainedExecution,
+) -> NativeClientSavedRunState? raise {
+  let mut capacity_refused = false
+  work.enter_application(
+    capacity,
+    raw,
+    execution,
+    action => self.in_business(journal, action),
+    issue => {
+      if issue
+        is Entry(
+          Resource(RetentionLimit | ExecutionLimit)
+          | Domain(Accounting(Resource(RetentionLimit | ExecutionLimit))),
+        ) {
+        capacity_refused = true
+      } else {
+        self.failed = true
+      }
+    },
+  ) catch {
+    SavedEffectApplicationInterrupted(_) if capacity_refused =>
+      return Some(
+        require_saved_effect_answer(
+          self.retain_pending_application_capacity_refusal(
+            operation, continuation,
+          ),
+        ),
+      )
+    issue => raise issue
+  }
+  None
+}
+
+///|
 // Keep only the exact signed claim here. The returned Work observer
 // checks the independent unsent ledger and persists the terminal state.
-fn NativeLocalSavedEffectAnswer::retain_pending_registered_capacity_refusal(
+fn NativeLocalSavedEffectAnswer::retain_pending_application_capacity_refusal(
   self : Self,
   operation : NativeLocalStoreOperation,
   continuation : NativeLocalEffectResumeOriginal,
@@ -662,7 +699,7 @@ fn NativeLocalSavedEffectAnswer::retain_pending_registered_capacity_refusal(
           self.registered_unsent_stop = Some({
             claim,
             binding,
-            reason: RegisteredEffectApplicationCapacity,
+            reason: EffectApplicationCapacityRefused,
           })
           state
         })

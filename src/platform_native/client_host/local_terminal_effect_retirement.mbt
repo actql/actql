@@ -241,18 +241,14 @@ fn stopped_registered_unsent_refusal(
 }
 
 ///|
-// The cancellation successor persists a terminal observation of the returned
-// application. The earlier waiting producer's stop cannot substitute for it.
-fn stopped_approved_effect_cancellation(
+// Only the saved terminal observation for this revision proves application
+// return. The earlier waiting producer's stop belongs to another phase.
+fn stopped_unpublished_effect_observation(
   run : NativeClientRunRecord,
   checkpoint : NativeClientCheckpointRecord,
   retained : @host.ClientRetainedRunStateOriginal?,
 ) -> Bool {
-  guard run.cancellation_head is Some(head) &&
-    head.observed_revision == run.revision - 1L &&
-    checkpoint.state.status == @publication.Cancelled &&
-    completed_unsent_effect_approval(checkpoint) &&
-    retained is Some(saved) &&
+  guard retained is Some(saved) &&
     saved.original.is_unpublished_terminal() &&
     saved.control == Some((run.revision, true)) &&
     saved.observation is Some((revision, key)) &&
@@ -273,15 +269,51 @@ fn stopped_approved_effect_cancellation(
 }
 
 ///|
+fn stopped_approved_effect_cancellation(
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  retained : @host.ClientRetainedRunStateOriginal?,
+) -> Bool {
+  run.cancellation_head is Some(head) &&
+  head.observed_revision == run.revision - 1L &&
+  checkpoint.state.status == @publication.Cancelled &&
+  completed_unsent_effect_approval(checkpoint) &&
+  stopped_unpublished_effect_observation(run, checkpoint, retained)
+}
+
+///|
+fn stopped_unsent_application_capacity(
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  retained : @host.ClientRetainedRunStateOriginal?,
+) -> Bool {
+  !run.cancellation_requested() &&
+  checkpoint.state.status == @publication.Failed &&
+  completed_unsent_effect_approval(checkpoint) &&
+  @checkpoint.issue_unsent_effect_capacity_run_state(
+    checkpoint.state.run_id,
+    checkpoint.updated_at,
+    checkpoint.declared_results,
+    native_checkpoint_limits(),
+  ) ==
+  Ok(checkpoint.state.wire) &&
+  stopped_unpublished_effect_observation(run, checkpoint, retained)
+}
+
+///|
 pub fn NativeLocalSavedEffectAnswer::has_returned_registered_unsent_refusal(
   self : Self,
   stopped : NativeClientSavedRunState,
 ) -> Bool {
-  self.application is None &&
-  self.registered_unsent_stop is None &&
-  self.registered_terminal is Some(RegisteredUnsentRefusal(terminal)) &&
-  terminal.control_revision < 9007199254740991L &&
-  stopped.control_revision == terminal.control_revision + 1L
+  guard self.application is None else { return false }
+  match (self.registered_unsent_stop, self.registered_terminal) {
+    (Some({ reason: EffectApplicationCapacityRefused, .. }), _) =>
+      stopped.is_unpublished_terminal()
+    (None, Some(RegisteredUnsentRefusal(terminal))) =>
+      terminal.control_revision < 9007199254740991L &&
+      stopped.control_revision == terminal.control_revision + 1L
+    _ => false
+  }
 }
 
 ///|
@@ -386,6 +418,20 @@ fn NativeLocalHostConnection::select_terminal_effect_retirement(
       let stopped_revision = submitted.restored_state_original.bind(saved => {
         saved.checkpoint_producer_stopped_revision(checkpoint)
       })
+      if stopped_unsent_application_capacity(
+          run,
+          checkpoint,
+          submitted.restored_state_original,
+        ) {
+        return confirm_unsent_effect_without_save(
+          self.database,
+          run,
+          checkpoint,
+          namespace_id,
+          max_record_bytes,
+          operations.reads,
+        ).map(_ => Some(RetireUnsentReview(run)))
+      }
       if stopped_refusal is None &&
         checkpoint.state.status is @publication.Succeeded {
         guard completed_effect_approval_for_retirement(checkpoint) &&

@@ -443,7 +443,7 @@ fn NativeClientRunJournal::retain_returned_unsent_effect_stop(
             false,
           )
         }
-        RegisteredEffectApplicationCapacity => {
+        EffectApplicationCapacityRefused => {
           guard !run.cancellation_requested() else { return Ok(None) }
           @host.client_effect_unsent_capacity_successor(
             checkpoint,
@@ -461,7 +461,7 @@ fn NativeClientRunJournal::retain_returned_unsent_effect_stop(
       let ready = match reason {
         CancelledRegisteredEffect =>
           self.confirmed_save_cancellation(run, namespace_id, operations.reads)
-        RegisteredEffectApplicationCapacity => Ok(())
+        EffectApplicationCapacityRefused => Ok(())
       }
       ready
       .bind(_ => {

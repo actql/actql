@@ -4455,7 +4455,6 @@ pub(all) struct NativeLocalSavedEffectFileWork {
   mut response_pending : NativePendingFileEffectResponse?
   mut publication : NativeFileEffectPublication?
 }
-pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(Self, NativeLocalJournalCapture, NativeLocalEffectResumeOriginal, @execution_relation.ExecutionCapacity, Int64, @installed_arena_control.InstalledArenaRetainedExecution, NativeLocalStoreOperation, Array[NativeLocalSavedEffectFileRow], (() -> Unit raise) -> Unit raise, () -> Bool, (NativeLocalSavedEffectApplicationIssue) -> Unit) -> Unit raise
 pub fn NativeLocalSavedEffectFileWork::construct_saved_approval(Self, NativeLocalSavedEffectReview, Int32, NativeLocalEffectCheckpointAction, () -> Bool, (NativeLocalSavedEffectPlacementIssue) -> Unit, verify_request_value_policy? : ((String) -> String?)?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalSavedEffectFileWork::finish_business_children(Self) -> Result[Unit, NativeLocalSavedEffectCleanupIssue]
 pub fn NativeLocalSavedEffectFileWork::grow_in_original_read(Self, @execution_relation.ExecutionCapacity) -> Result[Bool, NativeLocalSavedEffectEntryIssue]

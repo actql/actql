@@ -574,32 +574,17 @@ fn NativeLocalSavedEffectFileWork::check_file_guards(
 }
 
 ///|
-/// Apply the approved file rows under the original retained execution and
-/// Journal. The caller only lends its existing business scope and owns cleanup.
-pub fn NativeLocalSavedEffectFileWork::apply_in_original_read(
+// Apply the original file rows after the common application entry.
+fn NativeLocalSavedEffectFileWork::apply_entered_file_rows_in_original_read(
   work : Self,
   capture : NativeLocalJournalCapture,
   continuation : NativeLocalEffectResumeOriginal,
-  capacity : @execution.ExecutionCapacity,
-  initial_raw : Int64,
-  execution : @arena.InstalledArenaRetainedExecution,
   operation : NativeLocalStoreOperation,
   rows : Array[NativeLocalSavedEffectFileRow],
   in_business : (() -> Unit raise) -> Unit raise,
   current : () -> Bool,
   retain : (NativeLocalSavedEffectApplicationIssue) -> Unit,
 ) -> Unit raise {
-  native_timing_begin(36)
-  defer native_timing_end(36)
-  continuation
-  .prepare_saved_publication_construction_in_original_read()
-  .map_err(issue => Publication(issue))
-  |> require_saved_effect_application_admission
-  continuation
-  .prepare_file_application_controls_in_original_read()
-  .map_err(issue => Resume(issue))
-  |> require_saved_effect_application_admission
-  work.enter_application(capacity, initial_raw, execution, in_business, retain)
   claim_saved_effect_application(operation, continuation, retain)
   let root_primitives = capture.session.retained_product.bind(product => {
     product.root_primitives
