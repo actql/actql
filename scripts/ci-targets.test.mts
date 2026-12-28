@@ -1861,15 +1861,16 @@ test('Source distribution and external REST acceptance use the prepared packages
   const rest = phase2.steps.filter(step => step.run?.includes('scripts/check-connector-addition.mjs --public-rest'));
   assert.equal(rest.length, 1);
   assert(installed >= 0 && phase2.steps.indexOf(rest[0]!) > installed);
-  assert(rest[0]!.if?.includes("steps.install.outcome == 'success'"));
+  assert.equal(rest[0]!.if, "${{ !cancelled() && steps.install.outcome == 'success' }}");
   assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
     '${{ runner.temp }}/phase2-source-consumer');
   const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
   assert.match(phase2.steps[installed]!.run!,
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
-  assert(interop.every(step => step.if === rest[0]!.if && phase2.steps.indexOf(step) > installed));
+  const orderedFileCli = '--ordered-file-model-effect-cli';
   const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git']);
   const interopCalls = interop.map(step => {
+    assert(phase2.steps.indexOf(step) > installed);
     const revision = 'f'.repeat(40);
     const observed = shell.run(step.run!, {stdout: {git: revision}});
     assert.equal(observed.status, 0, observed.stderr);
@@ -1877,13 +1878,18 @@ test('Source distribution and external REST acceptance use the prepared packages
     assert.deepEqual(observed.calls[0]!.argv, ['rev-parse', 'HEAD']);
     const invocation = observed.calls[1]!.argv;
     assert(invocation.includes(revision));
+    assert.equal(step.if, invocation.at(-1) === orderedFileCli
+      ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}"
+      : rest[0]!.if, step.name);
     return invocation;
   });
   assert(!interopCalls[0].includes('--ordered-file-model-effect'));
+  assert(!interopCalls[0].includes(orderedFileCli));
   assert.deepEqual(interopCalls.slice(1), [
     '--terminal-serialization-capacity',
     '--project-file-store',
     '--ordered-file-model-effect',
+    orderedFileCli,
     '--ordered-mock-model-effect',
     '--ordered-mock-model-effect-three-stage',
   ].map(caseSelection => [...interopCalls[0], caseSelection]));
