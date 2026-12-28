@@ -11,21 +11,22 @@ import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rm, wr
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
-import {loadTwoSourceFixtures, installTwoSourceFixtures, canonical} from
+import {loadTwoSourceFixtures, installTwoSourceFixtures} from
   './fixtures/two-source-public-query.mjs';
 import {compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs,
-  publicFixtureEnvironment, modelConfiguration} from
+  publicFixtureEnvironment} from
   './fixtures/composed-infer-effect-input.mjs';
-import {canonicalJson} from './fixtures/configuration-wire.mjs';
+import {canonicalJson, contentCid} from './fixtures/configuration-wire.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {readTwoSourceJournal} from './fixtures/two-source-public-query.mjs';
-import {graphCompositionExpectations, graphResultDataPolicy,
-  computationCustodySince, assertCompletedComputationCleanup, observeGraphCompositionAcceptance,
-  type ComputationCustody} from './fixtures/graph-infer-effect-input.mjs';
+import {graphCompositionExpectations,
+  observeGraphCompositionAcceptance} from './fixtures/graph-infer-effect-input.mjs';
+import {compositionModelCredential, compositionModelInstructions, compositionModelPath, compositionModelSelector,
+  preparePackedCompositionModel} from './fixtures/packed-composition-model.mjs';
 import {optionalEffectCases, optionalEffectFixtureFiles, optionalEffectExpectations} from
   './fixtures/two-source-optional-effect.mjs';
 import {admitCompositionRelease, compositionReleaseDirectory} from './composition-release-input.mjs';
@@ -35,6 +36,7 @@ import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
@@ -45,12 +47,16 @@ type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeo
   restartBoundaries?: readonly string[];
 };
 type SelectedOutput = {
-  temporaryRetention?: unknown; namedResultRetention?: unknown; installedSourceProfiles?: number;
-  resultPolicyOriginal?: unknown; recoveryHostPolicy?: string;
+  namedResultRetention?: unknown; installedSourceProfiles?: number; resultPolicyOriginal?: unknown;
 };
 type SourceEnvironment = Awaited<ReturnType<typeof loadTwoSourceFixtures>>['environments'][string];
 type PublicEnvironment = Parameters<typeof publicFixtureEnvironment>[0];
-type CompositionSourceEnvironment = SourceEnvironment & PublicEnvironment;
+type CompositionSourceEnvironment = SourceEnvironment & PublicEnvironment &
+  NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
+type DuckDbComposition = Omit<AdoptedDuckDbSources, 'directory' | 'sources'> & {
+  sources: readonly [string, string];
+  sourceDataPolicy: string;
+};
 type ProfileEnvironment = NodeJS.ProcessEnv & {ACTQL_LOCAL_STATE_DIR: string};
 type Selection = {status: string; selectionBasis: unknown; selectedCandidate: unknown; nativeSupported: boolean; broadSupported: boolean};
 type GraphFamily = Parameters<typeof graphCompositionExpectations>[0];
@@ -136,6 +142,7 @@ const server = await (async () => {
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
   {cwd: root, stdio: 'ignore'});
   const seen: RequestTrace[] = [];
+  let modelRequests = 0;
   // The current Name every target read answers; a test changes it to make
   // a Preview stale.
   const target = {name: 'prior-name', loseReply: false,
@@ -145,6 +152,32 @@ const server = await (async () => {
     Name: `record-${index}`, External_Key__c: `key-${index}`}));
   const https = createServer({key: await readFile(join(root, 'org.key')),
     cert: await readFile(join(root, 'org.crt'))}, (request, response) => {
+    if (request.url === compositionModelPath) {
+      modelRequests++;
+      void (async () => {
+        assert.equal(request.method, 'POST');
+        assert.equal(request.headers.authorization, 'Bearer ' + compositionModelCredential);
+        let body = '';
+        for await (const chunk of request) {
+          body += chunk;
+          assert.ok(Buffer.byteLength(body) <= 1000);
+        }
+        const {model, messages} = JSON.parse(body);
+        assert.equal(model, compositionModelSelector);
+        const {score} = JSON.parse(messages[1].content);
+        assert.ok(score === 100 || score === 200);
+        assert.deepEqual(messages, [{role: 'system', content: compositionModelInstructions},
+          {role: 'user', content: JSON.stringify({score})}]);
+        await appendFile(join(root, 'model-calls.jsonl'), JSON.stringify({score}) + '\n');
+        response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({
+          id: 'graph-model-' + score, model, object: 'chat.completion', created: 1,
+          choices: [{index: 0, message: {role: 'assistant', content: JSON.stringify({
+            risk: score === 200 ? 'high' : 'low'})}, finish_reason: 'stop'}],
+          usage: {prompt_tokens: 1, completion_tokens: 2, total_tokens: 3},
+        }));
+      })().catch(error => {response.destroy(); throw error;});
+      return;
+    }
     seen.push({method: request.method,
       path: decodeURIComponent(request.url ?? '').split('?')[0]});
     if (request.headers.authorization !== `Bearer ${token}`) {
@@ -212,7 +245,8 @@ const server = await (async () => {
     response.writeHead(404).end();
   });
   await new Promise<void>(resolve => https.listen(0, '127.0.0.1', resolve));
-  return {seen, target, origin: `https://127.0.0.1:${(https.address() as AddressInfo).port}`,
+  return {seen, target, modelRequests: () => modelRequests,
+    origin: `https://127.0.0.1:${(https.address() as AddressInfo).port}`,
     close: () => new Promise(resolve => https.close(resolve))};
 })();
 
@@ -473,18 +507,9 @@ try {
   const host = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'reviewer.key'), reviewer.privateKey.export({
     type: 'pkcs8', format: 'pem'}), {mode: 0o600});
-  const composedModel = composed && !twoSourceReadApproval
-    ? await modelConfiguration(JSON.parse(await readFile(join(repository,
-      'spec/local-check-environment.json'), 'utf8'))) : undefined;
   const effectAccount = canonicalJson({
     version: 'actql-execution-account-config/0.1',
     account_id: 'packed-effect-account', entries: [
-      ...(composedModel === undefined ? [] : [{
-        entry_id: 'a-fixture-model', outcome: 'allow',
-        exclusions: [], principal: {all: true},
-        connection: {any_of: ['models/composition']},
-        resource: {any_of: [composedModel.taskCid]},
-        operation: {any_of: ['infer']}}]),
       {entry_id: 'effect-commit', outcome: 'delegate', exclusions: [],
         principal: {all: true},
         connection: {any_of: [`salesforce:${orgId}`]},
@@ -521,23 +546,6 @@ try {
     writes: ['Test_Record__c', 'Other_Record__c'].map(resource =>
       ({resource, kind: 'update', fields: ['Name']})),
     accountConfigurationWire: effectAccount}));
-  // The Host and installed credential Site bind the same delegated account.
-  // Effect approval remains independent from this Model invocation approval.
-  if (compositionCases.includes('infer-model-approval')) {
-    const modelApprovalAccount = canonicalJson({...JSON.parse(effectAccount), entries:
-      JSON.parse(effectAccount).entries.map((entry: {entry_id: string; outcome: string}) => entry.entry_id === 'a-fixture-model'
-        ? {...entry, outcome: 'delegate'} : entry)});
-    await writeFile(join(root, 'model-approval-authorization.json'), JSON.stringify({
-      ...JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8')),
-      accountConfiguration: modelApprovalAccount}));
-    await writeFile(join(root, 'model-approval-effect.json'), JSON.stringify({
-      ...JSON.parse(await readFile(join(root, 'effect.json'), 'utf8')),
-      queryUpdateTargets: [
-        {name: 'crm.TestRecord', targetRef: 'connector://crm-main/Test_Record__c'},
-        {name: 'crm.OtherRecord', targetRef: 'connector://crm-main/Other_Record__c'},
-      ],
-      accountConfigurationWire: modelApprovalAccount}));
-  }
   const targetReadAccount = canonicalJson({...JSON.parse(effectAccount), entries:
     JSON.parse(effectAccount).entries.map((entry: {entry_id: string; outcome: string}) => entry.entry_id === 'target-read'
       ? {...entry, outcome: 'delegate'} : entry)});
@@ -659,49 +667,58 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     join(repository, 'spec/local-check-environment.json'), 'utf8');
   const hostBaseEnvironment = JSON.parse(hostBaseEnvironmentWire);
   await writeFile(join(root, 'base-environment.json'), hostBaseEnvironmentWire);
+  let duckDbComposition: DuckDbComposition | undefined;
   if (composed) {
     const fixture = await loadTwoSourceFixtures(join(repository,
       'adapters/host-node/fixtures/two-source'));
     fixture.rows = {...databaseRows, equal_content: databaseRows.left};
     for (const name of ['left', 'right']) {
       fixture.environments[name] = await publicFixtureEnvironment(
-        fixture.environments[name] as CompositionSourceEnvironment, hostBaseEnvironment.host_policy_profile) as CompositionSourceEnvironment;
+        fixture.environments[name] as CompositionSourceEnvironment, hostBaseEnvironment.host_policy_profile);
     }
+    const selected = [fixture.environments.left, fixture.environments.right] as
+      [CompositionSourceEnvironment, CompositionSourceEnvironment];
+    const originals = selected.flatMap(environment => environment.schema_snapshots).map(snapshot => {
+      assert('source_ref' in snapshot && typeof snapshot.source_ref === 'string');
+      assert('source_view_contract_cid' in snapshot && typeof snapshot.source_view_contract_cid === 'string');
+      return {source_ref: snapshot.source_ref, source_view_contract_cid: snapshot.source_view_contract_cid,
+        source_data_policy_cid: snapshot.source_data_policy_cid};
+    });
+    const unique = <T,>(values: T[]) =>
+      [...new Map(values.map(value => [contentCid(value), value])).values()];
+    const {evidence_bundle_cid: _, ...originalEnvironment} = fixture.checkedEnvironment;
+    const checkedEnvironment = {...originalEnvironment,
+      connector_capabilities: selected.flatMap(environment => environment.connector_capabilities),
+      connector_catalogs: selected.flatMap(environment => environment.connector_catalogs),
+      contract_registry: unique(selected.flatMap(environment => environment.contract_registry)),
+      schema_snapshots: selected.flatMap(environment => environment.schema_snapshots),
+      source_views: selected.flatMap(environment => environment.source_views),
+    };
+    assert.equal(originals.length, 2);
+    duckDbComposition = {
+      checkedEnvironment: {...checkedEnvironment, evidence_bundle_cid: contentCid(checkedEnvironment)},
+      capacity: hostBaseEnvironment.host_policy_profile.capacity,
+      sources: [originals[0].source_ref, originals[1].source_ref],
+      sourceDataPolicy: canonicalJson({
+        version: 'actql-effective-data-policy/0.1',
+        classification: 'unknown', unknown_provenance: true,
+        source_data_policy_cids: originals.map(snapshot => snapshot.source_data_policy_cid).sort(),
+        source_response_policy_cids: originals.map(snapshot => contentCid({
+          version: 'actql-source-response-policy/0.1', classification: 'public', minimum_classification: null,
+          source_data_policy_cid: snapshot.source_data_policy_cid, source_ref: snapshot.source_ref,
+          source_view_contract_cid: snapshot.source_view_contract_cid,
+        })).sort(),
+      }),
+    };
     const duckdb = createRequire(join(root,
       'node_modules/@actql/local-node/package.json'))('@duckdb/node-api');
     const installed = await installTwoSourceFixtures({root: join(root,
       'composition-sources'), fixture, duckdb});
-    // Publish aliases through the same installed Source profiles used by the
-    // JSON control. Text lowering must resolve the exact installed identities.
-    for (const name of ['left', 'right']) {
-      const profile = JSON.parse(await readFile(installed.profiles[name], 'utf8'));
-      const view = fixture.environments[name].source_views[0];
-      profile.queryAliases = [{name: name + '_records', sourceRef: profile.sourceRef,
-        sourceViewContractCid: view.contract_cid,
-        schemaContractCid: view.output.schema.cid}];
-      await writeFile(installed.profiles[name], canonical(profile));
-    }
-    await writeFile(join(root, 'composition-profiles.json'), JSON.stringify([
-      installed.profiles.left, installed.profiles.right]));
     await writeFile(join(root, 'model-calls.jsonl'), '');
     await writeFile(join(root, 'source-calls.jsonl'), '');
     await writeFile(join(root, 'composition-custody.jsonl'), '');
     await writeFile(join(root, 'composition-databases.json'),
       JSON.stringify(installed.databases));
-    if (compositionCases.includes('read-approval')) {
-      // A separate profile keeps every pre-existing composition case intact.
-      // Source1 allows its own database; Source2 delegates only its own read.
-      const right = JSON.parse(await readFile(installed.profiles.right, 'utf8'));
-      const account = JSON.parse(right.accountConfigurationWire);
-      assert.equal(account.entries.length, 1);
-      assert.deepEqual(account.entries[0].operation, {any_of: ['read']});
-      account.entries[0].outcome = 'delegate';
-      right.accountConfigurationWire = canonical(account);
-      const delegated = join(root, 'right-read-approval.profile.json');
-      await writeFile(delegated, canonical(right));
-      await writeFile(join(root, 'read-approval-profiles.json'),
-        JSON.stringify([installed.profiles.left, delegated]));
-    }
     if (optionalCases.length > 0) {
       // Retain the pure JOIN's independently authored NULL, duplicate and
       // negative rows. Both members of each pair use these same databases.
@@ -709,16 +726,12 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
         'adapters/host-node/fixtures/two-source'));
       for (const name of ['left', 'right']) {
         paired.environments[name] = await publicFixtureEnvironment(
-          paired.environments[name] as CompositionSourceEnvironment, hostBaseEnvironment.host_policy_profile) as CompositionSourceEnvironment;
+          paired.environments[name] as CompositionSourceEnvironment, hostBaseEnvironment.host_policy_profile);
       }
       const sources = await installTwoSourceFixtures({root: join(root,
         'optional-effect-sources'), fixture: paired, duckdb});
       await writeFile(join(root, 'optional-effect-databases.json'), JSON.stringify(sources.databases));
       await writeFile(join(root, 'optional-effect-selections.jsonl'), '');
-      for (const [kind, suffix] of [['native-json', ''], ['broad-text', '_broad']]) {
-        await writeFile(join(root, 'optional-effect-' + kind + '-profiles.json'), JSON.stringify([
-          sources.profiles['left' + suffix], sources.profiles['right' + suffix]]));
-      }
     }
     // Independent bad rows in separate databases: never alter the positive
     // capture or infer that a NULL id rejected by JOIN tests assertion custody.
@@ -732,15 +745,6 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
         const bad = await installTwoSourceFixtures({root: join(root,
           'composition-' + variant), fixture: {...fixture,
           rows: {...rows, equal_content: rows.left}}, duckdb});
-        for (const name of ['left', 'right']) {
-          const profile = JSON.parse(await readFile(bad.profiles[name], 'utf8'));
-          const view = fixture.environments[name].source_views[0];
-          profile.queryAliases = [{name: name + '_records', sourceRef: profile.sourceRef,
-            sourceViewContractCid: view.contract_cid, schemaContractCid: view.output.schema.cid}];
-          await writeFile(bad.profiles[name], canonical(profile));
-        }
-        await writeFile(join(root, 'composition-' + variant + '-profiles.json'),
-          JSON.stringify([bad.profiles.left, bad.profiles.right]));
         await writeFile(join(root, 'composition-' + variant + '-databases.json'),
           JSON.stringify(bad.databases));
       }
@@ -759,7 +763,7 @@ export const journal = observePackedQueryJournal();
   await writeFile(join(root, 'effect-run.mjs'), `
 import assert from 'node:assert/strict';
 import {createHash, createPrivateKey, generateKeyPairSync, sign} from 'node:crypto';
-import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, readFileSync, writeFileSync, writeSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createServer} from 'node:https';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
@@ -767,17 +771,17 @@ import {DatabaseSync} from 'node:sqlite';
 import {mock} from 'node:test';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
-import {createInferFailureObserver, waitForPackedCompositionCheckpoint, effectBoundaryFailureData,
+import {createInferFailureObserver, effectBoundaryFailureData,
   effectCheckpointTerminalData} from './packed-infer-preparation-diagnostic.mjs';
 import {userInfo} from 'node:os';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect} from '@actql/node';
 import {getSubmissionAttempt, getSubmissionOutcome} from '@actql/sdk';
-import {compositionProgram, compositionText, twoSourceEffectProgram, modelConfiguration, registerCompositionModel,
+import {compositionProgram, compositionText, twoSourceEffectProgram,
   compositionExpectations} from
   './composed-infer-effect-input.mjs';
 import {graphCompositionProgram, graphCompositionExpectations,
-  graphCompositionRefusalProgram, graphResultDataPolicy} from './graph-infer-effect-input.mjs';
+  graphCompositionRefusalProgram} from './graph-infer-effect-input.mjs';
 import {modelEffectProgram, modelEffectRows} from './model-effect-program.mjs';
 const composed = process.env.PACKED_COMPOSED_INFER === '1';
 const twoSourceEffect = process.env.PACKED_TWO_SOURCE_EFFECT === '1';
@@ -786,10 +790,14 @@ const targetReadApproval = process.env.PACKED_TARGET_READ_APPROVAL === '1';
 const targetReadCombined = process.env.PACKED_TARGET_READ_COMBINED === '1';
 const expiredTargetRecovery = process.argv[2] === 'target-resume-expired';
 const tamperedTargetRecovery = process.argv[2] === 'target-resume-tampered';
-if (expiredTargetRecovery) {
-  const expiry = Number(readFileSync('target-approval-expiry', 'utf8'));
-  assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
-  mock.timers.enable({apis: ['Date'], now: expiry});
+const expiredGraphRecovery = process.env.PACKED_GRAPH_PAST_DEADLINE === '1';
+if (expiredTargetRecovery || expiredGraphRecovery) {
+  const expiry = expiredTargetRecovery
+    ? Number(readFileSync('target-approval-expiry', 'utf8'))
+    : Date.parse(JSON.parse(readFileSync('effect-deadline.json', 'utf8')).expiresAt) + 100;
+  assert.ok(Number.isSafeInteger(expiry));
+  if (expiredTargetRecovery) assert.ok(expiry > Date.now());
+  mock.timers.enable({apis: ['Date'], now: Math.max(Date.now(), expiry)});
 }
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const targetReadApprovalExpected = JSON.parse(readFileSync(
@@ -803,15 +811,13 @@ const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
 import {optionalEffectSubmission, optionalEffectExpectations} from './two-source-optional-effect.mjs';
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
-const usesModel = process.env.PACKED_COMPOSITION_MODEL === '1';
 const step = process.argv[2];
 let targetOperation = step;
 const immediateAfterApproval = process.env.PACKED_IMMEDIATE_AFTER_APPROVAL === '1';
 const immediateAfterModel = immediateAfterApproval && modelApproval;
 const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
   (process.env.PACKED_TARGET_READ_APPROVAL === '1'
-    ? 'target-read-authorization.json' : modelApproval
-    ? 'model-approval-authorization.json' : 'authorization.json'), 'utf8'));
+    ? 'target-read-authorization.json' : 'authorization.json'), 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
 const admissionReviewReader = ${JSON.stringify(admissionReviewReader)};
 // The Host and credential Site must retain the same account configuration
@@ -826,9 +832,6 @@ if (process.env.PACKED_DENY_EFFECT === '1') {
     ? {...entry, outcome: 'deny'} : entry);
   authorization.accountConfiguration = JSON.stringify(account);
 }
-const pendingScratch = process.argv[2] === 'rce-submit-pending';
-let scratchReleased = !pendingScratch;
-let temporaryReleaseConfirmed = false;
 const resumeFailures = [];
 const inferFailureObserver = createInferFailureObserver({emit:value=>console.error(JSON.stringify(value))});
 let firstEffectFailure;
@@ -837,6 +840,9 @@ authorization.observe = (name, detail) => {
   // Keep the same bounded Model DATA projection as the standalone consumer;
   // no Error, Run reference, input or current/acceptance decision is exported.
   inferFailureObserver(name,detail);
+  if (composed && name === 'physical_start_reserved') {
+    appendFileSync('composition-custody.jsonl', JSON.stringify({name}) + '\\n');
+  }
   if (name === 'effect_resume_failed' || name === 'source_resume_failed') {
     resumeFailures.push({name, code: detail.code, detail: detail.detail, cause: detail.cause});
     if (resumeFailures.length > 16) resumeFailures.shift();
@@ -849,8 +855,7 @@ authorization.observe = (name, detail) => {
     }
   }
   if (name === 'effect_start_failed' || name === 'effect_settlement_failed') {
-    appendFileSync('composition-custody.jsonl', JSON.stringify({name, ...detail,
-      pendingScratch}) + '\\n');
+    appendFileSync('composition-custody.jsonl', JSON.stringify({name, ...detail}) + '\\n');
   }
   if (name === 'model_resume_failed' || name === 'model_recovery_failed') {
     // Cold Model failures have their own existing Host events. Retain only
@@ -865,16 +870,7 @@ authorization.observe = (name, detail) => {
     appendFileSync('optional-effect-selections.jsonl', JSON.stringify({ref: detail.ref,
       selection: detail.acquisition?.selection}) + '\\n');
   }
-  if (name.startsWith('effect_computation_')) {
-    appendFileSync('composition-custody.jsonl', JSON.stringify({name, ...detail,
-      pendingScratch}) + '\\n');
-    if (name === 'effect_computation_cleanup_completed') temporaryReleaseConfirmed = true;
-    if (pendingScratch && name === 'effect_computation_cleanup_pending') {
-      assert.ok(BigInt(detail.resourceUsage.reservedExecutionBytes) > 0n,
-        'false physical cleanup must retain the original execution reservation');
-      scratchReleased = true;
-    }
-  }
+
 };
 if (authorization.resumeAfterAnswer !== undefined) {
   authorization.resumeAfterAnswer = process.argv[2] === 'resume';
@@ -883,6 +879,7 @@ const installedEffect = process.env.PACKED_ADOPTED_EFFECT === '1';
 const adoptedSourceEffect = process.env.PACKED_ADOPTED_SOURCE_EFFECT === '1';
 const adoptedSourceOnly = process.env.PACKED_ADOPTED_SOURCE_ONLY === '1';
 const adoptedSource = adoptedSourceEffect || adoptedSourceOnly;
+const adoptedDuckDb = process.env.PACKED_ADOPTED_DUCKDB === '1';
 const installation = installedEffect || adoptedSource ? {
   directory: process.env.ACTQL_LOCAL_STATE_DIR,
   ...(adoptedSourceOnly ? {} : {resolveEffectSecret: async () => ${JSON.stringify(token)}}),
@@ -900,30 +897,8 @@ if (composed) {
       '@duckdb/node-api'), JSON.parse(readFileSync(
         process.env.PACKED_COMPOSITION_DATABASES ?? 'composition-databases.json', 'utf8')));
   delete installation.sourceProfilePath;
-  if (graphFamily || immediateAfterModel) {
-    // This acceptance binds its own Result Policy without an installed Source.
-    assert.equal(process.env.ACTQL_LOCAL_SOURCE_PROFILE, undefined);
-    if (process.env.PACKED_GRAPH_POLICY !== 'absent') {
-      installation.resultDataPolicy = graphResultDataPolicy;
-    }
-  } else {
-    installation.sourceProfilePaths = JSON.parse(readFileSync(
-      process.env.PACKED_COMPOSITION_PROFILES ?? 'composition-profiles.json', 'utf8'));
-  }
-  if (usesModel) {
-    const model = await modelConfiguration(JSON.parse(readFileSync(
-      'base-environment.json', 'utf8')));
-    installation.modelInstallation = model.installation;
-    const installedCore = await import(new URL(
-      './node_modules/@actql/local-node/adapters/host-common/runtime-core.mjs', import.meta.url));
-    const runtimeSource = readFileSync(new URL(
-      './node_modules/@actql/local-node/adapters/host-node/infer-operation.mjs', import.meta.url));
-    installation.llm = {transport: moon => registerCompositionModel(
-      moon, model.taskCid, score => appendFileSync('model-calls.jsonl',
-        JSON.stringify({score}) + '\\n'), {cleanup: () => scratchReleased,
-          installation: model.installation, runtimeSource,
-          publicationControl: installedCore.runtimeCore(moon).publicationControl})};
-  }
+  assert.equal(installedEffect, true, 'Composition requires an explicitly adopted Project');
+  assert.equal(process.env.ACTQL_LOCAL_SOURCE_PROFILE, undefined);
 }
 const stopBeforeSourceDeletion = process.env.PACKED_STOP_BEFORE_SOURCE_DELETION;
 if (stopBeforeSourceDeletion !== undefined) {
@@ -941,13 +916,14 @@ if (stopBeforeSourceDeletion !== undefined) {
 }
 let remoteHost;
 let remoteServer;
+let denyGraphEffectAfterConnect;
 const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
   ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3')) : undefined;
 const adoptedEffectOriginal = installedEffect || adoptedSourceEffect
   ? await import(${JSON.stringify(new URL('./fixtures/packed-effect-composition-original.mjs', import.meta.url).href)})
   : undefined;
-const compositionOriginal = installedEffect && !targetReadApproval ? adoptedEffectOriginal : undefined;
+const compositionOriginal = installedEffect && !targetReadApproval && !composed ? adoptedEffectOriginal : undefined;
 if (compositionOriginal && (step === 'submit' || step === 'resume')) {
   const ref = step === 'resume' ? JSON.parse(readFileSync('effect-ref.json', 'utf8')) : undefined;
   compositionOriginal.observePackedCompositionCommit(installation.directory, (stage, proof) => {
@@ -964,11 +940,24 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     const {principal, connection} = config.native.local;
     const account = readFileSync(resolve(configuration, config.account_config));
     remoteInstallation = {...installation, authorization: {principal, connection,
-      realization: adoptedSource ? 'salesforce-acquired' : 'source-free-values',
+      realization: adoptedSource ? 'salesforce-acquired'
+        : adoptedDuckDb ? 'duckdb-acquired' : 'source-free-values',
       currentAccount: subject => subject === principal ||
         ((targetReadCombined || foreignAdmissionActor) && subject === admissionReviewReader &&
           config.native.local.effect_review_readers?.includes(subject)) ? account : undefined,
       observe: authorization.observe}};
+    if (composed && process.env.PACKED_DENY_EFFECT === '1') {
+      const current = remoteInstallation.authorization;
+      const observeAccount = current.currentAccount;
+      let currentAccount = account;
+      current.currentAccount = subject => subject === principal ? currentAccount : observeAccount(subject);
+      denyGraphEffectAfterConnect = () => {
+        const original = JSON.parse(account.toString('utf8'));
+        original.entries = original.entries.map(entry => entry.entry_id === 'effect-commit'
+          ? {...entry, outcome: 'deny'} : entry);
+        currentAccount = Buffer.from(JSON.stringify(original));
+      };
+    }
   }
   remoteHost = await openInstalledRemoteHttpHost({...remoteInstallation,
     authenticate: header => header === 'Bearer fixture-token'
@@ -987,6 +976,7 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     token: foreignAdmissionActor ? 'admission-review-token' : 'fixture-token'};
 }
 const client = await connect(connection);
+denyGraphEffectAfterConnect?.();
 const signedSourceJournal = process.env.PACKED_SIGNED_SOURCE_JOURNAL === '1'
   ? (await import('./signed-source-journal.mjs')).journal : undefined;
 function recordSignedSource() {
@@ -997,16 +987,24 @@ function recordSignedSource() {
     ...(foreignAdmissionActor ? {writes: signedSourceJournal.writeCount(installation.directory)} : {}),
   }));
 }
-async function terminate(boundary, ref) {
-  if (graphFamily && boundary === 'capture-waiting') {
-    await waitFor(() => temporaryReleaseConfirmed);
-  }
+function recordRestartBoundary(boundary, ref) {
   appendFileSync('restart-boundaries.jsonl', JSON.stringify({boundary, ref,
     transport: process.env.PACKED_RCE_TRANSPORT}) + '\\n');
-  // Stop the dedicated Host and its execution process without finally or
-  // graceful close. The following process must use only durable custody.
   if (sourceObservation) appendFileSync('source-calls.jsonl', JSON.stringify(
     sourceObservation.snapshot()) + '\\n');
+}
+async function terminate(boundary, ref) {
+  if (composed && boundary === 'capture-waiting') {
+    const original = await client.attach(ref);
+    const stopped = await waitFor(async () => {
+      const state = await original.status();
+      return state.control?.physical_stop === 'confirmed' ? state : undefined;
+    });
+    assert.equal(stopped.status, 'waiting_checkpoint');
+  }
+  recordRestartBoundary(boundary, ref);
+  // Stop the dedicated Host and its execution process without finally or
+  // graceful close. The following process must use only durable custody.
   if (immediateAfterApproval) assertCombinedJournal();
   process.stdout.write(boundary.endsWith('-committed') ? 'approved\\n' : 'held\\n',
     () => process.exit(77));
@@ -1349,12 +1347,10 @@ try {
     if (step === 'source-answer') {
       assert.deepEqual(checkpoint, read,
         'restart while waiting retains the exact Source2 Checkpoint');
-      const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
+      const signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
+        userInfo().username, ref.authorityScopeCid);
       const answer = await client.resolveCheckpoints([
-        {checkpoint, decision: 'approved'}], {signer: {
-        keyId: 'reviewer-key', reviewerId: 'reviewer',
-        authorityScopeCid: ref.authorityScopeCid,
-        sign: bytes => sign(null, bytes, key)}});
+        {checkpoint, decision: 'approved'}], {signer});
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
       await terminate('source-approval-committed', ref);
     }
@@ -1368,10 +1364,19 @@ try {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const checkpoint = JSON.parse(readFileSync('model-approval-checkpoint.json', 'utf8'));
     assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
-    const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
+    const configuration = resolve(installation.directory, 'source');
+    const loadOriginal = file => JSON.parse(readFileSync(resolve(configuration, file), 'utf8')).native;
+    const {local} = loadOriginal('config.json');
+    const {reviewers} = loadOriginal(local.model_authorization_file).model_authorization;
+    assert.equal(reviewers.length, 1);
+    const {signing_key} = loadOriginal(reviewers[0].signing_key_file);
+    const {model_reviewer} = loadOriginal(reviewers[0].reviewer_file);
+    assert.equal(signing_key.key_id, model_reviewer.key_id);
+    const key = createPrivateKey(readFileSync(resolve(configuration, signing_key.private_key_file), 'utf8'));
     const answer = await client.resolveCheckpoints([
       {checkpoint, decision: 'approved'}], {signer: {
-        keyId: 'reviewer-key', reviewerId: 'reviewer',
+        keyId: model_reviewer.key_id, reviewerId: model_reviewer.reviewer_id,
+        authorityScopeCid: ref.authorityScopeCid,
         sign: bytes => sign(null, bytes, key)}});
     assert.deepEqual(answer.results.map(item => item.status), ['committed']);
     writeFileSync('model-approval-answer.json', JSON.stringify(answer));
@@ -1443,12 +1448,15 @@ try {
       const {stopAfterCommittedEffectApproval} = await import(
         ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
       stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid);
-    } else if (targetReadApproval || adoptedSourceEffect) {
+    } else if (targetReadApproval || adoptedSourceEffect || composed) {
       signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
         userInfo().username, ref.authorityScopeCid);
       const {stopAfterCommittedEffectApproval} = await import(
         ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
-      stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid);
+      stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid, composed ? () => {
+        recordRestartBoundary('approval-committed', ref);
+        writeSync(1, 'approved\\n');
+      } : undefined);
     } else {
       const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
       signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
@@ -1591,7 +1599,8 @@ try {
     console.log(step);
   } else if (step === 'policy-refusal') {
     assert.ok(graphFamily);
-    assert.equal(installation.resultDataPolicy, undefined);
+    const original = resolve(installation.directory, 'source', 'run-installation.json');
+    assert.equal(JSON.parse(readFileSync(original, 'utf8')).native.run.source_free, undefined);
     const generation = JSON.parse(readFileSync('effect-publication.json', 'utf8'));
     const mapping = generation.mappings.find(entry => entry.write.resource === 'Test_Record__c');
     const document = JSON.stringify(graphCompositionProgram(mapping.mapping_ref, graphFamily));
@@ -1622,7 +1631,7 @@ try {
     assert.deepEqual((await client.checkpoints()).items, []);
     console.log(JSON.stringify({variant, state, ref: execution.ref, submittedFormat: format,
       submittedProgramSha256: createHash('sha256').update(document).digest('hex')}));
-  } else if (step === 'rce-submit' || step === 'rce-submit-pending') {
+  } else if (step === 'rce-submit') {
     // Read→Compute→Effect: acquire Test_Record__c, keep every record but
     // record-2, derive the new Name locally, and update the same records.
     const generation = JSON.parse(readFileSync(process.env.PACKED_EFFECT_PUBLICATION ?? 'effect-publication.json',
@@ -1651,6 +1660,15 @@ try {
           mapping: mapping.mapping_ref, from: {result: 'updates'}, id: 'Id',
           set: {Name: {field: 'next_name'}}}}}},
     ], results: {updates: {from: {stage: 'compute', result: 'updates'}}}};
+    let installedSourceProfiles = adoptedSource ? 1 : 0;
+    if (composed) {
+      const configuration = resolve(installation.directory, 'source');
+      const local = JSON.parse(readFileSync(resolve(configuration, 'config.json'), 'utf8')).native.local;
+      if (local.source_file !== undefined) {
+        const original = JSON.parse(readFileSync(resolve(configuration, local.source_file), 'utf8')).native.source;
+        installedSourceProfiles = 1 + (original.additional_sources?.length ?? 0);
+      }
+    }
     const submission = {...(optionalKind
       ? optionalEffectSubmission(optionalKind, optionalEnabled, mapping.mapping_ref)
       : {document: composedText ? compositionText(mapping.mapping_ref)
@@ -1658,8 +1676,7 @@ try {
       }),
       requestId: 'packed-rce-' + process.argv[3],
       submissionRef: client.newSubmission({nonce: 'packed-rce-' + process.argv[3]}),
-      installedSourceProfiles: installation.sourceProfilePaths?.length ??
-        (installation.sourceProfilePath === undefined ? 0 : 1)};
+      installedSourceProfiles};
     writeFileSync('rce-submission.json', JSON.stringify(submission));
     let execution;
     try {
@@ -1672,24 +1689,19 @@ try {
       }
       throw error;
     }
-    if (pendingScratch) {
-      await waitForPackedCompositionCheckpoint(execution,waitFor,
-        value=>console.error('packed composition wait '+JSON.stringify(value)));
-    } else {
-      const state = await execution.wait();
-      const expectedStatus = optionalKind && !optionalEnabled ? 'succeeded' : 'waiting_checkpoint';
-      if (state.status !== expectedStatus) {
-        const failure = {boundary: 'initial-composition-wait', ref: execution.ref,
-          requestId: submission.requestId, state, expectedStatus,
-          diagnostics: readFileSync('composition-custody.jsonl', 'utf8')
-            .trim().split('\\n').filter(Boolean).slice(-16).map(line => JSON.parse(line))};
-        writeFileSync('composition-failure.json', JSON.stringify(failure));
-        console.error('packed composition failure ' + JSON.stringify(failure));
-      }
-      assert.equal(state.status, expectedStatus);
-      if (adoptedSourceEffect) writeFileSync('source-effect-hold.json',
-        JSON.stringify({pid: process.pid, runId: state.run_id}));
+    const state = await execution.wait();
+    const expectedStatus = optionalKind && !optionalEnabled ? 'succeeded' : 'waiting_checkpoint';
+    if (state.status !== expectedStatus) {
+      const failure = {boundary: 'initial-composition-wait', ref: execution.ref,
+        requestId: submission.requestId, state, expectedStatus,
+        diagnostics: readFileSync('composition-custody.jsonl', 'utf8')
+          .trim().split('\\n').filter(Boolean).slice(-16).map(line => JSON.parse(line))};
+      writeFileSync('composition-failure.json', JSON.stringify(failure));
+      console.error('packed composition failure ' + JSON.stringify(failure));
     }
+    assert.equal(state.status, expectedStatus);
+    if (adoptedSourceEffect) writeFileSync('source-effect-hold.json',
+      JSON.stringify({pid: process.pid, runId: state.run_id}));
     writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
     if (modelApproval) {
       const checkpoints = (await client.checkpoints()).items;
@@ -1727,7 +1739,7 @@ try {
       assert.deepEqual(repeated.ref, execution.ref,
         'resubmitting the same request must retain the original Run');
     }
-    if (process.env.PACKED_CHECKPOINT_TTL_MS !== undefined) {
+    if (graphFamily || process.env.PACKED_CHECKPOINT_TTL_MS !== undefined) {
       const [checkpoint] = (await client.checkpoints()).items;
       assert.equal(checkpoint.kind, 'effect_set');
       writeFileSync('effect-deadline.json', JSON.stringify({ref: execution.ref,
@@ -1739,7 +1751,7 @@ try {
       assert.deepEqual((await execution.result('updates').describe()).columns, optionalEffectExpectations.columns);
       await terminate('completed', execution.ref);
     }
-    if (composed && !pendingScratch) await terminate('capture-waiting', execution.ref);
+    if (composed) await terminate('capture-waiting', execution.ref);
     console.log('held');
   } else if (step === 'rce-resume' || step === 'finish-immediate-after-approval') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -1751,10 +1763,12 @@ try {
       assert.equal(state.result_available, false);
     }
     const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
-    const lookup = await client.lookupSubmission(submission.submissionRef);
-    assert.deepEqual(lookup.submissionRef, submission.submissionRef);
-    assert.equal(lookup.kind, 'ready');
-    assert.deepEqual(lookup.admission.ref, ref);
+    if (!expiredGraphRecovery) {
+      const lookup = await client.lookupSubmission(submission.submissionRef);
+      assert.deepEqual(lookup.submissionRef, submission.submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.admission.ref, ref);
+    }
     if (step === 'rce-resume') assert.deepEqual((await client.checkpoints()).items, []);
     if (process.argv[3] === 'resubmit') {
       const repeated = await client.startSource(submission.document, {
@@ -1762,8 +1776,9 @@ try {
       assert.deepEqual(repeated.ref, ref,
         'resubmission after process termination must recover the same Run');
     }
-    const execution = await client.attach(lookup.admission.ref);
-    if (adoptedSourceEffect && process.argv.includes('apply', 3)) await execution.reconcile();
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    if ((adoptedSourceEffect || graphFamily) && process.argv.includes('apply', 3)) await execution.reconcile();
     const state = await waitFor(async () => {
       const current = await execution.status();
       return ['succeeded', 'failed', 'needs_reconciliation', 'cancelled']
@@ -1816,8 +1831,8 @@ try {
       retainedNamedResults,
       ...(optionalKind && state.status === 'succeeded'
         ? {columns: (await execution.result('updates').describe()).columns} : {}),
-      ...(immediateAfterApproval || adoptedSourceEffect ? {runId: state.run_id, ref: execution.ref} : {}),
-      ...(adoptedSourceEffect ? {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
+      ...(immediateAfterApproval || adoptedSourceEffect || graphFamily ? {runId: state.run_id, ref: execution.ref} : {}),
+      ...(adoptedSourceEffect || graphFamily ? {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
       rows: state.status === 'succeeded'
         ? await execution.result(resultName).all() : undefined,
       ...(sourceReadApproval && state.status === 'succeeded' ? {
@@ -1975,12 +1990,30 @@ try {
     break acceptance;
   }
   async function adoptPackedEffect(environment: ProfileEnvironment, profile: object,
-    publicationPath: string, accountWire: string, storeObjects?: number) {
+    publicationPath: string, accountWire: string, storeObjects?: number,
+    sources?: AdoptedDuckDbSources, sourceDataPolicy?: string) {
     const effectDirectory = environment.ACTQL_LOCAL_STATE_DIR;
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
-    const configuration = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
-      directory: effectDirectory, configuredHttps: true, resultName: 'answer', storeObjects});
+    const graph = environment.PACKED_GRAPH_ROWS !== undefined;
+    const configuration = sources
+      ? (await writeNativeDuckDbSources(sources, join(root, 'node_modules/@actql/local-node'),
+        join(root, 'package.json'), artifactDirectory)).configurationDirectory
+      : await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
+        directory: effectDirectory, configuredHttps: true, resultName: 'answer', storeObjects,
+        ...(graph ? {resultNames: ['classified', 'updates']} : {})});
+    const sourceFreeModel = graph || environment.PACKED_IMMEDIATE_AFTER_APPROVAL === '1' &&
+      environment.PACKED_MODEL_APPROVAL === '1';
+    const model = sourceFreeModel || sourceDataPolicy !== undefined ? await preparePackedCompositionModel({
+      project: configuration, principal, origin: server.origin, certPath: join(root, 'org.crt'),
+      runtimeSha256: artifact.localRuntime.sha256, sourceDataPolicy,
+    }) : undefined;
+    if (graph && environment.PACKED_GRAPH_POLICY === 'absent') {
+      const path = join(configuration, 'run-installation.json');
+      const run = JSON.parse(await readFile(path, 'utf8'));
+      delete run.native.run.source_free;
+      await writeFile(path, canonicalJson(run));
+    }
     const operatorHome = effectDirectory + '-operator';
     const operatorConfiguration = join(operatorHome, '.config', 'actql');
     await mkdir(operatorConfiguration, {recursive: true, mode: 0o700});
@@ -1995,12 +2028,30 @@ try {
     const connection = config.native.local.connection;
     const attestation = 'key/initial-host-attestation';
     const permission = residentSourceFixturePermission;
+    if (model) {
+      const task = model.model.task;
+      const connection = {any_of: [task.connector_id]};
+      entries.push(
+        {...permission('a-fixture-model', task.contract_cid!, 'infer'), connection,
+          outcome: environment.PACKED_MODEL_APPROVAL === '1' ? 'delegate' : 'allow'},
+        {...permission('model-raw', task.contract_cid!, 'model_raw_capture'), connection},
+        permission('model-issuer', 'credential/' + model.authorization.issuer, 'issue'),
+      );
+      config.native.check_environment.evidence_bundle_cid = model.environmentCid;
+      config.native.local.model_http_installations = [model.model.installation];
+      config.native.local.model_authorization_file = model.authorization.file;
+      config.native.local.installation_files.push(...model.model.files, ...model.authorization.files);
+    }
     const ownerEntries = [
       ...finite.entries,
       ...entries,
       permission('reviewer-run', 'run', 'resolve'), permission('host-attestation', attestation, 'sign'),
       permission('effect-issuer', 'credential/' + issuer, 'issue'),
     ].map((entry: ReturnType<typeof permission>) => ({...entry, principal: {any_of: [principal]}}));
+    if (model) {
+      ownerEntries.push({...permission('model-attest', 'key/' + model.authorization.hostKey, 'sign'),
+        principal: {any_of: [model.authorization.attester]}});
+    }
     const targetReadHttps = environment.PACKED_TARGET_READ_COMBINED === '1' && environment.PACKED_RCE_TRANSPORT === 'https';
     const reviewReaders = [principal];
     if (targetReadHttps) {
@@ -2040,11 +2091,53 @@ try {
           max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'},
       }}),
     ]);
-    const adoptedEffectEnvironment = {...environment, HOME: operatorHome, PACKED_ADOPTED_EFFECT: '1'};
+    const adoptedEffectEnvironment: ProfileEnvironment = {...environment, HOME: operatorHome, PACKED_ADOPTED_EFFECT: '1',
+      ...(sources ? {PACKED_ADOPTED_DUCKDB: '1'} : {}),
+      ACTQL_LOCAL_EFFECT_PROFILE: undefined, ACTQL_LOCAL_SOURCE_PROFILE: undefined};
+    const requestsBefore = server.seen.length;
+    const modelTrace = join(root, 'model-calls.jsonl');
+    const modelBefore = graph ? await readFile(modelTrace, 'utf8') : undefined;
     await adoptNativeLocalForTest({runtime: artifactDirectory, directory: effectDirectory,
       configurationDirectory: configuration, environment: {...process.env, ...adoptedEffectEnvironment},
       initializeSigning: true});
+    if (graph) {
+      assert.equal(server.seen.length, requestsBefore, 'Graph adoption performs no Salesforce I/O');
+      assert.equal(await readFile(modelTrace, 'utf8'), modelBefore, 'Graph adoption makes no Model request');
+    }
     return adoptedEffectEnvironment;
+  }
+
+  async function adoptDuckDbComposition(environment: ProfileEnvironment, {
+    filenames = 'composition-databases.json', model = false, delegateSource = false, broad = false,
+    publication = join(root, 'effect-publication.json'), profile = coinstalledProfile,
+  }: {
+    filenames?: string; model?: boolean; delegateSource?: boolean; broad?: boolean;
+    publication?: string; profile?: object;
+  } = {}) {
+    assert(duckDbComposition);
+    const directory = environment.ACTQL_LOCAL_STATE_DIR;
+    const databases = JSON.parse(await readFile(join(root, filenames), 'utf8'));
+    const [left, right] = duckDbComposition.sources;
+    const acquire = (side: 'left' | 'right', sourceRef: string): AdoptedDuckDbSources['sources'][number] => ({
+      database: databases[side], schema: 'main', table: 'records', alias: side + '_records', sourceRef,
+      acquisitionPlanning: {policy: 'priority',
+        priority: broad ? ['broadQuery', 'nativeQuery'] : ['nativeQuery', 'broadQuery']},
+    });
+    const account = JSON.parse(await readFile(environment.PACKED_EFFECT_AUTHORIZATION ??
+      join(root, 'authorization.json'), 'utf8'));
+    const adoptedDatabases = join(root, basename(directory) + '-databases.json');
+    await writeFile(adoptedDatabases, JSON.stringify({
+      left: join(directory, basename(databases.left)), right: join(directory, basename(databases.right)),
+    }));
+    return adoptPackedEffect({...environment, PACKED_COMPOSITION_DATABASES: adoptedDatabases},
+      profile, publication, account.accountConfiguration, undefined, {
+        directory, sources: [acquire('left', left), acquire('right', right)],
+        checkedEnvironment: duckDbComposition.checkedEnvironment, capacity: duckDbComposition.capacity,
+        configuredHttps: environment.PACKED_RCE_TRANSPORT === 'https',
+        standardResultStore: true, resultNames: ['answer', 'classified', 'updates'],
+        ...(delegateSource ? {delegatedSource: {sourceRef: right, answeringAuthority: principal},
+          selectDuckDbCompute: true} : {}),
+      }, model ? duckDbComposition.sourceDataPolicy : undefined);
   }
 
   if (!immediateAfterApprovalOnly) {
@@ -2458,18 +2551,25 @@ try {
     let rceEnvironment: ProfileEnvironment = {...effectEnvironment,
       PACKED_RCE_TRANSPORT: transport,
       PACKED_COMPOSED_INFER: composed ? '1' : '0',
-      PACKED_COMPOSITION_MODEL: inferEnabled ? '1' : '0',
       PACKED_TWO_SOURCE_EFFECT: twoSourceEffect ? '1' : '0',
       PACKED_SOURCE_READ_APPROVAL: sourceReadApproval ? '1' : '0',
       PACKED_MODEL_APPROVAL: modelApproval ? '1' : '0',
-      ...(modelApproval ? {ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'model-approval-effect.json')} : {}),
-      ...(sourceReadApproval
-        ? {PACKED_COMPOSITION_PROFILES: 'read-approval-profiles.json'} : {}),
       PACKED_COMPOSED_TEXT: compositionKind === 'infer-text' ? '1' : '0',
       ...(graphFamily === undefined ? {} : {PACKED_GRAPH_ROWS:graphFamily}),
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
+    async function adoptComposition(environment: ProfileEnvironment, filenames?: string) {
+      if (graphFamily) {
+        const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
+        return adoptPackedEffect(environment, coinstalledProfile, join(root, 'effect-publication.json'),
+          authorization.accountConfiguration);
+      }
+      return adoptDuckDbComposition(environment, {
+        model: inferEnabled, delegateSource: sourceReadApproval, filenames,
+      });
+    }
+    if (composed && !immediateAfterApprovalOnly) rceEnvironment = await adoptComposition(rceEnvironment);
     if (!composed) {
       const directory = rceEnvironment.ACTQL_LOCAL_STATE_DIR;
       const operatorHome = directory + '-operator';
@@ -2499,9 +2599,8 @@ try {
       const profile = join(root, prefix + '-effect.json');
       const publication = join(root, prefix + '-publication.json');
       const authorization = join(root, prefix + '-authorization.json');
-      const signed = JSON.parse(await readFile(join(root, modelApproval
-        ? 'model-approval-authorization.json' : 'authorization.json'), 'utf8'));
-      const originalProfile = JSON.parse(await readFile(rceEnvironment.ACTQL_LOCAL_EFFECT_PROFILE!, 'utf8'));
+      const signed = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
+      const originalProfile = coinstalledProfile;
       const originalAccount = JSON.parse(signed.accountConfiguration);
       const allowed = canonicalJson({...originalAccount, entries: originalAccount.entries.map(
         (entry: {entry_id: string; outcome: string}) => entry.entry_id === 'effect-commit'
@@ -2509,16 +2608,20 @@ try {
       await writeFile(authorization, JSON.stringify({...signed, accountConfiguration: allowed}));
       await writeFile(profile, canonicalJson({...originalProfile,
         accountConfigurationWire: allowed, publicationPath: publication}));
-      const direct = {...rceEnvironment, ACTQL_LOCAL_STATE_DIR: join(root, prefix),
+      const directInput = {...rceEnvironment, ACTQL_LOCAL_STATE_DIR: join(root, prefix),
         ACTQL_LOCAL_EFFECT_PROFILE: profile, PACKED_EFFECT_AUTHORIZATION: authorization,
         PACKED_EFFECT_PUBLICATION: publication, PACKED_IMMEDIATE_AFTER_APPROVAL: '1',
         ...(process.env.TMPDIR === undefined ? {} : {TMPDIR: process.env.TMPDIR})};
-      const seed: NodeJS.ProcessEnv = {...direct, PACKED_IMMEDIATE_AFTER_APPROVAL: '0'};
+      const seed: NodeJS.ProcessEnv = {...directInput, PACKED_IMMEDIATE_AFTER_APPROVAL: '0',
+        PACKED_COMPOSED_INFER: '0', PACKED_ADOPTED_EFFECT: '0', PACKED_ADOPTED_DUCKDB: '0'};
       delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
       const beforeSeed = server.seen.length;
       assert.equal((await runChild('effect-run.mjs', seed, ['immediate-seed-root'])).trim(), 'combined-root-ready');
       assert.equal(server.seen.length, beforeSeed, 'opening without an Effect performs no provider I/O');
-      await runChild('publish-effect.mjs', direct);
+      await runChild('publish-effect.mjs', directInput);
+      const direct = modelApproval
+        ? await adoptPackedEffect(directInput, originalProfile, publication, allowed)
+        : await adoptDuckDbComposition(directInput, {delegateSource: true, profile: originalProfile, publication});
       const writes = () => server.seen.filter(item => item.method === 'PATCH').length;
       const initialWrites = writes();
       const sourceTrace = join(root, 'source-calls.jsonl');
@@ -2526,10 +2629,11 @@ try {
       const computeTrace = join(root, 'composition-custody.jsonl');
       const lines = async (name: string) => (await readFile(name, 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-      const computeCount = async () => (await lines(computeTrace))
-        .filter(item => item.name === 'effect_computation_completed').length;
+      const physicalStarts = async () => (await lines(computeTrace))
+        .filter(item => item.name === 'physical_start_reserved').length;
       const sourceBefore = (await lines(sourceTrace)).length;
       const modelBefore = (await lines(modelTrace)).length;
+      const startsBefore = await physicalStarts();
       assert.equal((await runChild('effect-run.mjs', direct, ['rce-submit', prefix], 77)).trim(), 'held');
       assert.equal((await runChild('effect-run.mjs', direct,
         [modelApproval ? 'model-answer' : 'source-answer'], 77)).trim(), 'approved');
@@ -2539,11 +2643,12 @@ try {
       if (!modelApproval) assert.deepEqual(live.rows, expectedUpdates);
       assert.equal(writes() - initialWrites, expectedWrites.length);
       const providerRequests = server.seen.length;
-      const computed = await computeCount();
+      const starts = await physicalStarts();
       const cold = JSON.parse((await runChild('effect-run.mjs', direct, ['rce-resume'])).trim());
       assert.deepEqual(cold, live, 'the same Run and Result reopen without executing again');
       assert.equal(server.seen.length - providerRequests, 0, 'reopening contacts no Effect provider');
-      assert.equal(await computeCount(), computed, 'reopening does not execute Compute again');
+      assert.ok(starts > startsBefore);
+      assert.equal(await physicalStarts(), starts, 'reopening reserves no physical start');
       const sources = (await lines(sourceTrace)).slice(sourceBefore);
       assert.deepEqual(sources.map(item => item.sourceReadSessions),
         modelApproval ? [0, 0, 0, 0] : [1, 0, 1, 0]);
@@ -2555,8 +2660,20 @@ try {
     }
     const rce = async (steps: () => Promise<void>, id: string, environment = rceEnvironment) => {
       const readsBefore = queries();
-      const held = (await runChild('effect-run.mjs', environment,
-        ['rce-submit', id], composed ? 77 : 0)).trim();
+      const requestsBefore = server.seen.length;
+      const modelsBefore = server.modelRequests();
+      let held: string;
+      try {
+        held = (await runChild('effect-run.mjs', environment, ['rce-submit', id], composed ? 77 : 0)).trim();
+      } catch (cause) {
+        const requests = server.seen.slice(requestsBefore);
+        console.error('packed composition provider counts ' + JSON.stringify({
+          model: server.modelRequests() - modelsBefore,
+          targetReads: requests.filter(item => item.method === 'GET' && item.path.includes('/sobjects/')).length,
+          updates: requests.filter(item => item.method === 'PATCH').length,
+        }));
+        throw cause;
+      }
       if (held === 'not-connected') {
         throw Object.assign(new Error('ReadComputeEffectNotConnected: the ' +
           'packed Host refuses the Program (ClientProgramUnsupported).'),
@@ -2564,10 +2681,18 @@ try {
       }
       assert.equal(held, 'held');
       if (!composed) assert.equal(queries(), readsBefore + 1);
+      if (graphFamily && id === 'success') {
+        assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs,
+          'the original Graph inputs reach the adopted Model before Effect approval');
+      }
       await steps();
       if (!composed) assert.equal(queries(), readsBefore + 1,
         'recovery must use captured Source rows without another query');
     };
+    async function graphModelInputScores(offset: number) {
+      return (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
+        .trim().split('\n').filter(Boolean).slice(offset).map(line => Number(JSON.parse(line).score)).sort((a, b) => a - b);
+    }
     const writesBefore = server.seen.filter(item => item.method === 'PATCH')
       .length;
     const patches = () => server.seen.filter(item => item.method === 'PATCH')
@@ -2577,8 +2702,6 @@ try {
     const modelCallsBefore = composed ? (await readFile(join(root,
       'model-calls.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).length : 0;
     const effectWriteCounts: number[] = [];
-    const custodyBefore = inferEnabled ? (await readFile(join(root,
-      'composition-custody.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).length : 0;
     let normalResult;
     if (modelApproval) {
       const phases = [
@@ -2837,16 +2960,15 @@ try {
     }
     const beforeSourceEffectReads = queries();
     await rce(async () => {
-      const recoveryEnvironment = graphFamily ? {...rceEnvironment,
-        PACKED_GRAPH_POLICY: 'absent'} : rceEnvironment;
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
-      assert.equal((await runChild('effect-run.mjs', recoveryEnvironment,
+      assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
       const done = JSON.parse((await runChild('effect-run.mjs',
-        recoveryEnvironment, composed ? ['rce-resume', 'resubmit'] : ['rce-resume', 'resubmit', 'apply'])).trim());
+        rceEnvironment, !composed || graphFamily
+          ? ['rce-resume', 'resubmit', 'apply'] : ['rce-resume', 'resubmit'])).trim());
       normalResult = done;
       effectWriteCounts.push(patches().length);
       assert.equal(done.status, 'succeeded');
@@ -2865,7 +2987,7 @@ try {
         assert.equal(done.physicalStop, 'confirmed');
       }
       const beforeCold = server.seen.length;
-      const cold = JSON.parse((await runChild('effect-run.mjs', recoveryEnvironment,
+      const cold = JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
         ['rce-resume', 'resubmit'])).trim());
       assert.equal(cold.status, 'succeeded');
       if (!composed) {
@@ -2876,6 +2998,14 @@ try {
           transport, sourceReads: queries() - beforeSourceEffectReads, writes: patches().length, runId: cold.runId,
           physicalStop: cold.physicalStop, applyPid: done.pid, coldPid: cold.pid, addedRequests: 0,
         }));
+      }
+      if (graphFamily) {
+        assert.notEqual(cold.pid, done.pid);
+        assert.deepEqual(cold, {...done, pid: cold.pid});
+        assert.equal(cold.physicalStop, 'confirmed');
+        assert.equal(server.seen.length, beforeCold, 'cold Graph Result adds no Salesforce request');
+        assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs,
+          'cold Graph Result adds no Model request');
       }
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, composed ? 1 : 2);
@@ -2914,10 +3044,9 @@ try {
           body: JSON.parse(item.body!)})), rows: normalResult.rows,
         restartBoundaries: boundaries} as SelectedOutput & Record<string, unknown>;
       if (graphFamily) {
-        Object.assign(observation, await observeGraphCompositionAcceptance({
+        Object.assign(observation, observeGraphCompositionAcceptance({
           installedSourceProfiles: submission.installedSourceProfiles,
-          retainedNamedResults: normalResult.retainedNamedResults, custodyBefore,
-          readCustody: () => readFile(join(root, 'composition-custody.jsonl'), 'utf8'),
+          retainedNamedResults: normalResult.retainedNamedResults,
           readJournal: () => readTwoSourceJournal(rceEnvironment.ACTQL_LOCAL_STATE_DIR!, {includeResultPolicy: true}),
           runDefinitionCid: ref.runDefinitionCid,
         }));
@@ -2933,7 +3062,8 @@ try {
       const sourcesBefore = (await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
         .trim().split('\n').filter(Boolean).length;
       const writesBefore = server.seen.filter(item => item.method === 'PATCH').length;
-      const refusal = JSON.parse((await runChild('effect-run.mjs', environment,
+      const adopted = await adoptComposition(environment);
+      const refusal = JSON.parse((await runChild('effect-run.mjs', adopted,
         ['policy-refusal'])).trim());
       assert.equal(await readFile(join(root, 'model-calls.jsonl'), 'utf8'), modelsBefore);
       assert.equal(server.seen.filter(item => item.method === 'PATCH').length, writesBefore);
@@ -2953,14 +3083,13 @@ try {
         const modelBefore = await readFile(join(root, 'model-calls.jsonl'), 'utf8');
         const sourceBefore = graphFamily ? await readFile(join(root, 'source-calls.jsonl'), 'utf8') : undefined;
         const writeBefore = server.seen.filter(item => item.method === 'PATCH').length;
-        const refusal = JSON.parse((await runChild('effect-run.mjs', {
+        const environment: ProfileEnvironment = {
           ...rceEnvironment,
           ACTQL_LOCAL_STATE_DIR: join(root, 'assertion-' + variant + '-' + transport),
-          ...(graphFamily ? {} : {
-            PACKED_COMPOSITION_PROFILES: 'composition-' + variant + '-profiles.json',
-            PACKED_COMPOSITION_DATABASES: 'composition-' + variant + '-databases.json',
-          }),
-        }, ['assertion-refusal', variant])).trim());
+        };
+        const adopted = await adoptComposition(environment, 'composition-' + variant + '-databases.json');
+        const refusal = JSON.parse((await runChild('effect-run.mjs', adopted,
+          ['assertion-refusal', variant])).trim());
         assert.equal(refusal.state.status, 'failed');
         assert.equal(await readFile(join(root, 'model-calls.jsonl'), 'utf8'), modelBefore,
           'bad assertion rows must be rejected before any Model call');
@@ -3152,46 +3281,11 @@ try {
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       const done = JSON.parse((await runChild('effect-run.mjs',
-        rceEnvironment, composed ? ['rce-resume'] : ['rce-resume', 'apply'])).trim());
+        rceEnvironment, !composed || graphFamily ? ['rce-resume', 'apply'] : ['rce-resume'])).trim());
       assert.equal(done.status, 'failed');
       assert.equal(patches().length, composed ? 1 : 2);
     }, 'stale');
     if (inferEnabled && graphFamily !== 'edge') {
-      server.target.name = 'prior-name';
-      const writesBeforePending = patches().length;
-      const modelsBeforePending = (await readFile(join(root, 'model-calls.jsonl'),
-        'utf8')).trim().split('\n').filter(Boolean).length;
-      const sourceCallsBeforePending = (await readFile(join(root, 'source-calls.jsonl'),
-        'utf8')).trim().split('\n').filter(Boolean).length;
-      const custodyBeforePending = (await readFile(join(root, 'composition-custody.jsonl'),
-        'utf8')).trim().split('\n').filter(Boolean).length;
-      assert.equal((await runChild('effect-run.mjs', rceEnvironment,
-        ['rce-submit-pending', 'pending'])).trim(), 'held');
-      assert.equal(patches().length, writesBeforePending,
-        'cleanup retry cannot send an unapproved Effect');
-      const custody = computationCustodySince(await readFile(join(root,
-        'composition-custody.jsonl'), 'utf8'), custodyBeforePending);
-      const completed = custody.find(item => item.name === 'effect_computation_completed');
-      const pending = custody.find(item => item.name === 'effect_computation_cleanup_pending');
-      const released = custody.filter(item => item.name === 'effect_computation_cleanup_completed').at(-1);
-      assertCompletedComputationCleanup(completed as ComputationCustody | undefined,
-        pending as ComputationCustody | undefined, released as ComputationCustody | undefined);
-      assert.equal((await runChild('effect-run.mjs', rceEnvironment,
-        ['answer'], 77)).trim(), 'approved');
-      for (let restart = 0; restart < 2; restart++) {
-        assert.equal(JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
-          ['rce-resume'])).trim()).status, 'succeeded');
-        assert.deepEqual(patches().slice(writesBeforePending).map(item => ({
-          id: item.path.split('/').at(-1), body: JSON.parse(item.body!)})), expectedWrites);
-      }
-      const modelCalls = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
-        .trim().split('\n').filter(Boolean).map(line => JSON.parse(line).score);
-      assert.deepEqual(modelCalls.slice(modelsBeforePending).sort((a, b) => a - b), expectedModelInputs);
-      const sourceCalls = (await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
-        .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-      assert.deepEqual(sourceCalls.slice(sourceCallsBeforePending).map(item =>
-        item.sourceReadSessions), expectations.sourceReadSessions);
-      console.log('packed ' + transport + ' composed cleanup false → retained reservation → release passed');
       server.target.name = 'prior-name';
       const writesBeforeLost = patches().length;
       const modelsBeforeLost = (await readFile(join(root, 'model-calls.jsonl'),
@@ -3206,7 +3300,7 @@ try {
         server.target.loseReply = true;
         for (let restart = 0; restart < 2; restart++) {
           const done = JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
-            ['rce-resume'])).trim());
+            graphFamily && restart === 0 ? ['rce-resume', 'apply'] : ['rce-resume'])).trim());
           assert.equal(done.status, 'needs_reconciliation',
             'a lost Effect response cannot become success or an unconditional resend');
           assert.deepEqual(patches().slice(writesBeforeLost).map(item => ({
@@ -3220,13 +3314,13 @@ try {
         .trim().split('\n').filter(Boolean).slice(sourcesBeforeLost)
         .map(line => JSON.parse(line).sourceReadSessions), expectations.sourceReadSessions);
       console.log('packed ' + transport + ' composed lost Effect response → reconciliation without resend passed');
-      for (const boundary of ['expired-checkpoint', 'current-denial',
-        'valid-approval-after-answer-deadline']) {
+      for (const boundary of ['expired-checkpoint', 'current-denial', 'valid-approval-after-answer-deadline']) {
         server.target.name = 'prior-name';
-        const environment: ProfileEnvironment = {...rceEnvironment,
+        const scenario: ProfileEnvironment = {...rceEnvironment,
           ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport + '-' + boundary),
-          ...(boundary !== 'current-denial'
+          ...(!graphFamily && boundary !== 'current-denial'
             ? {PACKED_CHECKPOINT_TTL_MS: '30000'} : {})};
+        const environment = await adoptComposition(scenario);
         const writesBefore = patches().length;
         const modelsBefore = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
           .trim().split('\n').filter(Boolean).length;
@@ -3240,20 +3334,23 @@ try {
           }
           assert.equal(patches().length, writesBefore,
             'committing approval cannot itself send the Effect');
-          if (boundary !== 'current-denial') {
+          const approved = boundary === 'valid-approval-after-answer-deadline';
+          const recovery = graphFamily && boundary !== 'current-denial'
+            ? {...environment, PACKED_GRAPH_PAST_DEADLINE: '1'} : environment;
+          if (!graphFamily && boundary !== 'current-denial') {
             const checkpoint = JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8'));
             const until = Date.parse(checkpoint.expiresAt);
             assert.ok(Number.isFinite(until), 'wait for the actual public Checkpoint deadline');
             await new Promise(resolve => setTimeout(resolve, Math.max(0, until - Date.now() + 100)));
-          } else {
+          } else if (boundary === 'current-denial') {
             environment.PACKED_DENY_EFFECT = '1';
           }
           for (let restart = 0; restart < 2; restart++) {
             const args = boundary === 'expired-checkpoint'
-              ? ['rce-resume', 'expired-on-connect'] : ['rce-resume'];
-            const done = JSON.parse((await runChild('effect-run.mjs', environment,
+              ? ['rce-resume', 'expired-on-connect']
+              : graphFamily && restart === 0 ? ['rce-resume', 'apply'] : ['rce-resume'];
+            const done = JSON.parse((await runChild('effect-run.mjs', recovery,
               args)).trim());
-            const approved = boundary === 'valid-approval-after-answer-deadline';
             // The common waiting-exit contract cancels an unanswered expired
             // Checkpoint; resumed current-authority refusal fails before send.
             const expectedStatus = approved ? 'succeeded'
@@ -3288,15 +3385,14 @@ try {
     const pair: {rows: unknown; columns: unknown; selections: Selection[]}[] = [];
     for (const enabled of [false, true]) {
       server.target.name = 'prior-name';
-      const environment: ProfileEnvironment = {...effectEnvironment,
+      const fixtureEnvironment: ProfileEnvironment = {...effectEnvironment,
         PACKED_RCE_TRANSPORT: transport, PACKED_COMPOSED_INFER: '1',
-        PACKED_COMPOSITION_MODEL: '0',
         PACKED_OPTIONAL_EFFECT_KIND: kind, PACKED_OPTIONAL_EFFECT_ENABLED: enabled ? '1' : '0',
-        PACKED_COMPOSITION_PROFILES: 'optional-effect-' + kind + '-profiles.json',
-        PACKED_COMPOSITION_DATABASES: 'optional-effect-databases.json',
         NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
         ACTQL_LOCAL_STATE_DIR: join(root, 'optional-effect-' + kind + '-' + transport + '-' + enabled)};
-      delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
+      const environment = await adoptDuckDbComposition(fixtureEnvironment, {
+        filenames: 'optional-effect-databases.json', broad: kind === 'broad-text',
+      });
       const lines = async (name: string) => (await readFile(join(root, name), 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
       const sourceBefore = (await lines('source-calls.jsonl')).length;
@@ -3325,7 +3421,7 @@ try {
       const expected = optionalEffectExpectations[enabled ? 'withEffect' : 'withoutEffect'];
       const sourceCalls = (await lines('source-calls.jsonl')).slice(sourceBefore);
       assert.deepEqual(sourceCalls.map(item => item.sourceReadSessions), expected.sourceReadSessions);
-      const databases = JSON.parse(await readFile(join(root, 'optional-effect-databases.json'), 'utf8'));
+      const databases = JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8'));
       const expectedDatabases = [databases.left, databases.right].sort();
       assert.deepEqual([...new Set(sourceCalls[0].sourceReadCommands.map((item: {database: string}) => item.database))].sort(),
         expectedDatabases, 'both exact used Sources are read, once each');

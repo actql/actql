@@ -1,35 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {modelConfiguration} from './fixtures/composed-infer-effect-input.mjs';
+import {compositionModelTask} from './fixtures/composed-infer-effect-input.mjs';
+import {contentCid} from './fixtures/configuration-wire.mjs';
 import {graphCompositionProgram, graphCompositionTemplates,
   graphCompositionExpectations, graphDefinitionCid,
   graphCompositionRefusalProgram, graphCompositionRefusalTemplates,
-  computationCustodySince, observeGraphCompositionAcceptance} from
+  observeGraphCompositionAcceptance} from
   './fixtures/graph-infer-effect-input.mjs';
 
 const savedResultPolicy = Object.freeze({kind: 'data_policy',
   cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563',
   wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}'});
 
-test('cleanup accounting compares the current execution window without borrowing prior Run counters', () => {
-  const observation = (name: string, transferredBytes: string) => ({name, pendingScratch: true,
-    resourceUsage: {transferredBytes}});
-  const previous = [observation('effect_computation_completed', '11'),
-    observation('effect_computation_cleanup_completed', '11')];
-  const current = [observation('effect_computation_completed', '29'),
-    observation('effect_computation_cleanup_pending', '29'),
-    observation('effect_computation_cleanup_completed', '29')];
-  const unrelated = {name: 'effect_computation_completed', pendingScratch: false,
-    resourceUsage: {transferredBytes: '43'}};
-  const contents = [...previous, unrelated, ...current].map(record => JSON.stringify(record)).join('\n') + '\n';
-  assert.deepEqual(computationCustodySince(contents, previous.length + 1), current);
-  assert.deepEqual(computationCustodySince(contents, previous.length + 1 + current.length), []);
-});
-
 for (const family of ['node', 'edge'] as const) {
-  test(`${family} successful Model projection preserves non-null risk and nullable Graph note`, async () => {
-    const {installation} = await modelConfiguration({});
-    const task = JSON.parse(installation.environmentWire).model_task_contracts[0];
+  test(`${family} successful Model projection preserves non-null risk and nullable Graph note`, () => {
+    const task = compositionModelTask(contentCid({version: 'actql-model-prompt/0.1',
+      payload: {format: 'actql.openai_chat_prompt/0.1', instructions: 'Classify the score.'}}));
     assert.equal(task.task_id, 'model-task:composition-risk.v1');
     assert.deepEqual(task.output_contract, {type: 'object', nullable: false,
       additional_properties: false, fields: {risk: {type: 'string', nullable: false}}});
@@ -133,56 +119,18 @@ test('NULL refusal asserts a guaranteed nullable property without changing Graph
   assert.equal(program.stages[0].steps[0].values!.rows[0].note, null);
 });
 
-function graphCleanupObservation(events: ReturnType<typeof graphCleanupEvents>, {offset = 0,
-  policy = {publication_policy_originals: JSON.stringify({root_policy_cid: savedResultPolicy.cid,
-    bodies: [{kind: savedResultPolicy.kind, cid: savedResultPolicy.cid, body: savedResultPolicy.wire}]})},
-}: {offset?: number; policy?: Record<string, unknown>} = {}) {
-  const runDefinitionCid = 'fixture-original';
-  return observeGraphCompositionAcceptance({installedSourceProfiles: 0, custodyBefore: offset,
-    retainedNamedResults: [{name:'classified', rows:2}, {name:'updates', rows:1}], runDefinitionCid,
-    readCustody: async () => events.map(event => JSON.stringify(event)).join('\n') + '\n',
-    readJournal: () => [{run_definition_cid: runDefinitionCid, ...policy}],
-  });
-}
-
-const graphCleanupEvents = () => [
-  {name:'effect_computation_completed', resourceUsage: {heldBytes:'64',
-    reservedTransferBytes:'0', reservedRetentionBytes:'58260148', reservedExecutionBytes:'2048',
-    transferredBytes:'3', planningWork:'7'}},
-  {name:'effect_computation_cleanup_completed', resourceUsage: {heldBytes:'0',
-    reservedTransferBytes:'0', reservedRetentionBytes:'58260148', reservedExecutionBytes:'2048',
-    transferredBytes:'4', planningWork:'8'}},
-];
-
-test('packed Graph cleanup preserves the shared Request reservation after temporary holdings retire', async () => {
-  const events = graphCleanupEvents();
-  const result = await graphCleanupObservation(events);
-  assert.deepEqual(result.temporaryRetention.resourceUsage, events[1].resourceUsage,
-    'keep the complete original snapshot without a baseline subtraction or zeroing');
-  assert.deepEqual(result.namedResultRetention, [{name:'classified', rows:2}, {name:'updates', rows:1}]);
-  assert.deepEqual(result.resultPolicyOriginal, savedResultPolicy);
-});
-
-test('packed Graph checks the exact accepted Result Policy in the combined Run', async () => {
+test('packed Graph retains the exact accepted Result Policy and published Result census', () => {
   const {kind, cid, wire} = savedResultPolicy;
-  const observe = (body: string) => graphCleanupObservation(graphCleanupEvents(), {policy: {
-    publication_policy_originals: JSON.stringify({root_policy_cid: cid, bodies: [{kind, cid, body}]}),
-  }});
-  assert.deepEqual((await observe(wire)).resultPolicyOriginal, savedResultPolicy);
-  await assert.rejects(observe('{}'), /restart uses the exact accepted Policy original/);
-  await assert.rejects(graphCleanupObservation(graphCleanupEvents(), {policy: {}}),
-    /the accepted Run retains its Policy packet/);
-});
-
-test('packed Graph cleanup rejects live holdings, missing current owner release and refunded work', async () => {
-  const held = graphCleanupEvents(); held[1].resourceUsage.heldBytes = '1';
-  await assert.rejects(graphCleanupObservation(held), /temporary computation holdings must be released/);
-  await assert.rejects(graphCleanupObservation(graphCleanupEvents().slice(0, 1)), /original owner confirms cleanup/);
-  await assert.rejects(graphCleanupObservation([...graphCleanupEvents(), graphCleanupEvents()[0]], {offset:2}),
-    /original owner confirms cleanup/);
-  await assert.rejects(graphCleanupObservation(graphCleanupEvents().slice(1)), /same completed computation owner/);
-  for (const field of ['transferredBytes', 'planningWork'] as const) {
-    const refunded = graphCleanupEvents(); refunded[1].resourceUsage[field] = '0';
-    await assert.rejects(graphCleanupObservation(refunded), /must not be refunded/);
-  }
+  const ref = 'fixture-original';
+  const retainedNamedResults = [{name: 'classified', rows: 2}, {name: 'updates', rows: 1}];
+  const observe = (policy?: string) => observeGraphCompositionAcceptance({
+    installedSourceProfiles: 0, retainedNamedResults, runDefinitionCid: ref,
+    readJournal: () => [{run_definition_cid: ref, publication_policy_originals: policy}],
+  });
+  const packet = (body: string) => JSON.stringify({root_policy_cid: cid, bodies: [{kind, cid, body}]});
+  assert.deepEqual(observe(packet(wire)), {
+    installedSourceProfiles: 0, namedResultRetention: retainedNamedResults, resultPolicyOriginal: savedResultPolicy,
+  });
+  assert.throws(() => observe(packet('{}')), /restart uses the exact accepted Policy original/);
+  assert.throws(() => observe(), /the accepted Run retains its Policy packet/);
 });

@@ -215,19 +215,3 @@ export function withEffectFixturePreparationDiagnostic<Facts, Value>(
     }
   };
 }
-
-export async function waitForPackedCompositionCheckpoint(
-  execution: {status(): {status: string} | PromiseLike<{status: string}>},
-  waitFor: (condition: () => Promise<boolean>) => unknown,
-  diagnostic: (data: {boundary: string; status?: string; expectedStatus: string}) => unknown,
-) {
-  let status: string | undefined;
-  try {await waitFor(async () => {
-    status = (await execution.status()).status;return status === 'waiting_checkpoint';
-  });}
-  catch (cause) {
-    try {diagnostic({boundary:'pending-composition-wait',status,expectedStatus:'waiting_checkpoint'});}
-    catch { /* Preserve the actual bounded wait's original failure. */ }
-    throw cause;
-  }
-}
