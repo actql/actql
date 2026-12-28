@@ -66,7 +66,7 @@ pub fn installed_salesforce_query_routes(InstalledSalesforceDeclaration, String)
 
 pub fn installed_salesforce_row_declaration(InstalledSalesforceDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 
-pub fn installed_salesforce_site(String, String, String, String, String, String, Int32, String) -> Result[InstalledSalesforceSite, InstalledSalesforceIssue]
+pub fn installed_salesforce_site(String, String, String, String, String, String, Int32, String, classify? : (String) -> @check_environment.DataClassification) -> Result[InstalledSalesforceSite, InstalledSalesforceIssue]
 
 pub fn installed_salesforce_source_target(InstalledSalesforceDeclaration, @query_planning.QueryRequirement) -> Result[(String, Array[String]), InstalledSalesforceIssue]
 
@@ -183,6 +183,7 @@ pub struct InstalledSalesforceSite {
   site_key : String
   site_generation : Int32
   resource_origin : String
+  // private fields
 }
 
 pub struct SalesforceEffectPublication {

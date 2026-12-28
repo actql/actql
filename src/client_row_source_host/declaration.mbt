@@ -373,13 +373,7 @@ fn generate_row_declaration_impl(
       let classification = match classifications {
         None => "unknown"
         Some(values) =>
-          match values[view_index] {
-            @environment.Public => "public"
-            @environment.Internal => "internal"
-            @environment.Confidential => "confidential"
-            @environment.Restricted => "restricted"
-            @environment.Unknown => "unknown"
-          }
+          @environment.data_classification_name(values[view_index])
       }
       let source_ref = "connector://" +
         connector_id +

@@ -32,6 +32,7 @@ pub struct InstalledSalesforceSite {
   site_key : String
   site_generation : Int32
   resource_origin : String
+  priv classify : (String) -> @environment.DataClassification
 }
 
 ///|
@@ -44,6 +45,9 @@ pub fn installed_salesforce_site(
   site_key : String,
   site_generation : Int32,
   resource_origin : String,
+  classify~ : (String) -> @environment.DataClassification = _ => {
+    @environment.Unknown
+  },
 ) -> Result[InstalledSalesforceSite, InstalledSalesforceIssue] {
   if [
       namespace_id, principal, environment, connection_revision, org_id, site_key,
@@ -61,6 +65,7 @@ pub fn installed_salesforce_site(
     site_key,
     site_generation,
     resource_origin,
+    classify,
   })
 }
 
@@ -160,7 +165,13 @@ pub fn restore_installed_salesforce_declaration(
   }
   let declaration = match
     @catalog.generate_static_declaration(
-      observation, binding, implementation, connector_id, described, limits,
+      observation,
+      binding,
+      implementation,
+      connector_id,
+      described,
+      limits,
+      classify=site.classify,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Declaration(issue))
@@ -210,6 +221,7 @@ pub fn prepare_installed_salesforce_declared_row_acquisition(
             view.fields,
             view.carrier_schema_cid,
             view.data_policy_cid,
+            classification=view.classification,
           ),
         ) {
         Ok(value) => value
@@ -288,7 +300,8 @@ pub fn recheck_installed_salesforce_input_projection(
       view.view_cid == facts.source_view_contract_cid &&
       view.carrier_schema_cid == facts.carrier_schema_contract_cid &&
       view.data_policy_cid == facts.source_data_policy_cid &&
-      facts.data_classification == "unknown" &&
+      facts.data_classification ==
+      @environment.data_classification_name(view.classification) &&
       view.fields.length() == columns.length() &&
       columns.all(name => view.fields.contains(name)) {
       declared = true

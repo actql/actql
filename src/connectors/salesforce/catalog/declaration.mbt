@@ -66,6 +66,7 @@ pub struct DeclaredView {
   // Environment schema evidence member.
   carrier_schema_cid : String
   data_policy_cid : String
+  classification : @environment.DataClassification
 }
 
 ///|
@@ -462,6 +463,9 @@ pub fn generate_static_declaration(
   connector_id : String,
   resource_names : Array[String],
   limits : DeclarationLimits,
+  classify~ : (String) -> @environment.DataClassification = _ => {
+    @environment.Unknown
+  },
 ) -> Result[StaticDeclaration, DeclarationIssue] {
   generate_owned_static_declaration(
     observation,
@@ -470,6 +474,7 @@ pub fn generate_static_declaration(
     connector_id,
     resource_names,
     limits,
+    classify~,
   )
 }
 
@@ -481,6 +486,9 @@ fn generate_owned_static_declaration(
   connector_id : String,
   resource_names : Array[String],
   limits : DeclarationLimits,
+  classify~ : (String) -> @environment.DataClassification = _ => {
+    @environment.Unknown
+  },
 ) -> Result[StaticDeclaration, DeclarationIssue] {
   if !valid_connector_id(connector_id) {
     return Err(InvalidConnectorId)
@@ -577,13 +585,17 @@ fn generate_owned_static_declaration(
           ]),
         )
         let facts = envelopes.add(name + "/facts", "carrier_facts", object([]))
+        let classification = classify(resource.name)
         let policy = envelopes.add(
           name + "/policy",
           "data_policy",
           object([
             ("version", Json("actql-source-data-policy/0.1")),
             ("source_ref", Json(source_ref)),
-            ("classification", Json("unknown")),
+            (
+              "classification",
+              Json(@environment.data_classification_name(classification)),
+            ),
           ]),
         )
         // The selected implementation can only filter over a described,
@@ -658,6 +670,7 @@ fn generate_owned_static_declaration(
           fields: field_names,
           carrier_schema_cid: ref_cid(row),
           data_policy_cid: ref_cid(policy),
+          classification,
         })
       }
       // Write side: one Mapping whose rules cover what this revision writes.

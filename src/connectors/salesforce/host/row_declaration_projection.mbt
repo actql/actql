@@ -3,7 +3,7 @@
 /// these canonical members from its admitted Describe observation. Keep every
 /// member byte and identity; generating a provider-neutral Catalog instead
 /// would describe a different declaration. Only the row metadata projection
-/// is new, with the existing unknown classification of this producer.
+/// is new, with the original classification of each declared policy.
 pub fn salesforce_row_declaration(
   declaration : @catalog.StaticDeclaration,
 ) -> Result[@rows.RowDeclaration, InstalledSalesforceIssue] {
@@ -15,6 +15,7 @@ pub fn salesforce_row_declaration(
       view.fields,
       view.carrier_schema_cid,
       view.data_policy_cid,
+      classification=view.classification,
     )
   })
   @rows.project_row_declaration(

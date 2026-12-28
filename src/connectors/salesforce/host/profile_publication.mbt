@@ -21,6 +21,13 @@ pub fn publish_installed_salesforce_profile(
   }
   let field = name => @decode.nonempty_text_field(input.site_fields, name)
   let credential = input.site.credential
+  let classify = resource => {
+    if input.effect {
+      @environment.Unknown
+    } else {
+      input.site.resource_classification(resource)
+    }
+  }
   guard field("orgId") is Some(org_id) &&
     field("connectionRevision") is Some(revision) &&
     field("apiVersion").bind(@catalog.prepare_catalog_http_endpoint)
@@ -34,6 +41,7 @@ pub fn publish_installed_salesforce_profile(
       credential.site_key,
       credential.site_generation,
       input.site.origin,
+      classify~,
     )
     is Ok(site) else {
     return Err("InvalidInstalledPublicationSite")
@@ -222,7 +230,13 @@ fn observe_salesforce_profile_publication(
     @catalog.salesforce_implementation(connector_revision)
     is Some(implementation) &&
     @catalog.generate_static_declaration(
-      observation, binding, implementation, connector_id, described, declaration_limits,
+      observation,
+      binding,
+      implementation,
+      connector_id,
+      described,
+      declaration_limits,
+      classify=site.classify,
     )
     is Ok(declaration) &&
     salesforce_row_declaration(declaration) is Ok(rows) else {

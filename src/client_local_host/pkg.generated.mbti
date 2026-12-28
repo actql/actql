@@ -3714,6 +3714,7 @@ pub struct InstalledHttpSourceSite {
   // private fields
 }
 pub fn InstalledHttpSourceSite::admit_classified_source(Self, InstalledHttpSourceAdoption, (InstalledHttpSourceAdoption) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue]) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue]
+pub fn InstalledHttpSourceSite::resource_classification(Self, String) -> @check_environment.DataClassification
 
 pub(all) struct InstalledHttpSourceSiteRead {
   principal : String
