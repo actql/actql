@@ -1,4 +1,20 @@
-# v0.0.2 Initial Developer Preview release
+# ActQL release preparation
+
+## v0.0.3 candidate
+
+The v0.0.3 rehearsal uses the [Node cohort](0.0.3/node-cohort.json),
+the [Native CLI cohort](0.0.3/native-cli-cohort.json), and the Python SDK
+wheel built from the same source revision. Both npm cohorts select version
+`0.0.3` and the `verified-rc` staging channel.
+
+Use the same source SHA for ordinary CI and the
+[release-candidate workflow](../.github/workflows/release-candidate.yml).
+The candidate workflow installs the Native CLI and Node SDK on Linux x64 and
+macOS arm64 and exercises the Python SDK against an existing HTTPS Host.
+Retain the manifests, archive digests, and installed acceptance receipts with
+the [v0.0.3 release notes](notes/v0.0.3.md) for owner review.
+
+## v0.0.2 Initial Developer Preview release
 
 The selected release is **v0.0.2, Initial Developer Preview**, for
 TypeScript/Node and the Native CLI, with `latest` as the intended npm channel.
