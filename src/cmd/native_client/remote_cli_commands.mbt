@@ -383,9 +383,9 @@ fn RemoteCliHost::finish_run(
     observed.wait_ready(None, Stable) is Ok(true) else {
     stop("InvalidRunWaitState")
   }
-  if optional(child, "result-name") is Some(name) {
-    guard (@json.parse(status) catch { _ => Json::null() }) is Object(state) &&
-      json_text(state, "status") == Some("succeeded") else {
+  let failed = observe_run_command_outcome(ObservedRun(observed.status))
+  if !failed && optional(child, "result-name") is Some(name) {
+    guard observed.status is Succeeded else {
       stop("RemoteRunResultUnavailable")
     }
     let attempt = required(child, "read-attempt-id")
@@ -400,12 +400,6 @@ fn RemoteCliHost::finish_run(
       public_errors=true,
     )
   }
-  let failed = observe_run_command_outcome(
-    ObservedRun(
-      observed.status,
-      observed.order().control is Some({ physical_stop: Confirmed, .. }),
-    ),
-  )
   if failed && !child.flags.get("json").unwrap_or(false) {
     return local_human_run_reply(status)
   }

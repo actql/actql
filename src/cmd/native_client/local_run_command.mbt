@@ -7,7 +7,7 @@ priv enum RunCommandCompletion {
 
 ///|
 priv enum RunCommandOutcome {
-  ObservedRun(@publication.RunOutcomeStatus, Bool)
+  ObservedRun(@publication.RunOutcomeStatus)
   RejectedSubmission
 }
 
@@ -22,7 +22,7 @@ fn observe_run_command_outcome(
   diagnostic~ : (() -> String)? = None,
 ) -> Bool {
   guard !(command_run_completion.val is OtherCommand) &&
-    outcome is (ObservedRun(Failed, true) | RejectedSubmission) else {
+    outcome is (ObservedRun(Failed) | RejectedSubmission) else {
     return false
   }
   if command_run_completion.val is PendingRun {
@@ -39,13 +39,11 @@ fn local_observe_saved_run(
   diagnostic~ : (() -> String)? = None,
 ) -> Bool {
   guard saved.is_unpublished_terminal() &&
-    saved.owner_observation() is Some(observation) else {
+    saved.owner_observation()
+    is Some({ status, physical_stop_confirmed: true, .. }) else {
     return false
   }
-  observe_run_command_outcome(
-    ObservedRun(observation.status, observation.physical_stop_confirmed),
-    diagnostic~,
-  )
+  observe_run_command_outcome(ObservedRun(status), diagnostic~)
 }
 
 ///|

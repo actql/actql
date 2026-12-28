@@ -237,6 +237,7 @@ async fn LocalCommandPreparationOriginal::execute_original_run_presentation(
     selection,
   )
   if self.run_reply is Some(HeldRequest) ||
+    command_run_completion.val is FailedRun(_) ||
     !local_run_presentation_requested(child) {
     return PresentedCommand(original)
   }
@@ -321,7 +322,8 @@ fn LocalCommandPreparationOriginal::present_retained_run(
   retained : @local_host.NativeClientSavedRunStateSelection,
 ) -> LocalCommandPresentation raise ClientStop {
   let original = local_saved_run_reply(retained.state())
-  if !local_run_presentation_requested(child) {
+  if command_run_completion.val is FailedRun(_) ||
+    !local_run_presentation_requested(child) {
     return PresentedCommand(original)
   }
   let directory = @env.current_dir().unwrap_or_else(() => {

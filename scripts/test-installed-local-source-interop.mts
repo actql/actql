@@ -3277,7 +3277,8 @@ async function checkProjectRequestLookup() {
     assert.match(byRequest(unsubmitted.requestId, 1).stderr, /\bLocalRequestHistoryUnavailable\b/u);
     assert.deepEqual(saved(), before);
 
-    const failed = cliCall('failed', ['run', 'failed.sql', '--format', 'sql', '--json'], 1);
+    const failed = cliCall('failed', ['run', 'failed.sql', '--format', 'sql', '--json',
+      '--output', 'failed-result.jsonl'], 1);
     assert.match(failed.stderr, /reconcile with lookup-request; do not resend this operation/u);
     const failureId = failed.stderr.match(/originalSubmissionRequestId=(sha256:[a-f0-9]{64})/u)?.[1];
     assert(failureId);
@@ -3286,6 +3287,7 @@ async function checkProjectRequestLookup() {
     assert.equal(failedState.status, 'failed');
     assert.equal(failedState.control?.physical_stop, 'confirmed');
     assert.equal(failedState.result_available, false);
+    await assert.rejects(stat(join(project, 'failed-result.jsonl')), {code: 'ENOENT'});
     await issue('original-success', 'success.json');
     const success = cliCall('success', ['run', 'success.sql', '--format', 'sql', '--json',
       '--submission-ref-file', 'success.json', '--operation-attempt-id', 'original-success']);
@@ -4431,12 +4433,17 @@ async function checkInstalledSigned64Sum() {
       assert.deepEqual(checked.report.reasons.map((reason: {code: string; facts?: {issue?: string}}) =>
         [reason.code, reason.facts?.issue]), [['query_expression_invalid', scenario.issue]]);
     } else {
-      const submitted = native(scenario.name, ['run', path, '--format', scenario.format, '--json'],
+      const destination = scenario.name + '-result.json';
+      const deliveryArgs = scenario.rows !== null ? [] : scenario.name === 'overflow'
+        ? ['--output', destination]
+        : ['--deliver', 'main=json:' + destination];
+      const submitted = native(scenario.name, ['run', path, '--format', scenario.format, '--json', ...deliveryArgs],
         scenario.rows === null ? 1 : 0);
       const state: RunState = JSON.parse(submitted.stdout);
       if (scenario.rows === null) {
         assertNativeSigned64SumRefusal(state, submitted.pid,
           () => native(scenario.name + '-cold', ['status', state.run_id, '--json']));
+        await assert.rejects(stat(join(directory, destination)), {code: 'ENOENT'});
       } else {
         assert.equal(state.status, 'succeeded');
         assert.deepEqual(JSON.parse(native(scenario.name + '-result', ['result', state.run_id,

@@ -252,6 +252,11 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     response.end();
     return;
   }
+  if (operation === 'read' && body.attemptId === 'run-result-unavailable') {
+    response.writeHead(503, {'content-type': 'application/json'});
+    response.end('{}');
+    return;
+  }
   response.writeHead(200, {'content-type': operation === 'read'
     ? 'application/x-ndjson' : 'application/json'});
   if (operation === 'connect') response.end(JSON.stringify(
@@ -544,6 +549,10 @@ try {
   const waitState = {version: 'actql-run-state/0.1', run_id: 'saved-run', revision: 4,
     updated_at: '2026-10-01T00:00:00.000Z', result_available: false, result_availability: {},
     next_action: {kind: 'none'}, control: {revision: 6, cancellation_requested: false, physical_stop: 'confirmed'}};
+  const {control, ...withoutControl} = waitState;
+  const failedState = {...withoutControl, status: 'failed', terminal_error: {
+    code: 'ACTQL_E_INT64_SUM_OUT_OF_RANGE', message: 'SUM(INT64) exceeds the signed 64-bit range.',
+  }};
   for (const [state, code] of [
     [{...waitState, status: 'succeeded'}, 0],
     [{...waitState, status: 'waiting_checkpoint',
@@ -551,6 +560,8 @@ try {
       next_action: {kind: 'resolve_checkpoint', checkpoint_id: 'checkpoint-a'}}, 0],
     [{...waitState, status: 'needs_reconciliation',
       next_action: {kind: 'reconcile_run', reason: 'execution_unknown'}}, 0],
+    [failedState, 1],
+    [{...failedState, control: {...control, physical_stop: 'unknown'}}, 1],
     [{...waitState, status: 'failed', terminal_error: {
       code: 'ACTQL_E_INT64_SUM_OUT_OF_RANGE', message: 'SUM(INT64) exceeds the signed 64-bit range.',
     }}, 1],
@@ -579,6 +590,22 @@ try {
   assert.equal(humanRun.code, 1, humanRun.stderr);
   assert.match(humanRun.stdout, /ACTQL_E_SOURCE_INVALID_RESPONSE/u);
   assert.doesNotMatch(humanRun.stdout, /^\{/u);
+  const resultArgs = ['--json', '--result-name', 'answer', '--read-attempt-id', 'run-result-unavailable'];
+  const beforeFailedResult = requests.length;
+  const failedResult = await runQuery('run-failed-result', ...resultArgs);
+  assert.equal(failedResult.code, 1, failedResult.stderr);
+  assert.equal(failedResult.stderr, '');
+  assert.deepEqual(JSON.parse(failedResult.stdout), {ref, state: runStateReply});
+  assert.deepEqual(requests.slice(beforeFailedResult).map(item => item.operation),
+    ['connect', 'submit-intent', 'wait']);
+  runStateReply = {...waitState, status: 'succeeded'};
+  const beforeUnavailableResult = requests.length;
+  const unavailableResult = await runQuery('run-success-read-error', ...resultArgs);
+  assert.equal(unavailableResult.code, 1);
+  assert.equal(unavailableResult.stdout, '');
+  assert.match(unavailableResult.stderr, /ResultReadUnknown/u);
+  assert.deepEqual(requests.slice(beforeUnavailableResult).map(item => item.operation),
+    ['connect', 'submit-intent', 'wait', 'read']);
   runStateReply = undefined;
   for (const requestId of ['run-lost-ack', 'run-redirect-ack']) {
     const rejectedRun = await runQuery(requestId, '--json');
@@ -780,7 +807,9 @@ try {
   assert.equal(requests.filter(item => item.operation === 'submit-intent' &&
     item.body.submissionRef!.nonce === 'lost-ack').length, 1);
   for (const [index, item] of requests.entries()) {
-    if (item.operation === 'wait') {
+    if (item.operation === 'read' && item.body.attemptId === 'run-result-unavailable') {
+      assert.equal(requests[index - 1]?.operation, 'wait');
+    } else if (item.operation === 'wait') {
       assert.equal(requests[index - 1]?.operation, 'submit-intent');
     } else if (item.operation !== 'connect') {
       assert.equal(requests[index - 1]?.operation, 'connect');
