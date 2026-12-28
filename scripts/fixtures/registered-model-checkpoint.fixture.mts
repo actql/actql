@@ -34,8 +34,10 @@ const rawDenied = caseId === 'registered-checkpoint-raw-denied';
 const dualRefusal = caseId === 'registered-checkpoint-changed-route-revoked-https';
 let revokedInfer: Buffer | undefined;
 let readRevokedInfer = false;
-const httpsRoute = dualRefusal || caseId === 'registered-checkpoint-changed-route-https';
-const changedRoute = httpsRoute || caseId === 'registered-checkpoint-changed-route';
+const positiveHttps = caseId === 'registered-checkpoint-https';
+const changedHttps = dualRefusal || caseId === 'registered-checkpoint-changed-route-https';
+const httpsRoute = positiveHttps || changedHttps;
+const changedRoute = changedHttps || caseId === 'registered-checkpoint-changed-route';
 const providerUnavailable = caseId === 'registered-checkpoint-provider-unavailable';
 const providerRefusal = changedRoute || providerUnavailable;
 const missingBinding = caseId === 'registered-checkpoint-missing-binding';
@@ -44,8 +46,9 @@ const leaseExpired = caseId === 'registered-checkpoint-stale-lease';
 const reportedRecovery = caseId === 'registered-checkpoint-reported-response-recovery';
 const fault = leaseExpired ? 'expiry' : caseId === 'registered-checkpoint-link-ack-lost' ? 'claim'
   : caseId === 'registered-checkpoint-invalidation-ack-lost' ? 'entry' : undefined;
-assert(caseId === 'registered-checkpoint' || rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined || reportedRecovery);
-assert(phase !== 'cold' || caseId === 'registered-checkpoint' || reportedRecovery || rawDenied || providerRefusal);
+const positiveCheckpoint = caseId === 'registered-checkpoint' || positiveHttps;
+assert(positiveCheckpoint || rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined || reportedRecovery);
+assert(phase !== 'cold' || positiveCheckpoint || reportedRecovery || rawDenied || providerRefusal);
 const refused = rawDenied || changedRoute || providerUnavailable || missingBinding || fault !== undefined;
 const positiveSend = approve && !refused;
 const put = (file: string, value: unknown) => writeFile(file, JSON.stringify(value), {mode: 0o600, flag: 'wx'});
@@ -88,7 +91,7 @@ const program = {version: 'actql/0.1', id: 'normal-text',
     {infer: {contract: task, key: 'id', input: {text: {field: 'text'}}}, as: 'inferred'}],
     results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'answer'}}}};
-const checkModelAvailability = park && caseId === 'registered-checkpoint';
+const checkModelAvailability = park && positiveCheckpoint;
 const endpoint = 'https://api.openai.com/v1/chat/completions';
 const taskCid = 'sha256:35c61f54ca9853031befb1adb0e5230c14d616d6ba776bdab78a1bd9432177a1';
 const handling = {schema: 'actql.contract/0.1', id: 'openai-public-provider-contract',
@@ -607,6 +610,11 @@ try {
           physicalStop: terminal.control!.physical_stop, resultAvailable: terminal.result_available};
       }
       if (!refused) {
+        if (positiveHttps) {
+          const terminal = await run.status();
+          assert.equal(terminal.run_id, (await read<RunCheckpoint>(checkpointFile)).subject.runId);
+          assert.equal(terminal.status, 'succeeded');
+        }
         if (reportedRecovery) {
           assert.equal(phase, 'cold');
           // Observation alone does not take over the expired claim.
@@ -736,7 +744,7 @@ try {
       }
     }
   } finally { journal.close(); }
-  if (phase === 'cold' && (caseId === 'registered-checkpoint' || providerRefusal)) {
+  if (phase === 'cold' && (positiveCheckpoint || providerRefusal)) {
     const checkpoint = await read<RunCheckpoint>(checkpointFile);
     const reviewCid = adopted ? checkpoint.checkpointCid : undefined;
     const saved = observeModelOriginals(reference!, reviewCid);

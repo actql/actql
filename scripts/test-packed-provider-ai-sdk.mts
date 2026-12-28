@@ -44,7 +44,7 @@ export const registeredSafetyAcceptanceCases = Object.freeze([
   'registered-openai-filter', 'registered-google-recitation', 'registered-google-blocklist',
 ]);
 const registeredCapabilityCase = 'registered-capabilities';
-const registeredCheckpointCase = 'registered-checkpoint';
+const registeredCheckpointSuccesses: readonly string[] = ['registered-checkpoint', 'registered-checkpoint-https'];
 const missingCheckpointOriginal = 'registered-checkpoint-missing-binding';
 const revokedChangedProvider = 'registered-checkpoint-changed-route-revoked-https';
 const changedHttpsProvider = 'registered-checkpoint-changed-route-https';
@@ -66,7 +66,7 @@ const checkpointFaults: Readonly<Record<string, string>> = Object.freeze({
   'registered-checkpoint-invalidation-ack-lost': 'entry',
 });
 const checkpointRefusals = [...Object.keys(registeredCheckpointFailures), ...Object.keys(checkpointFaults)];
-const registeredCheckpointCases = [registeredCheckpointCase, ...checkpointRefusals, registeredReportedRecovery];
+const registeredCheckpointCases = [...registeredCheckpointSuccesses, ...checkpointRefusals, registeredReportedRecovery];
 const registeredInterruptionCases: readonly string[] = ['registered-response-loss', 'registered-entered-cancel'];
 const registeredHttpFailures: Readonly<Record<string, number>> = Object.freeze({
   'registered-http-401': 401, 'rate-limit': 429, 'registered-http-503': 503,
@@ -172,8 +172,9 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const expectedFailure = approved || savedRefusal && !first ? registeredCheckpointFailures[caseId] : undefined;
     const fault = approved ? checkpointFaults[caseId] : undefined;
     const expectedPendingClose = fault === 'entry';
-    const shouldSend = approved && caseId === registeredCheckpointCase;
-    assert(first || approved || expired && missingOriginal || phase === 'cold' && (caseId === registeredCheckpointCase || savedRefusal));
+    const positiveCheckpoint = registeredCheckpointSuccesses.includes(caseId);
+    const shouldSend = approved && positiveCheckpoint;
+    assert(first || approved || expired && missingOriginal || phase === 'cold' && (positiveCheckpoint || savedRefusal));
     if (!first) assert.notEqual(pid, originalPid);
     assert.match(original.runDefinitionCid, cid);
     assert.match(original.authorityScopeCid, cid);
@@ -237,7 +238,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const approval = value.approval as {runDefinitionCid: string} | undefined;
     assert.equal(approval?.runDefinitionCid, approved && !missingOriginal ? original.runDefinitionCid : undefined);
     assert.deepEqual(value.usageCounts, {authorize: 0, capture: 0, record: 0});
-    if (caseId === registeredCheckpointCase) {
+    if (positiveCheckpoint) {
       const identity = value.checkpointIdentity as {checkpointId: string; checkpointCid: string; runId: string; runDefinitionCid: string};
       assert(typeof identity?.checkpointId === 'string' && identity.checkpointId.length > 0);
       assert.match(identity.checkpointCid, cid);
@@ -281,7 +282,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert.equal(value.typedResult, undefined);
       assert.equal(value.settlement, undefined);
       assert.equal(value.usageEvidence, undefined);
-      if (caseId === registeredCheckpointCase) assert.deepEqual(value.registeredEvidence, []);
+      if (positiveCheckpoint) assert.deepEqual(value.registeredEvidence, []);
     }
     return;
   }
@@ -753,7 +754,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
     ...Object.keys(registeredHttpFailures).filter(id => id !== 'rate-limit').map(id => [id, 'cold']),
     [registeredResponsesLimitCase, 'cold'],
     [registeredCapabilityCase, 'cold', 'changed-route', 'retained-unbound'],
-    [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
+    ...[...registeredCheckpointSuccesses, registeredReportedRecovery].map(id => [id, 'approve', 'cold']),
     ...checkpointRefusals.map(id =>
       id === missingCheckpointOriginal ? [id, 'approve', 'expire']
         : [rawCaptureDenied, changedCheckpointProvider, changedHttpsProvider, revokedChangedProvider, unavailableCheckpointProvider].includes(id)

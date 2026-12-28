@@ -787,7 +787,7 @@ test('required Node Model consumers share one producer and retain the original a
     'registered-credential-reference', 'registered-credential-header', 'registered-foreign-model', 'registered-missing-routes',
   ]);
   assert.deepEqual(registeredAuthorityAcceptanceCases, [
-    'registered-capabilities', 'registered-openai-responses-over-limit', 'registered-checkpoint',
+    'registered-capabilities', 'registered-openai-responses-over-limit', 'registered-checkpoint', 'registered-checkpoint-https',
     'registered-checkpoint-raw-denied', 'registered-checkpoint-changed-route-revoked-https',
     'registered-checkpoint-changed-route-https',
     'registered-checkpoint-changed-route', 'registered-checkpoint-missing-binding',
@@ -853,9 +853,9 @@ test('registered Checkpoint faults distinguish the committed claim, Entry and pr
   }
 });
 
-test('registered Checkpoint acceptance binds one approval send and requires a fresh process to read Saved', () => {
+for (const caseId of ['registered-checkpoint', 'registered-checkpoint-https'])
+test(`${caseId} acceptance binds one approval send and requires a fresh process to read Saved`, () => {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
-  const caseId = 'registered-checkpoint';
   const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('4')};
   const settlement = {slotCid: cid('2'), attemptCid: cid('3')};
   const taskCid = cid('5');
