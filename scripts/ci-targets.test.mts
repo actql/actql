@@ -1393,8 +1393,9 @@ test('targeted diagnostic dispatch schedules only the selected job and its produ
   const packed = jobs['client-packed'].strategy.matrix;
   assert.deepEqual(matrix(packed, 'client-packed-infer'), {group: ['infer']});
   const normalPacked = matrix(packed);
-  assert.deepEqual(normalPacked.group, ['infer', ...Array.from({length: 6}, (_, index) => 'query-portable-' + (index + 1))]);
-  assert.deepEqual(normalPacked.include.map((entry: {group: string}) => entry.group), normalPacked.group.slice(1));
+  const queries = Array.from({length: 6}, (_, index) => 'query-portable-' + (index + 1));
+  assert.deepEqual(normalPacked.group, ['infer-single', 'infer', ...queries]);
+  assert.deepEqual(normalPacked.include.map((entry: {group: string}) => entry.group), queries);
   assert.notEqual(runAdmission('unknown').status, 0);
   assert.notEqual(runAdmission('client-distribution', undefined, 'true').status, 0);
   assert.equal(runAdmission('client-distribution', undefined, undefined, '^public Model local:').status, 0);

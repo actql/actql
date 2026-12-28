@@ -23,12 +23,13 @@ const matrixFor = (diagnosticJob = ''): PackedMatrix => runInNewContext(
   job.strategy.matrix.replace(/^\$\{\{\s*|\s*\}\}$/gu, ''),
   {inputs: {diagnostic_job: diagnosticJob}, fromJSON: JSON.parse}, {timeout: 100});
 const ordinaryMatrix = matrixFor();
-const condition = (expression: string | undefined, group: string, ready = true): boolean => {
+const condition = (expression: string | undefined, group: string, ready = true, diagnosticJob = ''): boolean => {
   assert.ok(expression);
   return runInNewContext(
   expression.replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/\.([a-z]+(?:-[a-z]+)+)/gu, "['$1']"), {
-    matrix: {group, ...ordinaryMatrix.include?.find(row => row.group === group)},
+    inputs: {diagnostic_job: diagnosticJob},
+    matrix: {group, ...matrixFor(diagnosticJob).include?.find(row => row.group === group)},
     cancelled: () => false, always: () => true,
     steps: new Proxy({}, {get: () => ({outcome: ready ? 'success' : 'failure',
       outputs: {'evidence-directory': '/owned'}})}),
@@ -47,7 +48,7 @@ test('packed CI parts refuse narrowing, duplicate parts and ambient selective ca
   const portable = job.steps.find(step => step.id === 'packed-query');
   const native = workflow.jobs['client-packed-query-native'].steps.find(step => step.id === 'packed-query-native');
   assert.ok(portable && native);
-  assert.deepEqual(ordinaryMatrix.group, ['infer', ...parts.map(part => `query-${part}`)]);
+  assert.deepEqual(ordinaryMatrix.group, ['infer-single', 'infer', ...parts.map(part => `query-${part}`)]);
   assert.deepEqual(ordinaryMatrix.include?.map(row => row['query-part']), parts);
   assert.deepEqual(matrixFor('client-packed-infer'), {group: ['infer']});
   for (const part of parts) {
@@ -55,6 +56,24 @@ test('packed CI parts refuse narrowing, duplicate parts and ambient selective ca
     assert.equal(condition(portable.if, `query-${part}`, false), false);
   }
   assert.ok(!condition(portable.if, 'infer'));
+  assert.ok(!condition(portable.if, 'infer-single'));
+});
+
+test('each packed INFER check and its evidence run once in ordinary and diagnostic CI', () => {
+  const checks = ['packed-infer', 'packed-infer-evaluation', 'packed-acquired-infer', 'packed-registered-external-provider'];
+  for (const diagnostic of ['', 'client-packed-infer']) {
+    const groups = matrixFor(diagnostic).group;
+    for (const id of checks) {
+      const index = job.steps.findIndex(step => step.id === id);
+      const run = job.steps[index], upload = job.steps[index + 1];
+      assert(run?.run && upload?.with?.name && upload.if?.includes('always()'), id);
+      const owner = !diagnostic && id === 'packed-infer' ? 'infer-single' : 'infer';
+      for (const step of [run, upload]) {
+        assert.deepEqual(groups.filter(group => condition(step.if, group, true, diagnostic)), [owner], step.name);
+      }
+      assert.ok(!condition(run.if, owner, false, diagnostic), id);
+    }
+  }
 });
 
 test('portable and Native packed parts preserve both original complete campaigns', async () => {
