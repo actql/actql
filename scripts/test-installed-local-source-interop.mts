@@ -66,7 +66,7 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
-    selection === '--project-request-lookup' || selection === '--project-csv-bindings' ||
+    selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
@@ -3359,6 +3359,164 @@ function assertProjectRequestDelivery(
   assert.deepEqual([...versions].sort(), deliveryVersions.sort());
 }
 
+const projectFileCancelObserver = String.raw`
+import assert from 'node:assert/strict';
+import {connect} from '@actql/node';
+const [directory, reference, submitted, action] = process.argv.slice(1);
+const ref = JSON.parse(reference);
+let starts = 0;
+const client = await connect({mode:'local', owner:'local', durability:'durable', installation:{directory,
+  authorization:{observe(event) {if (event === 'physical_start_reserved') starts++;}}}});
+try {
+  const lookup = await client.lookupSubmission(JSON.parse(submitted));
+  assert.equal(lookup.kind, 'ready');
+  assert.deepEqual(lookup.admission.ref, ref);
+  const run = await client.attach(ref);
+  assert.deepEqual(run.ref, ref);
+  const cancellation = action === 'cancel' ? await run.cancel() : undefined;
+  const state = await run.status();
+  assert.equal(state.result_available, false);
+  if (action === 'cold') {
+    await assert.rejects(run.result('main').all(), {code:'ResultUnavailable', rowsYielded:0});
+  }
+  assert.equal(starts, 0);
+  console.log(JSON.stringify({pid:process.pid, ref, runId:state.run_id, status:state.status,
+    stop:state.control?.physical_stop, cancellation:cancellation?.kind, starts}));
+} finally {await client.close();}
+`;
+
+const projectFileCancelReadRace = String.raw`
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {connect} from '@actql/node';
+const [project, databasePath, cancelAt] = process.argv.slice(1);
+const directory = join(project, '.actql');
+const reader = ${JSON.stringify(projectFileCancelObserver)};
+const starts = [];
+let headers = 0, original, exactMiss, accepted, bodyTried = false;
+const client = await connect({mode:'local', owner:'local', durability:'durable', installation:{directory,
+  authorization:{observe(event, detail) {if (event === 'physical_start_reserved') starts.push(detail.ref);}}}});
+const submissionRef = client.newSubmission({nonce:'file-current-read-race'});
+function observe(action) {
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', reader,
+    directory, JSON.stringify(starts[0]), JSON.stringify(submissionRef), action],
+    {encoding:'utf8', timeout:15000});
+  assert.ifError(child.error);
+  assert.equal(child.status, 0, child.stderr);
+  assert.notEqual(child.pid, process.pid);
+  const state = JSON.parse(child.stdout);
+  assert.equal(state.pid, child.pid);
+  assert.deepEqual(state.ref, starts[0]);
+  return state;
+}
+const prepare = DatabaseSync.prototype.prepare;
+DatabaseSync.prototype.prepare = function(sql) {
+  const statement = Reflect.apply(prepare, this, [sql]);
+  if (this.location() !== databasePath) return statement;
+  const header = sql.startsWith("SELECT revision, length(body), typeof(body) = 'blob' FROM actql_records");
+  const exact = sql.startsWith('SELECT body FROM main.actql_records') &&
+    sql.includes('AND revision = ?3 AND length(body) = ?4');
+  if (!header && !exact) return statement;
+  const database = this, iterate = statement.iterate;
+  statement.iterate = function(...args) {
+    const selected = args[0] === 'client_runs' && starts.length === 1;
+    const verify = selected && exact && !bodyTried && args[1] === original?.key &&
+      Number(args[2]) === original.revision;
+    if (verify) {
+      bodyTried = true;
+      // Exercise the real exact-read miss without any accepted cancellation.
+      if (cancelAt === 'none') args[2] = BigInt(original.revision + 1);
+    }
+    const result = Reflect.apply(iterate, this, args);
+    if (!selected || (!header && !verify)) return result;
+    const next = result.next;
+    result.next = function(...step) {
+      const row = Reflect.apply(next, this, step);
+      if (header && !original && !database.isTransaction && !row.done && ++headers ===
+          (cancelAt === 'later' ? 2 : 1)) {
+        original = {key:args[1], revision:Number(row.value[0])};
+        if (cancelAt !== 'none') {
+          accepted = observe('cancel');
+          assert.equal(accepted.cancellation, 'accepted');
+          assert.equal(accepted.stop, 'unknown', 'The live owner has not returned its work');
+        }
+      }
+      if (verify) exactMiss = row.done;
+      return row;
+    };
+    return result;
+  };
+  return statement;
+};
+try {
+  const submit = client.startSource('SELECT COUNT(*) AS n FROM local.records',
+    {format:'sql', submissionRef, signal:AbortSignal.timeout(15_000)});
+  try {
+    if (cancelAt === 'none') await assert.rejects(submit, {code:'SubmissionUnknown'});
+    else assert.deepEqual((await submit).ref, starts[0]);
+  } finally {DatabaseSync.prototype.prepare = prepare;}
+  assert(original && bodyTried && exactMiss, 'The original header and its exact SQLite body read must disagree');
+  assert.equal(starts.length, 1);
+  const lookup = await client.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'ready');
+  assert.deepEqual(lookup.admission.ref, starts[0]);
+} finally {await client.close();}
+
+const database = new DatabaseSync(databasePath, {readOnly:true});
+try {
+  const saved = database.prepare("SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records " +
+    "WHERE namespace IN ('client_runs','client_submitted_intents','client_run_execution_decisions','public_index','committed_result') " +
+    "ORDER BY namespace,record_key");
+  const before = saved.all();
+  const runs = before.filter(row => row.namespace === 'client_runs');
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].record_key, original.key);
+  assert.equal(before.filter(row => row.namespace === 'client_submitted_intents').length, 1);
+  assert.equal(before.filter(row => row.namespace === 'public_index' || row.namespace === 'committed_result').length, 0);
+  if (cancelAt === 'none') assert.equal(runs[0].revision, original.revision);
+  else assert(runs[0].revision > original.revision);
+  const cold = observe('cold');
+  assert.equal(cold.status, cancelAt === 'none' ? 'needs_reconciliation' : 'cancelled');
+  assert.equal(cold.stop, cancelAt === 'none' ? 'unknown' : 'confirmed');
+  if (accepted) {
+    assert.equal(cold.runId, accepted.runId);
+    assert.notEqual(cold.pid, accepted.pid);
+  }
+  assert.deepEqual(saved.all(), before, 'Cold reads leave the original Run and start records unchanged');
+  const savedDigest = createHash('sha256').update(JSON.stringify(before)).digest('hex');
+  console.log(JSON.stringify({cancelAt, original, exactMiss, accepted, cold, starts:starts.length,
+    publicRows:0, addedStarts:cold.starts, savedDigest}));
+} finally {database.close();}
+`;
+
+async function checkProjectFileCancelReadRace() {
+  for (const cancelAt of ['first', 'later', 'none'] as const) {
+    const project = join(scratch.path, 'project-file-read-race-' + cancelAt);
+    const home = join(project, 'home'), data = join(project, 'data');
+    await mkdir(home, {recursive:true, mode:0o700});
+    await mkdir(data, {mode:0o700});
+    const files = {
+      'actql.config.json': canonicalText({version:'actql-config/0.1', connectors:'./connectors.json',
+        model_tasks:'./model-tasks.json', state_dir:'./.actql'}),
+      'model-tasks.json': canonicalText({version:'actql-model-tasks/0.1', tasks:{}, providers:{}}),
+      'connectors.json': canonicalText({version:'actql-connectors/0.1', connections:{local:{connector:'local',
+        root:'./data', tables:{records:{path:'records.csv', columns:{id:'int64', name:'string'}, key:['id']}}}}}),
+      'data/records.csv': 'id,name\n' + Array.from({length:4096}, (_, id) => id + ',row\n').join(''),
+    };
+    await Promise.all(Object.entries(files).map(([name, value]) => writeFile(join(project, name), value)));
+    const env = {...process.env, HOME:home};
+    child([cli, 'adopt'], project, env, 'file-read-race-adopt-' + cancelAt);
+    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+    const databasePath = join(project, '.actql', stateDirectory, journalDatabaseFile);
+    const result = child(['--input-type=module', '-e', projectFileCancelReadRace, project, databasePath, cancelAt],
+      consumer, env, 'file-read-race-sdk-' + cancelAt);
+    report.push(JSON.parse(result.stdout));
+  }
+}
+
 async function checkFirstLocalOpening() {
   await checkLocalOpening(join(scratch.path, 'first-local'));
   const empty = join(scratch.path, 'first-local-empty');
@@ -4359,7 +4517,7 @@ async function checkInstalledSourceInterop() {
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
     checkInitialFragmentWorkRefusal(),
-    checkInstalledLeftJoins(), checkProjectCsvBindings(), checkProjectRequestLookup(),
+    checkInstalledLeftJoins(), checkProjectCsvBindings(), checkProjectRequestLookup(), checkProjectFileCancelReadRace(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
     checkHttpsFailedAcquisition(), checkHttpsInitialRefusalDisclosure(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
@@ -4440,6 +4598,8 @@ try {
     await checkProjectModelApproval();
   } else if (selection === '--project-csv-bindings') {
     await checkProjectCsvBindings();
+  } else if (selection === '--project-file-cancel-read-race') {
+    await checkProjectFileCancelReadRace();
   } else if (selection === '--project-request-lookup') {
     await checkProjectRequestLookup();
   } else if (selection === '--adopted-dependent-model-reply-loss') {
