@@ -568,7 +568,29 @@ async fn check_whole_source_publication_fixture(
     }
     assert_true(ready)
   }
+  if pushed {
+    assert_true(
+      @row_source_host.retire_row_run_response_workspace(responses)
+      is Err(InvalidState),
+    )
+  }
   let capture = @row_source_host.capture_row_run(run).unwrap()
+  if pushed {
+    let before = @resources.ledger_usage(parent.ledger)
+    assert_true(
+      @row_source_host.retire_row_run_response_workspace(responses)
+      is Err(Evidence(UnverifiedTransport)),
+    )
+    assert_eq(@resources.ledger_usage(parent.ledger), before)
+    stopped.val = true
+    @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+    let retired = @resources.ledger_usage(parent.ledger)
+    assert_true(
+      retired.reserved_execution_bytes < before.reserved_execution_bytes,
+    )
+    @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger), retired)
+  }
   let captured = @row_source_host.row_capture_source(capture).unwrap()
   assert_eq(
     @query.captured_source_row_count(captured),
@@ -800,7 +822,9 @@ async fn check_whole_source_publication_fixture(
   assert_true(
     installed_managed_publication_limits(owner, prepared, 100000) is Some(_),
   )
-  assert_true(retire_installed_source_read(read) is Err(_))
+  if !pushed {
+    assert_true(retire_installed_source_read(read) is Err(_))
+  }
   assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
   stopped.val = true
   let mut retired = false

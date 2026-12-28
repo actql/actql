@@ -453,6 +453,7 @@ fn row_response_workspace_capture_current(value : RowRunResponseBorrow) -> Bool 
       InputResponse(acquisition),
       InputConfiguration(original),
       InputCaptured(_)
+      | OrderedInput(_, None)
       | InputAwaitingCleanup(_, _) as state,
     ) =>
       physical_equal(original, acquisition) &&
@@ -463,11 +464,13 @@ fn row_response_workspace_capture_current(value : RowRunResponseBorrow) -> Bool 
       run.input_progress is Some(progress) &&
       progress.preflight is None &&
       progress.parser is None &&
-      (if state is InputCaptured(_) {
-        physical.holding is Some(_)
-      } else {
+      (if state is InputAwaitingCleanup(_, _) {
         acquisition.preparation.projected_document &&
         progress.materialized_rows is Some(_)
+      } else {
+        // OrderedInput can also hold no receipt while finalizing. Its input
+        // holding is installed only after the original receipt is sealed.
+        physical.holding is Some(_)
       })
     _ => false
   }
