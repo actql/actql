@@ -1047,6 +1047,19 @@ fn NativeClientMockModelWork::bind_prepared(
       resumed.settled_predecessor()
     })
     let initial = self.resumption is Some({ owner: SettledOwner(_), .. })
+    let task_index = @host.client_infer_occurrence_coordinates(
+      self.graph.occurrence,
+    ).0.to_int64()
+    let empty_successor = outcome is @authorization.Allow(_) &&
+      self.resumption
+      is Some({ owner: CheckpointOwner(claim), mode: WaitingSuccessor, .. }) &&
+      claim.permits_entry &&
+      @host.prepared_client_has_checked_sources(self.compiled.owner) &&
+      native_model_empty_successor(
+        @publication.model_invocation_scope_boundary(claim.original.input.scope).task_index,
+        task_index,
+        @model.prepared_model_call_count(prepared),
+      )
     let entry = match (predecessor, outcome) {
       (Some(saved), _) => {
         match saved.check_predecessor(account, at) {
@@ -1060,8 +1073,9 @@ fn NativeClientMockModelWork::bind_prepared(
           _ => return Err(Account(outcome))
         }
       }
-      (None, @authorization.Allow(entry)) if self.resumption is None || initial =>
-        entry
+      (None, @authorization.Allow(entry)) if self.resumption is None ||
+        initial ||
+        empty_successor => entry
       (None, @authorization.Delegate(original)) if !initial &&
         (self.model_waiting_enabled || self.resumption is Some(_)) =>
         original.entry_id
@@ -1077,9 +1091,7 @@ fn NativeClientMockModelWork::bind_prepared(
     }
     let boundary : @publication.ModelInvocationBoundary = {
       unit_id,
-      task_index: @host.client_infer_occurrence_coordinates(
-        self.graph.occurrence,
-      ).0.to_int64(),
+      task_index,
       strategy_revision: 0L,
       inference_barrier_cid: @host.client_infer_plan_graph_barrier_cid(
         self.graph,
@@ -1120,6 +1132,10 @@ fn NativeClientMockModelWork::bind_prepared(
       return Err(ForeignOriginal)
     }
     self.scope = Some(bound)
+    // The empty successor can retain its own input, but has no Entry to admit.
+    if empty_successor {
+      return Ok(())
+    }
     // An initial Delegate can only retain the wait. A resumed Delegate with
     // expired send authority may still restore a recorded response.
     if (self.resumption is Some(resumed) && resumed.completion_only()) ||

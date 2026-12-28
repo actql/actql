@@ -1679,6 +1679,15 @@ fn NativeModelWorkResumption::settled_predecessor(
 }
 
 ///|
+fn native_model_empty_successor(
+  claimed_task : Int64,
+  task : Int64,
+  slots : Int32?,
+) -> Bool {
+  task > claimed_task && slots is Some(0)
+}
+
+///|
 fn NativeModelWorkResumption::completion_only(self : Self) -> Bool {
   self.mode is SettledPredecessor(_) ||
   (

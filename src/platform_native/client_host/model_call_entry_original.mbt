@@ -188,11 +188,13 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
           guard claim.permits_entry &&
             claim.owns_recorded_model_response(record, at) &&
             self.scope is Some(scope) &&
-            @publication.model_invocation_scope_slot_count(scope) == 0 &&
-            @publication.model_invocation_scope_boundary(scope).task_index >
-            @publication.model_invocation_scope_boundary(
-              claim.original.input.scope,
-            ).task_index else {
+            native_model_empty_successor(
+              @publication.model_invocation_scope_boundary(
+                claim.original.input.scope,
+              ).task_index,
+              @publication.model_invocation_scope_boundary(scope).task_index,
+              Some(@publication.model_invocation_scope_slot_count(scope)),
+            ) else {
             return false
           }
         }

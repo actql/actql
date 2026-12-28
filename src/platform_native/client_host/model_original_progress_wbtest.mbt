@@ -449,6 +449,11 @@ test "only definite registered model capability and selected token refusals clos
 
 ///|
 test "a later Model Checkpoint retains the resumed empty predecessor input" {
+  assert_true(native_model_empty_successor(2L, 4L, Some(0)))
+  assert_false(native_model_empty_successor(2L, 4L, Some(1)))
+  assert_false(native_model_empty_successor(2L, 4L, None))
+  assert_false(native_model_empty_successor(2L, 2L, Some(0)))
+  assert_false(native_model_empty_successor(2L, 1L, Some(0)))
   let middle = @host.client_model_captured_input_receipt(
     "original-run",
     "sha256:" + "1".repeat(64),
