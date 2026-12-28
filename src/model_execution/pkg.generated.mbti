@@ -569,6 +569,8 @@ pub fn retire_refused_model_evidence_settlement(ModelCallSettlement) -> Bool
 
 pub fn retire_refused_model_overrun(ModelCallSettlement) -> Bool
 
+pub fn retire_refused_model_raw_capture(ModelRawCaptureSave) -> Bool
+
 pub fn retired_model_call_settlement_failure(ModelCallSettlement) -> ModelExecutionIssue?
 
 pub fn saved_model_failure_is_overrun(String) -> Bool?

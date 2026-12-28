@@ -235,7 +235,7 @@ fn retire_model_slot_io_never_entered(state : ModelState) -> Bool {
 fn retire_model_slot_io_holding(
   state : ModelState,
   call : ModelPhysicalCall,
-  refused : RefusedModelPhysicalSettlement?,
+  refused : RefusedModelPhysicalOutcome?,
 ) -> Bool {
   guard call.entry is Some(entry) && entry.progress.io_duty is Some(duty) else {
     return true
@@ -244,6 +244,8 @@ fn retire_model_slot_io_holding(
     Some(RefusedOverrun(original)) => original.owns_refused_overrun(state, call)
     Some(RefusedEvidence(original)) =>
       original.owns_refused_evidence(state, call)
+    Some(RefusedRawCapture(original)) =>
+      original.owns_refused_raw_capture(state, call)
     None => false
   }
   if !call.cleanup_acknowledged ||

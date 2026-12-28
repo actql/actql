@@ -436,7 +436,7 @@ fn cancel_model_physical_call(call : ModelPhysicalCall) -> Unit {
 // does not prove local cleanup, response persistence or remote cancellation.
 fn cleanup_model_physical_call(
   state : ModelState,
-  refused~ : RefusedModelPhysicalSettlement? = None,
+  refused~ : RefusedModelPhysicalOutcome? = None,
 ) -> Bool {
   guard state.progress.call is Some(call) else { return true }
   if call.polling || (call.raw_capture is Some(raw) && raw.usage_advancing) {
@@ -446,13 +446,20 @@ fn cleanup_model_physical_call(
     if !call.settlement_acknowledged {
       cancel_model_physical_call(call)
     }
-    guard poll_model_physical_call(call) is Ok(Some(observed)) &&
-      !(observed is PhysicalPending) else {
+    guard poll_model_physical_call(call) is Ok(Some(observed)) else {
       return false
     }
-    // Keep reported quantities even if the session cannot advance again.
-    match observe_model_physical_usage(state, call, observed) {
-      Err(_) | Ok(_) => ()
+    if observed is PhysicalPending {
+      guard refused is Some(RefusedRawCapture(original)) &&
+        original.owns_refused_raw_capture(state, call) &&
+        call.io_observation is Some(_) else {
+        return false
+      }
+    } else {
+      // Keep reported quantities even if the session cannot advance again.
+      match observe_model_physical_usage(state, call, observed) {
+        Err(_) | Ok(_) => ()
+      }
     }
     // A port that has opted into separate I/O observation cannot retire all
     // holding through a cleanup Bool while that original close is unconfirmed.

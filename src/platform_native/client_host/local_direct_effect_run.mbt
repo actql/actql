@@ -323,7 +323,9 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           targets_returned,
           file_effect_terminal_failure(failure),
         ) {
-        Ok((saved, stopped)) if stopped || saved.is_unpublished_terminal() =>
+        Ok(None) =>
+          { accepted, failure: Some(failure), evaluation_issuer: None, }
+        Ok(Some((saved, stopped))) if stopped || saved.is_unpublished_terminal() =>
           { accepted, failure: Some(failure), evaluation_issuer: None, }
         Ok(_) => raise failure
         Err(recording) =>

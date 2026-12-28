@@ -12,6 +12,8 @@ priv enum NativeModelRawCapturePhase {
   Prepared
   Checking
   StoreAttempted
+  StoreCapacityRefused
+  ReturningCapacityRefusal
   StoreConfirmed
   ReceiptReady
   DecodeAttempted
@@ -237,7 +239,14 @@ fn NativeClientModelRawCapture::persist_in_original_read(
     Err(issue) => return Err(issue)
   }
   self.phase = StoreAttempted
-  match child.persist() {
+  let receipt = @model.model_raw_capture_save_binding(self.view)
+  let (_, eof, _) = @publication.model_raw_response_transport_facts(receipt)
+  match
+    child.persist(capacity_refused=() => {
+      if eof {
+        self.phase = StoreCapacityRefused
+      }
+    }) {
     Ok(_) => ()
     Err(issue) => return Err(Store(issue))
   }
@@ -255,6 +264,31 @@ fn NativeClientModelRawCapture::persist_in_original_read(
   }
   self.phase = StoreConfirmed
   self.require_current_in_original_read().map(_ => self.phase = ReceiptReady)
+}
+
+///|
+fn NativeClientMockModelWork::return_refused_file_effect_raw(
+  self : Self,
+  active : @infer.Execution,
+) -> Bool {
+  guard self.provider_role is PortableHttp(http) &&
+    self.entry_attempt is Some((slot, _)) &&
+    http.cooperative_calls.get(slot) is Some(Some(call)) &&
+    call.raw is Some(raw) &&
+    raw.phase is ReturningCapacityRefusal else {
+    return true
+  }
+  guard call.io is Stopped &&
+    call.call is Some(original) &&
+    raw.view.belongs_to_call(original) else {
+    return false
+  }
+  @infer.cancel(active) |> ignore
+  if !@model.retire_refused_model_raw_capture(raw.view) {
+    return false
+  }
+  call.raw = None
+  true
 }
 
 ///|

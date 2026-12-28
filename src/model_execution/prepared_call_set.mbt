@@ -498,9 +498,10 @@ pub fn retire_refused_model_overrun(value : ModelCallSettlement) -> Bool {
 }
 
 ///|
-priv enum RefusedModelPhysicalSettlement {
+priv enum RefusedModelPhysicalOutcome {
   RefusedOverrun(ModelCallSettlement)
   RefusedEvidence(ModelCallSettlement)
+  RefusedRawCapture(ModelRawCaptureSave)
 }
 
 ///|
@@ -535,5 +536,46 @@ pub fn retire_refused_model_evidence_settlement(
     return false
   }
   value.progress.settlement = None
+  true
+}
+
+///|
+fn ModelRawCaptureSave::owns_refused_raw_capture(
+  self : Self,
+  state : ModelState,
+  call : ModelPhysicalCall,
+) -> Bool {
+  guard state.stop_requested &&
+    self.saved is None &&
+    self.belongs_to_call(call) &&
+    call.entry is Some(entry) &&
+    physical_equal(entry.prepared.owner.state, state) &&
+    model_raw_capture_call_owned(call) &&
+    !call.settlement_acknowledged else {
+    return false
+  }
+  let (_, eof, _) = @publication.model_raw_response_transport_facts(
+    self.response,
+  )
+  eof
+}
+
+///|
+/// The trusted Store caller invokes this only after the original Raw write
+/// has definitively refused. Return the actual Call without acknowledging
+/// persistence, and stop its existing owner without entering another slot.
+pub fn retire_refused_model_raw_capture(value : ModelRawCaptureSave) -> Bool {
+  let call = value.call
+  guard call.entry is Some(entry) else { return false }
+  let owner = entry.prepared.owner
+  let state = owner.state
+  guard check_model_original_resources_mutable(state) is Ok(_) &&
+    state.progress.call is Some(original) &&
+    physical_equal(original, call) &&
+    value.owns_refused_raw_capture(state, call) &&
+    cleanup_model_physical_call(state, refused=Some(RefusedRawCapture(value))) else {
+    return false
+  }
+  @bounded.request_cancel(owner.control) |> ignore
   true
 }

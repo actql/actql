@@ -1080,7 +1080,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   targets_returned : Bool,
   effect_failure : NativeLocalFileEffectTerminalFailure?,
 ) -> Result[
-  (NativeClientSavedRunState, Bool),
+  (NativeClientSavedRunState, Bool)?,
   NativeLocalFileEffectFailureStateIssue,
 ] {
   let (principal, connection) = policy.subjects()
@@ -1100,6 +1100,32 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     ) {
     Ok(publisher) => publisher
     Err(issue) => return Err(Publisher(issue))
+  }
+  // The Raw store refused this exact Call after rollback and Write return.
+  // The CAP2 terminal still waits for the original Graph children to return.
+  if targets_returned &&
+    start.target_claim is None &&
+    self.acquisition.catalog_captures.is_empty() &&
+    self.acquisition.captured_inputs.is_empty() &&
+    self.first.model_compiled is Some(compiled) &&
+    @host.client_compiled_run_source_free_result_policy_body(compiled)
+    is Some(_) &&
+    (
+      @host.prepared_client_uses_graph_carrier(compiled.owner) ||
+      @host.prepared_client_has_graph_task_output(compiled.owner)
+    ) &&
+    selected_file_effect_raw_capacity_refusal(models, operation, publisher)
+    is Some((raw, refusal)) &&
+    operation.defer_model_settlement_refusal(
+      publisher,
+      reference,
+      compiled,
+      start.effect_work_start(),
+      refusal,
+      ports.clock,
+    ) {
+    raw.phase = ReturningCapacityRefusal
+    return Ok(None)
   }
   let at = (ports.clock)()
   let model_failure = match
@@ -1171,6 +1197,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       self.acquisition.returned_source_credentials
     },
   )
-  .map(saved => (saved, stopped_http_entry is Some(_)))
+  .map(saved => Some((saved, stopped_http_entry is Some(_))))
   .map_err(issue => Journal(issue))
 }

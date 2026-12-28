@@ -41,15 +41,8 @@ fn selected_model_settlement_refusal(
         return None
       }
     }
-    let predecessors = Array(capacity=index)
-    for earlier in 0..<index {
-      guard works[earlier].scope is Some(original) &&
-        physical_equal(works[earlier].definition, publisher.definition) else {
-        return None
-      }
-      predecessors.push(original)
-    }
-    if works[index + 1:].any(work => work.entry_recorded) {
+    guard model_refusal_predecessors(works, index, publisher)
+      is Some(predecessors) else {
       return None
     }
     selected = Some({
@@ -60,6 +53,92 @@ fn selected_model_settlement_refusal(
       entry_digest,
       predecessors,
     })
+  }
+  selected
+}
+
+///|
+fn model_refusal_predecessors(
+  works : Array[NativeClientMockModelWork],
+  index : Int32,
+  publisher : NativeLocalPublisherBinding,
+) -> Array[@publication.BoundModelInvocationScope]? {
+  guard !works[index + 1:].any(work => work.entry_recorded) else { return None }
+  let predecessors = Array(capacity=index)
+  for earlier in 0..<index {
+    guard works[earlier].scope is Some(original) &&
+      physical_equal(works[earlier].definition, publisher.definition) else {
+      return None
+    }
+    predecessors.push(original)
+  }
+  Some(predecessors)
+}
+
+///|
+fn selected_file_effect_raw_capacity_refusal(
+  works : Array[NativeClientMockModelWork],
+  operation : NativeLocalStoreOperation,
+  publisher : NativeLocalPublisherBinding,
+) -> (NativeClientModelRawCapture, NativeBoundModelSettlementRefusal)? {
+  let mut selected = None
+  for index, work in works {
+    guard work.provider_role is PortableHttp(http) &&
+      work.entry_attempt is Some((slot, attempt)) &&
+      http.cooperative_calls.get(slot) is Some(Some(call)) &&
+      call.raw is Some(raw) &&
+      raw.phase is StoreCapacityRefused else {
+      continue
+    }
+    guard selected is None &&
+      work.settlement is None &&
+      work.entry_recorded &&
+      work.capture.read_operation_issue is None &&
+      work.scope is Some(scope) &&
+      call.io is Stopped &&
+      call.call is Some(original_call) &&
+      raw.view.belongs_to_call(original_call) &&
+      call.entry is Some(entry) &&
+      entry.slot == slot &&
+      work.entry is Some(original_entry) &&
+      physical_equal(entry, original_entry) &&
+      physical_equal(work.capture, operation.receiver.capture) &&
+      physical_equal(raw.capture, work.capture) &&
+      physical_equal(raw.definition, publisher.definition) &&
+      physical_equal(work.definition, publisher.definition) &&
+      physical_equal(http.store, publisher.store) &&
+      raw.binding == publisher.store_binding &&
+      raw.request == publisher.request &&
+      model_refusal_predecessors(works, index, publisher) is Some(predecessors) else {
+      return None
+    }
+    let entry_body = work.capture.with_current_adoption_material_in_original_read((
+        _,
+        _,
+        operations,
+      ) => {
+        read_native_saved_model_row(
+          operations.reads,
+          "client_model_call_originals",
+          attempt,
+          work.capture.max_snapshot_bytes,
+        ).map_err(issue => Journal(issue))
+      },
+    )
+    guard entry_body is Ok(body) else { return None }
+    selected = Some(
+      (
+        raw,
+        {
+          reason: EvidenceCapacity,
+          scope,
+          slot,
+          attempt,
+          entry_digest: @sha.hex(body),
+          predecessors,
+        },
+      ),
+    )
   }
   selected
 }

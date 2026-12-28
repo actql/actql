@@ -594,7 +594,8 @@ pub async fn NativeClientMockModelWork::retire_cooperative_model_http(
     if !call.confirm_stop() {
       return false
     }
-    if call.raw is Some(raw) && raw.phase is StoreAttempted {
+    if call.raw is Some(raw) &&
+      raw.phase is (StoreAttempted | StoreCapacityRefused) {
       return false
     }
   }

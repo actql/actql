@@ -1734,6 +1734,9 @@ pub fn NativeClientMockModelWork::close(
           // Model cancellation cannot acknowledge or discard either duty.
           return Err(CleanupPending)
         }
+        if !self.return_refused_file_effect_raw(active) {
+          return Err(CleanupPending)
+        }
         if !mock_model_require(self.close_observation()) {
           return Ok(false)
         }
