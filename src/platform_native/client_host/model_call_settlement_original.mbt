@@ -586,9 +586,14 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
     self.capture.fund_model_captured_input_store(bytes)
   }
   let reads = operations.reads
+  let saved_preflight = match
+    self.evaluation_preparation.bind(original => original.receipt) {
+    Some(receipt) => Some(receipt)
+    None =>
+      self.saved_preflight_evaluation_input(scope).map(input => input.receipt)
+  }
   let (receipt, staged_input) = if !completed_empty &&
-    self.evaluation_preparation.bind(original => original.receipt)
-    is Some(receipt) {
+    saved_preflight is Some(receipt) {
     let definition = @publication.publication_contract_identity(
       record.definition,
     )

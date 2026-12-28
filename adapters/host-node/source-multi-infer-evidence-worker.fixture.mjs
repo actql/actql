@@ -15,6 +15,7 @@ import {createServer as httpsServer} from 'node:https';
 import {createServer as httpServer} from 'node:http';
 import {execFileSync} from 'node:child_process';
 import {once} from 'node:events';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 
 // Run completion does not wait for its optional Evidence projection. Observe
@@ -56,6 +57,27 @@ function captureSinkWithCompletion(original, targets, observeRecord) {
       assert.deepEqual(await completion.promise, subject);
       return original.lookup(subject, target);
     }});
+}
+
+// Stop before the original journal Write. A separate process will only see
+// the committed scope, Entry and settlement records from before this Write.
+function stopBeforeModelWrite(namespace, calls, sent, stop) {
+  const prepare = DatabaseSync.prototype.prepare;
+  DatabaseSync.prototype.prepare = function(sql) {
+    const statement = prepare.call(this, sql);
+    if (!sql.startsWith('INSERT INTO actql_records(')) return statement;
+    const run = statement.run;
+    statement.run = (...args) => {
+      const table = typeof args[0] === 'object' && args[0] !== null ? args[0]['?1'] : args[0];
+      if (table === namespace && calls.length === sent) {
+        const [original] = prepare.call(this, "SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+        assert.ok(original);
+        stop(JSON.parse(JSON.parse(Buffer.from(original.body).toString('utf8')).run_definition));
+      }
+      return Reflect.apply(run, statement, args);
+    };
+    return statement;
+  };
 }
 
 const runtime = process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS === undefined ? undefined :
@@ -122,13 +144,19 @@ const restoringAdoptedApproval = phase === 'approve-second-adopted' || approving
 const stoppingAdoptedFirstSaved = phase === 'stop-first-saved-adopted';
 const restoringAdoptedFirstSaved = phase === 'resume-first-saved-adopted';
 const readingAdoptedFirstSaved = phase === 'read-first-saved-adopted';
-const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved || readingAdoptedFirstSaved || readingEmptyScope;
+const stoppingPreflight = phase === 'stop-preflight-adopted';
+const recoveringPreflight = phase === 'recover-preflight-adopted';
+const preflight = /^(entry|settlement|successor)-(capture|plain)$/u.exec(inputShape ?? '');
+if (stoppingPreflight || recoveringPreflight) assert.ok(preflight);
+const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved ||
+  readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight;
 const approvesSecond = restoringAdoptedApproval || phase === 'approve-second';
 const adoptedComparison = scenarioName !== 'unicode' && observationMode === 'sampling-zero' && phase === 'complete';
 const adopted = runtime !== undefined && (adoptedComparison || (scenarioName === 'unicode' &&
   observationMode === 'disabled' &&
-  (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved || reopeningAdopted)));
-if (emptyScope || stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
+  (phase === 'complete' || waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight || reopeningAdopted)));
+if (emptyScope || stoppingAdoptedFirstSaved || restoringAdoptedFirstSaved ||
+    readingAdoptedFirstSaved || stoppingPreflight || recoveringPreflight) {
   assert(adopted, 'The first-saved fixture uses the adopted installation');
 }
 const isUrgent = (first, instructions, text) => first && scenarioName !== 'unicode' &&
@@ -249,7 +277,9 @@ try {
         typeof sourceInput === 'string' ? sourceInput : fileURLToPath(sourceInput), ...endpoints, scenarioName,
         ...(waitingAdoptedApproval ? [emptyMiddle ? '--delegate-first-model' : '--delegate-second-model'] : [])],
       {timeout: 30000, stdio: 'inherit'});
-      if (waitingAdoptedApproval || stoppingAdoptedFirstSaved) await writeFile(endpointFile, JSON.stringify(endpoints));
+      if (waitingAdoptedApproval || stoppingAdoptedFirstSaved || stoppingPreflight) {
+        await writeFile(endpointFile, JSON.stringify(endpoints));
+      }
     }
   }
   if (adopted) {
@@ -261,8 +291,19 @@ try {
       return adoptedTask;
     })};
     sourceProbe = sourceFixture.observe(directory);
-    adoptedInstallation = {directory, inferEvidence,
+    adoptedInstallation = {directory, ...(preflight?.[2] === 'plain' ? {} : {inferEvidence}),
       ...(telemetry === undefined ? {} : {observation: telemetry.connection})};
+    if (stoppingPreflight) {
+      const entry = preflight[1] === 'entry';
+      const sent = entry ? 0 : preflight[1] === 'settlement' ? 1 : 3;
+      stopBeforeModelWrite(entry ? 'client_model_call_originals' : 'client_model_call_settlements', calls, sent, definition => {
+        assert.equal(sourceReads(), 1);
+        writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
+          runId: definition.run_id, detail: {runDefinitionCid: definition.run_definition_cid},
+          calls, sourceCalls: sourceReads()}));
+        process.exit(77);
+      });
+    }
     if (stoppingAdoptedFirstSaved) {
       stopAfterCommittedModelSettlement({slot: 1, stop(boundary, detail, runId) {
         assert.equal(calls.length, 2);
@@ -350,14 +391,14 @@ try {
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable',
     installation: adopted ? {...installation, authorization: {observe}} : installation});
   let run;
-  if (restoringAdoptedFirstSaved || readingAdoptedFirstSaved) {
+  if (restoringAdoptedFirstSaved || readingAdoptedFirstSaved || recoveringPreflight) {
     const submissionRef = JSON.parse(await readFile(join(root, 'submission-ref.json'), 'utf8'));
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
     const found = await client.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready', inspect(found));
     assert.deepEqual(found.submissionRef, submissionRef);
     assert.equal(found.admission.ref.runDefinitionCid, stopped.detail.runDefinitionCid);
-    run = restoringAdoptedFirstSaved
+    run = restoringAdoptedFirstSaved || recoveringPreflight
       ? await client.start(program, {submissionRef})
       : await client.attach(found.admission.ref);
     assert.deepEqual(run.ref, found.admission.ref);
@@ -402,7 +443,8 @@ try {
     process.once('beforeExit', () => console.error(inspect({observed, calls}, {depth: 8})));
     await new Promise(() => {});
   }
-  let terminal = readingAdoptedFirstSaved || readingEmptyScope ? await run.status() : await run.wait();
+  let terminal = readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight
+    ? await run.status() : await run.wait();
   // Resolving a Checkpoint publishes Resuming before its background owner
   // returns. Observe that transition through the SDK; it is not completion.
   while (approvesSecond &&
@@ -424,7 +466,16 @@ try {
       boundary: 'infer_waiting_checkpoint', calls, sourceCalls: sourceReads(), summary, review}));
     process.exit(77);
   }
-  if (emptyScope) {
+  if (recoveringPreflight) {
+    assert.equal(terminal.status, 'needs_reconciliation');
+    assert.equal(terminal.result_available, false);
+    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    assert.equal(terminal.run_id, stopped.runId);
+    assert.deepEqual(calls, stopped.calls);
+    assert.equal(sourceReads(), stopped.sourceCalls);
+    await writeFile(join(root, 'preflight-recovery.json'), JSON.stringify({pid: process.pid,
+      status: terminal.status, physicalStop: terminal.control?.physical_stop}));
+  } else if (emptyScope) {
     assert.equal(terminal.status, 'succeeded');
     assert.equal(calls.length, emptyFirst ? 2 : 4);
     const expectedTask = installed.tasks[emptyFirst ? 1 : 0];

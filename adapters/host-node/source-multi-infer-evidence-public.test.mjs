@@ -286,6 +286,55 @@ async function recordInterruptedAcceptance({transport, boundary, root, firstPid,
       observationMode: saved.observationMode, otlpRequests: saved.otlpRequests, complete: true}, null, 2) + '\n');
 }
 
+for (const [boundary, entries, settlements] of [['entry', 0, 0], ['settlement', 1, 0], ['successor', 3, 2]]) {
+  test(`public Local preserves original Model recovery at the ${boundary} cut with optional Evidence`,
+    {timeout: 180000}, async t => {
+      assert(runtime, 'The Source and both Models must use the adopted installation');
+      const recovery = [];
+      for (const capture of ['plain', 'capture']) {
+        const root = await mkdtemp(join(tmpdir(), 'actql-preflight-model-recovery-'));
+        let complete = false;
+        t.after(async () => {
+          if (complete && !runtime.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+            await rm(root, {recursive: true, force: true});
+          } else t.diagnostic(`Retained preflight recovery Run: ${root}`);
+        });
+        const shape = `${boundary}-${capture}`;
+        const firstPid = await executeHost(root, 'local', 'unicode', 'disabled', 'stop-preflight-adopted', 77, shape);
+        const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+        const definition = stopped.detail.runDefinitionCid;
+        const journal = join(root, 'host', 'state', 'client.sqlite3');
+        const readIndex = () => {
+          const database = new DatabaseSync(journal, {readOnly: true});
+          try {
+            return database.prepare(`SELECT revision, body FROM actql_records
+              WHERE namespace = 'client_model_call_scopes' AND record_key = ?`).get(definition);
+          } finally {database.close();}
+        };
+        const index = readIndex();
+        assert.equal((index?.revision ?? -1) + 1, (settlements > 0 ? 1 : 0) + (capture === 'capture' ? 1 : 0));
+        assert.equal(stopped.calls.length, entries);
+        assert.deepEqual({...originalModelCallCounts(journal, definition)}, {entries, settlements});
+        const recoveredPid = await executeHost(root, 'local', 'unicode', 'disabled', 'recover-preflight-adopted', 0, shape);
+        const saved = JSON.parse(await readFile(join(root, 'preflight-recovery.json'), 'utf8'));
+        assert.notEqual(firstPid, recoveredPid);
+        assert.equal(saved.pid, recoveredPid);
+        assert.equal(saved.status, 'needs_reconciliation');
+        assert.deepEqual(readIndex(), index);
+        assert.deepEqual({...originalModelCallCounts(journal, definition)}, {entries, settlements});
+        const providerLog = await readFile(join(root, 'provider-calls.jsonl'), 'utf8').catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+          return '';
+        });
+        const providerCalls = providerLog.trim().split('\n').filter(Boolean).map(JSON.parse);
+        assert.deepEqual(providerCalls, stopped.calls);
+        recovery.push(saved.physicalStop);
+        complete = true;
+      }
+      assert.equal(recovery[0], recovery[1]);
+    });
+}
+
 test('public Local records a selected settled predecessor once when only its sibling starts',
   {timeout: 180000}, async t => {
     assert(runtime, 'The Source and both Models must use the adopted installation');

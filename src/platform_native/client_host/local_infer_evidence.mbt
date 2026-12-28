@@ -307,14 +307,12 @@ pub fn NativeClientMockModelWork::evaluation_wire(
       physical_equal(projected, request) {
       Some(evidence)
     } else {
-      self.resumption
-      .bind(resumed => resumed.input())
-      .bind(input => {
-        input.evaluation.bind(saved => {
-          saved
-          .original_at(scope, audience, index)
-          .map(pair => { rendered_input: pair.0, context_manifest: pair.1, })
-        })
+      self
+      .saved_evaluation_input(scope)
+      .bind(saved => {
+        saved
+        .original_at(scope, audience, index)
+        .map(pair => { rendered_input: pair.0, context_manifest: pair.1, })
       })
     }
     guard original is Some(_) else { return Err(RequiredUnavailable) }
