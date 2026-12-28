@@ -407,15 +407,23 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let approval = if !mock &&
       models.length() == 1 &&
-      origin is SubmittedEffect(_, _) &&
-      adopted_sources.bind(original => original.resident()) is Some(_) {
-      require_installed_local_submission(
-        journal
-        .selected_sdk_model_submission_approval_in_original_read(
-          environment, true,
+      origin is SubmittedEffect(_, _) {
+      let has_resident = adopted_sources.bind(original => original.resident())
+        is Some(_)
+      if has_resident ||
+        @installed_host.native_effect_accepts_source_free_model(
+          prepared, registered_plan,
+        ) {
+        require_installed_local_submission(
+          journal
+          .selected_sdk_model_submission_approval_in_original_read(
+            environment, has_resident,
+          )
+          .map_err(issue => ModelApproval(issue)),
         )
-        .map_err(issue => ModelApproval(issue)),
-      )
+      } else {
+        None
+      }
     } else {
       None
     }

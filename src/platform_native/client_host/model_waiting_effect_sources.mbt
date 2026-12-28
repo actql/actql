@@ -250,6 +250,7 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
   started : String,
   completed : String,
   report : (Error) -> Unit,
+  source_free~ : Bool,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
   guard work.awaiting_model_approval() &&
     physical_equal(work.graph, self.model_graph()) &&
@@ -281,9 +282,24 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
     connection,
     approval,
     () => {
-      self
-      .capture_waiting_effect_query_sources(journal, run, started, completed)
-      .map_err(model_issue)
+      if source_free {
+        guard self.model_read is Some(held) &&
+          self.acquisition.catalog_captures.is_empty() &&
+          self.acquisition.captured_inputs.is_empty() &&
+          self.acquisition.restored_queries.is_empty() &&
+          held.captures.is_empty() &&
+          held.identities.is_empty() &&
+          held.observations.is_empty() &&
+          held.logicals.is_empty() &&
+          self.read_lifetime.is_live() else {
+          return Err(model_issue(ForeignOriginal))
+        }
+        Ok([])
+      } else {
+        self
+        .capture_waiting_effect_query_sources(journal, run, started, completed)
+        .map_err(model_issue)
+      }
     },
     model_issue,
     issue => {

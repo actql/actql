@@ -710,11 +710,17 @@ pub(all) enum NativeLocalFileEffectModelPlanIssue {
 }
 
 ///|
-fn native_effect_accepts_source_free_model(
+pub fn native_effect_accepts_source_free_model(
   prepared : @host.PreparedClientEffectComputation,
   registered : NativeRegisteredEffectPlan?,
 ) -> Bool {
-  registered is Some(_) &&
+  registered is Some(_) && native_effect_has_no_source_acquisitions(prepared)
+}
+
+///|
+fn native_effect_has_no_source_acquisitions(
+  prepared : @host.PreparedClientEffectComputation,
+) -> Bool {
   @host.client_effect_direct_acquisition_count(
     prepared,
     @host.client_standard_effect_computation_limits().effects.max_work,

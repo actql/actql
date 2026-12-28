@@ -322,6 +322,8 @@ pub fn native_client_submitted_run_request(NativeClientSubmittedRunAdmission) ->
 
 pub fn native_client_values_work_failure_issue(NativeClientValuesWorkFailure) -> NativeClientValuesWorkIssue
 
+pub fn native_effect_accepts_source_free_model(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?) -> Bool
+
 pub fn native_file_effect_capacity_envelope(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
 pub fn native_file_effect_changes_input_capacity(@client_row_source_host.RowPageLimits, Int32, String, String, String, deleting? : Bool) -> @execution_relation.ExecutionCapacity?
