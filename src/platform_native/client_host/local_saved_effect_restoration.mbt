@@ -241,6 +241,7 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
       preview_geometry.input_bytes,
       preview_geometry.node_upper,
       preview_geometry.depth_upper,
+      source_geometry=Some(preview_geometry),
     )
     is Some(capacity) else {
     return Err(ConfigurationLimit)
@@ -645,6 +646,7 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
       geometry.input_bytes,
       geometry.node_upper,
       geometry.depth_upper,
+      source_geometry=Some(geometry),
     )
     is Some(construction) &&
     @execution.add_execution_capacity(restoration.capacity, construction)

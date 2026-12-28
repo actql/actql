@@ -342,7 +342,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
     guard self.source_start is Some(first) &&
       self.source_review is None &&
       (
-        !proposals._retained_combined_source_units.is_empty() ||
+        proposals.has_direct_source_publication() ||
         (
           (
             self.first.is_source_free_file_values(self._retained_plan) ||

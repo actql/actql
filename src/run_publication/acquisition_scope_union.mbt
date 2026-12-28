@@ -1,4 +1,10 @@
 ///|
+priv enum CombinedAcquisitionScopeEntry {
+  AdmittedScopeEntry(@json.CanonicalValue)
+  ObservedKeyedRequest(String, String)
+}
+
+///|
 /// Combine only the request inventory from admitted acquisition scopes. This
 /// envelope neither grants access nor attests that any acquisition occurred;
 /// the caller must retain the captured observations proving each dependency.
@@ -10,6 +16,7 @@ pub fn issue_combined_acquisition_scope(
   max_nodes : Int32,
   max_depth : Int32,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  observed_requests~ : (PublicationContract, Array[String])? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scopes.is_empty() {
     return Err(WrongScope)
@@ -18,7 +25,7 @@ pub fn issue_combined_acquisition_scope(
     return Err(Encoding)
   }
   let mut remaining = max_nodes - scopes.length()
-  let entries : Map[String, @json.CanonicalValue] = Map([])
+  let entries : Map[String, CombinedAcquisitionScopeEntry] = Map([])
   let keys : Array[String] = []
   for scope in scopes {
     guard scope.name == "acquisition_scope" &&
@@ -38,9 +45,39 @@ pub fn issue_combined_acquisition_scope(
         .bind(scope_optional_cid)
         .unwrap()
       // Same ordering as the admitted 0.1 scope validator, including nulls.
-      let key = request_keys + "," + values + "," + source
+      let key = scope_source_order_key(request_keys, values, source)
       if !entries.contains(key) {
-        entries[key] = entry
+        entries[key] = AdmittedScopeEntry(entry)
+        keys.push(key)
+      }
+    }
+  }
+  if observed_requests is Some((keyed_scope, requests)) {
+    // A concrete observed Request inherits its original keyed Source. The
+    // caller has already verified captured response custody for that Request.
+    guard scopes.any(scope => physical_equal(scope, keyed_scope)) &&
+      @json.object_field(keyed_scope.value, "sources")
+      is Some(@json.Array(items)) &&
+      @json.array_count(items) == 1 &&
+      @json.array_at(items, 0) is Some(entry) &&
+      evidence_string(entry, "request_key_set_cid") is Some(_) &&
+      evidence_string(entry, "request_values_cid") is Some(_) &&
+      evidence_string(entry, "source_contract_cid") is Some(source) else {
+      return Err(WrongScope)
+    }
+    for cid in requests {
+      if remaining == 0 {
+        return Err(Encoding)
+      }
+      guard valid_contract_cid(cid) else { return Err(WrongScope) }
+      remaining -= 1
+      let key = scope_source_order_key(
+        scope_cid_wire(None),
+        scope_cid_wire(Some(cid)),
+        source,
+      )
+      if !entries.contains(key) {
+        entries[key] = ObservedKeyedRequest(source, cid)
         keys.push(key)
       }
     }
@@ -48,7 +85,11 @@ pub fn issue_combined_acquisition_scope(
   keys.sort_by(@canonical.compare_utf16)
   seal_acquisition_scope_entries(max_bytes, max_nodes, max_depth, before_body, writer => {
     for key in keys {
-      @json.emit_value(entries[key], writer)
+      match entries[key] {
+        AdmittedScopeEntry(value) => @json.emit_value(value, writer)
+        ObservedKeyedRequest(source, cid) =>
+          emit_acquisition_scope_entry(writer, source, Some(cid), None)
+      }
     }
   })
 }

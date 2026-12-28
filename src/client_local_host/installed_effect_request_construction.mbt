@@ -67,16 +67,33 @@ pub fn installed_json_effect_response_construction_capacity(
   max_response_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  source_geometry~ : @source.JsonSourceGeometry? = None,
 ) -> @execution.ExecutionCapacity? {
   if max_response_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return None
   }
-  guard installed_source_response_workspace(
-      max_response_bytes, max_nodes, max_depth,
+  let (key_units, largest_key) = match source_geometry {
+    None => (max_response_bytes, max_response_bytes)
+    Some(original) => {
+      guard original.input_bytes == max_response_bytes &&
+        original.node_upper == max_nodes &&
+        original.depth_upper == max_depth &&
+        original.longest_quoted_raw_utf16 >= 0 &&
+        original.longest_quoted_raw_utf16 <= original.quoted_raw_utf16_units &&
+        original.quoted_raw_utf16_units <= max_response_bytes else {
+        return None
+      }
+      // The original preflight's raw quoted spelling includes every key,
+      // including escapes and supplementary scalars. The largest quoted
+      // token bounds the synchronous workspace for a single decoded key.
+      (original.quoted_raw_utf16_units, original.longest_quoted_raw_utf16)
+    }
+  }
+  guard installed_source_response_workspace_with_key_extent(
+      max_response_bytes, max_nodes, max_depth, key_units, largest_key,
     )
     is Some(decoded) &&
-    @canonical.nfc_lf_construction_scratch_extent(max_response_bytes)
-    is Some(scratch) &&
+    @canonical.nfc_lf_construction_scratch_extent(largest_key) is Some(scratch) &&
     decoded.record_headers >= scratch.record_headers &&
     decoded.reference_slots >= scratch.reference_slots &&
     decoded.scalar_words >= scratch.scalar_words &&
@@ -124,12 +141,14 @@ pub fn installed_effect_contract_response_construction_capacity(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
+  source_geometry~ : @source.JsonSourceGeometry? = None,
 ) -> @execution.ExecutionCapacity? {
   guard installed_json_effect_response_construction_capacity(
       @execution.execution_capacity(0L, 0L).unwrap(),
       bytes,
       nodes,
       depth,
+      source_geometry~,
     )
     is Some(peak) &&
     @source.json_tree_retained_construction_extent(

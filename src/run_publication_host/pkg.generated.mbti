@@ -1047,7 +1047,7 @@ pub fn client_effect_keyed_source_public_result_evidence_refs(ClientEffectRunMat
 
 pub fn client_effect_keyed_source_unit_artifact_construction_geometry(PreparedClientEffectComputation, ClientEffectKeyedSourceUnit, String, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], ClientEffectLocalResultArtifactIssue]
 
-pub fn client_effect_keyed_source_unit_construction_inventory() -> @execution_relation.PreparationRepresentationUnits
+pub fn client_effect_keyed_source_unit_construction_inventory(ClientKeyedLookupInput) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn client_effect_keyed_source_unit_invocation(ClientEffectKeyedSourceUnit) -> ClientLocalUnitInvocation[PreparedClientEffectComputation]
 

@@ -185,9 +185,12 @@ pub fn prepare_installed_effect_keyed_source_unit(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
-  let units = @publication_host.client_effect_keyed_source_unit_construction_inventory()
-  guard @execution.compose_preparation_representation([
-      units,
+  guard @publication_host.client_effect_keyed_source_unit_construction_inventory(
+      lookup,
+    )
+    is Some(unit_inventory) &&
+    @execution.compose_preparation_representation([
+      unit_inventory,
       containers,
       // Closed bridge controls: refusal Ref/Some/callback 4H8R2W;
       // nominal value, token, WeakMap and return carrier 4H13R2W;
