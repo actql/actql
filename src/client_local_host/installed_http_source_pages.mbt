@@ -141,6 +141,16 @@ pub fn InstalledHttpSourceReadSelection::leading_row_filter(
   let sequence = @planning.query_material_owner(
     @planning.query_requirement_material(requirement),
   )
+  // Input key validation belongs to the original acquisition. Keep the
+  // predicate in the Host until it has checked every row of a keyed input.
+  let prepared = @lower.bound_preparation(@query.query_sequence_owner(sequence))
+  guard @lower.preparation_input_keys(
+      prepared,
+      @query.query_receipt_input_index(sequence),
+    )
+    is None else {
+    return None
+  }
   let query = @query.query_sequence_requirement(sequence)
   let generated = @query.query_generated_sequence(sequence)
   let original_filter = @sourceviews.query_acquisition_filter_index(query)
