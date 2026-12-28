@@ -5,6 +5,7 @@
 fn borrowed_join_fixture(
   count : Int32,
   ordered_signed : Bool,
+  guarded_text~ : Bool = false,
 ) -> (
   @execution.GeneratedSequence,
   Array[@execution.ProducerRead],
@@ -76,12 +77,15 @@ fn borrowed_join_fixture(
   let mut from = "s0"
   for index in 1..<count {
     let name = "joined" + index.to_string()
+    let guard_field = if guarded_text { ",\"max_output_rows\":2" } else { "" }
     steps.push(
       "{\"from\":\"" +
       from +
       "\",\"join\":{\"with\":\"s" +
       index.to_string() +
-      "\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\",\"name\":\"left.name\"}},\"as\":\"" +
+      "\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\",\"name\":\"left.name\"}" +
+      guard_field +
+      "},\"as\":\"" +
       name +
       "\"}",
     )
@@ -94,10 +98,21 @@ fn borrowed_join_fixture(
       ),
     )
   } else {
+    let binding = if guarded_text {
+      (
+        #|{"concat":[{"field":"name"},{"literal":"-checked"}]}
+      )
+    } else {
+      (
+        #|{"literal":"updated"}
+      )
+    }
     steps.push(
       "{\"from\":\"" +
       from +
-      "\",\"derive\":{\"next_name\":{\"literal\":\"updated\"}},\"as\":\"updated\"}",
+      "\",\"derive\":{\"next_name\":" +
+      binding +
+      "},\"as\":\"updated\"}",
     )
     steps.push(
       "{\"from\":\"updated\",\"select\":[\"id\",\"name\",\"next_name\"]}",
@@ -126,6 +141,58 @@ fn borrowed_join_fixture(
     ).unwrap()
   })
   (chain_lifetime_generated(receiver, fragment_work=20000000L), reads, outputs)
+}
+
+///|
+test "literal JOIN guard bounds prepaid scalar nodes without deferring constructed Text" {
+  let (sequence, reads, _) = borrowed_join_fixture(2, false, guarded_text=true)
+  let (unguarded, _, _) = borrowed_join_fixture(2, false)
+  assert_eq(local_guarded_join_projection_nodes(sequence), Some(9L))
+  assert_eq(local_guarded_join_projection_nodes(unguarded), None)
+  let owner = @execution.generated_sequence_owner(sequence)
+  let limits = chain_lifetime_limits()
+  let measurement = chain_lifetime_measurement()
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let installed = prepare_local_compute_module(
+    registry,
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    [sequence],
+    limits,
+    measurement,
+    100000,
+    1,
+  ).unwrap()
+  let obligations = @execution.prepare_managed_obligations(
+    owner,
+    [],
+    ManagedUse,
+    MaterialBinding,
+    1,
+  ).unwrap()
+  let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    owner,
+    reads.map(@execution.ordinary_relation_input_binding),
+    local_module_managed_capacity(installed),
+    obligations,
+  ).unwrap()
+  let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
+  let selected = local_module_prepaid_capacity(installed, 0, sequence, request).unwrap()
+  let rows = limits.rows
+  let output = rows.output_values
+  let expected = bounded_relation_chain_capacity(
+    sequence,
+    { ..limits, rows: { ..rows, output_values: { ..output, max_nodes: 9, }, }, },
+    measurement,
+    [],
+  ).unwrap()
+  assert_eq(selected.retained_bytes, expected.retained_bytes)
+  assert_eq(selected.execution_bytes, expected.execution_bytes)
+  assert_true(selected.retained_bytes < full.retained_bytes)
+  assert_true(selected.execution_bytes < full.execution_bytes)
 }
 
 ///|
