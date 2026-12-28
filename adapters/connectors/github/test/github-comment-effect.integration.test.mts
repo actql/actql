@@ -821,7 +821,6 @@ test('Native CLI approval uses the explicitly named registered GitHub Effect rev
   const completed = JSON.parse((await approval).stdout);
   assert.equal(completed.run_id, preview.runId);
   assert.equal(completed.status, 'succeeded');
-  assert.equal(completed.control?.physical_stop, 'confirmed');
   assert.deepEqual(commentSends(setup.api).map(({variables}) =>
     [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
   const originalGrants = readReviewerGrants();
@@ -832,8 +831,8 @@ test('Native CLI approval uses the explicitly named registered GitHub Effect rev
     assert.equal(grant.checkpoint_cid, preview.checkpointCid);
   }
   const requests = [...setup.api.seen()];
-  const cold = status();
-  const observed = JSON.parse((await cold).stdout).state;
+  const cold = native('status', preview.runId, '--json');
+  const observed = JSON.parse((await cold).stdout);
   assert.equal(new Set([producer.child.pid, approval.child.pid, cold.child.pid]).size, 3);
   assert.equal(observed.run_id, preview.runId);
   assert.equal(observed.status, 'succeeded');
@@ -844,6 +843,7 @@ test('Native CLI approval uses the explicitly named registered GitHub Effect rev
   assert.deepEqual(stdout.trim().split('\n').map(line => JSON.parse(line)), rows);
   assert.deepEqual(setup.api.seen(), requests);
   assert.deepEqual(readReviewerGrants(), originalGrants);
+  assert.equal(observed.control?.physical_stop, 'confirmed');
 });
 
 for (const entry of ['cli', 'sdk'] as const) {
