@@ -37,7 +37,7 @@ type WorkflowJob = {
   name?: string; if: string; uses?: string; steps: WorkflowStep[];
   permissions?: Record<string, string>;
   needs: string[]; outputs: Record<string, string>; env?: Record<string, string>;
-  strategy: {'fail-fast': boolean; matrix: {target: string; partition: string[];
+  strategy: {'fail-fast': boolean; matrix: {target: string; partition: string[]; scope?: string;
     exclude: {target: string; partition: string}[]}};
   'runs-on': string; 'timeout-minutes': number | string; 'continue-on-error'?: boolean;
 };
@@ -1439,11 +1439,50 @@ test('ordinary external REST acceptance installs the accepted same-run Python wh
   assert.equal(download.with?.name, 'python-sdk-wheel-linux-x64-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
   for (const step of [download, install]) {
     const condition = step.if!.slice(3, -2).trim();
-    assert.equal(runInNewContext(condition, {inputs: {}}, {timeout: 100}), true);
-    assert.equal(runInNewContext(condition, {inputs: {diagnostic_job: 'phase2-source-run'}}, {timeout: 100}), false);
+    assert.equal(runInNewContext(condition, {inputs: {}, matrix: {scope: 'interop'}}, {timeout: 100}), true);
+    assert.equal(runInNewContext(condition, {inputs: {}, matrix: {scope: 'connectors'}}, {timeout: 100}), false);
+    assert.equal(runInNewContext(condition, {inputs: {diagnostic_job: 'phase2-source-run'}, matrix: {scope: 'all'}}, {timeout: 100}), false);
   }
   assert.match(install.run!, /sha256sum/u);
   assert.match(install.run!, /ACTQL_CONNECTOR_ADDITION_PYTHON/u);
+});
+
+test('Source acceptance shards partition all ordinary cases and preserve one diagnostic job', () => {
+  const job = jobs['phase2-source-run'];
+  const evaluate = (expression: string, context: Record<string, unknown>) =>
+    runInNewContext(expression.slice(3, -2).trim(), context, {timeout: 100});
+  const select = (diagnostic_job = '') => Array.from(evaluate(job.strategy.matrix.scope!, {
+    inputs: {diagnostic_job}, fromJSON: JSON.parse,
+  }) as string[]);
+  const artifact = job.steps.find(step => step.name === 'Preserve the ordered warehouse contrasts')!;
+  const firstAcceptance = job.steps.findIndex(step => step.run === 'node scripts/check-connector-addition.mjs --public-rest');
+  assert(firstAcceptance >= 0);
+  const cases = job.steps.slice(firstAcceptance);
+  const boundary = cases.findIndex(step => step.name?.startsWith('Exercise installed BigQuery Job custody'));
+  const selected = (steps: WorkflowStep[], scope: string, diagnostic_job = '',
+    outcome = 'success', isCancelled = false) => steps.filter(step => evaluate(step.if!, {
+      matrix: {scope}, inputs: {diagnostic_job}, cancelled: () => isCancelled, steps: {install: {outcome}},
+    }));
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(job['timeout-minutes'], 30);
+  assert.deepEqual(select(), ['interop', 'connectors']);
+  assert.deepEqual(select('phase2-source-run'), ['all']);
+  const [interop, connectors] = select();
+  assert.deepEqual([boundary, cases.length - boundary], [11, 20]);
+  assert.deepEqual(selected(cases, interop!), cases.slice(0, boundary));
+  assert.deepEqual(selected(cases, connectors!), cases.slice(boundary));
+  const warehouse = cases.filter(step => /^Exercise (ordered|original) (BigQuery|Snowflake)/u.test(step.name!));
+  assert.equal(warehouse.length, 4);
+  assert.deepEqual(selected([...warehouse, artifact], connectors!), [...warehouse, artifact]);
+  assert.deepEqual(selected([...warehouse, artifact], interop!), []);
+  for (const scope of select()) {
+    assert.deepEqual(selected(cases, scope, '', 'failure'), []);
+    assert.deepEqual(selected(cases, scope, '', 'success', true), []);
+  }
+  const diagnostic = 'phase2-source-run';
+  assert.deepEqual(selected(cases, 'all', diagnostic), cases.filter(step => !step.if?.includes('!inputs.diagnostic_job')));
+  assert.deepEqual(selected([artifact], 'all', diagnostic), []);
+  assert.equal(job.name, "phase2-source-run${{ matrix.scope != 'all' && format(' ({0})', matrix.scope) || '' }}");
 });
 
 test('actual final gate command fails closed for missing or corrupted plans', t => {
@@ -1861,7 +1900,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   const rest = phase2.steps.filter(step => step.run?.includes('scripts/check-connector-addition.mjs --public-rest'));
   assert.equal(rest.length, 1);
   assert(installed >= 0 && phase2.steps.indexOf(rest[0]!) > installed);
-  assert.equal(rest[0]!.if, "${{ !cancelled() && steps.install.outcome == 'success' }}");
+  assert.equal(rest[0]!.if, "${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}");
   assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
     '${{ runner.temp }}/phase2-source-consumer');
   const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
@@ -1880,7 +1919,7 @@ test('Source distribution and external REST acceptance use the prepared packages
     const invocation = observed.calls[1]!.argv;
     assert(invocation.includes(revision));
     assert.equal(step.if, invocation.at(-1) === orderedFileCli || invocation.at(-1) === orderedFileModelReplyLoss
-      ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}"
+      ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}"
       : rest[0]!.if, step.name);
     return invocation;
   });
