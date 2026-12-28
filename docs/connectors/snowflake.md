@@ -54,7 +54,7 @@ can be projected.
 
 | Snowflake | ActQL | Notes |
 | --- | --- | --- |
-| `NUMBER(p, s)` | `decimal(p, s)` | Precision and scale are kept. A `NUMBER(38,0)` is not an `int64`; it is read as a decimal unless its declared precision fits. |
+| `NUMBER(p, s)` | `decimal(p, s)` | Precision and scale are kept. `NUMBER(p, 0)` is read as `decimal(p, 0)` at every supported precision. |
 | `FLOAT` | `float64` | Only finite values; `NaN` and infinities fail the read with a named reason. |
 | `VARCHAR`, `STRING`, `TEXT` | `string` | |
 | `BOOLEAN` | `bool` | |
@@ -142,7 +142,7 @@ the Cloud's secret store instead of an environment variable.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The SQL statement selects the required declared columns from a single table or view. |
-| `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
+| `WHERE` | The Source can push down a leading filter made up of equality comparisons between non-nullable text fields and printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host evaluates comparisons on `NUMBER(p, s)` columns, including `NUMBER(p, 0)` compared with an integer literal. For a delegated filter, the Host rechecks the full original predicate on the acquired rows. |
 | `ORDER BY`, `LIMIT` | Eligible single-Source Sort followed by Take can be delegated to the warehouse. See [Ordered reads](#ordered-reads). |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
