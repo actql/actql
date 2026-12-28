@@ -12,13 +12,14 @@ const secretPath = 'installed-token';
 const body = '{"variables":{"subjectId":"I_7","body":"saved 😀"}}';
 const names = ['x-github-api-version', 'accept', 'content-type'];
 const values = ['2022-11-28', 'application/json', 'application/json'];
+const responseHeaders = ['x-github-request-id'];
 
 async function setup(t: TestContext, resolveSecret: Parameters<typeof bindInstalledEffectHttpExchange>[1]['resolveSecret']) {
   const server = await openHttpsExchangeFixture(t, {routes: [{method: 'POST', pathname: '/graphql',
     handle: () => ({status: 200, headers: {'x-github-request-id': 'fixture-original'}, body: 'retained receipt'})}]});
   const lifetime = new AbortController();
   const request = {origin: server.origin, path: '/graphql', operation: 'github:issues:comment:create',
-    method: 'POST', headers: [[names[0], values[0]]] as const, responseHeaders: ['x-github-request-id'],
+    method: 'POST', headers: [[names[0], values[0]]] as const, responseHeaders,
     body, secretPath, maxRequestBytes: Buffer.byteLength(body), maxResponseBytes: 4096};
   const scope = {resourceOrigin: server.origin, principal: 'operator', siteKey: 'github-site'};
   const credential = {ca: server.ca, scope, maxSecretBytes: 128, resolveSecret, now: Date.now};
@@ -53,7 +54,7 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
   const oneShort = Buffer.byteLength(body) - 1;
   assert.throws(() => f.bind(f.credential, oneShort), {code: 'ForeignInstalledEffectTransport'});
   const limits = {maxBytes: 4096, maxChunkBytes: 4096, maxChunks: 256, maxHeaderBytes: 16384,
-    observedHeaders: ['x-github-request-id']};
+    observedHeaders: responseHeaders};
   const fetch = createOriginalUndiciFetch({endpoint: f.url,
     requestLimits: {maxBytes: oneShort, maxHeaderBytes: 16384, maxHeaders: 32},
     responseLimits: limits, physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits});
