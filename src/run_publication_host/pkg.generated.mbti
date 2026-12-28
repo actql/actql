@@ -3633,7 +3633,7 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(ClientEffectKeyedOrig
 
 pub fn prepare_client_effect_keyed_plan_graph(PreparedClientEffectComputation, ClientKeyedAcquisition, @run_publication.PublicationContract, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientEffectKeyedPlanGraph, ClientInferPlanGraphIssue]
 
-pub fn prepare_client_effect_keyed_prefix_inputs(ClientEffectKeyedOriginal, @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
+pub fn prepare_client_effect_keyed_prefix_inputs(ClientEffectKeyedOriginal, @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
 
 pub fn prepare_client_effect_keyed_prefix_left(ClientEffectKeyedOriginal, @physical_strategy_host.CapturedEffectRunDAG, Array[@client_row_source_host.RowCapturedInput], @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int64, Int32, Int32) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue]
 

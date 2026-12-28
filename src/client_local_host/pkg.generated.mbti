@@ -2224,7 +2224,7 @@ pub fn start_client_serialized_infer_input(@run_publication_host.ClientInferOccu
 
 pub fn start_installed_effect_keyed_capture_input(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture], Int32, Int32, Int32, Int32, left? : @run_publication_host.ClientKeyedLeftRead?) -> Result[@run_publication_host.ClientKeyedLookupInput, ClientInstalledManagedRunIssue]
 
-pub fn start_installed_effect_keyed_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientKeyedAcquisition) -> Result[ClientInstalledEffectKeyedPrefix, ClientSerializationPrefixIssue]
+pub fn start_installed_effect_keyed_prefix(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientKeyedAcquisition, task_scope? : LocalValuesTaskExecutionScope[LocalValuesExecution]?) -> Result[ClientInstalledEffectKeyedPrefix, ClientSerializationPrefixIssue]
 
 pub fn start_installed_effect_operation(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -4182,6 +4182,7 @@ pub(all) enum LocalValuesResultExportIssue {
 }
 
 type LocalValuesTaskExecutionScope[Output]
+pub fn[Output] LocalValuesTaskExecutionScope::borrow_effect_predecessors(Self[Output], @physical_strategy_host.CapturedEffectRunDAG) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
 pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export(Self[Output], ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
 
 type LocalWholeNamedResultPreparation

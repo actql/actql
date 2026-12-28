@@ -1477,6 +1477,7 @@ fn borrow_composed_keyed_edge_input(
   max_entries : Int32,
   max_name_bytes : Int32,
   data_index~ : Int32 = -1,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
 ) -> Result[@execution.ProducerRead, ClientKeyedRequestIssue] {
   @strategy.captured_task_input(
     @strategy.captured_effect_run_dag(host),
@@ -1485,6 +1486,7 @@ fn borrow_composed_keyed_edge_input(
     max_name_bytes,
     input_index=input,
     data_index~,
+    borrow_managed~,
   ).map_err(_ => ForeignLeft)
 }
 

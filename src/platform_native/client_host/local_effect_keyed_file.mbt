@@ -360,6 +360,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_effect_keyed_prefix(
         self.first.request,
         captured,
         keyed,
+        task_scope=self.keyed_task_scope,
       ) {
       Ok(value) => value
       Err(_) => raise unavailable

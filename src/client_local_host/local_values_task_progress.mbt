@@ -217,6 +217,29 @@ pub fn[Output] drive_local_task_execution_scope(
 }
 
 ///|
+/// Lend only the task table of this captured Effect. The input receiver still
+/// checks the producer's completed occurrence, checked edge and live output.
+pub fn[Output] LocalValuesTaskExecutionScope::borrow_effect_predecessors(
+  self : Self[Output],
+  captured : @strategy.CapturedEffectRunDAG,
+) -> @strategy.CapturedManagedRelationRead? {
+  guard physical_equal(self.run, @strategy.captured_effect_run_dag(captured)) &&
+    self.retained_results is Some((available, lookup)) &&
+    available.val else {
+    return None
+  }
+  Some(producer => {
+    guard available.val &&
+      lookup(producer) is Some(value) &&
+      (value.original_output)() is Some(output) &&
+      available.val else {
+      return None
+    }
+    Some((value.completed, output))
+  })
+}
+
+///|
 /// Run the original upstream tasks, leaving their task table with the caller.
 /// The checked keyed consumer remains unselected until its actual read arrives.
 pub async fn drive_effect_sources_before_keyed(
