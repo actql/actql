@@ -132,7 +132,7 @@ function run(command: string, args: readonly string[], cwd: string, env: NodeJS.
 let childBoundary = {source: 'publication', protocol: 'local'};
 function runChild(script: string, env: NodeJS.ProcessEnv, args: readonly string[] = [], expectedExit = 0) {
   return runPackedCompositionChild({script, cwd: root, env, args, expectedExit,
-    ...childBoundary});
+    ...childBoundary, protocol: env.PACKED_RCE_TRANSPORT ?? childBoundary.protocol});
 }
 
 const server = await (async () => {
@@ -828,7 +828,8 @@ const admissionReviewReader = ${JSON.stringify(admissionReviewReader)};
 if (process.env.PACKED_CHECKPOINT_TTL_MS !== undefined) {
   authorization.checkpointTtlMs = Number(process.env.PACKED_CHECKPOINT_TTL_MS);
 }
-if (process.env.PACKED_DENY_EFFECT === '1') {
+const denyEffect = process.env.PACKED_DENY_EFFECT === '1';
+if (denyEffect && process.env.PACKED_ADOPTED_EFFECT !== '1') {
   const account = JSON.parse(authorization.accountConfiguration);
   account.entries = account.entries.map(entry => entry.entry_id === 'effect-commit'
     ? {...entry, outcome: 'deny'} : entry);
@@ -918,7 +919,8 @@ if (stopBeforeSourceDeletion !== undefined) {
 }
 let remoteHost;
 let remoteServer;
-let denyGraphEffectAfterConnect;
+let denyEffectAfterConnect;
+let deniedAccountReads = 0;
 const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
   ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3')) : undefined;
@@ -948,15 +950,20 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
         ((targetReadCombined || foreignAdmissionActor) && subject === admissionReviewReader &&
           config.native.local.effect_review_readers?.includes(subject)) ? account : undefined,
       observe: authorization.observe}};
-    if (composed && process.env.PACKED_DENY_EFFECT === '1') {
+    if (composed && denyEffect) {
       const current = remoteInstallation.authorization;
       const observeAccount = current.currentAccount;
       let currentAccount = account;
-      current.currentAccount = subject => subject === principal ? currentAccount : observeAccount(subject);
-      denyGraphEffectAfterConnect = () => {
+      current.currentAccount = subject => {
+        if (subject !== principal) return observeAccount(subject);
+        if (currentAccount !== account) deniedAccountReads++;
+        return currentAccount;
+      };
+      denyEffectAfterConnect = () => {
         const original = JSON.parse(account.toString('utf8'));
-        original.entries = original.entries.map(entry => entry.entry_id === 'effect-commit'
-          ? {...entry, outcome: 'deny'} : entry);
+        const commit = original.entries.find(entry => entry.entry_id === 'effect-commit');
+        assert.equal(commit?.outcome, 'delegate');
+        commit.outcome = 'deny';
         currentAccount = Buffer.from(JSON.stringify(original));
       };
     }
@@ -978,7 +985,7 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     token: foreignAdmissionActor ? 'admission-review-token' : 'fixture-token'};
 }
 const client = await connect(connection);
-denyGraphEffectAfterConnect?.();
+denyEffectAfterConnect?.();
 const signedSourceJournal = process.env.PACKED_SIGNED_SOURCE_JOURNAL === '1'
   ? (await import('./signed-source-journal.mjs')).journal : undefined;
 function recordSignedSource() {
@@ -1854,6 +1861,7 @@ try {
         {runId: state.run_id, ref: execution.ref} : {}),
       ...(adoptedSourceEffect || graphFamily || ordinaryInfer ?
         {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
+      ...(ordinaryInfer && denyEffect ? {deniedAccountReads, terminalError: state.terminal_error?.code} : {}),
       rows: state.status === 'succeeded'
         ? await execution.result(resultName).all() : undefined,
       ...(sourceReadApproval && state.status === 'succeeded' ? {
@@ -2131,9 +2139,10 @@ try {
   async function adoptDuckDbComposition(environment: ProfileEnvironment, {
     filenames = 'composition-databases.json', model = false, delegateSource = false, broad = false,
     publication = join(root, 'effect-publication.json'), profile = coinstalledProfile,
+    configuredHttps = environment.PACKED_RCE_TRANSPORT === 'https',
   }: {
     filenames?: string; model?: boolean; delegateSource?: boolean; broad?: boolean;
-    publication?: string; profile?: object;
+    publication?: string; profile?: object; configuredHttps?: boolean;
   } = {}) {
     assert(duckDbComposition);
     const directory = environment.ACTQL_LOCAL_STATE_DIR;
@@ -2154,7 +2163,7 @@ try {
       profile, publication, account.accountConfiguration, undefined, {
         directory, sources: [acquire('left', left), acquire('right', right)],
         checkedEnvironment: duckDbComposition.checkedEnvironment, capacity: duckDbComposition.capacity,
-        configuredHttps: environment.PACKED_RCE_TRANSPORT === 'https',
+        configuredHttps,
         standardResultStore: true, resultNames: ['answer', 'classified', 'updates'],
         ...(delegateSource ? {delegatedSource: {sourceRef: right, answeringAuthority: principal},
           selectDuckDbCompute: true} : {}),
@@ -2581,14 +2590,15 @@ try {
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
-    async function adoptComposition(environment: ProfileEnvironment, filenames?: string) {
+    async function adoptComposition(environment: ProfileEnvironment, filenames?: string,
+      configuredHttps?: boolean) {
       if (graphFamily) {
         const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
         return adoptPackedEffect(environment, coinstalledProfile, join(root, 'effect-publication.json'),
           authorization.accountConfiguration);
       }
       return adoptDuckDbComposition(environment, {
-        model: inferEnabled, delegateSource: sourceReadApproval, filenames,
+        model: inferEnabled, delegateSource: sourceReadApproval, filenames, configuredHttps,
       });
     }
     if (composed && !immediateAfterApprovalOnly) rceEnvironment = await adoptComposition(rceEnvironment);
@@ -3347,14 +3357,17 @@ try {
       console.log('packed ' + transport + ' composed lost Effect response → reconciliation without resend passed');
       for (const boundary of ['expired-checkpoint', 'current-denial', 'valid-approval-after-answer-deadline']) {
         server.target.name = 'prior-name';
-        const recordDeadline = compositionKind === 'infer' && boundary !== 'current-denial';
+        const currentAccountProbe = compositionKind === 'infer' && boundary === 'current-denial';
+        const recordDeadline = compositionKind === 'infer';
         const useStoredDeadline = boundary !== 'current-denial' && (graphFamily !== undefined || recordDeadline);
         const scenario: ProfileEnvironment = {...rceEnvironment,
           ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport + '-' + boundary),
           ...(recordDeadline ? {PACKED_RECORD_EFFECT_DEADLINE: '1'} : {}),
           ...(!useStoredDeadline && boundary !== 'current-denial'
             ? {PACKED_CHECKPOINT_TTL_MS: '30000'} : {})};
-        const environment = await adoptComposition(scenario);
+        // Keep the original submit and signer. The adopted HTTPS profile
+        // allows the later process to observe the operator's current Account.
+        const environment = await adoptComposition(scenario, undefined, currentAccountProbe ? true : undefined);
         const writesBefore = patches().length;
         const modelsBefore = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
           .trim().split('\n').filter(Boolean).length;
@@ -3371,16 +3384,16 @@ try {
           const approved = boundary === 'valid-approval-after-answer-deadline';
           const deadline = recordDeadline
             ? JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8')) : undefined;
-          const recovery = useStoredDeadline
-            ? {...environment, PACKED_EFFECT_PAST_DEADLINE: '1'} : environment;
+          const recovery = {...environment,
+            ...(useStoredDeadline ? {PACKED_EFFECT_PAST_DEADLINE: '1'} : {}),
+            ...(boundary === 'current-denial' ? {PACKED_DENY_EFFECT: '1'} : {}),
+            ...(currentAccountProbe ? {PACKED_RCE_TRANSPORT: 'https'} : {})};
           let previousPid = deadline?.pid;
           if (!useStoredDeadline && boundary !== 'current-denial') {
             const checkpoint = JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8'));
             const until = Date.parse(checkpoint.expiresAt);
             assert.ok(Number.isFinite(until), 'wait for the actual public Checkpoint deadline');
             await new Promise(resolve => setTimeout(resolve, Math.max(0, until - Date.now() + 100)));
-          } else if (boundary === 'current-denial') {
-            environment.PACKED_DENY_EFFECT = '1';
           }
           for (let restart = 0; restart < 2; restart++) {
             const args = boundary === 'expired-checkpoint'
@@ -3389,6 +3402,13 @@ try {
             const requestsBeforeResume = server.seen.length;
             const done = JSON.parse((await runChild('effect-run.mjs', recovery,
               args)).trim());
+            if (currentAccountProbe) {
+              console.log('packed composed current Account observation ' + JSON.stringify({
+                transport: recovery.PACKED_RCE_TRANSPORT, runId: done.runId, pid: done.pid,
+                status: done.status, terminalError: done.terminalError, deniedAccountReads: done.deniedAccountReads,
+                addedRequests: server.seen.length - requestsBeforeResume, writes: patches().length - writesBefore,
+              }));
+            }
             if (deadline) {
               assert.deepEqual(done.ref, deadline.ref);
               assert.equal(done.runId, deadline.runId);
@@ -3402,6 +3422,11 @@ try {
               : boundary === 'expired-checkpoint' ? 'cancelled' : 'failed';
             assert.equal(done.status, expectedStatus,
               'the same Run must respect the Checkpoint closure and current account');
+            if (currentAccountProbe) {
+              assert.ok(done.deniedAccountReads > 0, 'the adopted Host observes the denied current Account');
+              assert.equal(done.terminalError, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+              assert.equal(done.physicalStop, 'confirmed');
+            }
             assert.deepEqual(patches().slice(writesBefore).map(item => ({
               id: item.path.split('/').at(-1), body: JSON.parse(item.body!)})),
             approved ? expectedWrites : [],
@@ -3416,7 +3441,8 @@ try {
           .map(line => JSON.parse(line).sourceReadSessions),
         boundary === 'expired-checkpoint' ? expectations.sourceReadSessions!.slice(0,3)
           : expectations.sourceReadSessions);
-        console.log('packed ' + transport + ' composed ' + boundary + ' → same Run with current authorization and no replay passed');
+        const transportLabel = currentAccountProbe && transport === 'local' ? 'local→https' : transport;
+        console.log('packed ' + transportLabel + ' composed ' + boundary + ' → same Run with current authorization and no replay passed');
       }
     }
     console.log('packed ' + transport +
