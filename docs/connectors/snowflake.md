@@ -13,10 +13,7 @@ are planned.
 
 Every table and view in the configured database and schema is a source:
 `snowflake.usage_30d`, `snowflake.events`, `snowflake.accounts_dim`. Columns
-and types come from Snowflake's information schema. A table's key is the
-`PRIMARY KEY` or `UNIQUE` constraint it declares; Snowflake does not enforce
-those constraints on standard tables, so the Connector treats them as a claim
-to verify, not a fact (see [Effects](#effects-and-operations)).
+and types come from Snowflake's information schema.
 
 Files on an internal or external stage are sources too:
 ○ `LIST_FILES(snowflake, glob => r'@exports/*.csv')` lists them with `resource`,
@@ -25,6 +22,33 @@ Files on an internal or external stage are sources too:
 
 To read another schema, configure a second connection — `snowflake_raw`,
 say — rather than qualifying names inside the Program.
+
+### Read keys
+
+In the installed Source profile for a table or view, you can declare one
+optional `key` as a list of column names. This example declares a
+non-nullable `ID` column as the read key.
+
+```json
+{"key": ["ID"]}
+```
+
+For a composite key, use `["TENANT_ID", "ID"]`. Columns must exist, be
+non-nullable and support key comparison. Adoption rejects empty lists,
+repeated or unknown columns, and columns that fail these checks.
+
+When Check needs a tie-breaker for a stable order, it appends missing key
+columns in the declared sequence. For example, with `["ID"]`, a read ordered
+by `SCORE ASC NULLS LAST` with `LIMIT 1` uses ascending `ID` for tied scores.
+
+Ordinary reads can omit `key`. If Check cannot resolve the order required by
+a Program, it rejects the Program before a Snowflake query is sent. ActQL
+does not use warehouse primary keys or unique constraints automatically
+for reads.
+
+Ordered pushdown uses fixed-point `NUMBER(p, s)` columns read as ActQL
+`decimal(p, s)` for sort terms and key tie-breakers. `BOOLEAN` columns
+can be projected.
 
 ## Types
 
@@ -48,6 +72,11 @@ not fit the target column (precision, length, type) fails `check` when it is
 known statically and the item otherwise, never silently truncates.
 
 ## Effects and operations
+
+Planned writes use the key in the Connector's write Mapping. A declared
+`PRIMARY KEY` or `UNIQUE` constraint on a standard table is a claim to verify
+in the write Preview. The Source profile's read key is independent of the
+Effect's `ID` and write permissions.
 
 Record Effects write by key:
 
@@ -114,8 +143,23 @@ the Cloud's secret store instead of an environment variable.
 | --- | --- |
 | Projection | The SQL statement selects the required declared columns from a single table or view. |
 | `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
-| ○ `ORDER BY`, `LIMIT` pushdown | The Host evaluates these operations over the acquired rows. If a table has no key and Check cannot resolve the stable order required by the operation, Check rejects the Program. |
+| `ORDER BY`, `LIMIT` | Eligible single-Source Sort followed by Take can be delegated to the warehouse. See [Ordered reads](#ordered-reads). |
 | Aggregates, windows, joins | Evaluated on the Host. |
+
+### Ordered reads
+
+Snowflake can run the ordered slice when the Program has one adopted Source
+input and exactly two steps, a Sort immediately followed by a positive Take
+(with an optional offset). The adopted read key and all sort and projected
+columns must be supported by the ordered read. A filter or another step
+leaves sorting and limiting to the Host when Check can establish a stable
+order.
+
+The delegated statement verifies the key across the full input before
+returning the slice. A duplicate key or a violation of the required input
+types or nullability fails the read without rows, even outside the requested
+slice. A leading `WHERE` uses the separate filter path. When a read relies on
+the declared key, validation must cover rows that the predicate excludes.
 
 ## Preview and reconciliation
 
@@ -145,9 +189,11 @@ settles the outcome, the item stays `unknown` and nothing is resent.
 
 ## Limits and cost
 
-- A pushed-down query runs on the configured warehouse and is billed like any
-  other query there; `explain` names the warehouse. The Program's row and
-  byte limits bound what one read may return.
+- Whole-input validation can require a full scan of the table or view
+  even with a small `LIMIT` or an offset past the last row. A smaller
+  slice reduces transferred rows. Scanning and sorting can still consume
+  as much warehouse compute as a larger read. Existing return limits and
+  statement timeouts still apply. `explain` names the warehouse.
 - Results are fetched in chunks of the SQL API's partition size; the Connector
   stops with an error, not a partial result, when a limit is reached.
 - `QUERY_HISTORY` in the information schema covers seven days and account

@@ -21,14 +21,33 @@ BigQuery only if it qualifies for [pushdown](#capabilities-and-pushdown).
 Filters evaluated only on the Host leave the BigQuery job's bytes scanned
 unchanged.
 
-A table's key is the `PRIMARY KEY` it declares. BigQuery does not enforce
-primary keys, so the Connector treats the declaration as a claim to verify
-before a write, not as a fact (see [Effects](#effects-and-operations)). A
-table without a declared key can still be updated when the connection
-declares the key columns for it.
-
 To read another dataset, configure a second connection — `bigquery_raw`, say
 — rather than qualifying names inside the Program.
+
+### Read keys
+
+In the installed Source profile for a table or view, you can declare one
+optional `key` as a list of column names. This example declares a
+non-nullable `ID` column as the read key.
+
+```json
+{"key": ["ID"]}
+```
+
+For a composite key, use `["TENANT_ID", "ID"]`. Columns must exist, be
+non-nullable and support key comparison. Adoption rejects empty lists,
+repeated or unknown columns, and columns that fail these checks.
+
+When Check needs a tie-breaker for a stable order, it appends missing key
+columns in the declared sequence. For example, with `["ID"]`, a read ordered
+by `SCORE ASC NULLS LAST` with `LIMIT 1` uses ascending `ID` for tied scores.
+
+Ordinary reads can omit `key`. If Check cannot resolve the order required by
+a Program, it rejects the Program before a BigQuery query is sent. ActQL
+does not use the warehouse primary key automatically for reads.
+
+Ordered pushdown uses `INT64` for sort terms and key tie-breakers.
+`BOOL` columns can be projected.
 
 ## Types
 
@@ -56,6 +75,10 @@ not fit the target column fails `check` when it is known statically and the
 item otherwise, never silently truncates.
 
 ## Effects and operations
+
+A planned keyed write uses the table's declared `PRIMARY KEY` or the key
+columns declared for that table in the write connection. The read key is
+independent of the Effect's `ID` and write permissions.
 
 Record Effects write by key:
 
@@ -128,11 +151,23 @@ writes. Read and write connections can use separate identities.
 | --- | --- |
 | Projection | The query job selects the required declared columns from a single table or view. |
 | `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
-| ○ `ORDER BY`, `LIMIT` pushdown | The Host evaluates these operations over the acquired rows. If a table has no key and Check cannot resolve the stable order required by the operation, Check rejects the Program. |
+| `ORDER BY`, `LIMIT` | Eligible single-Source Sort followed by Take can be delegated to the warehouse. See [Ordered reads](#ordered-reads). |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
-BigQuery charges for the installed Source query it receives. Plan capacity and
-scanned bytes for that query before applying Host-side filters.
+### Ordered reads
+
+BigQuery can run the ordered slice for a base table when the Program has one
+adopted Source input and exactly two steps, a Sort immediately followed by a
+positive Take (with an optional offset). The adopted read key and all sort
+and projected columns must be supported by the ordered read. A view, a
+filter, or another step leaves sorting and limiting to the Host when Check
+can establish a stable order.
+
+The delegated statement verifies the key across the full input before
+returning the slice. A duplicate key or a violation of the required input
+types or nullability fails the read without rows, even outside the requested
+slice. A leading `WHERE` uses the separate filter path. When a read relies on
+the declared key, validation must cover rows that the predicate excludes.
 
 ## Preview and reconciliation
 
@@ -164,10 +199,12 @@ reached `DONE` without error, and `unknown` when neither can be established.
 
 ## Limits and cost
 
-- A pushed-down query is a BigQuery job and is billed by bytes scanned (or
-  by slot time on a reservation). `explain` shows the dry-run estimate when
-  it is available; the Program's byte limit caps what a single read may
-  scan.
+- Whole-table validation can incur a full scan of the required columns
+  even with a small `LIMIT` or an offset past the last row. A smaller
+  slice reduces transferred rows. BigQuery bills scanned bytes or
+  reservation slot time, so the query can cost as much as a larger read.
+  Existing scan and timeout limits still apply. `explain` shows the
+  dry-run estimate when available.
 - Results are fetched in pages of the API's size; the Connector stops with an
   error, not a partial result, when a limit is reached.
 - Streaming inserts are visible immediately but cannot be modified for up to
