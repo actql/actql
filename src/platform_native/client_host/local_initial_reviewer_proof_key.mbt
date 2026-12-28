@@ -272,18 +272,10 @@ fn NativeLocalReviewerProofKey::finish_original_projection(
       } else {
         Err(ProofUnavailable)
       }
-    ConfiguredReviewerKey(key) => {
+    ConfiguredReviewerKey(key) =>
       // The shared proof's final clock callback may also replace the original
       // configured selection or retire its Account/Reviewer authority.
-      match key.require_current_key() {
-        Err(issue) => return Err(ProofKey(issue))
-        Ok(_) => ()
-      }
-      match key.projection.export_original() {
-        Ok(bytes) if bytes == key.exported => Ok(())
-        _ => Err(ProofKey(SigningOriginalUnavailable))
-      }
-    }
+      key.require_current_key().map_err(issue => ProofKey(issue))
   }
 }
 

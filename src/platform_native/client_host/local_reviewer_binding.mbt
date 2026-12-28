@@ -180,6 +180,7 @@ fn NativeLocalInstalledEffectReviewer::configuration_current(
 ///|
 fn NativeLocalInstalledEffectReviewer::current(
   self : NativeLocalInstalledEffectReviewer,
+  model_read~ : NativeLocalJournalCapture? = None,
 ) -> Bool {
   let tuple : @authorization.AccessTuple = {
     principal: self.reviewer.principal,
@@ -212,6 +213,31 @@ fn NativeLocalInstalledEffectReviewer::current(
           is Ok(@authorization.Allow(_)) &&
           capture.evaluate_read_account(account, tuple)
           is @authorization.Allow(_),
+        )
+      })
+      is Ok(true)
+  }
+  if model_read is Some(capture) {
+    // The Model answer already owns this adopted Journal Read. Use it to
+    // evaluate this role, while rechecking the same physical Reviewer file.
+    guard self.initial_original is None &&
+      self.checkpoint_kind == @checkpoint.ModelInvocation &&
+      self.reviewer.enabled else {
+      return false
+    }
+    return capture.with_current_adoption_material_in_original_read((
+        host,
+        material,
+        _,
+      ) => {
+        guard physical_equal(host, self.host) &&
+          host.session.selected_configuration(self.file) is Ok(bytes) &&
+          bytes == self.original_bytes else {
+          return Err(CustodyLost)
+        }
+        Ok(
+          capture.operation_account(host, material, tuple)
+          is Ok(@authorization.Allow(_)),
         )
       })
       is Ok(true)
@@ -371,9 +397,14 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
   } else {
     installed
   }
-  if installed.checkpoint_kind != kind ||
-    !physical_equal(self, installed.host) ||
-    !installed.current() {
+  if installed.checkpoint_kind != kind || !physical_equal(self, installed.host) {
+    return Err(ReviewerUnavailable)
+  }
+  let installed_current = match approval_scope {
+    ModelApproval(model) => installed.current(model_read=Some(model.capture))
+    _ => installed.current()
+  }
+  if !installed_current {
     return Err(ReviewerUnavailable)
   }
   let original = if approval_scope is PreparationApproval(held) {
@@ -498,6 +529,15 @@ fn NativeLocalEffectReviewerBinding::original_current(
 }
 
 ///|
+fn NativeLocalEffectReviewerBinding::installed_current(self : Self) -> Bool {
+  match self.approval_scope {
+    ModelApproval(model) =>
+      self.installed.current(model_read=Some(model.capture))
+    _ => self.installed.current()
+  }
+}
+
+///|
 fn NativeLocalEffectReviewerBinding::read_current(
   self : NativeLocalEffectReviewerBinding,
   selected : @effect_resolution.NativeEffectReviewerSelection,
@@ -510,7 +550,7 @@ fn NativeLocalEffectReviewerBinding::read_current(
       reviewer_id: None,
       key_id: Some(key_id),
     }) ||
-    !self.installed.current() ||
+    !self.installed_current() ||
     !self.original_current() {
     return None
   }
