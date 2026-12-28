@@ -291,12 +291,19 @@ for (const scenario of scenarios) {
         assert(checked.report.reasons.some(({code, location}) => code === 'program_invalid' &&
           location?.kind === 'structured' && location.pointer === '/stages/0/steps/0'), JSON.stringify(checked));
         phase = 'keyless submission';
-        await assert.rejects(client.startSource(document, {format: 'json', signal}), (cause: unknown) => {
+        const submissionRef = client.newSubmission({nonce: 'warehouse-keyless-order'});
+        const expected = {code: 'ClientProgramOrderUnresolved', classification: 'operation_failed'};
+        await assert.rejects(client.startSource(document, {format: 'json', submissionRef, signal}), (cause: unknown) => {
           const outcome = getSubmissionOutcome(cause);
           assert(outcome?.kind === 'not_accepted');
-          assert.deepEqual(outcome.problem, {code: 'ClientProgramOrderUnresolved', classification: 'operation_failed'});
+          assert.deepEqual(outcome.problem, expected);
+          assert.deepEqual(outcome.submissionRef, submissionRef);
           return true;
         });
+        phase = 'keyless lookup';
+        const lookup = await client.lookupSubmission(submissionRef, {signal});
+        assert(lookup.kind === 'not_accepted');
+        assert.deepEqual(lookup.problem, expected);
         assert.deepEqual(provider.seen(), []);
         console.log(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
           check: checked, requests: 0}));

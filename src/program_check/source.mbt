@@ -144,7 +144,10 @@ fn prepare_catalog_source(
     graph~,
   ) catch {
     issue if retain_rejected_source_resolution is Some(retain) &&
-      issue is SourceView(Program(Program(Pipeline(_, _)))) => {
+      (
+        issue is SourceView(Program(Program(Pipeline(_, _)))) ||
+        source_diagnostic_is_unresolved_order(issue)
+      ) => {
       retain(@sourceviews.pipeline_resolution(views))
       raise issue
     }
@@ -158,6 +161,20 @@ pub fn source_diagnostic_is_unknown_view_field(issue : SourceFailure) -> Bool {
   issue
   is SourceView(
     Program(Program(Pipeline(_, { kind: Operation(UnknownField(_)), .. }))),
+  )
+}
+
+///|
+/// A checked pipeline proved that the authored order cannot be made total.
+pub fn source_diagnostic_is_unresolved_order(issue : SourceFailure) -> Bool {
+  issue
+  is SourceView(
+    Program(
+      Program(
+        Pipeline(_, { kind: UnresolvedOrder, .. })
+        | Order(_, PipelineOrder({ kind: UnresolvedOrder, .. })),
+      ),
+    ),
   )
 }
 

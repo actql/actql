@@ -692,6 +692,40 @@ pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility(
 }
 
 ///|
+/// A checked Source refusal may outlive its preparation loan. The current
+/// Read must still use the exact Account that observed the checked views.
+pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility_current(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  scope : String,
+) -> Bool {
+  guard capture.opening is JournalAcquired(host) &&
+    physical_equal(host, self.host) &&
+    capture.check_current_in_original_read() is Ok(_) else {
+    return false
+  }
+  match self.https_write {
+    None =>
+      capture.authority_scope_cid_in_original_read(
+        self.principal,
+        self.connection,
+      )
+      is Ok(current) &&
+      current == scope
+    Some(write) =>
+      write.matches_original_read(
+        capture,
+        self.principal,
+        self.connection,
+        scope,
+      ) &&
+      write.authority.configured_read_account is Some(original) &&
+      write.authority.configured_https_write_account() is Some(current) &&
+      original.belongs_to(current)
+  }
+}
+
+///|
 /// Project the visible alias wire from the same declarations, without preparing
 /// another Catalog. The Request funds this projection before making the copy.
 pub fn NativeLocalFileRun::file_diagnostic_publication(

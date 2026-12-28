@@ -1280,7 +1280,7 @@ pub fn open_source_free_local_retained_host_on_ledger(@run_publication_host.Prep
 
 pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, relation_commit? : ((Int32) -> ((@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput?) -> Unit)?)?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
-pub fn[I] original_checked_input_visible(ClientRequestPreparation[I], ((String, String, String, String) -> Bool)?) -> Bool
+pub fn[I] original_checked_input_visible(ClientRequestPreparation[I], ((String, String, String, String) -> Bool)?, structured_order? : Bool) -> Bool
 
 pub fn[I] original_effect_run_explanation_facets(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract) -> Result[ClientRequestEffectRunExplanationFacets, ClientRequestStaticContextIssue]
 

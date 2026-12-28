@@ -2481,25 +2481,36 @@ async fn run_installed_local_submission(
           installation,
           physical.site,
         )
-        let refusal = match prepared {
-          Err(Preparation(issue)) =>
+        let checked_site_visibility = () => {
+          if context.source.bind(source => source.https_site()) is Some(_) {
+            physical.site.map(site => {
+              policy.site_diagnostic_visibility(
+                journal,
+                publication,
+                site.describe,
+              )
+            })
+          } else {
+            None
+          }
+        }
+        let checked_order_visible = prepared
+          is Err(Preparation(Request(CheckOutcome(Rejected(_))))) &&
+          submission.parent is Some(parent) &&
+          checked_site_visibility() is Some(visible) &&
+          @client.original_checked_input_visible(
+            parent,
+            Some(visible),
+            structured_order=true,
+          )
+        let refusal = match (checked_order_visible, prepared) {
+          (false, Err(Preparation(issue))) =>
             issue.confirmed_problem(context, checked_input_visible=() => {
               guard submission.parent is Some(parent) else { return false }
-              let site_visible = if context.source.bind(source => {
-                  source.https_site()
-                })
-                is Some(_) {
-                physical.site.map(site => {
-                  policy.site_diagnostic_visibility(
-                    journal,
-                    publication,
-                    site.describe,
-                  )
-                })
-              } else {
-                None
-              }
-              @client.original_checked_input_visible(parent, site_visible)
+              @client.original_checked_input_visible(
+                parent,
+                checked_site_visibility(),
+              )
             })
           _ => None
         }
@@ -2585,6 +2596,21 @@ async fn run_installed_local_submission(
         let resumed = journal
           .resume_original_read_after_preparation()
           .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+        if resumed is Ok(_) && checked_order_visible {
+          let problem = if policy.site_diagnostic_visibility_current(
+              journal, scope,
+            ) {
+            (
+              @host.client_authored_query_refusal_code(
+                "ClientProgramOrderUnresolved",
+              ),
+              "operation_failed",
+            )
+          } else {
+            ("ClientProgramRejected", "operation_failed")
+          }
+          return record_preparation_refusal(problem, None)
+        }
         if resumed is Ok(_) && refusal is Some(problem) {
           let (problem, refusal_report) = if context.source.bind(source => {
               source.resident()

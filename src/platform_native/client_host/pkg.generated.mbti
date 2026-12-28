@@ -4281,6 +4281,7 @@ pub fn NativeLocalRunPolicyBinding::run_installation_name(Self) -> String
 pub fn NativeLocalRunPolicyBinding::sdk_publication_store(Self) -> @client_local_host.ClientLocalRunInstallationData?
 pub fn NativeLocalRunPolicyBinding::select_debug_entry_in_original_read(Self, NativeLocalJournalCapture, NativeClientOriginalRunSelection, String, @actql/actql/run_publication.RunEvidenceValue, NativeLocalDebugSession) -> Result[Result[(Self, NativeClientSubmittedIntentRecord, String), @run_publication_host.ClientCombinedDebugResumeIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility(Self, NativeLocalJournalCapture, @client_source_publication.PreparedPublishedQueryEnvironment, (String) -> NativeLocalSiteProfile?) -> (String, String, String, String) -> Bool
+pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility_current(Self, NativeLocalJournalCapture, String) -> Bool
 pub fn NativeLocalRunPolicyBinding::source_diagnostic_visibility(Self, NativeLocalJournalCapture) -> (String, String) -> Bool
 pub fn NativeLocalRunPolicyBinding::subjects(Self) -> (String, String)
 
