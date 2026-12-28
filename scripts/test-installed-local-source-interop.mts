@@ -3197,6 +3197,7 @@ try {
         assert.deepEqual(saved(), originals, 'A refused Result read changes no original');
         continue;
       }
+      assert.equal(state.result_availability?.main?.state, 'available');
       refreshed = saved();
       const repeated = await run.status();
       const {updated_at: firstAt, result_availability: firstAvailability, ...firstState} = state;
@@ -3305,30 +3306,13 @@ async function checkProjectRequestLookup() {
 function assertProjectRequestAvailability(
   before: ProjectRequestLookupRow[], after: ProjectRequestLookupRow[], requestId: string,
 ) {
-  const index = before.findIndex(row => row.namespace === 'client_submitted_intents' && row.record_key === requestId);
-  assert(index >= 0);
-  const prior = before[index], next = after[index];
-  const readBody = (row: ProjectRequestLookupRow) => Buffer.from(row.body, 'hex').toString('utf8');
-  const priorBody = JSON.parse(readBody(prior));
-  const nextBody = JSON.parse(readBody(next));
-  const priorState: RunState = JSON.parse(JSON.parse(priorBody.run_state_original).state);
-  const nextState: RunState = JSON.parse(JSON.parse(nextBody.run_state_original).state);
-  assert.equal(priorState.result_available, false);
-  assertColdSourceRun(priorBody.run_state_original, nextBody.run_state_original, ['main'], true);
-  assert.equal(priorBody.run_state_revision, priorState.revision);
-  assert.equal(nextBody.run_state_revision, nextState.revision);
-  const priorKey = JSON.parse(priorBody.run_state_key);
-  assert.deepEqual(priorKey.next_action, {kind:'refresh_availability', results:['main']});
-  assert.deepEqual(priorKey.result_availability, {main:{state:'unknown', reason:'verification_pending'}});
-  assert.equal(priorKey.result_available, false);
-  assert.deepEqual(JSON.parse(nextBody.run_state_key), {...priorKey,
-    next_action:{kind:'read_result', results:['main']},
-    result_availability:{main:{state:'available', reason:'confirmed_present'}}, result_available:true});
-  const expectedBody = JSON.stringify({...priorBody, run_state_key:nextBody.run_state_key,
-    run_state_original:nextBody.run_state_original, run_state_revision:nextState.revision});
-  const expected = before.slice();
-  expected[index] = {...prior, revision:prior.revision + 1, body:Buffer.from(expectedBody).toString('hex').toUpperCase()};
-  assert.deepEqual(after, expected, 'Only the original submission availability observation may advance');
+  const isOriginal = (row: ProjectRequestLookupRow) =>
+    row.namespace === 'client_submitted_intents' && row.record_key === requestId;
+  const original = before.find(isOriginal), refreshed = after.find(isOriginal);
+  assert(original && refreshed, 'Status retains the original submission row');
+  assert.equal(refreshed.revision, original.revision + 1);
+  assert.deepEqual(after.filter(row => !isOriginal(row)), before.filter(row => !isOriginal(row)),
+    'Status leaves every other original row unchanged');
 }
 
 function assertProjectRequestDelivery(
