@@ -217,24 +217,11 @@ fn NativeLocalJournalCapture::registered_answer_key(
     }
     (selection, issuer)
   } else {
-    guard settings.effect_http_installation is Some(effects) else {
-      return None
-    }
-    let mut issuer = None
-    for effect in effects {
-      guard effect.issuer is Some(file) &&
-        (issuer is None || issuer == Some(file)) else {
-        return None
-      }
-      issuer = Some(file)
-    }
-    guard issuer is Some(_) &&
-      host.session.selected_answer_installation(
+    guard host.session.selected_effect_answer_installation(
         settings,
         installed.file,
         installed.reviewer,
         kind,
-        issuer,
       )
       is Some(selection) else {
       return None
@@ -284,6 +271,98 @@ fn NativeLocalJournalCapture::registered_answer_key(
     return None
   }
   Some((binding, key, issuer_file))
+}
+
+///|
+fn NativeLocalAdoptionSession::selected_effect_answer_installation(
+  self : Self,
+  settings : LocalHostSettings,
+  reviewer_file : String,
+  reviewer : NativeLocalEffectReviewerSelection,
+  kind : @checkpoint.CheckpointKind,
+) -> (NativeLocalSigningInstallationSelection, String)? {
+  guard kind is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
+    settings.effect_http_installation is Some(effects) else {
+    return None
+  }
+  let mut issuer = None
+  for effect in effects {
+    guard effect.issuer is Some(file) &&
+      (issuer is None || issuer == Some(file)) else {
+      return None
+    }
+    issuer = Some(file)
+  }
+  guard issuer is Some(_) else { return None }
+  self.selected_answer_installation(
+    settings, reviewer_file, reviewer, kind, issuer,
+  )
+}
+
+///|
+// Only called in the first adopted Read. A signer name identifies the
+// already selected registration and its physical original in the same root.
+fn NativeLocalHostConnection::initial_effect_signing_installations(
+  self : Self,
+) -> Array[NativeLocalSigningInstallationSelection] {
+  let session = self.session
+  guard session.operator_settings is Some((settings, _, _)) &&
+    settings.initial_host_signing is Some(_) &&
+    settings.reviewer_file is Some(file) &&
+    session.selected_configuration(file) is Ok(body) &&
+    session.settings.execution_site_host is Ok(Some(signers)) &&
+    signers.has_explicit_signers() else {
+    return []
+  }
+  let operator_root = match session.settings.operator_host {
+    Some(original) => original.root
+    None => session.source_root
+  }
+  guard session.source_root.private_ownership() is Ok(source) &&
+    operator_root.private_ownership() is Ok(operator) &&
+    source == operator else {
+    return []
+  }
+  let installations : Array[NativeLocalSigningInstallationSelection] = []
+  for kind in [@checkpoint.EffectSet, @checkpoint.ReadAccess] {
+    guard self.selected_checkpoint_reviewer(kind, file, body) is Ok(installed) &&
+      installed.reviewer.principal == settings.principal &&
+      installed.reviewer.connection == settings.connection &&
+      session.selected_effect_answer_installation(
+        settings,
+        file,
+        installed.reviewer,
+        kind,
+      )
+      is Some((installation, _)) &&
+      !installations.any(item => {
+        item.key_configuration_file == installation.key_configuration_file
+      }) &&
+      session.selected_configuration(installation.key_configuration_file)
+      is Ok(original) else {
+      continue
+    }
+    let wire = @utf8.decode(original) catch { _ => continue }
+    guard @credential_resource.admit_native_local_signing_key_selection(wire)
+      is Ok(registration) else {
+      continue
+    }
+    let (_, _, _, _, _, _, private_file, _) = @credential_resource.native_local_signing_key_selection_projection(
+      registration,
+    )
+    for index in 0..<signers.signer_count() {
+      guard signers.signer_at(index) is Some(candidate) &&
+        registered_project_installation_file(candidate.private_key_file()) ==
+        Some(private_file) &&
+        installed.operator_effect_selection(kind, Some(candidate.name()))
+        is Some(_) else {
+        continue
+      }
+      installations.push(installation)
+      break
+    }
+  }
+  installations
 }
 
 ///|

@@ -175,13 +175,36 @@ fn NativeLocalHostConnection::bootstrap_signing_originals_in_original_open(
   } else {
     selections
   }
+  let initialize_effect_signing = first &&
+    self.session.operator_settings is Some((settings, _, _)) &&
+    settings.initial_host_signing is Some(_) &&
+    settings.reviewer_file is Some(_) &&
+    settings.effect_http_installation is Some(_) &&
+    self.session.settings.execution_site_host is Ok(Some(config)) &&
+    config.has_explicit_signers()
   self.session
   .check_signing_installation_selections(selections)
   .bind(_ => {
-    if selections.is_empty() {
+    if selections.is_empty() && !initialize_effect_signing {
       return Ok(())
     }
     original.bootstrap_read_stage(self.database, crypto, (queries, _) => {
+      let selections = if initialize_effect_signing {
+        let initial = selections.copy()
+        for effect in self.initial_effect_signing_installations() {
+          if !initial.any(item => {
+              item.key_configuration_file == effect.key_configuration_file
+            }) {
+            initial.push(effect)
+          }
+        }
+        match self.session.check_signing_installation_selections(initial) {
+          Ok(_) => initial
+          Err(issue) => return Err(issue)
+        }
+      } else {
+        selections
+      }
       self
       .bootstrap_signing_originals(
         crypto,
