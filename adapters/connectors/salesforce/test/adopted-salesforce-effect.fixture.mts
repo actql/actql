@@ -1107,7 +1107,27 @@ export function registerSalesforceApprovalTests() {
         assert.equal(replay.state.run_id, held.run_id);
         assert.deepEqual(replay.state.checkpoint, cold.checkpoint);
         assert.deepEqual(replay.state.control, cold.control);
+        const later = await open('local');
+        try {
+          const {items} = await later.client.checkpoints({checkpointId: cold.checkpoint.checkpoint_id});
+          assert.equal(items.length, 1);
+          const [review] = items;
+          assert.equal(review.kind, 'effect_set');
+          assert.equal(review.checkpointCid, cold.checkpoint.checkpoint_cid);
+          const wrongKind = await signCheckpointAnswer(review, 'approved',
+            {...readSigner, authorityScopeCid: ref.authorityScopeCid});
+          const denied = await later.client.resolveCheckpoints([wrongKind], {signal: AbortSignal.timeout(15_000)});
+          assert.deepEqual(denied.results.map(item => [item.checkpointCid, item.status]),
+            [[cold.checkpoint.checkpoint_cid, 'invalid']]);
+        } finally {await later.close();}
+      } else {
+        await assert.rejects(native('approve', cold.checkpoint.checkpoint_id, '--signer', readSigner.reviewerId,
+          '--wait', '--json'),
+        (error: {stderr?: string}) => /LocalConfiguredCheckpointSignerUnavailable/u.test(error.stderr ?? ''));
       }
+      const afterDenied = await savedStatus();
+      assert.deepEqual(afterDenied.checkpoint, cold.checkpoint);
+      assert.deepEqual(afterDenied.control, cold.control);
       assert.deepEqual(reviewerGrants(), grants);
       assert.deepEqual(calls(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
     });
