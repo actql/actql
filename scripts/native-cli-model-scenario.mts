@@ -134,7 +134,7 @@ type CommandFailure = {
   pid?: number; code?: string | number; exitCode?: number | null; signal?: string | null;
   stdout?: string; stderr?: string; killed?: boolean;
 };
-type CommandOptions = {cwd?: string; config?: readonly string[]; expectedFailure?: ExpectedFailure;
+type CommandOptions = {cwd?: string; config?: readonly string[]; expectedFailure?: ExpectedFailure; expectedCode?: 0 | 1;
   connectionReports?: number};
 type ModelCommand = Phase & {stdout: string} & Omit<ReturnType<typeof splitNativeModelConfirmations>, 'timing'>;
 type ReplyReceipt = {content: string; bytes: number; status: number; eof: true};
@@ -887,7 +887,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     const custodyOptions = joined || terminal || effect ?
       await modelCustodyOptions(project, originals, joined ? 2 : 1) : null;
     async function cli(phase: string, args: readonly string[],
-      {cwd = project, config = configuration, expectedFailure, connectionReports}: CommandOptions = {}): Promise<ModelCommand> {
+      {cwd = project, config = configuration, expectedFailure, expectedCode = expectedFailure ? 1 : 0,
+        connectionReports}: CommandOptions = {}): Promise<ModelCommand> {
       const record: CommandRecord = {phase, args, physicalRequests: calls.length};
       records.push(record);
       const confirmations = ((joined || terminal) && phase === 'run-1') || (effect && phase === 'run');
@@ -909,11 +910,11 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
         const failure = error as CommandFailure;
         Object.assign(record, {pid: failure.pid, code: failure.exitCode, signal: failure.signal,
           stdout: failure.stdout, stderr: failure.stderr, physicalRequests: calls.length});
-        if (!expectedFailure || failure.code !== 1 || failure.exitCode !== 1 || failure.signal !== null || failure.killed)
+        if (expectedCode !== 1 || failure.code !== 1 || failure.exitCode !== 1 || failure.signal !== null || failure.killed)
           throw serverFailure ?? error;
       }
       if (serverFailure) throw serverFailure;
-      assert.equal(record.code, expectedFailure ? 1 : 0);
+      assert.equal(record.code, expectedCode);
       assert(typeof record.stderr === 'string' && typeof record.stdout === 'string' && typeof record.pid === 'number');
       const {timing, accounting, raw} = splitNativeModelConfirmations(record.stderr, record.pid);
       if (!confirmations) assert.deepEqual([...accounting, ...raw], []);
@@ -1120,10 +1121,11 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       const selected = await prepareReference('mk1-missing-model-credential');
       requireSends(0);
       const attempted = await cli('run-missing-credential-value',
-        ['run', file, '--format', 'json', ...selected.options, '--json']);
+        ['run', file, '--format', 'json', ...selected.options, '--json'], {expectedCode: 1});
       const state = JSON.parse(attempted.stdout);
       assert.equal(state.version, 'actql-run-state/0.1');
       assert.equal(state.status, 'failed');
+      assert.equal(state.control.physical_stop, 'confirmed');
       assert.equal(state.result_available, false);
       assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
         message: 'The configured Model credential is unavailable'});
