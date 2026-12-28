@@ -1379,6 +1379,69 @@ jobs:
           node --test --test-concurrency=1 \
             adapters/connectors/snowflake/test/adopted-snowflake-a9.fixture.mjs \
             adapters/connectors/snowflake/test/adopted-snowflake-a9-native.fixture.mjs
+      - name: Exercise ordered BigQuery through the matching SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.diagnostic_job }}
+        env:
+          ACTQL_TEST_ORDERED_WAREHOUSE: bigquery
+          ACTQL_TEST_WAREHOUSE_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/warehouse-order"
+          tap="$RUNNER_TEMP/warehouse-order/bigquery.tap"
+          node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-ordered-public.fixture.mjs | tee "$tap"
+          grep -qx '# tests 8' "$tap"
+          grep -qx '# pass 8' "$tap"
+          grep -qx '# skipped 0' "$tap"
+      - name: Exercise ordered Snowflake through the matching SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.diagnostic_job }}
+        env:
+          ACTQL_TEST_ORDERED_WAREHOUSE: snowflake
+          ACTQL_TEST_WAREHOUSE_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/warehouse-order"
+          tap="$RUNNER_TEMP/warehouse-order/snowflake.tap"
+          node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-ordered-public.fixture.mjs | tee "$tap"
+          grep -qx '# tests 8' "$tap"
+          grep -qx '# pass 8' "$tap"
+          grep -qx '# skipped 0' "$tap"
+      - name: Exercise original BigQuery keys through the matching SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.diagnostic_job }}
+        env:
+          ACTQL_TEST_ORDERED_WAREHOUSE: bigquery
+          ACTQL_TEST_WAREHOUSE_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/warehouse-order"
+          tap="$RUNNER_TEMP/warehouse-order/bigquery-original-key.tap"
+          node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-original-key-public.fixture.mjs | tee "$tap"
+          grep -qx '# tests 5' "$tap"
+          grep -qx '# pass 5' "$tap"
+          grep -qx '# skipped 0' "$tap"
+      - name: Exercise original Snowflake keys through the matching SDK
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.diagnostic_job }}
+        env:
+          ACTQL_TEST_ORDERED_WAREHOUSE: snowflake
+          ACTQL_TEST_WAREHOUSE_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/warehouse-order"
+          tap="$RUNNER_TEMP/warehouse-order/snowflake-original-key.tap"
+          node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-original-key-public.fixture.mjs | tee "$tap"
+          grep -qx '# tests 5' "$tap"
+          grep -qx '# pass 5' "$tap"
+          grep -qx '# skipped 0' "$tap"
+      - name: Preserve the ordered warehouse contrasts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.diagnostic_job }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: warehouse-order-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/warehouse-order/*.tap
+          if-no-files-found: error
       - name: Exercise installed Calendar Source Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
