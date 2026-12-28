@@ -669,7 +669,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     'Use the installed Model HTTPS member or the installed client’s adopted HTTP providers');
   assert(!fileModelEffect || !joinedFile);
   assert(!fileModelEffect || dependent === null ||
-    (dependent === 'completed' && installedClientEffect !== undefined && terminal === null));
+    ((dependent === 'completed' || dependent === 'lost-reply') &&
+      installedClientEffect !== undefined && terminal === null));
   await mkdir(root, {mode: 0o700});
   if (fileModelEffect) root = await realpath(root);
   const project = join(root, 'project');
