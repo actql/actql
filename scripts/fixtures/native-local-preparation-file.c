@@ -51,10 +51,19 @@ static actql_native_private_file_projection *adopt(void *root, const char *name)
   return result;
 }
 
+// This diagnostic supplies just its known credential to exercise the physical
+// projection and retirement. The strict grammar is tested through MoonBit.
+static int32_t fixture_bearer_length(const unsigned char *bytes, int32_t length, bool from_file) {
+  static const char token[] = "fixture-token";
+  const int32_t extent = sizeof(token) - 1;
+  if (from_file && length == extent + 1 && bytes[extent] == '\n') length--;
+  return length == extent && memcmp(bytes, token, extent) == 0 ? extent : -1;
+}
+
 static bool read_original(actql_native_private_file_projection *original) {
   char *authorization = NULL;
   size_t length = 0;
-  actql_native_http_client client = {0};
+  actql_native_http_client client = {.library = original_http_library};
   atomic_init(&client.credential_close_unknown, false);
   bool accepted = actql_read_credential_header(
     &client, NULL, original, &bearer_header, 8192, true, &authorization, &length
@@ -118,7 +127,7 @@ static int request_with_deadline(
   // no fake Library pointer can bypass the production lifecycle preflight.
   moonbit_bytes_t ca = bytes("fixture-unused-ca"), bearer = bytes("fixture-unused-bearer");
   actql_native_http_client *client = actql_native_http_create_authenticated_client(
-    original_http_library, ca, 17, NULL, 0, NULL, 0, bearer, 21, 64, 10, 20
+    original_http_library, ca, 17, NULL, 0, NULL, 0, bearer, 21, 64, 10, 20, false
   );
   moonbit_decref(ca); moonbit_decref(bearer);
   assert(actql_native_http_client_ready(client));
@@ -152,7 +161,7 @@ int main(int argc, char **argv) {
   assert(bind); bind(fixture_configuration, fixture_perform, fixture_cleanup, NULL);
   moonbit_bytes_t module_path = bytes(argv[2]);
   original_http_library = actql_native_http_load_library_with_custody(
-    module_path, (int32_t)strlen(argv[2]), 256
+    module_path, (int32_t)strlen(argv[2]), 256, fixture_bearer_length
   );
   moonbit_decref(module_path);
   assert(actql_native_http_library_ready(original_http_library));

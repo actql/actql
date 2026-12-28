@@ -221,7 +221,7 @@ static void original_read_identity(const char *image) {
     assert(sqlite && !actql_native_sqlite_library_ready(sqlite));
   }
 #endif
-  actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
+  actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256, NULL);
   assert(actql_native_http_library_ready(library));
   actql_native_http_client *client = child(library);
   assert(actql_native_http_client_ready(client));
@@ -261,7 +261,7 @@ static void original_read_identity(const char *image) {
   // old Library while refusing to acquire a replacement loader reference.
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
   actql_native_http_library *replacement = actql_native_http_load_library_with_custody(
-    path, (int32_t)strlen(image), 256);
+    path, (int32_t)strlen(image), 256, NULL);
   assert(!actql_native_http_library_ready(replacement) && !replacement->dynamic_library);
   assert(actql_native_http_retire_failed_library(replacement) == 0);
   moonbit_decref(replacement); moonbit_decref(path);
@@ -330,7 +330,7 @@ int main(int argc, char **argv) {
   void (*callback)(void (*)(void *), void *) = dlsym(observer, "fixture_callback");
   assert(initialized && cleaned && callback);
   moonbit_bytes_t path = bytes(argv[1]);
-  actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(argv[1]), 256);
+  actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(argv[1]), 256, NULL);
   moonbit_decref(path);
   if (!strcmp(argv[2], "foreign-failed-finalizer")) {
     assert(!actql_native_http_library_ready(library));

@@ -181,8 +181,11 @@ typedef struct {
   int32_t completion_code;
 } actql_native_http_transfer;
 
+typedef int32_t (*actql_http_bearer_length_fn)(const unsigned char *, int32_t, bool);
+
 typedef struct {
   void *dynamic_library;
+  actql_http_bearer_length_fn bearer_length;
   char *error;
   int32_t diagnostic_ceiling;
   bool load_failed;
@@ -809,13 +812,15 @@ static void *actql_native_http_load_library_impl(
   int32_t diagnostic_ceiling,
   bool retain_failed,
   bool select_model_member,
-  actql_native_observed_component_member *member
+  actql_native_observed_component_member *member,
+  actql_http_bearer_length_fn bearer_length
 ) {
   actql_native_http_library *library = moonbit_make_external_object(
     actql_native_http_library_finalize,
     sizeof(actql_native_http_library)
   );
   memset(library, 0, sizeof(*library));
+  library->bearer_length = bearer_length;
   atomic_flag_clear(&library->lifecycle);
   library->original_process = getpid();
   library->diagnostic_ceiling = diagnostic_ceiling;
@@ -984,21 +989,24 @@ static void *actql_native_http_load_library_impl(
 
 
 void *actql_native_http_load_library(
-  moonbit_bytes_t path, int32_t length, int32_t diagnostic_ceiling
+  moonbit_bytes_t path, int32_t length, int32_t diagnostic_ceiling,
+  actql_http_bearer_length_fn bearer_length
 ) {
-  return actql_native_http_load_library_impl(path, length, diagnostic_ceiling, false, false, NULL);
+  return actql_native_http_load_library_impl(path, length, diagnostic_ceiling, false, false, NULL, bearer_length);
 }
 
 void *actql_native_http_load_library_with_custody(
-  moonbit_bytes_t path, int32_t length, int32_t diagnostic_ceiling
+  moonbit_bytes_t path, int32_t length, int32_t diagnostic_ceiling,
+  actql_http_bearer_length_fn bearer_length
 ) {
-  return actql_native_http_load_library_impl(path, length, diagnostic_ceiling, true, false, NULL);
+  return actql_native_http_load_library_impl(path, length, diagnostic_ceiling, true, false, NULL, bearer_length);
 }
 
 void *actql_native_http_load_command_model_library_with_custody(
-  actql_native_observed_component_member *member, int32_t diagnostic_ceiling
+  actql_native_observed_component_member *member, int32_t diagnostic_ceiling,
+  actql_http_bearer_length_fn bearer_length
 ) {
-  return actql_native_http_load_library_impl(NULL, 0, diagnostic_ceiling, true, true, member);
+  return actql_native_http_load_library_impl(NULL, 0, diagnostic_ceiling, true, true, member, bearer_length);
 }
 
 // Only a rejected load, before successful runtime admission. This does not
@@ -1114,19 +1122,17 @@ moonbit_bytes_t actql_native_http_library_version(actql_native_http_library *lib
 
 enum { ACTQL_BEARER_FILE_MAX_BYTES = 4096 };
 
-static bool actql_bearer_token_byte(unsigned char value) {
-  return (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z') ||
-    (value >= '0' && value <= '9') || value == '-' || value == '.' ||
-    value == '_' || value == '~' || value == '+' || value == '/';
+// The common parser sees byte values, never a managed copy of the secret.
+int32_t actql_native_http_bearer_byte(const unsigned char *bytes, int32_t index) {
+  return bytes[index];
 }
 
-// RFC 6750 b64token: token characters followed only by trailing '='.
-static bool actql_bearer_b64token(const unsigned char *token, size_t length) {
-  size_t index = 0;
-  while (index < length && actql_bearer_token_byte(token[index])) index += 1;
-  if (index == 0) return false;
-  while (index < length && token[index] == '=') index += 1;
-  return index == length;
+static int32_t actql_http_bearer_length(
+  const actql_native_http_client *client, const unsigned char *bytes, size_t length, bool from_file
+) {
+  if (length > INT32_MAX || !client->library || !client->library->bearer_length) return -1;
+  int32_t accepted = client->library->bearer_length(bytes, (int32_t)length, from_file);
+  return accepted > 0 && (size_t)accepted <= length ? accepted : -1;
 }
 
 static void actql_clear_secret(void *buffer, size_t length) {
@@ -1274,10 +1280,12 @@ static bool actql_read_credential_header(actql_native_http_client *client,
     secret_valid = false;
   }
   if (secret_valid && strict) {
-    if (secret_length > 0 && secret[secret_length - 1] == '\n') {
-      secret_length -= 1;
+    int32_t accepted = actql_http_bearer_length(client, secret, secret_length, true);
+    if (accepted < 0) {
+      secret_valid = false;
+    } else {
+      secret_length = (size_t)accepted;
     }
-    if (!actql_bearer_b64token(secret, secret_length)) secret_valid = false;
   } else if (secret_valid) {
     while (secret_length > 0 &&
            (secret[secret_length - 1] == '\n' ||
@@ -2327,7 +2335,7 @@ int32_t actql_native_http_client_request_with_bearer(
   if (resolved) {
     if (operand_length <= 0 || operand_length > max_secret_bytes ||
         operand_length > Moonbit_array_length(operand) ||
-        !(material == 1 ? actql_bearer_b64token(operand, (size_t)operand_length) :
+        !(material == 1 ? actql_http_bearer_length(client, operand, (size_t)operand_length, false) == operand_length :
           material == 2 && actql_http_visible_credential(operand, (size_t)operand_length))) {
       actql_http_end_request(client);
       return 5;

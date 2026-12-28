@@ -126,6 +126,8 @@ pub fn rest_version_header_valid(String, String, Int32, Int32) -> Bool
 
 pub fn retry_after_delay_ms(Array[CredentialObservedHeader], Int64) -> Int64?
 
+pub fn[Buffer] strict_bearer_length(Buffer, Int32, (Buffer, Int32) -> Byte, from_file~ : Bool) -> Int32?
+
 pub fn valid_credential_request_bytes(Method, Int32, Int32) -> Bool
 
 pub fn valid_credential_response_header_names(Array[String]) -> Bool

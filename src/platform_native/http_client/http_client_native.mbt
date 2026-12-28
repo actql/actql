@@ -66,11 +66,37 @@ type Library
 type Client
 
 ///|
+#external
+priv type NativeBearerBytes
+
+///|
+extern "C" fn native_bearer_byte(
+  bytes : NativeBearerBytes,
+  index : Int32,
+) -> Int32 = "actql_native_http_bearer_byte"
+
+///|
+/// Read the bounded native secret in place. The C reader owns its erasure.
+let native_bearer_length : FuncRef[(NativeBearerBytes, Int32, Bool) -> Int32] = fn(
+  bytes,
+  length,
+  from_file,
+) {
+  @io.strict_bearer_length(
+    bytes,
+    length,
+    (bytes, index) => native_bearer_byte(bytes, index).to_byte(),
+    from_file~,
+  ).unwrap_or(-1)
+}
+
+///|
 #borrow(path)
 extern "C" fn load_library_ffi(
   path : Bytes,
   length : Int32,
   diagnostic_ceiling : Int32,
+  bearer_length : FuncRef[(NativeBearerBytes, Int32, Bool) -> Int32],
 ) -> Library = "actql_native_http_load_library"
 
 ///|
@@ -79,6 +105,7 @@ extern "C" fn load_library_with_custody_ffi(
   path : Bytes,
   length : Int32,
   diagnostic_ceiling : Int32,
+  bearer_length : FuncRef[(NativeBearerBytes, Int32, Bool) -> Int32],
 ) -> Library = "actql_native_http_load_library_with_custody"
 
 ///|
@@ -407,6 +434,7 @@ pub fn load_library(
     encoded,
     encoded.length(),
     diagnostic_ceiling.unwrap_or(0),
+    native_bearer_length,
   )
   if library_ready_ffi(library) {
     Ok(library)
@@ -428,6 +456,7 @@ pub fn load_library_with_custody(
     encoded,
     encoded.length(),
     diagnostic_ceiling.unwrap_or(0),
+    native_bearer_length,
   )
   http_library_load_result(library)
 }
@@ -443,7 +472,9 @@ pub fn load_command_model_library_with_custody(
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
   http_library_load_result(
-    load_command_model_library_with_custody_ffi(component, diagnostic_ceiling),
+    load_command_model_library_with_custody_ffi(
+      component, diagnostic_ceiling, native_bearer_length,
+    ),
   )
 }
 
@@ -452,6 +483,7 @@ pub fn load_command_model_library_with_custody(
 extern "C" fn load_command_model_library_with_custody_ffi(
   component : @filesystem.NativeObservedComponentMember,
   diagnostic_ceiling : Int32,
+  bearer_length : FuncRef[(NativeBearerBytes, Int32, Bool) -> Int32],
 ) -> Library = "actql_native_http_load_command_model_library_with_custody"
 
 ///|

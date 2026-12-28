@@ -179,28 +179,18 @@ fn read_installed_model_credential(
   projection
   .check_reader(reader)
   .bind(_ => {
-    if bytes.last() is Some(b'\n') {
-      ignore(bytes.pop())
-    }
-    let mut content = 0
-    while content < bytes.length() &&
-          model_http_bearer_token_byte(bytes[content]) {
-      content += 1
-    }
-    guard content > 0 && bytes[content:].iter().all(byte => byte == b'=') else {
+    guard @connector_io.strict_bearer_length(
+        bytes,
+        bytes.length(),
+        (bytes, index) => bytes[index],
+        from_file=true,
+      )
+      is Some(content) else {
       return Err(Read("Invalid model credential"))
     }
-    let token = @utf8.decode(Bytes::from_array(bytes)) catch {
+    let token = @utf8.decode(Bytes::from_array(bytes[:content])) catch {
       _ => return Err(Read("Invalid model credential"))
     }
     Ok(token)
   })
-}
-
-///|
-fn model_http_bearer_token_byte(value : Byte) -> Bool {
-  (value >= b'A' && value <= b'Z') ||
-  (value >= b'a' && value <= b'z') ||
-  (value >= b'0' && value <= b'9') ||
-  value is (b'-' | b'.' | b'_' | b'~' | b'+' | b'/')
 }
