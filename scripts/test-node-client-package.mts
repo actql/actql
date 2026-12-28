@@ -15,7 +15,7 @@ import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
 import {groupedQueryCases, quotedLeadQuery} from './fixtures/grouped-query-programs.mjs';
 import {writeNativeDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
-import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {openNativeGraphSourceHost} from './fixtures/native-graph-source-host.mjs';
 import {graphRowSourceSuccesses} from './fixtures/graph-row-source-input.mjs';
 import {graphAnyDirectionSuccesses} from './fixtures/graph-any-direction-source-input.mjs';
@@ -153,12 +153,23 @@ if (!projectionOnly) {
     carrierContinuationSuccesses.find(item => item.name === 'carrier-continuation-json-events-control'),
   ];
   assert(ordinaryGraph.every(item => item?.format === 'json' && item.sourceReadCount === 0));
+  const nativeCli = environment.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(nativeCli, 'Ordinary Native Graph reads use the same-version installed CLI');
+  const nativeRuntime = await nativeLocalAdoptionRuntimeForTest(
+    join(root, 'node_modules', '@actql', 'local-node', '_build', 'local-runtime'));
   await writeFile(join(root, 'ordinary-graph.json'), JSON.stringify(ordinaryGraph));
   await writeFile(join(root, 'ordinary-graph.mjs'), `
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {join, resolve} from 'node:path';
 import {connect} from '@actql/node';
+const [nativeCli] = process.argv.slice(2);
 const cases = JSON.parse(await readFile('ordinary-graph.json', 'utf8'));
+async function checkColumns(result, expected, label) {
+  const {columns} = await result.describe();
+  assert.deepEqual(columns.map(({name, contract}) => ({name, contract})), expected.columns, label);
+}
 for (const input of cases) {
   const client = await connect({mode: 'local', installation: {directory: '.state-' + input.name}});
   try {
@@ -167,15 +178,44 @@ for (const input of cases) {
     for (const [name, expected] of Object.entries(input.results)) {
       const result = execution.result(name);
       assert.deepEqual(await result.all(), expected.rows, input.name);
-      const {columns} = await result.describe();
-      assert.deepEqual(columns.map(({name, contract}) => ({name, contract})), expected.columns, input.name);
+      await checkColumns(result, expected, input.name);
     }
     assert.deepEqual(await client.sql('SELECT 1 AS n').all(), [{n: 1}]);
   } finally { await client.close(); }
+
+  const directory = resolve('cli-' + input.name);
+  const stateDirectory = join(directory, '.actql');
+  await mkdir(directory, {mode: 0o700});
+  await writeFile(join(directory, 'program.json'), input.text, {flag: 'wx'});
+  const native = (...args) => execFileSync(nativeCli, ['--mode', 'local', '--state-dir', stateDirectory, ...args],
+    {cwd: directory, encoding: 'utf8', timeout: 30000});
+  const nonce = 'req-' + input.name;
+  native('adopt', '--json');
+  await writeFile(join(directory, 'submission.json'), native('new-submission', '--request-id', nonce), {flag: 'wx'});
+  const state = JSON.parse(native('run', '--program-file', 'program.json', '--format', input.format, '--json',
+    '--submission-ref-file', 'submission.json', '--request-id', nonce, '--operation-attempt-id', nonce));
+  assert.equal(state.status, 'succeeded', input.name);
+  for (const [name, expected] of Object.entries(input.results)) {
+    const rows = native('result', state.run_id, '--result', name, '--format', 'jsonl');
+    assert.deepEqual(rows.trimEnd().split('\\n').map(line => JSON.parse(line)), expected.rows, input.name);
+  }
+  // The public SDK describes the Result published by the CLI on the same Run.
+  // JSONL carries the rows. This observation also checks the saved column types.
+  const retained = JSON.parse(native('lookup-submission', '--submission-ref-file', 'submission.json'));
+  assert.equal(retained.phase, 'ready');
+  const cold = await connect({mode: 'local', installation: {directory: stateDirectory}});
+  try {
+    const original = await cold.attach(retained.ref);
+    assert.equal((await original.status()).run_id, state.run_id);
+    for (const [name, expected] of Object.entries(input.results)) {
+      await checkColumns(original.result(name), expected, input.name);
+    }
+  } finally { await cold.close(); }
 }
-console.log('packed ordinary Local Graph and Events passed', cases.length);
+console.log('packed ordinary Local Graph and Events passed in the SDK and CLI', cases.length);
 `);
-  await runAsync(process.execPath, ['ordinary-graph.mjs'], root);
+  await runAsync(process.execPath, ['ordinary-graph.mjs', nativeCli], root,
+    {ACTQL_NATIVE_LOCAL_RUNTIME: nativeRuntime});
   await writeFile(join(root, 'graph-client.mjs'), `
 import {connect} from '@actql/node';
 import {checkCurrentGraph} from './node-client-graph-smoke.mjs';
