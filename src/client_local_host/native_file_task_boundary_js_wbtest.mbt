@@ -187,7 +187,7 @@ test "a late direct Source differs from the same acquisition staged before the J
     let acquisition = if direct { "" } else { staged_acquisition }
     let account = if direct { direct_account } else { imported_account }
     let beginning =
-      #|{"version":"actql/0.1","id":"late-direct-source","stages":[{"id":"read","inputs":{"r":{"connector":"fixture","resource":"usage","view":"records"}},"steps":[{"from":"r","select":["id"],"as":"out"}],"results":{"rows":{"from":"out","fields":["id"]}}},
+      #|{"version":"actql/0.1","id":"late-direct-source","params":{"excluded":{"type":"string","default":"hidden"}},"stages":[{"id":"read","inputs":{"r":{"connector":"fixture","resource":"usage","view":"records"}},"steps":[{"from":"r","filter":"id = $excluded","as":"visible"},{"select":["id"],"as":"out"}],"results":{"rows":{"from":"out","fields":["id"]}}},
     let report_start =
       #|{"id":"report","inputs":{"usage":{"result":{"stage":"read","result":"rows"}},"account":
     let report_end =
@@ -227,6 +227,7 @@ test "a late direct Source differs from the same acquisition staged before the J
       fail(report)
     }
     assert_eq(report["verdict"], "verified")
+    assert_eq(report["requirements"], ([] : Json))
     let expected : Json = if direct {
       { "reasons": [{ "code": "implementation_limit" }], "verdict": "no" }
     } else {
@@ -260,6 +261,7 @@ test "a late direct Source differs from the same acquisition staged before the J
         fail(template)
       }
       assert_eq(report["verdict"], "undetermined")
+      assert_eq(report["requirements"], ([] : Json))
       assert_eq(report["runnable"], expected)
       assert_true(
         template_owner.submitted_intent is None &&
