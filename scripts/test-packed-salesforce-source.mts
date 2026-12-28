@@ -2796,11 +2796,17 @@ try {
           return {entries, holdings, settlement: {key: settlements[0].record_key, body}};
         } finally {journal.close();}
       }
+      const physicalStarts = async () => (await readFile(join(root, 'composition-custody.jsonl'), 'utf8'))
+        .trim().split('\n').filter(Boolean)
+        .filter(line => JSON.parse(line).name === 'physical_start_reserved').length;
       const before = server.seen.length;
+      const beforeStarts = await physicalStarts();
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['rce-submit', 'graph-raw-capacity'], 77)).trim(), 'held');
       assert.equal(server.seen.length, before, 'capacity refusal must precede Salesforce I/O');
       assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs);
+      const afterStarts = await physicalStarts();
+      assert.equal(afterStarts - beforeStarts, 1, 'the original Run reserves one physical start');
       const original = JSON.parse(await readFile(join(root, 'graph-raw-capacity-run.json'), 'utf8'));
       const originalModel = originalCallsAndSettlement();
       const cold = JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
@@ -2810,10 +2816,13 @@ try {
       assert.deepEqual(originalCallsAndSettlement(), originalModel);
       assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs);
       assert.equal(server.seen.length, before, 'cold refusal performs no Salesforce I/O');
+      const addedStarts = await physicalStarts() - afterStarts;
+      assert.equal(addedStarts, 0, 'cold refusal adds no physical start');
       console.log('packed Graph Raw capacity refusal ' + JSON.stringify({
         runId: original.runId, physicalStop: original.physicalStop,
         submitPid: original.pid, coldPid: cold.pid, retainedSettlements: 1,
-        modelInputs: expectedModelInputs, writes: patches().length, addedRequests: server.seen.length - before,
+        modelInputs: expectedModelInputs, writes: patches().length, addedStarts,
+        addedRequests: server.seen.length - before,
       }));
       continue;
     }
