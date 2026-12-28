@@ -1174,8 +1174,6 @@ pub fn async_strategy_remote_output_holding_evidence_identity(@remote_site_proto
 
 pub fn async_strategy_remote_output_intent_prepare(@remote_site_protocol.DispatchRequest, String, String, String, String, String, String, Int32, String, Int32, Int64, Int64, String, String, String, String) -> @remote_site_protocol.RemoteOutputIntent raise AsyncHostFailure
 
-pub fn async_strategy_remote_output_intent_projection(@remote_site_protocol.RemoteOutputIntent) -> (@remote_site_protocol.RemoteOutputIntentProjection, String)
-
 pub fn async_strategy_remote_output_plan_admit(String, @remote_site_protocol.RemotePollOutput, @remote_site_protocol.RemoteManagedOutputSubject, Int32, Int32, Int64) -> @remote_site_protocol.RemoteOutputPlan raise AsyncHostFailure
 
 pub fn async_strategy_remote_output_plan_json(@remote_site_protocol.RemoteOutputPlan) -> String raise AsyncHostFailure
@@ -2855,8 +2853,6 @@ pub fn strategy_remote_output_expected_identity(@publication_payload.Publication
 pub fn strategy_remote_output_holding_evidence_identity(@remote_site_protocol.DispatchRequest, String, Int64) -> String raise NodeHostFailure
 
 pub fn strategy_remote_output_intent_prepare(@remote_site_protocol.DispatchRequest, String, String, String, String, String, String, Int32, String, Int32, Int64, Int64, String, String, String, String) -> @remote_site_protocol.RemoteOutputIntent raise NodeHostFailure
-
-pub fn strategy_remote_output_intent_projection(@remote_site_protocol.RemoteOutputIntent) -> (@remote_site_protocol.RemoteOutputIntentProjection, String)
 
 pub fn strategy_remote_output_plan_admit(String, @remote_site_protocol.RemotePollOutput, @remote_site_protocol.RemoteManagedOutputSubject, Int32, Int32, Int64) -> @remote_site_protocol.RemoteOutputPlan raise NodeHostFailure
 

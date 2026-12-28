@@ -4992,19 +4992,6 @@ pub fn strategy_remote_output_intent_prepare(
 }
 
 ///|
-#export_name("strategyRemoteOutputIntentProjection")
-pub fn strategy_remote_output_intent_projection(
-  intent : @remote.RemoteOutputIntent,
-) -> (@remote.RemoteOutputIntentProjection, String) {
-  let value = @remote.remote_output_intent_projection(intent)
-  let route = match value.transfer_route {
-    @transfer.DirectStream => "direct"
-    @transfer.TransferStore => "store"
-  }
-  (value, route)
-}
-
-///|
 #export_name("strategyRemotePollOutputRequest")
 pub fn strategy_remote_poll_output_request(
   output : @remote.RemotePollOutput,
