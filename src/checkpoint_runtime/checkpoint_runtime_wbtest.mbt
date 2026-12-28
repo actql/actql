@@ -552,6 +552,21 @@ test "approved effect resolution produces the verified wrapper and intent" {
   assert_eq(stored.decision, Approved)
   assert_eq(stored.checkpoint_cid, checkpoint.checkpoint_cid)
   assert_eq(stored.resolution_cid, verified.resolution_cid)
+  let answer = inspect_stored_checkpoint_answer(verified.wire, limits()).unwrap()
+  assert_eq(answer.decision.resolution_cid, stored.resolution_cid)
+  assert_eq(answer.decision.approval, stored.approval)
+  assert_eq(answer.host_preimage, admitted.attestation_preimage)
+  assert_eq(
+    Ok(answer.reviewer_wire),
+    signed_resolution_from_verified(verified.wire, limits()),
+  )
+  let authority = stored_checkpoint_decision_reviewer(verified.wire, limits()).unwrap()
+  assert_eq(answer.reviewer_proof.actor, authority.reviewer_id)
+  assert_eq(answer.reviewer_proof.key_id, authority.key_id)
+  assert_eq(
+    Ok(answer.reviewer_proof.preimage),
+    resolution_proof_preimage(answer.reviewer_wire, limits()),
+  )
   assert_eq(
     stored.approval,
     Some(resumed_approval(verified.wire, limits()).unwrap()),
@@ -563,6 +578,13 @@ test "approved effect resolution produces the verified wrapper and intent" {
   ).unwrap()
   assert_true(
     inspect_stored_checkpoint_decision(
+      wire_of(unsigned_wrapper, limits()).unwrap(),
+      limits(),
+    )
+    is Err(ResolutionInvalidWire),
+  )
+  assert_true(
+    inspect_stored_checkpoint_answer(
       wire_of(unsigned_wrapper, limits()).unwrap(),
       limits(),
     )

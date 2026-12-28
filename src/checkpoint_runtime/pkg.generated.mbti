@@ -66,6 +66,8 @@ pub fn effect_target_read_checkpoint_id(String, Int32) -> String
 
 pub fn expired_checkpoint_review_marker(SealedCheckpoint) -> Bytes
 
+pub fn inspect_stored_checkpoint_answer(String, WireLimits) -> Result[StoredCheckpointAnswer, ResolutionIssue]
+
 pub fn inspect_stored_checkpoint_decision(String, WireLimits) -> Result[StoredCheckpointDecision, ResolutionIssue]
 
 pub fn installed_checkpoint_wire_limits() -> WireLimits
@@ -517,6 +519,13 @@ pub struct SealedCheckpoint {
   checkpoint : CheckpointRequest
   checkpoint_cid : String
   wire : String
+}
+
+pub struct StoredCheckpointAnswer {
+  decision : StoredCheckpointDecision
+  reviewer_wire : String
+  reviewer_proof : CheckpointResolutionProofInput
+  host_preimage : String
 }
 
 pub struct StoredCheckpointDecision {

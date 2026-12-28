@@ -1555,21 +1555,20 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
     }
     return Ok(@host.ExpiredCheckpointAnswer)
   }
-  guard @checkpoint.inspect_stored_checkpoint_decision(wire, limits)
-    is Ok(answer) &&
-    answer.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
-    checkpoint.resolution_cid == Some(answer.resolution_cid) &&
-    @checkpoint.stored_checkpoint_decision_reviewer(wire, limits)
-    is Ok(authority) &&
-    authority.key_id == reviewer.reviewer.key_id &&
-    authority.reviewer_id == reviewer.reviewer.reviewer_id &&
-    @checkpoint.signed_resolution_from_verified(wire, limits)
-    is Ok(reviewer_wire) &&
-    @checkpoint.read_checkpoint_resolution_proof_input(reviewer_wire, limits)
-    is Ok(reviewer_proof) &&
-    @checkpoint.verified_resolution_attestation_preimage(wire, limits)
-    is Ok(host_preimage) else {
+  guard @checkpoint.inspect_stored_checkpoint_answer(wire, limits) is Ok(stored) else {
     return Err(RegisteredModelAnswerUnavailable)
+  }
+  let answer = stored.decision
+  let reviewer_proof = stored.reviewer_proof
+  guard answer.checkpoint_cid == checkpoint.artifact.checkpoint_cid &&
+    checkpoint.resolution_cid == Some(answer.resolution_cid) &&
+    reviewer_proof.key_id == reviewer.reviewer.key_id &&
+    reviewer_proof.actor == reviewer.reviewer.reviewer_id else {
+    return Err(RegisteredModelAnswerUnavailable)
+  }
+  let authority : @checkpoint.ReviewerAuthority = {
+    key_id: reviewer_proof.key_id,
+    reviewer_id: reviewer_proof.actor,
   }
   let invalid_proof = Ref(false)
   self
@@ -1763,7 +1762,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
         read_result(
           "host/" + answer.checkpoint_cid,
           @credential.HostAttestation,
-          host_preimage,
+          stored.host_preimage,
           wire,
         ) {
         Ok(scope) => scope
@@ -1776,7 +1775,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
               "reviewer/" + answer.checkpoint_cid,
               @credential.ReviewerProof,
               reviewer_proof.preimage,
-              reviewer_wire,
+              stored.reviewer_wire,
             ) {
             Ok(scope) => scope
             Err(issue) => return Err(issue)

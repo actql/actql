@@ -318,8 +318,18 @@ pub fn inspect_stored_checkpoint_decision(
   wire : String,
   limits : WireLimits,
 ) -> Result[StoredCheckpointDecision, ResolutionIssue] {
-  guard parse_wire(wire, limits) is Some(value) &&
-    string_field(value, "version") == Some(VERIFIED_VERSION) &&
+  guard parse_wire(wire, limits) is Some(value) else {
+    return Err(ResolutionInvalidWire)
+  }
+  inspect_stored_checkpoint_decision_value(value, limits)
+}
+
+///|
+fn inspect_stored_checkpoint_decision_value(
+  value : @json.CanonicalValue,
+  limits : WireLimits,
+) -> Result[StoredCheckpointDecision, ResolutionIssue] {
+  guard string_field(value, "version") == Some(VERIFIED_VERSION) &&
     @json.object_field(value, "host_attestation") is Some(_) else {
     return Err(ResolutionInvalidWire)
   }
@@ -350,6 +360,49 @@ pub fn inspect_stored_checkpoint_decision(
   } catch {
     ResolutionFailed(issue) => Err(issue)
   }
+}
+
+///|
+/// Coordinates and proof material from one stored wrapper. Authentication
+/// and current authority still belong to the caller's original Read.
+pub struct StoredCheckpointAnswer {
+  decision : StoredCheckpointDecision
+  reviewer_wire : String
+  reviewer_proof : CheckpointResolutionProofInput
+  host_preimage : String
+}
+
+///|
+pub fn inspect_stored_checkpoint_answer(
+  wire : String,
+  limits : WireLimits,
+) -> Result[StoredCheckpointAnswer, ResolutionIssue] {
+  if !valid_limits(limits) {
+    return Err(ResolutionInvalidLimits)
+  }
+  guard parse_wire(wire, limits) is Some(wrapper) else {
+    return Err(ResolutionInvalidWire)
+  }
+  let decision = match
+    inspect_stored_checkpoint_decision_value(wrapper, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @json.object_field(wrapper, "resolution") is Some(original) &&
+    wire_of(original, limits) is Some(reviewer_wire) else {
+    return Err(ResolutionInvalidWire)
+  }
+  let reviewer_proof = match
+    read_checkpoint_resolution_proof_input(reviewer_wire, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let host_preimage = unsigned_cid(
+    wrapper, "verified_resolution_cid", "host_attestation", limits,
+  ) catch {
+    ResolutionFailed(issue) => return Err(issue)
+  }
+  Ok({ decision, reviewer_wire, reviewer_proof, host_preimage, })
 }
 
 ///|
