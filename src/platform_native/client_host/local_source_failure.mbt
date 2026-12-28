@@ -5,6 +5,7 @@ pub enum NativeLocalSourceReadFailure {
   FileFilesystem(@filesystem.NativeFilesystemIssue)
   FileCapacity(@resources.PublicationByteRefusal)
   FileReadLimit(@resources.LedgerIssue)
+  CsvResponse(@rows.LocalCsvPageIssue)
   HttpStatus(Int32)
   HttpRequestLimit
   HttpDurationLimit
@@ -52,7 +53,33 @@ fn site_read_work_issue(
 ) -> NativeClientSourceWorkIssue {
   match failure {
     Some(FileFilesystem(issue)) => RelationFile(Filesystem(issue))
+    Some(
+      CsvResponse(_)
+      | HttpStatus(_)
+      | HttpCursorRepeated
+      | HttpDuplicateKey
+      | HttpInvalidResponse as issue,
+    ) => SiteReadFailure(issue)
     _ => Configuration
+  }
+}
+
+///|
+/// Borrow the same bounded provider refusal used to save and read the Run.
+/// Transport uncertainty and unrelated preparation failures stay with their
+/// existing owners.
+pub fn NativeClientSourceWorkIssue::response_diagnostic(
+  self : Self,
+) -> (String, String)? {
+  match self {
+    SiteReadFailure(
+      CsvResponse(_)
+      | HttpStatus(_)
+      | HttpCursorRepeated
+      | HttpDuplicateKey
+      | HttpInvalidResponse as issue,
+    ) => Some(issue.diagnostic())
+    _ => None
   }
 }
 
@@ -87,6 +114,13 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "Declared File read exceeded its \{dimension} limit",
       )
     }
+    CsvResponse(issue) =>
+      (
+        "ACTQL_E_SOURCE_INVALID_RESPONSE",
+        "The CSV response did not match its declaration (" +
+        @rows.local_csv_page_issue_code(issue) +
+        ")",
+      )
     HttpStatus(status) =>
       (
         "ACTQL_E_SOURCE_HTTP_REJECTED",

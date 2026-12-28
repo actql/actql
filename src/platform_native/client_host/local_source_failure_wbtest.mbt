@@ -405,3 +405,66 @@ test "missing adopted CSV retains the filesystem refusal without exposing its na
   assert_true(original.close())
   assert_true(root.require_current_original_read() is Err(_))
 }
+
+///|
+test "original Source response refusal gives the command the saved diagnostic" {
+  let responses : Array[(NativeLocalSourceReadFailure, String, String)] = [
+    (
+      CsvResponse(DuplicateLocalCsvKey),
+      "ACTQL_E_SOURCE_INVALID_RESPONSE",
+      "The CSV response did not match its declaration (DuplicateLocalCsvKey)",
+    ),
+    (
+      CsvResponse(InvalidLocalCsvInt64),
+      "ACTQL_E_SOURCE_INVALID_RESPONSE",
+      "The CSV response did not match its declaration (InvalidLocalCsvInt64)",
+    ),
+    (
+      HttpCursorRepeated,
+      "ACTQL_E_SOURCE_INVALID_RESPONSE",
+      "The Source provider repeated a cursor",
+    ),
+    (
+      HttpDuplicateKey,
+      "ACTQL_E_SOURCE_INVALID_RESPONSE",
+      "The Source provider returned a duplicate key",
+    ),
+    (
+      HttpInvalidResponse,
+      "ACTQL_E_SOURCE_INVALID_RESPONSE",
+      "The Source response did not match its declaration",
+    ),
+    (
+      HttpStatus(429),
+      "ACTQL_E_SOURCE_HTTP_REJECTED",
+      "The Source provider rejected the request with HTTP 429",
+    ),
+  ]
+  for (failure, code, message) in responses {
+    assert_eq(failure.diagnostic(), (code, message))
+    assert_eq(
+      site_read_work_issue(Some(failure)).response_diagnostic(),
+      Some((code, message)),
+    )
+  }
+  let undisclosed : Array[NativeLocalSourceReadFailure] = [
+    AccountDenied,
+    SourceUnavailable,
+    HttpIdentityMismatch,
+  ]
+  for failure in undisclosed {
+    assert_true(site_read_work_issue(Some(failure)) is Configuration)
+    assert_eq(
+      NativeClientSourceWorkIssue::SiteReadFailure(failure).response_diagnostic(),
+      None,
+    )
+  }
+  assert_eq(
+    NativeClientSourceWorkIssue::SiteReadFailure(HttpStatus(429)).response_diagnostic(),
+    Some(
+      (
+        "ACTQL_E_SOURCE_HTTP_REJECTED", "The Source provider rejected the request with HTTP 429",
+      ),
+    ),
+  )
+}

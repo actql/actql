@@ -1477,7 +1477,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   InstalledCapture(@client_local_host.ClientInstalledCaptureHostIssue)
   SourceEvidence(@client_row_source_host.RowHostIssue)
   KeyedSource(@run_publication_host.ClientKeyedRequestIssue)
-  KeyedHttpSource(NativeLocalSourceReadFailure)
+  SiteReadFailure(NativeLocalSourceReadFailure)
   InputLogical(@run_publication_host.ClientCapturedSourceLogicalIssue)
   Preparation(@client_local_host.ClientClosedValuesPreparationIssue)
   LocalExport(@client_local_host.LocalValuesResultExportIssue)
@@ -1497,6 +1497,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   Open(@remote_resident_host.ResidentSourceComputeIssue, @remote_standard_host.NativeRemoteStandardInputFailure)
 }
 pub fn NativeClientSourceWorkIssue::resident_failure_suffix(Self) -> String?
+pub fn NativeClientSourceWorkIssue::response_diagnostic(Self) -> (String, String)?
 
 pub enum NativeClientStateInspection {
   PhysicallyAbsent
@@ -4677,6 +4678,7 @@ pub enum NativeLocalSourceReadFailure {
   FileFilesystem(@filesystem.NativeFilesystemIssue)
   FileCapacity(@physical_resources.PublicationByteRefusal)
   FileReadLimit(@physical_resources.LedgerIssue)
+  CsvResponse(@client_row_source_host.LocalCsvPageIssue)
   HttpStatus(Int32)
   HttpRequestLimit
   HttpDurationLimit

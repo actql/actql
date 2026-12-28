@@ -1652,12 +1652,14 @@ fn local_file_publication_failure_message(
 }
 
 ///|
-// The failed Work already owns this exact typed primary and cleanup. Project
-// only static closed constructor labels: no take, retry/current call, new
-// wrapper, Source/path/amount formatting or permission is introduced.
+// The failed Work already owns this exact typed primary and cleanup. Use
+// the shared public response diagnostic, otherwise keep the stage label.
 fn local_file_open_failure_message(
   issue : @local_host.NativeClientSourceWorkIssue,
 ) -> String {
+  if issue.response_diagnostic() is Some((code, message)) {
+    return code + ": " + message
+  }
   match issue {
     Configuration => "LocalOriginalSourceWorkUnavailable:configuration"
     OriginalRunNotCurrent => "LocalOriginalSourceWorkUnavailable:current"

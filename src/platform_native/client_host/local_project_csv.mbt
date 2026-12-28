@@ -309,6 +309,18 @@ fn read_project_csv(
           ) => Err(FileReadLimit(issue))
           Err(@rows.Csv(LocalCsvRowsLimit)) =>
             Err(RowLimit("The CSV file exceeded its row limit"))
+          Err(
+            @rows.Csv(
+              InvalidLocalCsvHeader
+              | InvalidLocalCsvWidth
+              | InvalidLocalCsvQuote
+              | InvalidLocalCsvSeparator
+              | InvalidLocalCsvEncoding
+              | InvalidLocalCsvValue
+              | InvalidLocalCsvInt64
+              | DuplicateLocalCsvKey as issue,
+            ),
+          ) => Err(CsvResponse(issue))
           Err(_) => Err(SourceUnavailable)
         }
       },

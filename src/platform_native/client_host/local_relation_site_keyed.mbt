@@ -379,7 +379,7 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         retain_cleanup(observed.close)
         guard observed.capture is Some(original) else {
           return match observed.failure {
-            Some(issue) => Err(KeyedHttpSource(issue))
+            Some(issue) => Err(SiteReadFailure(issue))
             None => Err(Configuration)
           }
         }
