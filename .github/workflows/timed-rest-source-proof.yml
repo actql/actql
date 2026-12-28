@@ -1,7 +1,7 @@
 name: Adopted REST invocation time
 on:
   push:
-    branches: [diagnostics/e-timed-rest-public-e26]
+    branches: [diagnostics/e-timed-rest-cause-e26]
 permissions:
   actions: read
   contents: read
@@ -71,9 +71,20 @@ jobs:
         run: |
           evidence="$RUNNER_TEMP/timed-rest-proof"
           mkdir "$evidence"
+          preload="$RUNNER_TEMP/timed-rest-cause.cjs"
+          cat > "$preload" <<'JS'
+          process.on('uncaughtExceptionMonitor', error => {
+            if (error?.code !== 'SubmissionUnknown' || error.cause?.code !== 'ClientHostFailure') return;
+            const tags = [];
+            for (let cause = error.cause.cause; tags.length < 8 && Number.isInteger(cause?.$tag); cause = cause._0) {
+              tags.push(cause.$tag);
+            }
+            console.error(JSON.stringify({stage: 'sdk-original-submission', tags}));
+          });
+          JS
           test_name='adopted REST retains one invocation timestamp across both pages and cold CLI and SDK reads'
           status=0
-          node --test --test-concurrency=1 --test-name-pattern "^${test_name}$" \
+          NODE_OPTIONS="--require=$preload" node --test --test-concurrency=1 --test-name-pattern "^${test_name}$" \
             scripts/fixtures/independent-rest/project-connection.test.mjs 2>&1 | tee "$evidence/test.tap" || status=$?
           shopt -s nullglob
           reports=(_build/connector-addition-public/rest-project-*/{read,saved}/timed-consumer-report.json)

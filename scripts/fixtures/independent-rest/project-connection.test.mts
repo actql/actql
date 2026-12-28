@@ -245,7 +245,11 @@ test('adopted REST retains one invocation timestamp across both pages and cold C
     const child = execute(process.execPath, [
       fileURLToPath(new URL('../external-rest/timed-consumer.mjs', import.meta.url)), descriptor, phase,
     ], {cwd: root, timeout: 45_000, maxBuffer: 64 * 1024});
-    await child;
+    try {
+      await child;
+    } finally {
+      t.diagnostic(JSON.stringify({entry: 'sdk', phase, sourceGets: site.seen().length}));
+    }
     assert(child.child.pid);
     return child.child.pid;
   };
