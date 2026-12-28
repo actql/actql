@@ -287,6 +287,51 @@ test "Values terminal identifies confirmed physical quota refusals" {
 }
 
 ///|
+test "File Result capacity closes only a confirmed preparation refusal" {
+  let capacity : @native_publication.NativeCapturedRunPublicationPrimaryIssue = Output(
+    0,
+    Store(Database(CapacityExceeded)),
+  )
+  assert_true(
+    original_file_result_store_capacity_failure(
+      SourceSave(Prepare(CapturedPublication(Prepare(capacity)))),
+    )
+    is Some(ResultStoreCapacityExceeded),
+  )
+  assert_true(
+    original_file_result_store_capacity_failure(
+      Preparation(Prepare(Publication(Prepare(capacity)))),
+    )
+    is Some(ResultStoreCapacityExceeded),
+  )
+  assert_true(
+    original_file_result_store_capacity_failure(
+      SourceSave(
+        Prepare(
+          CapturedPublication(
+            PrepareCleanup(capacity, [
+              {
+                result: 0,
+                issue: CleanupPending,
+                return_writer: Some(() => false),
+              },
+            ]),
+          ),
+        ),
+      ),
+    )
+    is None,
+  )
+  assert_true(
+    original_file_result_store_capacity_failure(CancelUnconfirmed) is None,
+  )
+  assert_true(
+    original_file_result_store_capacity_failure(Commit(CommitFenceUnavailable))
+    is None,
+  )
+}
+
+///|
 test "Native Local Values returns the original failed start at the scalar work boundary" {
   let database = epoch_test_database("values-input-limit")
   defer database.close_checked().unwrap()

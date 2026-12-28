@@ -1705,7 +1705,12 @@ async fn InstalledLocalSubmission::run_computation(
       },
       before_publisher: None,
       authoring: Some(authoring),
-      retain: stage => self.retain_publication_stage(stage),
+      retain: stage => {
+        self.retain_publication_stage(stage)
+        if stage is ObservedCapacityFailure(_) && model is None {
+          self.model.submitted_capacity_reply = Some(observe_accepted())
+        }
+      },
       finish: (accepted, _, _) => {
         guard @installed_host.native_client_submitted_run_admission(accepted)
           is Some(admitted) else {
