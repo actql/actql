@@ -1330,6 +1330,13 @@ jobs:
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --ordered-file-model-effect
+      - name: Exercise one approved ordered File Model Effect from the installed CLI
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --ordered-file-model-effect-cli
       - name: Exercise one ordered Mock Model Effect through the installed CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
