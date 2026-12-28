@@ -915,7 +915,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               ResumedTargetReadValuesStart(start) =>
                 stopped_target = Some((start, observed_at))
               ResumedModelValuesStart(start) => {
-                let capacity_refused = match
+                let preparation_refused = match
                   (values_failure, effect_failure, stopped_effect) {
                   (
                     Some(
@@ -925,18 +925,10 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                     None,
                     None,
                   ) => true
-                  (
-                    None,
-                    Some(
-                      RetentionLimit
-                      | ExecutionLimit
-                      | ReviewStoreCapacityExceeded,
-                    ),
-                    Some(_),
-                  ) => true
+                  (None, Some(_), Some(_)) => true
                   _ => false
                 }
-                guard capacity_refused &&
+                guard preparation_refused &&
                   !execution_unknown &&
                   !run.cancellation_requested() &&
                   physical_equal(start.journal, journal) &&
@@ -945,7 +937,14 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   return Err(CustodyLost)
                 }
                 if stopped_effect is Some(effect) {
-                  guard run.effect_material_originals is Some(wire) else {
+                  // A Model claim can finish before Effect review only while
+                  // the original checkpoint holds no Effect dispatch.
+                  guard run.checkpoint is Some(checkpoint) &&
+                    checkpoint.artifact.checkpoint.kind ==
+                    @checkpoint.ModelInvocation &&
+                    checkpoint.effect_ledger.is_empty() &&
+                    checkpoint.unknown_effects.is_empty() &&
+                    run.effect_material_originals is Some(wire) else {
                     return Err(CustodyLost)
                   }
                   match
@@ -1210,7 +1209,7 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
 
 ///|
 /// Return the original Effect and Model children before writing their stopped
-/// outcome. An approved Model claim can record only a known capacity refusal
+/// outcome. An approved Model claim can record a confirmed refusal before send
 /// during Effect preparation, while its original Run and packet are current.
 async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_original_read(
   self : Self,
@@ -1233,9 +1232,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     raise failure
   }
   let effect_failure = file_effect_terminal_failure(failure)
-  if start is ResumedModelValuesStart(_) &&
-    !(effect_failure
-    is Some(RetentionLimit | ExecutionLimit | ReviewStoreCapacityExceeded)) {
+  if start is ResumedModelValuesStart(_) && effect_failure is None {
     raise failure
   }
   self.read_lifetime.stop()
