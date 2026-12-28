@@ -716,6 +716,7 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 ///|
 priv enum NativeLocalValuesTerminalFailure {
   UnpublishedValues(String?)
+  Signed64SumOutOfRange
   ValuesCapacityExceeded(String)
   ResultStoreCapacityExceeded
   ModelDispatchFailure(@local.LocalModelDispatchRefusal)
@@ -727,6 +728,10 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
 ) -> (String?, String?) {
   match self {
     UnpublishedValues(message) => (None, message)
+    Signed64SumOutOfRange => {
+      let (code, message) = @execution.signed64_sum_overflow_diagnostic()
+      (Some(code), Some(message))
+    }
     ValuesCapacityExceeded(message) =>
       (Some("ACTQL_E_EXECUTION_LIMIT"), Some(message))
     ResultStoreCapacityExceeded =>
@@ -788,6 +793,8 @@ fn original_values_terminal_failure(
         return UnpublishedValues(
           Some("Run ended before publication: cause=rows.row_limit."),
         )
+      } else if row is @execution.Signed64SumOutOfRange {
+        return Signed64SumOutOfRange
       } else if @execution.row_failure_is_data_rejection(row) {
         return UnpublishedValues(
           @local_driver.local_managed_failure_cause(issue),

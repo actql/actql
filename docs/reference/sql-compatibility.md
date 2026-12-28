@@ -290,7 +290,8 @@ subject to the selected resource limits.
 On `INT64` input, `SUM` returns a nullable `INT64`. It ignores NULL
 inputs and returns NULL for an empty or all-NULL group. Intermediate sums
 retain their exact value even outside INT64 range. If the final sum is
-outside the INT64 range, the aggregate fails with an arithmetic error.
+outside the INT64 range, the aggregate fails with
+`ACTQL_E_INT64_SUM_OUT_OF_RANGE`.
 These rules also apply to grouped and windowed sums and delegated DuckDB
 execution.
 

@@ -4072,7 +4072,7 @@ try {
     if (rows === null) {
       assert.equal(state.status, 'failed');
       assert.equal(state.result_available, false);
-      assert.match(JSON.stringify(state.terminal_error), /aggregation\\.signed64_sum_out_of_range/u);
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_INT64_SUM_OUT_OF_RANGE');
     } else {
       assert.equal(state.status, 'succeeded');
       const result = run.result(resultName);
@@ -4155,7 +4155,7 @@ async function checkInstalledSigned64Sum() {
       if (scenario.rows === null) {
         assert.equal(state.status, 'failed');
         assert.equal(state.result_available, false);
-        assert.match(JSON.stringify(state.terminal_error), /aggregation\.signed64_sum_out_of_range/u);
+        assert.equal(state.terminal_error?.code, 'ACTQL_E_INT64_SUM_OUT_OF_RANGE');
       } else {
         assert.equal(state.status, 'succeeded');
         assert.deepEqual(JSON.parse(native(scenario.name + '-result', ['result', state.run_id,
@@ -4216,7 +4216,7 @@ async function checkInstalledSigned64SumDuckDB() {
     if (rows === null) {
       assert.equal(state.status, 'failed');
       assert.equal(state.result_available, false);
-      assert.match(state.terminal_error?.message ?? '', /aggregation\.signed64_sum_out_of_range/u);
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_INT64_SUM_OUT_OF_RANGE');
     } else {
       assert.equal(state.status, 'succeeded');
       const plan = JSON.parse(native('explain', ['explain', '--run', state.run_id, '--json']).stdout);

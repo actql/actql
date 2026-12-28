@@ -160,8 +160,16 @@ pub fn row_failure_diagnostic_explanation(cause : String) -> String? {
       "Expected a canonical UTC TIMESTAMP such as 2026-01-02T03:04:05.123Z: use T, Z and 3-9 fractional digits, with no redundant trailing zeros beyond 3 digits; no spaces or offsets.",
     )
   } else if cause == "aggregation.signed64_sum_out_of_range" {
-    Some("SUM(INT64) exceeds the signed 64-bit range.")
+    Some(signed64_sum_overflow_diagnostic().1)
   } else {
     None
   }
+}
+
+///|
+/// Public terminal diagnosis for the exact sum after currentness and cleanup.
+pub fn signed64_sum_overflow_diagnostic() -> (String, String) {
+  (
+    "ACTQL_E_INT64_SUM_OUT_OF_RANGE", "SUM(INT64) exceeds the signed 64-bit range.",
+  )
 }

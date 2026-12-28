@@ -169,11 +169,8 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "ACTQL_E_SOURCE_RETRY_UNAVAILABLE", "The Source read could not wait for its next request",
       )
     ComputeRowLimit => native_local_compute_row_limit_diagnostic()
-    ComputeSigned64SumOutOfRange => {
-      let (code, _) = @publication.unpublished_run_diagnostic()
-      let cause = @execution.row_failure_diagnostic_cause(Signed64SumOutOfRange)
-      (code, cause.unwrap())
-    }
+    ComputeSigned64SumOutOfRange =>
+      @execution.signed64_sum_overflow_diagnostic()
     ComputeCapacity(message) => ("ACTQL_E_EXECUTION_LIMIT", message)
     ComputeSearchLimit(dimension) =>
       (
