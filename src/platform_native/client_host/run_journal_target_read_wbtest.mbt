@@ -527,6 +527,88 @@ test "fresh File Work observation reads the physical Run without readmitting unc
 }
 
 ///|
+#cfg(target="js")
+test "fresh File Work matches the admitted bytes through the same Journal Read" {
+  let name = "journal-fresh-file-exact-run"
+  let database = epoch_test_database(name)
+  defer database.close_checked().unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  let peer_database = epoch_test_database(name)
+  defer peer_database.close_checked().unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let peer = open_native_client_run_journal(peer_database, 8).unwrap()
+  let (request, prepared, compiled, definition) = journal_test_run(
+    "fresh-file-exact-request", "fresh-file-exact-run",
+  )
+  journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+  |> ignore
+  journal.operation_active = true
+  let calls = []
+  let matches = Ref(0)
+  let key = @host.client_request_scope_cid(request)
+  let reads = {
+    ..journal_test_read_access(database, calls),
+    match_run_row: Some(row => {
+      matches.val += 1
+      guard row.key == key else { return Err(@sqlite.Collision) }
+      database.match_local_journal_singleton(
+        "client_runs",
+        row.key,
+        row.revision,
+        row.body,
+      )
+    }),
+  }
+  guard journal.lookup_with_reads(request, true, reads=Some(reads)).unwrap()
+    is Retained(first) else {
+    fail("missing original Run")
+  }
+  let read = "read:client_runs:" + key
+  assert_eq(calls.filter(value => value == read).length(), 1)
+  calls.clear()
+  for _ in 0..<3 {
+    guard journal
+      .lookup_with_reads(
+        request,
+        true,
+        reads=Some(reads),
+        observe_fresh_run=true,
+      )
+      .unwrap()
+      is Retained(again) else {
+      fail("missing exact Run")
+    }
+    assert_true(physical_equal(first, again))
+  }
+  assert_eq(matches.val, 3)
+  assert_false(calls.contains(read))
+  assert_true(
+    journal.lookup_with_reads(
+      request,
+      false,
+      reads=Some(reads),
+      observe_fresh_run=true,
+    )
+    is Err(AuthorizationDenied),
+  )
+  assert_eq(matches.val, 3)
+  let changed = peer
+    .transaction(() => peer.save({ ..first, dispatch_reserved: true, }))
+    .unwrap()
+  guard journal
+    .lookup_with_reads(request, true, reads=Some(reads), observe_fresh_run=true)
+    .unwrap()
+    is Retained(observed) else {
+    fail("missing changed Run")
+  }
+  assert_eq(matches.val, 4)
+  assert_eq(calls.filter(value => value == read).length(), 1)
+  assert_eq(observed.revision, changed.revision)
+  assert_true(observed.dispatch_reserved)
+  assert_false(physical_equal(first, observed))
+}
+
+///|
 test "Effect progress funds the live index once and each append before retention" {
   let charges = []
   let observe = Some((retained : Int64, execution : Int64, raw : Int64) => {

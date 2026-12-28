@@ -1031,10 +1031,21 @@ fn NativeClientRunJournal::retained_with_issuance(
   // A different connection can commit cancellation during File Work.
   // Reobserve the physical row. The normal admission can still reuse a
   // charged record when the key, revision and body all match that observation.
-  let cached_row = if observe_fresh_run || ledger_write is Some(_) {
-    None
-  } else {
-    self.operation_row(key)
+  let cached_row = match
+    (
+      ledger_write,
+      observe_fresh_run,
+      self.operation_row(key),
+      reads.bind(access => access.match_run_row),
+    ) {
+    (None, false, row, _) => row
+    (None, true, Some(row), Some(matches)) =>
+      match matches({ key, revision: row.revision, body: row.body, }) {
+        Ok(true) => Some(row)
+        Ok(false) => None
+        Err(issue) => return Err(Physical(issue))
+      }
+    _ => None
   }
   let row = match cached_row {
     Some(value) => value

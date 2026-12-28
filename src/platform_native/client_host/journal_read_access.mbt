@@ -41,6 +41,10 @@ priv struct NativeClientJournalReadAccess {
     @sqlite.NativeJournalValue,
     @sqlite.NativeSqliteIssue,
   ]
+  match_run_row : ((@host.ClientJournalPhysicalRow) -> Result[
+    Bool,
+    @sqlite.NativeSqliteIssue,
+  ])?
   observe_scan_body_extent : (String, String) -> Result[
     (String, @sqlite.NativeJournalHeader),
     @sqlite.NativeSqliteIssue,
