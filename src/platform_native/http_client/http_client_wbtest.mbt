@@ -363,6 +363,53 @@ test "native HTTPS client sends a per-request bearer credential file" {
     bearer("max").post_json(url + "/bearer/max", b"{}").unwrap().status,
     200,
   )
+  // The adopted incremental path has its own 8192-byte file ceiling,
+  // including the admitted LF, and uses the exact selected descriptor.
+  if library.incremental_bearer_post_supported() {
+    let directory = @filesystem.open_private_root(root).unwrap()
+    let headers = projected_json_post_headers("authorization", "Bearer ", None).unwrap()
+    let start_projected = (client : Client, name : String) => {
+      let credential = directory.adopt_private_file_projection(name).unwrap()
+      client.start_projected_json_post(
+        url + "/bearer/projected-probe",
+        headers,
+        b"{}",
+        credential,
+        9223372036854775807L,
+      )
+    }
+    assert_true(
+      directory.adopt_private_file_projection("projected-oversized")
+      is Err(GenerationMismatch),
+    )
+    for name in ["projected-invalid-padding", "two-newlines"] {
+      let client = library
+        .create_projected_bearer_client_with_custody(ca, 256L, 2000, 5000)
+        .unwrap()
+      assert_true(start_projected(client, name) is Err(CredentialUnavailable))
+      assert_true(client.poll_bearer_post() is Err(Closed))
+      client.close_bearer_post_in_original_scope().unwrap()
+    }
+    assert_eq(probes(), "{\"probes\":4}")
+    let projected = library
+      .create_projected_bearer_client_with_custody(ca, 256L, 2000, 5000)
+      .unwrap()
+    start_projected(projected, "projected-max").unwrap()
+    let mut reply = None
+    for _ in 0..<100 {
+      if projected.poll_bearer_post(wait_milliseconds=50).unwrap()
+        is Some(found) {
+        reply = Some(found)
+        break
+      }
+    }
+    assert_eq(reply.unwrap().status, 200)
+    assert_eq(reply.unwrap().body, b"{\"projected\":true}")
+    projected.close_bearer_post_in_original_scope().unwrap()
+    assert_true(projected.poll_bearer_post() is Err(Closed))
+    assert_eq(probes(), "{\"probes\":5}")
+    directory.close().unwrap()
+  }
   // Redirects are not followed, so no credential reaches another origin.
   let redirected = control.post_json(url + "/bearer/redirect", b"{}").unwrap()
   assert_eq(redirected.status, 307)

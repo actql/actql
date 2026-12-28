@@ -191,7 +191,7 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
     });
 
     await t.test('the installed Operator resolves the original Model checkpoint and reopens its result', async installedTest => {
-      const [{signCheckpointAnswer}, {directChatRequest, directChatResponse, adoptedDirectModelCredential}] = await Promise.all([
+      const [{signCheckpointAnswer}, {directChatRequest, directChatResponse}] = await Promise.all([
         import('@actql/sdk'), import('../../scripts/fixtures/direct-model-physical.fixture.mjs'),
       ]);
       installedReply = directChatResponse;
@@ -223,7 +223,16 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
         const materials = await adoptedFiles(join(dir, 'system'), endpoints, await readFile(ca, 'utf8'), 'system');
         const sent = requests.length;
         const {reviewer, expected, ...adoption} = materials;
-        const waiting = await send('submit', adoption);
+        const credentialPath = '/home/worker/state/source/model.key';
+        // The selected profile has a separate 4096-byte header budget.
+        const headerOverhead = 'authorization'.length + 'Bearer '.length +
+          'content-type'.length + 'application/json'.length;
+        const atHeaderLimit = 'm'.repeat(4096 - headerOverhead);
+        const atFileLimit = 'm'.repeat(4095);
+        assert.ok(adoption.files[credentialPath]);
+        const waiting = await send('submit', {...adoption,
+          files: {...adoption.files, [credentialPath]: atHeaderLimit + '\n'},
+        });
         assert.equal(waiting.state.status, 'waiting_checkpoint');
         assert.equal(waiting.summary.kind, 'model_invocation');
         assert.deepEqual(waiting.starts, [waiting.ref]);
@@ -244,8 +253,12 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
           ['client_model_call_originals', 'client_model_call_settlements']);
         assert.equal(completed.evidence[0].key, completed.evidence[1].key);
         assert.match(completed.evidence[0].key, /^sha256:[a-f0-9]{64}$/u);
-        assert.deepEqual(requests.slice(sent), [{method: 'POST', path: '/v1/chat/completions',
-          authorization: 'Bearer ' + adoptedDirectModelCredential, body: directChatRequest}]);
+        assert.equal(requests.length, sent + 1);
+        const request = requests[sent];
+        assert.equal(request.method, 'POST');
+        assert.equal(request.path, '/v1/chat/completions');
+        assert.equal(request.body, directChatRequest);
+        assert.ok(request.authorization === 'Bearer ' + atHeaderLimit);
 
         const restored = await send('reopen', {ref: waiting.ref});
         assert.deepEqual(restored.snapshot, completed.snapshot);
@@ -257,6 +270,28 @@ test('Workerd Model HTTPS uses installation trust and returns the original trans
           attemptSha256: restored.evidence[0].digest, settlementSha256: restored.evidence[1].digest,
           resultArtifactCid: restored.snapshot.resultArtifactCid, stop: restored.snapshot.state.control?.physical_stop,
           modelRequests: 1, additionalRequests: requests.length - sent - 1, additionalStarts: restored.starts.length}));
+
+        await installedTest.test('overlong headers or malformed installed credentials never enter HTTP', async () => {
+          for (const credential of [atFileLimit + '\n', atFileLimit + '=\n', 'token\n\n', 'tok=en\n']) {
+            const pending = await send('submit', {...adoption,
+              files: {...adoption.files, [credentialPath]: credential},
+            });
+            const answer = await signCheckpointAnswer(pending.summary, 'approved', {
+              keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer',
+              sign: bytes => sign(null, bytes, reviewer),
+            });
+            const refused = await send('resolve', {ref: pending.ref, signed: answer});
+            assert.deepEqual(refused.resolution.results.map(result => result.status), ['committed']);
+            assert.equal(refused.snapshot.state.status, 'failed');
+            assert.equal(refused.snapshot.state.control?.physical_stop, 'confirmed');
+            assert.deepEqual(refused.snapshot.ref, pending.ref);
+            assert.equal(refused.snapshot.rows, undefined);
+            const cold = await send('reopen', {ref: pending.ref});
+            assert.deepEqual(cold.snapshot, refused.snapshot);
+            assert.deepEqual(cold.starts, []);
+            assert.equal(requests.length, sent + 1);
+          }
+        });
 
         await installedTest.test('configured CA is refused before Workerd adoption or Model approval', async evidence => {
           const {reviewer: _reviewer, expected: _expected, ...configured} = await adoptedFiles(

@@ -15,6 +15,7 @@ const tokenA = 'bearer-token-a';
 const tokenB = 'bearer-token-b.~+/==';
 const controlToken = 'bearer-control';
 const maxToken = 'm'.repeat(4096);
+const maxProjectedToken = 'p'.repeat(8191);
 
 async function readBody(request: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -66,6 +67,9 @@ export async function startNativeBearerServers({host, key, cert, root,
     'group-readable': [`${tokenA}\n`, 0o640],
     empty: ['', 0o600],
     oversized: ['o'.repeat(4097), 0o600],
+    'projected-max': [maxProjectedToken + '\n', 0o600],
+    'projected-oversized': [maxProjectedToken + '=\n', 0o600],
+    'projected-invalid-padding': ['projected=token\n', 0o600],
     'invalid-characters': ['bearer token a\n', 0o600],
     'two-newlines': [`${tokenA}\n\n`, 0o600],
   } satisfies Record<string, [string, number]>;
@@ -201,6 +205,11 @@ export async function startNativeBearerServers({host, key, cert, root,
       case 'POST /bearer/max':
         reply(response, authorization === `Bearer ${maxToken}` ? 200 : 401,
           {max: true});
+        return;
+      case 'POST /bearer/projected-probe':
+        probes += 1;
+        reply(response, authorization === `Bearer ${maxProjectedToken}` ? 200 : 401,
+          {projected: true});
         return;
       case 'POST /bearer/redirect':
         response.writeHead(307, {location: `${foreignOrigin}/landing`});
