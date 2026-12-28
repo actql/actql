@@ -205,6 +205,7 @@ test('public Model HTTPS pages original Checkpoints and answers each item indepe
   assert.deepEqual(batch.first.map(result => result.status), ['committed', 'invalid', 'committed']);
   assert.equal(batch.first[1].reason, 'ResolutionCheckpointMismatch');
   assert.deepEqual(batch.second.map(result => result.status), ['duplicate', 'conflicting', 'committed']);
+  if (batch.reconciliation !== undefined) t.diagnostic(JSON.stringify(batch.reconciliation));
   assert.deepEqual(batch.statuses, ['resuming', 'resuming', 'cancelled']);
   // The first batch owns both approved continuations. Its queued second
   // start may reach the provider during close. Neither answer may reclaim.
