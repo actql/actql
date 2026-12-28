@@ -169,32 +169,11 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     Err(issue) => return Err(issue)
     Ok(value) => value.0
   }
-  guard @execution_query.captured_source_cell_identity_start_capacity(
-      first_input,
-    )
-    is Some(initial) else {
-    return Err(Configuration)
-  }
-  match self.grow_publication_identity(metadata, initial) {
+  let (policy, scope) = match
+    self.begin_file_identity_publication(first_input, metadata) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  let lookup = match self.access.lookup() {
-    Err(issue) => return Err(OriginalOperation(issue))
-    Ok(Retained(value)) => value
-    Ok(_) => return Err(NeedsOriginalReconciliation)
-  }
-  let policy = match
-    original_work_publication_policy(
-      self.prepared,
-      self.compiled,
-      lookup,
-      self.start.journal(),
-    ) {
-    Err(issue) => return Err(Journal(issue))
     Ok(value) => value
   }
-  let scope = @host.client_request_authority_scope_cid(self.start.request())
   let captures = []
   let identities = []
   let evidences = []

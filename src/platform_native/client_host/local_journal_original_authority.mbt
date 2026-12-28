@@ -24,20 +24,7 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
     additional_controls >= 0L else {
     return Err(OriginalResourceScopePending)
   }
-  // Charge fixed newly retained routing controls, not a larger allowance:
-  // two Read accessor bundles (34 headers/86 references), the operation
-  // bundle (14/38), queries plus invalidator and selected Crypto (2/7), and callback/options/
-  // Results/temporary handoffs (15/33 plus sixteen scalar words). Each
-  // accessor closure includes its code and original receiver reference.
-  // Keep this prefix in SAME Read metadata so the subsequent row codec
-  // pays its simultaneous overlap; a temporary peak would omit that sum.
-  let controls = @execution.preparation_representation_cost({
-    record_headers: 65L,
-    reference_slots: 164L,
-    scalar_words: 16L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }).unwrap()
+  let controls = effect_journal_route_control_cost
   let controls = match
     @execution.checked_preparation_add_product(
       controls, additional_controls, 1L,
@@ -673,9 +660,7 @@ pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(
       authenticated_principal, current_account_wire,
     ) {
     Ok(value) => value
-    Err(RunReadScope(issue)) => return Err(issue)
-    Err(RunReadUnavailable | RunReadDenied) =>
-      return Err(Journal(AuthorizationDenied))
+    Err(issue) => return Err(https_run_read_issue(issue))
   }
   self.with_current_adoption_material_in_original_read((host, _, operations) => {
     guard physical_equal(host, owned) else { return Err(CustodyLost) }
@@ -921,3 +906,20 @@ fn NativeLocalJournalOriginalResources::retain_initial_signing_journal_controls(
   }).unwrap()
   self.retain_effect_journal_route_controls(additional_controls~)
 }
+
+///|
+// Charge fixed newly retained routing controls, not a larger allowance:
+// two Read accessor bundles (34 headers/86 references), the operation
+// bundle (14/38), queries plus invalidator and selected Crypto (2/7), and callback/options/
+// Results/temporary handoffs (15/33 plus sixteen scalar words). Each
+// accessor closure includes its code and original receiver reference.
+// Keep this prefix in SAME Read metadata so the subsequent row codec
+// pays its simultaneous overlap; a temporary peak would omit that sum.
+let effect_journal_route_control_cost : Int64 = @execution.preparation_representation_cost({
+    record_headers: 65L,
+    reference_slots: 164L,
+    scalar_words: 16L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  },
+).unwrap()

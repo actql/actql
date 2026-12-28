@@ -1,42 +1,4 @@
 ///|
-fn local_project_mock_write_null_fields_valid(
-  value : Json?,
-  writable : Array[String],
-) -> Bool {
-  match value {
-    None => true
-    Some(Array(fields)) => {
-      if fields.length() > writable.length() {
-        return false
-      }
-      for index, field in fields {
-        guard field is String(name) && writable.contains(name) else {
-          return false
-        }
-        for previous in 0..<index {
-          if fields[previous] == field {
-            return false
-          }
-        }
-      }
-      true
-    }
-    _ => false
-  }
-}
-
-///|
-fn local_project_mock_write_null_selected(value : Json?, name : String) -> Bool {
-  guard value is Some(Array(fields)) else { return false }
-  for field in fields {
-    if field is String(selected) && selected == name {
-      return true
-    }
-  }
-  false
-}
-
-///|
 // Adapt the closed Catalog file-write forms. Common checks the
 // complete original Relation and every sibling write specification.
 pub fn local_project_mock_write_declarations(
@@ -68,59 +30,31 @@ pub fn local_project_mock_write_declarations(
       Some(String("upsert")) => "upsert"
       _ => return Err(InvalidSpecification)
     }
-    guard local_project_mock_file_text(write, "resource") is Some(resource) &&
+    guard @rows.project_mock_declaration_text(write, "resource")
+      is Some(resource) &&
       body.get("primary_identity") is Some(identity) &&
       (
         identity is Object(_) ||
-        local_project_mock_file_text(write, "primary_identity") is Some(_)
+        @rows.project_mock_declaration_text(write, "primary_identity")
+        is Some(_)
       ) &&
-      local_project_mock_file_text(write, "permission") is Some(permission) &&
-      local_project_mock_file_text(write, "observe_permission") is Some(observe) &&
-      local_project_mock_write_names(body.get("aliases")) is Some(aliases) &&
+      @rows.project_mock_declaration_text(write, "permission")
+      is Some(permission) &&
+      @rows.project_mock_declaration_text(write, "observe_permission")
+      is Some(observe) &&
+      @rows.project_mock_write_names(body.get("aliases")) is Some(aliases) &&
       !aliases.is_empty() else {
       return Err(InvalidSpecification)
     }
-    let (names, selected) = if operation == "delete" {
-      // The five common properties and operation exhaust the DELETE object.
-      guard body.length() == 6 else { return Err(InvalidSpecification) }
-      let fields : Array[String] = []
-      (fields, fields)
-    } else {
-      let optional_count = (if body.get("write_null_fields") is Some(_) {
-          1
-        } else {
-          0
-        }) +
-        (if body.get("update_fields") is Some(_) { 1 } else { 0 }) +
-        (if body.get("operation") is Some(_) { 1 } else { 0 })
-      guard body.length() == 6 + optional_count &&
-        local_project_mock_write_names(body.get("writable_fields"))
-        is Some(names) &&
-        !names.is_empty() &&
-        local_project_mock_write_null_fields_valid(
-          body.get("write_null_fields"),
-          names,
-        ) else {
-        return Err(InvalidSpecification)
-      }
-      let selected = match body.get("update_fields") {
-        None => names
-        Some(value) => {
-          guard operation == "update" &&
-            local_project_mock_write_names(Some(value)) is Some(fields) &&
-            !fields.is_empty() &&
-            fields.all(name => names.contains(name)) else {
-            return Err(InvalidSpecification)
-          }
-          fields
-        }
-      }
-      (names, selected)
+    guard @rows.project_mock_write_fields(body, operation)
+      is Some((names, selected)) else {
+      return Err(InvalidSpecification)
     }
     guard data
       .iter()
       .find_first(candidate => {
-        local_project_mock_file_text(candidate, "resource") == Some(resource)
+        @rows.project_mock_declaration_text(candidate, "resource") ==
+        Some(resource)
       })
       is Some(Object(physical)) &&
       physical.get("primary_identity") == Some(identity) else {
@@ -138,7 +72,8 @@ pub fn local_project_mock_write_declarations(
       adapted
       .iter()
       .find_first(candidate => {
-        local_project_mock_file_text(candidate, "resource") == Some(resource)
+        @rows.project_mock_declaration_text(candidate, "resource") ==
+        Some(resource)
       }) {
       Some(value) => value
       None => {
@@ -164,24 +99,10 @@ pub fn local_project_mock_write_declarations(
   let result : Array[LocalProjectMockWriteDeclaration] = []
   for
     index, (resource, operation, names, selected, aliases, observe) in originals {
-    let null_fields = match writes[index] {
-      Object(body) => body.get("write_null_fields")
-      _ => None
-    }
     let admitted = if operation == "delete" {
       @rows.prepare_row_delete_mapping_from_writes(declaration, wire, resource)
     } else {
-      let sources : Array[@rows.RowMappingSource] = selected.map(name => {
-        target: name,
-        field: name,
-        null_behavior: if local_project_mock_write_null_selected(
-            null_fields, name,
-          ) {
-          "write_null"
-        } else {
-          "reject"
-        },
-      })
+      let sources = @rows.project_mock_write_sources(writes[index], selected)
       match operation {
         "create" =>
           @rows.prepare_row_file_create_mapping(

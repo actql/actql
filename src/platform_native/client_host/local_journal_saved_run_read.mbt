@@ -618,9 +618,7 @@ pub fn NativeLocalJournalCapture::select_configured_https_saved_run_in_original_
   let authority = match
     self.admit_configured_https_run_read_in_original_read(principal, account) {
     Ok(value) => value
-    Err(RunReadScope(issue)) => return Err(issue)
-    Err(RunReadUnavailable | RunReadDenied) =>
-      return Err(Journal(AuthorizationDenied))
+    Err(issue) => return Err(https_run_read_issue(issue))
   }
   self
   .lookup_configured_https_run_in_original_read(
@@ -652,9 +650,7 @@ pub fn NativeLocalJournalCapture::select_configured_https_result_run_in_original
       principal, account, name,
     ) {
     Ok(value) => value
-    Err(RunReadScope(issue)) => return Err(issue)
-    Err(RunReadUnavailable | RunReadDenied) =>
-      return Err(Journal(AuthorizationDenied))
+    Err(issue) => return Err(https_run_read_issue(issue))
   }
   self
   .lookup_configured_https_result_run_in_original_read(

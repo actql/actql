@@ -228,8 +228,6 @@ pub fn local_project_mock_file_path(@json.Json, String) -> Array[String]?
 
 pub fn local_project_mock_file_source(LocalProjectMockSourceDeclaration, String) -> Result[LocalProjectMockFileSource, @client_row_source_host.RowHostIssue]
 
-pub fn local_project_mock_file_text(@json.Json, String) -> String?
-
 pub fn local_project_mock_relation_input(@json.Json) -> Result[String, @client_row_source_host.RowHostIssue]
 
 pub fn local_project_mock_relation_wire(@json.Json) -> Result[String, @client_row_source_host.RowHostIssue]
@@ -245,8 +243,6 @@ pub fn local_project_mock_row_bindings(@json.Json, @client_row_source_host.RowDe
 pub fn local_project_mock_write_declarations(@json.Json, @client_row_source_host.RowDeclaration) -> Result[Array[LocalProjectMockWriteDeclaration], @client_row_source_host.RowMappingIssue]
 
 pub fn local_project_mock_write_installations(LocalProjectMockSourceDeclaration, String, String) -> Result[Array[LocalProjectMockWriteInstallation], NativeLocalFileWriteInstallationIssue]
-
-pub fn local_project_mock_write_names(@json.Json?) -> Array[String]?
 
 pub fn local_project_source_connection_code(@run_publication_host.ClientProjectHttpConnectionIssue) -> String
 

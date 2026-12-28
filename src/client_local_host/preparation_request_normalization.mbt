@@ -29,46 +29,13 @@ pub suberror ClientRequestNormalizationIssue {
 }
 
 ///|
-/// Same original compiler policy; a maximum is not work consumed, an
-/// allocation, a permission or an output row allowance. Explicit standalone
-/// normalization retains its separate 10000/1024/32/8 contract unchanged.
-pub fn[I] prepare_request_program_normalization(
+fn[I, O] request_program_normalization_state(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
-  guard owner.input is Some(original) && physical_equal(original, input) else {
-    raise Preparation(ForeignOriginal)
-  }
-  guard owner.phase == ProgramCompiled &&
-    owner.program_capacity is Some(capacity) &&
-    owner.compiled_program is Some(prepared) &&
-    owner.program_data is Some(_) &&
-    owner.computation_limits is Some(compiler) else {
-    raise Preparation(WrongPhase)
-  }
-  if owner.program_normalization is None &&
-    @publication_host.prepared_client_local_normalization_original(prepared)
-    is Some(cached) {
-    check_request_program_normalization_current(owner, input, capacity)
-    match
-      @publication_host.prepared_client_local_normalization_evidence(
-        prepared, cached,
-      ) {
-      Err(issue) => raise Normalization(issue)
-      Ok(evidence) => {
-        let codec = compiler.checking.compilation.artifacts
-        if !@publication.run_evidence_value_fits(
-            evidence,
-            codec.bytes,
-            codec.nodes,
-            codec.depth,
-          ) {
-          raise Normalization(Evidence(RunEvidenceInvalidWire))
-        }
-        return cached
-      }
-    }
-  }
+  capacity : @resources.PreparationCapacity[I, O],
+  prepared : @publication_host.PreparedClientProgram,
+  compiler : @publication_host.ClientProgramPreparationLimits,
+) -> ClientRequestProgramNormalization raise ClientRequestNormalizationIssue {
   if owner.program_normalization is None {
     // The fixed Request entrance backs these scalar/Option/quote controls
     // before any fallible current/grow callback. No variable wire exists yet.
@@ -111,6 +78,53 @@ pub fn[I] prepare_request_program_normalization(
     !physical_equal(selected.compiler, compiler) {
     raise Preparation(ForeignOriginal)
   }
+  selected
+}
+
+///|
+/// Same original compiler policy; a maximum is not work consumed, an
+/// allocation, a permission or an output row allowance. Explicit standalone
+/// normalization retains its separate 10000/1024/32/8 contract unchanged.
+pub fn[I] prepare_request_program_normalization(
+  owner : ClientRequestPreparation[I],
+  input : I,
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
+  guard owner.input is Some(original) && physical_equal(original, input) else {
+    raise Preparation(ForeignOriginal)
+  }
+  guard owner.phase == ProgramCompiled &&
+    owner.program_capacity is Some(capacity) &&
+    owner.compiled_program is Some(prepared) &&
+    owner.program_data is Some(_) &&
+    owner.computation_limits is Some(compiler) else {
+    raise Preparation(WrongPhase)
+  }
+  if owner.program_normalization is None &&
+    @publication_host.prepared_client_local_normalization_original(prepared)
+    is Some(cached) {
+    check_request_program_normalization_current(owner, input, capacity)
+    match
+      @publication_host.prepared_client_local_normalization_evidence(
+        prepared, cached,
+      ) {
+      Err(issue) => raise Normalization(issue)
+      Ok(evidence) => {
+        let codec = compiler.checking.compilation.artifacts
+        if !@publication.run_evidence_value_fits(
+            evidence,
+            codec.bytes,
+            codec.nodes,
+            codec.depth,
+          ) {
+          raise Normalization(Evidence(RunEvidenceInvalidWire))
+        }
+        return cached
+      }
+    }
+  }
+  let selected = request_program_normalization_state(
+    owner, input, capacity, prepared, compiler,
+  )
   if selected.result is Some(result) {
     if result is Ok(_) {
       check_request_program_normalization_current(owner, input, capacity)

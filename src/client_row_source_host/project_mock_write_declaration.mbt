@@ -9,7 +9,7 @@ pub struct ProjectMockWriteDeclaration {
 }
 
 ///|
-fn project_mock_write_names(value : Json?) -> Array[String]? {
+pub fn project_mock_write_names(value : Json?) -> Array[String]? {
   guard value is Some(Array(values)) else { return None }
   let names : Array[String] = []
   for value in values {
@@ -63,7 +63,7 @@ fn project_mock_write_null_selected(value : Json?, name : String) -> Bool {
 }
 
 ///|
-fn project_mock_declaration_text(value : Json, name : String) -> String? {
+pub fn project_mock_declaration_text(value : Json, name : String) -> String? {
   guard value is Object(fields) &&
     fields.get(name) is Some(String(text)) &&
     !text.is_empty() &&
@@ -222,42 +222,8 @@ fn[E] prepare_project_mock_writes(
       !aliases.is_empty() else {
       return Err(refusal(InvalidSpecification))
     }
-    let (names, selected) = if operation == "delete" {
-      // The five common properties and operation exhaust the DELETE object.
-      guard body.length() == 6 else {
-        return Err(refusal(InvalidSpecification))
-      }
-      let fields : Array[String] = []
-      (fields, fields)
-    } else {
-      let optional_count = (if body.get("write_null_fields") is Some(_) {
-          1
-        } else {
-          0
-        }) +
-        (if body.get("update_fields") is Some(_) { 1 } else { 0 }) +
-        (if body.get("operation") is Some(_) { 1 } else { 0 })
-      guard body.length() == 6 + optional_count &&
-        project_mock_write_names(body.get("writable_fields")) is Some(names) &&
-        !names.is_empty() &&
-        project_mock_write_null_fields_valid(
-          body.get("write_null_fields"),
-          names,
-        ) else {
-        return Err(refusal(InvalidSpecification))
-      }
-      let selected = match body.get("update_fields") {
-        None => names
-        Some(value) => {
-          guard project_mock_write_names(Some(value)) is Some(fields) &&
-            !fields.is_empty() &&
-            fields.all(name => names.contains(name)) else {
-            return Err(refusal(InvalidSpecification))
-          }
-          fields
-        }
-      }
-      (names, selected)
+    guard project_mock_write_fields(body, operation) is Some((names, selected)) else {
+      return Err(refusal(InvalidSpecification))
     }
     guard data
       .iter()
@@ -311,21 +277,7 @@ fn[E] prepare_project_mock_writes(
   }
   let result : Array[ProjectMockWriteDeclaration] = []
   for index, (resource, names, selected, aliases, observe) in originals {
-    let null_fields = match writes[index] {
-      Object(body) => body.get("write_null_fields")
-      _ => None
-    }
-    // UPDATE always retains at least one eligible field; an empty field
-    // inventory comes only from the explicit closed DELETE declaration.
-    let sources : Array[RowMappingSource] = selected.map(name => {
-      target: name,
-      field: name,
-      null_behavior: if project_mock_write_null_selected(null_fields, name) {
-        "write_null"
-      } else {
-        "reject"
-      },
-    })
+    let sources = project_mock_write_sources(writes[index], selected)
     let construct = () => {
       if names.is_empty() {
         prepare_row_delete_mapping_from_writes(declaration, wire, resource)
@@ -379,4 +331,64 @@ fn[E] prepare_project_mock_writes(
     })
   }
   Ok(result)
+}
+
+///|
+pub fn project_mock_write_fields(
+  body : Map[String, Json],
+  operation : String,
+) -> (Array[String], Array[String])? {
+  if operation == "delete" {
+    // The five common properties and operation exhaust the DELETE object.
+    guard body.length() == 6 else { return None }
+    let fields : Array[String] = []
+    Some((fields, fields))
+  } else {
+    let optional_count = (if body.get("write_null_fields") is Some(_) {
+        1
+      } else {
+        0
+      }) +
+      (if body.get("update_fields") is Some(_) { 1 } else { 0 }) +
+      (if body.get("operation") is Some(_) { 1 } else { 0 })
+    guard body.length() == 6 + optional_count &&
+      project_mock_write_names(body.get("writable_fields")) is Some(names) &&
+      !names.is_empty() &&
+      project_mock_write_null_fields_valid(body.get("write_null_fields"), names) else {
+      return None
+    }
+    let selected = match body.get("update_fields") {
+      None => names
+      Some(value) => {
+        guard operation == "update" &&
+          project_mock_write_names(Some(value)) is Some(fields) &&
+          !fields.is_empty() &&
+          fields.all(name => names.contains(name)) else {
+          return None
+        }
+        fields
+      }
+    }
+    Some((names, selected))
+  }
+}
+
+///|
+pub fn project_mock_write_sources(
+  write : Json,
+  selected : Array[String],
+) -> Array[RowMappingSource] {
+  let null_fields = match write {
+    Object(body) => body.get("write_null_fields")
+    _ => None
+  }
+  selected.map(name => {
+    target: name,
+    field: name,
+    null_behavior: if project_mock_write_null_selected(null_fields, name) {
+      "write_null"
+    } else {
+      "reject"
+    },
+  })
 }

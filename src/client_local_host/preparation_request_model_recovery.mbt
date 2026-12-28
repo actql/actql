@@ -1135,46 +1135,9 @@ fn[I] prepare_request_model_recovery_normalization_owned(
     owner.phase = phase
   }
   let capacity = owner.capacity
-  if owner.program_normalization is None {
-    let base = match
-      @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => raise Preparation(Capacity(issue))
-      Ok(value) => value
-    }
-    guard request_original_normalization_audit_extent_cost(prepared)
-      is Some(bytes) &&
-      @execution.checked_preparation_add_product(base.0, bytes, 1L) is Some(r) &&
-      @execution.checked_preparation_add_product(base.1, bytes, 1L) is Some(e) else {
-      raise Preparation(Policy)
-    }
-    let codec = compiler.checking.compilation.artifacts
-    owner.program_normalization = Some({
-      original: prepared,
-      compiler,
-      limits: {
-        max_work: compiler.checking.compilation.work,
-        max_wire_bytes: codec.bytes,
-        max_nodes: codec.nodes,
-        max_depth: codec.depth,
-      },
-      baseline: base,
-      audit_quote: (r, e),
-      audit: None,
-      retained: None,
-      construction: None,
-      publication_quote: None,
-      work: None,
-      returned: false,
-      charged_work: 0L,
-      spent_work: 0L,
-      result: None,
-    })
-  }
-  let state = owner.program_normalization.unwrap()
-  if !physical_equal(state.original, prepared) ||
-    !physical_equal(state.compiler, compiler) {
-    raise Preparation(ForeignOriginal)
-  }
+  let state = request_program_normalization_state(
+    owner, input, capacity, prepared, compiler,
+  )
   if state.result is Some(result) {
     match result {
       Err(issue) => raise issue

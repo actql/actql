@@ -727,46 +727,12 @@ pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match capture {
-    Some(capture) =>
-      match
-        capture.with_current_adoption_material_in_original_read((
-          host,
-          _material,
-          operations,
-        ) => {
-          if !physical_equal(host, self.host) {
-            return Err(CustodyLost)
-          }
-          self
-          .record_file_receipt_in_original_journal(
-            dispatch, original, member_index, row_ordinal, locator, key, operation,
-            ack, canonical_request_cid, outcome_wire, max_response_bytes, operations,
-          )
-          .map_err(issue => Journal(issue))
-        }) {
-        Ok(value) => Ok(value)
-        Err(Journal(issue)) => Err(HostAttestationJournal(issue))
-        Err(issue) => Err(HostAttestationOriginal(issue))
-      }
-    None =>
-      self
-      .record_file_receipt_in_original_journal(
-        dispatch,
-        original,
-        member_index,
-        row_ordinal,
-        locator,
-        key,
-        operation,
-        ack,
-        canonical_request_cid,
-        outcome_wire,
-        max_response_bytes,
-        standalone_journal_access(self.host.database),
-      )
-      .map_err(issue => HostAttestationJournal(issue))
-  }
+  self.with_effect_journal_route(capture, operations => {
+    self.record_file_receipt_in_original_journal(
+      dispatch, original, member_index, row_ordinal, locator, key, operation, ack,
+      canonical_request_cid, outcome_wire, max_response_bytes, operations,
+    )
+  })
 }
 
 ///|

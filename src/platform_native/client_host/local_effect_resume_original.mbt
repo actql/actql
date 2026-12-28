@@ -1,11 +1,27 @@
 ///|
+// with_effect_journal_route retains the operation while the original Read
+// checks ownership. Charge its wrapper (code, receiver and operation) only
+// on this route, before constructing either closure.
+let effect_resume_route_callback_cost : Int64 = @execution.preparation_representation_cost({
+    record_headers: 1L,
+    reference_slots: 3L,
+    scalar_words: 0L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  },
+).unwrap()
+
+///|
 fn NativeLocalEffectResumeOriginal::prepare_effect_journal_route(
   self : Self,
 ) -> Result[NativeLocalJournalCapture?, NativeLocalInitialHostAttestationIssue] {
   match self.subject {
     Some(SavedSigningSubject(read)) => {
       let capture = read.owner.capture
-      match capture.retain_effect_journal_route_controls() {
+      match
+        capture.retain_effect_journal_route_controls(
+          additional_controls=effect_resume_route_callback_cost,
+        ) {
         Ok(_) => Ok(Some(capture))
         Err(issue) => Err(HostAttestationOriginal(issue))
       }
@@ -717,69 +733,37 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
     self.authority_current() else {
     return Err(HostAttestationUnavailable)
   }
-  match capture {
-    Some(capture) =>
-      match
-        capture.with_current_adoption_material_in_original_read((
-          host,
-          _material,
-          operations,
-        ) => {
-          if !physical_equal(host, self.host) {
-            return Err(CustodyLost)
-          }
-          if registered_grants {
-            match
-              host.journal.transaction_with_reads(
-                () => {
-                  host
-                  .local_grant_custody(
-                    self.crypto,
-                    capture=Some(capture),
-                    operations~,
-                  )
-                  .map(_ => ())
-                },
-                reads=Some(operations.reads),
-              ) {
-              Ok(_) => ()
-              Err(issue) => return Err(Journal(issue))
-            }
-          }
-          self
-          .claim_in_original_journal(
-            key,
-            checkpoint.binding,
-            lease_ms,
-            operations,
-            expected_revision~,
-          )
-          .map(action => {
-            self.registered_grant_accounting_open = registered_grants &&
-              action is Claimed(_)
-            action
-          })
-          .map_err(issue => Journal(issue))
-        }) {
-        Ok(value) => Ok(value)
-        Err(Journal(issue)) => Err(HostAttestationJournal(issue))
-        Err(issue) => Err(HostAttestationOriginal(issue))
-      }
-    None =>
-      if registered_grants {
-        Err(HostAttestationUnavailable)
-      } else {
-        self
-        .claim_in_original_journal(
-          key,
-          checkpoint.binding,
-          lease_ms,
-          standalone_journal_access(self.host.database),
-          expected_revision~,
-        )
-        .map_err(issue => HostAttestationJournal(issue))
-      }
+  if registered_grants && capture is None {
+    return Err(HostAttestationUnavailable)
   }
+  self.with_effect_journal_route(capture, operations => {
+    if registered_grants {
+      match
+        self.host.journal.transaction_with_reads(
+          () => {
+            self.host
+            .local_grant_custody(self.crypto, capture~, operations~)
+            .map(_ => ())
+          },
+          reads=Some(operations.reads),
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    let result = self.claim_in_original_journal(
+      key,
+      checkpoint.binding,
+      lease_ms,
+      operations,
+      expected_revision~,
+    )
+    if capture is Some(_) && result is Ok(action) {
+      self.registered_grant_accounting_open = registered_grants &&
+        action is Claimed(_)
+    }
+    result
+  })
 }
 
 ///|
@@ -801,33 +785,9 @@ pub fn NativeLocalEffectResumeOriginal::fence(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match capture {
-    Some(capture) =>
-      match
-        capture.with_current_adoption_material_in_original_read((
-          host,
-          _material,
-          operations,
-        ) => {
-          if !physical_equal(host, self.host) {
-            return Err(CustodyLost)
-          }
-          self
-          .fence_in_original_journal(claim, operations)
-          .map_err(issue => Journal(issue))
-        }) {
-        Ok(value) => Ok(value)
-        Err(Journal(issue)) => Err(HostAttestationJournal(issue))
-        Err(issue) => Err(HostAttestationOriginal(issue))
-      }
-    None =>
-      self
-      .fence_in_original_journal(
-        claim,
-        standalone_journal_access(self.host.database),
-      )
-      .map_err(issue => HostAttestationJournal(issue))
-  }
+  self.with_effect_journal_route(capture, operations => {
+    self.fence_in_original_journal(claim, operations)
+  })
 }
 
 ///|
@@ -908,44 +868,16 @@ fn NativeLocalEffectResumeOriginal::dispatch_row_with_resume_grant(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match capture {
-    Some(capture) =>
-      match
-        capture.with_current_adoption_material_in_original_read((
-          host,
-          _material,
-          operations,
-        ) => {
-          if !physical_equal(host, self.host) {
-            return Err(CustodyLost)
-          }
-          self
-          .dispatch_in_original_journal(
-            claim,
-            locator,
-            key,
-            basis,
-            operations,
-            retain_resume_grant?,
-          )
-          .map_err(issue => Journal(issue))
-        }) {
-        Ok(value) => Ok(value)
-        Err(Journal(issue)) => Err(HostAttestationJournal(issue))
-        Err(issue) => Err(HostAttestationOriginal(issue))
-      }
-    None =>
-      self
-      .dispatch_in_original_journal(
-        claim,
-        locator,
-        key,
-        basis,
-        standalone_journal_access(self.host.database),
-        retain_resume_grant?,
-      )
-      .map_err(issue => HostAttestationJournal(issue))
-  }
+  self.with_effect_journal_route(capture, operations => {
+    self.dispatch_in_original_journal(
+      claim,
+      locator,
+      key,
+      basis,
+      operations,
+      retain_resume_grant?,
+    )
+  })
 }
 
 ///|
@@ -1066,4 +998,39 @@ fn NativeLocalEffectResumeOriginal::dispatch_in_original_journal(
     operations,
     retain_resume_grant?,
   )
+}
+
+///|
+/// Route an already prepared journal operation. Claim checks its key and
+/// authority after preparation and before entering the original read.
+fn[T] NativeLocalEffectResumeOriginal::with_effect_journal_route(
+  self : NativeLocalEffectResumeOriginal,
+  capture : NativeLocalJournalCapture?,
+  operation : (NativeClientJournalOperationAccess) -> Result[
+    T,
+    NativeClientRunJournalIssue,
+  ],
+) -> Result[T, NativeLocalInitialHostAttestationIssue] {
+  match capture {
+    Some(capture) =>
+      match
+        capture.with_current_adoption_material_in_original_read((
+          host,
+          _,
+          operations,
+        ) => {
+          if !physical_equal(host, self.host) {
+            return Err(CustodyLost)
+          }
+          operation(operations).map_err(issue => Journal(issue))
+        }) {
+        Ok(value) => Ok(value)
+        Err(Journal(issue)) => Err(HostAttestationJournal(issue))
+        Err(issue) => Err(HostAttestationOriginal(issue))
+      }
+    None =>
+      operation(standalone_journal_access(self.host.database)).map_err(issue => {
+        HostAttestationJournal(issue)
+      })
+  }
 }

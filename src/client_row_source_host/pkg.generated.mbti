@@ -347,9 +347,17 @@ pub fn prepare_row_update_mapping(RowDeclaration, String, String, Array[RowMappi
 
 pub fn project_local_csv_relation_view(String, Array[String], Array[Bool], Array[String]) -> Result[RowRelationViewSpec, RowHostIssue]
 
+pub fn project_mock_declaration_text(@json.Json, String) -> String?
+
 pub fn project_mock_row_selection(@json.Json, RowDeclaredView) -> Result[ProjectMockRowSelection, RowHostIssue]
 
 pub fn project_mock_seed_rows(Bytes, String, String, RowPageLimits) -> Result[RowSourceProjectedJsonPage, RowSourceJsonPageIssue]
+
+pub fn project_mock_write_fields(Map[String, @json.Json], String) -> (Array[String], Array[String])?
+
+pub fn project_mock_write_names(@json.Json?) -> Array[String]?
+
+pub fn project_mock_write_sources(@json.Json, Array[String]) -> Array[RowMappingSource]
 
 pub fn project_relation_declaration_input(@json.Json, Int32, Int32, Int32) -> Result[String, RowHostIssue]
 

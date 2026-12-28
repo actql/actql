@@ -124,17 +124,6 @@ pub(all) struct LocalProjectMockFileBinding {
 }
 
 ///|
-pub fn local_project_mock_file_text(value : Json, name : String) -> String? {
-  guard value is Object(fields) &&
-    fields.get(name) is Some(String(text)) &&
-    !text.is_empty() &&
-    !text.contains("\u{0000}") else {
-    return None
-  }
-  Some(text)
-}
-
-///|
 pub fn local_project_mock_file_path(
   value : Json,
   name : String,
@@ -206,7 +195,7 @@ pub fn local_project_mock_file_bindings(
     }
     let selected : Array[String] = []
     for name in required {
-      guard local_project_mock_file_text(binding, name) is Some(value) else {
+      guard @rows.project_mock_declaration_text(binding, name) is Some(value) else {
         return Err(InvalidSpecification)
       }
       selected.push(value)
@@ -241,7 +230,7 @@ pub fn local_project_mock_file_bindings(
     }
     let mut physical_data = None
     for candidate in data {
-      if local_project_mock_file_text(candidate, "resource") ==
+      if @rows.project_mock_declaration_text(candidate, "resource") ==
         Some(data_resource) {
         if physical_data is Some(_) {
           return Err(InvalidSpecification)
@@ -251,7 +240,10 @@ pub fn local_project_mock_file_bindings(
     }
     guard physical_data is Some(Object(physical)) &&
       physical.get("schema") is Some(schema) &&
-      local_project_mock_file_text(Json::object(physical), "primary_identity") ==
+      @rows.project_mock_declaration_text(
+        Json::object(physical),
+        "primary_identity",
+      ) ==
       Some(identity) &&
       local_project_mock_file_path(Json::object(physical), "items_path")
       is Some(items_path) &&
@@ -423,7 +415,7 @@ fn local_project_mock_file_declaration(
     guard data
       .iter()
       .find_first(candidate => {
-        local_project_mock_file_text(candidate, "resource") ==
+        @rows.project_mock_declaration_text(candidate, "resource") ==
         Some(file._retained_selection.resource)
       })
       is Some(physical) else {
@@ -585,7 +577,8 @@ pub fn local_project_mock_row_bindings(
   }
   let result : Array[LocalProjectMockRowBinding] = []
   for value in data {
-    guard local_project_mock_file_text(value, "resource") is Some(resource) else {
+    guard @rows.project_mock_declaration_text(value, "resource")
+      is Some(resource) else {
       return Err(InvalidSpecification)
     }
     // File carriers use their existing checked physical row declaration and
@@ -609,7 +602,7 @@ pub fn local_project_mock_row_bindings(
     let limits = local_project_mock_file_limits()
     let (identity, ordered_fields) = match original_key {
       String(_) => {
-        guard local_project_mock_file_text(value, "primary_identity")
+        guard @rows.project_mock_declaration_text(value, "primary_identity")
           is Some(identity) else {
           return Err(InvalidSpecification)
         }
@@ -630,7 +623,7 @@ pub fn local_project_mock_row_bindings(
           fund(quote) else {
           return Err(InvalidSpecification)
         }
-        guard local_project_mock_write_names(tuple.get("fields"))
+        guard @rows.project_mock_write_names(tuple.get("fields"))
           is Some(fields) &&
           fields.get(0) is Some(identity) else {
           return Err(InvalidSpecification)
@@ -673,22 +666,6 @@ pub(all) struct LocalProjectMockWriteDeclaration {
   writable_fields : Array[String]
   aliases : Array[String]
   _retained_observe_permission : String
-}
-
-///|
-pub fn local_project_mock_write_names(value : Json?) -> Array[String]? {
-  guard value is Some(Array(values)) else { return None }
-  let names : Array[String] = []
-  for value in values {
-    guard value is String(name) &&
-      !name.is_empty() &&
-      !name.contains("\u{0000}") &&
-      !names.contains(name) else {
-      return None
-    }
-    names.push(name)
-  }
-  Some(names)
 }
 
 ///|

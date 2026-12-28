@@ -441,8 +441,7 @@ pub fn NativeLocalJournalCapture::bind_configured_https_operator_in_original_rea
   }
   match self.configured_https_account_in_original_read(host, account) {
     Ok(_) => ()
-    Err(RunReadScope(issue)) => return Err(issue)
-    Err(_) => return Err(Journal(AuthorizationDenied))
+    Err(issue) => return Err(https_run_read_issue(issue))
   }
   self
   .authority_scope_cid_in_original_read(principal, connection)
@@ -546,12 +545,7 @@ pub fn NativeLocalJournalCapture::configured_https_discovery_scope_in_original_r
   self
   .select_configured_https_subject_in_original_read(authenticated_principal)
   .map(pair => pair.1.2)
-  .map_err(issue => {
-    match issue {
-      RunReadScope(issue) => issue
-      RunReadUnavailable | RunReadDenied => Journal(AuthorizationDenied)
-    }
-  })
+  .map_err(https_run_read_issue)
 }
 
 ///|
@@ -991,4 +985,14 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
     None => (prior.wire(), None, None, @host.RestoredStatus)
   }
   Ok({ value: wire, manifest, basis, evidence: { prior, binding, }, })
+}
+
+///|
+fn https_run_read_issue(
+  issue : NativeLocalRunReadAdmissionIssue,
+) -> NativeLocalAdoptionIssue {
+  match issue {
+    RunReadScope(issue) => issue
+    RunReadUnavailable | RunReadDenied => Journal(AuthorizationDenied)
+  }
 }

@@ -63,19 +63,19 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_for_cancellation_in_origi
 }
 
 ///|
-/// Observe only the same immutable cancellation record. It performs no Store
-/// action, stop, retry, revision refresh or new execution admission.
-fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
+fn[T] NativeLocalJournalCapture::with_cancellation_authority(
   self : NativeLocalJournalCapture,
   principal : String,
   connection : String,
   expected_scope : String,
   request : @host.ClientRequestIdentity,
-  namespace_id : String,
-  cancel_id : String,
-  expected_revision : Int32,
   https_authority : NativeLocalPolicyAuthority?,
-) -> Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue] {
+  operation : (
+    NativeClientRunJournal,
+    NativeClientJournalOperationAccess,
+    () -> Bool,
+  ) -> Result[T, NativeClientRunJournalIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
     material,
@@ -102,19 +102,45 @@ fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
         }
       }
     }
-    let result = host.journal.lookup_cancellation_with_reads(
-      request,
-      namespace_id,
-      cancel_id,
-      expected_revision,
-      current,
-      reads=Some(operations.reads),
-    )
+    let result = operation(host.journal, operations, current)
     match failure.val {
       Some(issue) => Err(issue)
       None => result.map_err(issue => Journal(issue))
     }
   })
+}
+
+///|
+/// Observe only the same immutable cancellation record. It performs no Store
+/// action, stop, retry, revision refresh or new execution admission.
+fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
+  self : NativeLocalJournalCapture,
+  principal : String,
+  connection : String,
+  expected_scope : String,
+  request : @host.ClientRequestIdentity,
+  namespace_id : String,
+  cancel_id : String,
+  expected_revision : Int32,
+  https_authority : NativeLocalPolicyAuthority?,
+) -> Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue] {
+  self.with_cancellation_authority(
+    principal,
+    connection,
+    expected_scope,
+    request,
+    https_authority,
+    (journal, operations, current) => {
+      journal.lookup_cancellation_with_reads(
+        request,
+        namespace_id,
+        cancel_id,
+        expected_revision,
+        current,
+        reads=Some(operations.reads),
+      )
+    },
+  )
 }
 
 ///|
@@ -146,64 +172,42 @@ fn NativeLocalJournalCapture::cancel_operation_in_original_read(
   https_authority : NativeLocalPolicyAuthority?,
   retirement? : Ref[NativeCancelledCheckpoint?],
 ) -> Result[NativeClientCancellationRecord, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    material,
-    operations,
-  ) => {
-    if @host.client_request_authority_scope_cid(request) != expected_scope {
-      return Err(Journal(ChangedIntent))
-    }
-    let failure : Ref[NativeLocalAdoptionIssue?] = Ref(None)
-    let current = () => {
-      if https_authority is Some(authority) {
-        return self.configured_https_cancellation_current(authority)
-      }
-      match
-        self.original_run_operation_allowed(
-          host, material, principal, connection, expected_scope, "cancel",
-        ) {
-        Ok(value) => value
-        Err(issue) => {
-          if failure.val is None {
-            failure.val = Some(issue)
+  self.with_cancellation_authority(
+    principal,
+    connection,
+    expected_scope,
+    request,
+    https_authority,
+    (journal, operations, current) => {
+      journal.cancel_operation_with_operations(
+        request,
+        namespace_id,
+        cancel_id,
+        expected_revision,
+        current,
+        publication,
+        operations,
+        return_refused_write=self.return_refused_cancellation_write(),
+        retirement?,
+        observe_accepted=record => {
+          if self.installed_run_observation() is Some(observer) {
+            (observer.emit)(
+              {
+                namespace_id: record.namespace_id,
+                authority_scope_cid: @host.client_request_authority_scope_cid(
+                  record.request,
+                ),
+                definition_cid: @publication.publication_contract_identity(
+                  record.definition,
+                ),
+              },
+              ObservedCancellationAccepted(record.observed_revision),
+            )
           }
-          false
-        }
-      }
-    }
-    let result = host.journal.cancel_operation_with_operations(
-      request,
-      namespace_id,
-      cancel_id,
-      expected_revision,
-      current,
-      publication,
-      operations,
-      return_refused_write=self.return_refused_cancellation_write(),
-      retirement?,
-      observe_accepted=record => {
-        if self.installed_run_observation() is Some(observer) {
-          (observer.emit)(
-            {
-              namespace_id: record.namespace_id,
-              authority_scope_cid: @host.client_request_authority_scope_cid(
-                record.request,
-              ),
-              definition_cid: @publication.publication_contract_identity(
-                record.definition,
-              ),
-            },
-            ObservedCancellationAccepted(record.observed_revision),
-          )
-        }
-      },
-    )
-    match failure.val {
-      Some(issue) => Err(issue)
-      None => result.map_err(issue => Journal(issue))
-    }
-  })
+        },
+      )
+    },
+  )
 }
 
 ///|
