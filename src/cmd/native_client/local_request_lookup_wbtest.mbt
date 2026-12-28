@@ -186,10 +186,11 @@ test "request ID lookup selects the retained preparing reference and CLI uses no
   let selected = host.lookup_submission_reference_by_request_id(
     crypto, "operator", "cli", request_id, 1002.0,
   )
-  let child = request_lookup_some(
-      command().parse(argv=["lookup-request", "--request-id", request_id]).subcommand,
-      "command",
-    ).1
+  let matches = command().parse(argv=[
+    "lookup-request", "--request-id", request_id,
+  ])
+  let child = request_lookup_some(matches.subcommand, "command").1
+  assert_true(local_sdk_product_command_requested(matches))
   let reply = local_request_lookup(host, settings, crypto, child)
   request_lookup_ok(host.close(), "host.close")
   assert_eq(

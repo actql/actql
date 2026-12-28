@@ -64,6 +64,7 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
+    selection === '--project-request-lookup' ||
     selection === '--project-model-approval'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
@@ -2903,6 +2904,108 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   }
 }
 
+const projectRequestLookupClient = String.raw`
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {connect} from '@actql/node';
+const [project, handoff] = process.argv.slice(1);
+const records = JSON.parse(await readFile(handoff, 'utf8'));
+process.chdir(project);
+const client = await connect({mode:'local', owner:'local', durability:'durable', installation:{directory:'.actql'}});
+try {
+  for (const record of records) {
+    const lookup = await client.lookupSubmission(record.submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, record.ref);
+    const run = await client.attach(record.ref);
+    const state = await run.status();
+    assert.equal(state.run_id, record.runId);
+    assert.equal(state.status, record.status);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, record.status === 'succeeded');
+    if (state.status === 'succeeded') assert.deepEqual(await run.result('main').all(), [{value:42}]);
+    else await assert.rejects(run.result('main').all(), {code:'ResultUnavailable', rowsYielded:0});
+  }
+} finally {await client.close();}
+`;
+
+async function checkProjectRequestLookup() {
+  const project = join(scratch.path, 'project-request-lookup');
+  const home = join(project, 'home'), data = join(project, 'data');
+  await mkdir(data, {recursive:true, mode:0o700});
+  await mkdir(home, {mode:0o700});
+  const state = join(project, '.actql');
+  const files = {
+    'actql.config.json': canonicalText({version:'actql-config/0.1', connectors:'./connectors.json',
+      model_tasks:'./model-tasks.json', state_dir:'./.actql'}),
+    'model-tasks.json': canonicalText({version:'actql-model-tasks/0.1', tasks:{}, providers:{}}),
+    'connectors.json': canonicalText({version:'actql-connectors/0.1', connections:{local:{connector:'local',
+      root:'./data', tables:{records:{path:'records.csv', columns:{id:'int64', name:'string'}, key:['id']}}}}}),
+    'data/records.csv': 'id,name\n1,A\n1,B\n',
+    'failed.sql': 'SELECT id, name FROM local.records ORDER BY id\n',
+    'success.sql': 'SELECT 42 AS value\n',
+  };
+  await Promise.all(Object.entries(files).map(([name, value]) => writeFile(join(project, name), value)));
+  const env = {...process.env, HOME:home};
+  const cliCall = (label: string, args: string[], expected = 0) =>
+    child([cli, ...args], project, env, 'project-request-lookup-' + label, expected);
+  cliCall('adopt', ['adopt']);
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(state, stateDirectory, journalDatabaseFile), {readOnly:true});
+  try {
+    const saved = database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_submitted_intents', 'client_runs', 'publication_contract')
+      ORDER BY namespace, record_key`);
+    const before = saved.all();
+    const issue = async (nonce: string, file: string) => {
+      const issued = cliCall(nonce, ['new-submission', '--request-id', nonce]);
+      await writeFile(join(project, file), issued.stdout, {flag:'wx'});
+    };
+    const byReference = (file: string) => JSON.parse(cliCall(file,
+      ['lookup-submission', '--submission-ref-file', file]).stdout);
+    const byRequest = (requestId: string, expected = 0) => cliCall('id', ['lookup-request', '--request-id', requestId], expected);
+    await issue('original-unsubmitted', 'unsubmitted.json');
+    const unsubmitted = byReference('unsubmitted.json');
+    assert.equal(unsubmitted.history, 'unresolved');
+    assert.match(byRequest(unsubmitted.requestId, 1).stderr, /\bLocalRequestHistoryUnavailable\b/u);
+    assert.deepEqual(saved.all(), before);
+
+    const failed = cliCall('failed', ['run', 'failed.sql', '--format', 'sql', '--json'], 1);
+    assert.match(failed.stderr, /reconcile with lookup-request; do not resend this operation/u);
+    const failureId = failed.stderr.match(/originalSubmissionRequestId=(sha256:[a-f0-9]{64})/u)?.[1];
+    assert(failureId);
+    await issue('original-success', 'success.json');
+    const success = cliCall('success', ['run', 'success.sql', '--format', 'sql', '--json',
+      '--submission-ref-file', 'success.json', '--operation-attempt-id', 'original-success']);
+    const successState = JSON.parse(success.stdout);
+    assert.equal(successState.status, 'succeeded');
+    const retained = saved.all();
+    assert.equal(retained.filter(row => row.namespace === 'client_runs').length, 2);
+    await rename(join(data, 'records.csv'), join(data, 'records.withheld'));
+    const positive = byReference('success.json');
+    const records = [[failureId, failureId, 'failed', failed],
+      [positive.requestId, successState.run_id, 'succeeded', success]] as const;
+    const handoff = records.map(([requestId, runId, status, submitted]) => {
+      const observed = byRequest(requestId);
+      const original = JSON.parse(observed.stdout);
+      const cold = byRequest(requestId);
+      assert.equal(original.phase, 'ready');
+      assert.equal(original.requestId, requestId);
+      assert.equal(new Set([submitted.pid, observed.pid, cold.pid]).size, 3);
+      assert.deepEqual(JSON.parse(cold.stdout), original);
+      if (status === 'succeeded') assert.deepEqual(original, positive);
+      return {...original, status, runId};
+    });
+    const requestRecords = join(project, 'observed.json');
+    await writeFile(requestRecords, canonicalText(handoff));
+    const sdk = child(['--input-type=module', '-e', projectRequestLookupClient, project, requestRecords],
+      consumer, env, 'project-request-lookup-sdk-cold');
+    assert.notEqual(sdk.pid, failed.pid);
+    assert.notEqual(sdk.pid, success.pid);
+    assert.deepEqual(saved.all(), retained, 'Read-only lookup and cold observation preserve both original runs and Start records');
+  } finally {database.close();}
+}
+
 async function checkFirstLocalOpening() {
   await checkLocalOpening(join(scratch.path, 'first-local'));
   const empty = join(scratch.path, 'first-local-empty');
@@ -3704,6 +3807,7 @@ async function checkInstalledSourceInterop() {
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
     checkInitialFragmentWorkRefusal(),
+    checkProjectRequestLookup(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
     checkHttpsFailedAcquisition(), checkHttpsInitialRefusalDisclosure(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
@@ -3777,6 +3881,8 @@ try {
       consumer, platformPackage, cli, report});
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval();
+  } else if (selection === '--project-request-lookup') {
+    await checkProjectRequestLookup();
   } else if (selection === '--adopted-dependent-model-reply-loss') {
     const cases = await checkAdoptedDependentModelReplyLoss();
     const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);

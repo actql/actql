@@ -221,6 +221,7 @@ fn local_sdk_product_command_requested(
     | "read"
     | "new-submission"
     | "lookup-submission"
+    | "lookup-request"
     | "cancel"
     | "lookup-cancellation"
     | "reconcile" => true
