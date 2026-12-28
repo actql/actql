@@ -1,0 +1,73 @@
+name: G12 original publication boundary
+on:
+  push:
+    branches: [diagnostics/e-g12-publication-bbc696]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publication-slot:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE_SHA: bbc696edd3e3a56d1701a56edb2b8069f27c8d6b
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Install the original diagnostic packages without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$(uname -s)/$(uname -m)" = Linux/x86_64
+          originals="$RUNNER_TEMP/g12-originals"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir -p "$originals/native" "$originals/node" "$consumer"
+          fetch_archive() {
+            local id="$1" digest="$2" target="$3"
+            local resource="repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            gh api "$resource" | jq -e --arg source "$SOURCE_SHA" --arg digest "sha256:$digest" \
+              '.workflow_run.id == 52201296085 and .workflow_run.head_sha == $source and .digest == $digest and .expired == false' > /dev/null
+            gh api "$resource/zip" > "$originals/$target.zip"
+            printf '%s  %s\n' "$digest" "$originals/$target.zip" | sha256sum -c -
+            unzip -q "$originals/$target.zip" -d "$originals/$target"
+          }
+          fetch_archive 18012103987 b3f9428545976a8ec601f8a0ed80f1f8db97cd11a937e4d0daa470c6d6ad829c native
+          fetch_archive 18012457652 d238003e2888cfd5b862692ea775ad84a3b4e74098eab024f10590a51468c26f node
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$originals/node"/*.tgz "$originals/native/release"/*.tgz "@duckdb/node-api@$version"
+          sh scripts/fixtures/run-installed-cli-first-cohort.sh verify "$consumer" "$SOURCE_SHA"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Observe one installed SDK acceptance at the publication binding
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/g12-publication-evidence"
+          scratch="$RUNNER_TEMP/g12-publication-scratch"
+          mkdir "$evidence" "$scratch"
+          export ACTQL_TEST_CALENDAR_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_CALENDAR_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          export ACTQL_TEST_CALENDAR_MODEL_CLASSIFICATION=graph
+          status=0
+          TMPDIR="$scratch" NODE_OPTIONS="--import=$GITHUB_WORKSPACE/scripts/fixtures/g12-publication-probe.mjs" \
+            node scripts/local-checks.mjs test node --timeout-seconds 240 --kill-grace-seconds 5 -- \
+              --test-name-pattern '^Calendar Model output produces a same-stage Graph Result$' \
+              --test-skip-pattern '^Native and cold SDK$' \
+              adapters/connectors/calendar/test/calendar-adopted-list.fixture.mjs 2>&1 | tee "$evidence/sdk.log" || status=$?
+          node --no-warnings --experimental-sqlite scripts/fixtures/g12-publication-census.mjs "$scratch" \
+            | tee "$evidence/durable.json"
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: g12-publication-slot-${{ github.run_id }}
+          path: ${{ runner.temp }}/g12-publication-evidence
+          if-no-files-found: warn
