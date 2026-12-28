@@ -541,6 +541,8 @@ pub fn row_declaration_catalog_cid(RowDeclaration) -> String
 
 pub fn row_declaration_evidence_members(RowDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
 
+pub fn row_declaration_evidence_view_emission(RowDeclaration, RowDeclaredView) -> (Int64, Int64, Int32)?
+
 pub fn row_declaration_file_read_physical_source(RowDeclaration, @run_publication.PublicationContract) -> (String, String)?
 
 pub fn row_declaration_file_read_profile(RowDeclaration, String) -> @run_publication.PublicationContract?

@@ -110,7 +110,10 @@ fn[T] project_check_assembly_inventory(
   write_bodies : (T) -> Iter[String],
   original_text_only : Bool,
   lookup_policy : Json?,
-) -> @execution.PreparationRepresentationUnits? {
+) -> (
+  @execution.PreparationRepresentationUnits,
+  @execution.PreparationRepresentationUnits,
+)? {
   let (base_bytes, base_nodes, _) = @environment.emission_geometry(
     @checked.checking_environment_wire(base),
   )
@@ -154,15 +157,19 @@ fn[T] project_check_assembly_inventory(
       geometry.bytes += 74L
       geometry.nodes += 1L
     }
-    // The two original Row Evidence member constructors have their own
-    // 4096-byte/64-node writers. The generated members coexist with both
-    // Canonical inputs. Alias bodies borrow the same declaration strings.
-    let views = original.views.length().to_int64()
-    geometry.bytes += (2L * 4096L + 512L) * views
-    geometry.nodes += (2L * 64L + 16L) * views
-    geometry.bodies += 2L * views
-    if original_text_only {
-      for view in original.views {
+    for view in original.views {
+      guard @row_host.row_declaration_evidence_view_emission(original, view)
+        is Some((bytes, nodes, largest_text)) else {
+        return None
+      }
+      geometry.bytes += bytes + 512L
+      geometry.nodes += nodes + 16L
+      geometry.bodies += 2L
+      geometry.largest_original_text = Int32::max(
+        geometry.largest_original_text,
+        largest_text,
+      )
+      if original_text_only {
         for
           text in [
             view.source_ref,
@@ -197,13 +204,20 @@ fn[T] project_check_assembly_inventory(
   } else {
     bytes.to_int()
   }
-  mock_check_codec_inventory(
-    bytes.to_int(),
-    nodes.to_int(),
-    geometry.bodies * 3L,
-    3L,
-    normalization_text~,
-  )
+  guard mock_check_codec_inventory(
+      bytes.to_int(),
+      nodes.to_int(),
+      geometry.bodies * 3L,
+      1L,
+      normalization_text~,
+    )
+    is Some(pass) &&
+    @execution.compose_preparation_representation([pass, pass, pass])
+    is Some(total) else {
+    return None
+  }
+  // All codec passes are funded. A single object belongs to one pass.
+  Some((total, pass))
 }
 
 ///|

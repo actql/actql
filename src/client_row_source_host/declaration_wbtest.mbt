@@ -197,6 +197,16 @@ test "evidence members name each view's contracts" {
   assert_eq(schemas.length(), 1)
   assert_eq(capabilities.length(), 1)
   let view = declaration.views[0]
+  let (bytes, nodes, largest_text) = row_declaration_evidence_view_emission(
+    declaration, view,
+  ).unwrap()
+  assert_true(
+    (schemas[0].length() + capabilities[0].length()).to_int64() <= bytes,
+  )
+  // Eight schema fields, four capability strings and one ID, plus containers.
+  assert_eq(nodes, 16L)
+  assert_true(largest_text >= view.carrier_schema_cid.length())
+
   assert_true(schemas[0].contains("\"source_ref\":\"" + view.source_ref + "\""))
   assert_true(
     schemas[0].contains(

@@ -639,6 +639,91 @@ pub fn row_declaration_view(
 }
 
 ///|
+fn row_evidence_schema_fields(
+  view : RowDeclaredView,
+) -> Array[(String, String)] {
+  [
+    ("carrier_schema_contract_cid", view.carrier_schema_cid),
+    ("data_classification", view.classification),
+    ("output_carrier", "relation"),
+    ("read_mode", "snapshot"),
+    ("source_contract_cid", view.view_cid),
+    ("source_data_policy_cid", view.data_policy_cid),
+    ("source_ref", view.source_ref),
+    ("source_view_contract_cid", view.view_cid),
+  ]
+}
+
+///|
+fn row_evidence_capability_fields(
+  view : RowDeclaredView,
+) -> Array[(String, String)] {
+  [
+    ("read_mode", "snapshot"),
+    ("source_contract_cid", view.view_cid),
+    ("source_ref", view.source_ref),
+    ("source_view_contract_cid", view.view_cid),
+  ]
+}
+
+///|
+const ROW_EVIDENCE_CAPABILITY_IDS = "capability_contract_cids"
+
+///|
+fn row_evidence_capability_ids(
+  declaration : RowDeclaration,
+  view : RowDeclaredView,
+) -> Array[String] {
+  let query = @planning.query_evidence_contract_identity()
+  let profile = row_declaration_file_read_profile(declaration, view.source_ref).map(
+    @publication.publication_contract_identity,
+  )
+  match profile {
+    Some(cid) if cid < query => [cid, query]
+    Some(cid) if cid > query => [query, cid]
+    _ => [query]
+  }
+}
+
+///|
+/// Bound the two original evidence member writers from the same field and
+/// capability values they emit. Count a separator for every entry, including
+/// a head entry which may not need one. This quote creates no output wire.
+pub fn row_declaration_evidence_view_emission(
+  declaration : RowDeclaration,
+  view : RowDeclaredView,
+) -> (Int64, Int64, Int32)? {
+  let schema = row_evidence_schema_fields(view)
+  let capability = row_evidence_capability_fields(view)
+  let ids = row_evidence_capability_ids(declaration, view)
+  // Two object wrappers, the capability key, colon, array and its separator.
+  let mut bytes = 8L + ROW_EVIDENCE_CAPABILITY_IDS.length().to_int64() + 2L
+  let mut text = ROW_EVIDENCE_CAPABILITY_IDS.length()
+  for fields in [schema, capability] {
+    for (key, value) in fields {
+      guard @encode.quoted_string_construction_extent(value)
+        is Some((quoted, _)) else {
+        return None
+      }
+      bytes += key.length().to_int64() + quoted + 4L
+      text = Int32::max(text, Int32::max(key.length(), value.length()))
+    }
+  }
+  for cid in ids {
+    guard @encode.quoted_string_construction_extent(cid) is Some((quoted, _)) else {
+      return None
+    }
+    bytes += quoted + 1L
+    text = Int32::max(text, cid.length())
+  }
+  let nodes = 3L +
+    schema.length().to_int64() +
+    capability.length().to_int64() +
+    ids.length().to_int64()
+  Some((bytes, nodes, text))
+}
+
+///|
 /// The Check Environment source evidence members of every declared view:
 /// its schema snapshot and this implementation's capability (the common
 /// broad-receipt process-evidence contract).
@@ -650,17 +735,7 @@ pub fn row_declaration_evidence_members(
   for view in declaration.views {
     let schema = @encode.writer(4096, 64, 8)
     @encode.begin_object(schema)
-    for
-      (key, value) in [
-        ("carrier_schema_contract_cid", view.carrier_schema_cid),
-        ("data_classification", view.classification),
-        ("output_carrier", "relation"),
-        ("read_mode", "snapshot"),
-        ("source_contract_cid", view.view_cid),
-        ("source_data_policy_cid", view.data_policy_cid),
-        ("source_ref", view.source_ref),
-        ("source_view_contract_cid", view.view_cid),
-      ] {
+    for (key, value) in row_evidence_schema_fields(view) {
       @encode.key(schema, key)
       @encode.string_value(schema, value)
     }
@@ -668,28 +743,13 @@ pub fn row_declaration_evidence_members(
     schemas.push(@encode.finish(schema))
     let capability = @encode.writer(4096, 64, 8)
     @encode.begin_object(capability)
-    @encode.key(capability, "capability_contract_cids")
+    @encode.key(capability, ROW_EVIDENCE_CAPABILITY_IDS)
     @encode.begin_array(capability)
-    let query = @planning.query_evidence_contract_identity()
-    let profile = row_declaration_file_read_profile(
-      declaration,
-      view.source_ref,
-    ).map(@publication.publication_contract_identity)
-    if profile is Some(cid) && cid < query {
-      @encode.string_value(capability, cid)
-    }
-    @encode.string_value(capability, query)
-    if profile is Some(cid) && cid > query {
+    for cid in row_evidence_capability_ids(declaration, view) {
       @encode.string_value(capability, cid)
     }
     @encode.end_array(capability)
-    for
-      (key, value) in [
-        ("read_mode", "snapshot"),
-        ("source_contract_cid", view.view_cid),
-        ("source_ref", view.source_ref),
-        ("source_view_contract_cid", view.view_cid),
-      ] {
+    for (key, value) in row_evidence_capability_fields(view) {
       @encode.key(capability, key)
       @encode.string_value(capability, value)
     }

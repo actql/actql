@@ -263,7 +263,13 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
     fund,
     _ => (),
     lookup_policy=Some(project_file_lookup_policy()),
-    prepare_working=Some(working),
+    prepare_working=Some((units, placement) => {
+      journal.fund_project_read_construction(
+        units,
+        false,
+        placement=Some(placement),
+      )
+    }),
     store_targets~,
     visible=(connection, resource) => {
       (resource == "files" || resource == "contents") &&
@@ -453,8 +459,12 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
     units => journal.fund_project_read_construction(units, true),
     _ => (),
     lookup_policy=Some(project_file_lookup_policy()),
-    prepare_working=Some(units => {
-      journal.fund_project_read_construction(units, false)
+    prepare_working=Some((units, placement) => {
+      journal.fund_project_read_construction(
+        units,
+        false,
+        placement=Some(placement),
+      )
     }),
     visible~,
     store_targets~,
@@ -471,16 +481,18 @@ fn NativeLocalJournalCapture::fund_project_read_construction(
   self : Self,
   units : @execution.PreparationRepresentationUnits,
   retain_output : Bool,
+  placement~ : @execution.PreparationRepresentationUnits? = None,
 ) -> Result[Unit, Unit] {
+  let placement = placement.unwrap_or(units)
   guard @execution.preparation_representation_cost(units) is Some(bytes) &&
     @execution.checked_preparation_add_product(
-      units.reference_slots,
-      units.scalar_words,
+      placement.reference_slots,
+      placement.scalar_words,
       1L,
     )
     is Some(slots) &&
     @resources.managed_text_reference_placement(
-      units.owned_utf16_units,
+      placement.owned_utf16_units,
       reference_slots=slots,
     )
     is Some(text_or_array) else {
@@ -490,10 +502,10 @@ fn NativeLocalJournalCapture::fund_project_read_construction(
     text_or_array,
     Int64::max(
       @resources.managed_record_placement(
-        units.reference_slots,
-        units.scalar_words,
+        placement.reference_slots,
+        placement.scalar_words,
       ),
-      @resources.managed_byte_buffer_placement(units.owned_wire_bytes),
+      @resources.managed_byte_buffer_placement(placement.owned_wire_bytes),
     ),
   )
   self

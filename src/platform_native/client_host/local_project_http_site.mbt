@@ -441,6 +441,10 @@ fn NativeLocalJournalCapture::prepare_project_http_check(
     principal,
     units => fund(units, true),
     _ => HttpSourceConfiguration(Profile),
-    prepare_working=Some(units => fund(units, false)),
+    prepare_working=Some((units, placement) => {
+      self
+      .fund_project_read_construction(units, false, placement=Some(placement))
+      .map_err(_ => ConfigurationLimit)
+    }),
   )
 }

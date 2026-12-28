@@ -220,10 +220,10 @@ pub fn[E] prepare_funded_client_project_local_file_check(
   invalid : (ClientProjectLocalFileCheckIssue) -> E,
   visible~ : (String, String) -> Bool = (_, _) => true,
   lookup_policy~ : Json? = None,
-  prepare_working~ : ((@execution.PreparationRepresentationUnits) -> Result[
-    Unit,
-    E,
-  ])? = None,
+  prepare_working~ : ((
+    @execution.PreparationRepresentationUnits,
+    @execution.PreparationRepresentationUnits,
+  ) -> Result[Unit, E])? = None,
   store_targets~ : Array[ClientProjectLocalFileStoreTarget] = [],
 ) -> Result[ClientProjectLocalFileCheck, E] {
   prepare_funded_client_project_read_check(
@@ -272,10 +272,10 @@ pub fn[T, E] prepare_funded_client_project_read_check(
   invalid : (ClientProjectLocalFileCheckIssue) -> E,
   visible~ : (String, String) -> Bool = (_, _) => true,
   lookup_policy~ : Json? = None,
-  prepare_working~ : ((@execution.PreparationRepresentationUnits) -> Result[
-    Unit,
-    E,
-  ])? = None,
+  prepare_working~ : ((
+    @execution.PreparationRepresentationUnits,
+    @execution.PreparationRepresentationUnits,
+  ) -> Result[Unit, E])? = None,
   store_targets~ : Array[ClientProjectLocalFileStoreTarget] = [],
 ) -> Result[ClientProjectReadCheck, E] {
   guard !catalogs.is_empty() else { return Err(invalid(InvalidCatalog)) }
@@ -333,7 +333,7 @@ pub fn[T, E] prepare_funded_client_project_read_check(
       true,
       lookup_policy,
     )
-    is Some(environment_inventory) &&
+    is Some((environment_inventory, placement_inventory)) &&
     project_read_check_alias_inventory(catalogs, bind, store_targets)
     is Some(alias_inventory) &&
     @execution.compose_preparation_representation([
@@ -342,7 +342,11 @@ pub fn[T, E] prepare_funded_client_project_read_check(
     is Some(alias_inventory) else {
     return Err(invalid(ConstructionQuote))
   }
-  match prepare_working.unwrap_or(prepare)(environment_inventory) {
+  let assembled_funding = match prepare_working {
+    Some(fund) => fund(environment_inventory, placement_inventory)
+    None => prepare(environment_inventory)
+  }
+  match assembled_funding {
     Ok(_) => ()
     Err(cause) => return Err(cause)
   }
