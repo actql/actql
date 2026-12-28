@@ -2467,7 +2467,8 @@ async function withMatrix(entry: string, extended: boolean) {
       });
       if (!extended) return runMatrix();
       return withPackedAdoptedHost({mode: 'remote', tls, directory: remoteExtendedValues,
-        realization: 'source-free-values', onHostCloseError: reportCloseError(remoteExtendedValues)}, expansion => {
+        realization: 'source-free-values', observe: observe(remoteExtendedValues),
+        onHostCloseError: reportCloseError(remoteExtendedValues)}, expansion => {
         assert(expansion.mode === 'remote');
         return runMatrix(expansion.endpoint);
       });
