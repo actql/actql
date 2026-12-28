@@ -15,6 +15,7 @@ priv enum HttpSourceStopFixture {
   ProviderPlain403
   DuplicateTypedKey
   DuplicateOriginalKey
+  DuplicateOriginalQueryKey
   MissingJsonKeys
   MissingTypedKeys
   ExhaustedQuotaAfterChild
@@ -241,12 +242,14 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       ProviderPlain403,
       DuplicateTypedKey,
       DuplicateOriginalKey,
+      DuplicateOriginalQueryKey,
       MissingJsonKeys,
       MissingTypedKeys,
       ExhaustedQuotaAfterChild,
       ExhaustedAllowanceAfterChild,
     ] {
-    let declaration = if scenario is DuplicateOriginalKey {
+    let declaration = if scenario
+      is (DuplicateOriginalKey | DuplicateOriginalQueryKey) {
       let schema =
         #|{"id":{"nullable":false,"type":"number"}}
       Some(
@@ -286,7 +289,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     }
     let plan = effect_operation_source_plan_fixture(
       source_declaration=declaration,
-      whole_inputs=true,
+      whole_inputs=!(scenario is DuplicateOriginalQueryKey),
       provider=Some(provider),
     )
     let (input, initial, ledger, capacity) = effect_parent_test_preparation(
@@ -301,14 +304,24 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       plan.request,
       plan,
     ).unwrap()
-    let (declaration, _) = plan.whole_sources[0].unwrap()
-    let (read, original, acquisition, source) = begin_installed_effect_managed_whole_source_read(
-      owner,
-      plan.prepared,
-      plan.request,
-      declaration,
-      0,
-    ).unwrap()
+    let (selected, read) = if scenario is DuplicateOriginalQueryKey {
+      let (read, original, acquisition, capacity) = begin_installed_effect_managed_source_read(
+        owner,
+        plan.declarations[0],
+        0,
+      ).unwrap()
+      (OriginalQueryRead(read, original, acquisition, capacity), read)
+    } else {
+      let (declaration, _) = plan.whole_sources[0].unwrap()
+      let (read, original, acquisition, source) = begin_installed_effect_managed_whole_source_read(
+        owner,
+        plan.prepared,
+        plan.request,
+        declaration,
+        0,
+      ).unwrap()
+      (OriginalWholeRead(read, original, acquisition, source), read)
+    }
     let current = Ref(true)
     let can_stop = Ref(false)
     let sent = []
@@ -318,7 +331,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
     let close_requests = Ref(0)
     let before = @resources.ledger_usage(ledger)
     let captured = capture_installed_http_source(
-      OriginalWholeRead(read, original, acquisition, source),
+      selected,
       ledger,
       "stop-original-http-source",
       {
@@ -413,7 +426,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                   position: Done,
                 }),
               )
-            DuplicateOriginalKey =>
+            DuplicateOriginalKey | DuplicateOriginalQueryKey =>
               Ok(
                 Rows({
                   rows_wire: "[{\"id\":1}]",
@@ -469,6 +482,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             !(scenario
             is (DuplicateTypedKey
             | DuplicateOriginalKey
+            | DuplicateOriginalQueryKey
             | ExhaustedQuotaAfterChild
             | ExhaustedAllowanceAfterChild))
           ) {
@@ -555,6 +569,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
       Err(Row(InputKeys(DuplicateKey(0, 1)))) if scenario
         is DuplicateOriginalKey => ()
+      Err(Row(Residual(Execution(InputKey(_, DuplicateKey(0, 1)))))) if scenario
+        is DuplicateOriginalQueryKey => ()
       Err(ForeignResponse) if scenario is (MissingJsonKeys | MissingTypedKeys) =>
         ()
       Err(ProviderQuotaExhausted) if scenario is ExhaustedQuotaAfterChild => ()
@@ -584,6 +600,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       | RetryAfterStatus
       | DuplicateTypedKey
       | DuplicateOriginalKey
+      | DuplicateOriginalQueryKey
       | ExhaustedQuotaAfterChild
       | ExhaustedAllowanceAfterChild) {
       assert_eq(sent, [(0, "/read"), (1, "/read")])
@@ -593,6 +610,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
           RetryAfterStatus => 0
           DuplicateTypedKey
           | DuplicateOriginalKey
+          | DuplicateOriginalQueryKey
           | ExhaustedQuotaAfterChild
           | ExhaustedAllowanceAfterChild => 2
           _ => 1
@@ -626,6 +644,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         BeforeReceipt => 0L
         DuplicateTypedKey
         | DuplicateOriginalKey
+        | DuplicateOriginalQueryKey
         | ExhaustedQuotaAfterChild
         | ExhaustedAllowanceAfterChild => 8L
         _ => 4L
