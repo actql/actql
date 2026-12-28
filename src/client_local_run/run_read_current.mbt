@@ -102,16 +102,17 @@ fn local_run_read_permitted(
   definition : @publication.PublicationContract,
   admission : @authorization.LocalReadAdmission?,
 ) -> Bool {
-  match admission {
-    None => @authorization.evaluate_account(account, tuple) is Allow(_)
-    Some(read) =>
-      read.permits(
-        account,
-        tuple,
+  @authorization.local_read_permitted(
+    account,
+    tuple,
+    admission.map(read => {
+      (
+        read,
         @publication.publication_contract_identity(definition),
         @host.client_request_authority_scope_cid(request),
       )
-  }
+    }),
+  )
 }
 
 ///|

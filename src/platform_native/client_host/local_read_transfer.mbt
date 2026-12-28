@@ -231,11 +231,12 @@ fn NativeLocalJournalCapture::observation_allowed(
   account : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
 ) -> Bool {
-  match self.read_transfer {
-    None => self.evaluate_read_account(account, tuple) is Allow(_)
-    Some(read) =>
-      read.admission.permits(account, tuple, read.subject, read.scope)
-  }
+  @authorization.local_read_permitted(
+    account,
+    tuple,
+    self.read_transfer.map(read => (read.admission, read.subject, read.scope)),
+    evaluate=(current, tuple) => self.evaluate_read_account(current, tuple),
+  )
 }
 
 ///|

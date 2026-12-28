@@ -172,21 +172,39 @@ test "read Transfer rejects missing, stale, foreign and non-immediate answers" {
     assert_true(read.pending() is None)
   }
   let changed = account(Allow)
+  let evaluations = Ref(0)
+  let evaluate = (current, tuple) => {
+    evaluations.val += 1
+    evaluate_account(current, tuple)
+  }
+  assert_false(local_read_permitted(original, tuple, None, evaluate~))
+  assert_true(local_read_permitted(changed, tuple, None, evaluate~))
+  assert_false(local_read_permitted(account(Deny), tuple, None, evaluate~))
   let stale = prepare(["reader"]).unwrap()
   assert_false(stale.receive(changed, Permit(binding, [])))
   let admitted = prepare(["reader"]).unwrap()
   assert_true(admitted.receive(original, Permit(binding, [])))
-  assert_false(admitted.permits(changed, tuple, run, scope))
-  assert_false(admitted.permits(original, tuple, scope, scope))
-  assert_false(admitted.permits(original, tuple, run, run))
+  for
+    read in [
+      (admitted, scope, scope),
+      (admitted, run, run),
+      (stale, run, scope),
+    ] {
+    assert_false(local_read_permitted(original, tuple, Some(read), evaluate~))
+  }
+  let original_read = Some((admitted, run, scope))
+  assert_false(local_read_permitted(changed, tuple, original_read, evaluate~))
   assert_false(
-    admitted.permits(
+    local_read_permitted(
       original,
       { ..tuple, resource: "result/other", },
-      run,
-      scope,
+      original_read,
+      evaluate~,
     ),
   )
-  assert_true(admitted.permits(account(Delegate), tuple, run, scope))
+  assert_true(
+    local_read_permitted(account(Delegate), tuple, original_read, evaluate~),
+  )
+  assert_eq(evaluations.val, 3)
   assert_eq(memo.evaluation_count(), 2)
 }

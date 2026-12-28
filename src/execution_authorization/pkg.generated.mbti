@@ -98,6 +98,8 @@ pub let local_original_result_read_entry_id : String
 
 pub let local_original_result_read_resource : String
 
+pub fn local_read_permitted(AdmittedAccountConfiguration, AccessTuple, (LocalReadAdmission, String, String)?, evaluate? : (AdmittedAccountConfiguration, AccessTuple) -> AccountOutcome) -> Bool
+
 pub fn local_result_read_authority_resource(AdmittedAccountConfiguration, AccessTuple, Bool) -> String?
 
 pub fn local_standard_account_configuration(LocalStandardAccountSubjects) -> Result[String, LocalStandardProfileIssue]

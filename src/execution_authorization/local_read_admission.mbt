@@ -122,6 +122,23 @@ pub fn LocalReadAdmission::permits(
 }
 
 ///|
+/// Authorize one observation using either its original admission or the
+/// current Account decision. An existing admission must match the exact
+/// subject, context and tuple. Only reads without one evaluate the direct decision.
+pub fn local_read_permitted(
+  current : AdmittedAccountConfiguration,
+  tuple : AccessTuple,
+  admission : (LocalReadAdmission, String, String)?,
+  evaluate~ : (AdmittedAccountConfiguration, AccessTuple) -> AccountOutcome = evaluate_account,
+) -> Bool {
+  match admission {
+    Some((read, subject, context)) =>
+      read.permits(current, tuple, subject, context)
+    None => evaluate(current, tuple) is Allow(_)
+  }
+}
+
+///|
 /// Keep the original installed role independent from the named decision.
 pub fn LocalReadAdmission::result_read_resource(
   self : Self,
