@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {execFile, execFileSync, fork} from 'node:child_process';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from
+import {mkdir, mkdtemp, readFile, rename, rm, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
 import {realpathSync} from 'node:fs';
@@ -21,6 +21,7 @@ import {promisify} from 'node:util';
 import type {AddressInfo} from 'node:net';
 import {readOriginalModelCalls} from '../../../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {nativeJoinedFileInput} from '../../../../scripts/fixtures/native-joined-model-run.mjs';
+import {projectListingPolicy} from '../../../../scripts/fixtures/native-file-model-effect-policy.mjs';
 import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.mjs';
 import {writeAdoptedModelAuthorization} from '../../../../scripts/fixtures/adopted-model-authorization.mjs';
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
@@ -147,11 +148,61 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
   return {configured, authorization, environmentCid, calls: () => peer.seen().length};
 }
 
+// Explain against the same physical Project before adopting the Model policy.
+// The preview has its own Host, Account and Store and never submits a Run.
+async function prepareProjectListing(root: string, destination: string, artifactDirectory: string,
+  artifact: Parameters<typeof writeFiniteValuesOperatorFixture>[0]['artifact']) {
+  const directory = join(root, 'preview');
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory, resultName: 'answer'});
+  const data = join(root, 'data');
+  await mkdir(data, {mode: 0o700});
+  await writeFile(join(data, 'urgent'), 'original listing input\n', {mode: 0o600, flag: 'wx'});
+  const documents = {
+    'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
+    'connectors.json': {version: 'actql-connectors/0.1', connections: {
+      files: {connector: 'local', root: '../../data', tables: {}, resourceClassifications: {files: 'internal'}},
+    }},
+  };
+  for (const [name, document] of Object.entries(documents)) {
+    for (const dir of [source, destination]) {
+      await writeFile(join(dir, name), canonicalJson(document), {mode: 0o600, flag: 'wx'});
+    }
+  }
+  const files = Object.keys(documents);
+  const access = {...residentSourceFixturePermission('read-project-files', 'files', 'read'),
+    connection: {any_of: ['files']}};
+  const configPath = join(source, 'config.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  config.native.local.installation_files = [...config.native.local.installation_files, ...files].sort();
+  await writeFile(configPath, canonicalJson(config));
+  const accountPath = join(source, 'account.json');
+  const account = JSON.parse(await readFile(accountPath, 'utf8'));
+  account.entries = [...account.entries, access].sort((a, b) => a.entry_id.localeCompare(b.entry_id));
+  await writeFile(accountPath, canonicalJson(account));
+  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
+  const client = await connectLocal({mode: 'local', durability: 'durable', installation: {directory}});
+  try {
+    const preview = await client.explain('SELECT path FROM LIST_FILES(files)', {format: 'sql'});
+    const [listing, extra] = preview.context.items.filter(item => item.kind === 'source');
+    assert(listing && extra === undefined);
+    assert.equal(listing.link_state, 'linked');
+    assert.equal(listing.source_view.connector, 'files');
+    assert.equal(listing.source_view.resource, 'files');
+    return {files, access, dataPolicy: projectListingPolicy(listing.source_view.contract_cid),
+      changeListing: () => rename(join(data, 'urgent'), join(data, 'changed'))};
+  } finally {
+    await client.close();
+  }
+}
+
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource, valuesModel = false, storeObjects, resultStoreBytes, modelItems = 1, modelApproval = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false, reversedProfiles = false, fileInput, issueSource,
+  projectFile = false, valuesModel = false, storeObjects, resultStoreBytes, modelItems = 1, modelApproval = false}: {
+    faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
     reversedProfiles?: boolean;
     fileInput?: 'rows' | 'model';
+    projectFile?: boolean;
     issueSource?: GithubCommentRow;
     valuesModel?: boolean;
     storeObjects?: number;
@@ -195,7 +246,8 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   }
   // The combined root retains eight Model evidence objects and the seed Result.
   // Its later GitHub Effect uses the same Store.
-  const combined = existingCombined || twoMappings || fileInput === 'model' || valuesModel;
+  const withModel = existingCombined || fileInput === 'model' || projectFile || valuesModel;
+  const combined = withModel || twoMappings;
   const objectLimit = storeObjects ?? (combined ? 16 : undefined);
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
     directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer',
@@ -230,9 +282,10 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
       classification: 'internal', unknown_provenance: false})];
     await writeFile(readPath, canonicalJson(read));
   }
-  const model = existingCombined || fileInput === 'model' || valuesModel
+  const project = projectFile ? await prepareProjectListing(root, source, artifactDirectory, artifact) : undefined;
+  const model = withModel
     ? await addRetainedModel(t, source, artifactDirectory, artifact.localRuntime.sha256,
-        adoptedPrincipal, adoptedConnection, files === undefined ? undefined : canonicalJson(files.effectivePolicy()), modelItems)
+        adoptedPrincipal, adoptedConnection, files === undefined ? project?.dataPolicy : canonicalJson(files.effectivePolicy()), modelItems)
     : undefined;
   const sitePath = join(source, 'github-site.json');
   const issuerFile = 'effect-issuer.json';
@@ -269,7 +322,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   {...entry('retained-model-sign', 'allow', adoptedConnection, 'key/' + model.authorization.hostKey, 'sign'),
     principal: {any_of: [model.authorization.attester]}}];
   const fileAccess = files?.resources.map(resource =>
-    entry('read-file-' + resource, 'allow', files.connection, resource, 'read')) ?? [];
+    entry('read-file-' + resource, 'allow', files.connection, resource, 'read')) ?? (project ? [project.access] : []);
   const sourceAccess = issueSource === undefined ? [] : [
     entry('read-original-issue', 'allow', 'github:gh-hello', 'issues', 'read'),
     residentSourceFixturePermission('capture-original-issue', 'row-source-acquired', 'write'),
@@ -349,7 +402,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const originals = {profile_file: basename(effectProfilePath), site_file: basename(sitePath),
     publication_file: basename(publicationPath), issuer_file: issuerFile};
   let otherMapping;
-  const selectedFiles = new Set(Object.values(originals));
+  const selectedFiles = new Set([...Object.values(originals), ...(project?.files ?? [])]);
   if (twoMappings) {
     // Two Mapping profiles share the same signed Site, publication, and issuer.
     const documents = {...originals, profile_file: 'other-effect.json'};
@@ -388,6 +441,8 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     config.native.local.source_file = 'config.json';
     config.native.source = {kind: 'https_site', site_file: basename(sitePath), profile_wire: JSON.stringify(sourceProfile)};
     selectedFiles.add(sourcePublication);
+  }
+  if (issueSource !== undefined || project !== undefined) {
     const readPath = join(source, 'read-installation.json');
     const read = JSON.parse(await readFile(readPath, 'utf8'));
     delete read.native.result_read.data_policy_cids;
@@ -411,6 +466,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const observeJournal = existingCombined ? observeCombinedRunJournal(hostRoot) : undefined;
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory: hostRoot,
     configurationDirectory: source, initializeSigning: true});
+  if (project) await publishSource({directory: hostRoot, projectDirectory: source});
   let original: RunReference | undefined;
   if (model !== undefined && existingCombined) {
     const priorHost = await openHost();
@@ -438,7 +494,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     adopted: {...adoptedAuthorization, accountPath, transport: adoptedTransport}});
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
-  return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
+  return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved, project,
     original, observeJournal, model, cert: tlsCertificate.toString('utf8'), resolvedEffectCredentials: () => resolvedEffectCredentials,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
@@ -1263,22 +1319,35 @@ test('a lost Model settlement COMMIT response does not become Store capacity fai
   assert.deepEqual(commentSends(setup.api), []);
 });
 
-type SignedModelSource = 'source-free' | 'declared-file';
+function projectModelCapacityProgram() {
+  return {version: 'actql/0.1', id: 'project-model-store-capacity', stages: [
+    {id: 'model', inputs: {files: {connector: 'files', resource: 'files', view: 'records',
+      request: {paths: null, glob: null}}},
+    steps: [{select: [{id: 'path'}]}, {assert_rows: {unique_by: ['id']}},
+      {infer: {contract: 'model-task:packed-risk.v1', key: 'id', input: {text: {field: 'id'}}}, as: 'answers'}],
+    results: {rows: {from: 'answers', fields: ['id', 'outcome', 'value']}}},
+  ], results: {answer: {from: {stage: 'model', result: 'rows'}}}};
+}
+
+type SignedModelSource = 'source-free' | 'declared-file' | 'project-file';
 
 async function signedModelFixture(t: TestContext, source: SignedModelSource,
   adoptedTransport: 'local' | 'https', storeObjects: number) {
-  const fromFile = source === 'declared-file';
   const setup = await installation(t, {
-    valuesModel: !fromFile, fileInput: fromFile ? 'model' : undefined,
+    valuesModel: source === 'source-free', fileInput: source === 'declared-file' ? 'model' : undefined,
+    projectFile: source === 'project-file',
     modelApproval: true, adoptedTransport, storeObjects,
   });
-  return {setup, program: fromFile ? fileModelCapacityProgram() : modelProgram};
+  const program = source === 'project-file' ? projectModelCapacityProgram()
+    : source === 'declared-file' ? fileModelCapacityProgram() : modelProgram;
+  return {setup, program};
 }
 
 for (const [source, storeObjects, expectedSettlement] of [
-  ['source-free', 8, false], ['source-free', 11, true], ['declared-file', 13, true],
+  ['source-free', 8, false], ['source-free', 11, true], ['declared-file', 13, true], ['project-file', 12, true],
 ] as const) for (const adoptedTransport of ['local', 'https'] as const) {
-  const label = source === 'source-free' ? 'signed Model' : 'a declared File feeds a signed Model';
+  const label = source === 'source-free' ? 'signed Model'
+    : source === 'project-file' ? 'a Project File feeds a signed Model' : 'a declared File feeds a signed Model';
   test(`${label} Store capacity ${storeObjects} over ${adoptedTransport}`, async t => {
     const {setup, program} = await signedModelFixture(t, source, adoptedTransport, storeObjects);
     const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
@@ -1292,6 +1361,7 @@ for (const [source, storeObjects, expectedSettlement] of [
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.ok(waiting.checkpoint);
     assert.equal(setup.model?.calls(), 0);
+    await setup.project?.changeListing();
     const {items} = await client.checkpoints({checkpointId: waiting.checkpoint.id});
     assert.equal(items.length, 1);
     const [checkpoint] = items;
@@ -1420,6 +1490,13 @@ test('a declared File feeds a signed Model whose Result exceeds Store capacity o
 test('a declared File feeds a Model resumed by Native CLI with registered declarations', t =>
   checkNativeSignedModel(t, 'declared-file', 14, 'succeeded'));
 
+// One Project listing retains three input objects alongside nine Model objects.
+test('a Project File feeds a signed Model whose Result exceeds Store capacity over Native CLI', t =>
+  checkNativeSignedModel(t, 'project-file', 12, 'failed'));
+
+test('a Project File feeds a Model resumed by Native CLI with registered declarations', t =>
+  checkNativeSignedModel(t, 'project-file', 13, 'succeeded'));
+
 async function checkNativeSignedModel(t: TestContext, source: SignedModelSource, storeObjects: number,
   expected: 'failed' | 'succeeded') {
   const {setup, program} = await signedModelFixture(t, source, 'local', storeObjects);
@@ -1439,6 +1516,7 @@ async function checkNativeSignedModel(t: TestContext, source: SignedModelSource,
   const checkpoint = waiting.checkpoint?.checkpoint_id ?? waiting.checkpoint?.id;
   assert.equal(typeof checkpoint, 'string');
   assert.equal(setup.model?.calls(), 0);
+  await setup.project?.changeListing();
 
   const lookup: {ref: RunReference; phase: string; history: string; submissionRef: typeof submissionRef} =
     JSON.parse((await native('lookup-submission', '--submission-ref-file', submissionFile)).stdout);
@@ -1490,7 +1568,9 @@ async function checkNativeSignedModel(t: TestContext, source: SignedModelSource,
     const reading = native('read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
       '--format', 'jsonl', '--attempt-id', 'native-file-model-answer-read', '--max-output-bytes', '65536');
     rows = (await reading).stdout.trimEnd().split('\n').map(line => JSON.parse(line));
-    assert.deepEqual(rows, [{id: 'I_7', outcome: 'ok'}]);
+    assert.deepEqual(rows, source === 'project-file'
+      ? [{id: 'urgent', outcome: 'ok', value: {reason: null, risk: 'high'}}]
+      : [{id: 'I_7', outcome: 'ok'}]);
     pids.push(reading.child.pid);
   }
   const cold = await readColdSaved({...setup.coldInput(lookup.ref, available), submissionRef,

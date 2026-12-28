@@ -1,3 +1,5 @@
+import {canonicalJson, contentCid} from './configuration-wire.mjs';
+
 // Independently derived from the declared File Relation and its typed View.
 // The installed issuer supplies the actual evidence and both policy CIDs.
 const dataPolicy = 'sha256:96fb9e334b987ad725901633886e3a81af77b1352b997e27ea08f5d8eb252152';
@@ -12,4 +14,17 @@ export function nativeFileModelEffectPolicy() {
   });
   return {modelRawDataPolicy: expectedPolicy(), finalResultPolicy: expectedPolicy(),
     modelRawResponseViews: new Map([[response, view]])};
+}
+
+// The Project listing View is bound to the installation's actual file root.
+export function projectListingPolicy(listingView: string) {
+  const source_ref = 'connector://files/files#records';
+  const source_data_policy_cid = contentCid({schema: 'actql.contract/0.1', id: 'files/files/records/policy',
+    version: 'local/0.1', kind: 'data_policy', body: {
+      version: 'actql-source-data-policy/0.1', source_ref, classification: 'internal',
+    }});
+  const response = contentCid({version: 'actql-source-response-policy/0.1', classification: 'internal',
+    minimum_classification: null, source_data_policy_cid, source_ref, source_view_contract_cid: listingView});
+  return canonicalJson({version: 'actql-effective-data-policy/0.1', classification: 'unknown',
+    unknown_provenance: true, source_data_policy_cids: [source_data_policy_cid], source_response_policy_cids: [response]});
 }
