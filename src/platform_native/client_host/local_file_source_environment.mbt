@@ -356,11 +356,17 @@ fn native_local_source_publication_from_members(
   aliases : Array[Json],
   updates : Array[Json]?,
   original_catalog? : @environment.CatalogContents,
+  store_targets~ : Array[Json]? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
-  native_local_file_publication_wire(environment, aliases, updates).bind(wire => {
+  native_local_file_publication_wire(
+    environment,
+    aliases,
+    updates,
+    store_targets~,
+  ).bind(wire => {
     let prepared = match original_catalog {
       Some(catalog) =>
         @source_publication.prepare_published_query_environment_with_original_catalog(
@@ -380,6 +386,7 @@ fn native_local_file_publication_wire(
   environment : @checked.CheckEnvironment,
   aliases : Array[Json],
   updates : Array[Json]?,
+  store_targets~ : Array[Json]? = None,
 ) -> Result[String, NativeLocalFilePreparationIssue] {
   let fields = {
     "environmentCid": Json::string(
@@ -389,6 +396,9 @@ fn native_local_file_publication_wire(
   }
   if updates is Some(targets) {
     fields["updateTargets"] = Json::array(targets)
+  }
+  if store_targets is Some(targets) {
+    fields["storeTargets"] = Json::array(targets)
   }
   let body = Json::object(fields)
   guard local_project_mock_relation_wire(body) is Ok(wire) else {
@@ -580,6 +590,11 @@ pub fn native_local_request_source_publication(
     @source_publication.PreparedPublishedQueryEnvironment,
     String,
   ),
+  project_file~ : (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  )? = None,
   registered~ : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
@@ -591,7 +606,8 @@ pub fn native_local_request_source_publication(
     ) else {
       return Err(Environment)
     }
-    if sources is None &&
+    if project_file is None &&
+      sources is None &&
       installed.map(source => source.originals.is_empty()).unwrap_or(true) {
       return Ok((prepared, wire))
     }
@@ -629,6 +645,31 @@ pub fn native_local_request_source_publication(
     ) catch {
       FilePreparationStop(issue) => return Err(issue)
     }
+  }
+  let store_targets = if project_file
+    is Some((file_environment, prepared, wire)) {
+    guard @source_publication.prepared_published_query_environment_publication_matches(
+      prepared, file_environment, wire,
+    ) else {
+      return Err(Environment)
+    }
+    let file = native_local_file_environment_json(wire) catch {
+      FilePreparationStop(issue) => return Err(issue)
+    }
+    aliases.append(native_local_file_environment_array(file, "aliases")) catch {
+      FilePreparationStop(issue) => return Err(issue)
+    }
+    match file {
+      Object(fields) =>
+        match fields.get("storeTargets") {
+          Some(Array(targets)) => Some(targets)
+          None => None
+          _ => return Err(Environment)
+        }
+      _ => return Err(Environment)
+    }
+  } else {
+    None
   }
   let mut updates = sources.map(files => {
     native_local_file_effect_update_aliases(files.effect_writes, file_visible)
@@ -692,6 +733,7 @@ pub fn native_local_request_source_publication(
       aliases,
       updates,
       original_catalog?,
+      store_targets~,
     )
   })
 }

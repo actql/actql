@@ -141,6 +141,25 @@ test "a project REST alias uses the Account's physical connection" {
   }).unwrap()
   let authored =
     #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"alias-only","outcome":"allow","principal":{"any_of":["local-cli"]},"connection":{"any_of":["work_calendar"]},"resource":{"any_of":["calendars"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+  let resume_binding = (
+    environment : @checked.CheckEnvironment,
+    account_cid : String,
+  ) => {
+    @host.client_checkpoint_installation_resume_binding({
+      owner_principal: "local-cli",
+      account_id: Some("local-cli"),
+      configuration_cid: Some(account_cid),
+      source_configuration_cid: None,
+      effect_target: None,
+      effect_targets: None,
+      sources: None,
+      site_key: "actql-remote-host",
+      realization_key: "source-free-values",
+      environment_cid: @checked.checking_environment_cid(environment),
+      authority_scope_cid: "sha256:" + "a".repeat(64),
+    }).unwrap()
+  }
+  let bindings = []
   for (wire, allowed) in [(standard, true), (authored, false)] {
     let account = @authorization.admit_account_configuration_json(wire).unwrap()
     let check = @host.prepare_funded_client_project_read_check(
@@ -172,7 +191,33 @@ test "a project REST alias uses the Account's physical connection" {
       assert_eq(aliases.length(), 0)
     }
     assert_true(account.retains_original_bytes(@utf8.encode(wire)))
+    bindings.push(
+      resume_binding(check.environment, account.configuration_cid()),
+    )
   }
+  let account = @authorization.admit_account_configuration_json(standard).unwrap()
+  let pending : @checkpoint.ResumeIntentView = {
+    state: ResumePending,
+    generation: 0L,
+    claimant: "",
+    lease_expires_ms: 0L,
+  }
+  let claim = current => {
+    @checkpoint.decide_resume_claim(
+      pending,
+      "worker",
+      1000L,
+      500L,
+      bindings[0],
+      current,
+    )
+  }
+  assert_true(claim(bindings[0]) is Ok(ClaimIntent(1L, 1500L)))
+  assert_true(claim(bindings[1]) is Ok(ClaimInvalidated(1L)))
+  assert_true(
+    claim(resume_binding(base, account.configuration_cid()))
+    is Ok(ClaimInvalidated(1L)),
+  )
 }
 
 ///|

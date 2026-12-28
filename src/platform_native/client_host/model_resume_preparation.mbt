@@ -988,6 +988,14 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         NativeLocalModelApprovalIssue::ModelAuthorizationAdoption(issue)
       })
     }
+    let prepare_project_environment = environment => {
+      self
+      .prepare_project_request_http_check(environment, policy)
+      .map(project => {
+        project.map(check => check.environment).unwrap_or(environment)
+      })
+      .map_err(issue => ModelAuthorizationAdoption(issue))
+    }
     if project_selection is Some(cid) {
       return self.project_file_model_recovery_approval_in_original_read(
         settings,
@@ -1006,6 +1014,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
             Ok((context.environment, sources.declared_file()))
           })
         },
+        prepare_environment=prepare_project_environment,
       )
     }
     if settings.source_file is None {
@@ -1036,11 +1045,11 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         check
         .map_err(_ => ModelAuthorizationBindingUnavailable)
         .bind(project => {
-          self.source_free_model_approval_in_original_read(
-            settings,
-            authorization,
-            project.unwrap_or(environment),
-          )
+          prepare_project_environment(project.unwrap_or(environment)).bind(check => {
+            self.source_free_model_approval_in_original_read(
+              settings, authorization, check,
+            )
+          })
         })
       })
     }

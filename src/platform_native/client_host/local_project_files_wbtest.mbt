@@ -24,6 +24,61 @@ test "Project file Media Type uses the last path suffix" {
 }
 
 ///|
+test "a mixed Project Check publishes the File and HTTP aliases of the same environment" {
+  let declaration = relation_snapshot_fixture_declaration()
+  let view = declaration.views[0]
+  let (wire, cid) = relation_snapshot_fixture_environment(declaration)
+  let environment = @host.admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let publication = name => {
+    let source_alias = NativeLocalSourceQueryAlias::{
+      name,
+      source_ref: view.source_ref,
+      view_cid: view.view_cid,
+      schema_cid: view.carrier_schema_cid,
+    }
+    native_local_source_publication_from_members(
+      environment,
+      [source_alias.publication_member()],
+      None,
+    )
+  }
+  let (file, file_wire) = publication("local.events").unwrap()
+  let (http, http_wire) = publication("http.records").unwrap()
+  let (mixed, _) = native_local_request_source_publication(
+    environment,
+    None,
+    project=(environment, http, http_wire),
+    project_file=Some((environment, file, file_wire)),
+  ).unwrap()
+  for query in ["SELECT id FROM local.events", "SELECT id FROM http.records"] {
+    assert_true(
+      @source_publication.lower_prepared_published_query(
+        mixed,
+        environment,
+        query,
+        @frontend.Sql,
+        None,
+      )
+      is Ok(_),
+    )
+  }
+  assert_true(
+    native_local_request_source_publication(
+      environment,
+      None,
+      project=(environment, http, http_wire),
+      project_file=Some((environment, file, http_wire)),
+    )
+    is Err(Environment),
+  )
+}
+
+///|
 test "a Project Check retains the declared File aliases visible to the same reader" {
   let declaration = relation_snapshot_fixture_declaration()
   let view = declaration.views[0]

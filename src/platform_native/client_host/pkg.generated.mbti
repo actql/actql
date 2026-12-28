@@ -452,7 +452,7 @@ pub fn native_local_request_lookup_subject(String) -> String?
 
 pub fn native_local_request_provider_factory() -> (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]
 
-pub fn native_local_request_source_publication(@program_check.CheckEnvironment, NativeLocalDeclaredFileSources?, installed? : NativeLocalInstalledSources?, journal? : NativeLocalJournalCapture?, checking? : (NativeLocalJournalCapture, String, String)?, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?, project? : (@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), registered? : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
+pub fn native_local_request_source_publication(@program_check.CheckEnvironment, NativeLocalDeclaredFileSources?, installed? : NativeLocalInstalledSources?, journal? : NativeLocalJournalCapture?, checking? : (NativeLocalJournalCapture, String, String)?, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?, project? : (@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), project_file? : (@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String)?, registered? : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)?) -> Result[(@client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 
 pub fn native_local_result_delivery_preparation_capacity(Int32, Int32, Int32, Int32) -> (Int64, Int64, Int64)?
 
