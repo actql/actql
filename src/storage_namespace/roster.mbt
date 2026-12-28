@@ -532,7 +532,7 @@ fn other_namespaces() -> Array[Namespace] {
     namespace_row(
       "native_expired_review_cursor",
       Control,
-      "Store authority CID",
+      "Store authority CID for connection recovery or open-host/<Store authority CID> for submission recovery",
       "Native Store Review recovery",
     ),
     namespace_row(

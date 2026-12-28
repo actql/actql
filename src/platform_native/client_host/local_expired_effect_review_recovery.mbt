@@ -2,7 +2,7 @@
 const NATIVE_EXPIRED_REVIEW_CURSOR : String = "native_expired_review_cursor"
 
 ///|
-const NATIVE_OPEN_HOST_EXPIRED_REVIEW_CURSOR : String = "native_open_host_expired_review_cursor"
+const NATIVE_OPEN_HOST_EXPIRED_REVIEW_CURSOR_PREFIX : String = "open-host/"
 
 ///|
 const NATIVE_EXPIRED_REVIEW_PAGE_SIZE : Int32 = 16
@@ -293,11 +293,12 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
         Err(issue) => return Err(Journal(issue))
       }
       let reads = operations.reads
-      // Submission maintenance skips originals that connection recovery can retire.
-      let cursor_namespace = if open_host_only {
-        NATIVE_OPEN_HOST_EXPIRED_REVIEW_CURSOR
+      // Connection recovery keeps its bare Store authority CID. The prefix
+      // belongs to submission maintenance and cannot begin a Store CID.
+      let cursor_key = if open_host_only {
+        NATIVE_OPEN_HOST_EXPIRED_REVIEW_CURSOR_PREFIX + authority
       } else {
-        NATIVE_EXPIRED_REVIEW_CURSOR
+        authority
       }
       // Without Review ciphertext there is no expiry work. Reset any old
       // position even if its last pass ended on an exactly full page.
@@ -307,7 +308,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
         Err(issue) => return Err(Journal(issue))
       }
       let (previous, after) = match
-        (reads.read_bounded)(cursor_namespace, authority, 512L) {
+        (reads.read_bounded)(NATIVE_EXPIRED_REVIEW_CURSOR, cursor_key, 512L) {
         Ok(row) => {
           let key = @utf8.decode(row.body) catch {
             _ => return Err(Journal(CustodyLost))
@@ -341,7 +342,7 @@ pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original
       next
       .bind(next => {
         host.journal.save_expired_review_position(
-          cursor_namespace, authority, previous, next, operations,
+          cursor_key, previous, next, operations,
         )
       })
       .map_err(issue => Journal(issue))
@@ -551,8 +552,7 @@ fn NativeLocalHostConnection::settle_cold_effect_stop(
 ///|
 fn NativeClientRunJournal::save_expired_review_position(
   self : Self,
-  cursor_namespace : String,
-  authority : String,
+  cursor_key : String,
   previous : @sqlite.NativeJournalValue?,
   next : String?,
   operations : NativeClientJournalOperationAccess,
@@ -565,23 +565,24 @@ fn NativeClientRunJournal::save_expired_review_position(
       let result = match (previous, next) {
         (Some(original), Some(key)) =>
           (operations.compare_exchange)(
-            cursor_namespace,
-            authority,
+            NATIVE_EXPIRED_REVIEW_CURSOR,
+            cursor_key,
             original.revision,
             @utf8.encode(key),
           ).map(_ => ())
         (Some(original), None) =>
           (operations.remove_exact)(
-            cursor_namespace,
-            authority,
+            NATIVE_EXPIRED_REVIEW_CURSOR,
+            cursor_key,
             original.revision,
             original.body,
           )
         (None, Some(key)) =>
-          (operations.insert)(cursor_namespace, authority, @utf8.encode(key)).map(_ => {
-              ()
-            },
-          )
+          (operations.insert)(
+            NATIVE_EXPIRED_REVIEW_CURSOR,
+            cursor_key,
+            @utf8.encode(key),
+          ).map(_ => ())
         (None, None) => Ok(())
       }
       result.map_err(issue => Physical(issue))

@@ -564,13 +564,27 @@ test "submission review maintenance does not advance the connection recovery cur
         let cursor = () => {
           database.read("native_expired_review_cursor", authority)
         }
+        let submission_cursor = () => {
+          database.read(
+            "native_expired_review_cursor",
+            "open-host/" + authority,
+          )
+        }
         for now_ms in [delete_at - 1L, delete_at] {
           assert_eq(pass(true, now_ms), ["", ..keys[0:15]])
           assert_true(cursor() is Err(@sqlite.NotFound))
+          let limited = submission_cursor().unwrap()
+          assert_eq((limited.body, limited.revision), (b"0p", 0L))
           assert_eq(pass(false, now_ms), ["", ..keys[0:15]])
           let normal = cursor().unwrap()
-          assert_eq(normal.body, b"0p")
+          assert_eq((normal.body, normal.revision), (b"0p", 0L))
+          let still_limited = submission_cursor().unwrap()
+          assert_eq(
+            (still_limited.body, still_limited.revision),
+            (limited.body, limited.revision),
+          )
           assert_eq(pass(true, now_ms), ["0p", locator])
+          assert_true(submission_cursor() is Err(@sqlite.NotFound))
           let still_normal = cursor().unwrap()
           assert_eq(
             (still_normal.body, still_normal.revision),
@@ -579,6 +593,7 @@ test "submission review maintenance does not advance the connection recovery cur
           assert_held()
           assert_eq(pass(false, now_ms), ["0p", locator])
           assert_true(cursor() is Err(@sqlite.NotFound))
+          assert_true(submission_cursor() is Err(@sqlite.NotFound))
           if now_ms < delete_at {
             assert_held()
           }
