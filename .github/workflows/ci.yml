@@ -1465,8 +1465,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/warehouse-order"
           tap="$RUNNER_TEMP/warehouse-order/bigquery-original-key.tap"
           node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-original-key-public.fixture.mjs | tee "$tap"
-          grep -qx '# tests 4' "$tap"
-          grep -qx '# pass 4' "$tap"
+          grep -qx '# tests 5' "$tap"
+          grep -qx '# pass 5' "$tap"
           grep -qx '# skipped 0' "$tap"
       - name: Exercise original Snowflake keys through the matching SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.diagnostic_job == 'phase2-source-run' }}
@@ -1479,8 +1479,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/warehouse-order"
           tap="$RUNNER_TEMP/warehouse-order/snowflake-original-key.tap"
           node --test --test-concurrency=1 --test-reporter=tap scripts/fixtures/warehouse-original-key-public.fixture.mjs | tee "$tap"
-          grep -qx '# tests 4' "$tap"
-          grep -qx '# pass 4' "$tap"
+          grep -qx '# tests 5' "$tap"
+          grep -qx '# pass 5' "$tap"
           grep -qx '# skipped 0' "$tap"
 
       - name: Preserve the ordered warehouse contrasts
