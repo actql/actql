@@ -417,6 +417,16 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                   ),
                 )
               }
+              let prepare_environment = environment => {
+                local_command_registered_effect_check_in_original_read(
+                  capture,
+                  settings,
+                  environment,
+                  runtime=Some(runtime),
+                )
+                .map(check => check.environment)
+                .map_err(issue => @local_host.ModelAuthorizationAdoption(issue))
+              }
               if project_selection is Some(cid) {
                 return capture
                   .project_file_model_recovery_approval_in_original_read(
@@ -434,6 +444,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                       }
                       Ok((base, configuration.sources.declared_file()))
                     },
+                    prepare_environment~,
                   )
                   .map_err(_ => {
                     CommandApplication(
@@ -444,42 +455,44 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
               let environment = local_resume_environment(capture, configuration) catch {
                 ClientStop(message) => return Err(CommandApplication(message))
               }
+              let prepare_declared_environment = environment => {
+                self.prepare_declared_model_resume_environment(
+                  capture, configuration, environment, prepare_environment,
+                )
+              }
               match configuration.sources.declared_file() {
                 Some(source) if self.file.declared_sources() is None &&
                   self.project is None =>
                   capture.declared_file_model_recovery_approval_in_original_read(
-                    settings, authorization, environment, source,
+                    settings,
+                    authorization,
+                    environment,
+                    source,
+                    prepare_environment=prepare_declared_environment,
                   )
                 Some(source) =>
-                  capture.declared_file_model_approval_in_original_read(
-                    settings, authorization, environment, source,
-                  )
+                  prepare_declared_environment(environment).bind(environment => {
+                    capture.declared_file_model_approval_in_original_read(
+                      settings, authorization, environment, source,
+                    )
+                  })
                 None if configuration.sources.https_site() is Some(_) &&
                   configuration.sources.resident() is None =>
-                  capture.selected_source_model_approval_in_original_read(
-                    settings, authorization, environment,
-                  )
-                None => {
-                  let environment = if settings.source_file is None {
-                    // Rebuild the submission's registered declarations on
-                    // this Read before comparing its saved resume binding.
-                    let registered = local_command_registered_effect_check(
-                      Some(capture),
-                      settings,
-                      environment,
-                      runtime=Some(runtime),
-                    ) catch {
-                      ClientStop(message) =>
-                        return Err(CommandApplication(message))
-                    }
-                    registered.environment
-                  } else {
-                    environment
-                  }
+                  prepare_environment(environment).bind(environment => {
+                    capture.selected_source_model_approval_in_original_read(
+                      settings, authorization, environment,
+                    )
+                  })
+                None if settings.source_file is None =>
+                  prepare_environment(environment).bind(environment => {
+                    capture.source_free_model_approval_in_original_read(
+                      settings, authorization, environment,
+                    )
+                  })
+                None =>
                   capture.source_free_model_approval_in_original_read(
                     settings, authorization, environment,
                   )
-                }
               }
             }
             approval.map_err(_ => {
@@ -692,6 +705,50 @@ fn local_original_model_resume_issue(
     | ResumeFileUnavailable =>
       CommandApplication("LocalOriginalModelPreparationUnavailable")
   }
+}
+
+///|
+/// A declared File keeps the approval environment selected before any
+/// independent Project File declarations were offered to the original Run.
+fn LocalCommandPreparationOriginal::prepare_declared_model_resume_environment(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  environment : @checked.CheckEnvironment,
+  prepare_registered : (@checked.CheckEnvironment) -> Result[
+    @checked.CheckEnvironment,
+    @local_host.NativeLocalModelApprovalIssue,
+  ],
+) -> Result[
+  @checked.CheckEnvironment,
+  @local_host.NativeLocalModelApprovalIssue,
+] {
+  guard configuration.sources.allows_project_directory() &&
+    self.project.bind(project => project.mock_declarations) is None else {
+    return prepare_registered(environment)
+  }
+  capture
+  .project_source_selection_in_original_read()
+  .map_err(issue => @local_host.ModelAuthorizationAdoption(issue))
+  .bind(project => {
+    guard project is Some(selection) else {
+      return prepare_registered(environment)
+    }
+    capture
+    .prepare_selected_project_file_check(
+      selection,
+      environment,
+      configuration.settings.principal,
+    )
+    .map_err(_ => @local_host.ModelAuthorizationBindingUnavailable)
+    .bind(project => {
+      if project is Some(_) {
+        Ok(environment)
+      } else {
+        prepare_registered(environment)
+      }
+    })
+  })
 }
 
 ///|

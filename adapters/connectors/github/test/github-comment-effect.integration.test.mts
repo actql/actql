@@ -1337,6 +1337,62 @@ test('Native CLI settlement keeps the original Model Store capacity failure for 
     coldPid: cold.pid, runId: cold.runId}));
 });
 
+test('a declared File feeds a Model resumed by Native CLI with registered declarations', async t => {
+  const setup = await installation(t, {fileInput: 'model', modelApproval: true, adoptedTransport: 'local', storeObjects: 11});
+  const native = await nativeModelFixtureCommand(setup.hostRoot);
+  const requestId = 'signed-native-file-model-capacity';
+  const submissionFile = 'file-model-submission.json';
+  const programFile = 'file-model-program.json';
+  const {stdout: referenceWire} = await native('new-submission', '--request-id', requestId);
+  const submissionRef: ReturnType<Client['newSubmission']> = JSON.parse(referenceWire);
+  await writeFile(join(setup.hostRoot, submissionFile), referenceWire, {flag: 'wx', mode: 0o600});
+  await writeFile(join(setup.hostRoot, programFile), JSON.stringify(fileModelCapacityProgram()), {flag: 'wx', mode: 0o600});
+  const producing = native('run', '--program-file', programFile, '--format', 'aql-json', '--json',
+    '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
+  const response = JSON.parse((await producing).stdout);
+  const waiting = response.state ?? response;
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  const checkpoint = waiting.checkpoint?.checkpoint_id ?? waiting.checkpoint?.id;
+  assert.equal(typeof checkpoint, 'string');
+  assert.equal(setup.model?.calls(), 0);
+
+  const lookup: {ref: RunReference; phase: string; history: string; submissionRef: typeof submissionRef} =
+    JSON.parse((await native('lookup-submission', '--submission-ref-file', submissionFile)).stdout);
+  assert.equal(lookup.phase, 'ready');
+  assert.equal(lookup.history, 'retained');
+  assert.deepEqual(lookup.submissionRef, submissionRef);
+  const runFile = 'file-model-run.json';
+  await writeFile(join(setup.hostRoot, runFile), JSON.stringify(lookup.ref), {flag: 'wx', mode: 0o600});
+  const approval = native('approve', checkpoint, '--wait', '--json');
+  const approved = await approval.catch((error: NodeJS.ErrnoException & {stderr?: string}) => {
+    assert.equal(typeof error.code, 'number');
+    t.diagnostic(error.stderr?.trim() ?? String(error.code));
+    return undefined;
+  });
+  const checking = native('status', '--ref-file', runFile, '--submission-ref-file', submissionFile, '--json');
+  const saved: {ref: RunReference; submissionRef: typeof submissionRef; state: Awaited<ReturnType<Execution['status']>>} =
+    JSON.parse((await checking).stdout);
+  assert.deepEqual(saved.ref, lookup.ref);
+  assert.deepEqual(saved.submissionRef, submissionRef);
+  assert.equal(saved.state.run_id, waiting.run_id);
+  assertModelStoreCapacityFailure(saved.state);
+  if (approved !== undefined) {
+    const reply = JSON.parse(approved.stdout);
+    assert.deepEqual(reply.state ?? reply, saved.state);
+  }
+  const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+  const originals = readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1);
+  assert.deepEqual(originals.calls.map(call => call.kind), ['saved']);
+  assert.equal(originals.runId, waiting.run_id);
+  assert.equal(setup.model?.calls(), 1);
+  const cold = await readColdSaved({...setup.coldInput(lookup.ref, false), submissionRef, expectedState: saved.state}, 75_000);
+  assert.equal(cold.runId, waiting.run_id);
+  assert.equal(new Set([producing.child.pid, approval.child.pid, checking.child.pid, cold.pid]).size, 4);
+  assert.equal(setup.model?.calls(), 1);
+  assert.deepEqual(readOriginalModelCalls(journal, lookup.ref.runDefinitionCid, 1), originals);
+  assert.deepEqual(commentSends(setup.api), []);
+});
+
 test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
   // Nine original Model files, five Effect custody objects and three
   // Result payload reservations coexist before the Effect returns its custody.
