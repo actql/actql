@@ -119,7 +119,7 @@ fn read_scalar(
     @contract.Signed64 => {
       let text = decoded(@decode.text(cursor))
       ignore(text_size(text, cursor, budget))
-      match signed64(text) {
+      match parse_canonical_signed64(text) {
         Some(value) => Signed64(value)
         None => fail(cursor, InvalidSigned64)
       }

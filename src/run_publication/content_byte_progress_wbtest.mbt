@@ -652,3 +652,63 @@ test "Content byte one-short wrong contract missing required and cancellation ne
     cancel_content_byte_encoder(owner)
   }
 }
+
+///|
+test "Content CSV and Result delivery preserve signed 64-bit cells as exact decimal text" {
+  let contract = @contract.primitive(@contract.Signed64Type, nullable=true)
+  let schema = @schema.from_presence_fields(
+    [(@schema.Unqualified("n"), contract, @schema.Required)],
+    max_fields=1,
+    max_name_bytes=64,
+  ).unwrap()
+  let profile = prepare_content_serialization_profile(
+    ContentCsv,
+    schema,
+    ["n"],
+    (
+      #|{"name":"signed64.csv","header":true,"null_marker":"\\N"}
+    ),
+    content_test_limits(),
+  ).unwrap()
+  let delivery = prepare_result_delivery_serializer(
+    "csv",
+    "{\"n\":{\"type\":\"int64\",\"nullable\":true}}",
+    ["n"],
+    1024,
+    10,
+    3,
+  ).unwrap()
+  let content = content_test_encoder(profile)
+  let (header, _) = drain_content_test(content, 1)
+  assert_eq(header, "n\n")
+  assert_eq(begin_result_delivery(delivery), Ok("\"n\"\n"))
+  for (integer, text) in [
+    (-9223372036854775807L - 1L, "-9223372036854775808"),
+    (-9007199254740993L, "-9007199254740993"),
+    (0L, "0"),
+    (9007199254740993L, "9007199254740993"),
+    (9223372036854775807L, "9223372036854775807"),
+  ] {
+    start_content_runtime_row(
+      content,
+      _ => ContentPresent(@admitted.signed64_value(integer)),
+      () => true,
+    ).unwrap()
+    let (row, _) = drain_content_test(content, 1)
+    assert_eq(row, text + "\n")
+    assert_eq(
+      next_result_delivery_row(delivery, "{\"n\":\"" + text + "\"}"),
+      Ok(row),
+    )
+  }
+  start_content_runtime_row(
+    content,
+    _ => ContentPresent(@admitted.null_value()),
+    () => true,
+  ).unwrap()
+  let (null_row, _) = drain_content_test(content, 1)
+  assert_eq(null_row, "\\N\n")
+  assert_eq(next_result_delivery_row(delivery, "{\"n\":null}"), Ok(null_row))
+  assert_eq(finish_content_bytes(content).unwrap().row_count, 6)
+  assert_eq(finish_result_delivery(delivery), Ok(""))
+}

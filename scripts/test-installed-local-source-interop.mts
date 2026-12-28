@@ -62,7 +62,7 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
-    selection === '--terminal-serialization-capacity' || selection === '--initial-fragment-work-refusal' ||
+    selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-model-approval'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
@@ -3560,9 +3560,147 @@ async function checkProjectModelApproval() {
   }
 }
 
+const signed64CsvConsumer = `
+import assert from 'node:assert/strict';
+import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {connect} from '@actql/node';
+const [directory, source, name, phase] = process.argv.slice(1);
+const reference = join(directory, name + '.reference.json');
+let starts = 0;
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+  installation: {directory: join(directory, '.actql'), authorization: {observe(event) {
+    if (event === 'physical_start_reserved') starts++;
+  }}}});
+try {
+  let run;
+  if (phase === 'fresh') {
+    run = await client.startSource(await readFile(source, 'utf8'), {format: 'json', requestId: name});
+    await writeFile(reference, JSON.stringify(run.ref), {flag: 'wx'});
+  } else {
+    run = await client.attach(JSON.parse(await readFile(reference, 'utf8')));
+  }
+  const state = await run.wait();
+  assert.equal(state.status, 'succeeded');
+  const result = run.result('answer');
+  const description = await result.describe();
+  const reader = result.rows();
+  const rows = [];
+  for await (const row of reader) rows.push(row);
+  const read = await result.deliveryAttempt(reader.attemptId);
+  assert.equal(read.kind, 'found');
+  assert.equal(read.record?.state, 'succeeded');
+  assert.equal(read.record?.exposure, 'exact');
+  const receipt = read.hostReleaseReceipt;
+  assert(receipt);
+  assert.equal(read.record.result_delivery_receipt_cid, receipt.result_delivery_receipt_cid);
+  assert.equal(read.record.delivered_sha256, receipt.delivered_sha256);
+  assert.equal(read.record.confirmed_byte_count, receipt.delivered_byte_count);
+  assert.equal(receipt.run_definition_cid, run.ref.runDefinitionCid);
+  assert.equal(receipt.result_artifact_cid, description.resultArtifactCid);
+  assert.equal(receipt.result_name, 'answer');
+  console.log(JSON.stringify({ref: run.ref, runId: state.run_id, revision: state.revision,
+    artifact: description.resultArtifactCid, manifest: receipt.result_manifest_cid, rows, starts}));
+} finally {
+  await client.close();
+}
+`;
+
+async function checkInstalledSigned64Csv() {
+  const name = 'installed-signed64-csv';
+  const directory = join(scratch.path, name);
+  const env = {...process.env, HOME: join(scratch.path, name + '-home'),
+    ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
+  child([cli, 'init', '--template', 'source-free', directory], scratch.path, env, name + '-init');
+  const native = (phase: string, args: string[]) => child([cli, ...args], directory, env, name + '-' + phase);
+  assert.equal(
+    native('external-sql', ['sql', "SELECT CAST('9007199254740993' AS INT64) AS n", '--format', 'csv']).stdout,
+    '"n"\n9007199254740993\n',
+  );
+
+  const originalRunRows = () => {
+    const journal = new DatabaseSync(join(directory, '.actql/state/client.sqlite3'), {readOnly: true});
+    try {
+      return journal.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'client_runs' ORDER BY record_key")
+        .all();
+    } finally { journal.close(); }
+  };
+
+  const rows = [
+    {n: '-9223372036854775808', label: '日本語,"quoted"', score: 1},
+    {n: '-9007199254740993', label: 'minus', score: 2},
+    {n: '0', label: 'zero', score: 3},
+    {n: '9007199254740993', label: 'plus', score: 4},
+    {n: '9223372036854775807', label: 'max', score: 5},
+    {n: null, label: null, score: 6},
+  ];
+  const header = '"n","label","score"\n';
+  const csv = header + String.raw`-9223372036854775808,"日本語,""quoted""",1
+-9007199254740993,"minus",2
+0,"zero",3
+9007199254740993,"plus",4
+9223372036854775807,"max",5
+\N,\N,6
+`;
+  const program = (values: readonly (typeof rows)[number][]) => ({
+    version: 'actql/0.1', id: 'signed64-csv',
+    stages: [{id: 'main', inputs: {}, steps: [{values: {schema: {
+      n: {type: 'int64', nullable: true}, label: {type: 'string', nullable: true},
+      score: {type: 'number', nullable: false},
+    }, rows: values}, as: 'input'}],
+    results: {answer: {from: 'input', fields: ['n', 'label', 'score']}}}],
+    results: {answer: {from: {stage: 'main', result: 'answer'}}},
+  });
+
+  for (const [caseId, expected, expectedCsv] of [['rows', rows, csv], ['empty', [], header]] as const) {
+    const source = join(directory, caseId + '.json');
+    await writeFile(source, JSON.stringify(program(expected)), {flag: 'wx'});
+    const sdk = (phase: 'fresh' | 'cold') => child(['--input-type=module', '-e', signed64CsvConsumer,
+      directory, source, caseId, phase], consumer, env, name + '-' + caseId + '-' + phase);
+    const submitted = sdk('fresh');
+    const original = JSON.parse(submitted.stdout);
+    assert.deepEqual(original.rows, expected);
+    assert.equal(original.starts, 1);
+    await rename(source, source + '.withheld');
+
+    const beforeRead = originalRunRows();
+    const readArgs = ['result', original.runId, '--result', 'answer', '--format'];
+    const json = native(caseId + '-json', [...readArgs, 'json']);
+    const jsonl = native(caseId + '-jsonl', [...readArgs, 'jsonl']);
+    const stdoutCsv = native(caseId + '-csv', [...readArgs, 'csv']);
+    assert.deepEqual(JSON.parse(json.stdout), expected);
+    assert.deepEqual(jsonl.stdout.trimEnd().split('\n').filter(Boolean).map(line => JSON.parse(line)), expected);
+    assert.equal(stdoutCsv.stdout, expectedCsv);
+    const output = caseId + '.csv';
+    const receiptFile = caseId + '.receipt.json';
+    const delivered = native(caseId + '-file', [...readArgs, 'csv', '--output', output, '--receipt', receiptFile, '--json']);
+    const response = JSON.parse(delivered.stdout);
+    assert.equal(response.run.run_id, original.runId);
+    assert.equal(response.run.revision, original.revision);
+    assert.equal(response.delivery_status, 'delivered');
+    assert.equal(response.deliveries.length, 1);
+    const receipt = JSON.parse(await readFile(join(directory, receiptFile), 'utf8'));
+    assert.deepEqual(receipt, response.deliveries[0].receipt);
+    assert.equal(receipt.result_name, 'answer');
+    assert.equal(receipt.run_definition_cid, original.ref.runDefinitionCid);
+    assert.equal(receipt.result_artifact_cid, original.artifact);
+    assert.equal(receipt.result_manifest_cid, original.manifest);
+    assert.equal(receipt.delivered_byte_count, Buffer.byteLength(expectedCsv));
+    assert.equal(receipt.delivered_sha256, createHash('sha256').update(expectedCsv).digest('hex'));
+    assert.equal(await readFile(join(directory, output), 'utf8'), expectedCsv);
+    native(caseId + '-verify', ['verify', 'output', receiptFile, output, '--json']);
+    const cold = sdk('cold');
+    assert.equal(new Set([submitted.pid, stdoutCsv.pid, delivered.pid, cold.pid]).size, 4);
+    assert.deepEqual(JSON.parse(cold.stdout), {...original, starts: 0});
+    assert.deepEqual(originalRunRows(), beforeRead);
+    console.log(JSON.stringify({caseId, ...original, csvBytes: receipt.delivered_byte_count,
+      csvSha256: receipt.delivered_sha256, receiptCid: receipt.result_delivery_receipt_cid, coldStarts: 0}));
+  }
+}
+
 async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
-    checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
+    checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
     checkInitialFragmentWorkRefusal(),
@@ -3628,6 +3766,8 @@ try {
     await checkAdoptedSourceNamespace();
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
+  } else if (selection === '--signed64-csv') {
+    await checkInstalledSigned64Csv();
   } else if (selection === '--terminal-serialization-capacity') {
     await checkTerminalSerializationCapacity();
   } else if (selection === '--initial-fragment-work-refusal') {

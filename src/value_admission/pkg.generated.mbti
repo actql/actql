@@ -204,6 +204,8 @@ pub fn parameter_syntax_value_phase_construction_inventory(@value_contract.Param
 
 pub fn parameter_value_body_construction_inventory(@value_contract.ParameterType, @decode_core.SubtreeConstructionGeometry) -> ParameterValueBodyConstructionInventory?
 
+pub fn parse_canonical_signed64(String) -> Int64?
+
 pub fn prepare_array_value(Int32) -> ArrayBuilder?
 
 pub fn prepare_contract_object_value(@value_contract.Contract) -> ObjectBuilder?

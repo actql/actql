@@ -1,7 +1,7 @@
 ///|
 // Validate canonical spelling and magnitude before exact negative accumulation.
 // The negative accumulator includes Int64::min_value without positive overflow.
-fn signed64(text : String) -> Int64? {
+pub fn parse_canonical_signed64(text : String) -> Int64? {
   let size = text.length()
   let negative = size > 0 && text[0] == '-'
   let start = if negative { 1 } else { 0 }

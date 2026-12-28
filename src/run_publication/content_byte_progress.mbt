@@ -332,6 +332,10 @@ fn begin_content_csv_value(owner : ContentByteEncoder) -> Unit {
       owner.cell = None
       begin_content_text(owner, text, quoted=true, 10)
     }
+    @admitted.Signed64(integer) => {
+      owner.cell = None
+      begin_content_text(owner, integer.to_string(), quoted=false, 10)
+    }
     @admitted.Boolean(_) | @admitted.Number(_) | @admitted.Decimal(_) => {
       guard @admitted.canonical_scalar_text(checked, 64) is Some(text) else {
         fail_content_bytes(owner, ContentValueEncoding)

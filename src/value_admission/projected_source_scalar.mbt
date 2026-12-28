@@ -39,7 +39,7 @@ pub fn admit_projected_source_scalar(
     (@contract.Signed64, @source.Number(_)) => {
       guard integer_token is Some(text) &&
         text.length() <= limits.max_text_bytes &&
-        signed64(text) is Some(value) else {
+        parse_canonical_signed64(text) is Some(value) else {
         return None
       }
       Signed64(value)
@@ -57,7 +57,7 @@ pub fn admit_projected_source_scalar(
           Text(text)
         }
         @contract.Signed64 => {
-          guard signed64(text) is Some(value) else { return None }
+          guard parse_canonical_signed64(text) is Some(value) else { return None }
           Signed64(value)
         }
         @contract.Decimal(precision~, scale~) => {

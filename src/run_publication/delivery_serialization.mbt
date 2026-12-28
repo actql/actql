@@ -170,6 +170,12 @@ fn csv_delivery_value(
           }
         _ => Err(DeliverySerializationTypeMismatch(kind))
       }
+    "int64" =>
+      match value {
+        @json.String(text) if @admitted.parse_canonical_signed64(text) is Some(_) =>
+          Ok(text)
+        _ => Err(DeliverySerializationTypeMismatch(kind))
+      }
     "decimal" =>
       match value {
         @json.String(text) =>
