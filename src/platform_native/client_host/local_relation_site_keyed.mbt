@@ -124,9 +124,9 @@ fn NativeLocalSiteContentCapture::save(
   digest : String,
   subject : String,
   issuer : @values.ReferenceIssuer,
-) -> Result[String, String] {
+) -> Result[String, NativeLocalSourceReadFailure] {
   guard self.custody is None && (self.current)() else {
-    return Err("OriginalCapturedContentUnavailable")
+    return Err(SourceUnavailable)
   }
   let publisher = self.publisher
   let binding = match
@@ -139,7 +139,7 @@ fn NativeLocalSiteContentCapture::save(
       subject,
     ) {
     Ok(value) => value
-    Err(_) => return Err("OriginalCapturedContentBindingUnavailable")
+    Err(_) => return Err(SourceUnavailable)
   }
   let candidate = match
     @host.prepare_client_run_captured_content_with_binding(
@@ -154,7 +154,7 @@ fn NativeLocalSiteContentCapture::save(
       self.limits,
     ) {
     Ok(value) => value
-    Err(_) => return Err("OriginalCapturedContentCandidateUnavailable")
+    Err(_) => return Err(SourceUnavailable)
   }
   let original = @host.client_captured_content_candidate(candidate)
   let wire = @host.client_captured_content_wire(candidate)
@@ -183,20 +183,23 @@ fn NativeLocalSiteContentCapture::save(
       execution,
     )
     is Ok(_) else {
-    return Err("OriginalCapturedContentCapacityUnavailable")
+    return Err(SourceUnavailable)
   }
   let custody = match
     publisher.store.prepare_captured_content_custody(original, holding) {
     Ok(value) => value
-    Err(_) => return Err("OriginalCapturedContentStoreUnavailable")
+    Err(_) => return Err(SourceUnavailable)
   }
   // Own the exact child before persist. An uncertain return never writes or
   // confirms again through a replacement child.
   self.custody = Some(custody)
-  guard custody.persist(bytes) is Ok(_) &&
-    custody.confirm(chunk_bytes) is Ok(_) &&
+  match custody.persist(bytes) {
+    Ok(_) => ()
+    Err(issue) => return Err(keyed_content_persist_failure(issue))
+  }
+  guard custody.confirm(chunk_bytes) is Ok(_) &&
     custody.retry_cleanup() is Ok(true) else {
-    return Err("OriginalCapturedContentStoreUnavailable")
+    return Err(SourceUnavailable)
   }
   guard custody.retained_inventory() is Some(storage) &&
     @execution.preparation_representation_cost(storage) is Some(store_retained) &&
@@ -220,12 +223,22 @@ fn NativeLocalSiteContentCapture::save(
       execution,
     )
     is Ok(_) else {
-    return Err("OriginalCapturedContentCapacityUnavailable")
+    return Err(SourceUnavailable)
   }
   self.verified = Some(candidate)
   match @host.issue_client_captured_content(candidate, issuer, self.limits) {
     Ok(_) => Ok(wire)
-    Err(_) => Err("OriginalCapturedContentIssuerUnavailable")
+    Err(_) => Err(SourceUnavailable)
+  }
+}
+
+///|
+fn keyed_content_persist_failure(
+  issue : @publication_store.NativePublicationStoreIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    Database(CapacityExceeded) => FileContentStoreCapacity
+    _ => SourceUnavailable
   }
 }
 

@@ -381,7 +381,10 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   current : () -> Bool
   locate : async () -> Result[String, String] noraise
   charge_verification : (Int32) -> Result[Unit, String]
-  capture_content : (Bytes, String, String, String) -> Result[String, String]
+  capture_content : (Bytes, String, String, String) -> Result[
+    String,
+    NativeLocalSourceReadFailure,
+  ]
   issuer : @values.ReferenceIssuer
 }
 

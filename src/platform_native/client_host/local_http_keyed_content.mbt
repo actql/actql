@@ -349,17 +349,18 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
         Ok(value) => value
         Err(issue) => return Err(installed_http_source_codec_failure(issue))
       }
-      guard within_read() &&
-        stop() &&
-        current_site() &&
+      guard within_read() && stop() && current_site() else {
+        return Err(SourceUnavailable)
+      }
+      let captured = match
         (input.capture_content)(
           original_media.response.body,
           verified.media_type,
           verified.digest,
           invocation_cid,
-        )
-        is Ok(captured) else {
-        return Err(SourceUnavailable)
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       let content = @json.parse(captured) catch {
         _ => return Err(SourceUnavailable)

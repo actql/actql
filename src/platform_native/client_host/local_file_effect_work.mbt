@@ -554,7 +554,7 @@ fn NativeLocalFileEffectWork::close_direct_request(
   if !self.stop_direct_source_scan() {
     return Ok(false)
   }
-  match self.acquisition.close_source_reads(arena, execution) {
+  match self.close_direct_source_reads(arena, execution) {
     Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
@@ -646,23 +646,10 @@ pub fn NativeLocalFileEffectWork::close_request(
     }
     held.scan = None
   }
-  // Stop new assembly work without returning its backing. Raw envelopes
-  // borrowed by Source/Store children remain funded by this SAME lookup
-  // until those original physical children have retired and cut aliases.
-  if self.lookup is Some(lookup) {
-    @host.stop_client_keyed_lookup_input(lookup)
-  }
-  match self.acquisition.close_captures() {
-    Err(issue) => return Err(Source(issue))
+  match self.close_effect_source_captures() {
+    Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
-  }
-  if self.lookup is Some(lookup) {
-    match finish_file_effect_keyed_lookup_cleanup(lookup) {
-      Err(_) => return Ok(false)
-      Ok(false) => return Ok(false)
-      Ok(true) => self.lookup = None
-    }
   }
   if self.prefix is Some(prefix) {
     let original = @local.client_original_composed_keyed_prefix_execution(
@@ -798,25 +785,48 @@ pub fn finish_file_effect_keyed_lookup_cleanup(
 }
 
 ///|
-fn NativeLocalFileEffectSources::close_source_reads(
+fn NativeLocalFileEffectWork::close_effect_source_captures(
+  self : Self,
+) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  // Stop new assembly work without returning its backing. Raw envelopes
+  // stay funded by this lookup until the original physical children return.
+  if self.lookup is Some(lookup) {
+    @host.stop_client_keyed_lookup_input(lookup)
+  }
+  match self.acquisition.close_captures() {
+    Err(issue) => return Err(Source(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  if self.lookup is Some(lookup) {
+    match finish_file_effect_keyed_lookup_cleanup(lookup) {
+      Err(_) | Ok(false) => return Ok(false)
+      Ok(true) => self.lookup = None
+    }
+  }
+  Ok(true)
+}
+
+///|
+fn NativeLocalFileEffectWork::close_direct_source_reads(
   self : Self,
   arena : @arena.InstalledArenaHost,
   execution : @arena.InstalledArenaRetainedExecution,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
-  match self.prepare_source_cleanup(arena, execution) {
+  match self.acquisition.prepare_source_cleanup(arena, execution) {
     Err(issue) => return Err(Source(issue))
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  match self.close_captures() {
-    Err(issue) => return Err(Source(issue))
+  match self.close_effect_source_captures() {
+    Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  if self.return_reads() is Err(issue) {
+  if self.acquisition.return_reads() is Err(issue) {
     return Err(Read(issue))
   }
-  self.source_reads.clear()
-  self.source_reads.shrink_to_fit()
+  self.acquisition.source_reads.clear()
+  self.acquisition.source_reads.shrink_to_fit()
   Ok(true)
 }

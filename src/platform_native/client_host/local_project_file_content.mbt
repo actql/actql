@@ -274,8 +274,10 @@ fn finish_project_file_content(
   }
   let mime = project_file_media_type(path)
   let invocation = http_source_binding_cid([attempt_scope, wire])
-  guard (input.capture_content)(bytes, mime, digest, invocation) is Ok(captured) else {
-    return Err(SourceUnavailable)
+  let captured = match
+    (input.capture_content)(bytes, mime, digest, invocation) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let content = @json.parse(captured) catch {
     _ => return Err(SourceUnavailable)

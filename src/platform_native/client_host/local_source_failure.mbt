@@ -29,6 +29,7 @@ pub enum NativeLocalSourceReadFailure {
   ComputeUnsupported
   ProjectDecodePageRequired(String)
   FileListingEvidenceLimit
+  FileContentStoreCapacity
 }
 
 ///|
@@ -126,6 +127,10 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
     FileListingEvidenceLimit =>
       (
         "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
+      )
+    FileContentStoreCapacity =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "Saving the captured Source content exceeded the Store capacity",
       )
     HttpStatus(status) =>
       (
