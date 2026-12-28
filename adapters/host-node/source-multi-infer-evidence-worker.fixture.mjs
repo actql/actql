@@ -102,7 +102,9 @@ const emptyMiddle = inputShape === 'empty-middle';
 const emptyScope = emptyFirst || emptyMiddle;
 const firstEvidenceCap = inputShape === 'first-evidence-cap';
 const firstEvidenceOnly = inputShape === 'first-evidence-only' || firstEvidenceCap;
-const evaluationTargets = firstEvidenceOnly ? ['first_assessment'] : ['first_assessment', 'second_assessment'];
+const changesEvidenceKind = inputShape === 'successor-entry-capture';
+const evaluationTargets = changesEvidenceKind ? ['second_assessment'] :
+  firstEvidenceOnly ? ['first_assessment'] : ['first_assessment', 'second_assessment'];
 const recordedTargets = [];
 let sinkCaptureCalls = 0;
 const readingEmptyScope = emptyScope && phase === 'read-empty-first-adopted';
@@ -151,7 +153,7 @@ const restoringAdoptedFirstSaved = phase === 'resume-first-saved-adopted';
 const readingAdoptedFirstSaved = phase === 'read-first-saved-adopted';
 const stoppingPreflight = phase === 'stop-preflight-adopted';
 const recoveringPreflight = phase === 'recover-preflight-adopted';
-const preflight = /^(entry|settlement|successor)-(capture|plain)$/u.exec(inputShape ?? '');
+const preflight = /^(entry|settlement|successor|successor-entry)-(capture|plain)$/u.exec(inputShape ?? '');
 if (stoppingPreflight || recoveringPreflight) assert.ok(preflight);
 const reopeningAdopted = restoringAdoptedApproval || restoringAdoptedFirstSaved ||
   readingAdoptedFirstSaved || readingEmptyScope || recoveringPreflight;
@@ -233,9 +235,11 @@ try {
   } else assert.equal(observationMode, 'disabled');
   const captureScopes = [];
   const inferEvidence = {target: evaluationTargets, destination,
+    ...(changesEvidenceKind && restoringAdoptedFirstSaved ? {kind: 'typed-input'} : {}),
     maxBytes: firstEvidenceCap && stoppingAdoptedFirstSaved ? 4096 : 262144, sink, authorizeCapture(scope) {
       captureScopes.push(scope);
-      return JSON.parse(scope.policy.wire).unknown_provenance === true;
+      return (!changesEvidenceKind || scope.kind === 'full') &&
+        JSON.parse(scope.policy.wire).unknown_provenance === true;
     }};
   function observe(name, detail) {
     observed.push({name, detail});
@@ -300,12 +304,15 @@ try {
     adoptedInstallation = {directory, ...(preflight?.[2] === 'plain' ? {} : {inferEvidence}),
       ...(telemetry === undefined ? {} : {observation: telemetry.connection})};
     if (stoppingPreflight) {
-      const entry = preflight[1] === 'entry';
-      const sent = entry ? 0 : preflight[1] === 'settlement' ? 1 : 3;
+      const boundary = preflight[1];
+      const entry = boundary === 'entry' || boundary === 'successor-entry';
+      const sent = {entry: 0, settlement: 1, successor: 3, 'successor-entry': 2}[boundary];
       stopBeforeModelWrite(entry ? 'client_model_call_originals' : 'client_model_call_settlements', calls, sent, definition => {
         assert.equal(sourceReads(), 1);
         writeFileSync(join(root, 'stop.json'), JSON.stringify({pid: process.pid,
           runId: definition.run_id, detail: {runDefinitionCid: definition.run_definition_cid},
+          ...(changesEvidenceKind ? {captureScopes: captureScopes.map(({kind, target, maxCalls, calls}) =>
+            ({kind, target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
           calls, sourceCalls: sourceReads()}));
         process.exit(77);
       });
@@ -579,8 +586,9 @@ try {
     scenario: scenarioName, observationMode, otlpRequests, originalSourcePolicy,
     modelTaskCids: installed.tasks.map(task => task.contract_cid),
     ...(adopted ? {transport, captureScopes: captureScopes.filter(scope => scope.subject.runDefinitionCid === subject.runDefinitionCid)
-      .map(({target, maxCalls, calls}) => ({target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
-    ...(firstEvidenceOnly ? {sinkCaptureCalls} : {}),
+      .map(({kind, target, maxCalls, calls}) => ({...(changesEvidenceKind ? {kind} : {}),
+        target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
+    ...(firstEvidenceOnly || changesEvidenceKind ? {sinkCaptureCalls} : {}),
     calls, sourceCalls: sourceReads(), terminal, description, ref: run.ref, revision: runtime?.revision}));
   if (adopted && scenarioName === 'unicode' && phase === 'complete') {
     // Persist the positive original inventory independently from the negative
@@ -613,7 +621,7 @@ try {
   await telemetry?.close();
   if (collector) await new Promise(resolve => collector.close(resolve));
 }
-if (firstEvidenceOnly) {
+if (firstEvidenceOnly || changesEvidenceKind) {
   assert.deepEqual(recordedTargets, readingAdoptedFirstSaved ? [] : evaluationTargets);
-  if (firstEvidenceCap || readingAdoptedFirstSaved) assert.equal(sinkCaptureCalls, 0);
+  if (firstEvidenceCap || changesEvidenceKind || readingAdoptedFirstSaved) assert.equal(sinkCaptureCalls, 0);
 }

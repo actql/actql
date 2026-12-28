@@ -335,6 +335,56 @@ for (const [boundary, entries, settlements] of [['entry', 0, 0], ['settlement', 
     });
 }
 
+test('public Local requests separate Evidence permission when a resumed successor changes kind',
+  {timeout: 180000}, async t => {
+    assert(runtime, 'The Source and both Models must use the adopted installation');
+    const root = await mkdtemp(join(tmpdir(), 'actql-preflight-model-recovery-'));
+    let complete = false;
+    t.after(async () => {
+      if (complete && !runtime.preserveArtifacts && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+        await rm(root, {recursive: true, force: true});
+      } else t.diagnostic(`Retained Evidence kind change Run: ${root}`);
+    });
+    const shape = 'successor-entry-capture';
+    const stopPid = await executeHost(root, 'local', 'unicode', 'disabled',
+      'stop-preflight-adopted', 77, shape);
+    const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
+    const definition = stopped.detail.runDefinitionCid;
+    const journal = join(root, 'host', 'state', 'client.sqlite3');
+    assert.equal(stopped.pid, stopPid);
+    assert.equal(stopped.calls.length, 2);
+    assert.equal(stopped.sourceCalls, 1);
+    assert.deepEqual({...originalModelCallCounts(journal, definition)}, {entries: 2, settlements: 2});
+    assert.equal(stopped.captureScopes.length, 1);
+    const [allowed] = stopped.captureScopes;
+    assert.equal(allowed.kind, 'full');
+    assert.equal(allowed.target, 'second_assessment');
+    assert.equal(allowed.maxCalls, 2);
+
+    const resumedPid = await executeHost(root, 'local', 'unicode', 'disabled',
+      'resume-first-saved-adopted', 0, shape);
+    const resumed = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
+    assert.notEqual(resumedPid, stopPid);
+    assert.equal(resumed.ref.runDefinitionCid, definition);
+    assert.equal(resumed.terminal.run_id, stopped.runId);
+    assert.equal(resumed.terminal.status, 'succeeded');
+    assert.equal(resumed.terminal.control.physical_stop, 'confirmed');
+    assert.equal(resumed.sourceCalls, 1);
+    assert.equal(resumed.calls.length, 4);
+    assert.deepEqual(resumed.calls.slice(0, 2), stopped.calls);
+    assert.deepEqual(resumed.captureScopes, [{...allowed, kind: 'typed-input'}]);
+    assert.equal(resumed.sinkCaptureCalls, 0);
+    assert.deepEqual(resumed.manifests.map(receipt => receipt.target), [allowed.target]);
+    const {manifest} = resumed.manifests[0];
+    assert.equal(manifest.kind, 'typed-input');
+    assert.equal(manifest.status, 'incomplete');
+    assert.equal(manifest.reason, 'EvidenceReadDenied');
+    assert.deepEqual(manifest.items.map(item => item.modelCallSlotCid), allowed.slots);
+    assert(manifest.items.every(item => item.references === undefined));
+    assert.deepEqual({...originalModelCallCounts(journal, definition)}, {entries: 4, settlements: 4});
+    complete = true;
+  });
+
 for (const capped of [false, true]) {
   const title = capped
     ? 'public Local keeps the settled predecessor within its originally authorized Evidence bytes'

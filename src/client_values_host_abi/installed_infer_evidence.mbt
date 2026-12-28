@@ -208,6 +208,19 @@ fn evaluation_reason(status : @model.ModelUsageCompletion) -> String {
 }
 
 ///|
+fn installed_evaluation_capture_policy(
+  kind : String,
+  max_bytes : Int32,
+  original : () -> (Int32, @model.ModelUsageCompletion?),
+) -> (Int32, @model.ModelUsageCompletion?) {
+  if kind == "full" {
+    original()
+  } else {
+    (max_bytes, None)
+  }
+}
+
+///|
 async fn InstalledEvaluation::publish(
   self : Self,
   work : @installed_host.NativeClientMockModelWork,
@@ -263,8 +276,10 @@ async fn InstalledEvaluation::publication_manifest(
     policy_cid: view.policy.1,
     max_bytes: self.max_bytes,
   }
-  let (max_bytes, decision) = work.original_evaluation_policy(
-    requested_audience,
+  let (max_bytes, decision) = installed_evaluation_capture_policy(
+    self.kind,
+    self.max_bytes,
+    () => work.original_evaluation_policy(requested_audience),
   )
   let audience = { ..requested_audience, max_bytes, }
   let policy : Json = {
