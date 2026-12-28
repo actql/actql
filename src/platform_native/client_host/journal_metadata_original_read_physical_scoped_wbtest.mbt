@@ -2329,3 +2329,110 @@ async test "a retained carrier route failure wakes a waiting Model without retir
     operation.receiver.business_pending = false
   })
 }
+
+///|
+// The existing paired Read has a 64 KiB bootstrap and a 64 KiB consumer.
+// Retain a first Account body on that same owner, then admit a 4096-byte
+// original. Its two headers stay live and its temporary buffers do not.
+fn account_metadata_read_boundary(
+  binding~ : Bool,
+  one_short~ : Bool,
+) -> Unit raise {
+  let limit = 4194304L
+  let available = limit - 2L * 65536L
+  let previous = available - 4128L + (if one_short { 1L } else { 0L })
+  let first = local_account_file_read_construction(previous - 32L, true)
+  let next = local_account_file_read_construction(4096L, true)
+  let fixture = journal_metadata_original_read_resources(limit)
+  defer close_journal_metadata_read_resources(fixture)
+  let original = fixture.original
+  let owner = if binding {
+    Some(
+      prepare_local_adoption_binding(
+        fixture.host,
+        fixture.pair,
+        fixture.read,
+        epoch_test_crypto(),
+        adoption_capture_test_input("account-metadata"),
+        4096,
+      ),
+    )
+  } else {
+    None
+  }
+  let prepare = request => {
+    original.stage(@arena.HostRead, () => {
+      match owner {
+        Some(adapter) => Ok(adapter.prepare_account_construction(request))
+        None => Ok(original.prepare_account_construction(request))
+      }
+    })
+  }
+  let held = () => {
+    match owner {
+      Some(adapter) => adapter.metadata_retained
+      None => original.metadata_retained()
+    }
+  }
+  assert_true(prepare(first) is Ok(true))
+  assert_eq(held(), previous)
+  let result = prepare(next)
+  if one_short {
+    let issue = match owner {
+      Some(adapter) => {
+        assert_true(result is Ok(false))
+        adapter.construction_issue.unwrap()
+      }
+      None => {
+        guard result is Err(OriginalResources(@arena.Read(issue))) else {
+          fail("expected a refused Account constructor")
+        }
+        issue
+      }
+    }
+    assert_true(
+      issue
+      is (Domain(Accounting(Resource(InvalidLimits)))
+      | Read(Resource(RetentionLimit))),
+    )
+    assert_eq(held(), previous)
+  } else {
+    assert_true(result is Ok(true))
+    assert_eq(held(), available)
+    fixture.host
+    .require_local_host_consuming_read_current(fixture.pair, fixture.read)
+    .unwrap()
+  }
+  assert_true(physical_equal(fixture.read, original.read))
+  if owner is Some(adapter) {
+    assert_true(physical_equal(fixture.read, adapter.read))
+    assert_true(adapter.capture is Some(_))
+    let closed = adapter.operate(3)
+    assert_eq(closed.issue_family(), if one_short { 5 } else { 0 })
+    assert_true(adapter.descriptor_cleanup_acknowledged())
+    adapter.crypto.close_checked().unwrap()
+  }
+  // This scoped diagnostic consumed its issue. Leave the reservation on the
+  // original Read for physical retirement, just as in the Account open cases.
+  original.account_construction_issue = None
+}
+
+///|
+test "Journal Account construction fits the remaining bytes on its original Read" {
+  account_metadata_read_boundary(binding=false, one_short=false)
+}
+
+///|
+test "Journal Account construction one byte short preserves the first Account" {
+  account_metadata_read_boundary(binding=false, one_short=true)
+}
+
+///|
+test "adoption Account construction fits the remaining bytes on its original Read" {
+  account_metadata_read_boundary(binding=true, one_short=false)
+}
+
+///|
+test "adoption Account construction one byte short preserves the first Account" {
+  account_metadata_read_boundary(binding=true, one_short=true)
+}

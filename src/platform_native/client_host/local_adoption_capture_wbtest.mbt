@@ -372,3 +372,25 @@ test "adoption capture preserves a real Root close Unknown and never releases it
   adoption_capture_test_unknowns.push(capture)
   adoption_capture_test_pending.val = None
 }
+
+///|
+test "an Account reread keeps the live prefix but needs only the new working span" {
+  // 24 headers, 32 references, 32 words and three 4096-byte buffers.
+  // A retained body owns two headers and its original 4096 bytes.
+  let span = 13184L
+  let largest_prefix = 9223372036854775807L - span
+  for keep in [false, true] {
+    let next = local_account_file_read_construction(4096L, keep)
+    for prefix in [0L, 1048576L, largest_prefix] {
+      let (retained, execution, contiguous) = local_account_read_construction(
+        prefix, next,
+      ).unwrap()
+      assert_eq(retained, prefix + (if keep { 4128L } else { 0L }))
+      assert_eq(execution, prefix + span)
+      assert_eq(contiguous, span)
+    }
+    assert_true(
+      local_account_read_construction(largest_prefix + 1L, next) is None,
+    )
+  }
+}
