@@ -19,8 +19,12 @@ priv struct ClientEffectKeyedGenericCompletion {
   relation : @publication.PublicationContract
   ordering : @publication.PublicationContract
   relation_scope : @publication.PublicationContract
+  lookup_relation : @publication.PublicationContract
+  lookup_ordering : @publication.ResultOrderingEvidence
+  lookup_retention : @publication.PublicationContract
   scope : @publication.PublicationContract
   retention : @publication.PublicationContract
+  response_request_cids : Array[String]
 }
 
 ///|
@@ -469,7 +473,7 @@ fn prepare_client_effect_keyed_generic_completion(
     lookup.identity_bodies is Some(_) &&
     lookup.publication_identity is Some(requests) &&
     lookup.completed is Some(_) &&
-    client_effect_keyed_plan_graph_is_generic(parent.plan) else {
+    parent.plan.component is GenericKeyedPlan(component) else {
     return Err(Assembly("unavailable_generic_completion_originals"))
   }
   // These are the real RowRun/Request originals. No Native activation, raw
@@ -497,15 +501,23 @@ fn prepare_client_effect_keyed_generic_completion(
   let snapshot = @execution.output_stream_identity(
       @execution.completed_relation_export_content(receipt),
     ).0
-  let controls = @execution.preparation_representation_cost({
-    // Observation H1/R4, completion H1/R6, its Some H1/R1/W1,
-    // Source-input/evidence result pair and relation/order/scope tuple.
-    record_headers: 8L,
-    reference_slots: 19L,
-    scalar_words: 6L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }).unwrap()
+  let request_count = lookup.known.length().to_int64()
+  guard @shape.reference_array_retained_extent(1L, request_count)
+    is Some(request_array) &&
+    @execution.preparation_representation_cost({
+      // Observation H1/R4, completion H1/R10, its Some H1/R1/W1,
+      // Source-input/evidence pair, relation/order/scope tuple and the
+      // two original inputs of the lookup derivation. The exact response
+      // Requests share one CID per captured request with dependency admission.
+      record_headers: 10L + request_array.record_headers + request_count,
+      reference_slots: 26L + request_array.reference_slots,
+      scalar_words: 6L + request_array.scalar_words,
+      owned_utf16_units: 71L * request_count,
+      owned_wire_bytes: 0L,
+    })
+    is Some(controls) else {
+    return Err(Assembly("capacity_overflow"))
+  }
   let units = logical_cid.length().to_int64() +
     schema_cid.length().to_int64() +
     snapshot.length().to_int64() +
@@ -513,7 +525,7 @@ fn prepare_client_effect_keyed_generic_completion(
     @publication.publication_contract_json(state.retention).length().to_int64() +
     requests.static_request_cid.length().to_int64() +
     client_request_authority_scope_cid(parent.request).length().to_int64()
-  guard @execution.checked_preparation_add_product(4096L, units, 6L)
+  guard @execution.checked_preparation_add_product(8192L, units, 6L)
     is Some(bound) else {
     return Err(Assembly("capacity_overflow"))
   }
@@ -521,10 +533,20 @@ fn prepare_client_effect_keyed_generic_completion(
   let constructed = with_keyed_protocol_construction(
     lookup,
     bytes,
-    32L,
+    48L,
     max_nodes,
     max_depth,
     fn(_) {
+      let response_request_cids = Array(capacity=lookup.known.length())
+      for (wire, _, _) in lookup.known {
+        match @sha.text_hex(wire) {
+          Ok(value) => response_request_cids.push("sha256:" + value)
+          Err(_) => return Err(Dependency(Dependency(InvalidBody)))
+        }
+      }
+      let rows = @execution.output_stream_identity(
+          @execution.completed_relation_export_content(receipt),
+        ).3
       let (input, source) = match
         build_keyed_lookup_source_observation(
           lookup,
@@ -542,10 +564,57 @@ fn prepare_client_effect_keyed_generic_completion(
           input,
           source,
           requests.static_request_cid,
-          @execution.output_stream_identity(
-            @execution.completed_relation_export_content(receipt),
-          ).3,
+          rows,
           state.retention,
+          bytes,
+          max_nodes,
+          max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Identity(issue))
+      }
+      let policy = component.original.output_policy.cid
+      let authority = client_request_authority_scope_cid(parent.request)
+      let lookup_retention = match
+        @publication.issue_result_retention_for_data_policy(
+          state.retention,
+          policy,
+          bytes,
+          max_nodes,
+          max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Identity(Contract(issue)))
+      }
+      let relations = state.sources.map(input => {
+        @publication.publication_contract_identity(input.relation)
+      })
+      relations.push(@publication.publication_contract_identity(relation))
+      let lookup_ordering = match
+        @publication.issue_local_result_occurrence_evidence(
+          component.original.output_contract_cid,
+          logical_cid,
+          schema_cid,
+          component.barrier.logical_cid,
+          relations,
+          @publication.publication_contract_identity(requests.scope),
+          policy,
+          "actql-common-host",
+          authority,
+          bytes,
+          max_nodes,
+          max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Derivation(issue))
+      }
+      let lookup_relation = match
+        @publication.issue_computed_input_relation(
+          lookup_ordering,
+          requests.scope,
+          lookup_retention,
+          rows,
+          "complete",
           bytes,
           max_nodes,
           max_depth,
@@ -564,16 +633,25 @@ fn prepare_client_effect_keyed_generic_completion(
         relation,
         ordering,
         relation_scope,
+        lookup_relation,
+        lookup_ordering,
+        lookup_retention,
         scope: requests.scope,
         retention: state.retention,
+        response_request_cids,
       }
-      Ok(
-        keyed_protocol_built(
-          completed,
-          contracts=[relation, ordering, relation_scope],
-          evidence=[input, source],
-        ),
-      )
+      let contracts = [
+        relation,
+        ordering,
+        relation_scope,
+        lookup_relation,
+        @publication.result_ordering_derivation_contract(lookup_ordering),
+        @publication.result_ordering_evidence_contract(lookup_ordering),
+      ]
+      if !physical_equal(state.retention, lookup_retention) {
+        contracts.push(lookup_retention)
+      }
+      Ok(keyed_protocol_built(completed, contracts~, evidence=[input, source]))
     },
     completed => {
       state.completed = Some(completed)

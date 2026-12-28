@@ -25,10 +25,28 @@ fn validate_relation_provenance(value : @json.CanonicalValue) -> Bool {
 ///|
 fn scope_optional_cid(value : @json.CanonicalValue) -> String? {
   match value {
-    @json.Null => Some("null")
-    @json.String(cid) if valid_contract_cid(cid) => Some("\"" + cid + "\"")
+    @json.Null => Some(scope_cid_wire(None))
+    @json.String(cid) if valid_contract_cid(cid) =>
+      Some(scope_cid_wire(Some(cid)))
     _ => None
   }
+}
+
+///|
+fn scope_cid_wire(cid : String?) -> String {
+  match cid {
+    Some(cid) => "\"" + cid + "\""
+    None => "null"
+  }
+}
+
+///|
+fn scope_source_order_key(
+  keys : String,
+  values : String,
+  source : String,
+) -> String {
+  keys + "," + values + "," + source
 }
 
 ///|
@@ -48,7 +66,7 @@ fn validate_scope_sources(value : @json.CanonicalValue) -> Bool {
     }
     // All strings are validated ASCII CIDs. This is the canonical JSON
     // byte ordering of these closed entries, not authored source order.
-    let key = keys + "," + values + "," + source
+    let key = scope_source_order_key(keys, values, source)
     if @canonical.compare_utf16(key, previous) <= 0 {
       return false
     }

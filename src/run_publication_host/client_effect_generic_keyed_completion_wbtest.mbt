@@ -638,6 +638,44 @@ fn run_original_source_completion(
       observation,
       @publication.run_evidence_value_identity(observed.source),
     )
+    guard parent.generic is Some(state) &&
+      state.sources is [left] &&
+      state.completed is Some(completed) else {
+      fail("original generic lookup completion")
+    }
+    let relation_cid = @publication.publication_contract_identity(
+      completed.lookup_relation,
+    )
+    let derivation = @publication.result_ordering_derivation_contract(
+      completed.lookup_ordering,
+    )
+    let derivation_cid = @publication.publication_contract_identity(derivation)
+    assert_true(has_body("acquisition_relation", relation_cid))
+    let retained_derivation = bodies
+      .iter()
+      .find_first(body => {
+        @publication.captured_effect_dependency_body_kind(body) ==
+        "derivation_evidence" &&
+        @publication.captured_effect_dependency_body_cid(body) == derivation_cid
+      })
+      .unwrap()
+    let references = @publication.captured_effect_dependency_body_references(
+      retained_derivation, 65536,
+    ).unwrap()
+    assert_true(references.contains(("relation_computation", barrier)))
+    assert_true(
+      references.contains(
+        (
+          "acquisition_scope",
+          @publication.publication_contract_identity(completed.scope),
+        ),
+      ),
+    )
+    for input in [left.relation, completed.relation] {
+      let cid = @publication.publication_contract_identity(input)
+      assert_true(references.contains(("acquisition_relation", cid)))
+      assert_true(has_body("acquisition_relation", cid))
+    }
     assert_true(
       client_keyed_preview_provenance(
         lookup,

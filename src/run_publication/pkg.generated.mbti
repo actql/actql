@@ -834,7 +834,7 @@ pub fn issue_captured_effect_dependency_inventory(Array[CapturedEffectDependency
 
 pub fn issue_captured_source_input_relation(RunEvidenceValue, RunEvidenceValue, String, Int32, PublicationContract, Int32, Int32, Int32) -> Result[(PublicationContract, PublicationContract, PublicationContract), AcquisitionRelationIssue]
 
-pub fn issue_combined_acquisition_scope(Array[PublicationContract], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_combined_acquisition_scope(Array[PublicationContract], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?, observed_requests? : (PublicationContract, Array[String])?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_complete_local_result_artifact(String, String, ResultOrderingEvidence, PublicationContract, Int64, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
 

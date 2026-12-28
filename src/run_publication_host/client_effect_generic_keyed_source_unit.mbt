@@ -32,6 +32,8 @@ fn prepare_client_effect_generic_keyed_source_unit(
   guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
     state.completed is Some(completed) &&
     state.sources is [source] &&
+    lookup.publication_identity is Some(identity) &&
+    physical_equal(identity.scope, completed.scope) &&
     @publication.result_retention_bounds_equal(completed.retention, retention) &&
     @publication.result_retention_bounds_equal(source.retention, retention) &&
     client_keyed_acquisition_coordinates(parent.keyed) is Some((unit, _, _)) else {
@@ -51,6 +53,8 @@ fn prepare_client_effect_generic_keyed_source_unit(
     @publication.run_evidence_value_identity(source.observation),
     @publication.run_evidence_value_identity(completed.observation.source),
   ]
+  // These requests belong to the same completed lookup. Equal Request bytes
+  // may occur under a different Source, so preserve the original association.
   let scope = match
     @publication.issue_combined_acquisition_scope(
       [source.scope, completed.scope],
@@ -58,6 +62,7 @@ fn prepare_client_effect_generic_keyed_source_unit(
       max_nodes,
       max_depth,
       before_body~,
+      observed_requests=Some((completed.scope, completed.response_request_cids)),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Relation(issue))
@@ -81,7 +86,7 @@ fn prepare_client_effect_generic_keyed_source_unit(
   }
   let relations = [
     @publication.publication_contract_identity(source.relation),
-    @publication.publication_contract_identity(completed.relation),
+    @publication.publication_contract_identity(completed.lookup_relation),
   ]
   relations.sort_by(@canonical_value.compare_utf16)
   guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
