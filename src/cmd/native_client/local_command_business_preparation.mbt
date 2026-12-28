@@ -148,18 +148,6 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       settings,
     )
   }
-  let (environment, project) = self.project_directory_context(
-    capture,
-    environment,
-    settings.principal,
-    scope,
-    eligible=configuration.sources.allows_project_directory(),
-  )
-  let project_file = if self.file.declared_sources() is None {
-    project.map(value => (environment, value.0, value.1))
-  } else {
-    None
-  }
   let http_context = if configuration.sources.https_site() is Some(_) {
     local_host_result(
       capture.adopted_operator_https_source_in_original_read(
@@ -200,7 +188,21 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     }
     None => None
   }
-  let environment = registered.environment
+  // The Project publication owns its exact Check Environment. As in the
+  // adopted SDK, admit the registered declarations before preparing that
+  // publication, so the Request borrows the same owner for both inputs.
+  let (environment, project) = self.project_directory_context(
+    capture,
+    registered.environment,
+    settings.principal,
+    scope,
+    eligible=configuration.sources.allows_project_directory(),
+  )
+  let project_file = if self.file.declared_sources() is None {
+    project.map(value => (environment, value.0, value.1))
+  } else {
+    None
+  }
   let authored_http = local_host_result(
     capture.prepare_project_http_sources_in_original_read(
       environment,

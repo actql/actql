@@ -708,8 +708,8 @@ fn local_original_model_resume_issue(
 }
 
 ///|
-/// A declared File keeps the approval environment selected before any
-/// independent Project File declarations were offered to the original Run.
+/// Check the independent Project on the same registered base as submission.
+/// A declared File's own approval still uses the pre-Project Environment.
 fn LocalCommandPreparationOriginal::prepare_declared_model_resume_environment(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
@@ -723,17 +723,19 @@ fn LocalCommandPreparationOriginal::prepare_declared_model_resume_environment(
   @checked.CheckEnvironment,
   @local_host.NativeLocalModelApprovalIssue,
 ] {
+  let environment = match prepare_registered(environment) {
+    Ok(registered) => registered
+    Err(issue) => return Err(issue)
+  }
   guard configuration.sources.allows_project_directory() &&
     self.project.bind(project => project.mock_declarations) is None else {
-    return prepare_registered(environment)
+    return Ok(environment)
   }
   capture
   .project_source_selection_in_original_read()
   .map_err(issue => @local_host.ModelAuthorizationAdoption(issue))
   .bind(project => {
-    guard project is Some(selection) else {
-      return prepare_registered(environment)
-    }
+    guard project is Some(selection) else { return Ok(environment) }
     capture
     .prepare_selected_project_file_check(
       selection,
@@ -741,13 +743,7 @@ fn LocalCommandPreparationOriginal::prepare_declared_model_resume_environment(
       configuration.settings.principal,
     )
     .map_err(_ => @local_host.ModelAuthorizationBindingUnavailable)
-    .bind(project => {
-      if project is Some(_) {
-        Ok(environment)
-      } else {
-        prepare_registered(environment)
-      }
-    })
+    .map(_ => environment)
   })
 }
 
