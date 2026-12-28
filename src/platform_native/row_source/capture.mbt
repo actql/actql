@@ -120,6 +120,10 @@ struct NativeRelationFileCapture {
   mut bytes : Bytes?
   mut document : @rows.RelationDocument?
   mut target : @rows.RelationTargetDocument?
+  mut query_projection_page : (
+    @rows.RowPageLimits,
+    @rows.RelationDocumentProjectionText?,
+  )?
   mut charge : @rows.RowPageCharge?
   mut keyed_result : @rows.RowKeyedSourceCapture?
   mut result : @rows.RowSourceCapture?
@@ -480,6 +484,7 @@ pub fn native_relation_file_input_valid(
 fn file_capture_selected_input_valid(
   value : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
+  prepared_query~ : Bool = false,
 ) -> Bool {
   file_capture_text(value.directory, 4096) &&
   file_capture_text(value.name, 64) &&
@@ -501,7 +506,7 @@ fn file_capture_selected_input_valid(
   }) &&
   limits.page.max_bytes > 0 &&
   limits.page.max_nodes > 0 &&
-  limits.page.max_nodes <= 8192 &&
+  (prepared_query || limits.page.max_nodes <= 8192) &&
   limits.page.max_depth > 0 &&
   limits.page.max_depth <= 32 &&
   limits.page.max_rows > 0 &&
@@ -621,7 +626,11 @@ pub fn prepare_native_managed_relation_file_query_capture(
   root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   if !file_capture_text(nonce, 128) ||
-    !file_capture_selected_input_valid(selection, limits) ||
+    !file_capture_selected_input_valid(
+      selection,
+      limits,
+      prepared_query=prepared_provider is Some(_),
+    ) ||
     @rows.row_acquisition_is_listing(acquisition) ||
     !@local.installed_source_read_provider_matches(read, acquisition, provider) {
     return Err({ issue: ForeignOriginal, owner: None, })
@@ -906,6 +915,7 @@ fn prepare_native_relation_file_capture_original(
     bytes: None,
     document: None,
     target: None,
+    query_projection_page: None,
     charge: None,
     keyed_result: None,
     result: None,
@@ -1244,13 +1254,21 @@ fn NativeRelationFileCapture::open_file(
   let projected = self
     .projected_file_input()
     .bind(@rows.row_input_projected_document_limits)
-  if generation.size < 0L ||
-    generation.size >
+  if generation.size < 0L {
+    raise FileCaptureStop(FileLimit)
+  }
+  if generation.size >
     projected
     .map(original => original.page.max_bytes)
     .unwrap_or(self.limits.page.max_bytes)
     .to_int64() {
-    raise FileCaptureStop(FileLimit)
+    let issue = if self.acquisition
+      is Some(ManagedFileQueryAcquisition(_, _, _)) {
+      NativeRelationFileIssue::Row(Physical(TransferLimit))
+    } else {
+      FileLimit
+    }
+    raise FileCaptureStop(issue)
   }
   if projected is Some(_) {
     let capacity = match
@@ -1426,23 +1444,27 @@ fn NativeRelationFileCapture::admit_response(
     self.phase = Parsed
     return
   }
+  let mut query_parser_capacity : @execution.ExecutionCapacity? = None
   if self.response_provider is Some(provider) &&
     provider.response_measured &&
     self.responses is Some(original) {
     let capacity = match self.acquisition {
+      Some(ManagedFileQueryAcquisition(_, _, _)) => {
+        query_parser_capacity = provider.measured_response_capacity(
+          bytes.length(),
+          projection=Some(
+            file_query_projection_minimum(
+              provider.prepared_contract,
+              provider.limits.page,
+            ),
+          ),
+        )
+        query_parser_capacity
+      }
       Some(ManagedFileListingAcquisition(_, _, _, _))
       | Some(ManagedFileQueryListingAcquisition(_, _, _)) =>
         file_listing_provider_capacity(provider, Some(bytes.length()))
-      _ =>
-        file_capture_provider_capacity(
-          provider.selection,
-          provider.limits,
-          @rows.relation_document_prepared_contract(provider.prepared_contract),
-          prepared_contract=Some(provider.prepared_contract),
-          response_bytes=Some(bytes.length()),
-          ordered_projection=provider.ordered_key is Some(_),
-          measured_flat_read=provider.flat_read_measured,
-        )
+      _ => provider.measured_response_capacity(bytes.length())
     }
     let capacity = capacity.unwrap_or_else(() => raise FileCaptureStop(Capacity))
     file_require(
@@ -1501,6 +1523,56 @@ fn NativeRelationFileCapture::admit_response(
     ),
   )
   self.document = Some(document)
+  if query_parser_capacity is Some(parser_capacity) &&
+    self.response_provider is Some(provider) &&
+    self.responses is Some(original) {
+    let (rows, observed) = file_require(
+      @rows.relation_document_query_projection_shape(
+        document,
+        provider.selection.items_path,
+      ).map_err(issue => Document(issue)),
+    )
+    let projection = provider
+      .query_projection_page(bytes.length(), rows, observed.nodes)
+      .unwrap_or_else(() => raise FileCaptureStop(Capacity))
+    let decoded_text : @rows.RelationDocumentProjectionText? = if provider.flat_read_measured {
+      Some({
+        largest: observed.largest_string_bytes,
+        total: observed.total_string_bytes,
+      })
+    } else {
+      None
+    }
+    let projection_capacity = provider
+      .measured_response_capacity(
+        bytes.length(),
+        projection=Some(projection),
+        decoded_text~,
+        admitted_nodes=Some(observed.nodes),
+      )
+      .unwrap_or_else(() => raise FileCaptureStop(Capacity))
+    // The exact accepted tree bounds the parser/index overlap with the
+    // projection. Provisioning stays monotonic on the original RowRun.
+    let capacity = @execution.execution_capacity(
+      Int64::max(
+        @execution.execution_capacity_retained_bytes(parser_capacity),
+        @execution.execution_capacity_retained_bytes(projection_capacity),
+      ),
+      Int64::max(
+        @execution.execution_capacity_execution_bytes(parser_capacity),
+        @execution.execution_capacity_execution_bytes(projection_capacity),
+      ),
+    ).unwrap_or_else(() => raise FileCaptureStop(Capacity))
+    file_require(
+      @rows.grow_row_run_response_capacity(original, capacity).map_err(issue => {
+        Row(issue)
+      }),
+    )
+    if !self.current() {
+      raise FileCaptureStop(Unavailable)
+    }
+    self.query_projection_page = Some((projection, decoded_text))
+  }
   if self.acquisition is Some(ManagedFileKeyedAcquisition(_, _, _, _)) {
     // The SAME Source resolves its nominal Resource, projects exact bytes and
     // confirms original Store custody before returning its typed Content page.
@@ -1853,6 +1925,10 @@ fn NativeRelationFileCapture::advance_original(
                 let remaining = file_provider_completed_query_capacity(
                   provider,
                   self.offset,
+                  measured_projection=self.query_projection_page.map(value => {
+                    value.0
+                  }),
+                  decoded_text=self.query_projection_page.bind(value => value.1),
                 ).unwrap_or_else(() => raise FileCaptureStop(Capacity))
                 file_require(
                   @rows.complete_row_run_response_construction_capacity(

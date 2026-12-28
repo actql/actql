@@ -86,6 +86,8 @@ fn installed_query_tasks_fixture(
   retained_provider~ : Bool = false,
   compiled_body~ : Bool = false,
   pending~ : Bool = false,
+  installed_row_limit~ : Int32? = None,
+  file_query_page~ : @row_source_host.RowPageLimits? = None,
 ) -> InstalledQueryTasksFixture raise {
   let declaration = if original_filter {
     installed_usage_table_declaration()
@@ -201,9 +203,20 @@ fn installed_query_tasks_fixture(
     None
   }
   let acquisitions = Array::makei(count, stage => {
+    let registered_rows : ClientQueryRowBound? = installed_row_limit.map(max_rows => {
+      source_ref: declaration.views[0].source_ref,
+      max_rows,
+    })
     let requirement = match
       prepare_local_query_requirement(
-        prepared, stage, 0, contracts, values, fragment, ordered,
+        prepared,
+        stage,
+        0,
+        contracts,
+        values,
+        fragment,
+        ordered,
+        registered_rows~,
       ) {
       Ok(value) => value
       Err(_) =>
@@ -221,6 +234,7 @@ fn installed_query_tasks_fixture(
           @row_source_host.prepare_row_source(requirement, declaration).unwrap(),
           declaration.connector_registration,
           protocols,
+          file_query_page~,
         ).unwrap()
     }
   })
@@ -444,6 +458,69 @@ fn installed_query_tasks_fixture(
     ledger: parent.ledger,
     verify_hooks,
     provider_pages,
+  }
+}
+
+///|
+test "only a declared File Query borrows its installed row and page bounds" {
+  for ceiling in [1, 101, 10000] {
+    let page : @row_source_host.RowPageLimits = {
+      max_bytes: 1048576,
+      max_nodes: 1048576,
+      max_depth: 32,
+      max_rows: ceiling,
+    }
+    for installed in [None, Some(page)] {
+      let value = installed_query_tasks_fixture(
+        document=checked_file_placement_document,
+        pending=true,
+        request_protocols=true,
+        installed_row_limit=Some(ceiling),
+        file_query_page=installed,
+      )
+      let acquisition = prepared_installed_managed_capture_acquisition(
+        value.plan,
+        0,
+      ).unwrap()
+      let limits = @row_source_host.row_query_acquisition_completion_limits(
+        acquisition,
+      )
+      assert_eq(
+        limits.execution.rows.max_rows,
+        if installed is Some(_) {
+          ceiling
+        } else {
+          100
+        },
+      )
+      let run = @row_source_host.start_row_acquisition(acquisition, "page", _ => {
+        true
+      }).unwrap()
+      let result = @row_source_host.begin_row_run_with_page_limits(
+        run, page, ceiling,
+      )
+      if installed is Some(_) {
+        result.unwrap()
+        let unbound = @row_source_host.start_row_acquisition(
+          acquisition,
+          "unbound",
+          _ => true,
+        ).unwrap()
+        assert_true(
+          @row_source_host.begin_row_run_with_page_limits(
+            unbound,
+            { ..page, max_nodes: page.max_nodes - 1, },
+            ceiling,
+          )
+          is Err(Source(InvalidPage)),
+        )
+        @row_source_host.close_row_run(unbound)
+      } else {
+        assert_true(result is Err(Source(InvalidPage)))
+      }
+      @row_source_host.close_row_run(run)
+      close_installed_query_tasks_fixture(value)
+    }
   }
 }
 

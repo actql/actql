@@ -43,12 +43,30 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   }
   let guards = @planning.query_requirement_guards(configuration.requirement)
   let configured = configuration.limits.guards
+  let execution_limits = configuration.limits.execution
+  let execution_limits = if configuration.file_query_page is Some(_) {
+    let entries = match
+      fund_measured_file_query_workspace(
+        run,
+        receipt,
+        execution_limits.rows.operation_entries,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    {
+      ..execution_limits,
+      rows: { ..execution_limits.rows, operation_entries: entries, },
+    }
+  } else {
+    execution_limits
+  }
   let execution = match
     @local.prepare_query_residual_execution(
       query,
       receipt,
       fn() { row_capture_input_live(run, receipt) },
-      configuration.limits.execution,
+      execution_limits,
       {
         max_work: configured.max_work,
         max_bytes: configured.max_bytes,
@@ -66,6 +84,97 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   }
   run.residual = Some({ receipt, execution, })
   Ok(())
+}
+
+///|
+fn row_query_key_workspace_entries(
+  rows : Int32,
+  key_width : Int32,
+  original_entries : Int32,
+) -> Int32? {
+  if rows < 0 || key_width < 0 || original_entries < 0 {
+    return None
+  }
+  if key_width == 0 {
+    return Some(original_entries)
+  }
+  // The validator retains one key at a time. Each row keeps one map entry
+  // and its key tuple; the checked schema contributes one slot per column.
+  let width = key_width.to_int64()
+  let entries = width + rows.to_int64() * (width + 1L)
+  if entries > 2147483647L {
+    return None
+  }
+  Some(Int32::max(original_entries, entries.to_int()))
+}
+
+///|
+fn fund_measured_file_query_workspace(
+  run : RowRun,
+  receipt : @query.QueryReceipt,
+  original_entries : Int32,
+) -> Result[Int32, RowHostIssue] {
+  guard run.physical is Some(physical) &&
+    physical.provider_capacity is Some(_) &&
+    physical.cleanup_confirmed is Some(_) else {
+    return Err(InvalidState)
+  }
+  let rows = @query.query_receipt_rows(receipt)
+  guard row_query_key_workspace_entries(
+      @execution.captured_row_count(rows),
+      @execution.captured_input_validation_key_width(rows),
+      original_entries,
+    )
+    is Some(entries) else {
+    return Err(Physical(InvalidLimits))
+  }
+  if entries == original_entries {
+    return Ok(entries)
+  }
+  guard @execution.execution_capacity_inventory_add(
+      0L,
+      CursorRootSlots,
+      (entries - original_entries).to_int64(),
+      1,
+    )
+    is Some(extra) &&
+    @execution.checked_preparation_add_product(
+      physical.execution_scratch,
+      extra,
+      1L,
+    )
+    is Some(scratch) else {
+    return Err(Physical(InvalidLimits))
+  }
+  let (retained, execution) = match
+    @resources.reservation_capacity_amounts(
+      physical.ledger,
+      physical.reservation,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard @execution.checked_preparation_add_product(execution, extra, 1L)
+    is Some(execution) else {
+    return Err(Physical(InvalidLimits))
+  }
+  // This is construction workspace on the current reader's reservation.
+  // Retain it through the existing response and cleanup acknowledgement.
+  match
+    grow_row_run_memory(
+      run,
+      physical.ledger,
+      physical.reservation,
+      retained,
+      execution,
+    ) {
+    Ok(_) => physical.execution_scratch = scratch
+    Err(issue) => return Err(issue)
+  }
+  if !row_capture_input_live(run, receipt) {
+    return Err(InvalidState)
+  }
+  Ok(entries)
 }
 
 ///|

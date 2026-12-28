@@ -337,14 +337,27 @@ pub fn relation_document_key_metadata_capacity(
 }
 
 ///|
+/// The exact decoded string measurements borrowed from a completed parser.
+/// The shape quote covers UTF-16 with its decoded UTF-8 counts.
+pub(all) struct RelationDocumentProjectionText {
+  largest : Int32
+  total : Int32
+}
+
+///|
 // Sum feasible pure-container and text-leaf endpoint geometries. These
 // overbound mixed trees without inventing an unsupported Value constructor.
 fn relation_document_typed_construction(
   original : @contract.Contract,
   limits : RowPageLimits,
   returned_only~ : Bool = false,
+  decoded_text~ : RelationDocumentProjectionText? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   let n = limits.max_nodes
+  let largest = decoded_text
+    .map(text => text.largest)
+    .unwrap_or(limits.max_bytes)
+  let total = decoded_text.map(text => text.total).unwrap_or(limits.max_bytes)
   let parts = []
   for
     (arrays, objects, texts, items, fields) in [
@@ -362,9 +375,9 @@ fn relation_document_typed_construction(
           array_items: items,
           fields,
           max_object_fields: fields,
-          max_key_utf16: limits.max_bytes,
-          max_text_utf16: limits.max_bytes,
-          total_utf16: limits.max_bytes.to_int64(),
+          max_key_utf16: largest,
+          max_text_utf16: largest,
+          total_utf16: total.to_int64(),
           work: n.to_int64(),
         },
         limits.max_depth.to_int64(),
@@ -526,6 +539,7 @@ pub fn relation_document_projection_retained_inventory(
   projection : RelationDocumentProjectionConstruction,
   limits : RowPageLimits,
   borrowed_text_utf16 : Int64,
+  decoded_text~ : RelationDocumentProjectionText? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   guard relation_document_projection_construction_valid(projection, limits) &&
     projection.writable_fields == 0 &&
@@ -535,6 +549,7 @@ pub fn relation_document_projection_retained_inventory(
       projection.original,
       limits,
       returned_only=true,
+      decoded_text~,
     )
     is Some(typed) &&
     @source.json_index_borrowed_construction_extent(
@@ -565,6 +580,7 @@ pub fn relation_document_projection_retained_inventory(
 pub fn relation_document_projection_construction_inventory(
   projection : RelationDocumentProjectionConstruction,
   limits : RowPageLimits,
+  decoded_text~ : RelationDocumentProjectionText? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   guard relation_document_projection_construction_valid(projection, limits) &&
     projection.original.shape is @contract.Object(fields) &&
@@ -573,6 +589,9 @@ pub fn relation_document_projection_construction_inventory(
   }
   let f = @contract.field_count(fields).to_int64()
   let n = limits.max_nodes.to_int64()
+  let largest = decoded_text
+    .map(text => text.largest)
+    .unwrap_or(limits.max_bytes)
   let r = Int32::min(limits.max_rows, limits.max_nodes).to_int64()
   let (nested_depth, has_objects, has_decimals, has_integers) = relation_document_nested_construction(
     fields,
@@ -587,7 +606,11 @@ pub fn relation_document_projection_construction_inventory(
   guard n <= 9223372036854775807L / 3L / (d + 1L) &&
     limits.max_bytes.to_int64() <= 9223372036854775807L / 2L / (d + 1L) &&
     f <= n &&
-    relation_document_typed_construction(projection.original, limits)
+    relation_document_typed_construction(
+      projection.original,
+      limits,
+      decoded_text~,
+    )
     is Some(typed) &&
     @shape.collection_construction_extent({
       // Target/self Option; row/field cursors and checked wrappers; nested
@@ -651,8 +674,7 @@ pub fn relation_document_projection_construction_inventory(
       recheck_count,
     )
     is Some(rechecks) &&
-    @canonical.nfc_lf_construction_extent(limits.max_bytes)
-    is Some(normalization) &&
+    @canonical.nfc_lf_construction_extent(largest) is Some(normalization) &&
     @canonical.nfc_lf_construction_extent(0) is Some(normalization_entry) &&
     relation_document_construction_scale(
       {

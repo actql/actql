@@ -152,6 +152,7 @@ priv struct RowHostConfiguration {
   ]
   limits : RowCompletionLimits
   listing_rows : RowListingRows?
+  file_query_page : RowPageLimits?
   measurement_workspace : Int64
   record_fields_retained : Int64
   capture_columns : Int32
@@ -253,6 +254,7 @@ pub fn prepare_declared_row_acquisition_with_contracts(
   connector_registration : String,
   contracts : @planning.QueryEvidenceContracts,
   listing_policy~ : @capacity.Policy? = None,
+  file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let listing_rows = match
     resolve_row_listing_rows(preparation, listing_policy) {
@@ -260,7 +262,11 @@ pub fn prepare_declared_row_acquisition_with_contracts(
     Err(issue) => return Err(Source(issue))
   }
   prepare_row_acquisition_owned(
-    preparation, connector_registration, contracts, listing_rows,
+    preparation,
+    connector_registration,
+    contracts,
+    listing_rows,
+    file_query_page~,
   )
 }
 
@@ -270,6 +276,7 @@ fn prepare_row_acquisition_owned(
   connector_registration : String,
   contracts : @planning.QueryEvidenceContracts,
   listing_rows : RowListingRows?,
+  file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let requirement = preparation.requirement
   guard @connector.prepare_capability_registry(
@@ -323,21 +330,25 @@ fn prepare_row_acquisition_owned(
     ) else {
     return Err(Physical(InvalidLimits))
   }
-  let residual_rows = match listing_rows {
-    None => 100
-    Some(rows) => {
-      // Both limits belong to this SAME requirement and resolved original
-      // listing. An explicit caller guard stays narrower than the physical
-      // ceiling; neither count grants backing or bypasses value admission.
-      let selected = Int64::min(
-        @planning.query_requirement_guards(requirement).max_rows.to_int64(),
-        listing_rows_maximum(rows),
-      )
-      if selected < 0L || selected > 2147483647L {
-        return Err(Physical(InvalidLimits))
+  let query_rows = @planning.query_requirement_guards(requirement).max_rows
+  let residual_rows = match (file_query_page, listing_rows) {
+    (Some(page), None) => {
+      guard page.max_rows == query_rows &&
+        page.max_bytes > 0 &&
+        page.max_nodes > 0 &&
+        page.max_nodes <= page.max_bytes &&
+        page.max_depth <= 32 else {
+        return Err(Source(InvalidPage))
       }
-      selected.to_int()
+      query_rows.to_int64()
     }
+    (Some(_), Some(_)) => return Err(Source(InvalidPage))
+    (None, Some(rows)) =>
+      Int64::min(query_rows.to_int64(), listing_rows_maximum(rows))
+    (None, None) => 100L
+  }
+  if residual_rows < 0L || residual_rows > 2147483647L {
+    return Err(Physical(InvalidLimits))
   }
   // The residual filter and capture measure every captured value; the
   // capture holds at most 500 KB of text, what the standard Host's Local
@@ -356,13 +367,14 @@ fn prepare_row_acquisition_owned(
       choice,
       candidate,
       listing_rows,
+      file_query_page,
       measurement_workspace,
       record_fields_retained,
       capture_columns,
       limits: {
         execution: {
           rows: {
-            max_rows: residual_rows,
+            max_rows: residual_rows.to_int(),
             metadata_entries: 10000,
             retained_entries: 10000,
             operation_entries: 10000,
@@ -698,6 +710,25 @@ pub fn row_run_attempt(run : RowRun) -> RowAttempt {
 }
 
 ///|
+/// Narrow an installed physical window to the direct RowRun decoder. A JSON
+/// node occupies at least one byte and consumes at least one unit of work.
+fn row_query_document_page_limits(
+  page : RowPageLimits,
+  max_rows : Int32,
+  max_work : Int32,
+) -> RowPageLimits {
+  let max_nodes = Int32::min(page.max_bytes, max_work)
+  // Every projected row is an object. Its braces and the separator before
+  // every subsequent object occupy distinct bytes in the original file.
+  let objects = ((page.max_bytes.to_int64() + 1L) / 3L).to_int()
+  {
+    ..page,
+    max_nodes,
+    max_rows: Int32::min(max_rows, Int32::min(max_nodes, objects)),
+  }
+}
+
+///|
 /// Open admission for the attempt's pages.
 pub fn begin_row_run(
   run : RowRun,
@@ -747,7 +778,11 @@ pub fn begin_row_run_with_page_limits(
     run.configuration is DirectConfiguration(configuration) else {
     return Err(InvalidState)
   }
-  if page_limits.max_nodes > 400000 || page_limits.max_depth > 32 {
+  let page_selected = match configuration.file_query_page {
+    Some(page) => page == page_limits && max_capture_rows == page.max_rows
+    None => page_limits.max_nodes <= 400000
+  }
+  if !page_selected || page_limits.max_depth > 32 {
     abort_row_attempt(attempt)
     return Err(Source(InvalidPage))
   }

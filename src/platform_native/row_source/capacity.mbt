@@ -149,9 +149,8 @@ fn file_capture_metadata_capacity(
   } else {
     0L
   }
-  let response_quote = if prepared_provider
-    .map(provider => provider.response_measured)
-    .unwrap_or(false) {
+  let response_quote = if prepared_provider is Some(provider) &&
+    provider.response_measured {
     // The original admitted Contract has at most n nodes. These are the same
     // five bounded quote walks documented by the caller preflight inventory,
     // now inside the retained reader before its charged-response grow. Their
@@ -160,7 +159,9 @@ fn file_capture_metadata_capacity(
     // phase walks but omits the full projection's extra nested-contract walk
     // and constructor controls. Source's borrowed String extent is scalar
     // arithmetic/composition, not another schema walk or retained graph.
-    let n = response_quote_nodes.unwrap_or(limits.page.max_nodes).to_int64()
+    let n = response_quote_nodes
+      .unwrap_or(provider.quote_contract_nodes)
+      .to_int64()
     @execution.preparation_representation_cost({
       record_headers: 600L + 11L * n,
       reference_slots: 200L + 26L * n,
@@ -333,6 +334,8 @@ fn file_capture_provider_capacity(
   ordered_projection~ : Bool = false,
   measured_transport_bytes~ : Int32? = None,
   measured_projection~ : @rows.RowPageLimits? = None,
+  decoded_text~ : @rows.RelationDocumentProjectionText? = None,
+  admitted_nodes~ : Int32? = None,
   measured_flat_read~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   file_capture_provider_construction(
@@ -345,6 +348,8 @@ fn file_capture_provider_capacity(
     ordered_projection~,
     measured_transport_bytes~,
     measured_projection~,
+    decoded_text~,
+    admitted_nodes~,
     measured_flat_read~,
   ).map(value => value.0)
 }
@@ -360,12 +365,18 @@ fn file_capture_provider_construction(
   ordered_projection~ : Bool = false,
   measured_transport_bytes~ : Int32? = None,
   measured_projection~ : @rows.RowPageLimits? = None,
+  decoded_text~ : @rows.RelationDocumentProjectionText? = None,
+  admitted_nodes~ : Int32? = None,
   measured_flat_read~ : Bool = false,
 ) -> (@execution.ExecutionCapacity, @execution.PreparationRepresentationUnits)? {
   let page = match
     file_capture_response_backing_page(limits.page, response_bytes) {
     Some(value) => value
     None => return None
+  }
+  let page = match admitted_nodes {
+    Some(nodes) => { ..page, max_nodes: Int32::min(page.max_nodes, nodes), }
+    None => page
   }
   let projection_page = match measured_projection {
     Some(selected) => selected
@@ -394,7 +405,9 @@ fn file_capture_provider_construction(
       guard @rows.relation_document_raw_construction_inventory(page)
         is Some(raw) &&
         @rows.relation_document_projection_construction_inventory(
-          projection, projection_page,
+          projection,
+          projection_page,
+          decoded_text~,
         )
         is Some(projected) else {
         return None
@@ -634,7 +647,10 @@ fn file_capture_response_backing_page(
         Some({
           ..page,
           max_bytes: Int32::max(1, bytes),
-          max_nodes: Int32::min(page.max_nodes, Int32::max(1, bytes)),
+          max_nodes: Int32::min(
+            page.max_nodes,
+            @rows.relation_document_wire_node_bound(bytes),
+          ),
           max_depth: Int32::min(page.max_depth, Int32::max(1, bytes)),
         })
       }

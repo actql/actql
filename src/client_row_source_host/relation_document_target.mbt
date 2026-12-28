@@ -37,6 +37,34 @@ struct RelationDocumentPreparedKey {
 }
 
 ///|
+/// Bind the admitted declaration and key layout to its managed Query window.
+/// The original write, listing and content projections keep their own limits.
+pub fn prepare_relation_document_query_projection(
+  original : RelationDocumentPreparedContract,
+  ordered : RelationDocumentPreparedKey?,
+  max_rows : Int32,
+  max_work : Int32,
+) -> (
+  RowPageLimits,
+  RelationDocumentPreparedContract,
+  RelationDocumentPreparedKey?,
+)? {
+  if ordered is Some(key) && !physical_equal(key.original, original) {
+    return None
+  }
+  let limits = row_query_document_page_limits(
+    original.limits,
+    max_rows,
+    max_work,
+  )
+  if limits.max_rows <= 0 {
+    return None
+  }
+  let selected = { ..original, limits, }
+  Some((limits, selected, ordered.map(key => { ..key, original: selected, })))
+}
+
+///|
 /// Bounded cumulative observations, not a capacity quotation or retirement
 /// receipt. Construction must be funded before receiving the original bytes.
 #derive(Eq, Debug)
@@ -420,6 +448,14 @@ pub fn discard_relation_target_row_original(row : RelationTargetRow) -> Bool {
 }
 
 ///|
+pub fn relation_document_wire_node_bound(bytes : Int32) -> Int32 {
+  // A non-root JSON value needs a separator, a container's opening byte, or
+  // a member colon in addition to its own token. Include a missing final
+  // value on a malformed prefix in this parser's reservation.
+  Int32::max(1, bytes / 2 + 1)
+}
+
+///|
 /// Admit one owned original from explicit caller bytes, without model data or
 /// a schema cache. Later projections share this exact byte/cursor backing.
 pub fn admit_relation_document(
@@ -437,14 +473,18 @@ pub fn admit_relation_document(
   try {
     let work = Ref(max_work)
     relation_document_work(work, bytes.length())
+    let nodes = Int32::min(
+      limits.max_nodes,
+      relation_document_wire_node_bound(bytes.length()),
+    )
     let original = Bytes::makei(bytes.length(), index => bytes[index])
     let node = @source.parse_json_bytes_preserving(original, {
       max_input_bytes: limits.max_bytes,
-      max_nodes: limits.max_nodes,
+      max_nodes: nodes,
       max_depth: limits.max_depth,
     }).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
     let root = @decode.admit(node, {
-      max_nodes: limits.max_nodes,
+      max_nodes: nodes,
       max_depth: limits.max_depth,
       max_string_bytes: limits.max_bytes,
       max_total_string_bytes: limits.max_bytes,
@@ -465,6 +505,29 @@ pub fn admit_relation_document(
     }
     document.original = Some(document)
     Ok(document)
+  } catch {
+    RelationDocumentStop(issue) => Err(issue)
+  }
+}
+
+///|
+/// Measure the checked array after the same bounded decoder admitted it.
+/// The observed counts fund projection before any typed rows are constructed.
+pub fn relation_document_query_projection_shape(
+  original : RelationDocument,
+  path : Array[String],
+) -> Result[(Int32, @decode.AdmissionUsage), RowSourceIssue] {
+  guard relation_document_original(original) else { return Err(ForeignSource) }
+  try {
+    relation_document_work(original.work, path.length())
+    let rows = @decode.array_length(relation_document_path(original.root, path)).unwrap_or_else(() => {
+        raise RelationDocumentStop(InvalidPage)
+      },
+    )
+    if rows > original.limits.max_rows {
+      raise RelationDocumentStop(InvalidPage)
+    }
+    Ok((rows, original.usage))
   } catch {
     RelationDocumentStop(issue) => Err(issue)
   }

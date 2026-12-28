@@ -24,7 +24,11 @@ pub fn native_relation_file_caller_preparation_inventory(
   limits : NativeRelationFileLimits,
   prepared_provider~ : NativeRelationFilePreparedProvider? = None,
 ) -> @execution.PreparationRepresentationUnits? {
-  if !file_capture_selected_input_valid(selection, limits) {
+  if !file_capture_selected_input_valid(
+      selection,
+      limits,
+      prepared_query=prepared_provider is Some(_),
+    ) {
     return None
   }
   let paths = selection.items_path.length().to_int64() +

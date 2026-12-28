@@ -10,6 +10,7 @@ struct NativeRelationFilePreparedProvider {
   ordered_key : @rows.RelationDocumentPreparedKey?
   capacity : @execution.ExecutionCapacity
   response_measured : Bool
+  quote_contract_nodes : Int32
   flat_read_measured : Bool
 }
 
@@ -72,6 +73,8 @@ fn prepare_native_relation_file_provider_original(
   response_measured : Bool,
   ordered_key : @rows.RelationDocumentPreparedKey?,
   measure_flat_read : Bool,
+  query_projection~ : @rows.RowPageLimits? = None,
+  quote_contract_nodes~ : Int32? = None,
 ) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue] {
   let contract = @rows.relation_document_prepared_contract(prepared_contract)
   let response_bytes = if response_measured { Some(1) } else { None }
@@ -86,6 +89,7 @@ fn prepare_native_relation_file_provider_original(
       prepared_contract=Some(prepared_contract),
       response_bytes~,
       ordered_projection=ordered_key is Some(_),
+      measured_projection=query_projection,
       measured_flat_read=flat_read_measured,
     )
     is Some(capacity) else {
@@ -104,7 +108,105 @@ fn prepare_native_relation_file_provider_original(
     ordered_key,
     capacity,
     response_measured,
+    quote_contract_nodes: quote_contract_nodes.unwrap_or(limits.page.max_nodes),
     flat_read_measured,
+  })
+}
+
+///|
+/// Requote the original File projection for the selected managed Query.
+/// Only the read envelope changes. The declaration, locator, key contract and
+/// measured response path are held by the same provider.
+pub fn NativeRelationFilePreparedProvider::query_read(
+  self : Self,
+  max_rows : Int32,
+) -> (Self, NativeRelationFileLimits)? {
+  let original = self.limits
+  guard @rows.prepare_relation_document_query_projection(
+      self.prepared_contract,
+      self.ordered_key,
+      max_rows,
+      original.max_work,
+    )
+    is Some((page, contract, ordered_key)) else {
+    return None
+  }
+  let limits = { ..original, page, }
+  guard file_capture_selected_input_valid(
+    self.selection,
+    limits,
+    prepared_query=true,
+  ) else {
+    return None
+  }
+  prepare_native_relation_file_provider_original(
+    self.declaration,
+    self.selection,
+    limits,
+    contract,
+    self.response_measured,
+    ordered_key,
+    self.flat_read_measured,
+    query_projection=Some(file_query_projection_minimum(contract, page)),
+    quote_contract_nodes=Some(self.quote_contract_nodes),
+  )
+  .to_option()
+  .map(provider => (provider, limits))
+}
+
+///|
+// Before document admission there are no projected rows. The admitted
+// declaration still determines the minimum field workspace.
+fn file_query_projection_minimum(
+  contract : @rows.RelationDocumentPreparedContract,
+  page : @rows.RowPageLimits,
+) -> @rows.RowPageLimits {
+  let fields = match @rows.relation_document_prepared_contract(contract).shape {
+    @contract.Object(fields) => @contract.field_count(fields)
+    _ => 0
+  }
+  { ..page, max_bytes: 1, max_nodes: Int32::max(1, fields), max_rows: 0, }
+}
+
+///|
+fn NativeRelationFilePreparedProvider::measured_response_capacity(
+  self : Self,
+  bytes : Int32,
+  projection~ : @rows.RowPageLimits? = None,
+  decoded_text~ : @rows.RelationDocumentProjectionText? = None,
+  admitted_nodes~ : Int32? = None,
+) -> @execution.ExecutionCapacity? {
+  file_capture_provider_capacity(
+    self.selection,
+    self.limits,
+    @rows.relation_document_prepared_contract(self.prepared_contract),
+    prepared_contract=Some(self.prepared_contract),
+    response_bytes=Some(bytes),
+    ordered_projection=self.ordered_key is Some(_),
+    measured_projection=projection,
+    decoded_text~,
+    admitted_nodes~,
+    measured_flat_read=self.flat_read_measured,
+  )
+}
+
+///|
+fn NativeRelationFilePreparedProvider::query_projection_page(
+  self : Self,
+  received : Int32,
+  rows : Int32,
+  nodes : Int32,
+) -> @rows.RowPageLimits? {
+  let minimum = file_query_projection_minimum(
+    self.prepared_contract,
+    self.limits.page,
+  )
+  self
+  .read_projection_backing_page(Some(received))
+  .map(page => {
+    ..page,
+    max_nodes: Int32::min(page.max_nodes, Int32::max(minimum.max_nodes, nodes)),
+    max_rows: rows,
   })
 }
 
@@ -237,6 +339,8 @@ fn file_provider_projection_inventory(
 fn file_provider_completed_query_capacity(
   provider : NativeRelationFilePreparedProvider,
   response_bytes : Int32,
+  measured_projection~ : @rows.RowPageLimits? = None,
+  decoded_text~ : @rows.RelationDocumentProjectionText? = None,
 ) -> @execution.ExecutionCapacity? {
   if response_bytes < 0 || response_bytes > provider.limits.page.max_bytes {
     return None
@@ -244,16 +348,18 @@ fn file_provider_completed_query_capacity(
   let contract = @rows.relation_document_prepared_contract(
     provider.prepared_contract,
   )
-  guard provider.read_projection_backing_page(
-      if provider.response_measured {
-        Some(response_bytes)
-      } else {
-        None
-      },
-    )
-    is Some(page) else {
-    return None
+  let projected = match measured_projection {
+    Some(_) => measured_projection
+    None =>
+      provider.read_projection_backing_page(
+        if provider.response_measured {
+          Some(response_bytes)
+        } else {
+          None
+        },
+      )
   }
+  guard projected is Some(page) else { return None }
   @rows.relation_document_projection_retained_inventory(
     {
       original: contract,
@@ -266,6 +372,7 @@ fn file_provider_completed_query_capacity(
     // SAME received bytes. Decimal/value output keeps its original full
     // Contract geometry above; this bound funds borrowed input text only.
     response_bytes.to_int64(),
+    decoded_text~,
   ).bind(units => {
     @execution.preparation_representation_cost(units).bind(bytes => {
       @execution.execution_capacity(bytes, bytes)

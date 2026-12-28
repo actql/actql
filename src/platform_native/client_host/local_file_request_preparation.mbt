@@ -338,7 +338,16 @@ fn local_native_query_file_row(
     raise FilePreparationStop(Selection)
   }
   let target = @sourceviews.declaration(subject.source)
-  local_command_file_row(declarations, target.connector, target.resource)
+  let (declaration, row) = local_command_file_row(
+    declarations,
+    target.connector,
+    target.resource,
+  )
+  let input = @local.installed_projected_file_input_policy(row.limits.page)
+  let (provider, limits) = row.provider
+    .query_read(input.max_rows)
+    .unwrap_or_else(() => raise FilePreparationStop(Capacity))
+  (declaration, { ..row, limits, provider, })
 }
 
 ///|
@@ -650,12 +659,29 @@ fn collect_native_query_capture_inputs(
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
     let (facts, selected) = readers.select_query_occurrence(direct, index)
+    let file = match selected {
+      SelectedDeclared(files) =>
+        Some(local_native_query_file_row(files.declarations, direct, index))
+      _ => None
+    }
     let receive = match selected {
       SelectedCatalog(port, _) => {
         let settings = port.original.settings
         Some((settings.source_engine.query_receive)(settings.compute))
       }
       _ => None
+    }
+    let registered_rows : @local.ClientQueryRowBound? = match file {
+      Some((_, row)) =>
+        Some({
+          source_ref: facts.source_ref,
+          max_rows: row.limits.page.max_rows,
+        })
+      None =>
+        receive.map(limits => {
+          source_ref: facts.source_ref,
+          max_rows: limits.max_rows(),
+        })
     }
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
@@ -666,10 +692,7 @@ fn collect_native_query_capture_inputs(
         values,
         fragment,
         ordered,
-        registered_rows=receive.map(limits => {
-          source_ref: facts.source_ref,
-          max_rows: limits.max_rows(),
-        }),
+        registered_rows~,
       ).map_err(issue => Requirement(issue)),
     )
     if selected is SelectedCatalog(port, binding) {
@@ -707,14 +730,9 @@ fn collect_native_query_capture_inputs(
         profile.execution_bytes,
       )
     } else {
-      guard selected is SelectedDeclared(files) else {
+      guard file is Some((declaration, row)) else {
         raise FilePreparationStop(Selection)
       }
-      let (declaration, row) = local_native_query_file_row(
-        files.declarations,
-        direct,
-        index,
-      )
       let bytes = row.limits.page.max_bytes.to_int64()
       (
         declaration._retained_declaration,
@@ -735,6 +753,7 @@ fn collect_native_query_capture_inputs(
         selected,
         declaration.connector_registration,
         protocols,
+        file_query_page=file.map(value => value.1.limits.page),
       ).map_err(issue => AcquisitionRow(issue)),
     )
     let capacity = (match provider_capacity {

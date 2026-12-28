@@ -44,6 +44,14 @@ fn NativeClientSourceWorkIssue::file_read_failure(
   match self {
     RelationFile(Filesystem(issue)) => Some(FileFilesystem(issue))
     RelationFile(Row(PhysicalCapacity(refusal))) => Some(FileCapacity(refusal))
+    RelationFile(
+      Row(Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue))
+      | ManagedRead(
+        Acquisition(
+          Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue),
+        ),
+      ),
+    ) => Some(FileReadLimit(issue))
     _ => None
   }
 }

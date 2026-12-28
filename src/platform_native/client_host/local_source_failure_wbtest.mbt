@@ -328,6 +328,19 @@ test "Mock File acquisition preserves the CLI refusal without exposing the origi
       ),
     ),
   )
+  let limit : NativeClientSourceWorkIssue = RelationFile(
+    Row(Physical(TransferLimit)),
+  )
+  assert_eq(
+    limit.file_read_failure().map(failure => failure.diagnostic()),
+    Some(
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "Declared File read exceeded its transfer_bytes limit",
+      ),
+    ),
+  )
+  let uncertain : NativeClientSourceWorkIssue = RelationFile(FileLimit)
+  assert_true(uncertain.file_read_failure() is None)
   let unrelated : NativeClientSourceWorkIssue = AuthorizationDenied
   assert_true(unrelated.file_read_failure() is None)
 }

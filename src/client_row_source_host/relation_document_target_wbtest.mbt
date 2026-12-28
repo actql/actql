@@ -1221,6 +1221,59 @@ test "relation target indexes the original at the existing page row limit" {
 }
 
 ///|
+test "the shared Query File decoder projects 101 and 10000 original rows" {
+  let declaration = relation_document_test_short_key_declaration()
+  let window = { ..relation_document_test_limits(), max_bytes: 1048576, }
+  let work = 16777216
+  let original = prepare_relation_document_contract(
+    declaration, "records", "id", window,
+  ).unwrap()
+  for count in [101, 10000] {
+    let identities = Array::makei(count, index => {
+      (10000 + index).to_string()[1:].to_owned()
+    })
+    let body = "{\"keys\":[\"id\"],\"records\":[" +
+      identities.map(id => "{\"id\":\"" + id + "\",\"value\":null}").join(",") +
+      "]}"
+    let (limits, prepared, key) = prepare_relation_document_query_projection(
+      original,
+      None,
+      count,
+      work,
+    ).unwrap()
+    assert_true(key is None)
+    let backing = admit_relation_document(@utf8.encode(body), limits, work).unwrap()
+    assert_true(
+      project_relation_target_document(
+        backing,
+        declaration,
+        "records",
+        ["records"],
+        Some(["keys"]),
+        "id",
+        [],
+        prepared_contract=Some(original),
+      )
+      is Err(ForeignSource),
+    )
+    let document = project_relation_target_document(
+      backing,
+      declaration,
+      "records",
+      ["records"],
+      Some(["keys"]),
+      "id",
+      [],
+      prepared_contract=Some(prepared),
+    ).unwrap()
+    assert_eq(relation_target_row_count(document), Some(count))
+    for index, identity in identities {
+      assert_eq(relation_target_row_identity(document, index), Some(identity))
+    }
+  }
+}
+
+///|
 test "File target projects 1000 distinct identities with linear work" {
   let declaration = relation_mapping_declaration()
   let limits = { ..relation_document_test_limits(), max_rows: 1001, }

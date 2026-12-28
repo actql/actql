@@ -703,3 +703,104 @@ test "Native target Text response backing keeps original guards and maximum" {
     is None,
   )
 }
+
+///|
+test "managed File Query funds the parsed document before the measured projection" {
+  let original = capture_fixture_limits()
+  let provider = prepare_native_relation_file_provider(
+    capture_fixture_declaration(),
+    {
+      directory: "/fixture",
+      name: "rows.json",
+      resource: "records",
+      items_path: ["items"],
+      key_path: None,
+      primary_identity: "id",
+    },
+    {
+      ..original,
+      page: { ..original.page, max_bytes: 1048576, },
+      max_work: 16777216,
+    },
+    response_measured=true,
+    measure_flat_read=true,
+  ).unwrap()
+  let (selected, limits) = provider.query_read(10001).unwrap()
+  assert_eq(
+    file_capture_metadata_capacity(
+      selected.selection,
+      limits,
+      prepared_provider=Some(selected),
+    ),
+    file_capture_metadata_capacity(
+      provider.selection,
+      provider.limits,
+      prepared_provider=Some(provider),
+    ),
+  )
+
+  assert_eq(limits.page.max_nodes, limits.page.max_bytes)
+  let rows = Array::makei(10001, index => {
+    "{\"id\":\"" + index.to_string() + "\",\"value\":" + index.to_string() + "}"
+  })
+  let body = @utf8.encode("{\"items\":[" + rows.join(",") + "]}")
+  let first = selected
+    .measured_response_capacity(
+      body.length(),
+      projection=Some(
+        file_query_projection_minimum(selected.prepared_contract, limits.page),
+      ),
+    )
+    .unwrap()
+  let document = @rows.admit_relation_document(
+    body,
+    limits.page,
+    limits.max_work,
+  ).unwrap()
+  let (count, observed) = @rows.relation_document_query_projection_shape(
+    document,
+    ["items"],
+  ).unwrap()
+  assert_eq(count, 10001)
+  let measured = selected
+    .query_projection_page(body.length(), count, observed.nodes)
+    .unwrap()
+  let decoded_text : @rows.RelationDocumentProjectionText = {
+    largest: observed.largest_string_bytes,
+    total: observed.total_string_bytes,
+  }
+  let second = selected
+    .measured_response_capacity(
+      body.length(),
+      projection=Some(measured),
+      decoded_text=Some(decoded_text),
+      admitted_nodes=Some(observed.nodes),
+    )
+    .unwrap()
+  let retired = file_provider_completed_query_capacity(
+    selected,
+    body.length(),
+    measured_projection=Some(measured),
+    decoded_text=Some(decoded_text),
+  ).unwrap()
+  let unfocused = selected.measured_response_capacity(body.length()).unwrap()
+  let first_bytes = @execution.execution_capacity_retained_bytes(first)
+  let second_bytes = @execution.execution_capacity_retained_bytes(second)
+  assert_true(
+    @execution.execution_capacity_retained_bytes(selected.capacity()) <
+    first_bytes,
+  )
+  assert_true(first_bytes < second_bytes)
+  assert_true(
+    @execution.execution_capacity_retained_bytes(retired) < second_bytes,
+  )
+  assert_true(
+    second_bytes < @execution.execution_capacity_retained_bytes(unfocused),
+  )
+  assert_true(
+    second_bytes +
+    @execution.execution_capacity_execution_bytes(selected.capacity()) <
+    512L * 1024L * 1024L,
+    msg="File Query: input=\{body.length()}, nodes=\{observed.nodes}, raw=\{first_bytes}, projection=\{second_bytes}, full=\{@execution.execution_capacity_retained_bytes(unfocused)}",
+  )
+}
