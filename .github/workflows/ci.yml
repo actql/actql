@@ -1441,6 +1441,36 @@ jobs:
           node --test \
             --test-name-pattern='^(Native CLI (approval|submits)|SDK submits a GitHub comment from an adopted HTTP issue|each adopted GitHub Mapping|a declared File feeds|a Model Result feeds|a registered GitHub CREATE (refuses a moved Issue|keeps an unknown reply)|adopted GitHub CREATE retains its first receipt|a registered GitHub CREATE retains one approval checkpoint over (local|https)$|an Account (allow applies one comment without approval|deny stops a comment without an approval checkpoint) over (local|https)$)' \
             adapters/connectors/github/test/github-comment-effect.integration.test.mjs
+      - name: Exercise declared File Salesforce UPDATE through the installed CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/phase2-salesforce-file.tap"
+          node --max-old-space-size=6144 --import ./scripts/fixtures/packed-salesforce-query-model-imports.mjs \
+            --test --test-concurrency=1 \
+            --test-name-pattern '^adopted File supplies one signed Salesforce UPDATE and its cold Result( from the Native CLI)?$' \
+            adapters/connectors/salesforce/test/adopted-salesforce-file-update.test.mjs 2>&1 | tee "$evidence"
+          grep -Fx '# tests 2' "$evidence"
+          grep -Fx '# pass 2' "$evidence"
+          grep -Fx '# skipped 0' "$evidence"
+      - name: Exercise composed File and Site Salesforce UPDATE through the installed CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' }}
+        env:
+          ACTQL_TEST_SALESFORCE_PACKED_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/phase2-salesforce-file-site.tap"
+          node --max-old-space-size=6144 --import ./scripts/fixtures/packed-salesforce-query-model-imports.mjs \
+            --test --test-concurrency=1 \
+            --test-name-pattern '^adopted File and Site supply one signed Salesforce UPDATE and its cold Result( from the Native CLI)?$' \
+            adapters/connectors/salesforce/test/adopted-salesforce-file-site-update.test.mjs 2>&1 | tee "$evidence"
+          grep -Fx '# tests 2' "$evidence"
+          grep -Fx '# pass 2' "$evidence"
+          grep -Fx '# skipped 0' "$evidence"
 
   # Ready PRs must exercise the README consumers on the same ordinary tars.
   # This is functional once per variant/Node, independent of speed profiles.
