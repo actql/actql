@@ -464,12 +464,12 @@ for (const transport of ['local', 'https']) {
       complete = fullEvidencePassed;
       return;
     }
-    await t.test('serial INFER retains the implementation-limit refusal', async () => {
+    await t.test('serial INFER refuses an unattested upstream Model Result before acquisition', async () => {
       const serial = JSON.parse(await readFile(join(root, 'serial-infer-refusal.json'), 'utf8'));
       assert.equal(serial.providerCalls, saved.calls.length);
       assert.equal(serial.sourceCalls, saved.sourceCalls);
       assert.deepEqual(serial.refusal, {code: 'SubmissionPreparationFailed',
-        problem: 'ClientProgramUnsupported', classification: 'implementation_limit'});
+        problem: 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN', classification: 'operation_failed'});
       complete = fullEvidencePassed;
     });
   });

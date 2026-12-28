@@ -929,6 +929,39 @@ test "composed egress refuses unattested prior Model output without acquisitions
     )
     is Err(UnknownClassification),
   )
+
+  // The same literal leaves a dependency only when the selected rows come
+  // from the first Model. The unused import remains present in both cases.
+  let literal = document.replace_all(
+    old="\"text\":{\"field\":\"outcome\"}",
+    new="\"text\":{\"literal\":\"downstream\"}",
+  )
+  let source_rows = literal.replace_all(
+    old="\"rows\":{\"result\":{\"stage\":\"first\",\"result\":\"rows\"}}",
+    new="\"rows\":{\"result\":{\"stage\":\"source\",\"result\":\"rows\"}}",
+  )
+  assert_true(literal != document && source_rows != literal)
+  for (authored, depends_on_first) in [(literal, true), (source_rows, false)] {
+    let prepared = client_composed_infer_test_program(authored=Some(authored))
+    let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
+    let second = occurrences[1]
+    let execution = client_infer_graph_test_execution(
+      prepared,
+      occurrence=Some(second),
+    )
+    let selected = prepare_client_infer_occurrence_egress(
+      second, execution, observe,
+    )
+    if depends_on_first {
+      assert_true(selected is Ok(EgressPending(_)))
+      assert_true(
+        admit_client_infer_occurrence_egress(second, execution, observe)
+        is Err(UnknownClassification),
+      )
+    } else {
+      assert_true(selected is Ok(EgressAdmitted(_)))
+    }
+  }
 }
 
 ///|
