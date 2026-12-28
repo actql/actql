@@ -944,7 +944,7 @@ pub fn installed_local_file_store_observed_recovery_capacities(Int32, Int32, Int
 
 pub fn installed_local_file_store_observed_recovery_capacities_fixed(Int32, Int32, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
-pub fn installed_local_file_store_recipe_capacities(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32, Int32, Int32, Int32, Int32, control_wire_bytes? : Int32?, control_response_bytes? : Int32?) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
+pub fn installed_local_file_store_recipe_capacities(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32, Int32, Int32, Int32, Int32, control_wire_bytes? : Int32?, control_response_bytes? : Int32?) -> Result[InstalledLocalFileStoreRecipeCapacity, ClientInstalledManagedRunIssue]
 
 pub fn installed_local_result_read_limits(ClientLocalResourcePolicy, retained_bytes? : Int64?, execution_bytes? : Int64?) -> @json.Json?
 
@@ -3823,6 +3823,18 @@ pub struct InstalledJsonSourceReaderPolicy {
   declaration_bytes : Int32
   declaration_nodes : Int32
   secret_bytes : Int32
+}
+
+pub struct InstalledLocalFileStoreRecipeCapacity {
+  capture_fixed : @execution_relation.ExecutionCapacity
+  capture_row : @execution_relation.ExecutionCapacity
+  request : @execution_relation.ExecutionCapacity
+  physical : @execution_relation.ExecutionCapacity
+  application_controls : @execution_relation.ExecutionCapacity
+  effect_id : @execution_relation.ExecutionCapacity
+  grant_workspace : @execution_relation.ExecutionCapacity
+  project_workspace : @execution_relation.ExecutionCapacity
+  review_row_controls : @execution_relation.ExecutionCapacity
 }
 
 pub struct InstalledPlacedCompletion {

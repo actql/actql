@@ -419,6 +419,19 @@ fn[A] installed_local_file_store_observed_recovery_capacities_into(
 }
 
 ///|
+pub struct InstalledLocalFileStoreRecipeCapacity {
+  capture_fixed : @execution.ExecutionCapacity
+  capture_row : @execution.ExecutionCapacity
+  request : @execution.ExecutionCapacity
+  physical : @execution.ExecutionCapacity
+  application_controls : @execution.ExecutionCapacity
+  effect_id : @execution.ExecutionCapacity
+  grant_workspace : @execution.ExecutionCapacity
+  project_workspace : @execution.ExecutionCapacity
+  review_row_controls : @execution.ExecutionCapacity
+}
+
+///|
 // Local STORE's existing Content child, request/recovery JSON and descriptor
 // writer, not the HTTP/Credential recipe. Every quantity is inert DATA for the
 // SAME managed Effect Plan. No grant, physical attempt or cleanup ACK is made.
@@ -446,7 +459,10 @@ pub fn installed_local_file_store_recipe_capacities(
   content_read_window_bytes : Int32,
   control_wire_bytes~ : Int32? = None,
   control_response_bytes~ : Int32? = None,
-) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
+) -> Result[
+  InstalledLocalFileStoreRecipeCapacity,
+  ClientInstalledManagedRunIssue,
+] {
   let control_bytes = control_wire_bytes.unwrap_or(stored_bytes)
   let response_read_bytes = control_response_bytes.unwrap_or(stored_bytes)
   if control_bytes < 1 ||
@@ -540,17 +556,18 @@ pub fn installed_local_file_store_recipe_capacities(
       [saved, stored_buffers, projected],
       sequential_workspace=true,
     )
-    is Some(controls) &&
+    is Some(saved_response) &&
     local_file_store_footprint_target_capacity() is Some(footprint_target) &&
-    @execution.add_execution_capacity(controls, footprint_target)
-    is Some(controls) &&
     local_file_store_grant_capacity() is Some(grant) &&
     @execution.execution_capacity(
       @execution.execution_capacity_retained_bytes(grant),
       @execution.execution_capacity_retained_bytes(grant),
     )
     is Some(grant_held) &&
-    @execution.add_execution_capacity(controls, grant_held) is Some(controls) &&
+    @execution.add_execution_capacity(footprint_target, grant_held)
+    is Some(review_row_controls) &&
+    @execution.add_execution_capacity(saved_response, review_row_controls)
+    is Some(application_controls) &&
     @execution.execution_capacity(
       0L,
       @execution.execution_capacity_execution_bytes(grant) -
@@ -569,13 +586,20 @@ pub fn installed_local_file_store_recipe_capacities(
   // Common's existing proposal/Preview body already owns that text. This is
   // the absent additive term, not an unfunded construction/physical extent.
   let no_additional_effect_id = @execution.execution_capacity(0L, 0L).unwrap()
-  Ok([
-    capture_fixed, capture_row, request, physical, controls, no_additional_effect_id,
-    // R is already multiplied by the SAME checked row count in controls.
-    // Native construction selects only this synchronous W; it adds no R a
-    // second time and completion never returns the retained proof population.
-     grant_workspace, project_workspace,
-  ])
+  Ok({
+    capture_fixed,
+    capture_row,
+    request,
+    physical,
+    application_controls,
+    effect_id: no_additional_effect_id,
+    grant_workspace,
+    project_workspace,
+    // Signed Review holds the footprint and grant controls for each checked
+    // row. Its original application lends the saved-response quote once per
+    // member for serial Receipt construction, SQLite copies and projection.
+    review_row_controls,
+  })
 }
 
 ///|

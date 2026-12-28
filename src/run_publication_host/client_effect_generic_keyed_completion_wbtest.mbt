@@ -1,4 +1,35 @@
 ///|
+fn generic_keyed_retention_fixture(
+  ceiling~ : String = "2099-01-02T12:00:00.000Z",
+) -> @publication.PublicationContract {
+  @publication.seal_publication_contract(
+    "result_retention_policy",
+    "{\"version\":\"actql-result-retention-policy/0.1\"," +
+    "\"retention_contract_cid\":\"sha256:" +
+    "d".repeat(64) +
+    "\"," +
+    "\"effective_data_policy_cid\":\"sha256:" +
+    "a".repeat(64) +
+    "\"," +
+    "\"available_until\":\"2099-01-01T00:00:00.000Z\"," +
+    "\"delete_by\":\"2099-01-02T00:00:00.000Z\"," +
+    "\"extension_ceiling_at\":\"" +
+    ceiling +
+    "\"," +
+    "\"metadata_retention_policy_cid\":\"sha256:" +
+    "e".repeat(64) +
+    "\"," +
+    "\"metadata_delete_by\":\"2099-01-03T00:00:00.000Z\"," +
+    "\"clock_contract_cid\":\"sha256:" +
+    "f".repeat(64) +
+    "\"}",
+    8192,
+    128,
+    8,
+  ).unwrap()
+}
+
+///|
 // Genuine common Whole RowRun, original source/input custody, actual empty
 // typed key set and lookup holding. This component fixture has no physical
 // provider/Store IO and claims no Native transport or durable ACK.
@@ -502,32 +533,24 @@ fn run_original_source_completion(
     )
     retention
   } else {
+    let original = generic_keyed_retention_fixture()
     match
       prepare_client_effect_keyed_generic_source_metadata(
-        parent,
-        lookup,
-        identity,
-        logical,
-        observation,
-        "sha256:" + "d".repeat(64),
-        "2099-01-01T00:00:00.000Z",
-        "2099-01-02T00:00:00.000Z",
-        "2099-01-03T00:00:00.000Z",
-        "sha256:" + "e".repeat(64),
-        "sha256:" + "f".repeat(64),
-        1000000,
-        100000,
+        parent, lookup, identity, logical, observation, original, 1000000, 100000,
         100,
       ) {
-      Ok(value) => value
+      Ok(value) =>
+        assert_true(@publication.result_retention_bounds_equal(value, original))
       Err(Assembly(reason)) => fail("generic metadata: " + reason)
       Err(_) => fail("generic metadata: typed refusal")
     }
+    original
   }
   assert_true(
     client_effect_keyed_cached_dependency_bodies(parent, lookup, retention)
     is None,
   )
+  assert_true(client_keyed_preview_provenance(lookup, retention) is None)
   let before_invalid = @resources.ledger_usage(ledger)
   assert_true(
     finish_client_effect_keyed_generic_publication_input(
@@ -588,6 +611,41 @@ fn run_original_source_completion(
     parent, lookup, retention,
   ).unwrap()
   assert_true(bodies.length() > 0)
+  if installed_rows {
+    let native = client_keyed_lookup_native_completion(lookup).unwrap()
+    guard client_keyed_preview_provenance(lookup, retention)
+      is Some(NativeLookupEvidence(evidence)) else {
+      fail("original Native Preview provenance")
+    }
+    assert_eq(
+      evidence,
+      @publication.publication_contract_identity(native.evidence),
+    )
+  } else {
+    guard client_keyed_preview_provenance(lookup, retention)
+      is Some(GenericBarrierObservation(barrier, observation)) else {
+      fail("original generic Preview provenance")
+    }
+    let has_body = (kind, cid) => {
+      bodies.any(body => {
+        @publication.captured_effect_dependency_body_kind(body) == kind &&
+        @publication.captured_effect_dependency_body_cid(body) == cid
+      })
+    }
+    assert_true(has_body("lookup_barrier", barrier))
+    assert_true(has_body("source_evidence", observation))
+    assert_eq(
+      observation,
+      @publication.run_evidence_value_identity(observed.source),
+    )
+    assert_true(
+      client_keyed_preview_provenance(
+        lookup,
+        generic_keyed_retention_fixture(ceiling="2099-01-03T00:00:00.000Z"),
+      )
+      is None,
+    )
+  }
   if installed_rows {
     let identity = lookup.publication_identity.unwrap()
     let static_request = bodies
@@ -841,6 +899,14 @@ fn run_original_source_completion(
   )
   if !installed_rows {
     assert_true(
+      client_effect_keyed_cached_dependency_bodies(
+        parent,
+        lookup,
+        generic_keyed_retention_fixture(ceiling="2099-01-03T00:00:00.000Z"),
+      )
+      is None,
+    )
+    assert_true(
       physical_equal(
         read,
         finish_client_effect_keyed_generic_publication_input(
@@ -957,6 +1023,7 @@ fn run_original_source_completion(
     }
   }
   stop_client_keyed_lookup_input(lookup)
+  assert_true(client_keyed_preview_provenance(lookup, retention) is None)
   assert_true(
     client_effect_keyed_cached_dependency_bodies(parent, lookup, retention)
     is None,

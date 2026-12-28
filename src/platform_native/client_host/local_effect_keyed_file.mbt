@@ -169,11 +169,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
     }
     guard held.identities.length() == held.logicals.length() &&
-      held.identities.length() == held.observations.length() &&
-      @publication.result_retention_source_terms(retention)
-      is Some(
-        (contract, available, deletion, metadata_deletion, metadata, clock),
-      ) else {
+      held.identities.length() == held.observations.length() else {
       raise unavailable
     }
     let bounds = @host.client_standard_effect_computation_limits().effects
@@ -185,12 +181,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
           identity,
           held.logicals[index],
           held.observations[index],
-          contract,
-          available,
-          deletion,
-          metadata_deletion,
-          metadata,
-          clock,
+          retention,
           bounds.max_admission_text_bytes,
           bounds.max_admission_nodes,
           bounds.max_admission_depth,

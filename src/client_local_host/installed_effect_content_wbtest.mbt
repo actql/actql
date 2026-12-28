@@ -306,17 +306,24 @@ test "one checked serialized row quotes Local STORE without bypassing the parent
   // grant/history constructor quotes are separate, not more capture roles.
   let capture = prepare_installed_effect_capture_recipe_extent(
     "files.write.capture",
-    Array::makei(6, index => recipe[index]),
+    [
+      recipe.capture_fixed,
+      recipe.capture_row,
+      recipe.request,
+      recipe.physical,
+      recipe.application_controls,
+      recipe.effect_id,
+    ],
   ).unwrap()
   let request_extent = prepare_installed_effect_operation_extent(
     "files.write.request",
-    recipe[2],
+    recipe.request,
     0L,
     false,
   ).unwrap()
   let physical = prepare_installed_effect_operation_extent(
     "files.write",
-    recipe[3],
+    recipe.physical,
     16777216L,
     true,
   ).unwrap()
@@ -326,7 +333,7 @@ test "one checked serialized row quotes Local STORE without bypassing the parent
     "save",
     [capture],
     [request_extent, physical],
-    recipe[4],
+    recipe.application_controls,
   ).unwrap()
   let plan = prepare_installed_effect_managed_plan(
     content.prepared,

@@ -1611,6 +1611,8 @@ pub fn client_keyed_native_source_evidence(ClientKeyedLookupInput, Int32) -> Cli
 
 pub fn client_keyed_pending_dag_input(PreparedClientProgram, ClientKeyedAcquisition) -> Int32?
 
+pub fn client_keyed_preview_provenance(ClientKeyedLookupInput, @run_publication.PublicationContract) -> ClientKeyedPreviewProvenance?
+
 pub fn client_keyed_request_matches_acquisition(ClientKeyedRequest, ClientKeyedAcquisition) -> Bool
 
 pub fn client_keyed_request_preparation_work(ClientKeyedRequestPreparation) -> Int32
@@ -3635,7 +3637,7 @@ pub fn prepare_client_effect_keyed_declared_file_activation_record(ClientKeyedNa
 
 pub fn prepare_client_effect_keyed_declared_file_page_record(ClientKeyedNativeCapturedPage, ClientKeyedRequest, ClientRequestIdentity, ClientEffectKeyedOriginal, Int32) -> Result[String, ClientKeyedRequestIssue]
 
-pub fn prepare_client_effect_keyed_generic_source_metadata(ClientEffectKeyedOriginal, ClientKeyedLookupInput, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String, String, String, String, Int32, Int32, Int32, index? : Int32) -> Result[@run_publication.PublicationContract, ClientKeyedRequestIssue]
+pub fn prepare_client_effect_keyed_generic_source_metadata(ClientEffectKeyedOriginal, ClientKeyedLookupInput, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Int32, Int32, Int32, index? : Int32) -> Result[@run_publication.PublicationContract, ClientKeyedRequestIssue]
 
 pub fn prepare_client_effect_keyed_plan_graph(PreparedClientEffectComputation, ClientKeyedAcquisition, @run_publication.PublicationContract, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientEffectKeyedPlanGraph, ClientInferPlanGraphIssue]
 
@@ -7658,6 +7660,11 @@ pub struct ClientKeyedNativeSourceEvidence {
   request : @encode_core.EncodedDocument
   request_cid : String
   // private fields
+}
+
+pub(all) enum ClientKeyedPreviewProvenance {
+  NativeLookupEvidence(String)
+  GenericBarrierObservation(String, String)
 }
 
 pub(all) enum ClientKeyedRecordEncoding {

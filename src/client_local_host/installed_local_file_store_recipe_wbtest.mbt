@@ -7,7 +7,10 @@ fn local_file_store_recipe_fixture(
   request~ : Int32 = 100000,
   control_wire~ : Int32? = None,
   control_response~ : Int32? = None,
-) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
+) -> Result[
+  InstalledLocalFileStoreRecipeCapacity,
+  ClientInstalledManagedRunIssue,
+] {
   installed_local_file_store_recipe_capacities(
     body,
     10000,
@@ -35,39 +38,57 @@ fn local_file_store_recipe_fixture(
 ///|
 test "Local STORE quote retains actual native descriptor multiplicity and one read window" {
   let original = local_file_store_recipe_fixture().unwrap()
-  assert_eq(original.length(), 8)
-  for index in 0..<5 {
+  for
+    capacity in [
+      original.capture_fixed,
+      original.capture_row,
+      original.request,
+      original.physical,
+      original.application_controls,
+    ] {
+    let retained = @execution.execution_capacity_retained_bytes(capacity)
+    assert_true(retained > 0L)
     assert_true(
-      @execution.execution_capacity_retained_bytes(original[index]) > 0L,
-    )
-    assert_true(
-      @execution.execution_capacity_execution_bytes(original[index]) >=
-      @execution.execution_capacity_retained_bytes(original[index]),
+      @execution.execution_capacity_execution_bytes(capacity) >= retained,
     )
   }
   let larger = local_file_store_recipe_fixture(native_bytes=6001L).unwrap()
   assert_eq(
-    @execution.execution_capacity_retained_bytes(larger[3]) -
-    @execution.execution_capacity_retained_bytes(original[3]),
+    @execution.execution_capacity_retained_bytes(larger.physical) -
+    @execution.execution_capacity_retained_bytes(original.physical),
     129L,
   )
   let window = local_file_store_recipe_fixture(window=65537).unwrap()
   assert_eq(
-    @execution.execution_capacity_retained_bytes(window[3]),
-    @execution.execution_capacity_retained_bytes(original[3]),
+    @execution.execution_capacity_retained_bytes(window.physical),
+    @execution.execution_capacity_retained_bytes(original.physical),
   )
   assert_eq(
-    @execution.execution_capacity_execution_bytes(window[3]) -
-    @execution.execution_capacity_execution_bytes(original[3]),
+    @execution.execution_capacity_execution_bytes(window.physical) -
+    @execution.execution_capacity_execution_bytes(original.physical),
     1L,
   )
-  assert_eq(@execution.execution_capacity_execution_bytes(original[5]), 0L)
-  assert_eq(@execution.execution_capacity_retained_bytes(original[6]), 0L)
-  assert_true(@execution.execution_capacity_execution_bytes(original[6]) > 0L)
-  assert_eq(@execution.execution_capacity_retained_bytes(original[7]), 0L)
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(original.effect_id),
+    0L,
+  )
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(original.grant_workspace),
+    0L,
+  )
+  assert_true(
+    @execution.execution_capacity_execution_bytes(original.grant_workspace) > 0L,
+  )
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(original.project_workspace),
+    0L,
+  )
   // The existing projected Host tree/text remains in controlsPerRow. Only
   // its one CanonicalWireBytes constructor domain (8B/byte) is selected here.
-  assert_eq(@execution.execution_capacity_execution_bytes(original[7]), 524288L)
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(original.project_workspace),
+    524288L,
+  )
 }
 
 ///|
@@ -80,8 +101,14 @@ test "Local Grant proof population is retained once while its native selector ow
   assert_eq(@execution.execution_capacity_execution_bytes(grant), 864L)
   for control in [None, Some(1510)] {
     let recipe = local_file_store_recipe_fixture(control_wire=control).unwrap()
-    assert_eq(@execution.execution_capacity_retained_bytes(recipe[6]), 0L)
-    assert_eq(@execution.execution_capacity_execution_bytes(recipe[6]), 136L)
+    assert_eq(
+      @execution.execution_capacity_retained_bytes(recipe.grant_workspace),
+      0L,
+    )
+    assert_eq(
+      @execution.execution_capacity_execution_bytes(recipe.grant_workspace),
+      136L,
+    )
   }
 }
 
@@ -126,7 +153,7 @@ test "Local footprint targets retain CID and duplicate inventory apart from fixe
     sequential_workspace=true,
   ).unwrap()
   assert_eq(
-    @execution.execution_capacity_retained_bytes(quoted[4]) -
+    @execution.execution_capacity_retained_bytes(quoted.application_controls) -
     @execution.execution_capacity_retained_bytes(prior),
     expected +
     @execution.execution_capacity_retained_bytes(
@@ -134,7 +161,7 @@ test "Local footprint targets retain CID and duplicate inventory apart from fixe
     ),
   )
   assert_eq(
-    @execution.execution_capacity_execution_bytes(quoted[4]) -
+    @execution.execution_capacity_execution_bytes(quoted.application_controls) -
     @execution.execution_capacity_execution_bytes(prior),
     expected +
     @execution.execution_capacity_retained_bytes(
@@ -148,8 +175,8 @@ test "Local STORE quote preserves failed input envelope despite smaller accepted
   let smaller = local_file_store_recipe_fixture(request=1000).unwrap()
   let bigger_input = local_file_store_recipe_fixture(request=1000, body=100001).unwrap()
   assert_true(
-    @execution.execution_capacity_execution_bytes(bigger_input[2]) >
-    @execution.execution_capacity_execution_bytes(smaller[2]),
+    @execution.execution_capacity_execution_bytes(bigger_input.request) >
+    @execution.execution_capacity_execution_bytes(smaller.request),
   )
   assert_true(
     local_file_store_recipe_fixture(native_bytes=0L) is Err(Unsupported),
@@ -190,22 +217,30 @@ test "Local closed saved codec keeps original response buffers and generic fallb
     65536,
     control_wire_bytes=Some(bytes),
   ).unwrap()
-  for index in [0, 1, 2, 3, 5] {
+  for
+    (selected, original) in [
+      (narrow.capture_fixed, original.capture_fixed),
+      (narrow.capture_row, original.capture_row),
+      (narrow.request, original.request),
+      (narrow.physical, original.physical),
+      (narrow.effect_id, original.effect_id),
+    ] {
     assert_eq(
-      @execution.execution_capacity_retained_bytes(narrow[index]),
-      @execution.execution_capacity_retained_bytes(original[index]),
+      @execution.execution_capacity_retained_bytes(selected),
+      @execution.execution_capacity_retained_bytes(original),
     )
     assert_eq(
-      @execution.execution_capacity_execution_bytes(narrow[index]),
-      @execution.execution_capacity_execution_bytes(original[index]),
+      @execution.execution_capacity_execution_bytes(selected),
+      @execution.execution_capacity_execution_bytes(original),
     )
   }
   assert_true(
-    @execution.execution_capacity_retained_bytes(narrow[4]) >= 2000000L,
+    @execution.execution_capacity_retained_bytes(narrow.application_controls) >=
+    2000000L,
   )
   assert_true(
-    @execution.execution_capacity_execution_bytes(original[4]) -
-    @execution.execution_capacity_execution_bytes(narrow[4]) >
+    @execution.execution_capacity_execution_bytes(original.application_controls) -
+    @execution.execution_capacity_execution_bytes(narrow.application_controls) >
     200000000L,
   )
 }
@@ -218,25 +253,32 @@ test "Local response receiver backs native copy and rejected single batch overla
     control_wire=Some(1510),
     control_response=Some(bound),
   ).unwrap()
-  for index in [0, 1, 2, 3, 5] {
+  for
+    (selected, original) in [
+      (selected.capture_fixed, general.capture_fixed),
+      (selected.capture_row, general.capture_row),
+      (selected.request, general.request),
+      (selected.physical, general.physical),
+      (selected.effect_id, general.effect_id),
+    ] {
     assert_eq(
-      @execution.execution_capacity_retained_bytes(selected[index]),
-      @execution.execution_capacity_retained_bytes(general[index]),
+      @execution.execution_capacity_retained_bytes(selected),
+      @execution.execution_capacity_retained_bytes(original),
     )
     assert_eq(
-      @execution.execution_capacity_execution_bytes(selected[index]),
-      @execution.execution_capacity_execution_bytes(general[index]),
+      @execution.execution_capacity_execution_bytes(selected),
+      @execution.execution_capacity_execution_bytes(original),
     )
   }
   let difference = 3L * (1000000L - bound.to_int64())
   assert_eq(
-    @execution.execution_capacity_retained_bytes(general[4]) -
-    @execution.execution_capacity_retained_bytes(selected[4]),
+    @execution.execution_capacity_retained_bytes(general.application_controls) -
+    @execution.execution_capacity_retained_bytes(selected.application_controls),
     difference,
   )
   assert_eq(
-    @execution.execution_capacity_execution_bytes(general[4]) -
-    @execution.execution_capacity_execution_bytes(selected[4]),
+    @execution.execution_capacity_execution_bytes(general.application_controls) -
+    @execution.execution_capacity_execution_bytes(selected.application_controls),
     difference,
   )
   let next = local_file_store_recipe_fixture(
@@ -244,8 +286,8 @@ test "Local response receiver backs native copy and rejected single batch overla
     control_response=Some(bound + 1),
   ).unwrap()
   assert_eq(
-    @execution.execution_capacity_retained_bytes(next[4]) -
-    @execution.execution_capacity_retained_bytes(selected[4]),
+    @execution.execution_capacity_retained_bytes(next.application_controls) -
+    @execution.execution_capacity_retained_bytes(selected.application_controls),
     3L,
   )
   for invalid in [0, -1, 1000001] {
@@ -477,4 +519,68 @@ test "cold File geometry refuses missing original wire or tree bounds" {
       is Err(Unsupported),
     )
   }
+}
+
+///|
+test "signed STORE review prices retained row controls and one approved receipt window" {
+  let broad = local_file_store_recipe_fixture(control_wire=Some(1510)).unwrap()
+  let closed = local_file_store_recipe_fixture(
+    control_wire=Some(1510),
+    control_response=Some(65536),
+  ).unwrap()
+  let footprint = local_file_store_footprint_target_capacity().unwrap()
+  let grant = local_file_store_grant_capacity().unwrap()
+  let row = @execution.execution_capacity_retained_bytes(footprint) +
+    @execution.execution_capacity_retained_bytes(grant)
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(closed.review_row_controls),
+    row,
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(closed.review_row_controls),
+    row,
+  )
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(broad.review_row_controls),
+    row,
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(broad.review_row_controls),
+    row,
+  )
+  let application_retained = @execution.execution_capacity_retained_bytes(
+    closed.application_controls,
+  )
+  let application_peak = @execution.execution_capacity_execution_bytes(
+    closed.application_controls,
+  )
+  let ledger = standard_create_saved_control_capacity(1510, 512, 16).unwrap()
+  let projection = local_file_store_json_capacity(65536, 512, 16).unwrap()
+  let ledger_retained = @execution.execution_capacity_retained_bytes(ledger)
+  let projection_retained = @execution.execution_capacity_retained_bytes(
+    projection,
+  )
+  assert_eq(
+    application_retained,
+    row + ledger_retained + 3L * 65536L + projection_retained,
+  )
+  assert_eq(
+    application_peak,
+    application_retained +
+    Int64::max(
+      @execution.execution_capacity_execution_bytes(ledger) - ledger_retained,
+      @execution.execution_capacity_execution_bytes(projection) -
+      projection_retained,
+    ),
+  )
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(broad.application_controls) -
+    application_retained,
+    3L * (1000000L - 65536L),
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(broad.application_controls) -
+    application_peak,
+    3L * (1000000L - 65536L),
+  )
 }

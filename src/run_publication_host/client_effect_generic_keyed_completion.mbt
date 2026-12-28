@@ -72,12 +72,7 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
   identity : @query.CapturedSourceRelationIdentity,
   logical : @publication.RunEvidenceValue,
   source_evidence : @publication.RunEvidenceValue,
-  retention_contract : String,
-  available_until : String,
-  delete_by : String,
-  metadata_delete_by : String,
-  metadata_policy : String,
-  clock_contract : String,
+  original_retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -94,6 +89,9 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
     @query.captured_source_relation_dependency_bodies(identity, source)
     is Some(_) else {
     return Err(Assembly("foreign_generic_source_metadata"))
+  }
+  guard @publication.result_retention_intervals_valid(original_retention) else {
+    return Err(Assembly("foreign_generic_retention"))
   }
   guard client_effect_keyed_generic_metadata_phase(parent, lookup, index) else {
     return Err(Assembly("claimed_generic_source_metadata"))
@@ -225,12 +223,9 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
   let units = @publication.run_evidence_value_json(logical).length().to_int64() +
     @publication.run_evidence_value_json(source_evidence).length().to_int64() +
     facts.source_ref.length().to_int64() +
-    retention_contract.length().to_int64() +
-    available_until.length().to_int64() +
-    delete_by.length().to_int64() +
-    2L * metadata_delete_by.length().to_int64() +
-    metadata_policy.length().to_int64() +
-    clock_contract.length().to_int64() +
+    @publication.publication_contract_json(original_retention)
+    .length()
+    .to_int64() +
     component.original.response_data_policy_cid.length().to_int64()
   guard @execution.checked_preparation_add_product(4096L, units, 6L)
     is Some(bound) else {
@@ -280,35 +275,13 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
         is Err(_) {
         return Err(Assembly("foreign_generic_source_observation"))
       }
-      let wire = try {
-        let writer = @encode.writer(bytes, 11, 2)
-        @encode.begin_object(writer)
-        for
-          (name, value) in [
-            ("version", "actql-result-retention-policy/0.1"),
-            ("retention_contract_cid", retention_contract),
-            (
-              "effective_data_policy_cid",
-              component.original.response_data_policy_cid,
-            ),
-            ("available_until", available_until),
-            ("delete_by", delete_by),
-            ("extension_ceiling_at", metadata_delete_by),
-            ("metadata_retention_policy_cid", metadata_policy),
-            ("metadata_delete_by", metadata_delete_by),
-            ("clock_contract_cid", clock_contract),
-          ] {
-          @encode.key(writer, name)
-          @encode.string_value(writer, value)
-        }
-        @encode.end_object(writer)
-        @encode.finish(writer)
-      } catch {
-        _ => return Err(Assembly("generic_retention_encoding"))
-      }
       let retention = match
-        @publication.seal_publication_contract(
-          "result_retention_policy", wire, bytes, 11, 2,
+        @publication.issue_result_retention_for_data_policy(
+          original_retention,
+          component.original.response_data_policy_cid,
+          bytes,
+          max_nodes,
+          max_depth,
         ) {
         Ok(value) => value
         Err(issue) => return Err(Identity(@publication.Contract(issue)))

@@ -375,7 +375,7 @@ fn build_native_local_effect_preview(
   }
   let (observation, invocation, models, source_observations, task_cid) = observe()
   guard proposals.publication_context
-    is Some((original_observation, original_invocation, _)) &&
+    is Some((original_observation, original_invocation, retention)) &&
     physical_equal(original_observation, observation) &&
     physical_equal(original_invocation, invocation) &&
     @host.prepared_client_effect_request_scope(materials.prepared, request)
@@ -444,15 +444,12 @@ fn build_native_local_effect_preview(
     model_cids.sort()
     response_cids.sort()
     let barriers = if lookup is Some(lookup) {
-      let completed = @host.client_keyed_lookup_native_completion(lookup).unwrap_or_else(() => {
-          raise NativeLocalEffectPreviewIssue::LookupUnavailable
-        },
-      )
-      [
-        Json::string(
-          @publication.publication_contract_identity(completed.evidence),
-        ),
-      ]
+      match @host.client_keyed_preview_provenance(lookup, retention) {
+        Some(NativeLookupEvidence(evidence)) => [Json::string(evidence)]
+        Some(GenericBarrierObservation(barrier, observation)) =>
+          [Json::string(barrier), Json::string(observation)]
+        None => raise NativeLocalEffectPreviewIssue::LookupUnavailable
+      }
     } else {
       []
     }

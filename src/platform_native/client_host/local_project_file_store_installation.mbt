@@ -1455,21 +1455,34 @@ fn NativeLocalJournalCapture::prepare_project_file_store_plan(
       control_wire_bytes=Some(controls),
       control_response_bytes=Some(bounds.max_wire_bytes),
     )
-    is Ok([capture_fixed, capture_row, request, physical, saved, effect_id, ..]) &&
+    is Ok(recipe) &&
     @local.prepare_installed_effect_host_input_capture_recipe_extent(
       "files.write",
-      [capture_fixed, capture_row, request, physical, saved, effect_id],
+      [
+        recipe.capture_fixed,
+        recipe.capture_row,
+        recipe.request,
+        recipe.physical,
+        recipe.application_controls,
+        recipe.effect_id,
+      ],
       bounds.max_wire_bytes,
       bounds.max_nodes,
       bounds.max_depth,
     )
     is Ok(capture) &&
     @local.prepare_installed_effect_operation_extent(
-      "files.write", request, 0L, false,
+      "files.write",
+      recipe.request,
+      0L,
+      false,
     )
     is Ok(request_extent) &&
     @local.prepare_installed_effect_operation_extent(
-      "files.write", physical, 0L, true,
+      "files.write",
+      recipe.physical,
+      0L,
+      true,
     )
     is Ok(writer) &&
     @local.prepare_installed_effect_operation_demand_with_controls(
@@ -1478,10 +1491,15 @@ fn NativeLocalJournalCapture::prepare_project_file_store_plan(
       descriptor.id,
       [capture],
       [request_extent, writer],
-      saved,
+      recipe.review_row_controls,
     )
     is Ok(demand) &&
-    saved_effect_file_next_phase_capacity(physical, saved)
+    // Approved application still acquires the original Writer and full
+    // saved-response window before its first physical dispatch.
+    saved_effect_file_next_phase_capacity(
+      recipe.physical,
+      recipe.application_controls,
+    )
     is Some(application_capacity) else {
     return Err(ConfigurationLimit)
   }

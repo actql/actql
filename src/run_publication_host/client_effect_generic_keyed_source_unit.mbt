@@ -102,6 +102,45 @@ fn prepare_client_effect_generic_keyed_source_unit(
 }
 
 ///|
+/// Preview provenance uses the successful evidence that the original lookup
+/// actually retained. Generic Source lookups retain the checked barrier and
+/// completed Source observation together in their dependency closure.
+pub(all) enum ClientKeyedPreviewProvenance {
+  NativeLookupEvidence(String)
+  GenericBarrierObservation(String, String)
+}
+
+///|
+pub fn client_keyed_preview_provenance(
+  lookup : ClientKeyedLookupInput,
+  retention : @publication.PublicationContract,
+) -> ClientKeyedPreviewProvenance? {
+  if lookup.left.composed is Some(original) &&
+    original.origin is SourceEffectOrigin(parent) &&
+    parent.plan.component is GenericKeyedPlan(component) {
+    guard parent.generic is Some(state) &&
+      state.completed is Some(completed) &&
+      client_effect_keyed_generic_cached_dependency_bodies(
+        parent, lookup, state, retention,
+      )
+      is Some(_) else {
+      return None
+    }
+    return Some(
+      GenericBarrierObservation(
+        component.barrier.logical_cid,
+        @publication.run_evidence_value_identity(completed.observation.source),
+      ),
+    )
+  }
+  client_keyed_lookup_native_completion(lookup).map(completed => {
+    NativeLookupEvidence(
+      @publication.publication_contract_identity(completed.evidence),
+    )
+  })
+}
+
+///|
 // Return the existing private Option/Array themselves after ONE current
 // boundary. This neither reexports/admit DATA nor turns cache presence into ACK.
 fn client_effect_keyed_generic_cached_dependency_bodies(
