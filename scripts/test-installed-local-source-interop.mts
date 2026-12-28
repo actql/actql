@@ -2953,8 +2953,11 @@ async function checkProjectRequestLookup() {
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
   const database = new DatabaseSync(join(state, stateDirectory, journalDatabaseFile), {readOnly:true});
   try {
+    // Reading Result rows can record a new delivery. Compare the submission,
+    // execution and published result originals independently of that delivery.
     const saved = database.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
-      WHERE namespace IN ('client_submitted_intents', 'client_runs', 'publication_contract')
+      WHERE namespace IN ('client_submitted_intents', 'client_runs', 'client_run_execution_decisions',
+        'committed_result', 'public_index')
       ORDER BY namespace, record_key`);
     const before = saved.all();
     const issue = async (nonce: string, file: string) => {
