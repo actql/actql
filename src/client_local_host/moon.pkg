@@ -30,6 +30,7 @@ import {
   "actql/actql/value_contract" @contract,
   "actql/actql/connectors_builtin" @builtin,
   "actql/actql/physical_host_dispatch" @host_driver,
+  "actql/actql/physical_strategy" @graph,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/effect_program_binding" @effect_binding,

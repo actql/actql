@@ -14,6 +14,7 @@ pub fn start_installed_effect_keyed_prefix(
   request : @publication_host.ClientRequestIdentity,
   host : @strategy.CapturedEffectRunDAG,
   keyed : @publication_host.ClientKeyedAcquisition,
+  task_scope~ : LocalValuesTaskExecutionScope[LocalValuesExecution]? = None,
 ) -> Result[ClientInstalledEffectKeyedPrefix, ClientSerializationPrefixIssue] {
   if owner.source_free_opening || owner.serialization_prefix is Some(_) {
     return Err(Unavailable)
@@ -43,6 +44,15 @@ pub fn start_installed_effect_keyed_prefix(
         is Some(sequence) else {
         return Err(Unavailable)
       }
+      let borrow_managed = match task_scope {
+        None => None
+        Some(scope) => {
+          guard scope.borrow_effect_predecessors(host) is Some(borrow) else {
+            return Err(Unavailable)
+          }
+          Some(borrow)
+        }
+      }
       let execution = plan.capacity_plan.execution
       let measurement = plan.capacity_plan.measurement
       let (prefix, provider, _, _) = match
@@ -59,6 +69,7 @@ pub fn start_installed_effect_keyed_prefix(
           sequence,
           execution.rows.operation_entries,
           measurement.max_bytes,
+          borrow_managed~,
         ) {
         Ok(value) => value
         Err(_) => {

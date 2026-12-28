@@ -271,6 +271,7 @@ fn effect_operation_source_plan_fixture(
   same_unit_results~ : Bool = false,
   provider~ : @execution.ExecutionCapacity? = None,
   whole_inputs~ : Bool = false,
+  whole_capacity~ : ClientInstalledEffectRowCapacity? = None,
   source_request~ : String? = None,
   source_declaration~ : @row_source_host.RowDeclaration? = None,
   whole_policy~ : @row_source_host.RowInputLimits? = None,
@@ -564,18 +565,24 @@ fn effect_operation_source_plan_fixture(
     }
     let page_bytes = policy.page.max_bytes.to_int64()
     let transfer_bytes = whole_transfer_bytes.unwrap_or(page_bytes)
+    let row_capacity = whole_capacity.unwrap_or(
+      match provider {
+        None => NoRowCapacity
+        Some(capacity) => RowProviderCapacity(capacity)
+      },
+    )
     let whole_plan = prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [
         prepare_installed_effect_row_source_input(
           declaration,
-          provider,
+          row_capacity,
           input_limits=Some(policy),
         ).unwrap(),
         prepare_installed_effect_row_source_input(
           declaration,
-          provider,
+          row_capacity,
           input_limits=Some(policy),
         ).unwrap(),
       ],

@@ -13,7 +13,15 @@ fn client_effect_keyed_composed_host_matches(
     return false
   }
   for task, source in sources {
-    if !@strategy.captured_task_source_original_matches(run, task, source) {
+    if @query.captured_source_original_input_read(source) is Some(read) {
+      guard @strategy.source_input_dag_retains_completed_read_at(
+        run, read, task,
+      ) else {
+        return false
+      }
+    } else if !@strategy.captured_task_source_original_matches(
+        run, task, source,
+      ) {
       return false
     }
   }
@@ -27,6 +35,7 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
   sequence : @execution.GeneratedSequence,
   max_entries : Int32,
   max_name_bytes : Int32,
+  borrow_managed~ : @strategy.CapturedManagedRelationRead? = None,
 ) -> Result[
   Array[(Int32, Int32, @execution.ProducerRead)],
   ClientKeyedRequestIssue,
@@ -62,7 +71,12 @@ pub fn prepare_client_effect_keyed_prefix_inputs(
         Some(@pipeline.Input(input)) if input != slot.input => {
           let read = match
             borrow_composed_keyed_edge_input(
-              host, task, input, max_entries, max_name_bytes,
+              host,
+              task,
+              input,
+              max_entries,
+              max_name_bytes,
+              borrow_managed~,
             ) {
             Ok(value) => value
             Err(issue) => return Err(issue)

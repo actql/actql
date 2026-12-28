@@ -1,10 +1,29 @@
 ///|
+pub(all) enum ClientInstalledEffectRowCapacity {
+  NoRowCapacity
+  RowProviderCapacity(@execution.ExecutionCapacity)
+  SiteListingReportCapacity(@execution.ExecutionCapacity)
+}
+
+///|
+fn ClientInstalledEffectRowCapacity::query_capacity(
+  self : Self,
+) -> @execution.ExecutionCapacity? {
+  match self {
+    NoRowCapacity => None
+    RowProviderCapacity(capacity) | SiteListingReportCapacity(capacity) =>
+      Some(capacity)
+  }
+}
+
+///|
 /// Installation DATA only. The Plan binds these existing originals to each
 /// checked direct occurrence; this description issues no read or resource.
+/// The Row extent may quote a Site's listing report instead of a row provider.
 enum ClientInstalledEffectSourceInput {
   InstalledEffectRowSource(
     @row_source_host.RowDeclaration,
-    @execution.ExecutionCapacity?,
+    ClientInstalledEffectRowCapacity,
     @row_source_host.RowInputLimits?,
   )
   InstalledEffectRegisteredQuerySource(ClientRegisteredQuerySource)
@@ -13,10 +32,10 @@ enum ClientInstalledEffectSourceInput {
 ///|
 pub fn prepare_installed_effect_row_source_input(
   declaration : @row_source_host.RowDeclaration,
-  provider : @execution.ExecutionCapacity?,
+  capacity : ClientInstalledEffectRowCapacity,
   input_limits~ : @row_source_host.RowInputLimits? = None,
 ) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue] {
-  Ok(InstalledEffectRowSource(declaration, provider, input_limits))
+  Ok(InstalledEffectRowSource(declaration, capacity, input_limits))
 }
 
 ///|
@@ -142,7 +161,11 @@ fn prepare_installed_effect_source_inputs(
     }
     if route is @sourceviews.WholeInputRoute(original) {
       guard input
-        is InstalledEffectRowSource(declaration, provider, Some(input_limits)) else {
+        is InstalledEffectRowSource(
+          declaration,
+          row_capacity,
+          Some(input_limits),
+        ) else {
         return Err(Unsupported)
       }
       let capacity = match
@@ -153,7 +176,7 @@ fn prepare_installed_effect_source_inputs(
           original,
           declaration,
           contracts,
-          provider,
+          row_capacity,
           input_limits,
           transport_execution[index],
           sequences,
@@ -193,7 +216,7 @@ fn prepare_installed_effect_source_inputs(
       Err(_) => return Err(Unsupported)
     }
     match input {
-      InstalledEffectRowSource(declaration, provider, _) => {
+      InstalledEffectRowSource(declaration, capacity, _) => {
         let acquisition = match
           @row_source_host.prepare_row_acquisition(
             declaration, requirement, query_contract, evidence_contract,
@@ -201,6 +224,7 @@ fn prepare_installed_effect_source_inputs(
           Ok(value) => value
           Err(_) => return Err(Unsupported)
         }
+        let provider = capacity.query_capacity()
         let selected = match provider {
           None => installed_row_capture_capacity(acquisition)
           Some(_) =>
@@ -295,7 +319,7 @@ fn prepare_installed_effect_whole_source_capacity(
   original : @sourceviews.SourceAcquisition,
   declaration : @row_source_host.RowDeclaration,
   contracts : ClientInstalledSequenceContracts,
-  provider : @execution.ExecutionCapacity?,
+  row_capacity : ClientInstalledEffectRowCapacity,
   input_limits : @row_source_host.RowInputLimits,
   transport_execution : Int64,
   sequences : Array[@execution.GeneratedSequence],
@@ -329,8 +353,22 @@ fn prepare_installed_effect_whole_source_capacity(
     Ok(value) => value
     Err(_) => return Err(Unsupported)
   }
+  let (provider, site_listing_report) = match row_capacity {
+    NoRowCapacity => (None, false)
+    RowProviderCapacity(capacity) => (Some(capacity), false)
+    SiteListingReportCapacity(_) => (None, true)
+  }
+  if site_listing_report &&
+    !@row_source_host.row_input_acquisition_is_listing(acquisition) {
+    return Err(Unsupported)
+  }
   match
-    installed_whole_source_capture_capacity(original, acquisition, provider) {
+    installed_whole_source_capture_capacity(
+      original,
+      acquisition,
+      provider,
+      listing_report=site_listing_report,
+    ) {
     Some(value) => Ok(value)
     None => Err(Unsupported)
   }

@@ -132,7 +132,7 @@ pub fn start_installed_effect_keyed_capture_input(
     retirement.holder is Some(holder) &&
     @resources.preparation_body_borrow_value(holder) is Some(body) &&
     physical_equal(body, plan) &&
-    captures.length() == plan.captures.length() &&
+    captures.length() == plan.whole_sources.length() &&
     plan.direct_occurrences is Some(direct) else {
     return Err(ForeignOriginal)
   }
@@ -143,12 +143,23 @@ pub fn start_installed_effect_keyed_capture_input(
     return Err(ForeignOriginal)
   }
   for index, capture in captures {
-    guard @row_source_host.row_capture_original_borrowed_requirement(
-        capture, ledger,
-      )
-      is Some(requirement) &&
-      physical_equal(requirement, plan.captures[index].requirement) else {
-      return Err(ForeignOriginal)
+    if plan.whole_sources[index] is Some((_, capacity)) {
+      guard left is Some(_) &&
+        @row_source_host.row_capture_source(capture) is Ok(source) &&
+        @query.captured_source_matches_input_acquisition(
+          source,
+          capacity.original,
+        ) else {
+        return Err(ForeignOriginal)
+      }
+    } else {
+      guard @row_source_host.row_capture_original_borrowed_requirement(
+          capture, ledger,
+        )
+        is Some(requirement) &&
+        physical_equal(requirement, plan.captures[index].requirement) else {
+        return Err(ForeignOriginal)
+      }
     }
     // This existing captured-left profile borrows the actual first task,
     // not the keyed request's declaration ordinal or caller input order.

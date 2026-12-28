@@ -354,7 +354,10 @@ test "Managed row Effect Query requires the original acquisition and evidence co
     @row_source_host.prepare_row_acquisition(declaration, requirement, "", "")
     is Err(InvalidContracts),
   )
-  let input = prepare_installed_effect_row_source_input(declaration, None).unwrap()
+  let input = prepare_installed_effect_row_source_input(
+    declaration,
+    NoRowCapacity,
+  ).unwrap()
   let prepare = (query, evidence) => {
     prepare_installed_effect_managed_source_plan(
       base.prepared,
@@ -536,7 +539,7 @@ test "Effect Source alternatives preserve original Row slot and reject absent or
   let base = effect_operation_source_plan_fixture()
   let row = prepare_installed_effect_row_source_input(
     base.declarations[0],
-    None,
+    NoRowCapacity,
   ).unwrap()
   let plan = effect_native_source_plan_fixture(base, inputs=Some([row])).unwrap()
   let (declaration, requirement, acquisition, capacity) = prepared_installed_effect_managed_source(
@@ -600,7 +603,7 @@ test "Effect mixed native and Row captures preserve checked occurrence order and
   ).unwrap()
   let row = prepare_installed_effect_row_source_input(
     base.declarations[0],
-    None,
+    NoRowCapacity,
   ).unwrap()
   for native_first in [true, false] {
     let inputs = if native_first { [native, row] } else { [row, native] }

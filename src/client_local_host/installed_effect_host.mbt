@@ -611,20 +611,37 @@ fn open_installed_effect_managed_host_original(
     return Err(ForeignOriginal)
   }
   let opened = if deferred_keyed && plan.model is None {
-    guard !whole &&
-      plan.keyed_original is Some(original) &&
+    guard plan.keyed_original is Some(original) &&
       @publication_host.client_effect_keyed_original_current(original) &&
       @publication_host.client_effect_keyed_original_coordinates(original)
-      is Some((_, task, _)) &&
-      sources.length() == first else {
+      is Some((_, task, _)) else {
       return Err(ForeignOriginal)
     }
-    @strategy.open_captured_effect_deferred_keyed_source_run_dag(
-      checked,
-      Array::makei(first, index => (index, sources[index])),
-      ledger,
-      task,
-    )
+    if whole {
+      for occurrence, source in sources {
+        guard plan.whole_sources[occurrence] is Some((_, selected)) &&
+          @query.captured_source_matches_input_acquisition(
+            source,
+            selected.original,
+          ) else {
+          return Err(ForeignOriginal)
+        }
+      }
+      @strategy.open_source_inputs_effect_run_dag(
+        checked,
+        graph,
+        sources,
+        ledger,
+        deferred_source_keyed=Some(task),
+      )
+    } else {
+      @strategy.open_captured_effect_deferred_keyed_source_run_dag(
+        checked,
+        Array::makei(first, index => (index, sources[index])),
+        ledger,
+        task,
+      )
+    }
   } else if plan.model is None && keyed is Some(lookup) {
     guard !whole &&
       plan.keyed_original is Some(original) &&

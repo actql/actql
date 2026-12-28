@@ -3308,6 +3308,7 @@ pub fn open_source_inputs_effect_run_dag(
   keyed~ : (Int32, Int32, @execution.SuppliedRelationRead)? = None,
   models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
+  deferred_source_keyed~ : Int32? = None,
   source_results~ : Array[
     (
       Int32,
@@ -3322,6 +3323,16 @@ pub fn open_source_inputs_effect_run_dag(
     checked.computation.graph_value(),
   ) else {
     return Err(ForeignCapture)
+  }
+  if deferred_source_keyed is Some(task) {
+    guard deferred_keyed is None &&
+      keyed is None &&
+      models.is_empty() &&
+      source_results.is_empty() &&
+      @graph.graph_keyed_effect_plan_input(graph) is Some(slot) &&
+      slot.consumer == task else {
+      return Err(ForeignCapture)
+    }
   }
   let (reads, seen) = match source_inputs_original_reads(graph, sources) {
     Ok(value) => value
@@ -3396,6 +3407,7 @@ pub fn open_source_inputs_effect_run_dag(
       retained_models=models,
       retained_source_tasks=completed_sources,
       deferred_keyed~,
+      deferred_source_keyed=deferred_source_keyed is Some(_),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

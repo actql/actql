@@ -9,6 +9,7 @@ fn generic_file_effect_fixture(
   installed_rows~ : Bool = false,
   whole_request~ : Bool = false,
   split~ : Bool = false,
+  split_whole~ : Bool = false,
   named_result~ : Bool = false,
   writer_slice~ : Bool = false,
 ) -> (
@@ -135,7 +136,15 @@ fn generic_file_effect_fixture(
   let document = if split {
     let split_document =
       #|{"version":"actql/0.1","id":"generic-file-effect-split","stages":[{"id":"first","inputs":{"files":{"connector":"local-files","resource":"files"}},"steps":[{"from":"files","filter":"path <> ''"},{"select":["path","resource","version"],"as":"listed"}],"results":{"listed":{"from":"listed","fields":["path","resource","version"]}}},{"id":"second","inputs":{"files":{"connector":"local-files","resource":"files"}},"steps":[{"from":"files","filter":"path <> ''"},{"select":["path","resource","version"],"as":"listed"}],"results":{"listed":{"from":"listed","fields":["path","resource","version"]}}},{"id":"capture","inputs":{"a":{"result":{"stage":"first","result":"listed"}},"b":{"result":{"stage":"second","result":"listed"}},"remote":{"connector":"local-files","resource":"contents"}},"steps":[{"from":"a","append":{"with":"b"},"as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"path":"left.path","content":"right.content"}},"as":"joined"},{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"capture","result":"out"}}}}
-    split_document
+    if split_whole {
+      split_document
+      .split("\"from\":\"files\",\"filter\":\"path <> ''\"},{\"select\"")
+      .to_array()
+      .map(part => part.to_owned())
+      .join("\"from\":\"files\",\"select\"")
+    } else {
+      split_document
+    }
   } else {
     document
   }
