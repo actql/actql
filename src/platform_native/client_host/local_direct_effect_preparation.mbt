@@ -1,4 +1,113 @@
 ///|
+/// The acknowledged Model claim supplies custody of the predecessor only.
+/// The direct ledger revision is recorded after the Effect Write commits.
+priv struct NativeLocalModelEffectClaim {
+  claim : NativeClaimedModelResume
+  saved : @host.ClientModelResumePreparationOriginal
+  clock : () -> String
+  mut ledger_revision : Int64?
+}
+
+///|
+fn NativeLocalModelEffectClaim::require_current(
+  self : Self,
+) -> Result[Int64, NativeClientRunJournalIssue] {
+  let at = (self.clock)()
+  guard self.ledger_revision is None &&
+    @values.timestamp_epoch_milliseconds(at) is Some(now) else {
+    return Err(CustodyLost)
+  }
+  if self.claim.effect_replacement_expired(at, now) {
+    Err(Checkpoint(Expired))
+  } else {
+    Ok(now)
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::select_model_direct_effect_in_write(
+  self : Self,
+  host : NativeLocalHostConnection,
+  queries : NativeLocalJournalReadQueries,
+  namespace_id : String,
+  binding : String,
+  first : NativeClientWorkFirstStart,
+  owner : NativeLocalModelEffectClaim,
+  store : @publication_store.Store,
+  materials : @host.ClientEffectRunMaterials,
+) -> Result[
+  (
+    @host.ClientJournalPhysicalRow,
+    @host.ClientDirectEffectPredecessor,
+    @host.ClientEffectCaptureOriginal,
+  ),
+  NativeClientRunJournalIssue,
+] {
+  let (authority, device, inode) = match store.custody_location() {
+    Ok(value) => value
+    Err(issue) => return Err(PublicationObservation(issue))
+  }
+  guard owner.claim.original.request == first.request &&
+    owner.claim.selected.run_definition_cid() == first.definition_cid &&
+    @host.select_client_local_node_values_publication_binding(
+      owner.saved.definition,
+      namespace_id,
+      authority,
+      device,
+      inode,
+    )
+    is Some(publication) else {
+    return Err(ForeignRun)
+  }
+  let row = match
+    client_journal_read(
+      host.database,
+      "client_runs",
+      @host.client_request_scope_cid(first.request),
+      reads=Some(queries.access()),
+    ) {
+    Ok(Some(row)) => row
+    Ok(None) => return Err(CustodyLost)
+    Err(issue) => return Err(issue)
+  }
+  guard row.revision == first.observed_revision else {
+    return Err(Checkpoint(StaleRevision))
+  }
+  self
+  .read_model_effect_predecessor_in_write(
+    host,
+    queries,
+    namespace_id,
+    binding,
+    owner.claim,
+  )
+  .bind(pair => {
+    let (locator, original) = pair
+    owner
+    .require_current()
+    .bind(now => {
+      guard owner.claim.select_effect_capture_in_original_write(
+          host,
+          original,
+          owner.saved,
+          materials,
+          publication,
+          now,
+        )
+        is Some(capture) else {
+        return Err(CustodyLost)
+      }
+      original
+      .direct_effect_predecessor(owner.claim.lease, now)
+      .map_err(_ => {
+        NativeClientRunJournalIssue::Checkpoint(NeedsOriginalContinuation)
+      })
+      .map(predecessor => (locator, predecessor, capture))
+    })
+  })
+}
+
+///|
 /// Stage the first ledger and its private continuation in the same acquired
 /// Journal Write. The caller must still return its Read and acquire the
 /// original row's separate dispatch ACK before issuing a physical request.
@@ -17,7 +126,8 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
   let definition = original.materials.run_definition
   guard (
       first._retained_physical_start_revision is Some(_) ||
-      first.target_claim is Some(_)
+      first.target_claim is Some(_) ||
+      first.model_effect_claim is Some(_)
     ) &&
     original.materials.request == Some(first.request) &&
     first.definition_cid ==
@@ -110,7 +220,30 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
               Ok(())
             }
             let prepared = match
-              (if first.target_claim is Some(claim) {
+              (if first.model_effect_claim is Some(owner) {
+                let (locator, predecessor, capture) = match
+                  self.select_model_direct_effect_in_write(
+                    host,
+                    queries,
+                    namespace_id,
+                    binding,
+                    first,
+                    owner,
+                    store,
+                    original.materials,
+                  ) {
+                  Ok(value) => value
+                  Err(issue) => return Err(issue)
+                }
+                predecessor.prepare_direct_effect_ledger(
+                  capture,
+                  locator,
+                  original.preview_identity,
+                  continuation.cid(),
+                  claims,
+                  fund,
+                )
+              } else if first.target_claim is Some(claim) {
                 let (locator, prior) = match
                   self.target_resume_in_write(
                     host, queries, namespace_id, binding, first, claim,
@@ -203,7 +336,9 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
             // Account revocation can race the Write without changing the Run.
             .bind(_ => current())
             .bind(_ => {
-              if first.target_claim is Some(claim) &&
+              if first.model_effect_claim is Some(owner) {
+                owner.require_current().map(_ => prepared)
+              } else if first.target_claim is Some(claim) &&
                 !claim.current_before_commit() {
                 Err(Checkpoint(StaleRevision))
               } else {
@@ -217,7 +352,8 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
       match prepared {
         Err(issue) => Err(Journal(issue))
         Ok(ledger) => {
-          if first.target_claim is Some(claim) {
+          if first.target_claim is Some(_) ||
+            first.model_effect_claim is Some(_) {
             let revision = first.observed_revision + 1L
             guard ledger.matches_first_start(
               first.request,
@@ -226,7 +362,12 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
             ) else {
               return Err(CustodyLost)
             }
-            claim.ledger_revision = Some(revision)
+            if first.target_claim is Some(claim) {
+              claim.ledger_revision = Some(revision)
+            }
+            if first.model_effect_claim is Some(owner) {
+              owner.ledger_revision = Some(revision)
+            }
           }
           // The original Store commits a Result reservation before touching
           // its file. Keep that operation outside the Prepared transaction.
@@ -1199,7 +1340,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
   connector_recovery : Array[@host.EffectConnectorRecovery],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
-) -> Unit raise Error {
+) -> NativeClientSavedRunState? raise Error {
   guard journal.opening is JournalAcquired(host) &&
     self.source_start is Some(first) else {
     raise NativeLocalDirectFileEffectIssue::Unavailable
@@ -1260,18 +1401,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
       receipts.outcomes,
     ) {
     Publishable =>
-      self.publish_direct_effect_in_original_read(
-        journal,
-        operation,
-        reference,
-        publisher,
-        completed,
-        receipts,
-        installation.result_payload_bytes,
-        (ports.clock)(),
-        current,
+      Some(
+        self.publish_direct_effect_in_original_read(
+          journal,
+          operation,
+          reference,
+          publisher,
+          completed,
+          receipts,
+          installation.result_payload_bytes,
+          (ports.clock)(),
+          current,
+        ),
       )
-      |> ignore
     Failed | NeedsReconciliation => {
       let result_names = []
       for
@@ -1301,6 +1443,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
         )
         .map(_ => None)
       })
+      None
     }
   }
 }

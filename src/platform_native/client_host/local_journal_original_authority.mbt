@@ -587,7 +587,7 @@ fn NativeLocalJournalCapture::require_resumed_effect_source_in_original_read(
         operations.reads,
         claim,
         clock(),
-      )
+      ).map(_ => ())
     },
     https_write~,
   )
@@ -599,11 +599,11 @@ fn require_resumed_effect_model_progress(
   reads : NativeClientJournalReadAccess,
   claim : NativeClaimedModelResume,
   at : String,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue] {
   match journal.retained(claim.original.request, reads=Some(reads)) {
     Ok(Some(run)) if claim.permits_entry &&
       !run.cancellation_requested() &&
-      claim.owns_recorded_model_response(run, at) => Ok(())
+      claim.owns_recorded_model_response(run, at) => Ok(run)
     Ok(_) => Err(Journal(AuthorizationDenied))
     Err(issue) => Err(Journal(issue))
   }

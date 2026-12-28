@@ -964,6 +964,7 @@ fn NativeLocalJournalCapture::retain_initial_model_terminal(
       definition_cid,
       _retained_physical_start_revision: None,
       target_claim: None,
+      model_effect_claim: None,
       target_reads: None,
       observed_revision: revision,
     }),

@@ -148,6 +148,7 @@ fn entered_target_read_test(
       permits: [(permit, current)],
       clock: () => @values.epoch_milliseconds_timestamp(now.val).unwrap(),
     }),
+    model_effect_claim: None,
     target_claim: Some({
       lease: {
         journal,

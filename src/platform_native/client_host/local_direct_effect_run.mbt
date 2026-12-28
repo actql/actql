@@ -992,20 +992,22 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       operation.receiver.run_stop_after_return is Some(_) => return accepted
     issue => raise issue
   }
-  self.complete_model_effect_after_managed_in_original_read(
-    journal,
-    run,
-    policy,
-    operation,
-    store,
-    installation,
-    models,
-    files,
-    installations,
-    record_bytes,
-    ports,
-    registered,
-    submission.reference,
+  ignore(
+    self.complete_model_effect_after_managed_in_original_read(
+      journal,
+      run,
+      policy,
+      operation,
+      store,
+      installation,
+      models,
+      files,
+      installations,
+      record_bytes,
+      ports,
+      registered,
+      submission.reference,
+    ),
   )
   accepted
 }
@@ -1083,7 +1085,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     None,
     None,
   )
-  self.complete_model_effect_after_managed_in_original_read(
+  let published = self.complete_model_effect_after_managed_in_original_read(
     journal,
     run,
     policy,
@@ -1131,6 +1133,9 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       return terminal.wire()
     }
   }
+  if published is Some(state) {
+    return state.wire()
+  }
   guard operation.receiver.run_stop_after_return is None &&
     self.source_review
     is Some({ waiting: Some(waiting), prior_waiting_revision: Some(prior), .. }) &&
@@ -1174,7 +1179,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   registered : NativeLocalRegisteredEffectPorts?,
   reference : NativeClientSubmissionReference,
-) -> Unit raise Error {
+) -> NativeClientSavedRunState? raise Error {
   let first = self.first
   guard models.last() is Some(producer) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
@@ -1497,25 +1502,27 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     registered_targets~,
   )
-  self.finish_file_effect_in_original_read(
-    journal,
-    run,
-    policy,
-    operation,
-    store,
-    installation,
-    [],
-    installations,
-    max_bytes,
-    ports,
-    registered,
-    submission.reference,
-    proposals,
-    preview,
-    registered_targets,
-    captures,
-    progress,
-    current,
+  ignore(
+    self.finish_file_effect_in_original_read(
+      journal,
+      run,
+      policy,
+      operation,
+      store,
+      installation,
+      [],
+      installations,
+      max_bytes,
+      ports,
+      registered,
+      submission.reference,
+      proposals,
+      preview,
+      registered_targets,
+      captures,
+      progress,
+      current,
+    ),
   )
   accepted
 }

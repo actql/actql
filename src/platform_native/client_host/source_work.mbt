@@ -165,6 +165,7 @@ struct NativeClientWorkFirstStart {
   definition_cid : String
   _retained_physical_start_revision : Int64?
   target_claim : NativeLocalTargetReadClaim?
+  model_effect_claim : NativeLocalModelEffectClaim?
   mut target_reads : NativeLocalEffectReadPermits?
   mut observed_revision : Int64
 }
@@ -274,6 +275,7 @@ fn claim_native_client_retained_work_first_start_with_operations(
         definition_cid,
         _retained_physical_start_revision: Some(physical_start_revision),
         target_claim: None,
+        model_effect_claim: None,
         target_reads: None,
         observed_revision: record.revision,
       })

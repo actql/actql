@@ -102,6 +102,11 @@ fn NativeClientWorkFirstStart::owns_execution(
   self : Self,
   record : NativeClientRunRecord,
 ) -> Bool {
+  if self.model_effect_claim is Some(owner) {
+    return owner.ledger_revision == Some(record.revision) &&
+      record.checkpoint is None &&
+      owner.claim.matches_run(record)
+  }
   match self.target_claim {
     None =>
       record.checkpoint is None && record.revision >= self.observed_revision
@@ -119,6 +124,9 @@ fn NativeClientWorkFirstStart::owns_execution(
 
 ///|
 fn NativeClientWorkFirstStart::direct_dispatch_revision(self : Self) -> Int64? {
+  if self.model_effect_claim is Some(owner) {
+    return owner.ledger_revision
+  }
   match self.target_claim {
     None => self._retained_physical_start_revision
     Some(claim) => claim.ledger_revision
@@ -595,6 +603,7 @@ fn NativeLocalJournalCapture::claim_target_start(
         observed_revision: before.revision + 1L,
         _retained_physical_start_revision: None,
         target_reads: None,
+        model_effect_claim: None,
         target_claim: Some({
           lease,
           current: verified.current,

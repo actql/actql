@@ -537,6 +537,79 @@ fn NativeClaimedModelResume::effect_replacement_expired(
 }
 
 ///|
+fn NativeLocalJournalCapture::read_model_effect_predecessor_in_write(
+  self : Self,
+  host : NativeLocalHostConnection,
+  queries : NativeLocalJournalReadQueries,
+  namespace_id : String,
+  store_binding : String,
+  claim : NativeClaimedModelResume,
+) -> Result[
+  (@host.ClientJournalPhysicalRow, @host.ClientClosedModelCheckpointOriginal),
+  NativeClientRunJournalIssue,
+] {
+  guard host.journal.transaction_active && claim.permits_entry else {
+    return Err(ForeignRun)
+  }
+  let scope = @host.client_request_authority_scope_cid(claim.original.request)
+  client_journal_read(
+    host.database,
+    "client_checkpoint_id_index",
+    @host.client_checkpoint_locator_key(scope, claim.selected.checkpoint_id()),
+    reads=Some(queries.access()),
+  ).bind(locator => {
+    guard locator is Some(locator) else { return Err(CustodyLost) }
+    match
+      self.read_checkpoint_at_locator(
+        host,
+        queries,
+        namespace_id,
+        scope,
+        store_binding,
+        locator,
+        retain_output=true,
+      ) {
+      Ok(Some(ClosedModelReview(original))) if original.checkpoint.artifact.checkpoint_cid ==
+        claim.selected.checkpoint_cid() => Ok((locator, original))
+      Ok(_) => Err(CustodyLost)
+      Err(issue) => Err(issue)
+    }
+  })
+}
+
+///|
+fn NativeClaimedModelResume::select_effect_capture_in_original_write(
+  self : Self,
+  host : NativeLocalHostConnection,
+  original : @host.ClientClosedModelCheckpointOriginal,
+  preparation : @host.ClientModelResumePreparationOriginal,
+  restored : @host.ClientEffectRunMaterials,
+  publication : @host.ClientLocalNodeValuesPublicationBinding,
+  now : Int64,
+) -> @host.ClientEffectCaptureOriginal? {
+  match host.configured_https_policy {
+    Some(policy) =>
+      original.effect_capture_original(
+        self.lease,
+        now,
+        preparation,
+        restored,
+        publication,
+        policy,
+      )
+    None =>
+      original.effect_capture_from_local_original(
+        self.lease,
+        now,
+        preparation,
+        restored,
+        publication,
+        @host.client_request_authority_scope_cid(self.original.request),
+      )
+  }
+}
+
+///|
 /// Archive the original Model checkpoint and install the separate Effect
 /// review in the same write. The current Model lease never grants Effect I/O.
 fn NativeLocalJournalCapture::wait_after_effect_model(
@@ -557,7 +630,6 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
   let (authority, device, inode) = store_identity
   let request = claim.original.request
   let definition = preparation.definition
-  let scope = @host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
   guard claim.permits_entry &&
     claim.selected.run_definition_cid() == definition_cid &&
@@ -575,19 +647,11 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
   host.journal.transaction_with_reads(
     () => {
       guard current() else { return Err(AuthorizationDenied) }
-      let locator_key = @host.client_checkpoint_locator_key(
-        scope,
-        claim.selected.checkpoint_id(),
-      )
-      let locator = match
-        client_journal_read(
-          host.database,
-          "client_checkpoint_id_index",
-          locator_key,
-          reads~,
+      let (locator, original) = match
+        self.read_model_effect_predecessor_in_write(
+          host, queries, namespace_id, store_binding, claim,
         ) {
-        Ok(Some(locator)) => locator
-        Ok(None) => return Err(CustodyLost)
+        Ok(value) => value
         Err(issue) => return Err(issue)
       }
       let before = match
@@ -601,50 +665,19 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }
-      let original = match
-        self.read_checkpoint_at_locator(
-          host,
-          queries,
-          namespace_id,
-          scope,
-          store_binding,
-          locator,
-          retain_output=true,
-        ) {
-        Ok(Some(ClosedModelReview(original))) => original
-        Ok(_) => return Err(CustodyLost)
-        Err(issue) => return Err(issue)
-      }
       let at = clock()
-      guard @values.timestamp_epoch_milliseconds(at) is Some(now) &&
-        original.checkpoint.artifact.checkpoint_cid ==
-        claim.selected.checkpoint_cid() else {
+      guard @values.timestamp_epoch_milliseconds(at) is Some(now) else {
         return Err(CustodyLost)
       }
       if claim.effect_replacement_expired(at, now) {
         return Err(Checkpoint(Expired))
       }
-      let capture = match host.configured_https_policy {
-        Some(policy) =>
-          original.effect_capture_original(
-            claim.lease,
-            now,
-            preparation,
-            restored,
-            publication,
-            policy,
-          )
-        None =>
-          original.effect_capture_from_local_original(
-            claim.lease,
-            now,
-            preparation,
-            restored,
-            publication,
-            scope,
-          )
+      guard claim.select_effect_capture_in_original_write(
+          host, original, preparation, restored, publication, now,
+        )
+        is Some(capture) else {
+        return Err(CustodyLost)
       }
-      guard capture is Some(capture) else { return Err(CustodyLost) }
       let construction_unavailable = Ref(false)
       let replacement = match
         @host.prepare_client_checkpoint_replacement(

@@ -287,7 +287,7 @@ pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(
           queries.access(),
           claim,
           (self.current_time)(),
-        )
+        ).map(_ => ())
       })
       .map_err(issue => Original(issue))
   }
