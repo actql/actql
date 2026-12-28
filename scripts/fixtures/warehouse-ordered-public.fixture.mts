@@ -1,0 +1,348 @@
+import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
+import {readFile, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {dirname, join} from 'node:path';
+import test, {type TestContext} from 'node:test';
+import {pathToFileURL} from 'node:url';
+import {openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
+import {metadataBody as bigQueryMetadata, jobBody} from '../../adapters/connectors/bigquery/test/bigquery-provider-data.fixture.mjs';
+import {metadataBody as snowflakeMetadata, pending} from '../../adapters/connectors/snowflake/test/snowflake-response.fixture.mjs';
+import bigQueryDeclarations from '../../adapters/connectors/bigquery/test/warehouse-order-declaration.fixture.json' with {type: 'json'};
+import snowflakeDeclarations from '../../adapters/connectors/snowflake/test/warehouse-order-declaration.fixture.json' with {type: 'json'};
+import {createOwnedScratch} from '../owned-scratch.mjs';
+import {residentSourceFixturePermission} from '../test-native-local-source-result.mjs';
+import {canonicalJson} from './configuration-wire.mjs';
+import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
+import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
+
+const providerName = process.env.ACTQL_TEST_ORDERED_WAREHOUSE;
+assert(providerName === 'bigquery' || providerName === 'snowflake');
+const bigQuery = providerName === 'bigquery';
+const consumer = process.env.ACTQL_TEST_WAREHOUSE_CONSUMER;
+const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+assert(consumer && binary);
+const resolve = createRequire(join(consumer, 'package.json')).resolve;
+const {connect}: typeof import('@actql/node') = await import(pathToFileURL(resolve('@actql/node')).href);
+const {getSubmissionOutcome}: typeof import('@actql/sdk') = await import(pathToFileURL(resolve('@actql/sdk')).href);
+const {DuckDBInstance}: typeof import('@duckdb/node-api') = await import(pathToFileURL(resolve('@duckdb/node-api')).href);
+const local = new URL('.', pathToFileURL(resolve('@actql/local-node')));
+const runtime = dirname(dirname(binary));
+const [native, node] = await Promise.all([
+  readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
+  readFile(new URL('_build/local-runtime/artifact.json', local), 'utf8').then(JSON.parse),
+]);
+assert.equal(native.sourceSha, node.sourceSha);
+assert.equal(native.localRuntime.sha256, node.localRuntime.sha256);
+if (process.env.GITHUB_SHA) assert.equal(native.sourceSha, process.env.GITHUB_SHA);
+
+const resource = 'usage_30d';
+const queryTable = providerName + '.' + resource;
+const sourceConnection = providerName + ':' + providerName;
+const target = bigQuery
+  ? {connectorId: 'bigquery', resource, project: 'acme-project', dataset: 'product', table: 'usage', location: 'EU'}
+  : {connectorId: 'snowflake', resource, database: 'PRODUCT', schema: 'USAGE', table: 'USAGE_30D'};
+const warehouseRelation = bigQuery ? '`acme-project`.`product`.`usage`' : '"PRODUCT"."USAGE"."USAGE_30D"';
+const witness = ['__actql_order_probe', '__actql_order_full', '__actql_order_invalid', '__actql_order_position'];
+const columns = ['ID', 'SCORE'];
+const baseRows: ReadonlyArray<readonly [number | null, number | null]> = [[3, null], [2, 4], [1, 4]];
+const results = 'records';
+const where = 'SCORE IS NULL';
+const order = 'ORDER BY SCORE ASC NULLS LAST';
+const canonicalRows = (value: unknown): unknown => JSON.parse(JSON.stringify(value,
+  (_, cell) => typeof cell === 'bigint' ? cell.toString() : cell));
+const fields = (keyNullable: boolean) => columns.map(name =>
+  ({name, type: 'INT64', mode: name === 'ID' && !keyNullable ? 'REQUIRED' : 'NULLABLE'}));
+
+function metadata() {
+  if (bigQuery) return bigQueryMetadata(fields(false));
+  const original = JSON.parse(snowflakeMetadata().toString('utf8'));
+  original.resultSetMetaData.numRows = 2;
+  original.resultSetMetaData.partitionInfo = [{rowCount: 2}];
+  original.data = [
+    ['PRODUCT', 'USAGE', 'USAGE_30D', 'ID', '1', 'NO', 'NUMBER', '10', '0', null],
+    ['PRODUCT', 'USAGE', 'USAGE_30D', 'SCORE', '2', 'YES', 'NUMBER', '10', '0', null],
+  ];
+  return Buffer.from(JSON.stringify(original));
+}
+
+// Run the received statement in an independent local SQL engine after replacing
+// just the fixed table name and vendor type primitives. The window, predicates,
+// sorting, validation bits and final LIMIT are the actual received SQL.
+async function warehouse(t: TestContext, rows: typeof baseRows) {
+  const db = await DuckDBInstance.create(':memory:');
+  const conn = await db.connect();
+  t.after(() => {
+    conn.closeSync();
+    db.closeSync();
+  });
+  await conn.run('CREATE TABLE ordered_records(ID BIGINT, SCORE BIGINT)');
+  for (const [id, score] of rows) {
+    const values = [id, score].map(cell => cell === null ? 'NULL' : String(cell));
+    await conn.run('INSERT INTO ordered_records VALUES (' + values.join(', ') + ')');
+  }
+  return {
+    async execute(statement: string) {
+      assert.equal(statement.split(warehouseRelation).length, 2, statement);
+      let portable = statement.replace(warehouseRelation, 'ordered_records');
+      if (bigQuery) {
+        portable = portable.replaceAll('`', '"').replaceAll("'INT64'", "'BIGINT'");
+      } else {
+        portable = portable
+          .replace(/IS_DECIMAL\(TO_VARIANT\(("ID"|"SCORE")\)\)/g, "TYPEOF($1) = 'BIGINT'")
+          .replace(/TRY_TO_DECIMAL\(TO_VARCHAR\(("ID"|"SCORE")\), 10, 0\)/g, 'TRY_CAST($1 AS DECIMAL(10,0))')
+          .replaceAll('NUMBER(19,0)', 'DECIMAL(19,0)');
+      }
+      return (await conn.runAndReadAll(portable)).getRowObjects();
+    },
+    async hostRows(offset: number, residual: boolean) {
+      const sql = 'SELECT ID, SCORE FROM ordered_records' +
+        (residual ? ' WHERE ' + where : '') + ' ' + order + ', ID ASC LIMIT 1 OFFSET ' + offset;
+      return (await conn.runAndReadAll(sql)).getRowObjects();
+    },
+  };
+}
+
+function cellWire(value: unknown): string | null {
+  return value === null ? null : String(value);
+}
+
+async function fixture(t: TestContext, keyed: boolean, rows: typeof baseRows) {
+  const data = await warehouse(t, rows);
+  const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
+    prefix: providerName + '-ordered-acquisition-', label: 'Warehouse ordered acquisition'});
+  const directory = join(scratch.path, 'host'), configuration = join(directory, 'source');
+  let statement: string | undefined;
+  let identity: string | undefined;
+  let physicalRows: Array<Record<string, unknown>> | undefined;
+  const metadataFile = providerName + '-metadata.json', siteFile = providerName + '-site.json';
+  const token = 'local-warehouse-fixture-token';
+  const paths = '/bigquery/v2/projects/acme-project';
+  const snowHandle = 'original-ordered-statement';
+  const requireJob = (pathname: string, route: 'jobs' | 'queries') => {
+    assert(identity && statement);
+    assert.equal(pathname, paths + '/' + route + '/' + identity);
+    return {id: identity, sql: statement};
+  };
+  const provider = await openHttpsExchangeFixture(t, {
+    credential: {name: 'authorization', value: 'Bearer ' + token},
+    routes: bigQuery ? [
+      {method: 'POST', pathname: paths + '/jobs', async handle(request) {
+        assert.equal(identity, undefined);
+        const body = JSON.parse(request.body);
+        const {jobId} = body.jobReference;
+        assert.match(jobId, /^actql_[0-9a-f]{64}$/);
+        assert.deepEqual(body.jobReference, {jobId, location: 'EU', projectId: 'acme-project'});
+        const {query: sql} = body.configuration.query;
+        assert.deepEqual(body.configuration.query, {query: sql, useLegacySql: false, maximumBytesBilled: '1000000'});
+        identity = jobId;
+        statement = sql;
+        physicalRows = await data.execute(sql);
+        return {rawBody: jobBody(jobId, {state: 'RUNNING', query: sql})};
+      }},
+      {method: 'GET', pathname: /\/jobs\/actql_[0-9a-f]{64}$/, handle(request) {
+        const job = requireJob(request.pathname, 'jobs');
+        assert.deepEqual(request.query, {location: 'EU'});
+        return {rawBody: jobBody(job.id, {query: job.sql})};
+      }},
+      {method: 'GET', pathname: /\/queries\/actql_[0-9a-f]{64}$/, handle(request) {
+        const job = requireJob(request.pathname, 'queries');
+        assert.deepEqual(request.query, {location: 'EU', maxResults: '8', timeoutMs: '0'});
+        assert(physicalRows);
+        const delegated = job.sql.startsWith('WITH __actql_order_seed');
+        const selectedFields = delegated ? [...fields(true),
+          ...witness.map((name, i) => ({name, type: i === 0 ? 'BOOLEAN' : 'INTEGER', mode: 'REQUIRED'}))]
+          : fields(false);
+        return {body: {kind: 'bigquery#getQueryResultsResponse',
+          jobReference: {projectId: 'acme-project', jobId: job.id, location: 'EU'}, jobComplete: true,
+          schema: {fields: selectedFields}, totalRows: String(physicalRows.length),
+          rows: physicalRows.map(row => ({f: selectedFields.map(({name}) => ({v: cellWire(row[name])}))}))}};
+      }},
+    ] : [
+      {method: 'POST', pathname: '/api/v2/statements', async handle(request) {
+        assert.equal(identity, undefined);
+        assert.equal(request.headers['x-snowflake-authorization-token-type'], 'OAUTH');
+        const id = request.query.requestId;
+        assert(id);
+        assert.match(id, /^[0-9a-f-]{36}$/);
+        assert.deepEqual(request.query, {requestId: id});
+        const body = JSON.parse(request.body);
+        const {statement: sql} = body;
+        assert.deepEqual(body, {statement: sql, parameters: {multi_statement_count: '1'},
+          role: 'READER', warehouse: 'ANALYTICS', timeout: 60});
+        identity = id;
+        statement = sql;
+        physicalRows = await data.execute(sql);
+        return {status: 202, rawBody: pending(snowHandle)};
+      }},
+      {method: 'GET', pathname: '/api/v2/statements/' + snowHandle, handle(request) {
+        assert(identity && statement && physicalRows);
+        assert.deepEqual(request.query, {});
+        const delegated = statement.startsWith('WITH __actql_order_seed');
+        const rowType = [
+          {name: 'ID', type: 'FIXED', precision: 10, scale: 0, nullable: delegated},
+          {name: 'SCORE', type: 'FIXED', precision: 10, scale: 0, nullable: true},
+          ...(delegated ? witness.map((name, index) => index === 0 ? {name, type: 'BOOLEAN', nullable: true}
+            : {name, type: 'FIXED', precision: 19, scale: 0, nullable: true}) : []),
+        ];
+        return {body: {statementHandle: snowHandle, sqlState: '00000', resultSetMetaData: {
+          format: 'jsonv2', numRows: physicalRows.length, rowType, partitionInfo: [{rowCount: physicalRows.length}],
+        }, data: physicalRows.map(row => rowType.map(({name}) => cellWire(row[name])))}};
+      }},
+    ],
+  });
+  const environment = declaredSourceFixtureEnvironment(
+    await readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
+    (bigQuery ? bigQueryDeclarations : snowflakeDeclarations)[keyed ? 'keyed' : 'keyless'],
+  ).wire;
+  const [view] = JSON.parse(environment).schema_snapshots;
+  const authority = join(scratch.path, 'authority.key'), secret = join(scratch.path, 'provider-token');
+  await writeFile(authority, generateKeyPairSync('ed25519').privateKey.export({format: 'pem', type: 'pkcs8'}),
+    {mode: 0o600, flag: 'wx'});
+  await writeFile(secret, token, {mode: 0o600, flag: 'wx'});
+  const tokenEnvironment = 'ACTQL_TEST_ORDERED_SNOWFLAKE_TOKEN';
+  const site = {version: 'actql-installed-' + providerName + '-site/0.1', apiOrigin: provider.origin,
+    ...(bigQuery ? {credentialSecretPath: secret}
+      : {authenticationType: 'OAUTH', tokenEnvironment, warehouse: 'ANALYTICS', role: 'READER'}),
+    credentialAuthorityId: 'warehouse-fixture', credentialKeyId: 'key', credentialPrivateKeyPath: authority,
+    environment: 'test', namespaceId: 'warehouse-fixture', siteGeneration: 1, siteKey: 'warehouse-fixture',
+    caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal')};
+  const limits = {maxResponseBytes: 8192, maxTotalResponseBytes: 65536, maxNodes: 2000, maxDepth: 16,
+    maxNameBytes: 4096, maxRows: 8, perPage: 8, maxPages: 4, maxRequests: 8, maxIdentityBytes: 1024,
+    maxCursorBytes: 1024, maxTargetBytes: 8192, maxRouteComponentBytes: 1024, maxRequestBytes: 8192,
+    maxSecretBytes: 1024, maxDeclarationBytes: 200000, maxDeclarationNodes: 20000,
+    maxValueNodes: 1000, maxValueTextBytes: 4096, maxRowsWireBytes: 65536, maxRowsWireNodes: 4096,
+    maxRowsWireDepth: 16, maxCaBytes: 8192, pollDelayMs: 0,
+    ...(bigQuery ? {maxFields: 16, maxSchemaBytes: 4096, maxResults: 8, maximumBytesBilled: '1000000', timeoutMs: 0}
+      : {maxColumns: 16, maxDescriptionBytes: 4096, maxPartitions: 4, timeoutSeconds: 60, maxContractPairs: 10}),
+  };
+  const profile = {version: 'actql-installed-' + providerName + '-source/0.1', ...target, limits,
+    metadataPath: join(configuration, metadataFile), siteProfilePath: join(configuration, siteFile),
+    accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
+      entries: [{...residentSourceFixturePermission('table-read', resource, 'read'),
+        principal: {any_of: ['operator']}, connection: {any_of: [sourceConnection]}}]}),
+    queryAliases: [{name: queryTable, sourceRef: view.source_ref,
+      sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}]};
+  const body = metadata().toString('base64');
+  await adoptHttpsSiteForTest({directory, artifactDirectory: runtime, environment, profile, siteFile, site,
+    realization: 'row-source-acquired', sourceConnection, resources: [resource], results: [results],
+    selectedConfiguration: {[metadataFile]: JSON.stringify({
+      version: 'actql-' + providerName + '-read-metadata/0.1', ...target, apiOrigin: provider.origin,
+      ...(bigQuery ? {body} : {bodies: [body]}),
+    })}, sourceInOperatorConfig: true});
+  if (!bigQuery) {
+    const saved = process.env[tokenEnvironment];
+    process.env[tokenEnvironment] = token;
+    t.after(() => {
+      if (saved === undefined) delete process.env[tokenEnvironment];
+      else process.env[tokenEnvironment] = saved;
+    });
+  }
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory}});
+  assert.deepEqual(provider.seen(), []);
+  return {client, scratch, provider, data, get statement() {return statement;},
+    get identity() {return identity;}, get physicalRows() {return physicalRows;}};
+}
+
+const scenarios = [
+  {name: 'keyless order', keyed: false, rows: baseRows, offset: 0},
+  {name: 'first tied row', keyed: true, rows: baseRows, offset: 0},
+  {name: 'second tied row', keyed: true, rows: baseRows, offset: 1},
+  {name: 'NULL last', keyed: true, rows: baseRows, offset: 2},
+  {name: 'empty offset', keyed: true, rows: baseRows, offset: 3},
+  {name: 'duplicate outside the slice', keyed: true, rows: [...baseRows, [4, 9], [4, 10]] as typeof baseRows,
+    offset: 0, invalid: 2},
+  {name: 'null key outside the slice', keyed: true, rows: [...baseRows, [null, 9]] as typeof baseRows,
+    offset: 0, invalid: 1},
+  {name: 'residual WHERE', keyed: true, rows: baseRows, offset: 0, residual: true},
+] as const;
+
+for (const scenario of scenarios) {
+  test('warehouse order ' + providerName + ' ' + scenario.name, async t => {
+    const value = await fixture(t, scenario.keyed, scenario.rows);
+    const {client, provider} = value;
+    const signal = AbortSignal.timeout(30_000);
+    const residual = 'residual' in scenario;
+    const sql = 'FROM ' + queryTable + (residual ? ' |> WHERE ' + where : '') +
+      ' |> ' + order + ' |> LIMIT 1 OFFSET ' + scenario.offset + ' |> RESULT ' + results;
+    try {
+      const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql', signal});
+      assert.deepEqual(provider.seen(), []);
+      if (!scenario.keyed) {
+        assert('report' in checked && checked.report.verdict !== 'verified', JSON.stringify(checked));
+        await assert.rejects(client.startSource(sql, {format: 'sql', signal}), (cause: unknown) => {
+          const outcome = getSubmissionOutcome(cause);
+          assert(outcome?.kind === 'not_accepted');
+          assert.deepEqual(outcome.problem, {code: 'ClientProgramOrderUnresolved', classification: 'operation_failed'});
+          return true;
+        });
+        assert.deepEqual(provider.seen(), []);
+        console.log(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
+          check: checked, requests: 0}));
+        value.scratch.passed();
+        return;
+      }
+      assert('report' in checked && checked.report.verdict === 'verified', JSON.stringify(checked));
+      const run = await client.startSource(sql, {format: 'sql', signal});
+      const state = await run.wait({until: 'terminal', signal});
+      assert.equal(state.control?.physical_stop, 'confirmed', JSON.stringify(state));
+      assert.deepEqual(provider.seen().map(request => request.method), bigQuery ? ['POST', 'GET', 'GET'] : ['POST', 'GET']);
+      assert(value.statement && value.identity && value.physicalRows);
+      assert.equal(value.statement.startsWith('WITH __actql_order_seed'), !residual);
+      if (residual) {
+        assert.doesNotMatch(value.statement, /ROW_NUMBER|LIMIT/);
+        assert.equal(value.physicalRows.length, baseRows.length);
+      } else {
+        assert.match(value.statement, /COUNT\(\*\) OVER \(PARTITION BY __actql_order_probe,/);
+        assert.match(value.statement, /COUNT\(CASE WHEN NOT __actql_order_probe THEN 1 END\) OVER \(\)/);
+        assert.match(value.statement, /LIMIT 1$/);
+        assert.equal(value.physicalRows.length, 1);
+        assert.equal(String(value.physicalRows[0]?.__actql_order_full), String(scenario.rows.length));
+      }
+      if ('invalid' in scenario) {
+        assert.equal(state.status, 'failed', JSON.stringify(state));
+        assert.equal(state.result_available, false);
+        assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_INVALID_RESPONSE');
+        assert.equal(value.physicalRows[0]?.__actql_order_probe, true);
+        assert.equal(String(value.physicalRows[0]?.__actql_order_invalid), String(scenario.invalid));
+        assert.equal(value.physicalRows[0]?.ID, null);
+        assert.equal(value.physicalRows[0]?.SCORE, null);
+        await assert.rejects(run.result(results).all({signal}), {code: 'ResultUnavailable'});
+        console.log(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
+          identity: value.identity, run: run.ref, sql: value.statement, transferred: value.physicalRows.length,
+          validation: scenario.invalid, terminal: state.terminal_error, resultAvailable: false}));
+      } else {
+        assert.equal(state.status, 'succeeded', JSON.stringify(state));
+        const expected = (await value.data.hostRows(scenario.offset, residual))
+          .map(row => ({ID: cellWire(row.ID), SCORE: cellWire(row.SCORE)}));
+        assert.deepEqual(canonicalRows(await run.result(results).all({signal})), expected);
+        const explanation = await run.explain({signal});
+        assert.deepEqual(explanation.run_ref, run.ref);
+        const decisions = explanation.execution_attempts?.flatMap(attempt => attempt.source_pushdown ?? []) ?? [];
+        const orderDecisions = decisions.filter(step => step.operation === 'order_by' || step.operation === 'limit');
+        assert.equal(orderDecisions.length, 2, JSON.stringify(explanation.execution_attempts));
+        assert.deepEqual(orderDecisions.map(step => step.operation), ['order_by', 'limit']);
+        for (const decision of orderDecisions) {
+          if (residual) {
+            assert(decision.decision === 'residual');
+            assert.equal(decision.reason, 'earlier_residual');
+          } else {
+            assert.equal(decision.decision, 'exact');
+          }
+        }
+        console.log(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
+          identity: value.identity, run: run.ref, sql: value.statement, transferred: value.physicalRows.length,
+          result: expected, decisions}));
+      }
+      value.scratch.passed();
+    } catch (issue) {
+      t.diagnostic(JSON.stringify({provider: providerName, case: scenario.name, sourceSha: native.sourceSha,
+        identity: value.identity, sql: value.statement, transferred: value.physicalRows?.length,
+        requests: provider.seen().map(request => [request.method, request.pathname, request.query])}));
+      throw issue;
+    } finally {
+      await client.close();
+    }
+  });
+}
