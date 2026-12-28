@@ -512,9 +512,10 @@ test('installed Workerd preserves Native relation Results and isolates refused r
 
     await t.test('both original Native named Results reopen through the same Workerd Run', async () => {
       const fixture = new URL('../../scripts/fixtures/named-result-publication.json', import.meta.url);
-      const {aql, results} = JSON.parse(await readFile(fixture, 'utf8')) as {
+      const {aql, results, logicalResultCids} = JSON.parse(await readFile(fixture, 'utf8')) as {
         aql: string;
         results: Record<string, readonly unknown[]>;
+        logicalResultCids: Record<string, string>;
       };
       const names = Object.keys(results);
       const reply = await runtime.dispatchFetch('http://worker.test/named-results', {
@@ -527,13 +528,13 @@ test('installed Workerd preserves Native relation Results and isolates refused r
       assert.equal(initial.status.control?.physical_stop, 'confirmed');
       assert.deepEqual(Object.keys(initial.status.result_availability ?? {}).sort(), names.sort());
       assert.deepEqual(Object.fromEntries(initial.results.map(result => [result.name, result.rows])), results);
-      for (const {artifactCid, publication} of initial.results) {
+      const actualLogicalCids = initial.results.map(({name, artifactCid, publication}) => {
         assert.ok(publication?.artifact);
         assert.equal(publication.artifact.result_artifact_cid, artifactCid);
-        assert.match(publication.artifact.logical_result_cid, /^sha256:[0-9a-f]{64}$/);
-      }
+        return [name, publication.artifact.logical_result_cid];
+      });
+      assert.deepEqual(Object.fromEntries(actualLogicalCids), logicalResultCids);
       assert.equal(new Set(initial.results.map(result => result.artifactCid)).size, names.length);
-      assert.equal(new Set(initial.results.map(result => result.publication!.artifact!.logical_result_cid)).size, names.length);
       assert.equal(discardedOriginalObservation, true);
       assert.equal(denied, 'RunStateAccessDenied');
       assert.deepEqual(cold.ref, initial.ref);

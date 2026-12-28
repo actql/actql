@@ -329,8 +329,9 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
   const project = join(root, 'run-file-presentation');
   await cli(['init', '--template', 'source-free', project], root);
   const input = 'named-results.aql';
-  const {aql, results} = JSON.parse(await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8')) as
-    {aql: string; results: Record<string, readonly unknown[]>};
+  const {aql, results, logicalResultCids} =
+    JSON.parse(await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8')) as
+      {aql: string; results: Record<string, readonly unknown[]>; logicalResultCids: Record<string, string>};
   await writeFile(join(project, input), aql, {flag: 'wx', mode: 0o600});
   const submission = 'submission.json';
   const issued = await cli(['new-submission', '--request-id', 'source-free-file-presentation'], project);
@@ -342,7 +343,13 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
   assert.equal(fresh.run.status, 'succeeded');
   assert.equal(fresh.delivery_status, 'delivered');
   assert.deepEqual(fresh.deliveries.map(entry => [entry.request.result, entry.status]), names.map(name => [name, 'delivered']));
-  assert.equal(JSON.parse(await readFile(join(project, 'run.receipt.json'), 'utf8')).version, 'actql-run-receipt/0.1');
+  const runReceipt = JSON.parse(await readFile(join(project, 'run.receipt.json'), 'utf8'));
+  assert.equal(runReceipt.version, 'actql-run-receipt/0.1');
+  assert.deepEqual(Object.fromEntries(fresh.deliveries.map(({request}) => {
+    const artifact = runReceipt.result_artifacts[request.result];
+    assert.equal(artifact.result_artifact_cid, request.result_cid);
+    return [request.result, artifact.logical_result_cid];
+  })), logicalResultCids);
   const paths = names.map(name => join(project, name + '.jsonl'));
   const before = await Promise.all(paths.map(path => lstat(path, {bigint: true})));
   const retainedReceipt = 'retained-run.receipt.json';

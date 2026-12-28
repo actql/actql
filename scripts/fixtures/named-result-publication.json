@@ -1,5 +1,9 @@
 {
   "aql": "SELECT 3 AS n |> RESULT before_change |> EXTEND n + 4 AS after_n\n|> SELECT after_n |> RESULT after_change\n",
+  "logicalResultCids": {
+    "before_change": "sha256:91c7cfd60b3bc4f1775c94b6af8c27aea8156960fa8e7f427944ddd7b519f54a",
+    "after_change": "sha256:6aef9722c0de1c0ad3776689488ad738d916939c5fb467b21402919dc4e0eea9"
+  },
   "results": {
     "before_change": [
       {
