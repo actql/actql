@@ -807,6 +807,7 @@ const targetReadApprovalExpected = JSON.parse(readFileSync(
 const sourceReadApprovalExpected = JSON.parse(readFileSync(
   'two-source-read-approval.expected.json', 'utf8'));
 const composedText = process.env.PACKED_COMPOSED_TEXT === '1';
+const ordinaryInfer = process.env.PACKED_ORDINARY_INFER === '1';
 const graphFamily = process.env.PACKED_GRAPH_ROWS || undefined;
 const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
   updateColumns} = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
@@ -1833,8 +1834,10 @@ try {
       retainedNamedResults,
       ...(optionalKind && state.status === 'succeeded'
         ? {columns: (await execution.result('updates').describe()).columns} : {}),
-      ...(immediateAfterApproval || adoptedSourceEffect || graphFamily ? {runId: state.run_id, ref: execution.ref} : {}),
-      ...(adoptedSourceEffect || graphFamily ? {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
+      ...(immediateAfterApproval || adoptedSourceEffect || graphFamily || ordinaryInfer ?
+        {runId: state.run_id, ref: execution.ref} : {}),
+      ...(adoptedSourceEffect || graphFamily || ordinaryInfer ?
+        {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
       rows: state.status === 'succeeded'
         ? await execution.result(resultName).all() : undefined,
       ...(sourceReadApproval && state.status === 'succeeded' ? {
@@ -2557,6 +2560,7 @@ try {
       PACKED_SOURCE_READ_APPROVAL: sourceReadApproval ? '1' : '0',
       PACKED_MODEL_APPROVAL: modelApproval ? '1' : '0',
       PACKED_COMPOSED_TEXT: compositionKind === 'infer-text' ? '1' : '0',
+      PACKED_ORDINARY_INFER: compositionKind === 'infer' ? '1' : '0',
       ...(graphFamily === undefined ? {} : {PACKED_GRAPH_ROWS:graphFamily}),
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
@@ -3000,13 +3004,23 @@ try {
           physicalStop: cold.physicalStop, applyPid: done.pid, coldPid: cold.pid, addedRequests: 0,
         }));
       }
-      if (graphFamily) {
+      if (graphFamily || compositionKind === 'infer') {
         assert.notEqual(cold.pid, done.pid);
         assert.deepEqual(cold, {...done, pid: cold.pid});
         assert.equal(cold.physicalStop, 'confirmed');
-        assert.equal(server.seen.length, beforeCold, 'cold Graph Result adds no Salesforce request');
-        assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs,
-          'cold Graph Result adds no Model request');
+        assert.equal(server.seen.length, beforeCold, 'cold composed Result adds no Salesforce request');
+        if (graphFamily) {
+          assert.deepEqual(await graphModelInputScores(modelCallsBefore), expectedModelInputs,
+            'cold Graph Result adds no Model request');
+        } else {
+          const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
+          assert.deepEqual(cold.ref, ref);
+          assert.match(cold.runId, /^sha256:[a-f0-9]{64}$/u);
+          console.log('packed ordinary INFER cold acceptance ' + JSON.stringify({
+            transport, ref, runId: cold.runId, physicalStop: cold.physicalStop,
+            applyPid: done.pid, coldPid: cold.pid, addedRequests: server.seen.length - beforeCold,
+          }));
+        }
       }
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, composed ? 1 : 2);
