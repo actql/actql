@@ -255,36 +255,46 @@ fn scan_keyed_lookup_identity_bodies(
   (@execution.CompletedRelationExportReceipt, String),
   ClientKeyedRequestIssue,
 ] {
-  if lookup.max_work > 2147483647 / 16 {
-    return Err(Assembly("body_workspace_limit"))
+  let values : @execution.ValueLimits = {
+    max_work: lookup.max_work,
+    max_nodes: lookup.max_work,
+    max_depth: 100,
+    max_text_bytes: lookup.max_bytes,
   }
+  // Every canonical wire node contributes at least one byte. The writer cannot
+  // reach a larger node allowance within the same byte envelope. Structural
+  // slots follow the output and this wire, while work stays on the original Run.
   let wire : @execution.RowWireLimits = {
     max_bytes: lookup.max_bytes,
-    max_nodes: lookup.max_work,
-    max_columns: lookup.max_work,
+    max_nodes: Int32::min(lookup.max_work, lookup.max_bytes),
+    max_columns: Int32::min(
+      lookup.max_work,
+      @schema.field_count(@execution.supplied_relation_read_schema(read)),
+    ),
     max_order_work: lookup.max_work,
     max_depth: 100,
+  }
+  guard @execution.completed_relation_identity_scan_workspace_slots(
+      output, values, wire, wire,
+    )
+    is Some(workspace) else {
+    return Err(Assembly("body_workspace_limit"))
   }
   let scan = match
     @execution.start_completed_relation_identity_scan(
       output,
       lookup.rows,
-      {
-        max_work: lookup.max_work,
-        max_nodes: lookup.max_work,
-        max_depth: 100,
-        max_text_bytes: lookup.max_bytes,
-      },
+      values,
       wire,
       wire,
       {
-        max_fields: lookup.max_work,
+        max_fields: wire.max_columns,
         max_bytes: lookup.max_bytes,
         max_nodes: lookup.max_work,
         max_depth: 100,
       },
       lookup.max_work,
-      lookup.max_work * 16,
+      workspace,
       incremental_metadata=true,
       retain_body=true,
       source_input=Some(read),

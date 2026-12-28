@@ -37,6 +37,7 @@ fn exercise_generic_keyed_dependency_collection(
   lookup_decoded_bytes? : Int32,
   observed_budget? : KeyedObservedBudget,
   quantum~ : Int32 = 31,
+  work_limit~ : Int32 = 1000000,
 ) -> (String, Int64)? raise {
   let resources = Array::makei(count, index => {
     let cid = "sha256:" +
@@ -57,7 +58,7 @@ fn exercise_generic_keyed_dependency_collection(
   let (lookup, cleanup, declaration) = keyed_work_original_fixture(
     listing,
     count,
-    1000000,
+    work_limit,
     completion=true,
     lookup_total_bytes?=observed_budget.bind(budget => {
       match budget {
@@ -336,7 +337,12 @@ fn exercise_generic_keyed_dependency_collection(
 
 ///|
 test "generic captured 101 Ref lookup completes dependency closure within the original work bound" {
-  exercise_generic_keyed_dependency_collection(101) |> ignore
+  let ordinary = exercise_generic_keyed_dependency_collection(101).unwrap()
+  let installed = exercise_generic_keyed_dependency_collection(
+    101,
+    work_limit=2147483647,
+  ).unwrap()
+  assert_eq(installed, ordinary)
 }
 
 ///|
