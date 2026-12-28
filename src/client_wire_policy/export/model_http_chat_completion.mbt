@@ -8,8 +8,8 @@ pub fn model_http_chat_accepts_completion(installation : WireValue) -> Bool {
     () => !wire_false(wire_field(installation, "streaming")),
     () => wire_string(wire_field(installation, "completion_basis")),
     () => {
-      !wire_undefined(wire_field(installation, "sdk")) &&
-      !wire_null(wire_field(installation, "sdk"))
+      let sdk = wire_field(installation, "sdk")
+      !wire_undefined(sdk) && !wire_null(sdk)
     },
   )
 }

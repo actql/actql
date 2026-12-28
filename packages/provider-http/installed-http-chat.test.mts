@@ -262,6 +262,21 @@ test('HTTP facade admits only SDK-free nonstreaming generation completion at reg
     if (admitted) assert.equal(typeof createInstalledHttpChatRegistration(config), 'function');
     else assert.throws(() => createInstalledHttpChatRegistration(config), {message: 'HTTPChatOriginalInstallationMismatch'});
   }
+  for (const [first, second, admitted] of [
+    [{package_name: 'foreign'}, null, false],
+    [null, {package_name: 'foreign'}, true],
+  ] as const) {
+    const original = configuration();
+    let sdkReads = 0;
+    const config = {...original, rawCaptureSelection: Object.freeze({...original.rawCaptureSelection,
+      installation: Object.freeze({...original.rawCaptureSelection.installation,
+        get sdk() { return ++sdkReads === 1 ? first : second; },
+      }),
+    })};
+    if (admitted) assert.equal(typeof createInstalledHttpChatRegistration(config), 'function');
+    else assert.throws(() => createInstalledHttpChatRegistration(config), {message: 'HTTPChatOriginalInstallationMismatch'});
+    assert.equal(sdkReads, 1);
+  }
 });
 
 test('HTTP facade refuses mismatched admitted transport bounds before provider or projection', () => {
