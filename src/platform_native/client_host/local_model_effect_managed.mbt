@@ -144,10 +144,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       carrier_storage=snapshots.map(ports => ports.0),
       cleanup_ready=Some(() => {
         // Task rejection tries cleanup before the File owner can bind the
-        // stopped Attempt and Raw. Let close_request retire them after binding.
+        // original attempt. Let close_request retire it after binding.
         models.all(work => {
           work.effect_model_output is None &&
-          !work.closed_http_failure_observed()
+          !work.closed_http_failure_observed() &&
+          !work.http_unknown_observed() &&
+          !work.http_unknown_observed(awaiting_stop=true)
         }) &&
         snapshots.map(ports => (ports.1)()).unwrap_or(true)
       }),

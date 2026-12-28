@@ -469,8 +469,37 @@ fn NativeClientMockModelWork::http_unknown_observed(
 }
 
 ///|
-// Capture the original attempt before Model close drops its Work. The File
-// Run's existing deferred writer runs only after the File/DAG children return.
+// Capture the original attempt before Model close drops its Work. Only the
+// matching entered transport's physical acknowledgement can prove the stop.
+fn NativeClientMockModelWork::stopped_file_model_entry(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+) -> NativeStoppedFileModelEntry? {
+  guard self.http_unknown_observed() &&
+    self.active is Some(active) &&
+    @infer.stopped_attempt_count(active) == Some(1) &&
+    self.scope is Some(scope) &&
+    self.entry_attempt is Some((slot, attempt)) &&
+    @infer.stopped_attempt_slot(active, 0) == Some(slot) &&
+    self.provider_role is PortableHttp(http) &&
+    physical_equal(http.store, publisher.store) else {
+    return None
+  }
+  match http.installation.run_policy.egress {
+    NativeEgressPending(_) => {
+      guard self.closed_dependent_model_entry() is Some(original) &&
+        original.attempt_cid == attempt &&
+        original.entry.slot == slot &&
+        self.matches_model_publisher(publisher) else {
+        return None
+      }
+      Some(DependentEntry(original))
+    }
+    NativeEgressReady(_) => Some(OriginalEntry(scope, slot, attempt))
+  }
+}
+
+///|
 fn NativeLocalFileRun::defer_unknown_http_stop(
   self : Self,
   work : NativeClientMockModelWork,
@@ -479,28 +508,8 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
   reference : NativeClientSubmissionReference,
 ) -> Unit {
   guard self.model_terminal is None &&
-    work.http_unknown_observed() &&
-    work.active is Some(active) &&
-    @infer.stopped_attempt_count(active) == Some(1) &&
-    work.scope is Some(scope) &&
-    work.entry_attempt is Some((slot, attempt)) &&
-    @infer.stopped_attempt_slot(active, 0) == Some(slot) &&
-    work.provider_role is PortableHttp(http) &&
-    physical_equal(http.store, publisher.store) else {
+    work.stopped_file_model_entry(publisher) is Some(stopped) else {
     return
-  }
-  let stopped : NativeStoppedFileModelEntry = match
-    http.installation.run_policy.egress {
-    NativeEgressPending(_) => {
-      guard work.closed_dependent_model_entry() is Some(original) &&
-        original.attempt_cid == attempt &&
-        original.entry.slot == slot &&
-        work.matches_model_publisher(publisher) else {
-        return
-      }
-      DependentEntry(original)
-    }
-    NativeEgressReady(_) => OriginalEntry(scope, slot, attempt)
   }
   self.model_terminal = Some(
     Ok(

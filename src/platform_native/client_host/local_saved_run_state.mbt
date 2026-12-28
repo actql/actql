@@ -830,6 +830,7 @@ fn NativeLocalPolicyAuthority::restore_saved_run_in_snapshot(
             captured.restore_saved_dependent_model_unknown_in_snapshot(
               authority,
               run,
+              submitted,
               store,
               namespace_id,
               operation,

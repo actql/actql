@@ -50,6 +50,93 @@ test "Native original Effect admission forwards the same epoch and acceptance op
 
 ///|
 #cfg(target="native")
+test "File Effect Model stop binds the original packet in the terminal Read" {
+  let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
+    "effect-model-stop-original",
+  )
+  defer host.close().unwrap()
+  let original = host
+    .accept_submitted_effect_material_original(
+      epoch_test_crypto(),
+      "operator",
+      "cli",
+      reference,
+      preparation,
+      request,
+      allowed,
+      definition,
+      issued,
+      1002.0,
+    )
+    .unwrap()
+  let materials = @host.bind_prepared_client_effect_original_materials(
+    allowed,
+    definition,
+    issued,
+    request=Some(request),
+  ).unwrap()
+  let bound = @host.bind_client_effect_compiled_run(
+    materials.prepared,
+    allowed,
+    definition,
+  ).unwrap()
+  let effect : NativeLocalEffectCompilation = {
+    request,
+    allowed,
+    definition,
+    issued,
+    materials,
+    bound,
+    model_compiled: None,
+    _retained_sources: [],
+    _retained_models: [],
+  }
+  let record = host.journal.retained(request).unwrap().unwrap()
+  let reads = standalone_journal_access(host.database).reads
+  let wire = record.effect_material_originals.unwrap()
+  confirm_stopped_file_effect_materials(
+    host.database,
+    reads,
+    wire,
+    effect,
+    original,
+    record,
+  ).unwrap()
+  assert_true(
+    confirm_stopped_file_effect_materials(
+      host.database,
+      reads,
+      wire,
+      effect,
+      { ..original, reference: { ..reference, wire: "another-submission", }, },
+      record,
+    )
+    is Err(CustodyLost),
+  )
+  let packet = read_effect_material_original_packet(wire, host.database).unwrap()
+  let (changed, _) = prepare_effect_material_original_packet({
+    ..packet,
+    materials_cid: "sha256:" + "a".repeat(64),
+  }).unwrap()
+  assert_true(
+    confirm_stopped_file_effect_materials(
+      host.database,
+      reads,
+      changed,
+      effect,
+      original,
+      record,
+    )
+    is Err(CustodyLost),
+  )
+  assert_eq(
+    host.journal.retained(request).unwrap().unwrap().effect_material_originals,
+    Some(wire),
+  )
+}
+
+///|
+#cfg(target="native")
 test "Native original Effect admission preserves routed write failure without accepting a Run" {
   let (host, reference, preparation, request, allowed, definition, issued) = effect_material_original_host_fixture(
     "effect-original-operation-refusal",

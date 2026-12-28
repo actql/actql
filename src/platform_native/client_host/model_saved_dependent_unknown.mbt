@@ -6,6 +6,7 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_in_snapshot(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   run : NativeClientRunRecord,
+  submitted : NativeClientSubmittedIntentRecord,
   store : @publication_store.Store,
   namespace_id : String,
   operation : NativeLocalStoreOperation,
@@ -27,8 +28,6 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_in_snapshot(
     run.dispatch_reserved &&
     run.physical_start_claimed &&
     run.checkpoint is None &&
-    run.effect_material_originals is None &&
-    run.publication_policy_originals is Some(_) &&
     run.run_observation_originals is Some(_) &&
     self.max_snapshot_bytes > 0L &&
     self.max_snapshot_bytes < 2147483519L else {
@@ -37,6 +36,24 @@ fn NativeLocalJournalCapture::restore_saved_dependent_model_unknown_in_snapshot(
   match require_saved_model_read_current(authority, run, store, entry) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  match run.effect_material_originals {
+    Some(wire) =>
+      match
+        read_stopped_file_effect_materials(
+          host.database,
+          reads,
+          wire,
+          submitted,
+          run,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    None =>
+      if run.publication_policy_originals is None {
+        return Err(ForeignRun)
+      }
   }
   let (binding, store_authority) = match
     prepare_saved_model_store_binding(

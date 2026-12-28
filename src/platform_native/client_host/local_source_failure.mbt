@@ -522,6 +522,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   model_settlement_refusal~ : NativeBoundModelSettlementRefusal? = None,
   stopped_http_entry~ : NativeStoppedFileModelEntry? = None,
+  stopped_effect~ : NativeLocalEffectCompilation? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
@@ -679,9 +680,25 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               start.definition_cid &&
               run.dispatch_reserved &&
               run.physical_start_claimed &&
-              run.checkpoint is None &&
-              run.effect_material_originals is None else {
+              run.checkpoint is None else {
               return Err(CustodyLost)
+            }
+            match (run.effect_material_originals, stopped_effect) {
+              (None, None) => ()
+              (Some(wire), Some(effect)) =>
+                match
+                  confirm_stopped_file_effect_materials(
+                    journal.database,
+                    operations.reads,
+                    wire,
+                    effect,
+                    original,
+                    run,
+                  ) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
+                }
+              _ => return Err(CustodyLost)
             }
             if run.cancellation_head is Some(head) {
               guard head.observed_revision > start.observed_revision &&
@@ -1028,7 +1045,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   targets_returned : Bool,
   effect_failure : NativeLocalFileEffectTerminalFailure?,
-) -> Result[NativeClientSavedRunState, NativeLocalFileEffectFailureStateIssue] {
+) -> Result[
+  (NativeClientSavedRunState, Bool),
+  NativeLocalFileEffectFailureStateIssue,
+] {
   let (principal, connection) = policy.subjects()
   guard journal.opening is JournalAcquired(host) else {
     return Err(Journal(Closed))
@@ -1058,12 +1078,21 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }
   // Every entered component retains its own settlement. A completed earlier
   // component cannot confirm the stop of a later component's call.
-  let unsettled_call = models.any(work => {
-    work.entry_recorded &&
-    !(work.active is Some(active) &&
-    @infer.execution_stopped(active) &&
-    !@infer.unknown_calls(active))
-  })
+  let mut unsettled_call = false
+  let mut stopped_entry = None
+  for work in models {
+    if work.entry_recorded &&
+      !(work.active is Some(active) &&
+      @infer.execution_stopped(active) &&
+      !@infer.unknown_calls(active)) {
+      if unsettled_call {
+        stopped_entry = None
+        break
+      }
+      unsettled_call = true
+      stopped_entry = work.stopped_file_model_entry(publisher)
+    }
+  }
   let returned = targets_returned &&
     (ports.with_request(journal, () => {
       self.close_request(
@@ -1077,6 +1106,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       _ => false
     })
   let execution_unknown = unsettled_call || !returned
+  let stopped_http_entry = if returned { stopped_entry } else { None }
   let model_failure = match model_failure {
     _ if execution_unknown => None
     Ok(value) => value
@@ -1099,11 +1129,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     execution_unknown~,
     effect_failure~,
     model_failure~,
+    stopped_http_entry~,
+    stopped_effect=stopped_http_entry.map(_ => self.first),
     returned_source_credentials=if execution_unknown {
       []
     } else {
       self.acquisition.returned_source_credentials
     },
   )
+  .map(saved => (saved, stopped_http_entry is Some(_)))
   .map_err(issue => Journal(issue))
 }

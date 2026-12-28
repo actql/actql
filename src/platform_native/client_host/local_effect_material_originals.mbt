@@ -80,6 +80,65 @@ fn read_effect_material_original_packet(
 }
 
 ///|
+// Use the authenticated packet in the same authorized Run snapshot, both
+// when recording an Effect Model stop and when reading its saved proof.
+fn read_stopped_file_effect_materials(
+  database : @sqlite.Database,
+  reads : NativeClientJournalReadAccess,
+  wire : String,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+) -> Result[
+  NativeClientEffectMaterialOriginalPacket,
+  NativeClientRunJournalIssue,
+] {
+  read_effect_material_original_packet(wire, database, reads=Some(reads)).bind(packet => {
+    if packet.intent_cid == @host.client_submitted_intent_cid(submitted.intent) &&
+      packet.submission_reference == submitted.reference.wire &&
+      packet.request_scope_cid == @host.client_request_scope_cid(run.request) &&
+      packet.run_definition_cid ==
+      @publication.publication_contract_identity(run.definition) {
+      Ok(packet)
+    } else {
+      Err(CustodyLost)
+    }
+  })
+}
+
+///|
+fn confirm_stopped_file_effect_materials(
+  database : @sqlite.Database,
+  reads : NativeClientJournalReadAccess,
+  wire : String,
+  effect : NativeLocalEffectCompilation,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard @host.client_request_identity_relation(run.request, effect.request) ==
+    @host.SameRequest &&
+    @host.client_effect_normalization_materials_cid(effect.materials)
+    is Some(materials_cid) else {
+    return Err(CustodyLost)
+  }
+  read_stopped_file_effect_materials(database, reads, wire, submitted, run).bind(packet => {
+      let definition = @publication.publication_contract_identity(
+        effect.definition,
+      )
+      let materials = @host.client_effect_issued_normalization_materials_wire(
+        effect.issued,
+      )
+      if packet.run_definition_cid == definition &&
+        packet.materials_cid == materials_cid &&
+        packet.materials_wire == materials {
+        Ok(())
+      } else {
+        Err(CustodyLost)
+      }
+    },
+  )
+}
+
+///|
 /// Accept the original Run and already-issued packet in the same transaction.
 /// Material binding and current submit authorization are existing Owners.
 /// An existing equal packet is reused; missing accepted custody is not backfilled
