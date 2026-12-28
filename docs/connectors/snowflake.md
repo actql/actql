@@ -114,7 +114,7 @@ the Cloud's secret store instead of an environment variable.
 | --- | --- |
 | Projection | The SQL statement selects the required declared columns from a single table or view. |
 | `WHERE` | The Source can push down a leading filter consisting of comparisons of non-nullable signed 64-bit integer fields to integer literals or equality of non-nullable text fields to printable ASCII literals that need no SQL escaping. Every term of an `AND` must qualify. The Host rechecks the full original predicate on the acquired rows and evaluates the remaining filters. |
-| ○ `ORDER BY`, `LIMIT` pushdown | Evaluated on the Host over the acquired rows. |
+| ○ `ORDER BY`, `LIMIT` pushdown | The Host evaluates these operations over the acquired rows. If a table has no key and Check cannot resolve the stable order required by the operation, Check rejects the Program. |
 | Aggregates, windows, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
