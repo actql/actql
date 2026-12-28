@@ -1997,11 +1997,26 @@ async function checkLocalProjectCsvExtent() {
   assert.equal(refused.refused, true);
   assert.equal(new Set([...originals, refused].map(original => original.runId)).size, 3);
   // Exercise both the global count and grouped reader with an unused int64 column.
-  for (const [name, sql, expected] of [
+  const aggregates = [
     ['count', 'SELECT COUNT(*) AS n FROM local.records', [{n: rows.length}]],
     ['group', 'SELECT tag, COUNT(*) AS n FROM local.records GROUP BY tag ORDER BY tag',
       ['0', '1', '2'].map(tag => ({tag, n: rows.length / 3}))],
-  ] as const) {
+  ] as const;
+  const casts = [
+    ['signed', "CAST('1' AS INT64)", '1'],
+    ['decimal', "CAST('1.25' AS DECIMAL(8,2))", '1.25'],
+    ['null-int', 'CAST(NULL AS INT64)', null],
+    ['null-text', 'CAST(NULL AS STRING)', null],
+  ] as const;
+  const castQueries = casts.flatMap(([name, expression, value]) => {
+    const withCast = 'WITH x AS (SELECT id, ' + expression + ' AS a FROM local.records) ';
+    return [
+      [name + '-select', withCast + 'SELECT id, a FROM x ORDER BY id',
+        rows.map(({id}) => ({id: String(id), a: value}))],
+      [name + '-count', withCast + 'SELECT COUNT(*) AS n FROM x', [{n: rows.length}]],
+    ] as const;
+  });
+  for (const [name, sql, expected] of [...aggregates, ...castQueries]) {
     const query = join(project, name + '.sql');
     const result = join(project, name + '-expected.json');
     const request = 'csv-' + name;

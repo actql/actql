@@ -1,7 +1,7 @@
 ///|
-test "singleton borrowed binding leaves meter output DATA without admitting constructors or injected providers" {
+test "singleton bindings meter bounded output DATA without admitting unbounded constructors or injected providers" {
   for
-    (expression, borrowed) in [
+    (expression, metered_output) in [
       ("{\"literal\":\"ÿ\"}", true),
       ("\"1 + 2\"", true),
       ("\"1 = 2\"", true),
@@ -10,6 +10,26 @@ test "singleton borrowed binding leaves meter output DATA without admitting cons
       ("{\"literal\":{\"x\":1}}", true),
       ("{\"object\":{\"x\":{\"field\":\"payload\"}}}", false),
       ("{\"array\":[{\"field\":\"payload\"}]}", false),
+      (
+        "{\"cast\":{\"value\":{\"field\":\"payload\"},\"target\":{\"type\":\"string\"}}}",
+        false,
+      ),
+      (
+        "{\"cast\":{\"value\":{\"literal\":null},\"target\":{\"type\":\"string\"}}}",
+        true,
+      ),
+      (
+        "{\"cast\":{\"value\":{\"literal\":null},\"target\":{\"type\":\"int64\"}}}",
+        true,
+      ),
+      (
+        "{\"cast\":{\"value\":{\"literal\":\"-1.25\"},\"target\":{\"type\":\"decimal\",\"precision\":38,\"scale\":2}}}",
+        true,
+      ),
+      (
+        "{\"cast\":{\"value\":{\"literal\":\"-9223372036854775808\"},\"target\":{\"type\":\"int64\"}}}",
+        true,
+      ),
     ] {
     let (chain, _, _) = chain_lifetime_fixture(
       "[{\"values\":{\"schema\":{\"payload\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"payload\":\"é\"}]},\"as\":\"value\"},{\"from\":\"value\",\"derive\":{\"result\":" +
@@ -24,7 +44,7 @@ test "singleton borrowed binding leaves meter output DATA without admitting cons
       is Some(@lower.RowStep(kernel)) else {
       fail("original binding kernel")
     }
-    assert_eq(selected_binding_outputs_borrowed(kernel), borrowed)
+    assert_eq(selected_binding_outputs_meterable(kernel), metered_output)
     let registry = @connector.prepare_capability_registry(
       [
         {
@@ -51,7 +71,7 @@ test "singleton borrowed binding leaves meter output DATA without admitting cons
     let metered = local_module_metered_output_start_capacity(
       original, 0, selected,
     ).unwrap()
-    if borrowed {
+    if metered_output {
       assert_true(metered.retained_bytes < full.retained_bytes)
     } else {
       assert_eq(metered.retained_bytes, full.retained_bytes)
@@ -151,7 +171,7 @@ test "ordered borrowed bindings retain repeated original prior-slot occurrences"
       is @lower.Field(_, @relation.PriorSlot(0)),
     )
   }
-  assert_true(selected_binding_outputs_borrowed(kernel))
+  assert_true(selected_binding_outputs_meterable(kernel))
 }
 
 ///|
@@ -208,7 +228,7 @@ test "constructed Text row chain keeps final holding prepaid and reclaims child 
     is Some(@lower.RowStep(kernel)) else {
     fail("original constructed binding kernel")
   }
-  assert_false(selected_binding_outputs_borrowed(kernel))
+  assert_false(selected_binding_outputs_meterable(kernel))
   let values : @execution.ValueLimits = {
     max_nodes: 20000,
     max_text_bytes: 20000000,

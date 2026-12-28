@@ -145,9 +145,12 @@ fn selected_literal_unpivot_chain(
 // These evaluator leaves borrow an input/prior value or admitted literal,
 // including checked property selection rooted in an input/prior slot. Inline
 // Number/Boolean results likewise build no persistent text/container forest.
+// A fixed-size integer or precision-bounded decimal CAST constructs a new
+// value. Its measured storage, including the decimal coefficient, is funded
+// by the same output budget before transfer. CAST(TypedNull) returns NULL.
 // Keep the complete fragment/traversal workspace and fund persistent output on
 // the original bounded row budget before CommitOutputRow transfers it.
-fn selected_binding_outputs_borrowed(kernel : @lower.PreparedKernel) -> Bool {
+fn selected_binding_outputs_meterable(kernel : @lower.PreparedKernel) -> Bool {
   if @execution.bounded_binding_alias_node_count(kernel) is Some(_) {
     return true
   }
@@ -171,6 +174,14 @@ fn selected_binding_outputs_borrowed(kernel : @lower.PreparedKernel) -> Bool {
     match @lower.expression_contract(expression).shape {
       @contract.Number | @contract.Boolean => continue
       _ => ()
+    }
+    if @lower.expression_body(expression) is @lower.Cast(child) {
+      match @lower.expression_contract(expression).shape {
+        @contract.Signed64 | @contract.Decimal(..) => continue
+        @contract.Text(_) if @lower.expression_body(child) is @lower.TypedNull =>
+          continue
+        _ => ()
+      }
     }
     let mut leaf = expression
     let mut property = false

@@ -131,7 +131,12 @@ fn bounded_immediate_binding_schema(schema : @schema.Schema) -> Bool {
 fn bounded_count_group_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
   guard @lower.kernel_count_group(kernel) is Some(group) &&
     @lower.count_group_aggregate_count(group) > 0 &&
-    bounded_number_group_scalar_schema(@lower.kernel_input_schema(kernel)) &&
+    bounded_number_group_scalar_schema(
+      @lower.kernel_input_schema(kernel),
+      // Unkeyed COUNT charges the original decimal coefficient through its
+      // stepped input measure. COUNT(field) only tests the original for NULL.
+      decimal=@lower.count_group_key_count(group) == 0,
+    ) &&
     bounded_number_group_scalar_schema(@lower.kernel_output_schema(kernel)) else {
     return false
   }
@@ -139,7 +144,10 @@ fn bounded_count_group_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
 }
 
 ///|
-fn bounded_number_group_scalar_schema(schema : @schema.Schema) -> Bool {
+fn bounded_number_group_scalar_schema(
+  schema : @schema.Schema,
+  decimal~ : Bool = false,
+) -> Bool {
   if !@schema.all_fields_required(schema) {
     return false
   }
@@ -149,6 +157,7 @@ fn bounded_number_group_scalar_schema(schema : @schema.Schema) -> Bool {
       | @contract.Signed64
       | @contract.Boolean
       | @contract.Text(_) => ()
+      @contract.Decimal(..) if decimal => ()
       _ => return false
     }
   }
@@ -720,7 +729,7 @@ pub fn generated_bounded_sequence_capacity(
     for index in 0..<2 {
       if @lower.node_input_target(node, index)
         .bind(target => @lower.preparation_schema_at(prepared, target))
-        .map(bounded_number_group_scalar_schema)
+        .map(schema => bounded_number_group_scalar_schema(schema))
         .unwrap_or(false) ==
         false {
         borrowed_set = false

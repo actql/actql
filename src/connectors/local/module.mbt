@@ -1490,13 +1490,12 @@ fn local_module_default_output_start_capacity(
             // the complete fragment-live/traversal scratch still prepaid.
             // CommitOutputRow then funds recursive persistent DATA on the
             // same attachment before releasing those temporary roots.
-            // Alias/literal leaves also borrow text/container backing from
-            // the still-live input or admitted preparation. This is not a
-            // general constructed-output recipe: retain the full scratch and
-            // use the same before-commit persistent-output growth owner.
-            let borrowed_bindings = @schema.all_fields_required(input) &&
-              selected_binding_outputs_borrowed(kernel)
-            if !primitive && !funded_snapshot && !borrowed_bindings {
+            // Alias/literal leaves borrow from input or preparation. Bounded
+            // CAST values are constructed in the same fully funded Fragment.
+            // The existing before-commit charge measures the resulting row.
+            let metered_bindings = @schema.all_fields_required(input) &&
+              selected_binding_outputs_meterable(kernel)
+            if !primitive && !funded_snapshot && !metered_bindings {
               metered_retention = false
             }
           }
