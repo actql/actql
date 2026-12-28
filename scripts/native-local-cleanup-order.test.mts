@@ -95,7 +95,7 @@ pub(all) struct ObservationIssuance { events : Array[String]; mut pending : Bool
 pub(all) struct OriginalModelPublicationCapacity { events : Array[String]; mut released : Bool }
 pub fn observation_issuance_value(_ : ObservationIssuance) -> Int? { Some(1) }
 pub fn acquire_output(owner : Execution) -> OutputUse? { owner.output.events.push("acquire"); Some({owner, released: false}) }
-pub fn borrow_original_live_model_relations(held : OutputUse, _ : Int, _ : Int, _ : Int) -> (Int, @execution.CompletedOutput)? { Some((0, held.owner.output)) }
+pub fn borrow_original_model_observation_relations(held : OutputUse, _ : Int, _ : Int, _ : Int) -> (Int, @execution.CompletedOutput)? { Some((0, held.owner.output)) }
 pub fn issue_original_local_model_observation_from_scope(_ : OutputUse, _ : ObservationIssuance, receipt : @execution.CompletedRelationExportReceipt, _ : Int, _ : Int, _ : Int) -> LocalModelObservation? {
   receipt.output.events.push("project")
   if receipt.output.mode == 3 { None } else { Some({marker: 9}) }
