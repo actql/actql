@@ -29,7 +29,7 @@ import {configuration as modelConfiguration, expected as expectedModelRows, prog
 import {committedEffectApprovalExit, damageRetainedEffectResult, readCommittedEffectReceipts}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
-import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
+import {inspectNamedResultManifest, residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt, ModelSettlementCommitFault, ModelSettlementCommitReceipt} from './github-comment-saved-child.fixture.mjs';
@@ -38,7 +38,8 @@ import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configurat
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {prepareCalendarModelSource} from '../../calendar/test/calendar-model-source.fixture.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
-import {assertOneCommentAfterLostReply, githubCommentApprovalRow, githubCommentProgram, logicalCommentBody, loseCommentReply,
+import {assertOneCommentAfterLostReply, githubCommentApprovalLogicalResultCid, githubCommentApprovalRow,
+  githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment, resolveGithubClientPackage,
   type GithubCommentRow} from './github-comment-exchange.fixture.mjs';
 import {commentSends, graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
@@ -736,6 +737,12 @@ test('Native CLI approval sends a registered GitHub comment once and a cold SDK 
   assert.deepEqual(await result.all(), rows);
   await reading.close();
 
+  const journal = join(setup.hostRoot, 'state', 'client.sqlite3');
+  const manifest = inspectNamedResultManifest(journal, execution.ref.runDefinitionCid);
+  const artifact = manifest.results.answer;
+  assert.ok(artifact);
+  assert.equal(artifact.result_artifact_cid, expectedResult.resultArtifactCid);
+  assert.equal(artifact.logical_result_cid, githubCommentApprovalLogicalResultCid);
   const saved = await readColdSaved({...setup.coldInput(execution.ref, true), submissionRef, expectedResult});
   assert.notEqual(saved.pid, process.pid);
   assert.notEqual(saved.pid, approval.child.pid);
@@ -743,10 +750,11 @@ test('Native CLI approval sends a registered GitHub comment once and a cold SDK 
   assert.equal(saved.status, 'succeeded');
   assert.equal(saved.resultAvailable, true);
   assert.deepEqual(saved.rows, rows);
+  assert.deepEqual(inspectNamedResultManifest(journal, execution.ref.runDefinitionCid), manifest);
   assert.equal(setup.api.seen().length, requests);
   t.diagnostic(JSON.stringify({sdkPid: process.pid, cliPid: approval.child.pid, coldSdkPid: saved.pid,
     runId: saved.runId, resultArtifactCid: expectedResult.resultArtifactCid,
-    resultSchemaCid: expectedResult.resultSchemaCid,
+    resultSchemaCid: expectedResult.resultSchemaCid, logicalResultCid: artifact.logical_result_cid,
     programSha256: createHash('sha256').update(setup.program(rows)).digest('hex'),
     comments: setup.state.comments.length, additionalProviderRequests: setup.api.seen().length - requests}));
 });

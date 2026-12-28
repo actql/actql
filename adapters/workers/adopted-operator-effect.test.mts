@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
 import type {Client, RunReference, RunState} from '@actql/sdk';
-import {githubCommentApprovalRow, githubCommentProgram, githubCommentWorld,
+import {githubCommentApprovalLogicalResultCid, githubCommentApprovalRow, githubCommentProgram, githubCommentWorld,
   logicalCommentBody, loseCommentReply, requireUnresolvedGithubComment} from '../connectors/github/test/github-comment-exchange.fixture.mjs';
 import {graphqlRoute} from '../connectors/github/test/github-graphql.fixture.mjs';
 import {githubReadFixtureConnectorId, githubReadFixtureDeclaration} from '../connectors/github/test/github-publication.fixture.mjs';
@@ -183,7 +183,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
         approval: Awaited<ReturnType<Client['approve']>>; snapshot: {
           ref: RunReference; runId: string; revision: number; status: RunState['status'];
           stop: string; resultAvailable: boolean; nextAction: RunState['next_action'];
-          result?: {resultArtifactCid: string; resultSchemaCid: string; rows: unknown};
+          result?: {resultArtifactCid: string; resultSchemaCid: string; logicalResultCid?: string; rows: unknown};
           effects: {snapshot: {value: {state: string}}; history: {state: string; entryCid: string}[]}[];
         }}>;
     };
@@ -205,6 +205,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
       assert.equal(approved.snapshot.resultAvailable, true);
       assert.ok(approved.snapshot.result);
       assert.deepEqual(approved.snapshot.result.rows, [githubCommentApprovalRow]);
+      assert.equal(approved.snapshot.result.logicalResultCid, githubCommentApprovalLogicalResultCid);
       assert.match(approved.snapshot.result.resultArtifactCid, /^sha256:[a-f0-9]{64}$/u);
       assert.match(approved.snapshot.result.resultSchemaCid, /^sha256:[a-f0-9]{64}$/u);
       assert.deepEqual(approved.snapshot.effects.map(effect => effect.snapshot.value.state), ['applied']);
@@ -248,6 +249,7 @@ test('the installed Workerd Operator approves one original Effect and reopens it
         runtimeOriginalsSha256: originals.sha256, runId: restored.snapshot.runId,
         revision: restored.snapshot.revision, stop: restored.snapshot.stop,
         resultArtifactCid: restored.snapshot.result.resultArtifactCid,
+        logicalResultCid: restored.snapshot.result.logicalResultCid,
         resultSchemaCid: restored.snapshot.result.resultSchemaCid, reviewerKeyId: signed.proof.key_id,
         programSha256: createHash('sha256').update(program).digest('hex'),
         resolutionCid: decision.resolutionCid, receiptCid: outcome.receipt_cid,

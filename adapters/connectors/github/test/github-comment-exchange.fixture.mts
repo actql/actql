@@ -15,6 +15,8 @@ type CommentRun = Pick<RunState, 'run_id' | 'status' | 'next_action'>;
 export type GithubCommentRow = Readonly<{node_id: string; comment: string}>;
 
 export const githubCommentApprovalRow = {node_id: 'I_7', comment: 'approved by the Native CLI'} as const;
+// SHA-256 of the canonical Relation preimage for the original approval row.
+export const githubCommentApprovalLogicalResultCid = 'sha256:8b5ea3a00ce5f6cd4e8e3c2113c3193ea9500b322a54b2388da82b8072e616ad';
 
 export function resolveGithubClientPackage(name: string): string {
   const consumer = process.env.ACTQL_TEST_GITHUB_CONSUMER;

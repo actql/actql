@@ -1,7 +1,7 @@
 import type {Execution, RunReference} from '@actql/sdk';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
-import {observeJournalWrites} from './installed-journal-observer.fixture.mjs';
+import {forgetObservedPublication, observedPublication, observeJournalWrites} from './installed-journal-observer.fixture.mjs';
 
 type InstallInput = {
   originals: WorkerdHostInstallation['originals'];
@@ -40,10 +40,15 @@ function install({originals, files, program}: InstallInput) {
   return {open, program, starts, diagnostics};
 }
 
-async function snapshot(run: Execution) {
+async function snapshot(run: Execution, requirePublicationRead: boolean) {
   const state = await run.status();
   const result = run.result('answer');
   const description = state.result_available ? await result.describe() : undefined;
+  const rows = description && await result.all();
+  const artifact = description && observedPublication(run.ref, 'answer', requirePublicationRead)?.artifact;
+  if (description && (!artifact || artifact.result_artifact_cid !== description.resultArtifactCid)) {
+    throw new Error('The committed Journal Manifest does not match the Effect Result description');
+  }
   const observations = await run.observeOwners({maxEntries: 16});
   const effects = observations.owners.flatMap(owner => {
     if (owner.owner !== 'effect') return [];
@@ -56,7 +61,7 @@ async function snapshot(run: Execution) {
     ref: run.ref, runId: state.run_id, revision: state.revision, status: state.status,
     stop: state.control?.physical_stop, resultAvailable: state.result_available, nextAction: state.next_action,
     result: description && {resultArtifactCid: description.resultArtifactCid,
-      resultSchemaCid: description.resultSchemaCid, rows: await result.all()}, effects,
+      resultSchemaCid: description.resultSchemaCid, logicalResultCid: artifact?.logical_result_cid, rows}, effects,
   };
 }
 
@@ -113,6 +118,7 @@ export default {
         const ref = await request.json() as RunReference;
         const {open, starts} = installation;
         const before = starts.length;
+        if (path === '/reopen') forgetObservedPublication(ref);
         const outcome = await session(await open(options), async client => {
           const run = await client.attach(ref);
           let approval: Awaited<ReturnType<typeof client.approve>> | undefined;
@@ -130,7 +136,7 @@ export default {
             await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
           }
           if (path === '/reconcile') await run.reconcile();
-          return {snapshot: await snapshot(run), starts: starts.slice(before), approval};
+          return {snapshot: await snapshot(run, path === '/reopen'), starts: starts.slice(before), approval};
         });
         const receipt = receipts[0];
         return Response.json({...outcome, receiptWrites: receipts.length, receipt: receipt && {
