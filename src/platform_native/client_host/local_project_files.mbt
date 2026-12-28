@@ -761,7 +761,8 @@ async fn receive_project_directory(
     if !stopped.val && (physical.retry_close)() {
       stopped.val = true
     }
-    stopped.val && @local.retire_installed_source_read(read) is Ok(_)
+    stopped.val &&
+    @local.retire_installed_source_read(read, finish_listing=true) is Ok(_)
   }
   let items : Array[Json] = []
   let mut page_bytes = 64

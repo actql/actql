@@ -509,6 +509,7 @@ pub fn start_installed_source_read_listing_rows(
 /// the child for reporting and its distinct physical ACK; do not stop it here.
 pub fn retire_installed_source_read(
   value : ClientInstalledSourceRead,
+  finish_listing~ : Bool = false,
 ) -> Result[Unit, ClientInstalledSourceReadIssue] {
   // The consumed start state and absent original/Ledger are set only after
   // this opaque consumer's actual cleanup below. No new use is admitted.
@@ -526,7 +527,7 @@ pub fn retire_installed_source_read(
     return Ok(())
   }
   if value.run is Some(run) {
-    match @row_source_host.close_accounted_row_run(run) {
+    match @row_source_host.close_accounted_row_run(run, finish_listing~) {
       Err(issue) => return Err(Acquisition(issue))
       Ok(_) => ()
     }
