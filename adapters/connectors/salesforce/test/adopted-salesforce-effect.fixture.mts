@@ -670,7 +670,10 @@ console.log(JSON.stringify({status: 0, result}));
   }
 }
 
-function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'file' | 'file-site') {
+function registerSalesforceSourceEffectTest(
+  input: 'query' | 'query-model' | 'file' | 'file-site',
+  entry?: 'sdk' | 'native',
+) {
   const inferQuery = input === 'query-model';
   const mixed = input === 'file-site';
   const fromFile = mixed || input === 'file';
@@ -678,7 +681,7 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     fromFile ? 'adopted File supplies one signed Salesforce UPDATE and its cold Result' :
     inferQuery ? 'adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result' :
     'adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result';
-  test(name, async t => {
+  test(entry === 'native' ? `${name} from the Native CLI` : name, async t => {
     const staging = await mkdtemp(join(tmpdir(), 'actql-effect-query-'));
     t.after(() => rm(staging, {recursive: true, force: true}));
     const fileConnection = 'files/salesforce-fixture';
@@ -765,9 +768,10 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     assert(cli);
     const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
       './_build/local-runtime', salesforceLocalPackage)));
-    const nativeEntry = inferQuery
-      ? process.env.ACTQL_TEST_SALESFORCE_QUERY_MODEL_NATIVE_ENTRY === '1'
-      : process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1';
+    const nativeEntry = entry === undefined
+      ? (inferQuery ? process.env.ACTQL_TEST_SALESFORCE_QUERY_MODEL_NATIVE_ENTRY === '1'
+        : process.env.ACTQL_TEST_SALESFORCE_NATIVE_ENTRY === '1')
+      : entry === 'native';
     const beforeCheck = org.seen.length;
     if (fromFile && nativeEntry) {
       const file = 'check-program.json';
@@ -878,7 +882,8 @@ export function registerSalesforceQueryModelEffectTest() {
 }
 
 export function registerSalesforceFileEffectTest() {
-  registerSalesforceSourceEffectTest('file');
+  registerSalesforceSourceEffectTest('file', 'sdk');
+  registerSalesforceSourceEffectTest('file', 'native');
 }
 
 export function registerSalesforceFileSiteEffectTest() {
