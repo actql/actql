@@ -18,6 +18,7 @@ pub fn read_declaration_construction_capacity(
   revision_units : Int32,
   description : DescriptionLimits,
   declaration : @rows.RowDeclarationLimits,
+  key_facts_geometry~ : (Int32, Int32) = (2, 1),
 ) -> @execution.ExecutionCapacity? {
   if body_bytes < 0 ||
     encoded_units < 0 ||
@@ -104,8 +105,8 @@ pub fn read_declaration_construction_capacity(
       schema_bytes,
       schema_nodes,
       f,
-      2,
-      1,
+      key_facts_geometry.0,
+      key_facts_geometry.1,
       resource_units,
       connector_units,
       revision_units,

@@ -197,6 +197,17 @@ pub fn read_projection_fields(projection : ReadProjection) -> Array[String] {
 }
 
 ///|
+pub fn read_projection_column_contract(
+  value : ReadProjection,
+  name : String,
+) -> @contract.Contract? {
+  value.description.columns
+  .iter()
+  .find_first(column => column.name == name)
+  .bind(column => column.contract)
+}
+
+///|
 pub fn read_projection_schema(projection : ReadProjection) -> (String, String) {
   (projection.schema_wire, projection.schema_cid)
 }
@@ -207,6 +218,7 @@ pub fn read_projection_schema(projection : ReadProjection) -> (String, String) {
 pub fn read_projection_relation_view(
   projection : ReadProjection,
   resource : String,
+  key_facts~ : String? = None,
 ) -> @rows.RowRelationViewSpec {
   {
     resource,
@@ -214,7 +226,7 @@ pub fn read_projection_relation_view(
     schema_wire: projection.schema_wire,
     schema_cid: projection.schema_cid,
     request_schema_wire: None,
-    facts_wire: None,
+    facts_wire: key_facts,
     acquisition_wire: None,
   }
 }
@@ -228,12 +240,13 @@ pub fn generate_read_declaration(
   connector_id : String,
   connector_revision : String,
   limits : @rows.RowDeclarationLimits,
+  key_facts~ : String? = None,
 ) -> Result[@rows.RowDeclaration, @rows.RowHostIssue] {
   @rows.generate_relation_row_declaration(
     connector_id,
     "snowflake",
     connector_revision,
-    [read_projection_relation_view(projection, resource)],
+    [read_projection_relation_view(projection, resource, key_facts~)],
     limits,
     pushdown=Some([@environment.source_sql_filter_operations()]),
   )

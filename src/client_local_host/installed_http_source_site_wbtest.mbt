@@ -167,3 +167,72 @@ test "installed HTTP Source Site selects a single credential original" {
     assert_true(read(fields) is Err(Site))
   }
 }
+
+///|
+test "the installed HTTP key remains conditional on the exact eligible view columns" {
+  let limits : @row_source_host.RowDeclarationLimits = {
+    max_bytes: 4096,
+    max_nodes: 100,
+    max_depth: 8,
+    max_views: 1,
+    max_fields: 3,
+  }
+  let project = (extra, fund) => {
+    let profile = installed_http_source_profile(
+      http_source_site_fixture("1", extra),
+    )
+    let adoption : InstalledHttpSourceAdoption = {
+      profile,
+      origin: "https://service.example",
+      site_fields: Map([]),
+      files: Map([]),
+      project_store_command: None,
+      fund,
+    }
+    adoption.relation_key(
+      @decode.open_object(http_source_site_fixture("1", extra)).unwrap(),
+      limits,
+    )
+  }
+  assert_true(project("", (_, _) => false) is Ok(None))
+  let observed = Ref(0)
+  let key = project(",\"key\":[\"ID\",\"VERSION\"]", (retained, execution) => {
+      observed.val += 1
+      retained > 0L && execution >= retained
+    })
+    .unwrap()
+    .unwrap()
+  assert_eq(observed.val, 1)
+  assert_eq(
+    key.wire,
+    "{\"relation_keys\":{\"candidate_keys\":[[\"ID\",\"VERSION\"]]}}",
+  )
+  assert_eq(key.nodes, 6)
+  assert_true(
+    key.matches_columns(name => {
+      if name == "ID" || name == "VERSION" {
+        Some(@contract.primitive(Signed64Type, nullable=false))
+      } else {
+        None
+      }
+    }),
+  )
+  assert_false(
+    key.matches_columns(name => {
+      if name == "ID" {
+        Some(@contract.primitive(Signed64Type, nullable=false))
+      } else {
+        None
+      }
+    }),
+  )
+  assert_false(
+    key.matches_columns(_ => {
+      Some(@contract.primitive(Signed64Type, nullable=true))
+    }),
+  )
+  assert_true(project(",\"key\":[\"ID\"]", (_, _) => false) is Err(Limits))
+  for extra in [",\"key\":[]", ",\"key\":[\"ID\",\"ID\"]", ",\"key\":[0]"] {
+    assert_true(project(extra, (_, _) => true) is Err(Profile))
+  }
+}

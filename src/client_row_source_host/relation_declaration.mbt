@@ -414,6 +414,52 @@ let relation_restore_limits : RowDeclarationLimits = {
 }
 
 ///|
+/// A declared single candidate-key tuple. The Source still validates it over
+/// the complete acquisition before it can be relied upon.
+pub fn read_relation_candidate_key(
+  input : @decode.Cursor,
+  width : Int32,
+  has_field : (String) -> Bool,
+) -> Result[Array[String], RowHostIssue] {
+  guard @decode.array_length(input) is Some(count) &&
+    count > 0 &&
+    count <= width else {
+    return Err(InvalidSpecification)
+  }
+  let keys = Array(capacity=count)
+  for index in 0..<count {
+    guard @decode.element_at(input, index) is Some(element) &&
+      @decode.is_text(element) &&
+      @decode.text(element) is Ok(name) &&
+      has_field(name) &&
+      !keys.contains(name) else {
+      return Err(InvalidSpecification)
+    }
+    keys.push(name)
+  }
+  Ok(keys)
+}
+
+///|
+pub fn relation_candidate_key_facts_wire(
+  keys : Array[String],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, RowHostIssue] {
+  let facts : Json = if keys.is_empty() {
+    Json::object(Map([]))
+  } else {
+    {
+      "relation_keys": {
+        "candidate_keys": Json::array([Json::array(keys.map(Json::string))]),
+      },
+    }
+  }
+  relation_declaration_projection_wire(facts, max_bytes, max_nodes, max_depth)
+}
+
+///|
 fn local_csv_column_count_is_valid(width : Int32) -> Bool {
   width > 0 && width <= relation_restore_limits.max_fields
 }
@@ -466,15 +512,6 @@ pub fn project_local_csv_relation_view(
     is Some((schema_bytes, facts_bytes)) else {
     return Err(InvalidSpecification)
   }
-  let facts : Json = if keys.is_empty() {
-    Json::object(Map([]))
-  } else {
-    {
-      "relation_keys": {
-        "candidate_keys": Json::array([Json::array(keys.map(Json::string))]),
-      },
-    }
-  }
   let schema_wire = match
     relation_declaration_projection_wire(
       Json::object(schema),
@@ -486,8 +523,8 @@ pub fn project_local_csv_relation_view(
     Err(issue) => return Err(issue)
   }
   let facts_wire = match
-    relation_declaration_projection_wire(
-      facts,
+    relation_candidate_key_facts_wire(
+      keys,
       Int32::min(facts_bytes, limits.max_bytes),
       limits.max_nodes,
       limits.max_depth,

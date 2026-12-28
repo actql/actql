@@ -13,7 +13,7 @@ fn bigquery_source_fields(
 ] {
   guard profile.fields([
       "connectorId", "resource", "project", "dataset", "table", "location", "metadataPath",
-      "queryAliases",
+      "queryAliases", "key",
     ])
     is Ok(fields) &&
     @local.installed_http_source_absolute_path(fields, "metadataPath")
@@ -138,6 +138,11 @@ pub fn admit_bigquery_http_source(
     size.response_depth,
     max_fields,
   )
+  let key = match adoption.relation_key(fields, declaration_limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let key_facts_geometry = key.map_or((2, 1), key => (key.bytes, key.nodes))
   let wire = match
     adoption.decode_base64_body(encoded, description_limits.max_bytes, (
       bytes,
@@ -152,6 +157,7 @@ pub fn admit_bigquery_http_source(
         "bigquery/0.1".length(),
         description_limits,
         declaration_limits,
+        key_facts_geometry~,
       )
     }) {
     Ok(value) => value
@@ -173,8 +179,18 @@ pub fn admit_bigquery_http_source(
       description, columns, description_limits,
     )
     is Ok(full) &&
+    key.map_or(true, key => {
+      key.matches_columns(name => {
+        @catalog.read_projection_column_contract(full, name)
+      })
+    }) &&
     @catalog.generate_read_declaration(
-      full, resource, connector_id, "bigquery/0.1", declaration_limits,
+      full,
+      resource,
+      connector_id,
+      "bigquery/0.1",
+      declaration_limits,
+      key_facts=key.map(key => key.wire),
     )
     is Ok(declaration) else {
     return Err(Profile)
