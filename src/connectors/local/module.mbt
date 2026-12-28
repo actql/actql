@@ -534,10 +534,9 @@ fn local_metered_model_supplied_unique_capacity(
 }
 
 ///|
-/// The checked LEFT JOIN forwards scalar cells (including unmatched NULLs).
-/// Stable sort only permutes them. Bound the two child inventories from the
-/// original receiving views; keep the full text, depth and workspace budgets.
-/// This is a prepaid quote, never a change to the evaluator's limits.
+/// Bound the existing prepaid Relation constructors only when their checked
+/// outputs prove a smaller scalar-node inventory. Keep the full text, depth
+/// and workspace budgets and the evaluator's original limits.
 pub fn[T] local_module_prepaid_capacity(
   installed : LocalComputeModule,
   slot : Int32,
@@ -551,7 +550,41 @@ pub fn[T] local_module_prepaid_capacity(
   let owner = @execution.generated_sequence_owner(sequence)
   let prepared = @lower.bound_preparation(owner)
   guard installed.selected_default.get(slot) is Some(OriginalDefault(_)) &&
-    @execution.generated_sequence_step_count(sequence) == 2 &&
+    physical_equal(
+      @connector.managed_fixed_compute_request_owner(request),
+      owner,
+    ) else {
+    return Some(full)
+  }
+  if local_guarded_join_projection_nodes(sequence) is Some(nodes) {
+    let limits = installed.execution
+    let rows = limits.rows
+    let output = rows.output_values
+    let quote = {
+      ..limits,
+      rows: {
+        ..rows,
+        output_values: {
+          ..output,
+          max_nodes: Int64::min(output.max_nodes.to_int64(), nodes).to_int(),
+        },
+      },
+    }
+    match
+      bounded_relation_chain_capacity(
+        sequence,
+        quote,
+        installed.measurement,
+        installed.managed_providers,
+      ) {
+      Some(bound) if bound.retained_bytes <= full.retained_bytes &&
+        bound.execution_bytes <= full.execution_bytes => return Some(bound)
+      _ => ()
+    }
+  }
+  // LEFT JOIN preserves scalar cells (including unmatched NULLs), and the
+  // following stable sort only permutes those same original receiving rows.
+  guard @execution.generated_sequence_step_count(sequence) == 2 &&
     @execution.generated_sequence_step_at(sequence, 0)
     is Some(@lower.JoinStep(join)) &&
     @lower.inner_join_kind(@lower.join_kernel_profile(join)) is Left &&
@@ -564,10 +597,6 @@ pub fn[T] local_module_prepaid_capacity(
     @lower.node_at(prepared, @lower.kernel_step(sort)) is Some(next) &&
     @lower.node_input_target(next, 0) ==
     Some(@pipeline.Step(@lower.join_kernel_step(join))) &&
-    physical_equal(
-      @connector.managed_fixed_compute_request_owner(request),
-      owner,
-    ) &&
     @connector.managed_fixed_compute_request_input_count(request) == 2 &&
     @connector.managed_fixed_compute_request_input(request, 0) is Some(left) &&
     @connector.managed_fixed_compute_request_input(request, 1) is Some(right) &&
@@ -647,6 +676,69 @@ pub fn[T] local_module_prepaid_capacity(
     return Some(full)
   }
   Some(bound)
+}
+
+///|
+/// A literal INNER JOIN guard bounds each subsequent scalar row constructor.
+/// Work before the JOIN emits a row and Text allocated by a binding still use
+/// their original input, Fragment, and output-byte allowances.
+fn local_guarded_join_projection_nodes(
+  sequence : @execution.GeneratedSequence,
+) -> Int64? {
+  let count = @execution.generated_sequence_step_count(sequence)
+  let prepared = @lower.bound_preparation(
+    @execution.generated_sequence_owner(sequence),
+  )
+  guard count > 1 &&
+    @execution.generated_sequence_step_at(sequence, 0)
+    is Some(@lower.JoinStep(join)) &&
+    @lower.inner_join_kind(@lower.join_kernel_profile(join)) is Inner &&
+    @execution.bounded_join_borrows_input(join) &&
+    @execution.generated_sequence_step_index_at(sequence, 0) is Some(first) &&
+    @lower.node_at(prepared, first).bind(
+      @lower.node_input_independent_row_count_bound,
+    )
+    is Some(rows) else {
+    return None
+  }
+  let mut previous = first
+  let mut bound = rows
+  let mut nodes = 1L
+  for index in 0..<count {
+    guard @execution.generated_sequence_step_index_at(sequence, index)
+      is Some(step) &&
+      @lower.node_at(prepared, step) is Some(node) &&
+      @lower.preparation_schema_at(prepared, @pipeline.Step(step))
+      is Some(schema) &&
+      @schema.all_fields_required(schema) else {
+      return None
+    }
+    if index > 0 {
+      guard @execution.generated_sequence_step_at(sequence, index)
+        is Some(@lower.RowStep(kernel)) &&
+        selected_binding_rows_supported(kernel) &&
+        @lower.node_input_count(node) == 1 &&
+        @lower.node_input_target(node, 0) == Some(@pipeline.Step(previous)) &&
+        @lower.node_row_count_bound(node, [bound]) is Some(next) &&
+        next <= bound else {
+        return None
+      }
+      bound = next
+      previous = step
+    }
+    let width = @schema.field_count(schema)
+    for column in 0..<width {
+      match @schema.field_at(schema, column).unwrap().contract.shape {
+        @contract.Number
+        | @contract.Boolean
+        | @contract.Signed64
+        | @contract.Text(_) => ()
+        _ => return None
+      }
+    }
+    nodes = Int64::max(nodes, 1L + bound.to_int64() * (width.to_int64() + 1L))
+  }
+  Some(nodes)
 }
 
 ///|
