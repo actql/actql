@@ -14,6 +14,7 @@ priv enum HttpSourceStopFixture {
   ProviderQuotaOn403
   ProviderPlain403
   DuplicateTypedKey
+  DuplicateOriginalKey
   MissingJsonKeys
   MissingTypedKeys
   ExhaustedQuotaAfterChild
@@ -239,12 +240,52 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       ProviderQuotaOn403,
       ProviderPlain403,
       DuplicateTypedKey,
+      DuplicateOriginalKey,
       MissingJsonKeys,
       MissingTypedKeys,
       ExhaustedQuotaAfterChild,
       ExhaustedAllowanceAfterChild,
     ] {
+    let declaration = if scenario is DuplicateOriginalKey {
+      let schema =
+        #|{"id":{"nullable":false,"type":"number"}}
+      Some(
+        @row_source_host.generate_relation_row_declaration(
+          "operation-source",
+          "fixture",
+          "fixture/0.1",
+          [
+            {
+              resource: "r",
+              resource_kind: "relation",
+              schema_wire: schema,
+              schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema)),
+              request_schema_wire: None,
+              facts_wire: Some(
+                @row_source_host.relation_candidate_key_facts_wire(
+                  ["id"],
+                  128,
+                  16,
+                  8,
+                ).unwrap(),
+              ),
+              acquisition_wire: None,
+            },
+          ],
+          {
+            max_bytes: 10000,
+            max_nodes: 1000,
+            max_depth: 32,
+            max_views: 1,
+            max_fields: 1,
+          },
+        ).unwrap(),
+      )
+    } else {
+      None
+    }
     let plan = effect_operation_source_plan_fixture(
+      source_declaration=declaration,
       whole_inputs=true,
       provider=Some(provider),
     )
@@ -372,6 +413,19 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
                   position: Done,
                 }),
               )
+            DuplicateOriginalKey =>
+              Ok(
+                Rows({
+                  rows_wire: "[{\"id\":1}]",
+                  row_count: 1,
+                  row_keys: Some(["physical-page-" + decoded.val.to_string()]),
+                  position: if decoded.val == 1 {
+                    Cursor("second-page")
+                  } else {
+                    Done
+                  },
+                }),
+              )
             DuplicateTypedKey if decoded.val == 1 =>
               Ok(
                 Rows({
@@ -414,6 +468,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             ordinal > 0 &&
             !(scenario
             is (DuplicateTypedKey
+            | DuplicateOriginalKey
             | ExhaustedQuotaAfterChild
             | ExhaustedAllowanceAfterChild))
           ) {
@@ -498,6 +553,8 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         is (ProviderQuotaOn429 | ProviderQuotaOn403) => ()
       Err(HttpStatus(403)) if scenario is ProviderPlain403 => ()
       Err(DuplicateKey) if scenario is DuplicateTypedKey => ()
+      Err(Row(InputKeys(DuplicateKey(0, 1)))) if scenario
+        is DuplicateOriginalKey => ()
       Err(ForeignResponse) if scenario is (MissingJsonKeys | MissingTypedKeys) =>
         ()
       Err(ProviderQuotaExhausted) if scenario is ExhaustedQuotaAfterChild => ()
@@ -526,6 +583,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       | AfterDelayedObservation
       | RetryAfterStatus
       | DuplicateTypedKey
+      | DuplicateOriginalKey
       | ExhaustedQuotaAfterChild
       | ExhaustedAllowanceAfterChild) {
       assert_eq(sent, [(0, "/read"), (1, "/read")])
@@ -534,6 +592,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         match scenario {
           RetryAfterStatus => 0
           DuplicateTypedKey
+          | DuplicateOriginalKey
           | ExhaustedQuotaAfterChild
           | ExhaustedAllowanceAfterChild => 2
           _ => 1
@@ -566,6 +625,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       match scenario {
         BeforeReceipt => 0L
         DuplicateTypedKey
+        | DuplicateOriginalKey
         | ExhaustedQuotaAfterChild
         | ExhaustedAllowanceAfterChild => 8L
         _ => 4L
