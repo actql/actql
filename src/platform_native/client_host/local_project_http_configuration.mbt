@@ -81,6 +81,13 @@ pub fn prepare_native_local_project_http_configuration(
           return Err(
             ProjectHttpConnection({ path: field, reason: TransformRequiresSdk, }),
           )
+        Err(TransformRequiresSingleSource) =>
+          return Err(
+            ProjectHttpConnection({
+              path: field,
+              reason: TransformRequiresSingleSource,
+            }),
+          )
         Ok((_, false)) | Err(_) =>
           return Err(ProjectHttpConnection({ path: field, reason: Invalid, }))
       }
@@ -217,6 +224,7 @@ pub fn local_project_source_connection_code(
     Invalid => " is invalid"
     Capacity => " exceeds the configuration capacity"
     TransformRequiresSdk => " requires SDK decodePage"
+    TransformRequiresSingleSource => " transform requires exactly one Source"
   }
   issue.path + reason
 }

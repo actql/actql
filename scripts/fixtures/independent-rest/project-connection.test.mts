@@ -509,6 +509,32 @@ test('one adopted external REST connection joins two named Sources through CLI a
     connector: 'harbor', definition: './harbor/connector.json', api_origin: provider.origin, ca_path: provider.caPath,
     credentials: {token: {path: './harbor.token'}},
   });
+  const connectionsFile = join(root, 'connectors.json');
+  const validConnections = await readFile(connectionsFile);
+  await writeFile(join(root, 'transformed-harbor.json'),
+    JSON.stringify({...definition, transform: 'rows.mjs'}), {flag: 'wx'});
+  await assert.rejects(project.native('connector', 'build', 'transformed-harbor.json', 'transformed-harbor'),
+    /InvalidRestConnectorDefinition: transform requires exactly one Source/u);
+  await assert.rejects(access(join(root, 'transformed-harbor')), {code: 'ENOENT'});
+  await project.select('dock', {
+    connector: 'harbor', definition: './transformed-harbor.json', api_origin: provider.origin, ca_path: provider.caPath,
+    credentials: {token: {path: './harbor.token'}},
+  });
+  const refusal = 'connections.dock.definition transform requires exactly one Source';
+  await assert.rejects(project.native('adopt', '--json'),
+    (error: Error & {stderr?: string; stdout?: string}) =>
+      `${error.message}\n${error.stderr ?? ''}\n${error.stdout ?? ''}`.includes(refusal));
+  let decoded = 0;
+  await assert.rejects(async () => {
+    const client = await project.openLocal({projectDirectory: root, decodePage: {dock(wire) {
+      decoded++;
+      return wire;
+    }}});
+    await client.close();
+  }, {code: refusal});
+  assert.equal(decoded, 0);
+  assert.deepEqual(provider.seen(), []);
+  await writeFile(connectionsFile, validConnections);
   await project.native('adopt', '--json');
   await project.publish();
   await unlink(packaged);
@@ -528,6 +554,7 @@ test('one adopted external REST connection joins two named Sources through CLI a
   assert.deepEqual(await project.readCold(sdk, 'harbor-sdk-cold'), expected);
   assert.deepEqual(await project.readCold(cli, 'harbor-cli-cold'), expected);
   assert.deepEqual(provider.seen().map(request => request.path), afterRuns);
+  assert.equal(decoded, 0);
   project.scratch.passed();
 });
 

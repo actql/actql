@@ -103,6 +103,21 @@ test "external REST admission checks every named source in the same document" {
   assert_true(
     admit_rest_list_definition(wire, external=true) is Err(InvalidResource),
   )
+  let transformed = @utf8.encode(
+    document(
+      (
+        $|{"berths":\{berths},"inspections":\{inspections}}
+      ),
+    ).replace(old="\"sources\":", new="\"transform\":\"rows.mjs\",\"sources\":"),
+  )
+  assert_true(
+    admit_external_rest_list_definitions(transformed)
+    is Err(TransformRequiresSingleSource),
+  )
+  assert_true(
+    admit_rest_list_definition(transformed, resource="berths", external=true)
+    is Err(TransformRequiresSingleSource),
+  )
   let bad = source(inspections_read, "{}", "inspection_id")
   assert_true(
     admit_external_rest_list_definitions(

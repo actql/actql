@@ -18,9 +18,14 @@ fn local_connector_package_command(
     trim_newline=false,
   ).unwrap_or_else(() => stop("ConnectorDefinitionUnavailable"))
   let original = @utf8.encode(body)
-  guard @rest_list.admit_external_rest_list_definitions(original)
-    is Ok([definition, ..]) else {
-    stop("InvalidRestConnectorDefinition")
+  let definition = match
+    @rest_list.admit_external_rest_list_definitions(original) {
+    Ok([definition, ..]) => definition
+    Err(TransformRequiresSingleSource) =>
+      stop(
+        "InvalidRestConnectorDefinition: transform requires exactly one Source",
+      )
+    _ => stop("InvalidRestConnectorDefinition")
   }
   let authored_name = "@actql-connectors/" +
     definition.connector.to_lower().replace_all(old="_", new="-")

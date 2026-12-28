@@ -20,6 +20,7 @@ pub(all) enum RestListDefinitionIssue {
   InvalidRequest
   InvalidPagination
   InvalidFields
+  TransformRequiresSingleSource
 }
 
 ///|
@@ -424,12 +425,13 @@ fn read_rest_list_document(
       Some(path)
     }
   }
-  {
-    connector,
-    origin,
-    transform,
-    sources: rest_definition_required(root, "sources", InvalidResource),
+  let sources = rest_definition_required(root, "sources", InvalidResource)
+  if transform is Some(_) &&
+    @decode.object_length(sources) is Some(count) &&
+    count > 1 {
+    raise InvalidRestList(TransformRequiresSingleSource)
   }
+  { connector, origin, transform, sources, }
 }
 
 ///|
