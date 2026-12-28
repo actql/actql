@@ -665,10 +665,12 @@ console.log(JSON.stringify({status: 0, result}));
   }
 }
 
-function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'file') {
+function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'file' | 'file-site') {
   const inferQuery = input === 'query-model';
-  const fromFile = input === 'file';
-  const name = fromFile ? 'adopted File supplies one signed Salesforce UPDATE and its cold Result' :
+  const mixed = input === 'file-site';
+  const fromFile = mixed || input === 'file';
+  const name = mixed ? 'adopted File and Site supply one signed Salesforce UPDATE and its cold Result' :
+    fromFile ? 'adopted File supplies one signed Salesforce UPDATE and its cold Result' :
     inferQuery ? 'adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result' :
     'adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result';
   test(name, async t => {
@@ -676,6 +678,7 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     t.after(() => rm(staging, {recursive: true, force: true}));
     const fileConnection = 'files/salesforce-fixture';
     const fileValue = 'from-adopted-file';
+    const id = 'a00000000000001';
     const catalogDatabase = fromFile ? undefined : join(staging, 'records.duckdb');
     if (catalogDatabase !== undefined) {
       const consumer = process.env.ACTQL_TEST_SALESFORCE_PACKED_CONSUMER;
@@ -700,32 +703,44 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     const {directory, hostInput: host, mapping, org, model} =
       await installAdoptedSalesforceUpdate(t, fromFile ? {declaredFile: {connection: fileConnection,
         sources: [{resource: 'records', alias: 'files.records',
-          rows: [{key: 'original-row', id: 1, proposed_name: fileValue}],
+          rows: [{key: 'original-row', id: 1, proposed_name: fileValue,
+            ...(mixed ? {record_key: id} : {})}],
           schema: {key: {nullable: false, type: 'string'}, id: {nullable: false, type: 'number'},
-            proposed_name: {nullable: false, type: 'string'}},
+            proposed_name: {nullable: false, type: 'string'},
+            ...(mixed ? {record_key: {nullable: false, type: 'string'}} : {})},
           facts: {relation_keys: {candidate_keys: [['id'], ['key']]}}}],
-      }} : {catalogDatabase, inferQuery});
+      }, withSource: mixed, sourceResultName: 'answer'} : {catalogDatabase, inferQuery});
     const source = JSON.parse(await readFile(new URL(
       '../../../../scripts/fixtures/native-local-cli/source-program.json', import.meta.url), 'utf8'));
-    const id = 'a00000000000001';
     const acquisition = source.stages[0];
     if (fromFile) {
       acquisition.inputs.records = {connector: fileConnection, resource: 'records', view: 'records'};
-      acquisition.steps[1].select.push('proposed_name');
-      acquisition.results.rows.fields.push('proposed_name');
+      const fields = mixed ? ['proposed_name', 'record_key'] : ['proposed_name'];
+      acquisition.steps[1].select.push(...fields);
+      acquisition.results.rows.fields.push(...fields);
     }
     if (model) {
       acquisition.steps[1].select.push('amount');
       acquisition.results.rows.fields.push('amount');
     }
+    const site = {id: 'site', inputs: {remote: {connector: 'crm-main', resource}},
+      steps: [{filter: "Id = '" + id + "'", as: 'selected'},
+        {select: ['Id', 'External_Key__c'], as: 'observed'}],
+      results: {rows: {from: 'observed', fields: ['Id', 'External_Key__c']}}};
+    const siteJoin = {from: 'rows', as: 'joined', join: {with: 'site', kind: 'inner', max_output_rows: 1,
+      on: [{left: 'record_key', right: 'Id'}],
+      select: {id: 'left.id', proposed_name: 'left.proposed_name', source_key: 'right.External_Key__c'}}};
     const nextName = model ? {property: {value: {field: 'value'}, name: 'risk'}} :
+      mixed ? "concat(proposed_name, '-', source_key)" :
       fromFile ? {field: 'proposed_name'} : "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END";
     const document = JSON.stringify({
-      ...source, id: fromFile ? 'file-signed-effect' : model ? 'duckdb-model-signed-effect' : 'duckdb-signed-effect',
-      stages: [acquisition, {
+      ...source, id: mixed ? 'file-site-signed-effect' :
+        fromFile ? 'file-signed-effect' : model ? 'duckdb-model-signed-effect' : 'duckdb-signed-effect',
+      stages: [acquisition, ...(mixed ? [site] : []), {
         id: 'compute',
-        inputs: {rows: {result: {stage: 'acquire', result: 'rows'}}},
-        steps: [...(model ? [
+        inputs: {rows: {result: {stage: 'acquire', result: 'rows'}},
+          ...(mixed ? {site: {result: {stage: 'site', result: 'rows'}}} : {})},
+        steps: [...(mixed ? [siteJoin] : []), ...(model ? [
           {from: 'rows', assert_rows: {unique_by: ['id']}},
           {infer: {contract: model.configured.task.task_id, key: 'id', on_non_success: 'fail',
             input: {text: {field: 'amount'}}}, as: 'classified'},
@@ -773,11 +788,13 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     assert.equal(org.seen.length, beforeCheck);
     if (model) assert.deepEqual(model.inputs, []);
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
+    const siteQueries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
     const original = nativeEntry
       ? await submitSalesforceQueryEffectThroughCli(host, directory, [org.profilePath], staging, document)
       : await runLocalUpdateStep({host, kind: 'submit', document});
     assert.equal(original.kind, 'submit');
     assert.deepEqual(writes(), []);
+    if (mixed) assert.equal(siteQueries().length, 1);
     if (model) {
       assert.equal(original.held.checkpoint?.kind, 'effect_set');
       assert.equal(original.held.result_available, false);
@@ -802,11 +819,12 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     assert.equal(completed.kind, 'resume');
     assert.equal(completed.state.run_id, original.held.run_id);
     assert.equal(completed.state.control?.physical_stop, 'confirmed');
-    const expectedName = model ? 'high' : fromFile ? fileValue : 'from-duckdb';
+    const expectedName = model ? 'high' : mixed ? fileValue + '-key-1' : fromFile ? fileValue : 'from-duckdb';
     assert.deepEqual(completed.rows, [{id: 1, record_id: id, next_name: expectedName}]);
     assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
       ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: expectedName})],
     ]);
+    if (mixed) assert.equal(siteQueries().length, 1);
     const traffic = org.seen.length;
     if (!model) assert.deepEqual(await resume(), completed);
     const readEvidence = () => readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid,
@@ -815,8 +833,9 @@ function registerSalesforceSourceEffectTest(input: 'query' | 'query-model' | 'fi
     const evidence = model || fromFile ? readEvidence() : [];
     if (model || fromFile) {
       const sourceRef = fromFile ? `connector://${fileConnection}/records#records` : 'connector://crm/main/r#v';
-      assert.deepEqual(evidence.map(entry => entry.source_ref), [sourceRef]);
-      assert.match(evidence[0].source_evidence_cid, /^sha256:[a-f0-9]{64}$/u);
+      const sourceRefs = mixed ? [sourceRef, `connector://crm-main/${resource}#records`] : [sourceRef];
+      assert.deepEqual(evidence.map(entry => entry.source_ref).sort(), sourceRefs.sort());
+      for (const entry of evidence) assert.match(entry.source_evidence_cid, /^sha256:[a-f0-9]{64}$/u);
     }
     const submissionFile = 'submission.json';
     const refFile = 'run.json';
@@ -846,6 +865,10 @@ export function registerSalesforceQueryModelEffectTest() {
 
 export function registerSalesforceFileEffectTest() {
   registerSalesforceSourceEffectTest('file');
+}
+
+export function registerSalesforceFileSiteEffectTest() {
+  registerSalesforceSourceEffectTest('file-site');
 }
 
 async function checkAdoptedSalesforceIdentities(
