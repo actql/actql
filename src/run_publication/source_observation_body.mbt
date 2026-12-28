@@ -157,11 +157,15 @@ fn seal_completed_source_observation_owned(
   } else {
     COMPLETED_SOURCE_EVIDENCE_MAX_NODES
   }
-  let writer = @encode.writer(
-    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
-    nodes,
-    COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
-  ) catch {
+  // The final seal adds one comma and its canonical digest member. Reserve
+  // that member inside the existing report byte budget before writing.
+  let bytes = if listing is Some(_) {
+    let seal_bytes = 1 + "\"source_evidence_cid\":\"sha256:\"".length() + 64
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES - seal_bytes
+  } else {
+    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES
+  }
+  let writer = @encode.writer(bytes, nodes, COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH) catch {
     _ => return Err(RunEvidenceEncoding)
   }
   let body = try {
@@ -230,6 +234,8 @@ fn seal_completed_source_observation_owned(
     @encode.end_object(writer)
     @encode.finish(writer)
   } catch {
+    @encode.OutputLimit if listing is Some(_) =>
+      return Err(FileListingEvidenceCapacity)
     _ => return Err(RunEvidenceEncoding)
   }
   seal_run_evidence_value(

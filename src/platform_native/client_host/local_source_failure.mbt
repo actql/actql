@@ -1002,6 +1002,7 @@ priv enum NativeLocalFileEffectTerminalFailure {
   TargetUnavailable
   RetentionLimit
   ExecutionLimit
+  FileListingEvidenceLimit
   ReviewStoreCapacityExceeded
   SourceRefused(NativeLocalSourceReadFailure)
   WriteValueRefused(NativeLocalEffectWriteValueRefusal)
@@ -1035,6 +1036,13 @@ fn file_effect_terminal_failure(
       Ledger(ExecutionLimit)
       | Installed(Ledger(ExecutionLimit)),
     ) => Some(ExecutionLimit)
+    NativeLocalFileEffectAcquisitionIssue::Advance(
+      Document(ListingLimit(ListingEvidence))
+      | Row(Source(ListingLimit(ListingEvidence))),
+    )
+    | NativeLocalDirectFileEffectIssue::Evidence(
+      Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
+    ) => Some(FileListingEvidenceLimit)
     // The capture and Checkpoint are saved by the Store. The final Review
     // reservation belongs to the waiting transaction. A failed rollback
     // still belongs to its original recovery owner.
@@ -1074,6 +1082,10 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
     ExecutionLimit =>
       (
         "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect exceeded the Run's execution memory limit",
+      )
+    FileListingEvidenceLimit =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
       )
     SourceRefused(issue) => issue.diagnostic()
     WriteValueRefused(refusal) =>

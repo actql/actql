@@ -330,6 +330,37 @@ test "Source installation limits and unsupported programs retain distinct prepar
 }
 
 ///|
+test "only confirmed File listing evidence capacity supplies an Effect terminal diagnostic" {
+  let confirmed : Array[Error] = [
+    NativeLocalFileEffectAcquisitionIssue::Advance(
+      Document(ListingLimit(ListingEvidence)),
+    ),
+    NativeLocalFileEffectAcquisitionIssue::Advance(
+      Row(Source(ListingLimit(ListingEvidence))),
+    ),
+    NativeLocalDirectFileEffectIssue::Evidence(
+      Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
+    ),
+  ]
+  for failure in confirmed {
+    assert_eq(
+      file_effect_terminal_failure(failure).unwrap().diagnostic(),
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "The completed File listing evidence exceeded its byte limit",
+      ),
+    )
+  }
+  assert_true(
+    file_effect_terminal_failure(
+      NativeLocalFileEffectAcquisitionIssue::Advance(
+        Row(Source(ListingLimitUnresolved(ListingEvidence))),
+      ),
+    )
+    is None,
+  )
+}
+
+///|
 test "a refused write value exposes only the checked field, reason and type" {
   let value = native_local_effect_write_value_refusal(
     "Choices__c", "format", "array",

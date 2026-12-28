@@ -23,6 +23,7 @@ pub(all) enum RunEvidenceValueIssue {
   RunEvidenceEncoding
   RunEvidenceReferenceMismatch(String)
   RunEvidenceContract(PublicationContractIssue)
+  FileListingEvidenceCapacity
 }
 
 ///|

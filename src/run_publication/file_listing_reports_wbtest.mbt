@@ -347,6 +347,6 @@ test "complete listing report seal admits exactly 65536 bytes and refuses one mo
       count,
       make_rows(additional + 1),
     )
-    is Err(RunEvidenceEncoding),
+    is Err(FileListingEvidenceCapacity),
   )
 }
