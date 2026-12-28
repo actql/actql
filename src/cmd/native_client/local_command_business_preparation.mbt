@@ -48,6 +48,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   child : @argparse.Matches,
   original_input~ : (LocalRunSubmission, @run_host.ClientSubmittedIntent)? = None,
   resumed_input~ : @local_host.NativeClientSubmittedIntentRecord? = None,
+  target_read~ : @local_host.NativeLocalTargetReadPreparation? = None,
 ) -> LocalCommandBusinessPreparation raise ClientStop {
   native_timing_begin(30)
   defer native_timing_end(30)
@@ -161,13 +162,24 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   }
   // Select each Effect publication once, then compare its static Site and
   // Catalog against every selected Source before constructing physical ports.
-  let registered = local_command_registered_effect_check(
-    Some(capture),
-    settings,
-    environment,
-    preparing=configuration.adopted_sdk().map(value => value.policy),
-    runtime=Some(runtime.physical),
-  )
+  let registered = match target_read {
+    Some(original) =>
+      local_host_result(
+        capture.registered_effect_check_in_original_read(
+          environment,
+          local_host_result(original.effect_preparation_visibility()),
+          source_runtime=Some(runtime.physical),
+        ),
+      )
+    None =>
+      local_command_registered_effect_check(
+        Some(capture),
+        settings,
+        environment,
+        preparing=configuration.adopted_sdk().map(value => value.policy),
+        runtime=Some(runtime.physical),
+      )
+  }
   let http_ports = match http_context {
     Some(context) => {
       let originals = local_host_result(
@@ -290,6 +302,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     source_publication,
     run_installation.source_free.bind(values => values.values_max_rows),
   )
+  if target_read is Some(original) {
+    local_host_result(original.confirm_effect_preparation(preparation))
+  }
   if settings.model_http_installations is Some(_) &&
     self.project is Some(project) &&
     project.selects_operator_file_effect("run") {
