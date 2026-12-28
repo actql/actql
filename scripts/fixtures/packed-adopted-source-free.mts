@@ -37,10 +37,11 @@ export async function withPackedAdoptedQueryHost<T>(mode: 'local' | 'remote', di
   } finally {guard?.close();}
 }
 
-export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret, decide, inferEvidence, beforeRequest}: {
+export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret, decide, inferEvidence, beforeRequest, onHostCloseError}: {
   directory: string; realization: string; observe?: Observe; resolveSourceSecret?: () => never;
   decide?: RemoteAuthorization['decide'];
   inferEvidence?: InferEvidence;
+  onHostCloseError?: (error: unknown) => void;
 } & ({mode: 'local'; tls?: undefined; beforeRequest?: undefined} | {mode: 'remote'; tls: ServerOptions;
   beforeRequest?: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>}),
 use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
@@ -81,7 +82,15 @@ use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promis
     try {
       if (server.listening) await new Promise<void>((done, reject) =>
         server.close(error => error ? reject(error) : done()));
-    } finally { await host.close(); }
+    } finally {
+      try {
+        await host.close();
+      } catch (error) {
+        try { onHostCloseError?.(error); }
+        catch { /* Keep the original close failure if reporting fails. */ }
+        throw error;
+      }
+    }
   }
 }
 

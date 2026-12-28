@@ -2434,14 +2434,24 @@ const tls = {key: await readFile(join(root, 'remote.key')), cert: await readFile
 async function withMatrix(entry: string, extended: boolean) {
   let starts = 0;
   const acquiredCleanups: RunReference[] = [];
-  const observe = (event: string) => { if (event === 'physical_start_reserved') starts++; };
+  const lastStartedRuns = new Map<string, RunReference>();
+  const observe = (directory: string) => (event: string, {ref}: {ref: RunReference}) => {
+    if (event === 'physical_start_reserved') {
+      starts++;
+      lastStartedRuns.set(directory, ref);
+    }
+    if (directory === remoteAcquired && event === 'dispatch_cleanup_completed') acquiredCleanups.push(ref);
+  };
+  const reportCloseError = (directory: string) => (error: unknown) => {
+    console.error('Packed Node Client HTTPS Host close failed',
+      {entry, directory, lastStartedRun: lastStartedRuns.get(directory)}, error);
+  };
   await withPackedAdoptedHost({mode: 'remote', tls, directory: remoteValues,
-    realization: 'source-free-values', observe}, values =>
+    realization: 'source-free-values', observe: observe(remoteValues),
+    onHostCloseError: reportCloseError(remoteValues)}, values =>
     withPackedAdoptedHost({mode: 'remote', tls, directory: remoteAcquired,
-      realization: 'duckdb-acquired', observe(event, detail) {
-        observe(event);
-        if (event === 'dispatch_cleanup_completed') acquiredCleanups.push(detail.ref);
-      }}, acquired => {
+      realization: 'duckdb-acquired', observe: observe(remoteAcquired),
+      onHostCloseError: reportCloseError(remoteAcquired)}, acquired => {
       assert(values.mode === 'remote' && acquired.mode === 'remote');
       const runMatrix = (extendedEndpoint?: string | URL) => runAsync(process.execPath, [entry], root, {
         ACTQL_TEST_VALUES_DIRECTORY: localValues,
@@ -2451,10 +2461,13 @@ async function withMatrix(entry: string, extended: boolean) {
         ACTQL_TEST_VALUES_EXTENDED_ENDPOINT: extendedEndpoint?.toString(),
         ACTQL_TEST_ACQUIRED_ENDPOINT: acquired.endpoint,
         NODE_EXTRA_CA_CERTS: join(root, 'remote.crt'),
+      }).catch(error => {
+        console.error(`Packed Node Client child ${entry} failed before HTTPS Host cleanup`, error);
+        throw error;
       });
       if (!extended) return runMatrix();
       return withPackedAdoptedHost({mode: 'remote', tls, directory: remoteExtendedValues,
-        realization: 'source-free-values'}, expansion => {
+        realization: 'source-free-values', onHostCloseError: reportCloseError(remoteExtendedValues)}, expansion => {
         assert(expansion.mode === 'remote');
         return runMatrix(expansion.endpoint);
       });
