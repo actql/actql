@@ -1,4 +1,4 @@
-import type {Execution, RunReference} from '@actql/sdk';
+import type {Client, Execution, RunReference, RunState} from '@actql/sdk';
 import {sampleRestQuery, sampleRestToken} from '../../scripts/fixtures/independent-rest/sample-http-pages.fixture.mjs';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
@@ -16,15 +16,36 @@ const project = {version: 'actql-config/0.1', state_dir: './state', connectors: 
 const connectionOptions = {...options, project};
 
 async function snapshot(run: Execution) {
-  const {run_id: runId, revision, status, control} = await run.status();
+  const {run_id: runId, revision, status, control, result_available: resultAvailable} = await run.status();
+  const state = {ref: run.ref, runId, revision, status, stop: control?.physical_stop, resultAvailable};
+  if (!resultAvailable) return state;
   const result = run.result(resultName);
   const {resultArtifactCid} = await result.describe();
-  return {ref: run.ref, runId, revision, status, stop: control?.physical_stop, resultArtifactCid, rows: await result.all()};
+  return {...state, resultArtifactCid, rows: await result.all()};
 }
 
 let installation: ReturnType<typeof createInstallation> | undefined;
+type HeldCancellation = {ref: RunReference; before: RunState; cancellation: Awaited<ReturnType<Execution['cancel']>>};
+let heldCancellation: {begin: () => void; result: Promise<HeldCancellation | {failure: string}>} | undefined;
 
 type SourceInput = Readonly<{originals: WorkerdHostInstallation['originals']; definition: string}>;
+
+function cancelWhenRequested(client: Client, submissionRef: ReturnType<Client['newSubmission']>) {
+  const barrier = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<HeldCancellation | {failure: string}>();
+  heldCancellation = {begin: barrier.resolve, result: result.promise};
+  return barrier.promise.then(async () => {
+    const original = await client.lookupSubmission(submissionRef);
+    if (original.kind !== 'ready') throw new Error(JSON.stringify(original));
+    const run = await client.attach(original.admission.ref);
+    const before = await run.status();
+    const cancellation = await run.cancel({cancelId: 'cancel-held-source', expectedRevision: before.control?.revision});
+    result.resolve({ref: run.ref, before, cancellation});
+  }).catch((error: unknown) => {
+    result.resolve({failure: String(error)});
+    throw error;
+  });
+}
 
 function createInstallation({originals, definition}: SourceInput, {
   extraPath, directory = projectDirectory, stateParent,
@@ -74,17 +95,29 @@ export default {
           outsideHome: await refusal(async () => createInstallation(input, {directory: '/home'})),
         });
       }
-      if (path === '/submit' && installation === undefined) {
+      if ((path === '/submit' || path === '/submit-held') && installation === undefined) {
         installation = createInstallation(await request.json() as SourceInput);
         const {open, starts} = installation;
         const original = await session(await open(connectionOptions), async client => {
-          const run = await client.startSource(sampleRestQuery('sample_api'),
-            {format: 'sql', requestId: 'adopted-project-http'});
-          const terminal = await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
-          if (terminal.status !== 'succeeded') throw new Error(JSON.stringify(terminal));
-          return snapshot(run);
+          const submissionRef = path === '/submit-held' ? client.newSubmission() : undefined;
+          try {
+            const pending = client.startSource(sampleRestQuery('sample_api'),
+              {format: 'sql', ...(submissionRef ? {submissionRef} : {requestId: 'adopted-project-http'})});
+            const [run] = await Promise.all([pending, submissionRef && cancelWhenRequested(client, submissionRef)]);
+            await run.wait({until: 'terminal', signal: AbortSignal.timeout(15000)});
+            return snapshot(run);
+          } finally {
+            heldCancellation = undefined;
+          }
         });
         return Response.json({snapshot: original, starts});
+      }
+      if (path === '/cancel-held' && heldCancellation !== undefined) {
+        const {begin, result} = heldCancellation;
+        begin();
+        const outcome = await result;
+        if ('failure' in outcome) return new Response(outcome.failure, {status: 500});
+        return Response.json(outcome);
       }
       if (path === '/reopen' && installation !== undefined) {
         const {open, starts} = installation;

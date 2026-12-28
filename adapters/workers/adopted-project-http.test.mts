@@ -5,7 +5,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare, convertV4MiniflareOptions} from 'miniflare';
-import type {RunReference} from '@actql/sdk';
+import type {Execution, RunReference, RunState} from '@actql/sdk';
 import {
   sampleRestPageBody, sampleRestQuery, sampleRestRows, sampleRestTargets, sampleRestToken,
 } from '../../scripts/fixtures/independent-rest/sample-http-pages.fixture.mjs';
@@ -18,8 +18,9 @@ type Snapshot = Readonly<{
   revision: number;
   status: string;
   stop: string;
-  resultArtifactCid: string;
-  rows: unknown[];
+  resultAvailable: boolean;
+  resultArtifactCid?: string;
+  rows?: unknown[];
 }>;
 
 test('an adopted HTTP Project reopens its original named Result without fetching or starting again in Workerd',
@@ -36,33 +37,39 @@ test('an adopted HTTP Project reopens its original named Result without fetching
       method: 'GET',
       authorization: 'Bearer ' + sampleRestToken,
     }));
-    const requests: typeof expectedRequests = [];
-    const runtime = new Miniflare(convertV4MiniflareOptions({
-      ...runtimeProfile, modules: true, script: outputFiles[0].text,
-      outboundService(request) {
-        const visit = {url: request.url, method: request.method,
-          authorization: request.headers.get('authorization') ?? ''};
-        const page = requests.length;
-        requests.push(visit);
-        const expected = expectedRequests[page];
-        if (!expected || visit.url !== expected.url ||
-            visit.method !== expected.method || visit.authorization !== expected.authorization) {
-          return new Response('Unexpected request to the fixture Source', {status: 503});
-        }
-        return new Response(sampleRestPageBody(sampleRestRows, page === 0 ? 0 : 1), {
-          headers: {'content-type': 'application/json'},
-        });
-      },
-    }));
-    const request = async (path: string, value: unknown) => {
-      const response = await runtime.dispatchFetch('http://worker.test' + path, {method: 'POST',
+    function fixtureRuntime(holdSecondPage?: (body: string) => ReadableStream<Uint8Array>) {
+      const requests: typeof expectedRequests = [];
+      const runtime = new Miniflare(convertV4MiniflareOptions({
+        ...runtimeProfile, modules: true, script: outputFiles[0].text,
+        outboundService(request) {
+          const visit = {url: request.url, method: request.method,
+            authorization: request.headers.get('authorization') ?? ''};
+          const page = requests.length;
+          requests.push(visit);
+          const expected = expectedRequests[page];
+          if (!expected || visit.url !== expected.url || visit.method !== expected.method ||
+              visit.authorization !== expected.authorization) {
+            return new Response('Unexpected request to the fixture Source', {status: 503});
+          }
+          const body = sampleRestPageBody(sampleRestRows, page === 0 ? 0 : 1);
+          return new Response(page === 1 && holdSecondPage ? holdSecondPage(body) : body, {
+            headers: {'content-type': 'application/json'},
+          });
+        },
+      }));
+      return {runtime, requests};
+    }
+    const {runtime, requests} = fixtureRuntime();
+    async function request<T = {snapshot: Snapshot; starts: RunReference[]}>(path: string, value: unknown,
+      target = runtime) {
+      const response = await target.dispatchFetch('http://worker.test' + path, {method: 'POST',
         body: JSON.stringify(value), signal: AbortSignal.timeout(25000)});
-      if (!response.ok) assert.fail(await response.text());
-      return await response.json() as {snapshot: Snapshot; starts: RunReference[]};
-    };
+      if (!response.ok) assert.fail(path + ': ' + await response.text());
+      return await response.json() as T;
+    }
+    const originals = workerdRuntimeOriginals('a'.repeat(40));
+    const input = {originals, definition};
     try {
-      const originals = workerdRuntimeOriginals('a'.repeat(40));
-      const input = {originals, definition};
       const refused = await runtime.dispatchFetch('http://worker.test/refuse-installation-paths', {method: 'POST',
         body: JSON.stringify(input), signal: AbortSignal.timeout(25000)});
       assert.equal(refused.status, 200, await refused.clone().text());
@@ -77,7 +84,7 @@ test('an adopted HTTP Project reopens its original named Result without fetching
       assert.equal(first.snapshot.stop, 'confirmed');
       assert.ok(first.snapshot.runId);
       assert.ok(Number.isSafeInteger(first.snapshot.revision) && first.snapshot.revision > 0);
-      assert.match(first.snapshot.resultArtifactCid, /^sha256:[a-f0-9]{64}$/u);
+      assert.match(first.snapshot.resultArtifactCid ?? '', /^sha256:[a-f0-9]{64}$/u);
       assert.deepEqual(first.snapshot.rows, sampleRestRows);
       assert.deepEqual(first.starts, [first.snapshot.ref]);
       assert.deepEqual(requests, expectedRequests);
@@ -105,4 +112,61 @@ test('an adopted HTTP Project reopens its original named Result without fetching
     } finally {
       await runtime.dispose();
     }
+
+    await t.test('cancellation while reading the second page leaves the original Run unpublished', async evidence => {
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      let bodyCancelled = false;
+      const {runtime: held, requests: visits} = fixtureRuntime(body => {
+        const encoded = new TextEncoder().encode(body);
+        const boundary = Math.floor(encoded.length / 2);
+        return new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoded.subarray(0, boundary));
+            entered.resolve();
+          },
+          async pull(controller) {
+            await release.promise;
+            if (bodyCancelled) return;
+            controller.enqueue(encoded.subarray(boundary));
+            controller.close();
+          },
+          cancel() {
+            bodyCancelled = true;
+            release.resolve();
+          },
+        });
+      });
+      try {
+        const pending = request('/submit-held', input, held);
+        await Promise.race([entered.promise, pending.then(() => assert.fail('Source settled before the second page was held'))]);
+        assert.deepEqual(visits, expectedRequests);
+        const cancelled = await request<{ref: RunReference; before: RunState;
+          cancellation: Awaited<ReturnType<Execution['cancel']>>}>('/cancel-held', {}, held);
+        assert.equal(cancelled.before.status, 'running');
+        assert.equal(cancelled.before.result_available, false);
+        assert.equal(cancelled.cancellation.kind, 'accepted');
+        release.resolve();
+
+        const terminal = await pending;
+        assert.deepEqual(terminal.starts, [cancelled.ref]);
+        assert.deepEqual(terminal.snapshot.ref, cancelled.ref);
+        assert.equal(terminal.snapshot.runId, cancelled.before.run_id);
+        assert.equal(terminal.snapshot.status, 'cancelled');
+        assert.equal(terminal.snapshot.stop, 'confirmed');
+        assert.equal(terminal.snapshot.resultAvailable, false);
+        assert.equal(terminal.snapshot.resultArtifactCid, undefined);
+        assert.equal(terminal.snapshot.rows, undefined);
+        const cold = await request('/reopen', cancelled.ref, held);
+        assert.deepEqual(cold.snapshot, terminal.snapshot);
+        assert.deepEqual(cold.starts, []);
+        assert.deepEqual(visits, expectedRequests);
+        evidence.diagnostic(JSON.stringify({runId: cold.snapshot.runId, revision: cold.snapshot.revision,
+          status: cold.snapshot.status, stop: cold.snapshot.stop, bodyCancelled,
+          requests: visits.length, additionalStarts: cold.starts.length}));
+      } finally {
+        release.resolve();
+        await held.dispose();
+      }
+    });
   });
