@@ -3518,22 +3518,43 @@ function checkHttpsModelResumeCompetition() {
   return checkHttpsModelResumeAuthority(['overlap']);
 }
 
+function requireAdoptedModelCheck(outcome: {outcome: string; report?: {verdict: string; runnable: unknown}},
+  journal: string) {
+  assert.equal(outcome.outcome, 'completed');
+  assert.equal(outcome.report?.verdict, 'verified');
+  assert.deepEqual(outcome.report?.runnable, {verdict: 'yes', reasons: []});
+  const database = new DatabaseSync(journal, {readOnly: true});
+  try {
+    assert.equal(database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(),
+      undefined);
+  } finally {database.close();}
+}
+
 const projectModelApprovalClient = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
-const [project, phase, document] = process.argv.slice(1);
+const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
+const [project, phase, document, journal] = process.argv.slice(1);
 process.chdir(project);
 const original = JSON.parse(await readFile(document, 'utf8'));
-const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory: project}});
+let physicalStarts = 0;
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
+  directory: project, authorization: {observe(name) {
+    if (name === 'physical_start_reserved') physicalStarts++;
+  }},
+}});
 try {
   const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'project-model-approval'}) : original;
   if (phase === 'submit') {
     const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
     assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
+    requireAdoptedModelCheck(await client.check(original, {kind: 'program', scope: 'bound_input'}), journal);
+    assert.equal(physicalStarts, 0);
     await client.start(original, {submissionRef});
   }
   const lookup = await client.lookupSubmission(submissionRef);
@@ -3612,6 +3633,8 @@ async function checkProjectModelApproval() {
           sources, ...runtimeArguments],
           {cwd: consumer, env, timeout: 30000});
         const program = join(project, 'original.json'), reference = join(project, 'submission.json');
+        const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
+          localSqliteFormat.storeLocation.journalDatabaseFile);
         await writeFile(program, canonicalText(adoptedDirectModelProgram));
         const invoke = async (args: string[], cwd: string, timeout: number) => {
           const operation = execFileAsync(process.execPath, args, {cwd, env, timeout});
@@ -3622,13 +3645,17 @@ async function checkProjectModelApproval() {
         const native = (...args: string[]) => invoke([cli, '--mode', 'local', '--config-root', join(project, 'source'),
           '--config-file', 'config.json', '--input-root', project, ...args], project, 90000);
         const sdk = (phase: string, document: string) => invoke(['--input-type=module', '-e',
-          projectModelApprovalClient, project, phase, document], consumer, 30000);
+          projectModelApprovalClient, project, phase, document, journal], consumer, 30000);
         let submitted, approved, runId;
         if (entry === 'cli') {
           const fileCheck = join(project, 'list-files.aql');
           await writeFile(fileCheck, 'FROM LIST_FILES(local) |> SELECT path');
           const checked = await native('check', '--format', 'aql', '--program-file', basename(fileCheck), '--json');
           assert.equal(checked.value.report.verdict, 'verified');
+          const modelCheck = await native('check', '--format', 'json', '--program-file', basename(program), '--json');
+          requireAdoptedModelCheck(modelCheck.value, journal);
+          assert.equal(modelSends, before);
+          assert.equal(restGets, 0);
           const issued = await native('new-submission', '--request-id', name);
           await writeFile(reference, canonicalText(issued.value));
           submitted = await native('run', '--format', 'json', '--program-file', basename(program), '--json',
