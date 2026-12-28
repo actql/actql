@@ -18,6 +18,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {runInstalledSaveCancellationReplay} from './native-save-cancellation-scenario.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
+import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
 import {checkInstalledProjectFileStore} from './fixtures/installed-project-file-store.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
@@ -1902,6 +1903,73 @@ try {
   }
 } finally {await client.close();}
 `;
+
+async function checkInstalledLeftJoins() {
+  const cases = [
+    ['literal-left', "SELECT a.id,b.amount FROM (SELECT 'a' AS id) a " +
+      "LEFT JOIN (SELECT 'a' AS id,100 AS amount) b ON a.id=b.id", [{id: 'a', amount: 100}]],
+    ['compound-left', "SELECT a.id,b.amount FROM (SELECT 'a' AS id,1 AS k) a " +
+      "LEFT JOIN (SELECT 'a' AS id,1 AS k,100 AS amount) b ON a.id=b.id AND a.k=b.k", [{id: 'a', amount: 100}]],
+    ['csv-left-left', 'SELECT o.id AS oid,p.id AS pid,c.name,p.amount FROM local.orders o ' +
+      'LEFT JOIN local.payments p ON o.customer_id=p.customer_id AND o.region=p.region ' +
+      'LEFT JOIN local.customers c ON o.customer_id=c.id ORDER BY oid,pid', [
+      {oid: 'O1', pid: 'P1', name: 'One', amount: '100'},
+      {oid: 'O1', pid: 'P2', name: 'One', amount: '200'},
+      {oid: 'O2', pid: 'P3', name: 'Two', amount: '300'},
+      {oid: 'O3', pid: 'P4', name: null, amount: '9007199254740993'},
+      {oid: 'O4', pid: null, name: null, amount: null},
+    ]],
+  ] as const;
+  for (const [name, sql, expected] of cases) {
+    // Keep the literal cases independent of three-table Project binding.
+    const {files, connectors} = projectCsvBindingInputs(name === 'csv-left-left'
+      ? {local: ['orders', 'payments', 'customers']} : {});
+    const project = join(scratch.path, name);
+    const directory = join(project, '.actql');
+    const home = join(project, 'home');
+    const data = join(project, 'data');
+    const program = join(project, 'query.sql');
+    const expectedFile = join(project, 'expected.json');
+    const handoff = join(project, 'sdk.json');
+    await mkdir(home, {recursive: true, mode: 0o700});
+    await mkdir(data, {mode: 0o700});
+    await Promise.all([
+      writeFile(join(project, 'actql.config.json'), canonicalText({version: 'actql-config/0.1',
+        connectors: './connectors.json', model_tasks: './model-tasks.json', state_dir: './.actql'})),
+      writeFile(join(project, 'connectors.json'), canonicalText(connectors)),
+      writeFile(join(project, 'model-tasks.json'), canonicalText({version: 'actql-model-tasks/0.1', tasks: {}, providers: {}})),
+      ...Object.entries(files).map(([file, body]) => writeFile(join(data, file), body)),
+      writeFile(program, sql),
+      writeFile(expectedFile, JSON.stringify(expected)),
+    ]);
+    const env = {...process.env, HOME: home};
+    const native = (...args: string[]) => child([cli, ...args], project, env, name + '-' + args[0]);
+    const sdk = (action: string, file: string) => child(['--input-type=module', '-e', localProjectCsvExtent,
+      directory, program, expectedFile, action, file], consumer, env, name + '-sdk-' + action);
+    native('adopt');
+    const issued = native('new-submission', '--request-id', name);
+    const refArgs = ['--submission-ref-file', 'submission.json'];
+    await writeFile(join(project, 'submission.json'), issued.stdout, {flag: 'wx'});
+    const run = JSON.parse(native('run', '--format', 'sql', '--program-file', basename(program),
+      '--json', ...refArgs, '--operation-attempt-id', name).stdout);
+    assert.equal(run.status, 'succeeded', JSON.stringify(run));
+    assert.equal(run.control.physical_stop, 'confirmed');
+    const lookup = JSON.parse(native('lookup-submission', ...refArgs).stdout);
+    assert.equal(lookup.phase, 'ready');
+    sdk('submit', handoff);
+    const originals = [
+      {ref: lookup.ref, submissionRef: JSON.parse(issued.stdout), runId: run.run_id, refused: false},
+      JSON.parse(await readFile(handoff, 'utf8')),
+    ];
+    assert.notEqual(originals[0].runId, originals[1].runId);
+    for (const file of Object.keys(files)) await rename(join(data, file), join(data, file + '.withheld'));
+    const output = native('result', run.run_id, '--result', 'main', '--format', 'jsonl');
+    assert.deepEqual(output.stdout.trim().split('\n').map(line => JSON.parse(line)), expected);
+    const replay = join(project, 'replay.json');
+    await writeFile(replay, JSON.stringify(originals), {flag: 'wx'});
+    assert.deepEqual(JSON.parse(sdk('cold', replay).stdout), {reopened: 2, rows: expected.length, addedStarts: 0});
+  }
+}
 
 async function checkLocalProjectCsvExtent() {
   const project = join(scratch.path, 'project-csv-extent');
@@ -3907,7 +3975,7 @@ async function checkInstalledSourceInterop() {
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
     checkInitialFragmentWorkRefusal(),
-    checkProjectRequestLookup(),
+    checkInstalledLeftJoins(), checkProjectRequestLookup(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
     checkHttpsFailedAcquisition(), checkHttpsInitialRefusalDisclosure(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
