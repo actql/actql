@@ -1170,7 +1170,7 @@ pub fn NativeClientMockModelWork::entered_model_http_call(Self, NativeLocalPacka
 pub fn NativeClientMockModelWork::evaluation_current(Self, NativeEvaluationInventory) -> Bool
 pub fn NativeClientMockModelWork::evaluation_inventory(Self, Self) -> NativeEvaluationInventory?
 pub fn NativeClientMockModelWork::evaluation_semantic(Self, Int32) -> String?
-pub fn NativeClientMockModelWork::evaluation_subject(Self) -> (String, String, String)?
+pub fn NativeClientMockModelWork::evaluation_subject(Self, fresh? : Self?) -> (String, String, String)?
 pub fn NativeClientMockModelWork::evaluation_wire(Self, NativeEvaluationInventory, @model_execution.VerifiedModelCapture, Int32, String, Int32) -> Result[@model_execution.ModelEvaluationWires, @model_execution.ModelUsageCompletion]
 pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph], generations? : Array[@run_publication_host.ClientSerializationGeneration]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]

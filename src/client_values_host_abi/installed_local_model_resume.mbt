@@ -915,16 +915,21 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
     submission.model.publication is Some(publication) else {
     return Ok(false)
   }
-  let work = ready(now, yield_turn)
+  let result = ready(now, yield_turn)
   submission.model.ready = None
-  work.bind(work => {
-    publication
-    .publish(
-      work,
-      stage => submission.retain_publication_stage(stage),
-      issue => ModelWork(issue),
-      issue => submission.publication_issue(issue),
-    )
-    .map(_ => true)
+  let work = match result {
+    Err(issue) => return Err(issue)
+    Ok(work) => work
+  }
+  submission
+  .publish_resumed_model(work, publication, original.operation, {
+    namespace_id: original.installation.namespace_id,
+    scope: @host.client_request_authority_scope_cid(
+      @installed_host.native_client_submitted_run_request(admitted),
+    ),
+    definition_cid: @installed_host.native_client_submitted_run_definition_cid(
+      admitted,
+    ),
   })
+  .map(_ => true)
 }
