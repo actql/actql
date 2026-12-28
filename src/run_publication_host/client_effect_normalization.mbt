@@ -233,6 +233,24 @@ fn checked_client_effect_normalization_inventory(
 }
 
 ///|
+fn client_effect_file_mutation_headers(
+  headers : @syntax.EffectHeaders,
+) -> (Bool, Bool) {
+  let mut deleting = false
+  let mut ordered = false
+  for index in 0..<@syntax.effect_header_count(headers) {
+    let checked_header = @syntax.effect_header_at(headers, index).unwrap()
+    deleting = deleting ||
+      @syntax.effect_header_kind(checked_header) == "delete"
+    let body = @decode.open_object(@syntax.effect_header_body(checked_header)).unwrap()
+    ordered = ordered ||
+      @decode.lookup(body, "match_tuple") is Some(_) ||
+      @decode.lookup(body, "key_tuple") is Some(_)
+  }
+  (deleting, ordered)
+}
+
+///|
 /// Select from the original static Effect closure before issuing any journal.
 fn select_client_effect_normalization_inventory(
   candidate : @checked.EffectProgramStaticCandidate,
@@ -245,17 +263,7 @@ fn select_client_effect_normalization_inventory(
     return Err(Inventory(ProfileNotInstalled))
   }
   if allow_file_mutation {
-    let mut deleting = false
-    let mut ordered = false
-    for index in 0..<@syntax.effect_header_count(headers) {
-      let checked_header = @syntax.effect_header_at(headers, index).unwrap()
-      deleting = deleting ||
-        @syntax.effect_header_kind(checked_header) == "delete"
-      let body = @decode.open_object(@syntax.effect_header_body(checked_header)).unwrap()
-      ordered = ordered ||
-        @decode.lookup(body, "match_tuple") is Some(_) ||
-        @decode.lookup(body, "key_tuple") is Some(_)
-    }
+    let (deleting, ordered) = client_effect_file_mutation_headers(headers)
     if deleting || ordered {
       return @checked.effect_program_common_file_mutation_normalization_inventory(
           candidate,
@@ -324,16 +332,27 @@ fn checked_client_effect_common_update_inventory(
 }
 
 ///|
-
-///|
 /// Observe a definite absence of a normalization profile for the checked
-/// Effect. Current authorization and the physical operation are separate.
+/// Effect. If the File route has yet to be selected, do not draw conclusions
+/// from an audit that applies to only one possible route.
 pub fn client_effect_normalization_profile_unavailable(
   candidate : @checked.EffectProgramStaticCandidate,
   published_store~ : Bool,
-  allow_file_mutation~ : Bool,
+  allow_file_mutation~ : Bool?,
   allow_registered_command~ : Bool,
 ) -> Bool {
+  let allow_file_mutation = match allow_file_mutation {
+    Some(available) => available
+    None => {
+      let (deleting, ordered) = client_effect_file_mutation_headers(
+        @checked.effect_program_static_headers(candidate),
+      )
+      if deleting || ordered {
+        return false
+      }
+      false
+    }
+  }
   select_client_effect_normalization_inventory(
     candidate,
     published_store~,

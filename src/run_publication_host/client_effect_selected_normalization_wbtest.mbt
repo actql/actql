@@ -370,7 +370,7 @@ test "a literal CREATE after a mapped Result refuses the whole ordered inventory
     client_effect_normalization_profile_unavailable(
       owner.candidate,
       published_store=false,
-      allow_file_mutation=true,
+      allow_file_mutation=None,
       allow_registered_command=false,
     ),
   )

@@ -194,6 +194,23 @@ test "ordered File mutations use their original tuple journal and require File p
       assert_eq(row.get("mapping_ref"), Some(Json(mapping_ref)))
       assert_eq(row.get("target_ref"), Some(Json(target)))
     }
+    for
+      (file_route, unavailable) in [
+        (Some(false), true),
+        (Some(true), false),
+        (None, false),
+      ] {
+      assert_eq(
+        client_effect_normalization_profile_unavailable(
+          owner.candidate,
+          published_store=false,
+          allow_file_mutation=file_route,
+          allow_registered_command=false,
+        ),
+        unavailable,
+      )
+    }
+    assert_true(owner.normalization is None)
     assert_true(
       issue_prepared_client_effect_selected_normalization(owner)
       is Err(Inventory(ProfileNotInstalled)),

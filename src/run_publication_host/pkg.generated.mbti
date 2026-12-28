@@ -1161,7 +1161,7 @@ pub fn client_effect_normalization_catalog_cid(ClientEffectNormalization) -> Str
 
 pub fn client_effect_normalization_materials_cid(ClientEffectRunMaterials) -> String?
 
-pub fn client_effect_normalization_profile_unavailable(@program_check.EffectProgramStaticCandidate, published_store~ : Bool, allow_file_mutation~ : Bool, allow_registered_command~ : Bool) -> Bool
+pub fn client_effect_normalization_profile_unavailable(@program_check.EffectProgramStaticCandidate, published_store~ : Bool, allow_file_mutation~ : Bool?, allow_registered_command~ : Bool) -> Bool
 
 pub fn client_effect_observation_wire_bytes(String, Int32) -> Int32?
 

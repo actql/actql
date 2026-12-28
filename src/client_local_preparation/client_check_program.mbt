@@ -1077,25 +1077,19 @@ pub fn client_program_project_original_static_effect_check(
         )
         let published_store = count > 0 && count == published_store_count
         let allow_registered_command = command_index > 0
-        let may_have_file_input = @syntax.program_preparation_data(program).external_inputs >
-          0
-        let allow_file_mutation = registered_mapping ||
-          file_delete ||
-          may_have_file_input
+        let allow_file_mutation = if registered_mapping || file_delete {
+          Some(true)
+        } else if @syntax.program_preparation_data(program).external_inputs > 0 {
+          // The checked external input does not identify the physical route.
+          None
+        } else {
+          Some(false)
+        }
         if @host.client_effect_normalization_profile_unavailable(
             complete,
             published_store~,
             allow_file_mutation~,
             allow_registered_command~,
-          ) &&
-          (
-            !(may_have_file_input && !registered_mapping && !file_delete) ||
-            @host.client_effect_normalization_profile_unavailable(
-              complete,
-              published_store~,
-              allow_file_mutation=false,
-              allow_registered_command~,
-            )
           ) {
           findings.push(Limit("implementation_limit"))
         }
