@@ -22,7 +22,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 // this fixture's actual sink write before reading that same original receipt.
 // A later process can read an already committed receipt without waiting for a
 // new projection; lookup still refuses a missing original receipt.
-function captureSinkWithCompletion(original, targets, observeRecord) {
+function captureSinkWithCompletion(original, targets, observeRecord, observeCapture) {
   const writes = new Map(targets.map(target => {
     const completion = Promise.withResolvers();
     // record may fail before lookup starts. Keep that exact rejection for the
@@ -31,7 +31,10 @@ function captureSinkWithCompletion(original, targets, observeRecord) {
     return [target, {...completion, started: false}];
   }));
   return Object.freeze({...original,
-    capture: original.capture.bind(original),
+    capture(value) {
+      observeCapture();
+      return original.capture(value);
+    },
     pendingBytes: original.pendingBytes.bind(original),
     cleanupPending: original.cleanupPending.bind(original),
     async record(receipt) {
@@ -99,6 +102,7 @@ const firstEvidenceCap = inputShape === 'first-evidence-cap';
 const firstEvidenceOnly = inputShape === 'first-evidence-only' || firstEvidenceCap;
 const evaluationTargets = firstEvidenceOnly ? ['first_assessment'] : ['first_assessment', 'second_assessment'];
 const recordedTargets = [];
+let sinkCaptureCalls = 0;
 const readingEmptyFirst = emptyFirst && phase === 'read-empty-first-adopted';
 const program = emptyFirst ? structuredClone(originalProgram) : originalProgram;
 if (emptyFirst) {
@@ -192,7 +196,8 @@ try {
   const destination = 'local:source-multi-infer-evaluator';
   const sink = captureSinkWithCompletion(await createCaptureSink({directory: join(root, 'evidence'), destination,
     maxBytes: 131072, maxPendingBytes: 1048576, retentionMs: 300000,
-    authorize: facts => facts.destination === destination}), evaluationTargets, target => recordedTargets.push(target));
+    authorize: facts => facts.destination === destination}), evaluationTargets,
+  target => recordedTargets.push(target), () => {sinkCaptureCalls++;});
   if (observationMode === 'sampling-zero') {
     const {createNodeHostObservability} = await import(runtime?.observation ?? '../../packages/otel-node/index.mjs');
     collector = httpServer((request, response) => {otlpRequests++; request.resume(); response.end();}).listen(0, '127.0.0.1');
@@ -542,6 +547,7 @@ try {
     modelTaskCids: installed.tasks.map(task => task.contract_cid),
     ...(adopted ? {transport, captureScopes: captureScopes.filter(scope => scope.subject.runDefinitionCid === subject.runDefinitionCid)
       .map(({target, maxCalls, calls}) => ({target, maxCalls, slots: calls.map(call => call.modelCallSlotCid)}))} : {}),
+    ...(firstEvidenceOnly ? {sinkCaptureCalls} : {}),
     calls, sourceCalls: sourceReads(), terminal, description, ref: run.ref, revision: runtime?.revision}));
   if (adopted && scenarioName === 'unicode' && phase === 'complete') {
     // Persist the positive original inventory independently from the negative
@@ -576,4 +582,5 @@ try {
 }
 if (firstEvidenceOnly) {
   assert.deepEqual(recordedTargets, readingAdoptedFirstSaved ? [] : evaluationTargets);
+  if (firstEvidenceCap || readingAdoptedFirstSaved) assert.equal(sinkCaptureCalls, 0);
 }
