@@ -605,12 +605,6 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             guard !execution_unknown &&
               physical_equal(start.journal(), journal) &&
               run.publication_binding == Some(publisher.store_binding) &&
-              (match start {
-                FirstValuesStart(_) => run.initial_compute_started()
-                ResumedModelValuesStart(original) =>
-                  original.owner.owns_recorded_model_response(run, observed_at)
-                ResumedTargetReadValuesStart(_) => false
-              }) &&
               (
                 (
                   refusal.reason is RefusedOverrun &&
@@ -623,6 +617,36 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 )
               ) else {
               return Err(CustodyLost)
+            }
+            match (start, stopped_effect) {
+              (FirstValuesStart(_), None) if run.initial_compute_started() => ()
+              (FirstValuesStart(_), Some(effect)) => {
+                // File Effects retain their accepted material on the Run
+                // before entering the original Model call.
+                guard run.dispatch_reserved &&
+                  run.physical_start_claimed &&
+                  !run.cancellation_requested() &&
+                  run.checkpoint is None &&
+                  run.effect_material_originals is Some(wire) else {
+                  return Err(CustodyLost)
+                }
+                match
+                  confirm_stopped_file_effect_materials(
+                    journal.database,
+                    operations.reads,
+                    wire,
+                    effect,
+                    original,
+                    run,
+                  ) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
+                }
+              }
+              (ResumedModelValuesStart(original), None) if original.owner.owns_recorded_model_response(
+                  run, observed_at,
+                ) => ()
+              _ => return Err(CustodyLost)
             }
             for earlier in refusal.predecessors {
               match
@@ -1123,6 +1147,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       start.effect_work_start(),
       refusal,
       ports.clock,
+      effect=Some(self.first),
     ) {
     raw.phase = ReturningCapacityRefusal
     return Ok(None)
