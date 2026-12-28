@@ -21,11 +21,11 @@ extern "js" fn observe_expired_review_scan_for_test(
 
 ///|
 #cfg(target="js")
-fn recover_expired_review_page_for_test(
+fn[T] with_expired_review_store_for_test(
   capture : NativeLocalJournalCapture,
   authority : String,
-  refused : String,
-) -> Array[String] raise {
+  use_store : (@publication_store.Store) -> T raise,
+) -> T raise {
   let runtime = local_runtime_empty(None)
   runtime.ready = true
   defer runtime.close().unwrap()
@@ -75,6 +75,18 @@ fn recover_expired_review_page_for_test(
     })
     .unwrap()
   defer assert_true(store.close().unwrap())
+  use_store(store)
+}
+
+///|
+#cfg(target="js")
+fn scan_expired_review_page_for_test(
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  refused : String,
+  now_ms : Int64,
+  open_host_only : Bool,
+) -> Array[String] {
   let observed : Array[String] = []
   let restore = observe_expired_review_scan_for_test(refused, key => {
     observed.push(key)
@@ -83,11 +95,26 @@ fn recover_expired_review_page_for_test(
   capture
   .with_original_read(_ => {
     capture.recover_unselected_expired_reviews_in_original_read(
-      store, "local", 10000L,
+      store,
+      "local",
+      now_ms,
+      open_host_only~,
     )
   })
   .unwrap()
   observed
+}
+
+///|
+#cfg(target="js")
+fn recover_expired_review_page_for_test(
+  capture : NativeLocalJournalCapture,
+  authority : String,
+  refused : String,
+) -> Array[String] raise {
+  with_expired_review_store_for_test(capture, authority, store => {
+    scan_expired_review_page_for_test(capture, store, refused, 10000L, false)
+  })
 }
 
 ///|
@@ -163,6 +190,404 @@ test "expired review recovery retries the unfinished page on the retained SQLite
         retained_preview,
       )
     },
+  )
+}
+
+///|
+#cfg(target="js")
+fn expired_review_test_identify(
+  fields : Map[String, Json],
+  id : String,
+) -> (String, Json) {
+  let body = @canonical.from_json(Json::object(fields), 512, 16, 8192) catch {
+    _ => abort("The stored answer fixture exceeded its parse limit")
+  }
+  let cid = @canonical.cid_value(body, 8192, 512, 16) catch {
+    _ => abort("The stored answer fixture exceeded its encoding limit")
+  }
+  fields[id] = Json::string(cid)
+  (cid, Json::object(fields))
+}
+
+///|
+#cfg(target="js")
+fn seed_answered_review_for_expiry_test(
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  authority : String,
+) -> (String, String, Int64) {
+  let issued_at = "1970-01-01T00:00:02.000Z"
+  capture
+  .with_original_read(_ => {
+    let policy = capture.bind_adopted_sdk_run_policy_in_original_read().unwrap()
+    let (principal, connection) = policy.subjects()
+    let epoch = capture
+      .issue_epoch_in_original_read(principal, connection, policy.scope, 2000.0)
+      .unwrap()
+    let reference = prepare_native_client_submission_reference(
+      epoch, "answered-review",
+    ).unwrap()
+    let (intent, preparation, request, compiled, _) = submitted_run_test_input(
+      reference,
+      "answered-review",
+      scope=policy.scope,
+    ) catch {
+      _ => abort("The original test Run could not be prepared")
+    }
+    capture
+    .record_submitted_intent_in_original_read(
+      principal,
+      connection,
+      policy.scope,
+      reference,
+      intent,
+      2001.0,
+    )
+    .unwrap()
+    |> ignore
+    let retention = @host.issue_client_local_run_retention_policy(
+      policy.profile,
+      issued_at,
+    ).unwrap()
+    let available = @publication.result_retention_available_until(retention).unwrap()
+    let definition = @host.issue_client_compiled_run_definition(
+      compiled, "local", "answered-review", issued_at, available,
+    ).unwrap()
+    guard capture.accept_local_compiled_run_in_original_read(
+        policy,
+        reference,
+        preparation,
+        request,
+        compiled,
+        definition,
+        retention,
+        issued_at,
+        () => 2002.0,
+      )
+      is Ok(AcceptedCompiledRun(_)) else {
+      abort("The original test Run was not accepted")
+    }
+    let delete_at = @values.timestamp_epoch_milliseconds(
+      @publication.result_retention_delete_by(retention).unwrap(),
+    ).unwrap()
+    let limits = native_checkpoint_limits()
+    let definition_cid = @publication.publication_contract_identity(definition)
+    let definition_fields = @decode.open_object(
+      checkpoint_cursor(@publication.publication_contract_json(definition)).unwrap(),
+    ).unwrap()
+    let context_cid = epoch_text(definition_fields, "authorization_context_cid").unwrap()
+    let scope_cid = "sha256:" + "3".repeat(64)
+    let continuation = b"original answered Model continuation"
+    let review = @publication.seal_run_evidence_value(
+      "run_review_projection",
+      Json::object({
+        "version": "actql-run-review-projection/0.1",
+        "prepared_invocation_cid": Json::string(scope_cid),
+        "execution_context_cid": Json::string(scope_cid),
+        "host_policy_cid": Json::string(scope_cid),
+        "approval_claims": ["invocation_scope_approved"],
+        "authoring_context_cid": Json::string(scope_cid),
+        "redaction_policy_cid": Json::string(scope_cid),
+        "sensitivity": "restricted",
+        "retention_class": "approval-evidence",
+        "encryption_required": true,
+        "expires_at": "1970-01-01T00:01:00.000Z",
+        "displayed_scope": {},
+        "displayed_authoring_context": [],
+      }).stringify(),
+      4096,
+      512,
+      16,
+    ).unwrap()
+    let artifact = @checkpoint.seal_checkpoint(
+      {
+        ..checkpoint_test_artifact(definition).checkpoint,
+        checkpoint_id: "model-answered-review",
+        phase: Preflight,
+        kind: ModelInvocation,
+        required_artifact_cid: scope_cid,
+        review_projection_cid: @publication.run_evidence_value_identity(review),
+        continuation_state_cid: "sha256:" + @sha.hex(continuation),
+        requirements: [InvocationScopeApproved],
+        reason_code: "delegated_decision_deferred",
+        created_at: issued_at,
+        expires_at: "1970-01-01T00:01:00.000Z",
+      },
+      limits,
+    ).unwrap()
+    let at = "1970-01-01T00:00:03.000Z"
+    // The stored answer is fixture data. Retirement authenticates the retained
+    // Run and policy originals and does not treat the answer as new authority.
+    let (resolution_cid, resolution) = expired_review_test_identify(
+      {
+        "version": "actql-checkpoint-resolution/0.1",
+        "decision": "approved",
+        "checkpoint_cid": Json::string(artifact.checkpoint_cid),
+      },
+      "resolution_cid",
+    )
+    let (_, verified) = expired_review_test_identify(
+      {
+        "version": "actql-verified-checkpoint-resolution/0.1",
+        "resolution": resolution,
+        "host_attestation": {},
+      },
+      "verified_resolution_cid",
+    )
+    let state = @checkpoint.issue_lifecycle_run_state(
+      "answered-review",
+      Failed,
+      at,
+      ["answer"],
+      limits,
+    ).unwrap()
+    let checkpoint : NativeClientCheckpointRecord = {
+      artifact,
+      state: @checkpoint.admit_run_state_wire(state, limits).unwrap(),
+      declared_results: ["answer"],
+      unknown_effects: [],
+      updated_at: at,
+      binding: {
+        authorization_context_cid: context_cid,
+        environment_binding_cid: scope_cid,
+      },
+      resolution_cid: Some(resolution_cid),
+      verified_wire: Some(verified.stringify()),
+      resume_intent_id: @checkpoint.resume_intent_id(
+        artifact.checkpoint_cid,
+        resolution_cid,
+        limits,
+      ),
+      resume_intent: Some({
+        state: ResumeCompleted,
+        generation: 1L,
+        claimant: "model-owner",
+        lease_expires_ms: 31000L,
+      }),
+      source_read_entered_generation: None,
+      settlement_only: false,
+      effect_ledger: [],
+      effect_authorization: Some({
+        authorities: [{ key_id: "reviewer-key", reviewer_id: "reviewer", }],
+        decision_subject_cid: scope_cid,
+        requested_claims: [InvocationScopeApproved],
+        configuration_cid: Some(scope_cid),
+      }),
+    }
+    let locator_key = @host.client_checkpoint_locator_key(
+      policy.scope,
+      artifact.checkpoint.checkpoint_id,
+    )
+    let checkpoint_wire = @host.client_checkpoint_journal_row_body(checkpoint).unwrap()
+    guard @host.decode_client_checkpoint_journal_row(
+        checkpoint_wire, definition, limits,
+      )
+      is Ok(_) else {
+      abort("The answered checkpoint fixture did not round-trip")
+    }
+    capture
+    .with_borrowed_journal_queries(() => Err(OriginalResourceScopePending), (
+      host,
+      _,
+      queries,
+      borrowed,
+    ) => {
+      let operations = queries.operation_access()
+      let reads = Some(operations.reads)
+      let (actual_authority, device, inode) = store.custody_location().unwrap()
+      let binding = installed_publication_binding(
+        "local", actual_authority, device, inode,
+      ).unwrap()
+      guard actual_authority == authority else { return Err(CustodyLost) }
+      host.journal
+      .bind_publication(request, binding, () => true, operations)
+      .unwrap()
+      claim_native_client_retained_work_first_start_with_operations(
+        host.journal,
+        request,
+        () => Ok(()),
+        operations~,
+      ).unwrap()
+      |> ignore
+      let key = native_content_evidence_key(host, operations.reads).unwrap()
+      host.journal
+      .transaction_with_reads(
+        () => {
+          let run = host.journal.retained(request, reads~).unwrap().unwrap()
+          let submitted = host.journal
+            .retained_submission(reference, reads~)
+            .unwrap()
+            .unwrap()
+          let answered = host.journal
+            .save_observed_run(
+              { ..run, checkpoint: Some(checkpoint), },
+              run,
+              operations,
+            )
+            .unwrap()
+          let control : @publication.RunControlFacts = {
+            revision: answered.revision.to_int(),
+            cancellation_requested: false,
+            physically_unstarted: false,
+            pre_dispatch_failure_confirmed: false,
+            physical_close_confirmed: true,
+          }
+          host.journal
+          .retain_run_state_locked(
+            submitted,
+            answered,
+            @publication.issue_confirmed_dispatch_barrier_failure_run_state_wire(
+              "answered-review",
+              at,
+              ["answer"],
+              65536,
+              8192,
+              64,
+            ).unwrap(),
+            None,
+            () => true,
+            operations~,
+            control=Some(control),
+            advance_stop_revision=false,
+            returned_source_credentials=[],
+          )
+          .unwrap()
+          |> ignore
+          let location = @host.client_checkpoint_locator_body(
+            request,
+            artifact,
+            answered.revision,
+          ).unwrap()
+          match host.database.read("client_checkpoint_id_index", locator_key) {
+            Err(@sqlite.NotFound) =>
+              host.database
+              .insert("client_checkpoint_id_index", locator_key, location)
+              .unwrap()
+              |> ignore
+            Ok(original) if original.body == location => ()
+            _ => abort("The original locator differed from the answered Run")
+          }
+          host.database
+          .insert(
+            "client_model_call_scopes",
+            definition_cid,
+            @utf8.encode(scope_cid + "sha256:" + "4".repeat(64)),
+          )
+          .unwrap()
+          |> ignore
+          store
+          .stage_invocation_waiting_holdings_in_journal_write(
+            borrowed.rows,
+            artifact,
+            review,
+            continuation,
+            capture.crypto,
+            key,
+            _ => true,
+          )
+          .unwrap()
+          |> ignore
+          Ok(())
+        },
+        reads~,
+      )
+      .map_err(issue => Journal(issue))
+    })
+    .unwrap()
+    (artifact.checkpoint_cid, locator_key, delete_at)
+  })
+  .unwrap()
+}
+
+///|
+#cfg(target="js")
+test "submission review maintenance does not advance the connection recovery cursor" {
+  let (parent, _, _) = product_staging_test_roots()
+  let directory = parent + "/sdk-installation"
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let authority = "sha256:" + "2".repeat(64)
+  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  defer crypto.close_checked().unwrap()
+  let keys = [
+    "0a", "0b", "0c", "0d", "0e", "0f", "0g", "0h", "0i", "0j", "0k", "0l", "0m",
+    "0n", "0o", "0p",
+  ]
+  exercise_initial_recovery_open(
+    directory,
+    parent,
+    filesystem,
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let capture = capture.unwrap()
+      let database = capture.original_host().unwrap().database
+      for key in keys {
+        database
+        .insert(
+          "client_checkpoint_id_index", key, b"malformed checkpoint fixture",
+        )
+        .unwrap()
+        |> ignore
+      }
+      with_expired_review_store_for_test(capture, authority, store => {
+        let (checkpoint, locator, delete_at) = seed_answered_review_for_expiry_test(
+          capture, store, authority,
+        )
+        let pass = (limited, now_ms) => {
+          scan_expired_review_page_for_test(
+            capture, store, "no-fault", now_ms, limited,
+          )
+        }
+        let holding = () => database.read("effect_review_custody", checkpoint)
+        let reservation = () => {
+          database
+          .enter_store_operation(None)
+          .unwrap()
+          .read_access()
+          .read_capacity("publication_payload", "effect-review:" + checkpoint)
+        }
+        let original = holding().unwrap()
+        let capacity = reservation().unwrap()
+        assert_eq(capacity.reserved_objects, 1L)
+        let assert_held = () => {
+          let held = holding().unwrap()
+          let reserved = reservation().unwrap()
+          assert_eq(
+            (held.body, held.revision),
+            (original.body, original.revision),
+          )
+          assert_eq(
+            (reserved.reserved_bytes, reserved.reserved_objects),
+            (capacity.reserved_bytes, 1L),
+          )
+        }
+        let cursor = () => {
+          database.read("native_expired_review_cursor", authority)
+        }
+        for now_ms in [delete_at - 1L, delete_at] {
+          assert_eq(pass(true, now_ms), ["", ..keys[0:15]])
+          assert_true(cursor() is Err(@sqlite.NotFound))
+          assert_eq(pass(false, now_ms), ["", ..keys[0:15]])
+          let normal = cursor().unwrap()
+          assert_eq(normal.body, b"0p")
+          assert_eq(pass(true, now_ms), ["0p", locator])
+          let still_normal = cursor().unwrap()
+          assert_eq(
+            (still_normal.body, still_normal.revision),
+            (normal.body, normal.revision),
+          )
+          assert_held()
+          assert_eq(pass(false, now_ms), ["0p", locator])
+          assert_true(cursor() is Err(@sqlite.NotFound))
+          if now_ms < delete_at {
+            assert_held()
+          }
+        }
+        assert_true(holding() is Err(@sqlite.NotFound))
+        assert_true(reservation() is Err(@sqlite.NotFound))
+      })
+    },
+    crypto~,
   )
 }
 

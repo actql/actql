@@ -41,6 +41,7 @@ fn exercise_initial_recovery_open(
     Ok(())
   },
   request_preparation? : @resources.LedgerLimits,
+  crypto~ : @crypto.Library = epoch_test_crypto(),
 ) -> Unit raise {
   let resources = open_fixed_test_read_resources(request_preparation?)
   let (host, read, pair) = resources.originals().unwrap()
@@ -50,7 +51,7 @@ fn exercise_initial_recovery_open(
     host,
     pair,
     read,
-    epoch_test_crypto(),
+    crypto,
     0L,
     journal_open~,
     root_primitives=filesystem,
