@@ -984,7 +984,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     [SuppliedRelationInput(read)] => Some(read)
     _ => None
   }
-  let (metered_start, output_funding) = match
+  let (metered_start, original_funding) = match
     @local.local_module_metered_model_start_capacity(
       installed.implementation,
       slot,
@@ -1003,56 +1003,62 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
         None => (None, Prepaid)
       }
   }
-  let base = match metered_start {
-    Some(value) => Some(value)
-    None =>
-      match provider {
-        Some(_) =>
-          @local.local_module_prepaid_capacity(
-            installed.implementation,
-            slot,
-            sequence,
-            request,
-            original_input_text=() => {
-              guard producers is [left, right] &&
-                relation_inputs
-                is [OrdinaryRelationInput(first), OrdinaryRelationInput(second)] &&
-                @strategy.captured_execution_input_statistics(
-                  installed.run,
-                  left,
-                )
-                is Some(left_stats) &&
-                @strategy.captured_execution_input_statistics(
-                  installed.run,
-                  right,
-                )
-                is Some(right_stats) &&
-                left_stats.rows == @execution.producer_read_row_count(first) &&
-                right_stats.rows == @execution.producer_read_row_count(second) else {
-                return None
-              }
-              // Either Source verifier may retire an original. Check the
-              // receiving task and both bound ports after those callbacks.
-              guard @strategy.next_captured_task(installed.run) == Some(task) &&
-                @execution.producer_read_available(first) &&
-                @execution.producer_read_available(second) else {
-                return None
-              }
-              Some(
-                Int32::max(
-                  left_stats.canonical_wire_bytes,
-                  right_stats.canonical_wire_bytes,
-                ),
-              )
-            },
-          )
-        None =>
-          @execution.generated_sequence_capacity(
-            sequence,
-            @local.local_module_execution_limits(installed.implementation),
-            @local.local_module_measurement_limits(installed.implementation),
-          )
-      }
+  let metered_retention = metered_start is Some(start) &&
+    @local.local_module_capacity_for_sequence(
+      installed.implementation,
+      slot,
+      sequence,
+    )
+    .map(full => start.retained_bytes < full.retained_bytes)
+    .unwrap_or(false)
+  // A bounded family chain can meter its workspace while keeping the whole
+  // output prepaid. Price that output from the same delivered geometry as
+  // any other prepaid task. A truly metered holding keeps its original path.
+  let prepaid = if metered_retention || original_funding is MeteredModel {
+    None
+  } else {
+    @local.local_module_prepaid_capacity(
+      installed.implementation,
+      slot,
+      sequence,
+      request,
+      original_input_text=() => {
+        guard producers is [left, right] &&
+          relation_inputs
+          is [OrdinaryRelationInput(first), OrdinaryRelationInput(second)] &&
+          @strategy.captured_execution_input_statistics(installed.run, left)
+          is Some(left_stats) &&
+          @strategy.captured_execution_input_statistics(installed.run, right)
+          is Some(right_stats) &&
+          left_stats.rows == @execution.producer_read_row_count(first) &&
+          right_stats.rows == @execution.producer_read_row_count(second) else {
+          return None
+        }
+        // Either Source verifier may retire an original. Check the
+        // receiving task and both bound ports after those callbacks.
+        guard @strategy.next_captured_task(installed.run) == Some(task) &&
+          @execution.producer_read_available(first) &&
+          @execution.producer_read_available(second) else {
+          return None
+        }
+        Some(
+          Int32::max(
+            left_stats.canonical_wire_bytes,
+            right_stats.canonical_wire_bytes,
+          ),
+        )
+      },
+    )
+  }
+  let (base, output_funding) = match (metered_start, prepaid) {
+    (Some(start), Some(quote)) if quote.retained_bytes <= start.retained_bytes &&
+      quote.execution_bytes <= start.execution_bytes &&
+      (
+        quote.retained_bytes < start.retained_bytes ||
+        quote.execution_bytes < start.execution_bytes
+      ) => (Some(quote), ManagedOutputFunding::Prepaid)
+    (Some(start), _) => (Some(start), original_funding)
+    (None, _) => (prepaid, ManagedOutputFunding::Prepaid)
   }
   guard base is Some(base) &&
     @local.local_import_retention_capacity(imports) is Some(per_input) else {
@@ -1173,14 +1179,6 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     }
     analytic_envelopes.push(envelope)
   }
-  let metered_retention = metered_start is Some(start) &&
-    @local.local_module_capacity_for_sequence(
-      installed.implementation,
-      slot,
-      sequence,
-    )
-    .map(full => start.retained_bytes < full.retained_bytes)
-    .unwrap_or(false)
   let execution = @local.local_module_execution_limits(installed.implementation)
   let measurement = @local.local_module_measurement_limits(
     installed.implementation,
