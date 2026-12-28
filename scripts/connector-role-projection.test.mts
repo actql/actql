@@ -130,6 +130,35 @@ test('named HTTP Effect operations preserve the installed profile and reject amb
   assert.throws(() => readHostBundles(root, {names: ['writer']}), /Invalid shared HTTP Effect operations/);
 });
 
+test('two published Effect connectors generate their own target admission without a shared Catalog import', t => {
+  const root = fixture(t);
+  const names = ['first', 'second'];
+  for (const name of names) {
+    const manifest = hostBundleInput(host(root, name, ['effect']));
+    for (const module of ['write', 'target']) {
+      put(root, `src/connectors/${name}/${module}/moon.pkg`, 'supported_targets = "+js+wasm+native"\n');
+    }
+    const operation = {
+      mappingKind: 'update', mode: 'PublishedMutation', package: 'write',
+      bindings: {admits_writes: 'admit_writes', declaration: 'declare_write',
+        delivery: 'deliver_write', admit_target: 'target.admit_target'},
+    };
+    put(root, `src/connectors/${name}/connector-bundle.json`,
+      JSON.stringify({...manifest, effect: {...manifest.effect, operations: {'record.update': operation}}}));
+  }
+  const selection = connectorManifestSelection(root, {names});
+  const {registry, manifest} = renderHttpEffectRegistry(selection);
+  const declarations = [...registry.matchAll(/declaration: (@\w+\.declare_write),/g)].map(entry => entry[1]);
+  const references = [...registry.matchAll(/admit_target: Some\((@\w+\.admit_target)\)/g)].map(entry => entry[1]);
+  const writeAliases = names.map(name => manifest.match(new RegExp(`"actql/actql/connectors/${name}/write" @(\\w+),`))?.[1]);
+  const targetAliases = names.map(name => manifest.match(new RegExp(`"actql/actql/connectors/${name}/target" @(\\w+),`))?.[1]);
+  assert.ok([...writeAliases, ...targetAliases].every(Boolean));
+  assert.equal(new Set([...writeAliases, ...targetAliases]).size, 4);
+  assert.deepEqual(declarations, writeAliases.map(alias => `@${alias}.declare_write`));
+  assert.deepEqual(references, targetAliases.map(alias => `@${alias}.admit_target`));
+  assert.doesNotMatch(manifest, /\/catalog"/u);
+});
+
 test('published Effect bindings keep distinct packages whose paths differ only at the slash', t => {
   const root = fixture(t);
   const connectors = [
