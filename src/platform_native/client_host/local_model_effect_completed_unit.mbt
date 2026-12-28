@@ -66,7 +66,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
         run,
         captured,
         unit,
-        CompletedModel(
+        CompletedUnit(
           original,
           acquired,
           work.local_scan.require_original_effect_model_source_input(),
