@@ -69,6 +69,7 @@ export function bindWorkerdEffectHttp(host: Parameters<typeof workerdHttp>[0],
           siteGeneration: request.site_generation, operation: request.operation, grantCid: grant_cid, secretPath,
           expiresAtMilliseconds,
         }), live), () => live.throwIfAborted());
+      live.throwIfAborted();
       physicalHeaders.set(authName, authorization);
       if (physicalHeaders.get(authName) !== authorization) refuse('ForeignInstalledEffectTransport');
       checkHeaderExtent(physicalHeaders);

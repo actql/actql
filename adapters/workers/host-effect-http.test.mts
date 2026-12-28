@@ -18,7 +18,11 @@ test('the Workerd Effect port lends only the original request and returns its re
         globalThis.fetch = input => {fetches++; return fetch(input);};
         try {
           const host = {clientWorkerdHttp: ca => ca ? {$tag: 0, _0: 'custom CA'} : {$tag: 1, _0: 4096}};
-          const resolve = scope => {scoped.push(scope); return 'fixture-effect-token';};
+          let completeSecret;
+          const resolve = scope => {
+            scoped.push(scope);
+            return new Promise(done => {completeSecret = done;});
+          };
           const site = bindWorkerdEffectHttp(host, resolve);
           const expires = Date.now() + 10000;
           const request = {
@@ -92,8 +96,30 @@ test('the Workerd Effect port lends only the original request and returns its re
           const beforeSend = await refusal(() => stoppedTransport.invoke());
           const stoppedClosed = await stoppedTransport.cleanup();
           const revocation = {duringLoan, beforeLoan, beforeSend, closed: stoppedClosed, revokedLoans, fetches};
+          const cancelledAfterLoan = [];
+          for (const mode of ['site', 'source']) {
+            const source = new AbortController();
+            let completeLoan;
+            const loan = new Promise(done => {completeLoan = done;});
+            const selected = bindWorkerdEffectHttp(host, () => loan, source.signal);
+            const previousFetches = fetches;
+            const pending = selected.prepareAdoptedCreateHttp(request);
+            completeLoan('fixture-effect-token');
+            if (mode === 'site') selected.abort();
+            else queueMicrotask(() => source.abort());
+            let issued = false, refusal;
+            try {
+              const transport = await pending;
+              issued = true;
+              try { await transport.invoke(); }
+              finally { await transport.cleanup(); }
+            } catch (error) { refusal = error.name; }
+            cancelledAfterLoan.push({mode, issued, refusal, fetches: fetches - previousFetches});
+          }
           const beforePrepare = {loans: scoped.length, fetches};
-          const transport = await site.prepareAdoptedCreateHttp(request);
+          const preparing = site.prepareAdoptedCreateHttp(request);
+          completeSecret('fixture-effect-token');
+          const transport = await preparing;
           const afterPrepare = {loans: scoped.length, fetches};
           const response = await transport.invoke();
           const reader = response.body.getReader();
@@ -108,7 +134,7 @@ test('the Workerd Effect port lends only the original request and returns its re
           reader.releaseLock();
           const closed = await transport.cleanup();
           const duplicate = await refuses(() => transport.invoke());
-          return Response.json({invalid, deadline, revocation, beforePrepare, afterPrepare, scoped, expires,
+          return Response.json({invalid, deadline, revocation, cancelledAfterLoan, beforePrepare, afterPrepare, scoped, expires,
             status: response.status, requestId: response.headers.get('x-request-id'),
             receipt, closed, duplicate, fetches});
         } finally {globalThis.fetch = fetch;}
@@ -145,6 +171,10 @@ test('the Workerd Effect port lends only the original request and returns its re
         duringLoan: 'OriginalEffectNotCurrent', beforeLoan: 'OriginalEffectNotCurrent',
         beforeSend: 'OriginalHttpUnavailable', closed: true, revokedLoans: 1, fetches: 0,
       },
+      cancelledAfterLoan: [
+        {mode: 'site', issued: false, refusal: 'AbortError', fetches: 0},
+        {mode: 'source', issued: false, refusal: 'AbortError', fetches: 0},
+      ],
       scoped: [{
         principal: 'reviewed-operator', connectorRegistration: 'fixture', resourceOrigin: 'https://owned-effect-fixture.invalid',
         namespaceId: 'fixture-store', environment: 'local', siteKey: 'fixture-site', siteGeneration: 1,
