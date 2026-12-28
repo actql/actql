@@ -19,6 +19,7 @@ struct NativeLocalHostConnection {
   returned_discovery_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ]
+  mut discovery_retirement_unconfirmed : NativeClientRunJournalIssue?
   configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut packaged_runtime : NativeLocalRuntimeBinding?
   mut closed : Bool
@@ -327,6 +328,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     reviewer_signing_attempt: None,
     host_attestation_signing_attempt: None,
     returned_discovery_credentials: [],
+    discovery_retirement_unconfirmed: None,
   }
   match connected.check_binding_sqlite_fence() {
     Ok(_) => ()
@@ -440,6 +442,16 @@ fn NativeLocalHostConnection::adoption_row_body(
 pub fn NativeLocalHostConnection::close(
   self : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self
+  .close_connection_resources()
+  .bind(_ => self.finish_discovery_retirement())
+}
+
+///|
+/// The physical close does not acknowledge an earlier retirement Write.
+fn NativeLocalHostConnection::close_connection_resources(
+  self : NativeLocalHostConnection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.closed = true
   match self.close_original_signing_attempts() {
     Err(issue) => return Err(issue)
@@ -491,6 +503,12 @@ fn NativeLocalHostConnection::close_journal_database(
             operations,
           )
         }) {
+        Err(issue) if self.journal.fenced || self.database.transaction_fenced() => {
+          // The existing fence prevents another Write. Retain the uncertainty
+          // separately while releasing the original DB and its descriptors.
+          self.discovery_retirement_unconfirmed = Some(issue)
+          self.returned_discovery_credentials.clear()
+        }
         Err(issue) => return Err(Journal(issue))
         Ok(_) => self.returned_discovery_credentials.clear()
       }
@@ -501,6 +519,19 @@ fn NativeLocalHostConnection::close_journal_database(
     }
   }
   Ok(())
+}
+
+///|
+fn NativeLocalHostConnection::finish_discovery_retirement(
+  self : NativeLocalHostConnection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  match self.discovery_retirement_unconfirmed {
+    None => Ok(())
+    Some(issue) => {
+      self.discovery_retirement_unconfirmed = None
+      Err(Journal(issue))
+    }
+  }
 }
 
 ///|

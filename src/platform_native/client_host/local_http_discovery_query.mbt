@@ -399,19 +399,25 @@ fn NativeLocalJournalCapture::retire_discovery_credential(
 ) -> Bool {
   self.with_original_read(host => {
     self.with_original_journal_queries((_, queries) => {
-      let operations = queries.operation_access()
-      let access = host.journal.source_read_retirement_access(operations)
-      host.journal
-      .transaction_with_reads(
-        () => {
-          grant
-          .retire_in_terminal_write(access)
-          .map_err(issue => Physical(issue))
-        },
-        reads=Some(operations.reads),
-      )
+      host
+      .retire_discovery_credential_in_read(grant, queries.operation_access())
       .map_err(issue => Journal(issue))
     })
   })
   is Ok(Ok(_))
+}
+
+///|
+fn NativeLocalHostConnection::retire_discovery_credential_in_read(
+  self : Self,
+  grant : @credential_resource.NativeReturnedSourceReadGrant,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let access = self.journal.source_read_retirement_access(operations)
+  self.journal.transaction_with_reads(
+    () => {
+      grant.retire_in_terminal_write(access).map_err(issue => Physical(issue))
+    },
+    reads=Some(operations.reads),
+  )
 }

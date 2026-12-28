@@ -12,7 +12,16 @@
 pub fn NativeLocalHostConnection::close_owned_root_descriptors(
   self : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match self.close() {
+  self
+  .close_owned_root_resources()
+  .bind(_ => self.finish_discovery_retirement())
+}
+
+///|
+fn NativeLocalHostConnection::close_owned_root_resources(
+  self : NativeLocalHostConnection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  match self.close_connection_resources() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

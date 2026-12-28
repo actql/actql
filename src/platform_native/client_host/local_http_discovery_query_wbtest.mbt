@@ -45,8 +45,20 @@ fn discovery_query_test_receipt(
 
 ///|
 #cfg(target="native")
-async fn test_discovery_grant_close(lost_reply : Bool) -> Unit {
-  let name = "discovery-return-" + lost_reply.to_string()
+priv enum DiscoveryGrantReturnFault {
+  Acknowledged
+  ImmediateCommitReplyLost
+  CloseCommitReplyLost
+}
+
+///|
+#cfg(target="native")
+async fn test_discovery_grant_close(fault : DiscoveryGrantReturnFault) -> Unit {
+  let name = match fault {
+    Acknowledged => "discovery-return-acknowledged"
+    ImmediateCommitReplyLost => "discovery-return-immediate-reply-lost"
+    CloseCommitReplyLost => "discovery-return-close-reply-lost"
+  }
   let capture = journal_capture_fixture(name)
   assert_eq(capture.open().issue_family(), 0)
   defer capture.close() |> ignore
@@ -168,44 +180,66 @@ async fn test_discovery_grant_close(lost_reply : Bool) -> Unit {
   let cleanup = NativeLocalHttpSourceCleanup::new()
   cleanup.retain(() => {
     physical_returns.val += 1
+    if fault is ImmediateCommitReplyLost {
+      client_test_fail_commit_reply(database, 1)
+      let retirement = host.retire_discovery_credential_in_read(
+        returned,
+        standalone_journal_access(database),
+      )
+      guard retirement is Err(JournalStepFailed(step, None)) &&
+        journal_test_original_commit_failure(step, true) &&
+        host.journal.fenced &&
+        database.transaction_fenced() else {
+        return false
+      }
+    }
     capture.retain_discovery_credential_for_close(database, returned)
   })
   assert_true(cleanup.close())
   assert_false(capture.closing)
-  assert_eq(database.read(grant_table, dispatch).unwrap().body, original.body)
-  assert_true(database.read(use_table, use_key) is Ok(_))
-  assert_true(database.read(outcome_table, use_key) is Ok(_))
+  if !(fault is ImmediateCommitReplyLost) {
+    assert_eq(database.read(grant_table, dispatch).unwrap().body, original.body)
+    assert_true(database.read(use_table, use_key) is Ok(_))
+    assert_true(database.read(outcome_table, use_key) is Ok(_))
+  }
   capture.finish_pending_original_scope().unwrap()
   assert_true(
     capture.with_original_read(_ => ()) is Err(OriginalResourceScopePending),
   )
-  if lost_reply {
+  if fault is CloseCommitReplyLost {
     client_test_fail_commit_reply(database, 1)
-    let first = capture.close().issue()
-    assert_true(
-      first is Some(JournalAdoption(Journal(JournalStepFailed(step, None)))) &&
-      journal_test_original_commit_failure(step, true),
-    )
-    assert_true(host.journal.fenced && database.transaction_fenced())
-    assert_false(capture.descriptor_cleanup_acknowledged())
-    assert_true(cleanup.close())
-    assert_true(
-      capture.close().issue() is Some(JournalAdoption(Journal(Fenced))),
-    )
-    assert_false(capture.descriptor_cleanup_acknowledged())
-    assert_eq(host.returned_discovery_credentials.length(), 1)
-    assert_true(
-      physical_equal(host.returned_discovery_credentials[0], returned),
-    )
-  } else {
-    assert_eq(capture.close().issue_family(), 0)
-    assert_true(host.returned_discovery_credentials.is_empty())
-    assert_true(cleanup.close())
-    assert_eq(capture.close().issue_family(), 0)
-    assert_false(
-      capture.retain_discovery_credential_for_close(database, returned),
-    )
   }
+  let db_closes = local_owned_roots_checked_close_count(database)
+  let first = capture.close()
+  match fault {
+    Acknowledged => assert_eq(first.issue_family(), 0)
+    ImmediateCommitReplyLost =>
+      assert_true(first.issue() is Some(JournalAdoption(Journal(Fenced))))
+    CloseCommitReplyLost =>
+      assert_true(
+        first.issue()
+        is Some(JournalAdoption(Journal(JournalStepFailed(step, None)))) &&
+        journal_test_original_commit_failure(step, true),
+      )
+  }
+  if !(fault is Acknowledged) {
+    assert_true(host.journal.fenced && database.transaction_fenced())
+  }
+  assert_true(host.database_closed)
+  assert_true(capture.descriptor_cleanup_acknowledged())
+  assert_true(
+    database.read(grant_table, dispatch) is Err(@sqlite.DatabaseClosed),
+  )
+  assert_true(host.session.root.private_ownership() is Err(_))
+  assert_true(host.session.source_root.private_ownership() is Err(_))
+  assert_true(host.session.parent.private_ownership() is Err(_))
+  assert_true(host.returned_discovery_credentials.is_empty())
+  assert_true(cleanup.close())
+  assert_eq(capture.close().issue_family(), 0)
+  assert_eq(local_owned_roots_checked_close_count(database), db_closes + 1)
+  assert_false(
+    capture.retain_discovery_credential_for_close(database, returned),
+  )
   assert_eq(physical_returns.val, 1)
   assert_eq(
     foreign_database.read(grant_table, dispatch).unwrap().body,
@@ -230,23 +264,24 @@ async fn test_discovery_grant_close(lost_reply : Bool) -> Unit {
   )
   assert_eq(cold.lookup_claim_ordinal(sibling_use, use_key).unwrap(), Some(1L))
   assert_eq(sent.val, 2)
-  if lost_reply {
-    // Test teardown after the independent connection confirmed the original
-    // commit. The production retry above kept the fenced owner and its loan.
-    host.returned_discovery_credentials.clear()
-  }
 }
 
 ///|
 #cfg(target="native")
 async test "Discovery closes only the returned grant on its original Journal" {
-  test_discovery_grant_close(false)
+  test_discovery_grant_close(Acknowledged)
 }
 
 ///|
 #cfg(target="native")
-async test "Discovery grant close with a lost commit reply keeps the original fenced without another return" {
-  test_discovery_grant_close(true)
+async test "Discovery closes descriptors after a lost immediate grant retirement commit reply" {
+  test_discovery_grant_close(ImmediateCommitReplyLost)
+}
+
+///|
+#cfg(target="native")
+async test "Discovery closes descriptors after a lost grant retirement commit reply during close" {
+  test_discovery_grant_close(CloseCommitReplyLost)
 }
 
 ///|

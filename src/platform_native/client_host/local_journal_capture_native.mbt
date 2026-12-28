@@ -290,7 +290,7 @@ pub fn NativeLocalJournalCapture::close(
     JournalRefused(original) => original.retry_cleanup()
     JournalAcquired(host) =>
       match self.original_resources {
-        None => host.close_owned_root_descriptors()
+        None => host.close_owned_root_resources()
         Some(original) => original.close_journal(host)
       }
     JournalNotAttempted =>
@@ -309,7 +309,12 @@ pub fn NativeLocalJournalCapture::close(
       self.file_site_placement = None
       self.installed_source_check_wire = None
       self.cleanup_acknowledged = true
-      None
+      if self.opening is JournalAcquired(host) &&
+        host.finish_discovery_retirement() is Err(issue) {
+        Some(JournalAdoption(issue))
+      } else {
+        None
+      }
     }
     Err(issue) => Some(JournalAdoption(issue))
   }
