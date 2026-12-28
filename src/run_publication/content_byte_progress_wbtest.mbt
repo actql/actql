@@ -682,13 +682,14 @@ test "Content CSV and Result delivery preserve signed 64-bit cells as exact deci
   let (header, _) = drain_content_test(content, 1)
   assert_eq(header, "n\n")
   assert_eq(begin_result_delivery(delivery), Ok("\"n\"\n"))
-  for (integer, text) in [
-    (-9223372036854775807L - 1L, "-9223372036854775808"),
-    (-9007199254740993L, "-9007199254740993"),
-    (0L, "0"),
-    (9007199254740993L, "9007199254740993"),
-    (9223372036854775807L, "9223372036854775807"),
-  ] {
+  for
+    (integer, text) in [
+      (-9223372036854775807L - 1L, "-9223372036854775808"),
+      (-9007199254740993L, "-9007199254740993"),
+      (0L, "0"),
+      (9007199254740993L, "9007199254740993"),
+      (9223372036854775807L, "9223372036854775807"),
+    ] {
     start_content_runtime_row(
       content,
       _ => ContentPresent(@admitted.signed64_value(integer)),

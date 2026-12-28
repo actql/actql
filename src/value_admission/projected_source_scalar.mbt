@@ -57,7 +57,9 @@ pub fn admit_projected_source_scalar(
           Text(text)
         }
         @contract.Signed64 => {
-          guard parse_canonical_signed64(text) is Some(value) else { return None }
+          guard parse_canonical_signed64(text) is Some(value) else {
+            return None
+          }
           Signed64(value)
         }
         @contract.Decimal(precision~, scale~) => {

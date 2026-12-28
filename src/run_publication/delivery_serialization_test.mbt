@@ -259,26 +259,27 @@ test "saved JSONL can admit a canonical row with more nodes than its schema budg
 
 ///|
 test "CSV delivery rejects noncanonical signed 64-bit cells" {
-  for wire in [
-    (
-      #|{"n":9007199254740993}
-    ),
-    (
-      #|{"n":"9223372036854775808"}
-    ),
-    (
-      #|{"n":"-9223372036854775809"}
-    ),
-    (
-      #|{"n":"01"}
-    ),
-    (
-      #|{"n":"-0"}
-    ),
-    (
-      #|{"n":"7,8"}
-    ),
-  ] {
+  for
+    wire in [
+      (
+        #|{"n":9007199254740993}
+      ),
+      (
+        #|{"n":"9223372036854775808"}
+      ),
+      (
+        #|{"n":"-9223372036854775809"}
+      ),
+      (
+        #|{"n":"01"}
+      ),
+      (
+        #|{"n":"-0"}
+      ),
+      (
+        #|{"n":"7,8"}
+      ),
+    ] {
     let serializer = @run_publication.prepare_result_delivery_serializer(
       "csv",
       "{\"n\":{\"type\":\"int64\",\"nullable\":false}}",
