@@ -348,8 +348,15 @@ fn RemoteCliHost::finish_run(
     match envelope {
       Object(attempt) =>
         match attempt.get("outcome") {
-          Some(Object(outcome)) =>
+          Some(Object(outcome)) => {
+            if json_text(attempt, "kind") == Some("observed") &&
+              json_text(outcome, "kind")
+              is Some("not_accepted" | "preparation_failed") {
+              ignore(observe_run_command_outcome(RejectedSubmission))
+              return reply
+            }
             outcome.get("admission").unwrap_or(Json::null())
+          }
           _ => Json::null()
         }
       _ => Json::null()

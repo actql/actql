@@ -221,6 +221,14 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
       case 'run-conflict':
         namedRunReply = {...original, kind: 'conflict', reason: 'intent'};
         break;
+      case 'run-not-accepted':
+        namedRunReply = {...original, kind: 'observed', outcome: {kind: 'not_accepted', submissionRef, intentCid,
+          problem: {code: 'ACTQL_E_PARAMETER_INVALID', classification: 'invalid_input'}}};
+        break;
+      case 'run-preparation-failed':
+        namedRunReply = {...original, kind: 'observed', outcome: {kind: 'preparation_failed', submissionRef, intentCid,
+          problem: {code: 'OriginalPreparationFailure', classification: 'operation_failed'}}};
+        break;
       case 'run-held':
         namedRunReply = {...original, kind: 'observed',
           outcome: {kind: 'held', submissionRef, intentCid, held: {...heldBase, requestId}}};
@@ -538,7 +546,9 @@ try {
   assert.deepEqual(JSON.parse(status.stdout), {status: 'succeeded'});
   const runQuery = (nonce: string, ...args: string[]) =>
     run('run', '--program-file', 'query.sql', '--format', 'sql', '--request-id', nonce, ...args);
-  for (const [name, code] of [['run-refused', 1], ['run-conflict', 1], ['run-held', 0]] as const) {
+  for (const [name, code] of [
+    ['run-refused', 1], ['run-conflict', 1], ['run-not-accepted', 1], ['run-preparation-failed', 1], ['run-held', 0],
+  ] as const) {
     const start = requests.length;
     const submitted = await runQuery(name, '--request-name', name, '--json');
     assert.equal(submitted.code, code, submitted.stderr);
