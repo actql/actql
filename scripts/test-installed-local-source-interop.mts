@@ -1908,6 +1908,10 @@ async function checkInstalledLeftJoins() {
   const cases = [
     ['literal-left', "SELECT a.id,b.amount FROM (SELECT 'a' AS id) a " +
       "LEFT JOIN (SELECT 'a' AS id,100 AS amount) b ON a.id=b.id", [{id: 'a', amount: 100}]],
+    ['empty-side', "SELECT a.id,b.amount FROM (SELECT 'a' AS id) a " +
+      "LEFT JOIN (SELECT 'a' AS id,100 AS amount WHERE 1=0) b ON a.id=b.id", [{id: 'a', amount: null}]],
+    ['unicode', "SELECT a.id,b.amount FROM (SELECT '桃😀' AS id) a " +
+      "LEFT JOIN (SELECT '桃😀' AS id,100 AS amount) b ON a.id=b.id", [{id: '桃😀', amount: 100}]],
     ['compound-left', "SELECT a.id,b.amount FROM (SELECT 'a' AS id,1 AS k) a " +
       "LEFT JOIN (SELECT 'a' AS id,1 AS k,100 AS amount) b ON a.id=b.id AND a.k=b.k", [{id: 'a', amount: 100}]],
     ['csv-left-left', 'SELECT o.id AS oid,p.id AS pid,c.name,p.amount FROM local.orders o ' +
@@ -1963,8 +1967,20 @@ async function checkInstalledLeftJoins() {
     ];
     assert.notEqual(originals[0].runId, originals[1].runId);
     for (const file of Object.keys(files)) await rename(join(data, file), join(data, file + '.withheld'));
-    const output = native('result', run.run_id, '--result', 'main', '--format', 'jsonl');
-    assert.deepEqual(output.stdout.trim().split('\n').map(line => JSON.parse(line)), expected);
+    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      // Result delivery may be recorded, but it must leave the execution decisions intact.
+      const decisions = database.prepare(`SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'client_run_execution_decisions' ORDER BY record_key`);
+      const before = decisions.all();
+      assert(before.length > 0, name);
+      const output = native('result', run.run_id, '--result', 'main', '--format', 'jsonl');
+      assert.deepEqual(decisions.all(), before, name);
+      assert.deepEqual(output.stdout.trim().split('\n').map(line => JSON.parse(line)), expected);
+    } finally {
+      database.close();
+    }
     const replay = join(project, 'replay.json');
     await writeFile(replay, JSON.stringify(originals), {flag: 'wx'});
     assert.deepEqual(JSON.parse(sdk('cold', replay).stdout), {reopened: 2, rows: expected.length, addedStarts: 0});
