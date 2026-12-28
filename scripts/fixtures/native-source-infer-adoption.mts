@@ -12,7 +12,7 @@ import {configuration as acquiredConfiguration, configureAcquiredInferSource,
   instructions as acquiredInstructions, sourceRef as acquiredSourceRef} from './installed-acquired-infer-fixture.mjs';
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './native-duckdb-query-adoption.mjs';
 import type {FixtureEnvironment} from './source-multi-infer-evidence.mjs';
-import {nativeFileModelEffectPolicy} from './native-file-model-effect-policy.mjs';
+import {nativeFileModelEffectPolicy, projectListingPolicy} from './native-file-model-effect-policy.mjs';
 import {writeDeclaredQuerySource} from './native-file-query-adoption.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 
@@ -129,17 +129,6 @@ const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonical
 const task = {...original, prompt_template_cid: cid(prompt), data_handling: {
   ...original.data_handling, allowed_regions: ['explicit-fixture-region'],
 }};
-const projectListingPolicy = (view: string) => {
-  const source_ref = 'connector://files/files#records';
-  const source_data_policy_cid = cid({schema: 'actql.contract/0.1', id: 'files/files/records/policy',
-    version: 'local/0.1', kind: 'data_policy', body: {
-      version: 'actql-source-data-policy/0.1', source_ref, classification: 'internal',
-    }});
-  const response = cid({version: 'actql-source-response-policy/0.1', classification: 'internal',
-    minimum_classification: null, source_data_policy_cid, source_ref, source_view_contract_cid: view});
-  return canonicalText({version: 'actql-effective-data-policy/0.1', classification: 'unknown',
-    unknown_provenance: true, source_data_policy_cids: [source_data_policy_cid], source_response_policy_cids: [response]});
-};
 const configured = await configureModelTask({
   project: source, endpoint, certPath: resolve(certificate),
   dataPolicy: projectListingView !== undefined ? projectListingPolicy(projectListingView)
