@@ -127,6 +127,33 @@ fn local_original_publication_issue(
 }
 
 ///|
+// A saved deterministic range refusal can be presented as Run state while the
+// command still exits unsuccessfully after stdout and cleanup.
+let command_saved_sum_refusal_exit : Ref[Bool] = Ref(false)
+
+///|
+fn local_confirmed_sum_refusal(
+  saved : @local_host.NativeClientSavedRunState,
+) -> Bool {
+  guard saved.is_unpublished_terminal() &&
+    saved.owner_observation()
+    is Some({ status: Failed, physical_stop_confirmed: true, .. }) else {
+    return false
+  }
+  let (code, _) = @execution.signed64_sum_overflow_diagnostic()
+  let cursor = local_input_cursor(saved.wire()) catch {
+    ClientStop(_) => return false
+  }
+  guard @decode.open_object(cursor) is Ok(root) &&
+    @decode.lookup(root, "terminal_error") is Some(error) &&
+    @decode.open_object(error) is Ok(error) &&
+    @decode.lookup(error, "code") is Some(original) else {
+    return false
+  }
+  @decode.text(original) is Ok(value) && value == code
+}
+
+///|
 async fn local_run_prepared_computation(
   selection : LocalCommandBusinessPreparation,
   settings : LocalHostSettings,
@@ -261,6 +288,10 @@ async fn local_run_prepared_computation(
       },
       finish: (_, saved, work_issue) => {
         match work_issue {
+          Some(_) if local_confirmed_sum_refusal(saved) => {
+            command_saved_sum_refusal_exit.val = true
+            Ok(saved.wire())
+          }
           Some(issue) => Err(issue)
           None => Ok(saved.wire())
         }

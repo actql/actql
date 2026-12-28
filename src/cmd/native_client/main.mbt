@@ -2268,6 +2268,7 @@ async fn execute_and_write_native_reply(
   command_diagnostic_json.val = local_command_json_selected(matches)
   command_check_invalid_exit.val = false
   command_result_delivery_failed.val = false
+  command_saved_sum_refusal_exit.val = false
   // This fixed query reports implementation only, before any project/runtime
   // selection, file acquisition, Account, Store or signing preparation.
   if matches.subcommand is Some(("project-init-support", _)) {
@@ -2519,9 +2520,11 @@ async fn main {
     pending_reply.val = None
   }
   command_initial_control_keep_alive(control)
-  // The invalid report has already been written/flushed, and all original
-  // child cleanup has acknowledged. Run-state outcomes never set this flag.
-  if command_check_invalid_exit.val || command_result_delivery_failed.val {
+  // The report has already been written/flushed and all original child
+  // cleanup has acknowledged.
+  if command_check_invalid_exit.val ||
+    command_result_delivery_failed.val ||
+    command_saved_sum_refusal_exit.val {
     exit_failure_ffi()
   }
 }
