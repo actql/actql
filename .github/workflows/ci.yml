@@ -84,11 +84,72 @@ concurrency:
 # Public repository validation uses only read permissions. Private/unknown
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
+  project-store-sdk-fixed-7a:
+    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/diagnostics/') && github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job == 'project-store-sdk-fixed-7a' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Retain the observer outside the acceptance checkout
+        run: cp -r .github/diagnostics/e-sdk-7a-v8 "$RUNNER_TEMP/e-sdk-7a-v8"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 7a7375bc022417485f8573d612818ca75a8fd5da
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Verify and install the immutable 7a Native and Client packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          download="$RUNNER_TEMP/e-sdk-7a-distribution"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir "$download" "$consumer"
+          gh api repos/actql/actql/actions/artifacts/18080095949/zip > "$download/native.zip"
+          gh api repos/actql/actql/actions/artifacts/18080475362/zip > "$download/client.zip"
+          printf '%s  %s\n' \
+            e5b2496252239bad87effd02cbcb8a846c8c531d9bcdb1bb5b80cccb1112d955 "$download/native.zip" \
+            b8bc880b826848bb59262c298476fa04ada4c9e099eca85e9f0ea4fcc9069189 "$download/client.zip" \
+            | sha256sum --check --strict
+          unzip -q "$download/native.zip" 'release/*' -d "$download/native"
+          unzip -q "$download/client.zip" -d "$download/client"
+          source="$(git rev-parse HEAD)"
+          [[ "$(jq -er .sourceSha "$download/native/release/release.json")" == "$source" ]]
+          [[ "$(jq -er .revision "$download/client/packed-client-packages.json")" == "$source" ]]
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$download/client"/*.tgz "$download/native/release"/*.tgz "@duckdb/node-api@$version"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Observe the original SDK 51 plus 50 fixture once
+        env:
+          GH_TOKEN: ''
+        run: |
+          evidence="$RUNNER_TEMP/e-sdk-7a-evidence"
+          mkdir "$evidence"
+          /bin/sh "$RUNNER_TEMP/e-sdk-7a-v8/run-sdk-on-linux.sh" \
+            "$RUNNER_TEMP/phase2-source-consumer" "$evidence" 2>&1 | tee "$evidence/sdk-51-50.log"
+      - name: Preserve the typed SDK observation
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: project-store-sdk-fixed-7a-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e-sdk-7a-evidence/
+          if-no-files-found: warn
+
   # Admit inexpensive Source invariants before publishing the fan-out plan.
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'project-store-sdk-fixed-7a' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
