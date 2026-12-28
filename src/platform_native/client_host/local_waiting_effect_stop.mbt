@@ -58,7 +58,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
     is Some(producer) else {
     return Err(Journal(CustodyLost))
   }
-  let prior_waiting_revision = match start.target_claim {
+  let prior_waiting_revision = match start.target_claim() {
     None => None
     Some(claim) => {
       guard physical_equal(claim.lease.journal, host.journal) &&

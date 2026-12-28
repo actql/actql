@@ -787,7 +787,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           if stopped_debug_park is Some(park) {
             guard park.task is Some(task) &&
               start is FirstValuesStart(first) &&
-              first._retained_physical_start_revision ==
+              first.first_physical_start_revision() ==
               Some(task.start_revision.to_int64()) &&
               first.observed_revision == run.revision &&
               run.physical_start_claimed &&
@@ -812,7 +812,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           let mut model_unknown = None
           let prior_unknown = if stopped_http_entry is Some(stopped) {
             guard start is FirstValuesStart(start) &&
-              start.target_claim is None &&
+              start.target_claim() is None &&
               execution_unknown &&
               model_failure is None &&
               physical_equal(start.journal, journal) &&
@@ -913,7 +913,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           } else {
             match start {
               FirstValuesStart(start) => {
-                guard start.target_claim is None &&
+                guard start.target_claim() is None &&
                   run.revision == start.observed_revision &&
                   original.run_state_original is None &&
                   original.run_state_observation == Some((0L, None)) else {
@@ -1116,6 +1116,7 @@ priv enum NativeLocalFileEffectTerminalFailure {
   ExecutionLimit
   ReviewPreparationCapacityExceeded
   ReviewStoreCapacityExceeded
+  DirectLedgerCapacityExceeded
   SourceRefused(NativeLocalSourceReadFailure)
   WriteValueRefused(NativeLocalEffectWriteValueRefusal)
 }
@@ -1164,6 +1165,8 @@ fn file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::Review(
       Persistence(Review(Journal(CapacityExceeded))),
     ) => Some(ReviewPreparationCapacityExceeded)
+    NativeDirectRegisteredApplicationStop::DirectRegisteredLedgerReservationRefused =>
+      Some(DirectLedgerCapacityExceeded)
     // The capture and Checkpoint are saved by the Store. The final Review
     // reservation belongs to the waiting transaction. A failed rollback
     // still belongs to its original recovery owner.
@@ -1189,6 +1192,10 @@ fn NativeLocalFileEffectTerminalFailure::diagnostic(
     ReviewPreparationCapacityExceeded =>
       (
         "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect review exceeded the Run's capacity.",
+      )
+    DirectLedgerCapacityExceeded =>
+      (
+        "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect ledger exceeded the Run's capacity.",
       )
     ReviewStoreCapacityExceeded => {
       let (code, _) = @publication.unpublished_run_diagnostic()

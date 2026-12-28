@@ -320,7 +320,7 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   let observed = operation.with_physical_stop(request_return, () => {
     guard self.resumption is None &&
       self.first_start is Some(start) &&
-      start.target_claim is Some(claim) &&
+      start.target_claim() is Some(claim) &&
       claim.entered else {
       return Some(send())
     }

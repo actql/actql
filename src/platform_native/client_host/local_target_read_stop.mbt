@@ -18,17 +18,21 @@ priv struct NativeResumedTargetReadStart {
 ///|
 fn NativeClientWorkFirstStart::effect_work_start(
   self : Self,
-) -> NativeValuesWorkStart {
-  match self.target_claim {
-    None => FirstValuesStart(self)
-    Some(claim) =>
-      ResumedTargetReadValuesStart({
-        journal: self.journal,
-        request: self.request,
-        definition_cid: self.definition_cid,
-        revision: self.observed_revision,
-        owner: ReturnedTargetRead(claim),
-      })
+) -> NativeValuesWorkStart? {
+  match self.origin {
+    FirstPhysicalStart(_) | ObservedModelTerminal =>
+      Some(FirstValuesStart(self))
+    ModelEffectContinuation(_) => None
+    TargetReadContinuation(claim) =>
+      Some(
+        ResumedTargetReadValuesStart({
+          journal: self.journal,
+          request: self.request,
+          definition_cid: self.definition_cid,
+          revision: self.observed_revision,
+          owner: ReturnedTargetRead(claim),
+        }),
+      )
   }
 }
 

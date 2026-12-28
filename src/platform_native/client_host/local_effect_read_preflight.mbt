@@ -427,19 +427,19 @@ async fn NativeLocalFileEffectWork::require_target_reads(
   let request = self.first.request
   guard current() && start.request == request else { raise denied }
   guard plan is Some({ inventory, account, authority, }) else {
-    if recovery is Some(_) || start.target_claim is Some(_) {
+    if recovery is Some(_) || start.target_claim() is Some(_) {
       raise denied
     }
     return true
   }
-  let mut active_seen = start.target_claim is None
+  let mut active_seen = start.target_claim() is None
   let permits = []
   for index in 0..<inventory.length() {
     guard inventory.review(index, account) is Ok(review) else { raise denied }
     if @authorization.evaluate_account(account, review.tuple) is Allow(_) {
       continue
     }
-    if !active_seen && start.target_claim is Some(claim) {
+    if !active_seen && start.target_claim() is Some(claim) {
       if claim.review.checkpoint_id == review.checkpoint_id {
         guard claim.permit.current(inventory, account, review.tuple, clock()) else {
           raise denied
@@ -515,7 +515,7 @@ async fn NativeLocalFileEffectWork::require_target_reads(
   }
   self.target_reads = Some({ request, inventory, authority, permits, clock, })
   start.target_reads = self.target_reads
-  if start.target_claim is Some(claim) {
+  if start.target_claim() is Some(claim) {
     let authorized = () => {
       current() &&
       permits.all(item => (item.1)()) &&

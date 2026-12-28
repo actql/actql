@@ -1,4 +1,11 @@
 ///|
+priv enum NativeDirectEffectPreparationIssue {
+  DirectLedgerReservationRefused
+  DirectPreparationOriginal(NativeLocalAdoptionIssue)
+  DirectPreparationInput(NativeLocalSavedEffectAnswerIssue)
+}
+
+///|
 /// The acknowledged Model claim supplies custody of the predecessor only.
 /// The direct ledger revision is recorded after the Effect Write commits.
 priv struct NativeLocalModelEffectClaim {
@@ -122,13 +129,12 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
   file_account : String?,
   limits : @checkpoint.WireLimits,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
-) -> Result[@host.ClientDirectEffectLedgerPlan, NativeLocalAdoptionIssue] {
+) -> Result[
+  @host.ClientDirectEffectLedgerPlan,
+  NativeDirectEffectPreparationIssue,
+] {
   let definition = original.materials.run_definition
-  guard (
-      first._retained_physical_start_revision is Some(_) ||
-      first.target_claim is Some(_) ||
-      first.model_effect_claim is Some(_)
-    ) &&
+  guard !(first.origin is ObservedModelTerminal) &&
     original.materials.request == Some(first.request) &&
     first.definition_cid ==
     @publication.publication_contract_identity(definition) &&
@@ -136,11 +142,11 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
     original.snapshots.length() == original.orderings.length() &&
     original.snapshots.length() == original.codec_cids.length() &&
     !claims.is_empty() else {
-    return Err(Journal(ForeignRun))
+    return Err(DirectPreparationOriginal(Journal(ForeignRun)))
   }
   let binding = match run_observation_store_binding(store, namespace_id) {
     Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
+    Err(issue) => return Err(DirectPreparationOriginal(Journal(issue)))
   }
   let continuation_wire = match
     self.prepare_direct_effect_continuation_wire(
@@ -149,15 +155,15 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
       limits,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(DirectPreparationOriginal(issue))
   }
   let capture = match
     computation.bind_capture_holding(original.store_authority) {
     Ok(value) => value
-    Err(_) => return Err(CustodyLost)
+    Err(_) => return Err(DirectPreparationOriginal(CustodyLost))
   }
   guard self.original_resources is Some(resources) else {
-    return Err(OriginalResourceScopePending)
+    return Err(DirectPreparationOriginal(OriginalResourceScopePending))
   }
   let retained = resources.metadata_retained()
   let capture_wire = @publication.publication_contract_json(original.captured)
@@ -183,44 +189,55 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
       is Ok(_)
     }) {
     Ok(value) => value
-    Err(issue) => return Err(PublicationBootstrap(issue))
+    Err(issue) =>
+      return Err(DirectPreparationOriginal(PublicationBootstrap(issue)))
   }
   let scope = @host.client_request_scope_cid(first.request)
-  self.with_original_journal_entries(
-    (_, _) => Err(OriginalResourceScopePending),
-    (host, queries, write) => {
-      if !physical_equal(first.journal, host.journal) {
-        return Err(Journal(ForeignRun))
-      }
-      let read = queries.access()
-      let key = match native_content_evidence_key(host, read) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let prepared = host.journal.transaction_with_reads(
-        () => {
-          current().bind(_ => {
-            let fund = (bytes, nodes, depth, held : Int32) => {
-              guard native_metadata_string_writer_working(
-                  bytes,
-                  bytes.to_int64(),
-                  nodes,
-                  depth,
-                )
-                is Some((r, e, raw)) &&
-                queries.reserve_metadata_construction(
-                  r + held.to_int64(),
-                  e + held.to_int64(),
-                  raw,
-                  retain_output=true,
-                )
-                is Ok(_) else {
-                return Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
-              }
-              Ok(())
+  let reservation_refused = Ref(false)
+  self
+  .with_original_journal_entries((_, _) => Err(OriginalResourceScopePending), (
+    host,
+    queries,
+    write,
+  ) => {
+    if !physical_equal(first.journal, host.journal) {
+      return Err(Journal(ForeignRun))
+    }
+    let read = queries.access()
+    let key = match native_content_evidence_key(host, read) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let prepared = host.journal.transaction_with_reads(
+      () => {
+        current().bind(_ => {
+          let funding = Ref(None)
+          let fund = (bytes, nodes, depth, held : Int32) => {
+            guard native_metadata_string_writer_working(
+                bytes,
+                bytes.to_int64(),
+                nodes,
+                depth,
+              )
+              is Some((r, e, raw)) else {
+              return Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
             }
-            let prepared = match
-              (if first.model_effect_claim is Some(owner) {
+            let reserved = queries.reserve_metadata_construction(
+              r + held.to_int64(),
+              e + held.to_int64(),
+              raw,
+              optional_limit=true,
+              retain_output=true,
+            )
+            if reserved is Ok(true) {
+              return Ok(())
+            }
+            funding.val = Some(reserved)
+            Err(@host.ClientJournalEncodingIssue::CapacityExceeded)
+          }
+          let prepared = match
+            (match first.origin {
+              ModelEffectContinuation(owner) => {
                 let (locator, predecessor, capture) = match
                   self.select_model_direct_effect_in_write(
                     host,
@@ -243,7 +260,8 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   claims,
                   fund,
                 )
-              } else if first.target_claim is Some(claim) {
+              }
+              TargetReadContinuation(claim) => {
                 let (locator, prior) = match
                   self.target_resume_in_write(
                     host, queries, namespace_id, binding, first, claim,
@@ -258,11 +276,8 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   claims,
                   fund,
                 )
-              } else {
-                guard first._retained_physical_start_revision
-                  is Some(start_revision) else {
-                  return Err(ForeignRun)
-                }
+              }
+              FirstPhysicalStart(start_revision) => {
                 let start = match
                   (read.read_bounded)(
                     "client_runs",
@@ -284,121 +299,140 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   stage => queries.prepare_run_decode(stage),
                   fund,
                 )
-              }) {
-              Ok(value) => value
-              Err(EffectDispatchCapacity) => return Err(CapacityExceeded)
-              Err(_) => return Err(CustodyLost)
-            }
-            let prepared = match file_account {
-              None => prepared
-              Some(account) => {
-                // The fresh serial File owner retains the Prepared slots,
-                // one dispatch per row and either its outcome or Unknown.
-                // A failed acknowledgement ends this owner immediately.
-                let slots = claims.length().to_int64() * 3L
-                if !@host.client_effect_history_work_fits(slots) {
-                  return Err(CapacityExceeded)
-                }
-                match
-                  prepare_native_effect_ledger_progress(
-                    run_metadata_construction(host.database, Some(read)),
-                    0,
-                    slots.to_int(),
-                    0,
-                    opening=true,
-                  ) {
-                  Ok(_) => ()
+              }
+              ObservedModelTerminal => return Err(ForeignRun)
+            }) {
+            Ok(value) => value
+            Err(EffectDispatchCapacity) => {
+              if funding.val is Some(Ok(false)) {
+                match current() {
+                  Ok(_) => reservation_refused.val = true
                   Err(issue) => return Err(issue)
                 }
-                match
-                  prepared.bind_original_file_account(
-                    original.materials.allowed,
-                    account,
-                  ) {
-                  Ok(bound) => bound
-                  Err(_) => return Err(AuthorizationDenied)
-                }
               }
+              return Err(CapacityExceeded)
             }
-            if queries.stage_journal_write_plan(prepared.write)
-              is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {
-              return Err(issue)
-            }
-            store
-            .stage_direct_effect_continuation_in_journal_write(
-              write.rows,
-              prepared,
-              continuation,
-              self.crypto,
-              key,
-            )
-            .map_err(issue => PublicationObservation(issue))
-            // Account revocation can race the Write without changing the Run.
-            .bind(_ => current())
-            .bind(_ => {
-              if first.model_effect_claim is Some(owner) {
-                owner.require_current().map(_ => prepared)
-              } else if first.target_claim is Some(claim) &&
-                !claim.current_before_commit() {
-                Err(Checkpoint(StaleRevision))
-              } else {
-                Ok(prepared)
+            Err(_) => return Err(CustodyLost)
+          }
+          let prepared = match file_account {
+            None => prepared
+            Some(account) => {
+              // The fresh serial File owner retains the Prepared slots,
+              // one dispatch per row and either its outcome or Unknown.
+              // A failed acknowledgement ends this owner immediately.
+              let slots = claims.length().to_int64() * 3L
+              if !@host.client_effect_history_work_fits(slots) {
+                return Err(CapacityExceeded)
               }
-            })
-          })
-        },
-        reads=Some(read),
-      )
-      match prepared {
-        Err(issue) => Err(Journal(issue))
-        Ok(ledger) => {
-          if first.target_claim is Some(_) ||
-            first.model_effect_claim is Some(_) {
-            let revision = first.observed_revision + 1L
-            guard ledger.matches_first_start(
-              first.request,
-              first.definition_cid,
-              revision,
-            ) else {
-              return Err(CustodyLost)
-            }
-            if first.target_claim is Some(claim) {
-              claim.ledger_revision = Some(revision)
-            }
-            if first.model_effect_claim is Some(owner) {
-              owner.ledger_revision = Some(revision)
+              match
+                prepare_native_effect_ledger_progress(
+                  run_metadata_construction(host.database, Some(read)),
+                  0,
+                  slots.to_int(),
+                  0,
+                  opening=true,
+                ) {
+                Ok(_) => ()
+                Err(issue) => return Err(issue)
+              }
+              match
+                prepared.bind_original_file_account(
+                  original.materials.allowed,
+                  account,
+                ) {
+                Ok(bound) => bound
+                Err(_) => return Err(AuthorizationDenied)
+              }
             }
           }
-          // The original Store commits a Result reservation before touching
-          // its file. Keep that operation outside the Prepared transaction.
-          let results = original.snapshots.mapi((index, snapshot) => {
-            (snapshot, original.orderings[index], original.codec_cids[index])
+          if queries.stage_journal_write_plan(prepared.write)
+            is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {
+            return Err(issue)
+          }
+          store
+          .stage_direct_effect_continuation_in_journal_write(
+            write.rows,
+            prepared,
+            continuation,
+            self.crypto,
+            key,
+          )
+          .map_err(issue => PublicationObservation(issue))
+          // Account revocation can race the Write without changing the Run.
+          .bind(_ => current())
+          .bind(_ => {
+            match first.origin {
+              ModelEffectContinuation(owner) =>
+                owner.require_current().map(_ => prepared)
+              TargetReadContinuation(claim) if !claim.current_before_commit() =>
+                Err(Checkpoint(StaleRevision))
+              _ => Ok(prepared)
+            }
           })
-          match
-            holdings.save_in_original_write(
-              store,
-              write.rows,
-              capture,
-              original.preview_identity,
-              original.review_wire,
-              original.authoring_cid,
-              original.store_authority,
-              self.crypto,
-              key,
-              limits,
-              results,
-              current,
-              direct_owner=Some(ledger),
-            ) {
-            Ok(_) => Ok(ledger)
-            Err(Store(issue)) => Err(PublicationBootstrap(issue))
-            Err(Review(Journal(issue))) => Err(Journal(issue))
-            Err(_) => Err(CustodyLost)
+        })
+      },
+      reads=Some(read),
+    )
+    match prepared {
+      Err(issue) => Err(Journal(issue))
+      Ok(ledger) => {
+        if first.origin
+          is (TargetReadContinuation(_) | ModelEffectContinuation(_)) {
+          let revision = first.observed_revision + 1L
+          guard ledger.matches_first_start(
+            first.request,
+            first.definition_cid,
+            revision,
+          ) else {
+            return Err(CustodyLost)
+          }
+          match first.origin {
+            TargetReadContinuation(claim) =>
+              claim.ledger_revision = Some(revision)
+            ModelEffectContinuation(owner) =>
+              owner.ledger_revision = Some(revision)
+            _ => ()
           }
         }
+        // The original Store commits a Result reservation before touching
+        // its file. Keep that operation outside the Prepared transaction.
+        let results = original.snapshots.mapi((index, snapshot) => {
+          (snapshot, original.orderings[index], original.codec_cids[index])
+        })
+        match
+          holdings.save_in_original_write(
+            store,
+            write.rows,
+            capture,
+            original.preview_identity,
+            original.review_wire,
+            original.authoring_cid,
+            original.store_authority,
+            self.crypto,
+            key,
+            limits,
+            results,
+            current,
+            direct_owner=Some(ledger),
+          ) {
+          Ok(_) => Ok(ledger)
+          Err(Store(issue)) => Err(PublicationBootstrap(issue))
+          Err(Review(Journal(issue))) => Err(Journal(issue))
+          Err(_) => Err(CustodyLost)
+        }
       }
-    },
-  )
+    }
+  })
+  .map_err(issue => {
+    if reservation_refused.val &&
+      issue is Journal(CapacityExceeded) &&
+      self.read_operation_issue is None &&
+      self.check_original_read_lifetime() is Ok(_) {
+      DirectLedgerReservationRefused
+    } else {
+      DirectPreparationOriginal(issue)
+    }
+  })
 }
 
 ///|
@@ -960,7 +994,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
   installations : Array[LocalProjectMockWriteInstallation],
   connector_recovery : Array[@host.EffectConnectorRecovery],
   current : () -> Bool,
-) -> Result[NativeDirectEffectPrepared, NativeLocalSavedEffectAnswerIssue] {
+) -> Result[NativeDirectEffectPrepared, NativeDirectEffectPreparationIssue] {
   guard self.source_start is Some(first) &&
     self._retained_direct_holdings is None &&
     self.computation is Some(computation) &&
@@ -971,7 +1005,11 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
       connector_recovery,
     )
     is Some(borrow_materials) else {
-    return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+    return Err(
+      DirectPreparationInput(
+        SavedEffectAnswerResume(HostAttestationUnavailable),
+      ),
+    )
   }
   let original = borrow_materials()
   let limits = native_checkpoint_limits()
@@ -980,17 +1018,21 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
       original, prepared_capture, limits,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(SavedEffectAnswerAdoption(issue))
+    Err(issue) => return Err(DirectPreparationOriginal(issue))
   }
   let application = match
     self.prepare_direct_effect_rows(
       journal, original, account_cid, registered, installations,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(DirectPreparationInput(issue))
   }
   guard !application.claims.is_empty() else {
-    return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+    return Err(
+      DirectPreparationInput(
+        SavedEffectAnswerResume(HostAttestationUnavailable),
+      ),
+    )
   }
   let preview = @publication.effect_preview_semantic_identity(
     original.preview_identity,
@@ -1052,9 +1094,6 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
     ledger: value,
     refusal: None,
   })
-  .map_err(issue => {
-    NativeLocalSavedEffectAnswerIssue::SavedEffectAnswerAdoption(issue)
-  })
 }
 
 ///|
@@ -1094,7 +1133,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedPublishedRun, NativeLocalAdoptionIssue] {
   let guards = match self.ledger.unpublished_guards(received) {
     Ok(value) => value
     Err(_) => return Err(Journal(CustodyLost))
@@ -1215,7 +1254,12 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
               control=Some(control),
               returned_source_credentials~,
             )
-            .map(_ => ())
+            .bind(saved => {
+              guard saved.original is Some(state) else {
+                return Err(CustodyLost)
+              }
+              Ok({ run_id, state, })
+            })
           },
           reads=Some(operations.reads),
         )
@@ -1228,6 +1272,7 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
 
 ///|
 priv suberror NativeDirectRegisteredApplicationStop {
+  DirectRegisteredLedgerReservationRefused
   DirectRegisteredPreparation(NativeLocalSavedEffectAnswerIssue)
   DirectRegisteredApplication(NativeLocalSavedEffectAnswerIssue)
   DirectRegisteredReceipts(
@@ -1366,7 +1411,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
       connector_recovery, current,
     ) {
     Ok(value) => value
-    Err(issue) => raise DirectRegisteredPreparation(issue)
+    Err(DirectLedgerReservationRefused) =>
+      raise DirectRegisteredLedgerReservationRefused
+    Err(DirectPreparationOriginal(issue)) =>
+      raise DirectRegisteredPreparation(SavedEffectAnswerAdoption(issue))
+    Err(DirectPreparationInput(issue)) =>
+      raise DirectRegisteredPreparation(issue)
   }
   let completed = match prepared.application.delivery {
     RegisteredRows(rows, physical) =>
@@ -1441,7 +1491,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
           (ports.clock)(),
           self.acquisition.returned_source_credentials,
         )
-        .map(_ => None)
+        .map(stopped => {
+          if first.origin is ModelEffectContinuation(_) {
+            Some(stopped)
+          } else {
+            None
+          }
+        })
       })
       None
     }

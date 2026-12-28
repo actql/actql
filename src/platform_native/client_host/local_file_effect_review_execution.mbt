@@ -299,9 +299,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
           journal: host.journal,
           request: self.first.request,
           definition_cid: claim.selected.run_definition_cid(),
-          _retained_physical_start_revision: None,
-          target_claim: None,
-          model_effect_claim: Some({
+          origin: ModelEffectContinuation({
             claim,
             saved,
             clock: ports.clock,

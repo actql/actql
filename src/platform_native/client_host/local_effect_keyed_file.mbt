@@ -66,11 +66,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
     }
     exact.require_registered_effect_current(start, ports.owner_current) is Ok(_)
   }
+  guard start.effect_work_start() is Some(work_start) else {
+    raise NativeLocalDirectFileEffectIssue::Unavailable
+  }
   let http = exact
     .source_read_scope(grant => {
       self.acquisition.returned_source_credentials.push(grant)
     })
-    .values_http_access(start.effect_work_start(), current)
+    .values_http_access(work_start, current)
   let yield_turn = async fn() noraise {
     @async.sleep(0)
     current()

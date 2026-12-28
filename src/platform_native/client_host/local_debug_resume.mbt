@@ -272,7 +272,7 @@ fn NativeLocalDebugStart::claim(
       Ok(value) => value
       Err(issue) => return Err(issue.values_start_issue())
     }
-    guard start._retained_physical_start_revision is Some(revision) &&
+    guard start.first_physical_start_revision() is Some(revision) &&
       revision == expected &&
       revision <= 2147483647L &&
       (entry.current)() &&

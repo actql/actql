@@ -316,7 +316,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
         }
         let owns = match origin {
           StartedEffectReview(first) => {
-            if first.target_claim is Some(claim) &&
+            if first.target_claim() is Some(claim) &&
               physical_equal(first.journal, host.journal) &&
               claim.lease.request == record.request &&
               claim.replacement_expired((claim.clock)()) {
@@ -455,7 +455,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           }
           let waiting = match
             (match origin {
-              StartedEffectReview(first) if first.target_claim is Some(claim) =>
+              StartedEffectReview(first) if first.target_claim() is Some(claim) =>
                 self.wait_after_target_read(
                   host, queries, namespace_id, store_binding, first, claim, persisted,
                   resume_binding, target, current, stage,

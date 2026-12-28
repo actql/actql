@@ -374,7 +374,7 @@ fn NativeClientRunJournal::renew_effect_resume_with_operations(
           }
         }
         Some(start) => {
-          guard start.target_claim is Some(owner) &&
+          guard start.target_claim() is Some(owner) &&
             physical_equal(owner.lease, claim) &&
             checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
             @host.client_effect_run_checkpoint(checkpoint.artifact) &&

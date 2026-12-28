@@ -111,7 +111,7 @@ test "First start retains its committed revision across a later Run write" {
     true
   }).unwrap()
   let after = independent.read("client_runs", key).unwrap()
-  assert_eq(start._retained_physical_start_revision, Some(before.revision + 2L))
+  assert_eq(start.first_physical_start_revision(), Some(before.revision + 2L))
   assert_eq(start.observed_revision, after.revision)
   assert_eq(after.revision, before.revision + 3L)
 }

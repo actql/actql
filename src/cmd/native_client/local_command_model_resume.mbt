@@ -148,24 +148,31 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
   command : String,
   child : @argparse.Matches,
 ) -> String raise ClientStop {
-  self.present_command((host, capture) => {
-    let reply = self.run_original_model_resume(
-      host,
-      capture,
-      configuration,
-      CheckpointModelReplay(selected),
-      input_root,
-      command,
-      child,
-    )
-    let body = reply.unwrap_or_else(() => {
-      stop("LocalOriginalModelClaimUnavailable")
-    })
-    // Present the retained Run observation after the same Model Work returns.
-    // Checkpoint continuation already returns JSON regardless of CLI flags.
-    self.run_reply = Some(RunJson)
-    PresentedCommand(body)
-  })
+  self.run_reply = Some(RunJson)
+  self.with_saved_result_preparation(
+    (host, capture) => {
+      self.run_original_model_resume(
+        host,
+        capture,
+        configuration,
+        CheckpointModelReplay(selected),
+        input_root,
+        command,
+        child,
+      )
+    },
+    (_, reply) => {
+      guard reply is None else { return reply.unwrap() }
+      let stopped = Ref(None)
+      command_preparation_result(
+        self.close_business_children(Some(run => stopped.val = Some(run))),
+      )
+      guard stopped.val is Some(run) else {
+        stop("LocalOriginalModelClaimUnavailable")
+      }
+      run.state.state_wire()
+    },
+  )
 }
 
 ///|
@@ -402,7 +409,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   }
   let execution = match selected {
     CheckpointModelReplay(checkpoint) => {
-      let effect : Ref[(async () -> String raise ClientStop)?] = Ref(None)
+      let effect : Ref[(async () -> String? raise ClientStop)?] = Ref(None)
       let resumed = command_preparation_result(
         capture.prepare_original_model_resume_driver(
           runtime,
@@ -557,7 +564,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           guard effect.val is Some(run) else {
             stop("LocalOriginalModelExecutionUnavailable")
           }
-          return Some(run())
+          return run()
         }
         @local_host.OriginalModelResumeStopped(state) => return Some(state)
         @local_host.OriginalModelResumeNotClaimed(_) =>
@@ -728,7 +735,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
   saved : @run_host.ClientModelResumePreparationOriginal,
   materials : @run_host.ClientEffectRunMaterials,
   model : @local_host.NativeClientMockModelWork,
-) -> (async () -> String raise ClientStop) raise ClientStop {
+) -> (async () -> String? raise ClientStop) raise ClientStop {
   guard self.business is Some(business) &&
     self.host is Some(arena) &&
     business.execution is Some(execution) &&

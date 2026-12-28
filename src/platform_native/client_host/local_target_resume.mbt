@@ -21,7 +21,7 @@ pub fn NativeLocalFileEffectWork::active_target_checkpoint(
   self : Self,
 ) -> String? {
   guard self.source_start is Some(start) &&
-    start.target_claim is Some(claim) &&
+    start.target_claim() is Some(claim) &&
     claim.ledger_revision is None &&
     claim.replaced_wait is None else {
     return None
@@ -102,20 +102,19 @@ fn NativeClientWorkFirstStart::owns_execution(
   self : Self,
   record : NativeClientRunRecord,
 ) -> Bool {
-  if self.model_effect_claim is Some(owner) {
-    return owner.ledger_revision == Some(record.revision) &&
+  match self.origin {
+    ModelEffectContinuation(owner) =>
+      owner.ledger_revision == Some(record.revision) &&
       record.checkpoint is None &&
       owner.claim.matches_run(record)
-  }
-  match self.target_claim {
-    None =>
+    FirstPhysicalStart(_) | ObservedModelTerminal =>
       record.checkpoint is None && record.revision >= self.observed_revision
-    Some(claim) if claim.ledger_revision is Some(revision) =>
+    TargetReadContinuation(claim) if claim.ledger_revision is Some(revision) =>
       record.checkpoint is None &&
       record.revision == revision &&
       claim.lease.request == record.request &&
       physical_equal(self.journal, claim.lease.journal)
-    Some(claim) =>
+    TargetReadContinuation(claim) =>
       record.revision == self.observed_revision &&
       physical_equal(self.journal, claim.lease.journal) &&
       claim.owns_wait(record)
@@ -124,12 +123,11 @@ fn NativeClientWorkFirstStart::owns_execution(
 
 ///|
 fn NativeClientWorkFirstStart::direct_dispatch_revision(self : Self) -> Int64? {
-  if self.model_effect_claim is Some(owner) {
-    return owner.ledger_revision
-  }
-  match self.target_claim {
-    None => self._retained_physical_start_revision
-    Some(claim) => claim.ledger_revision
+  match self.origin {
+    FirstPhysicalStart(revision) => Some(revision)
+    ObservedModelTerminal => None
+    TargetReadContinuation(claim) => claim.ledger_revision
+    ModelEffectContinuation(owner) => owner.ledger_revision
   }
 }
 
@@ -601,10 +599,8 @@ fn NativeLocalJournalCapture::claim_target_start(
         request,
         definition_cid: selected.run_definition_cid,
         observed_revision: before.revision + 1L,
-        _retained_physical_start_revision: None,
         target_reads: None,
-        model_effect_claim: None,
-        target_claim: Some({
+        origin: TargetReadContinuation({
           lease,
           current: verified.current,
           review,
@@ -717,7 +713,7 @@ fn NativeClientMockModelWork::owns_initial_model_run(
   self : Self,
   record : NativeClientRunRecord,
 ) -> Bool {
-  guard self.first_start is Some(start) && start.target_claim is Some(_) else {
+  guard self.first_start is Some(start) && start.target_claim() is Some(_) else {
     return record.checkpoint is None
   }
   start.request == self.request &&
@@ -730,7 +726,7 @@ fn NativeClientWorkFirstStart::owns_target_model_run(
   self : Self,
   record : NativeClientRunRecord,
 ) -> Bool {
-  self.target_claim is Some(claim) &&
+  self.target_claim() is Some(claim) &&
   claim.entered &&
   claim.ledger_revision is None &&
   claim.replaced_wait is None &&
@@ -743,7 +739,7 @@ fn NativeClientWorkFirstStart::owns_target_model_run(
 
 ///|
 fn NativeClientWorkFirstStart::target_model_current(self : Self) -> Bool {
-  self.target_claim is Some(claim) &&
+  self.target_claim() is Some(claim) &&
   self.target_reads is Some(bound) &&
   bound.request == self.request &&
   claim.current_before_commit() &&

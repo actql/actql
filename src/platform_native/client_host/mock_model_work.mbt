@@ -387,7 +387,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
         }
         if self.resumption is None &&
           self.first_start is Some(start) &&
-          start.target_claim is Some(claim) &&
+          start.target_claim() is Some(claim) &&
           claim.entered &&
           claim.lease.renewal_due((claim.clock)()) {
           guard start.request == self.request &&

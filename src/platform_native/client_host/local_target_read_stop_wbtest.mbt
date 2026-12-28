@@ -139,7 +139,6 @@ fn entered_target_read_test(
     definition_cid: @publication.publication_contract_identity(
       original.definition,
     ),
-    _retained_physical_start_revision: None,
     observed_revision: original.revision,
     target_reads: Some({
       request,
@@ -148,8 +147,7 @@ fn entered_target_read_test(
       permits: [(permit, current)],
       clock: () => @values.epoch_milliseconds_timestamp(now.val).unwrap(),
     }),
-    model_effect_claim: None,
-    target_claim: Some({
+    origin: TargetReadContinuation({
       lease: {
         journal,
         request,
@@ -182,10 +180,10 @@ test "target Source failure and an expired entered generation settle only their 
     let { journal, database, request, reference, .. } = fixture
     let operations = journal_test_operation_access(database, [])
     let reads = Some(operations.reads)
-    guard start.effect_work_start() is ResumedTargetReadValuesStart(live) else {
+    guard start.effect_work_start() is Some(ResumedTargetReadValuesStart(live)) else {
       fail("target read was treated as an initial physical start")
     }
-    let claim = start.target_claim.unwrap()
+    let claim = start.target_claim().unwrap()
     let cid = claim.lease.checkpoint_cid
     let original = journal.retained(request, reads~).unwrap().unwrap()
     let checkpoint = original.checkpoint.unwrap()
@@ -472,7 +470,7 @@ async test "a pending Model keeps the same entered target claim beyond thirty se
   let (fixture, start, clock) = entered_target_read_test("target-model-renew")
   let { journal, database, request, .. } = fixture
   let operations = journal_test_operation_access(database, [])
-  let owner = start.target_claim.unwrap()
+  let owner = start.target_claim().unwrap()
   let lease = owner.lease
   let initial = clock.val
   let revision = start.observed_revision
@@ -569,7 +567,7 @@ test "an unacknowledged target renewal cannot advance the live owner" {
       },
     },
   }
-  let claim = start.target_claim.unwrap()
+  let claim = start.target_claim().unwrap()
   let previous = claim.lease.acknowledged_expiry_ms
   let before = start.observed_revision
   clock.val += 10000L

@@ -316,6 +316,40 @@ test "Effect review distinguishes replacement capacity from an unconfirmed rollb
 }
 
 ///|
+test "Direct Effect ledger only reports acknowledged reservation refusals as capacity" {
+  let confirmed = file_effect_terminal_failure(
+    NativeDirectRegisteredApplicationStop::DirectRegisteredLedgerReservationRefused,
+  ).unwrap()
+  assert_eq(
+    confirmed.diagnostic(),
+    (
+      "ACTQL_E_EXECUTION_LIMIT", "Preparing the Effect ledger exceeded the Run's capacity.",
+    ),
+  )
+  let uncertain : Array[NativeLocalAdoptionIssue] = [
+    Journal(CapacityExceeded),
+    Journal(
+      JournalStepFailed(
+        ScopeStep(@sqlite.Rollback, OriginalResourceScopePending, None),
+        Some(CapacityExceeded),
+      ),
+    ),
+    TransactionUnknown,
+    OriginalResourceScopePending,
+  ]
+  for original in uncertain {
+    assert_true(
+      file_effect_terminal_failure(
+        NativeDirectRegisteredApplicationStop::DirectRegisteredPreparation(
+          SavedEffectAnswerAdoption(original),
+        ),
+      )
+      is None,
+    )
+  }
+}
+
+///|
 test "Mock File acquisition preserves the CLI refusal without exposing the original path" {
   let issue : NativeClientSourceWorkIssue = RelationFile(
     Filesystem(Read("/private/project/mock/data.json")),

@@ -305,7 +305,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     { accepted, failure: None, evaluation_issuer, }
   } catch {
     failure => {
-      guard started is Some((accepted, start, operation, store)) else {
+      guard started is Some((accepted, start, operation, store)) &&
+        start.effect_work_start() is Some(work_start) else {
         raise failure
       }
       let _ = self.finish_failed_file_effect_in_original_read(
@@ -314,7 +315,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         submission.reference,
         operation,
         store,
-        start.effect_work_start(),
+        work_start,
         run,
         model.models,
         ports,
@@ -1034,7 +1035,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     NativeLocalStoreOperation,
     @publication_store.Store,
   ) -> Unit raise Error,
-) -> String raise Error {
+) -> String? raise Error {
   guard self.source_start is None &&
     self.scopes is Some([scope]) &&
     self.first._retained_models is [selected] &&
@@ -1130,11 +1131,17 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
         is Some(terminal) else {
         raise failure
       }
-      return terminal.wire()
+      return Some(terminal.wire())
     }
   }
   if published is Some(state) {
-    return state.wire()
+    return Some(state.wire())
+  }
+  if operation.receiver.run_stop_after_return is Some(_) &&
+    self.source_start is Some(start) &&
+    start.origin is ModelEffectContinuation(owner) &&
+    owner.ledger_revision is Some(_) {
+    return None
   }
   guard operation.receiver.run_stop_after_return is None &&
     self.source_review
@@ -1160,7 +1167,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     )
     .map(_ => None)
   })
-  producer.state_wire
+  Some(producer.state_wire)
 }
 
 ///|

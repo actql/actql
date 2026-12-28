@@ -411,7 +411,7 @@ pub fn NativeClientMockModelWork::original_model_renew_after_ms(
 ) -> Int64? {
   if self.resumption is None &&
     self.first_start is Some(start) &&
-    start.target_claim is Some(claim) &&
+    start.target_claim() is Some(claim) &&
     claim.entered &&
     claim.ledger_revision is None &&
     claim.replaced_wait is None {

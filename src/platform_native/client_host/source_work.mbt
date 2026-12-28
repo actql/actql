@@ -155,6 +155,14 @@ fn claim_native_client_retained_work_start(
 }
 
 ///|
+priv enum NativeClientWorkStartOrigin {
+  FirstPhysicalStart(Int64)
+  ObservedModelTerminal
+  TargetReadContinuation(NativeLocalTargetReadClaim)
+  ModelEffectContinuation(NativeLocalModelEffectClaim)
+}
+
+///|
 // Operational evidence of the original physical start. A recovery Read can
 // observe its saved revision for the same failure Write. The acknowledged
 // revision identifies the first-start CAS for the live owner's dispatch plan.
@@ -163,11 +171,29 @@ struct NativeClientWorkFirstStart {
   journal : NativeClientRunJournal
   request : @host.ClientRequestIdentity
   definition_cid : String
-  _retained_physical_start_revision : Int64?
-  target_claim : NativeLocalTargetReadClaim?
-  model_effect_claim : NativeLocalModelEffectClaim?
+  origin : NativeClientWorkStartOrigin
   mut target_reads : NativeLocalEffectReadPermits?
   mut observed_revision : Int64
+}
+
+///|
+fn NativeClientWorkFirstStart::first_physical_start_revision(
+  self : Self,
+) -> Int64? {
+  match self.origin {
+    FirstPhysicalStart(revision) => Some(revision)
+    _ => None
+  }
+}
+
+///|
+fn NativeClientWorkFirstStart::target_claim(
+  self : Self,
+) -> NativeLocalTargetReadClaim? {
+  match self.origin {
+    TargetReadContinuation(claim) => Some(claim)
+    _ => None
+  }
 }
 
 ///|
@@ -273,9 +299,7 @@ fn claim_native_client_retained_work_first_start_with_operations(
         journal,
         request,
         definition_cid,
-        _retained_physical_start_revision: Some(physical_start_revision),
-        target_claim: None,
-        model_effect_claim: None,
+        origin: FirstPhysicalStart(physical_start_revision),
         target_reads: None,
         observed_revision: record.revision,
       })
