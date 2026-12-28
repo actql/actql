@@ -197,8 +197,11 @@ async fn InstalledEvaluation::publish(
   self : Self,
   work : @installed_host.NativeClientMockModelWork,
   issuer : @installed_host.NativeClientMockModelWork,
+  entered : @installed_host.NativeClientMockModelWork,
 ) -> Unit noraise {
-  guard work.evaluation_subject() is Some((target, definition, authority)) else {
+  guard work.evaluation_subject(fresh=Some(entered))
+    is Some((target, definition, authority)) &&
+    self.targets.contains(target) else {
     return
   }
   let subject : Json = {

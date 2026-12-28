@@ -150,7 +150,11 @@ async fn InstalledLocalModelOwnership::publish_evaluation(
     None => self.work.get(0)
   }
   guard selected is Some(original) else { return }
+  let fresh = self.work
+    .iter()
+    .find_first(work => work.evaluation_subject() is Some(_))
+  guard fresh is Some(entered) else { return }
   for work in self.work {
-    evaluation.publish(work, original)
+    evaluation.publish(work, original, entered)
   }
 }
