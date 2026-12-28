@@ -7470,6 +7470,7 @@ pub(all) struct ClientJournalPhysicalWritePlan {
   mutations : FixedArray[ClientJournalPhysicalMutation]
   exact_replacement : ClientJournalPhysicalExactReplacement?
 }
+pub fn ClientJournalPhysicalWritePlan::matches_committed_state(Self, (String, String, Int64, Bytes) -> Bool) -> Bool
 pub fn ClientJournalPhysicalWritePlan::matches_successor(Self, (String, String, Int64, Bytes) -> Bool) -> Bool
 pub fn[E] ClientJournalPhysicalWritePlan::stage(Self, (FixedArray[ClientJournalPhysicalExactRow]) -> Result[Unit, E], (ClientJournalPhysicalExactReplacement) -> Result[Unit, E], (ClientJournalPhysicalMutation) -> Result[Bool, E], (ClientJournalPhysicalExactRow) -> Result[Bool, E], E) -> Result[Unit, E]
 

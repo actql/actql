@@ -171,6 +171,33 @@ pub fn ClientJournalPhysicalWritePlan::matches_successor(
 }
 
 ///|
+/// Confirm the committed successor and the guards that the Write left intact.
+/// A guard advanced by its own exact replacement or CAS is checked at the
+/// successor revision. Stage still checks every original guard before writing.
+pub fn ClientJournalPhysicalWritePlan::matches_committed_state(
+  self : Self,
+  matches : (String, String, Int64, Bytes) -> Bool,
+) -> Bool {
+  self.guards.all(guard_row => {
+    let { namespace_name, row, } = guard_row
+    if self.exact_replacement is Some(change) &&
+      change.original.namespace_name == namespace_name &&
+      change.original.row.key == row.key &&
+      change.original.row.revision == row.revision &&
+      change.original.row.body == row.body {
+      return true
+    }
+    self.mutations.any(change => {
+      change.target.namespace_name == namespace_name &&
+      change.target.key == row.key &&
+      change.expected_revision == Some(row.revision)
+    }) ||
+    matches(namespace_name, row.key, row.revision, row.body)
+  }) &&
+  self.matches_successor(matches)
+}
+
+///|
 /// One ordered group of mutually known targets in the same original read.
 /// Guards, if present, compare complete original bytes and revision before
 /// any target body is returned. The byte cap includes the response envelope.

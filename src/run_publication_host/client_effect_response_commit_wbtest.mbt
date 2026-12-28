@@ -78,3 +78,53 @@ test "Effect response confirmation requires an exact match and a returned Read" 
     Err("Read return failed"),
   )
 }
+
+///|
+test "committed Effect read checks the archived locator, Run successor and remaining guard" {
+  let run : ClientJournalPhysicalExactRow = {
+    namespace_name: "client_runs",
+    row: inventory_row("run", b"waiting", revision=10L),
+  }
+  let locator : ClientJournalPhysicalExactRow = {
+    namespace_name: "client_checkpoint_id_index",
+    row: inventory_row("checkpoint", b"active"),
+  }
+  let account : ClientJournalPhysicalExactRow = {
+    namespace_name: "client_local_grant_accounting",
+    row: inventory_row("account", b"current"),
+  }
+  let plan : ClientJournalPhysicalWritePlan = {
+    guards: [run, locator, account],
+    exact_replacement: Some({ original: run, revision: 11L, body: b"prepared", }),
+    mutations: [
+      {
+        target: {
+          namespace_name: locator.namespace_name,
+          key: locator.row.key,
+        },
+        expected_revision: Some(locator.row.revision),
+        body: b"archived",
+      },
+    ],
+  }
+  let records : Map[(String, String), (Int64, Bytes)] = Map([
+    ((run.namespace_name, run.row.key), (11L, b"prepared")),
+    ((locator.namespace_name, locator.row.key), (1L, b"archived")),
+    ((account.namespace_name, account.row.key), (0L, b"current")),
+  ])
+  let matches = (table, key, revision, body) => {
+    records.get((table, key)) == Some((revision, body))
+  }
+  assert_true(plan.matches_committed_state(matches))
+  records[(locator.namespace_name, locator.row.key)] = (1L, b"foreign archive")
+  assert_false(plan.matches_committed_state(matches))
+  records[(locator.namespace_name, locator.row.key)] = (1L, b"archived")
+  records[(account.namespace_name, account.row.key)] = (1L, b"changed")
+  assert_false(plan.matches_committed_state(matches))
+  records[(account.namespace_name, account.row.key)] = (0L, b"current")
+  assert_false(
+    { ..plan, guards: [{ ..locator, row: { ..locator.row, revision: 4L, }, }], }.matches_committed_state(
+      matches,
+    ),
+  )
+}

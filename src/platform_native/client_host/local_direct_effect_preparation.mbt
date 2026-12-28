@@ -616,8 +616,7 @@ fn NativeLocalJournalCapture::matches_direct_effect_owned_plan(
     queries.with_original_journal_snapshot(access.reads, () => {
       Ok(
         current(self) is Ok(_) &&
-        queries.match_journal_plan_guards(plan.guards) is Ok(_) &&
-        plan.matches_successor((table, key, revision, body) => {
+        plan.matches_committed_state((table, key, revision, body) => {
           (access.matches_row)(table, { key, revision, body, }) is Ok(true)
         }),
       )
