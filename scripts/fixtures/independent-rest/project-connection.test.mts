@@ -11,7 +11,8 @@ import type {RestConnectorOptions} from '@actql/local-node';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {createOwnedScratch} from '../../owned-scratch.mjs';
 import {observeOwnScopedStateFds} from '../external-rest/conformance.mjs';
-import {externalRestProvider} from '../external-rest/provider.fixture.mjs';
+import {externalRestProvider, projectCustomersQuery} from '../external-rest/provider.fixture.mjs';
+import {assertTimedRows, wallObservation} from '../external-rest/timed-inputs.fixture.mjs';
 import {publishStandardRestBarrier} from '../external-rest/publish-barrier.mjs';
 import {exerciseDecoderRefusals} from './decode-page-refusal.mjs';
 import {loadInstalledRestProject} from './installed-project.mjs';
@@ -134,13 +135,13 @@ async function restProject() {
     submit, submitViaCli, readCold, publish};
 }
 
-test('the public Project retains a two-page Run and cancels a later read at the held second page', async t => {
+type CustomerProvider = ReturnType<typeof externalRestProvider>;
+
+async function customerRestProject(t: TestContext, respond: (
+  request: Parameters<CustomerProvider['handle']>[0], nextPage: boolean, root: string
+) => ReturnType<CustomerProvider['handle']> | Promise<ReturnType<CustomerProvider['handle']>>) {
   const project = await restProject();
   const root = project.scratch.path;
-  const initial = externalRestProvider({pageSize: 2});
-  const cancelled = externalRestProvider({pageSize: 2});
-  const stop = new AbortController();
-  let provider = initial;
   const token = 'customer-rest-fixture-token';
   const site = await openHttpsExchangeFixture(t, {
     credential: {name: 'authorization', value: `Bearer ${token}`},
@@ -148,28 +149,40 @@ test('the public Project retains a two-page Run and cancels a later read at the 
       assert(request.authorized);
       assert.equal(request.body, '');
       assert(request.method && request.path);
-      const reply = provider.handle({method: request.method, target: request.path});
-      if (provider === cancelled && request.query.after !== undefined) {
-        await publishStandardRestBarrier(join(root, 'page2-entered.json'), JSON.stringify({page: 2, replyHeld: true}));
-        const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(30_000)]);
-        while (true) {
-          try { await access(join(root, 'cancel-returned.json')); break; }
-          catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            await delay(10, undefined, {signal});
-          }
-        }
-      }
+      const reply = await respond({method: request.method, target: request.path}, request.query.after !== undefined, root);
       return {status: reply.statusCode, rawBody: Buffer.from(reply.body)};
     }}],
   });
   t.after(() => project.scratch.close());
-  const descriptor = join(root, 'case.json');
   const definition = join(root, 'customers.json');
   const connection = {connector: 'acme', definition: './customers.json', api_origin: site.origin, ca_path: site.caPath,
     credentials: {token: {path: './customers.token'}}};
   await writeFile(definition, await readFile(new URL('./customers.json', import.meta.url)), {flag: 'wx'});
   await writeFile(join(root, 'customers.token'), token, {mode: 0o600, flag: 'wx'});
+  return {project, root, site, definition, connection};
+}
+
+test('the public Project retains a two-page Run and cancels a later read at the held second page', async t => {
+  const initial = externalRestProvider({pageSize: 2});
+  const cancelled = externalRestProvider({pageSize: 2});
+  const stop = new AbortController();
+  let provider = initial;
+  const {project, root, site, definition, connection} = await customerRestProject(t, async (request, nextPage, root) => {
+    const reply = provider.handle(request);
+    if (provider === cancelled && nextPage) {
+      await publishStandardRestBarrier(join(root, 'page2-entered.json'), JSON.stringify({page: 2, replyHeld: true}));
+      const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(30_000)]);
+      while (true) {
+        try { await access(join(root, 'cancel-returned.json')); break; }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+          await delay(10, undefined, {signal});
+        }
+      }
+    }
+    return reply;
+  });
+  const descriptor = join(root, 'case.json');
   await writeFile(descriptor, JSON.stringify({family: 'rest', connection: 'crm', consumerRoot: project.consumer,
     installation: {directory: project.directory}, outputRoot: root, stateRoots: [project.directory]}), {flag: 'wx'});
   const run = async (phase: 'read' | 'saved' | 'cancel') => {
@@ -210,6 +223,51 @@ test('the public Project retains a two-page Run and cancels a later read at the 
   const next = JSON.parse(await readFile(join(root, 'cancel', 'original-reference-before-cancel.json'), 'utf8'));
   assert.notDeepEqual(next, reference);
   cancelled.assertRequests();
+  assert.equal(site.seen().length, 4);
+  project.scratch.passed();
+});
+
+test('adopted REST retains one invocation timestamp across both pages and cold CLI and SDK reads', async t => {
+  const sdkProvider = externalRestProvider({pageSize: 2});
+  const cliProvider = externalRestProvider({pageSize: 2});
+  let provider = sdkProvider;
+  const {project, root, site, definition, connection} = await customerRestProject(t, request => provider.handle(request));
+  await project.select('crm', connection);
+  await project.publish();
+  await unlink(definition);
+  assert.deepEqual(site.seen(), []);
+
+  const descriptor = join(root, 'timed-case.json');
+  await writeFile(descriptor, JSON.stringify({requestKind: 'source', connection: 'crm',
+    consumerRoot: project.consumer, installation: {directory: project.directory},
+    outputRoot: root, stateRoots: [project.directory]}), {flag: 'wx'});
+  const runSdk = async (phase: 'read' | 'saved') => {
+    const child = execute(process.execPath, [
+      fileURLToPath(new URL('../external-rest/timed-consumer.mjs', import.meta.url)), descriptor, phase,
+    ], {cwd: root, timeout: 45_000, maxBuffer: 64 * 1024});
+    await child;
+    assert(child.child.pid);
+    return child.child.pid;
+  };
+  const initial = await runSdk('read');
+  sdkProvider.assertRequests();
+  assert.notEqual(await runSdk('saved'), initial);
+  sdkProvider.assertRequests();
+  assert.equal(site.seen().length, 2);
+
+  provider = cliProvider;
+  await writeFile(join(root, 'timed-customers.sql'), projectCustomersQuery('crm', true), {flag: 'wx'});
+  const before = wallObservation();
+  const original = await project.submitViaCli('timed-customers.sql');
+  assert.notDeepEqual(original.run, JSON.parse(await readFile(join(root, 'read', 'original-reference.json'), 'utf8')));
+  const originalRows = await project.readCold(original, 'timed-cli-first-read', 'rows');
+  assertTimedRows(originalRows, {requestKind: 'source', phase: 'read', before, after: wallObservation()});
+  cliProvider.assertRequests();
+  const beforeSaved = wallObservation();
+  const savedRows = await project.readCold(original, 'timed-cli-saved-read', 'rows');
+  assertTimedRows(savedRows, {requestKind: 'source', phase: 'saved',
+    before: beforeSaved, after: wallObservation(), originalRows});
+  cliProvider.assertRequests();
   assert.equal(site.seen().length, 4);
   project.scratch.passed();
 });
