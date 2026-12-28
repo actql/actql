@@ -46,6 +46,7 @@ type Scenario = Readonly<{
   rows: readonly Row[];
   hostOrder?: true;
   paged?: true;
+  expectedPages: readonly number[];
   expected: readonly Row[] | 'duplicate';
 }>;
 const resource = 'usage_30d';
@@ -65,14 +66,18 @@ const fields = [
 const maskedDuplicates: readonly Row[] = [['a1', '2', 'visible'], ['a2', '4', 'hidden-1'], ['a2', '7', 'hidden-2']];
 const cases: readonly Scenario[] = [
   {name: 'keyless original WHERE delegates', key: 'keyless', rows: maskedDuplicates,
-    expected: [maskedDuplicates[0]]},
-  {name: 'keyed original WHERE refuses duplicates outside the predicate', key: 'single',
-    rows: maskedDuplicates, expected: 'duplicate'},
+    expectedPages: [1], expected: [maskedDuplicates[0]]},
+  {name: 'keyed original WHERE excludes duplicates outside the predicate', key: 'single',
+    rows: maskedDuplicates, expectedPages: [1], expected: [maskedDuplicates[0]]},
+  {name: 'keyed original WHERE refuses duplicates inside the predicate', key: 'single',
+    rows: [['a1', '2', 'visible-1'], ['a2', '4', 'hidden'], ['a1', '7', 'visible-2']],
+    expectedPages: [2], expected: 'duplicate'},
   {name: 'Host rejects the same key on different pages', key: 'single', hostOrder: true, paged: true,
-    rows: [['a1', '2', 'first page'], ['a2', '4', 'other row'], ['a1', '7', 'second page']], expected: 'duplicate'},
+    rows: [['a1', '2', 'first page'], ['a2', '4', 'other row'], ['a1', '7', 'second page']],
+    expectedPages: [2, 1], expected: 'duplicate'},
   {name: 'Host breaks ties by the complete compound key across pages', key: 'composite', hostOrder: true, paged: true,
     rows: [['a1', '9', 'later'], ['a2', '0', 'last'], ['a1', '2', 'first']],
-    expected: [['a1', '2', 'first'], ['a1', '9', 'later'], ['a2', '0', 'last']]},
+    expectedPages: [2, 1], expected: [['a1', '2', 'first'], ['a1', '9', 'later'], ['a2', '0', 'last']]},
 ];
 
 async function fixture(t: TestContext, scenario: Scenario) {
@@ -233,8 +238,8 @@ for (const scenario of cases) {
         run: run.ref, statement: value.submitted?.statement, pages: pageSizes,
         result: state.status, error: state.terminal_error}));
       assert.equal(state.control?.physical_stop, 'confirmed', JSON.stringify(state));
-      assert.equal(value.submitted?.statement, scenario.key === 'keyless' ? sql + remotePredicate : sql);
-      assert.deepEqual(pageSizes, scenario.paged ? [2, 1] : [scenario.key === 'keyless' ? 1 : 3]);
+      assert.equal(value.submitted?.statement, scenario.hostOrder ? sql : sql + remotePredicate);
+      assert.deepEqual(pageSizes, scenario.expectedPages);
       assert.deepEqual(value.provider.seen().map(request => request.method),
         ['POST', ...Array<string>((bigQuery ? 2 : 1) + (scenario.paged ? 1 : 0)).fill('GET')]);
       if (scenario.expected === 'duplicate') {

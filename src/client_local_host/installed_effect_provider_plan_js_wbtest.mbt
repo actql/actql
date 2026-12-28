@@ -1006,7 +1006,7 @@ test "SQL prefilter uses the checked Source and falls back when the request does
       ("tag = 'a1'", None, None),
       ("name = 'é'", None, None),
       ("name = 'a1' AND 1 / id > 0", None, None),
-      ("name = 'a1'", Some(key), None),
+      ("name = 'a1'", Some(key), Some("\"name\" = 'a1'")),
     ] {
     let declaration = @row_source_host.generate_relation_row_declaration(
       "operation-source",
