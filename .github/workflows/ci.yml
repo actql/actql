@@ -1224,6 +1224,8 @@ jobs:
     needs: [select-targets, client-packages, native-cli-linux-local, python-wheels]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && (needs.select-targets.outputs.profile == 'full' || inputs.diagnostic_job == 'phase2-source-run') && needs.client-packages.result == 'success' && needs.native-cli-linux-local.outputs['local-release-ready'] == 'true' }}
     runs-on: ubuntu-24.04
+    env:
+      ACTQL_TEST_MI1_ONLY: ${{ inputs.diagnostic_job == 'phase2-source-run' && github.ref == 'refs/heads/diagnostics/y-mi1-salesforce-99a37093ef' }}
     # This job runs each packed connector suite in sequence with its own case deadlines.
     timeout-minutes: 30
     steps:
@@ -1283,68 +1285,82 @@ jobs:
           python="$RUNNER_TEMP/phase2-source-python/bin/python"
           "$python" -I -m pip install --disable-pip-version-check "$directory/$wheel"
           printf 'ACTQL_CONNECTOR_ADDITION_PYTHON=%s\n' "$python" >> "$GITHUB_ENV"
+      - name: Exercise classified Salesforce Source INFER through installed CLI, SDK, and HTTPS
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY == 'true' }}
+        env:
+          ACTQL_TEST_MI1_SALESFORCE_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
+          ACTQL_TEST_MI1_SOURCE_SHA: ${{ github.sha }}
+        run: |
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_MI1_SALESFORCE_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --input-type=module <<'NODE'
+          import {runFocusedTests} from './scripts/test-execution.mjs';
+          process.exitCode = runFocusedTests('node', [
+            '--test-concurrency=1',
+            'adapters/connectors/salesforce/test/adopted-salesforce-classified-infer.fixture.mjs',
+          ], {timeout: 240000, expectedTests: 5, requireAllPassed: true});
+          NODE
       - name: Exercise an external REST definition through the installed CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         env:
           ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
         run: node scripts/check-connector-addition.mjs --public-rest
       - name: Exercise installed Source Runs through the CLI, SDK, and HTTPS
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so"
       - name: Exercise adopted terminal serialization through the installed CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --terminal-serialization-capacity
       - name: Exercise approved Project File Store through the installed CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-file-store
       - name: Exercise one approved ordered File Model Effect through the installed SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --ordered-file-model-effect
       - name: Exercise one ordered Mock Model Effect through the installed CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --ordered-mock-model-effect
       - name: Exercise three ordered Mock Model occurrences through the installed CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --ordered-mock-model-effect-three-stage
       - name: Exercise the original installed File Source queries through the CLI
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_CLIENT_LAUNCHER="$consumer/node_modules/actql/bin/actql.mjs"
           export ACTQL_TEST_NATIVE_CLIENT_BINARY="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test scripts/test-native-file-source-queries.test.mjs
       - name: Exercise installed BigQuery Job custody through the SDK and another process
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_BIGQUERY_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_BIGQUERY_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test --test-concurrency=1 adapters/connectors/bigquery/test/adopted-bigquery-job.fixture.mjs
       - name: Exercise an adopted Snowflake statement through the SDK and Native CLI
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_SNOWFLAKE_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_SNOWFLAKE_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
@@ -1352,7 +1368,7 @@ jobs:
             adapters/connectors/snowflake/test/adopted-snowflake-a9.fixture.mjs \
             adapters/connectors/snowflake/test/adopted-snowflake-a9-native.fixture.mjs
       - name: Exercise installed Calendar Source Runs through the CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_CALENDAR_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_CALENDAR_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
@@ -1360,7 +1376,7 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 240 --kill-grace-seconds 5 \
             -- adapters/connectors/calendar/test/calendar-adopted-list.fixture.mjs
       - name: Exercise installed Gmail Source Runs through the CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_GMAIL_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GMAIL_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
@@ -1368,7 +1384,7 @@ jobs:
             adapters/connectors/gmail/test/gmail-adopted-threads.fixture.mjs \
             adapters/connectors/gmail/test/gmail-adopted-labels.fixture.mjs
       - name: Exercise installed HubSpot Source and Effect Runs through the CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_HUBSPOT_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_HUBSPOT_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
@@ -1377,7 +1393,7 @@ jobs:
             adapters/connectors/hubspot/test/adopted-hubspot-source.fixture.mjs \
             adapters/connectors/hubspot/test/adopted-hubspot-update.fixture.mjs
       - name: Exercise installed Kintone Source and Effect Runs through the CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_KINTONE_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_KINTONE_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
@@ -1402,24 +1418,24 @@ jobs:
             adapters/connectors/kintone/test/installed-mutation-http.test.mjs \
             "$approval/adapters/connectors/kintone/test/adopted-kintone-delete.fixture.mjs"
       - name: Exercise installed Notion Source Runs through the CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_NOTION_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_NOTION_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test adapters/connectors/notion/test/notion-adopted-users.fixture.mjs
       - name: Exercise an adopted Slack project connection through the CLI and SDK
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         env:
           ACTQL_TEST_SLACK_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
         run: node --test adapters/connectors/slack/test/project-slack-connection.fixture.mjs
       - name: Exercise installed GitHub Source Runs through the CLI, SDK, and HTTPS
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_GITHUB_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GITHUB_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test --test-concurrency=1 adapters/connectors/github/test/github-adopted-read.fixture.mjs
       - name: Exercise installed GitHub comments through the CLI, SDK, and HTTPS
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.ACTQL_TEST_MI1_ONLY != 'true' }}
         run: |
           export ACTQL_TEST_GITHUB_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_GITHUB_SOURCE_SHA="$(git rev-parse HEAD)"
