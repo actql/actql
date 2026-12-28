@@ -8448,6 +8448,7 @@ pub struct ClientModelResumeInputOriginal {
   descriptor_wire : String
   call_scope_snapshot_wire : String
   rows : ReadOnlyArray[String]
+  has_evaluation_original : Bool
   evaluation : ClientSavedModelEvaluationInput?
 }
 

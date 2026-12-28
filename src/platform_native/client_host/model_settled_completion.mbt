@@ -53,6 +53,17 @@ fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
 }
 
 ///|
+/// A cold observer may look for a confirmed cancellation overrun. An
+/// unsettled preflight alone gives it no stop evidence to check.
+fn NativeModelRecoveryInventory::can_check_observed_recovery_anchor(
+  self : Self,
+  cancelling~ : Bool,
+  unsettled_preflight~ : Bool,
+) -> Bool {
+  self.is_complete() || (cancelling && !unsettled_preflight)
+}
+
+///|
 // A File continuation may reconstruct a completed prefix, never fill a hole
 // in it. The saved Read already checked each settlement against its ordinal.
 fn NativeModelRecoveryInventory::can_replay_file_predecessor(
@@ -560,15 +571,19 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                   .map(_ => Some(ReconciliationRequired(run)))
               }
             }
-            if settled_only && !cancelling && !inventory.is_complete() {
+            let unsettled_preflight = input.has_evaluation_original &&
+              inventory.is_unsettled_preflight()
+            if settled_only &&
+              !inventory.can_check_observed_recovery_anchor(
+                cancelling~,
+                unsettled_preflight~,
+              ) {
               return Ok(None)
             }
             // An optional locator may precede slot zero's settlement. Under
             // the original census, that scope is still an unentered or
             // unanswered successor, not a recovered response.
-            if !cancelling &&
-              input.evaluation is Some(_) &&
-              inventory.is_unsettled_preflight() {
+            if !cancelling && unsettled_preflight {
               guard preflight_input is None else { return Err(CustodyLost) }
               preflight_input = Some(input)
               continue
