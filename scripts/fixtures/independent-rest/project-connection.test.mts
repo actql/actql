@@ -460,9 +460,28 @@ ${error.stderr ?? ''}`));
 
 test('one adopted external REST connection joins two named Sources through CLI and SDK', async t => {
   const project = await restProject();
-  t.after(() => project.scratch.close());
   const root = project.scratch.path;
   const token = 'harbor-shared-fixture-token';
+  const original = JSON.parse(await readFile(new URL('./connector.json', import.meta.url), 'utf8'));
+  const entries = original.sources.entries;
+  const inspections = {
+    ...entries,
+    read: {method: 'GET', path: '/v1/inspections'},
+    pagination: {kind: 'single', items: ['inspections']},
+  };
+  const definition = {...original, id: 'harbor', sources: {entries, inspections}};
+  const authored = JSON.stringify(definition);
+  await writeFile(join(root, 'harbor.json'), authored, {flag: 'wx'});
+  await writeFile(join(root, 'harbor.token'), token, {mode: 0o600, flag: 'wx'});
+  await writeFile(join(root, 'invalid-harbor.json'), JSON.stringify({
+    ...definition, sources: {...definition.sources, inspections: {...inspections, uniqueKey: 'missing'}},
+  }), {flag: 'wx'});
+  await assert.rejects(project.native('connector', 'build', 'invalid-harbor.json', 'invalid-harbor'),
+    (error: Error) => /InvalidRestConnectorDefinition/u.test(error.message));
+  await assert.rejects(access(join(root, 'invalid-harbor')), {code: 'ENOENT'});
+  await project.native('connector', 'build', 'harbor.json', 'harbor');
+  const packaged = join(root, 'harbor', 'connector.json');
+  assert.equal(await readFile(packaged, 'utf8'), authored);
   const provider = await openHttpsExchangeFixture(t, {
     credential: {name: 'authorization', value: `Bearer ${token}`},
     routes: [
@@ -485,26 +504,7 @@ test('one adopted external REST connection joins two named Sources through CLI a
       }},
     ],
   });
-  const original = JSON.parse(await readFile(new URL('./connector.json', import.meta.url), 'utf8'));
-  const entries = original.sources.entries;
-  const inspections = {
-    ...entries,
-    read: {method: 'GET', path: '/v1/inspections'},
-    pagination: {kind: 'single', items: ['inspections']},
-  };
-  const definition = {...original, id: 'harbor', sources: {entries, inspections}};
-  const authored = JSON.stringify(definition);
-  await writeFile(join(root, 'harbor.json'), authored, {flag: 'wx'});
-  await writeFile(join(root, 'harbor.token'), token, {mode: 0o600, flag: 'wx'});
-  await writeFile(join(root, 'invalid-harbor.json'), JSON.stringify({
-    ...definition, sources: {...definition.sources, inspections: {...inspections, uniqueKey: 'missing'}},
-  }), {flag: 'wx'});
-  await assert.rejects(project.native('connector', 'build', 'invalid-harbor.json', 'invalid-harbor'),
-    (error: Error) => /InvalidRestConnectorDefinition/u.test(error.message));
-  await assert.rejects(access(join(root, 'invalid-harbor')), {code: 'ENOENT'});
-  await project.native('connector', 'build', 'harbor.json', 'harbor');
-  const packaged = join(root, 'harbor', 'connector.json');
-  assert.equal(await readFile(packaged, 'utf8'), authored);
+  t.after(() => project.scratch.close());
   await project.select('dock', {
     connector: 'harbor', definition: './harbor/connector.json', api_origin: provider.origin, ca_path: provider.caPath,
     credentials: {token: {path: './harbor.token'}},

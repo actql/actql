@@ -139,11 +139,7 @@ pub fn external_rest_source_registration(
     guard definitions is [first, ..] && first.connector == name else {
       return Err(InvalidConnector)
     }
-    let registration = match definitions {
-      [definition] =>
-        declared_rest_source_registration(name, () => Ok(definition))
-      _ => rest_source_registration(name, RestSources(definitions))
-    }
+    let registration = rest_source_registration(name, RestSources(definitions))
     Ok((registration, first.transform is Some(_)))
   })
 }
