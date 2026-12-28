@@ -814,10 +814,11 @@ import {optionalEffectSubmission, optionalEffectExpectations} from './two-source
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';
 const step = process.argv[2];
+const immediateSeed = step === 'immediate-seed-root';
 let targetOperation = step;
 const immediateAfterApproval = process.env.PACKED_IMMEDIATE_AFTER_APPROVAL === '1';
 const immediateAfterModel = immediateAfterApproval && modelApproval;
-const authorization = JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
+const authorization = immediateSeed ? {} : JSON.parse(readFileSync(process.env.PACKED_EFFECT_AUTHORIZATION ??
   (process.env.PACKED_TARGET_READ_APPROVAL === '1'
     ? 'target-read-authorization.json' : 'authorization.json'), 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
@@ -883,7 +884,8 @@ const adoptedSourceEffect = process.env.PACKED_ADOPTED_SOURCE_EFFECT === '1';
 const adoptedSourceOnly = process.env.PACKED_ADOPTED_SOURCE_ONLY === '1';
 const adoptedSource = adoptedSourceEffect || adoptedSourceOnly;
 const adoptedDuckDb = process.env.PACKED_ADOPTED_DUCKDB === '1';
-const installation = installedEffect || adoptedSource ? {
+const installation = immediateSeed ? {directory: process.env.ACTQL_LOCAL_STATE_DIR}
+  : installedEffect || adoptedSource ? {
   directory: process.env.ACTQL_LOCAL_STATE_DIR,
   ...(adoptedSourceOnly ? {} : {resolveEffectSecret: async () => ${JSON.stringify(token)}}),
   authorization: {observe: authorization.observe},
@@ -921,7 +923,7 @@ let remoteHost;
 let remoteServer;
 let denyEffectAfterConnect;
 let deniedAccountReads = 0;
-const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
+const immediateStep = immediateSeed || step === 'immediate-submit' || step === 'immediate-reopen';
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
   ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3')) : undefined;
 const adoptedEffectOriginal = installedEffect || adoptedSourceEffect
@@ -1051,8 +1053,9 @@ try {
     assert.equal(installation.sourceProfilePath, undefined);
     assert.equal(installation.effectProfilePath, undefined);
     console.log('combined-root-ready');
-  } else if (step === 'immediate-seed-root') {
-    assert.equal(installation.effectProfilePath, undefined);
+  } else if (immediateSeed) {
+    assert.equal(connection.mode, 'local');
+    assert.deepEqual(installation, {directory: process.env.ACTQL_LOCAL_STATE_DIR});
     console.log('combined-root-ready');
   } else if (step === 'submit' || step === 'immediate-submit' || step === 'commit-refusal-submit') {
     const denied = step === 'commit-refusal-submit';
@@ -2654,12 +2657,16 @@ try {
         ACTQL_LOCAL_EFFECT_PROFILE: profile, PACKED_EFFECT_AUTHORIZATION: authorization,
         PACKED_EFFECT_PUBLICATION: publication, PACKED_IMMEDIATE_AFTER_APPROVAL: '1',
         ...(process.env.TMPDIR === undefined ? {} : {TMPDIR: process.env.TMPDIR})};
-      const seed: NodeJS.ProcessEnv = {...directInput, PACKED_IMMEDIATE_AFTER_APPROVAL: '0',
-        PACKED_COMPOSED_INFER: '0', PACKED_ADOPTED_EFFECT: '0', PACKED_ADOPTED_DUCKDB: '0'};
-      delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
+      // The unadopted control has its own Root. The adoption below still
+      // creates the Project and its configuration through the normal fixture.
+      const seed: NodeJS.ProcessEnv = {HOME: childEnvironment.HOME, PATH: childEnvironment.PATH,
+        ACTQL_LOCAL_STATE_DIR: join(root, prefix + '-unadopted'), PACKED_RCE_TRANSPORT: 'local',
+        ...(directInput.TMPDIR === undefined ? {} : {TMPDIR: directInput.TMPDIR})};
       const beforeSeed = server.seen.length;
+      const modelsBeforeSeed = server.modelRequests();
       assert.equal((await runChild('effect-run.mjs', seed, ['immediate-seed-root'])).trim(), 'combined-root-ready');
       assert.equal(server.seen.length, beforeSeed, 'opening without an Effect performs no provider I/O');
+      assert.equal(server.modelRequests(), modelsBeforeSeed, 'opening without an Effect makes no Model request');
       await runChild('publish-effect.mjs', directInput);
       const direct = modelApproval
         ? await adoptPackedEffect(directInput, originalProfile, publication, allowed)
