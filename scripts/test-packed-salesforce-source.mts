@@ -790,8 +790,9 @@ const targetReadApproval = process.env.PACKED_TARGET_READ_APPROVAL === '1';
 const targetReadCombined = process.env.PACKED_TARGET_READ_COMBINED === '1';
 const expiredTargetRecovery = process.argv[2] === 'target-resume-expired';
 const tamperedTargetRecovery = process.argv[2] === 'target-resume-tampered';
-const expiredGraphRecovery = process.env.PACKED_GRAPH_PAST_DEADLINE === '1';
-if (expiredTargetRecovery || expiredGraphRecovery) {
+const expiredEffectRecovery = process.env.PACKED_EFFECT_PAST_DEADLINE === '1';
+const recordEffectDeadline = process.env.PACKED_RECORD_EFFECT_DEADLINE === '1';
+if (expiredTargetRecovery || expiredEffectRecovery) {
   const expiry = expiredTargetRecovery
     ? Number(readFileSync('target-approval-expiry', 'utf8'))
     : Date.parse(JSON.parse(readFileSync('effect-deadline.json', 'utf8')).expiresAt) + 100;
@@ -1421,6 +1422,13 @@ try {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const [checkpoint] = (await client.checkpoints()).items;
     assert.equal(checkpoint.kind, 'effect_set');
+    if (recordEffectDeadline) {
+      const deadline = JSON.parse(readFileSync('effect-deadline.json', 'utf8'));
+      assert.deepEqual(ref, deadline.ref);
+      assert.equal(checkpoint.checkpointCid, deadline.checkpointCid);
+      assert.equal(checkpoint.expiresAt, deadline.expiresAt);
+      assert.ok(Date.parse(checkpoint.expiresAt) > Date.now());
+    }
     if (modelApproval) assert.deepEqual(checkpoint, JSON.parse(readFileSync(
       'model-effect-checkpoint.json', 'utf8')),
     'restart retains the separate Effect Checkpoint');
@@ -1740,11 +1748,20 @@ try {
       assert.deepEqual(repeated.ref, execution.ref,
         'resubmitting the same request must retain the original Run');
     }
-    if (graphFamily || process.env.PACKED_CHECKPOINT_TTL_MS !== undefined) {
+    if (graphFamily || recordEffectDeadline || process.env.PACKED_CHECKPOINT_TTL_MS !== undefined) {
       const [checkpoint] = (await client.checkpoints()).items;
       assert.equal(checkpoint.kind, 'effect_set');
+      if (recordEffectDeadline) {
+        assert.equal(checkpoint.subject.runDefinitionCid, execution.ref.runDefinitionCid);
+        assert.equal(checkpoint.subject.runId, state.run_id);
+        assert.ok(Date.parse(checkpoint.expiresAt) > Date.now());
+        const lookup = await client.lookupSubmission(submission.submissionRef);
+        assert.deepEqual(lookup.submissionRef, submission.submissionRef);
+        assert.equal(lookup.kind, 'ready');
+        assert.deepEqual(lookup.admission.ref, execution.ref);
+      }
       writeFileSync('effect-deadline.json', JSON.stringify({ref: execution.ref,
-        expiresAt: checkpoint.expiresAt}));
+        checkpointCid: checkpoint.checkpointCid, runId: state.run_id, pid: process.pid, expiresAt: checkpoint.expiresAt}));
     }
     if (optionalKind && !optionalEnabled) {
       assert.deepEqual((await client.checkpoints()).items, []);
@@ -1764,7 +1781,8 @@ try {
       assert.equal(state.result_available, false);
     }
     const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
-    if (!expiredGraphRecovery) {
+    // The submission epoch can expire with the original Run deadline.
+    if (!expiredEffectRecovery) {
       const lookup = await client.lookupSubmission(submission.submissionRef);
       assert.deepEqual(lookup.submissionRef, submission.submissionRef);
       assert.equal(lookup.kind, 'ready');
@@ -3329,9 +3347,12 @@ try {
       console.log('packed ' + transport + ' composed lost Effect response → reconciliation without resend passed');
       for (const boundary of ['expired-checkpoint', 'current-denial', 'valid-approval-after-answer-deadline']) {
         server.target.name = 'prior-name';
+        const recordDeadline = compositionKind === 'infer' && boundary !== 'current-denial';
+        const useStoredDeadline = boundary !== 'current-denial' && (graphFamily !== undefined || recordDeadline);
         const scenario: ProfileEnvironment = {...rceEnvironment,
           ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport + '-' + boundary),
-          ...(!graphFamily && boundary !== 'current-denial'
+          ...(recordDeadline ? {PACKED_RECORD_EFFECT_DEADLINE: '1'} : {}),
+          ...(!useStoredDeadline && boundary !== 'current-denial'
             ? {PACKED_CHECKPOINT_TTL_MS: '30000'} : {})};
         const environment = await adoptComposition(scenario);
         const writesBefore = patches().length;
@@ -3348,9 +3369,12 @@ try {
           assert.equal(patches().length, writesBefore,
             'committing approval cannot itself send the Effect');
           const approved = boundary === 'valid-approval-after-answer-deadline';
-          const recovery = graphFamily && boundary !== 'current-denial'
-            ? {...environment, PACKED_GRAPH_PAST_DEADLINE: '1'} : environment;
-          if (!graphFamily && boundary !== 'current-denial') {
+          const deadline = recordDeadline
+            ? JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8')) : undefined;
+          const recovery = useStoredDeadline
+            ? {...environment, PACKED_EFFECT_PAST_DEADLINE: '1'} : environment;
+          let previousPid = deadline?.pid;
+          if (!useStoredDeadline && boundary !== 'current-denial') {
             const checkpoint = JSON.parse(await readFile(join(root, 'effect-deadline.json'), 'utf8'));
             const until = Date.parse(checkpoint.expiresAt);
             assert.ok(Number.isFinite(until), 'wait for the actual public Checkpoint deadline');
@@ -3362,8 +3386,16 @@ try {
             const args = boundary === 'expired-checkpoint'
               ? ['rce-resume', 'expired-on-connect']
               : restart === 0 ? ['rce-resume', 'apply'] : ['rce-resume'];
+            const requestsBeforeResume = server.seen.length;
             const done = JSON.parse((await runChild('effect-run.mjs', recovery,
               args)).trim());
+            if (deadline) {
+              assert.deepEqual(done.ref, deadline.ref);
+              assert.equal(done.runId, deadline.runId);
+              assert.notEqual(done.pid, previousPid);
+              previousPid = done.pid;
+              if (!approved || restart > 0) assert.equal(server.seen.length, requestsBeforeResume);
+            }
             // The common waiting-exit contract cancels an unanswered expired
             // Checkpoint; resumed current-authority refusal fails before send.
             const expectedStatus = approved ? 'succeeded'
