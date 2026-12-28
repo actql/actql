@@ -9,33 +9,7 @@ import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {CLIENT_PACKAGES, checkoutState, packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const before = checkoutState(repository);
-assert.equal(before.clean, true, 'O3 packages must represent a clean fixed revision');
-await withPackedQueryEvidence({scratch: join(repository, '..', '.codex-scratch'), revision: before.revision,
-  githubOutput: process.env.GITHUB_OUTPUT, keepArtifacts: process.argv.includes('--keep-artifacts')},
-async ({root, directory, run, recordTarball}) => {
-  console.log(`Packed INFER evaluation evidence: ${directory}`);
-  const env = {...process.env, npm_config_cache: packedNpmCache(root)};
-  const pack = (name: string) => run('npm', ['pack', '--pack-destination', root, '--json'],
-    {cwd: join(repository, 'packages', name), env, timeout: 600000});
-  await packClientPackages({repository, destination: root, pack: async name => {
-    await packedClientPackage({repository, name, destination: root, pack: () => pack(name)});
-    recordTarball(join(root, `actql-${name}-0.0.0-development.tgz`));
-  }});
-  pack('otel-node');
-  const optional = join(root, 'actql-otel-node-0.0.0-development.tgz');
-  recordTarball(optional);
-  assert.deepEqual(checkoutState(repository), before);
-  await writeFile(join(directory, 'optional-otel-package.json'), JSON.stringify({revision: before.revision,
-    sha256: createHash('sha256').update(await readFile(optional)).digest('hex')}, null, 2) + '\n');
-  await writeFile(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
-  run('npm', ['install', '--ignore-scripts', '--no-save', await pinnedDuckDBPackage(repository),
-    ...[...CLIENT_PACKAGES, 'otel-node'].map(name => join(root, `actql-${name}-0.0.0-development.tgz`))],
-  {cwd: root, env, timeout: 240000});
-  await writeFile(join(root, 'infer-evidence.typecheck.mts'), await readFile(join(repository, 'packages/node/infer-evidence.typecheck.mts')));
-  run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
-    '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2022', 'infer-evidence.typecheck.mts'],
-  {cwd: root, env, timeout: 60000});
+async function prepareEvaluationConsumer(root: string, directory: string, revision: string) {
   const files = [
     'adapters/host-node/infer-evaluation-public.test.mjs',
     'adapters/host-node/fixtures/infer-checkpoint-exit.fixture.mjs',
@@ -69,19 +43,55 @@ async ({root, directory, run, recordTarball}) => {
     copied[name] = {sourceSha256: createHash('sha256').update(source).digest('hex'),
       externalSha256: createHash('sha256').update(external).digest('hex')};
   }
-  await writeFile(join(directory, 'external-consumer-files.json'), JSON.stringify({revision: before.revision, copied}, null, 2) + '\n');
+  await writeFile(join(directory, 'external-consumer-files.json'), JSON.stringify({revision: revision, copied}, null, 2) + '\n');
   const environment = join(root, 'base-environment.json');
   await writeFile(environment, await readFile(join(repository, 'spec/local-check-environment.json')));
   const sourceEnvironment = join(root, 'source-environment.json');
   await writeFile(sourceEnvironment, await readFile(join(repository, 'adapters/host-node/fixtures/query-amount-environment.json')));
   const inputs = join(root, 'evaluation-acceptance-inputs.json');
-  await writeFile(inputs, JSON.stringify({revision: before.revision, preserveArtifacts: true, evidenceDirectory: directory,
+  await writeFile(inputs, JSON.stringify({revision: revision, preserveArtifacts: true, evidenceDirectory: directory,
     client: '@actql/node', httpHost: '@actql/local-node/http-host', observation: '@actql/otel-node',
     inferFixture: pathToFileURL(join(root, 'scripts/fixtures/installed-infer-fixture.mjs')).href,
     providerFixture: pathToFileURL(join(root, 'scripts/fixtures/model-provider-binding-fixture.mjs')).href,
     sourceInferFixture: pathToFileURL(join(root, 'scripts/fixtures/source-multi-infer-evidence.mjs')).href,
     duckdbRequire: pathToFileURL(join(root, 'package.json')).href,
     sourceEnvironment, environment}));
+  return inputs;
+}
+
+const before = checkoutState(repository);
+assert.equal(before.clean, true, 'O3 packages must represent a clean fixed revision');
+if (process.argv[2] === '--prepare-installed-source-evidence') {
+  const [root, directory, revision] = process.argv.slice(3);
+  assert(root && directory && revision === before.revision);
+  await mkdir(directory, {recursive: true});
+  console.log(await prepareEvaluationConsumer(root, directory, revision));
+} else await withPackedQueryEvidence({scratch: join(repository, '..', '.codex-scratch'), revision: before.revision,
+  githubOutput: process.env.GITHUB_OUTPUT, keepArtifacts: process.argv.includes('--keep-artifacts')},
+async ({root, directory, run, recordTarball}) => {
+  console.log(`Packed INFER evaluation evidence: ${directory}`);
+  const env = {...process.env, npm_config_cache: packedNpmCache(root)};
+  const pack = (name: string) => run('npm', ['pack', '--pack-destination', root, '--json'],
+    {cwd: join(repository, 'packages', name), env, timeout: 600000});
+  await packClientPackages({repository, destination: root, pack: async name => {
+    await packedClientPackage({repository, name, destination: root, pack: () => pack(name)});
+    recordTarball(join(root, `actql-${name}-0.0.0-development.tgz`));
+  }});
+  pack('otel-node');
+  const optional = join(root, 'actql-otel-node-0.0.0-development.tgz');
+  recordTarball(optional);
+  assert.deepEqual(checkoutState(repository), before);
+  await writeFile(join(directory, 'optional-otel-package.json'), JSON.stringify({revision: before.revision,
+    sha256: createHash('sha256').update(await readFile(optional)).digest('hex')}, null, 2) + '\n');
+  await writeFile(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
+  run('npm', ['install', '--ignore-scripts', '--no-save', await pinnedDuckDBPackage(repository),
+    ...[...CLIENT_PACKAGES, 'otel-node'].map(name => join(root, `actql-${name}-0.0.0-development.tgz`))],
+  {cwd: root, env, timeout: 240000});
+  await writeFile(join(root, 'infer-evidence.typecheck.mts'), await readFile(join(repository, 'packages/node/infer-evidence.typecheck.mts')));
+  run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
+    '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2022', 'infer-evidence.typecheck.mts'],
+  {cwd: root, env, timeout: 60000});
+  const inputs = await prepareEvaluationConsumer(root, directory, before.revision);
   const runtimeEnv: NodeJS.ProcessEnv = {...env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS: inputs,
     ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs'),
     ACTQL_TEST_MULTI_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-multi-infer-adoption.mjs')};
