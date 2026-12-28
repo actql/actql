@@ -120,7 +120,7 @@ jobs:
         with:
           persist-credentials: false
           # CI branch pushes select all targets and only verify the tested HEAD.
-          fetch-depth: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/') && '1' || '0' }}
+          fetch-depth: ${{ ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/')) || (inputs.diagnostic_job == 'phase2-source-run' && startsWith(github.ref, 'refs/heads/diagnostics/e-effect-driver-'))) && '1' || '0' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.22.0
@@ -1230,7 +1230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","connectors"]') }}
+        scope: ${{ fromJSON(inputs.diagnostic_job == 'phase2-source-run' && startsWith(github.ref, 'refs/heads/diagnostics/e-effect-driver-') && '["effect-driver-cli"]' || inputs.diagnostic_job && '["all"]' || '["interop","connectors"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1269,6 +1269,75 @@ jobs:
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
           node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Verify the shared Native and Node inputs for the two CLI diagnostics
+        if: ${{ !cancelled() && matrix.scope == 'effect-driver-cli' && steps.install.outcome == 'success' }}
+        id: effect-driver-cohort
+        shell: bash
+        env:
+          NATIVE_ARTIFACT_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          NODE_ARTIFACT_ID: ${{ needs.client-packages.outputs.artifact-id }}
+        run: |
+          evidence="$RUNNER_TEMP/effect-driver-cli"
+          mkdir -p "$evidence"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = true
+          node --input-type=module > "$evidence/cohort.json" <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {join} from 'node:path';
+          import {admitInstalledNativeArtifact} from './scripts/native-cli-artifact-reader.mjs';
+          import {checkoutState} from './scripts/packed-client-packages.mjs';
+          const sourceSha = process.env.GITHUB_SHA;
+          assert.deepEqual(checkoutState(process.cwd()), {revision: sourceSha, clean: true});
+          const packages = join(process.env.RUNNER_TEMP, 'phase2-source-consumer', 'node_modules/@actql');
+          const native = await admitInstalledNativeArtifact(join(packages, 'cli-linux-x64-gnu'), sourceSha);
+          const node = JSON.parse(await readFile(join(packages, 'local-node/_build/local-runtime/artifact.json'), 'utf8'));
+          assert.equal(node.sourceSha, sourceSha);
+          assert.equal(node.localRuntime.sha256, native.localRuntime.sha256);
+          const manifest = JSON.parse(await readFile(join(process.env.ACTQL_PACKED_CLIENT_PACKAGES, 'packed-client-packages.json'), 'utf8'));
+          assert.equal(manifest.revision, sourceSha);
+          console.log(JSON.stringify({sourceSha, binarySha256: native.binarySha256,
+            runtimeSha256: native.localRuntime.sha256, node: process.version, tarballs: manifest.tarballs,
+            nativeArtifactId: process.env.NATIVE_ARTIFACT_ID, nodeArtifactId: process.env.NODE_ARTIFACT_ID}, null, 2));
+          NODE
+      - name: Observe the original CLI 085 Model approval submission
+        if: ${{ !cancelled() && steps.effect-driver-cohort.outcome == 'success' }}
+        shell: bash
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/phase2-source-consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client
+          ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: effect-execution-failure
+        run: |
+          evidence="$RUNNER_TEMP/effect-driver-cli"
+          status=0
+          node scripts/test-packed-salesforce-source.mjs --model-approval-cli-initial-only --keep-artifacts \
+            2>&1 | tee "$evidence/cli-085.log" || status=$?
+          shopt -s nullglob
+          traces=(../.codex-scratch/actql-packed-salesforce-*/cli-085-observations.jsonl)
+          test "${#traces[@]}" -eq 1
+          cp "${traces[0]}" "$evidence/cli-085-observations.jsonl"
+          jq -es '[.[] | select(.phase == "model-waiting")] |
+            length == 1 and all(.[]; .modelRequests == 0 and .providerRequests == 0 and .writes == 0)' \
+            "$evidence/cli-085-observations.jsonl"
+          exit "$status"
+      - name: Observe the original CLI 51 plus 50 Project File STORE
+        if: ${{ !cancelled() && steps.effect-driver-cohort.outcome == 'success' }}
+        shell: bash
+        env:
+          ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: effect-execution-failure
+          ACTQL_TEST_PROJECT_FILE_STORE_REPORT: ${{ runner.temp }}/effect-driver-cli/cli-51-50.json
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$GITHUB_SHA" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" \
+            --project-file-store-inventory cli-51-50 2>&1 | tee "$RUNNER_TEMP/effect-driver-cli/cli-51-50.log"
+      - name: Preserve both CLI diagnostic records
+        if: ${{ !cancelled() && matrix.scope == 'effect-driver-cli' && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: effect-driver-cli-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/effect-driver-cli/
+          if-no-files-found: error
       - name: Download the accepted Linux SDK wheel for the REST read
         if: ${{ !inputs.diagnostic_job && (matrix.scope == 'all' || matrix.scope == 'interop') }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
