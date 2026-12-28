@@ -100,7 +100,7 @@ fn borrowed_join_fixture(
   } else {
     let binding = if guarded_text {
       (
-        #|{"concat":[{"field":"name"},{"literal":"-checked"}]}
+        #|{"concat":[{"field":"name"},{"case":{"when":[{"when":{"eq":[{"field":"id"},{"literal":"one"}]},"then":{"literal":"短"}}],"else":{"literal":"-checked"}}}]}
       )
     } else {
       (
@@ -147,10 +147,26 @@ fn borrowed_join_fixture(
 test "literal JOIN guard bounds prepaid scalar nodes without deferring constructed Text" {
   let (sequence, reads, _) = borrowed_join_fixture(2, false, guarded_text=true)
   let (unguarded, _, _) = borrowed_join_fixture(2, false)
-  assert_eq(local_guarded_join_projection_nodes(sequence), Some(9L))
-  assert_eq(local_guarded_join_projection_nodes(unguarded), None)
   let owner = @execution.generated_sequence_owner(sequence)
   let limits = chain_lifetime_limits()
+  let output_limits = limits.rows.output_values
+  assert_eq(
+    local_guarded_join_projection_demand(sequence, output_limits, () => None),
+    Some((9L, output_limits.max_text_bytes)),
+  )
+  assert_eq(
+    local_guarded_join_projection_demand(unguarded, output_limits, () => {
+      Some(77)
+    }),
+    None,
+  )
+  // The two-row guard bounds three Text columns (id, name and next_name).
+  // A carried field is at most 77 UTF-8 bytes. Concat adds the largest CASE
+  // branch, the eight-byte literal.
+  assert_eq(
+    local_guarded_join_projection_demand(sequence, output_limits, () => Some(77)),
+    Some((9L, 2 * 3 * (77 + 8))),
+  )
   let measurement = chain_lifetime_measurement()
   let registry = @connector.prepare_capability_registry(
     [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
@@ -192,6 +208,27 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
   assert_eq(selected.execution_bytes, expected.execution_bytes)
   assert_true(selected.retained_bytes < full.retained_bytes)
   assert_true(selected.execution_bytes < full.execution_bytes)
+  let with_original = local_module_prepaid_capacity(
+    installed,
+    0,
+    sequence,
+    request,
+    original_input_text=() => Some(77),
+  ).unwrap()
+  let bounded_text = bounded_relation_chain_capacity(
+    sequence,
+    {
+      ..quote,
+      rows: {
+        ..quote.rows,
+        output_values: { ..quote.rows.output_values, max_text_bytes: 510, },
+      },
+    },
+    measurement,
+    [],
+  ).unwrap()
+  assert_eq(with_original.retained_bytes, bounded_text.retained_bytes)
+  assert_eq(with_original.execution_bytes, bounded_text.execution_bytes)
   let stripped_text = bounded_relation_chain_capacity(
     sequence,
     {
