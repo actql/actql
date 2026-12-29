@@ -41,7 +41,7 @@ import {overlappingResourceMockProject} from '../adapters/host-node/fixtures/moc
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
-import {checkOrderedFileModelReplyLoss, invokeJoinedModelClient, retainedDependentModelPrefix,
+import {checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, retainedDependentModelPrefix,
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
@@ -73,7 +73,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
-    selection === '--project-model-approval' || selection === '--local-file-predicates'),
+    selection === '--project-model-approval' || selection === '--joined-https-model-lease' || selection === '--local-file-predicates'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -5240,6 +5240,8 @@ try {
       }
     }
     if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
+  } else if (selection === '--joined-https-model-lease') {
+    await checkJoinedHttpsSecondLease(modelContext);
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval();
   } else if (selection === '--project-csv-bindings') {

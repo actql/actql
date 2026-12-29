@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {promisify} from 'node:util';
@@ -19,6 +19,7 @@ import {createPrivateKey, sign} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {dirname, join} from 'node:path';
+import {mock} from 'node:test';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const [project, phase, input, mode, certificate, effectResult, unknownHandoff] = process.argv.slice(1);
@@ -28,6 +29,23 @@ const replyLoss = phase.endsWith('-reply-loss');
 const observeOnly = phase === 'read-reply-loss';
 process.chdir(project);
 let host, listener, client, replyLossObservation, hostClose;
+const leaseClock = process.env.ACTQL_TEST_JOINED_MODEL_CLOCK;
+if (leaseClock !== undefined) {
+  const now = Number(leaseClock);
+  assert(Number.isSafeInteger(now));
+  mock.timers.enable({apis: ['Date'], now});
+}
+let secondApproval;
+if (phase === 'approve-saved-lease') {
+  const {stopAfterCommittedModelSettlement} = await import(process.env.ACTQL_TEST_JOINED_MODEL_SETTLEMENT_FIXTURE);
+  stopAfterCommittedModelSettlement({
+    accepts: () => secondApproval !== undefined,
+    stop(boundary, detail, runId) {
+      console.log(JSON.stringify({boundary, detail, runId, checkpoint: secondApproval}));
+      process.exit(77);
+    },
+  });
+}
 function observeRunState(state) {
   return {status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
     hasCheckpoint: state.checkpoint != null, resultAvailable: state.result_available};
@@ -116,6 +134,9 @@ try {
     }
     replyLossObservation = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status,
       control: state.control};
+  } else if (phase === 'probe-model-lease') {
+    const state = await run.status();
+    console.log(JSON.stringify({ref: run.ref, submissionRef, runId: state.run_id, ...observeRunState(state)}));
   } else if (phase === 'submit-for-approval') {
     const waiting = await run.wait({signal: signal()});
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
@@ -126,7 +147,13 @@ try {
   } else {
     const approved = [];
     const approvalMilliseconds = [];
-    if (phase === 'approve-saved') {
+    if (phase === 'reconcile-model-lease') {
+      const pending = await run.status();
+      assert.equal(pending.status, 'resuming');
+      const resumed = await run.reconcile({signal: signal()});
+      assert.equal(resumed.run_id, pending.run_id);
+    }
+    if (phase === 'approve-saved' || phase === 'approve-saved-lease') {
       const signer = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
       let waiting = await run.status();
       assert.equal(waiting.status, 'waiting_checkpoint');
@@ -143,6 +170,7 @@ try {
         const answer = await signCheckpointAnswer(items[0], 'approved', {
           keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer', sign: bytes => sign(null, bytes, signer),
         });
+        if (phase === 'approve-saved-lease' && approved.length === 1) secondApproval = checkpointId;
         const started = performance.now();
         const reply = await client.resolveCheckpoints([answer]);
         approvalMilliseconds.push(Math.round(performance.now() - started));
@@ -157,6 +185,7 @@ try {
           throw error;
         }
       } while (waiting.status === 'waiting_checkpoint');
+      assert.notEqual(phase, 'approve-saved-lease', 'The second Model settlement must cross the existing crash boundary');
     }
     const state = await run.wait({until: 'terminal', signal: signal()});
     assert.equal(state.status, denied ? 'failed' : 'succeeded', JSON.stringify(state));
@@ -182,7 +211,10 @@ try {
       await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
     }
     hostClose = await host?.close();
-    if (replyLoss && host !== undefined) assert.deepEqual(hostClose, {pending: false});
+    if ((replyLoss || phase === 'reconcile-model-lease') && host !== undefined) {
+      assert.deepEqual(hostClose, {pending: false});
+    }
+    if (leaseClock !== undefined) mock.timers.reset();
   }
 }
 if (replyLossObservation !== undefined) {
@@ -237,10 +269,36 @@ export function retainedDependentModelPrefix(project: string, ref: RunReference)
 }
 
 export type JoinedModelPhase = 'submit' | 'saved' | 'submit-without-infer' | 'saved-without-infer' |
-  'submit-reply-loss' | 'saved-reply-loss' | 'read-reply-loss' | 'submit-for-approval' | 'approve-saved';
+  'submit-reply-loss' | 'saved-reply-loss' | 'read-reply-loss' | 'submit-for-approval' | 'approve-saved' |
+  'approve-saved-lease' | 'probe-model-lease' | 'reconcile-model-lease';
+
+export function readJoinedModelLease(project: string, ref: RunReference) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const saved = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+      WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(ref.runDefinitionCid);
+    assert.equal(typeof saved?.body, 'string');
+    const run = JSON.parse(String(saved?.body));
+    const checkpoint = JSON.parse(run.checkpoint);
+    const lease = JSON.parse(checkpoint.resume_intent);
+    assert.equal(lease.state, 'claimed');
+    const expires = Number(lease.lease_expires_ms);
+    assert(Number.isSafeInteger(expires));
+    const settlements = database.prepare(`SELECT record_key FROM actql_records
+      WHERE namespace = 'client_model_call_settlements'
+        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?
+      ORDER BY record_key`).all(ref.runDefinitionCid).map(row => row.record_key);
+    return {revision: saved?.revision, checkpoint: checkpoint.checkpoint,
+      resolution: checkpoint.resolution_cid, lease, expires, settlements};
+  } finally {database.close();}
+}
 
 export async function invokeJoinedModelClient(consumer: string, project: string, mode: 'local' | 'remote', certificate: string,
-  environment: NodeJS.ProcessEnv, phase: JoinedModelPhase, path: string, effectResult?: string, unknownHandoff?: string) {
+  environment: NodeJS.ProcessEnv, phase: JoinedModelPhase, path: string, effectResult?: string, unknownHandoff?: string,
+  checkpointNowMs?: number) {
   const processArgs = ['--input-type=module', '-e', joinedModelClient, project, phase, path, mode, certificate];
   if (effectResult !== undefined) processArgs.push(effectResult);
   if (unknownHandoff !== undefined) {
@@ -250,17 +308,86 @@ export async function invokeJoinedModelClient(consumer: string, project: string,
   const child = execFileAsync(process.execPath, processArgs, {
     // Two durable approvals each include signing and revalidation.
     // Bound the process separately from the wait after each reply.
-    cwd: consumer, timeout: phase === 'approve-saved' ? 120000 : 30000,
-    env: {...environment, NODE_EXTRA_CA_CERTS: certificate},
+    cwd: consumer, timeout: phase.startsWith('approve-saved') ? 120000 : 30000,
+    env: {...environment, NODE_EXTRA_CA_CERTS: certificate,
+      ...(checkpointNowMs === undefined ? {} : {ACTQL_TEST_JOINED_MODEL_CLOCK: String(checkpointNowMs)}),
+      ...(phase === 'approve-saved-lease' ? {ACTQL_TEST_JOINED_MODEL_SETTLEMENT_FIXTURE:
+        new URL('./committed-model-settlement.fixture.mjs', import.meta.url).href} : {})},
   });
-  const {stdout} = await child;
+  const stdout = phase === 'approve-saved-lease' ? await child.then(
+    () => { throw new Error('The second Model settlement did not stop its owner'); },
+    (error: {code: unknown; stdout: string}) => {
+      if (error.code !== 77) throw error;
+      return error.stdout;
+    },
+  ) : (await child).stdout;
   assert(child.child.pid);
   const original = JSON.parse(stdout) as {
     ref: RunReference; submissionRef: SubmissionReference; runId: string; status: string;
     rows?: unknown; approved?: string[]; approvalMilliseconds?: number[]; checkpoint?: string;
     clientClose?: 'returned'; hostClose?: {pending: false};
+    boundary?: string; detail?: {attemptCid: string; runDefinitionCid: string}; resultAvailable?: boolean;
   };
   return {pid: child.child.pid, original};
+}
+
+export async function checkJoinedHttpsSecondLease(context: Parameters<typeof installedModelInputs>[0]) {
+  const {consumer, platformPackage, report} = context;
+  const inputs = await installedModelInputs(context, 'joined-https-second-lease', 16, ['answer']);
+  const evidence = await observeInstalledModel({...inputs, joinedFile: true, standardProviderPair: true,
+    installedClientJoin: {
+      adopt: project => adoptInstalledModelClient(project, platformPackage, inputs.environment, true,
+        {requireModelApproval: true}),
+      async verify(project, certificate, fixture, providerCalls) {
+        const program = join(inputs.root, 'program.json');
+        const handoff = join(inputs.root, 'original.json');
+        await writeFile(program, canonicalText(fixture.program), {flag: 'wx'});
+        const invoke = (phase: JoinedModelPhase, path: string, checkpointNowMs?: number) =>
+          invokeJoinedModelClient(consumer, project, 'remote', certificate, inputs.environment, phase, path,
+            undefined, undefined, checkpointNowMs);
+        const waiting = await invoke('submit-for-approval', program);
+        assert.equal(waiting.original.status, 'waiting_checkpoint');
+        assert.equal(providerCalls(), 0);
+        await writeFile(handoff, canonicalText(waiting.original), {flag: 'wx'});
+        const file = join(project, 'source-data.json');
+        await rename(file, file + '.withheld');
+
+        const interrupted = await invoke('approve-saved-lease', handoff);
+        assert.equal(interrupted.original.boundary, 'infer_model_settlement_committed');
+        assert.equal(interrupted.original.runId, waiting.original.runId);
+        assert.ok(interrupted.original.checkpoint);
+        assert.notEqual(interrupted.original.checkpoint, waiting.original.checkpoint);
+        assert.equal(interrupted.original.detail?.runDefinitionCid, waiting.original.ref.runDefinitionCid);
+        assert.equal(providerCalls(), 2);
+
+        const original = readJoinedModelLease(project, waiting.original.ref);
+        assert.equal(JSON.parse(original.checkpoint).checkpoint_id, interrupted.original.checkpoint);
+        assert.equal(typeof original.resolution, 'string');
+        assert.equal(original.settlements.length, 2);
+        assert.ok(original.settlements.includes(interrupted.original.detail?.attemptCid));
+        const before = await invoke('probe-model-lease', handoff, original.expires - 1);
+        assert.deepEqual(before.original.ref, waiting.original.ref);
+        assert.equal(before.original.runId, waiting.original.runId);
+        assert.equal(before.original.status, 'resuming');
+        assert.equal(before.original.resultAvailable, false);
+        assert.deepEqual(readJoinedModelLease(project, waiting.original.ref), original);
+        assert.equal(providerCalls(), 2);
+
+        const resumed = await invoke('reconcile-model-lease', handoff, original.expires + 1);
+        assert.equal(resumed.original.status, 'succeeded');
+        assert.deepEqual(resumed.original.ref, waiting.original.ref);
+        assert.equal(resumed.original.runId, waiting.original.runId);
+        assert.deepEqual(resumed.original.rows, fixture.expectedRows);
+        assert.equal(providerCalls(), 2);
+        const cold = await invoke('saved', handoff, original.expires + 1);
+        assert.deepEqual(cold.original, resumed.original);
+        assert.equal(new Set([waiting.pid, interrupted.pid, before.pid, resumed.pid, cold.pid]).size, 5);
+        assert.equal(providerCalls(), 2);
+        return {waiting, interrupted, before, resumed, cold};
+      },
+    },
+  });
+  report.push({joinedHttpsSecondLease: evidence});
 }
 
 export async function checkOrderedFileModelReplyLoss(context: Parameters<typeof installedModelInputs>[0]) {
