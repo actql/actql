@@ -19,6 +19,7 @@ type FixtureSource = {
   facts: object;
   rows: readonly object[];
   identity?: string;
+  orderedIdentity?: readonly [string, string, ...string[]];
 };
 
 // A declared File locator uses a Text key. Keep the authored candidate keys
@@ -104,11 +105,11 @@ export async function writeDeclaredQuerySource({source, directory, connection, s
     views: sources.map(({resource, schema, facts}) =>
       ({resource, resource_kind: 'record', data_classification: 'internal', schema, facts})),
     query_aliases: sources.map(({alias, resource}) => ({name: alias, resource})),
-    data: sources.map(({resource, identity = 'key'}) => ({resource, items_path: [connection, resource, 'rows'],
-      key_path: [connection, resource, 'key'], primary_identity: identity})),
+    data: sources.map(({resource, identity = 'key', orderedIdentity}) => ({resource, items_path: [connection, resource, 'rows'],
+      key_path: [connection, resource, 'key'], primary_identity: orderedIdentity ? {kind: 'tuple', fields: orderedIdentity} : identity})),
   }}};
   await writeFile(file, canonicalText({[connection]: Object.fromEntries(
-    sources.map(({resource, rows, identity = 'key'}) => [resource, {key: [identity], rows}]))}), {flag: 'wx'});
+    sources.map(({resource, rows, identity = 'key', orderedIdentity}) => [resource, {key: orderedIdentity ?? [identity], rows}]))}), {flag: 'wx'});
   const sourceFile = 'source-installation.json';
   local.source_file = sourceFile;
   local.installation_files = [...local.installation_files, sourceFile].sort();

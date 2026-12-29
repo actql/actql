@@ -2066,7 +2066,11 @@ async function checkInstalledProjectQuery(
 const localFilePredicateInputs = ['csv', 'declared-json', 'mock'] as const;
 type LocalFilePredicateInput = typeof localFilePredicateInputs[number];
 
-async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, root: string) {
+function orderedFileRows() {
+  return Array.from({length: 4097}, (_, id) => ({key: 'same', id: String(id)}));
+}
+
+async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, root: string, ordered = false) {
   if (kind === 'declared-json') {
     const source = await writeFiniteValuesOperatorFixture({
       artifactDirectory: platformPackage, artifact, directory: root,
@@ -2077,7 +2081,11 @@ async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, roo
     const text = {type: 'string', nullable: false};
     await writeDeclaredQuerySource({source, directory: root,
       local: config.native.local, account, connection: 'records',
-      sources: [
+      sources: ordered ? [
+        {resource: 'items', alias: 'records.items', orderedIdentity: ['key', 'id'],
+          schema: {key: text, id: {type: 'int64', nullable: false}},
+          facts: {relation_keys: {candidate_keys: [['key', 'id']]}}, rows: orderedFileRows()},
+      ] : [
         {resource: 'usage', alias: 'records.usage', identity: 'account_id',
           schema: {account_id: text, active_users: {type: 'int64', nullable: false}, trend: text},
           facts: {relation_keys: {candidate_keys: [['account_id']]}}, rows: predicateUsage},
@@ -2133,8 +2141,13 @@ async function checkLocalFilePredicates(full = false) {
     const queries = kind === 'mock'
       ? localSourcePredicateCases('snowflake.usage_30d', 'salesforce.accounts')
       : localSourcePredicateCases('records.usage', 'records.accounts');
-    for (const query of queries) {
-      if (!full && query.name !== 'integer' && query.name !== 'join') continue;
+    const large = kind === 'declared-json' && !full
+      ? ['SELECT id FROM records.items', 'SELECT id FROM records.items WHERE id >= 0'].map((sql, index) => ({
+        name: index === 0 ? 'ordered-key-whole' : 'ordered-key-query', ordered: true, sql, rows: orderedFileRows().map(({id}) => ({id})),
+      })) : [];
+    for (const query of [...queries, ...large]) {
+      const ordered = 'ordered' in query;
+      if (!full && !ordered && query.name !== 'integer' && query.name !== 'join') continue;
       const label = 'local-predicate-' + kind + '-' + query.name;
       try {
         const root = join(scratch.path, label);
@@ -2146,7 +2159,7 @@ async function checkLocalFilePredicates(full = false) {
         } else if (kind === 'csv') {
           await mkdir(root, {mode: 0o700});
         }
-        const {state, nativeOptions, inputFiles} = await prepareLocalFilePredicateInput(kind, root);
+        const {state, nativeOptions, inputFiles} = await prepareLocalFilePredicateInput(kind, root, ordered);
         const native = (...args: string[]): ReturnType<typeof child> => child([cli, ...nativeOptions, ...args], root, env, label + '-' + args[0]);
         native('adopt');
         const program = join(root, 'predicate.sql');
