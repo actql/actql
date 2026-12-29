@@ -1241,6 +1241,21 @@ pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperat
 }
 
 ///|
+/// Yield before selecting a checkpoint, then recheck the physical owner.
+pub async fn NativeLocalJournalCapture::yield_before_configured_checkpoint_selection(
+  self : Self,
+  yield_turn : async () -> Bool noraise,
+) -> Result[Unit, NativeLocalAdoptionIssue] noraise {
+  guard self.async_read is Some(read) else {
+    return Err(OriginalResourceScopePending)
+  }
+  if !yield_turn() {
+    return Err(OriginalResourceScopePending)
+  }
+  self.refresh_registered_model_answer_read(read)
+}
+
+///|
 fn NativeLocalJournalCapture::refresh_registered_model_answer_read(
   self : Self,
   read : NativeLocalAsyncRead,
