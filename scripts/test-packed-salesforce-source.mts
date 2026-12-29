@@ -1141,7 +1141,7 @@ function readModelApprovalRun(journal, ref) {
   assert.equal(rows.length, 1);
   return JSON.parse(rows[0].body);
 }
-async function reconcileModelApproval(execution) {
+async function prepareModelApprovalReconciliation(execution) {
   const ref = execution.ref;
   const modelCheckpoint = JSON.parse(readFileSync('model-approval-checkpoint.json', 'utf8'));
   const answer = JSON.parse(readFileSync('model-approval-answer.json', 'utf8'));
@@ -1174,9 +1174,13 @@ async function reconcileModelApproval(execution) {
   // the separate process reconcile after that lease, under the same grant.
   mock.timers.setTime(recoveryClock);
   writeFileSync('model-resume-clock', String(recoveryClock));
-  const resumed = await execution.reconcile();
-  assert.equal(resumed.run_id, pending.run_id);
   return {modelCheckpoint, answer};
+}
+async function reconcileModelApproval(execution) {
+  const approved = await prepareModelApprovalReconciliation(execution);
+  const resumed = await execution.reconcile();
+  assert.equal(resumed.run_id, approved.modelCheckpoint.subject.runId);
+  return approved;
 }
 async function observeModelEntryUnknown(execution, ref) {
   const state = await execution.status();
@@ -1661,7 +1665,9 @@ try {
       format: submission.format, submissionRef: submission.submissionRef});
     assert.deepEqual(execution.ref, ref);
     if (modelEntryUnknown) {
-      await assert.rejects(reconcileModelApproval(execution), {code: 'RunStateObservationUnavailable'});
+      // The duplicate answer and live-lease observations must succeed first.
+      await prepareModelApprovalReconciliation(execution);
+      await assert.rejects(execution.reconcile(), {code: 'RunStateObservationUnavailable'});
       await observeModelEntryUnknown(execution, ref);
     } else {
       const {modelCheckpoint, answer} = await reconcileModelApproval(execution);
