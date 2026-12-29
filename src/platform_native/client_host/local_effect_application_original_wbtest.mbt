@@ -563,3 +563,38 @@ test "Effect resume journal adds only the original Read callback to route contro
     2520L,
   )
 }
+
+///|
+test "saved Command projects only present inputs from the admitted row layout" {
+  let original_inputs : Json = { "path": "approved.jsonl" }
+  let not_applicable : Json = { "state": "not_applicable" }
+  let command = native_local_effect_preview_change(
+    Json::string("target"),
+    not_applicable,
+    not_applicable,
+    Some({ "state": "present", "value": original_inputs }),
+    "pending",
+    command=true,
+  )
+  let row = @canonical.from_json(command, 64, 8, 1024, data_keys=true)
+  guard native_effect_command_inputs(row) is Some(inputs) else {
+    fail("saved Command input must be available")
+  }
+  assert_true(
+    @canonical.object_field(inputs, "path")
+    is Some(@canonical.String("approved.jsonl")),
+  )
+  assert_true(native_effect_row_after_value(row) is None)
+
+  let no_inputs = @canonical.from_json(
+    {
+      "after": { "state": "present", "value": original_inputs },
+      "intended_changes": not_applicable,
+    },
+    64,
+    8,
+    1024,
+    data_keys=true,
+  )
+  assert_true(native_effect_command_inputs(no_inputs) is None)
+}

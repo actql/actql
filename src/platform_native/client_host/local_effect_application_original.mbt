@@ -171,6 +171,19 @@ fn native_effect_row_after_value(
 }
 
 ///|
+/// A saved Command carries its approved inputs in the intended change.
+fn native_effect_command_inputs(
+  row : @canonical.CanonicalValue,
+) -> @canonical.CanonicalValue? {
+  guard @canonical.object_field(row, "intended_changes") is Some(changes) &&
+    @canonical.object_field(changes, "state")
+    is Some(@canonical.String("present")) else {
+    return None
+  }
+  @canonical.object_field(changes, "value")
+}
+
+///|
 /// Execution order and raw admission order are different inventories. Join
 /// once through the original row CID; never index the raw key vector by an
 /// execution ordinal or recompute an already checked key.
@@ -711,7 +724,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
         @publication.effect_preview_member_kind(original.preview, member_index)
         is Some("command") &&
         original.ordered_row_original(member_index, ordinal) is Some(row) &&
-        native_effect_row_after_value(row) is Some(inputs) &&
+        native_effect_command_inputs(row) is Some(inputs) &&
         @canonical.object_field(inputs, input_name) is Some(content) &&
         @canonical.object_field(content, "content_ref_cid")
         is Some(@canonical.String(expected_reference)) &&
