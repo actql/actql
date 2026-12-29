@@ -201,7 +201,7 @@ test "original Run acceptance refuses a different admitted Policy in the same Ru
       old="\\\"unknown_provenance\\\":true",
       new="\\\"unknown_provenance\\\":false",
     )
-    .replace(old=selected_policy_fixture_cid, new=other_cid)
+    .replace_all(old=selected_policy_fixture_cid, new=other_cid)
   let bodies = read_run_policy_originals(packet).unwrap()
   let other_bodies = read_run_policy_originals(other).unwrap()
   assert_eq(
