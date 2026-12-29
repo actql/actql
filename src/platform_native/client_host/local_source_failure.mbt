@@ -760,9 +760,18 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   Err(issue) => return Err(issue)
                 }
               }
-              (ResumedModelValuesStart(original), None) if original.owner.owns_recorded_model_response(
+              (ResumedModelValuesStart(resumed), effect) if resumed.owner.owns_recorded_model_response(
                   run, observed_at,
-                ) => ()
+                ) =>
+                if effect is Some(_) {
+                  guard resumed.owner is CheckpointOwner(claim) &&
+                    @publication.model_invocation_scope_cid(
+                      claim.original.input.scope,
+                    ) ==
+                    @publication.model_invocation_scope_cid(refusal.scope) else {
+                    return Err(CustodyLost)
+                  }
+                }
               _ => return Err(CustodyLost)
             }
             for earlier in refusal.predecessors {
@@ -968,6 +977,10 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                     None,
                     None,
                   ) => true
+                  (Some(ResultStoreCapacityExceeded), None, Some(_)) =>
+                    model_settlement_refusal is Some(refusal) &&
+                    refusal.values_failure()
+                    is Some(ResultStoreCapacityExceeded)
                   (None, Some(_), Some(_)) => true
                   _ => false
                 }
@@ -1316,6 +1329,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     effect_failure is None &&
     !(entered is Some(work) &&
     (
+      work.has_capacity_refusal() ||
       work.http_unknown_observed() ||
       work.http_unknown_observed(awaiting_stop=true)
     )) {
@@ -1414,6 +1428,38 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     ) {
     Ok(publisher) => publisher
     Err(issue) => return Err(Publisher(issue))
+  }
+  // A confirmed settlement refusal must not fall through to the
+  // transport-unknown path if ownership or return cannot be proved.
+  let (refused, owner) = unsettled_model_owner(models, work => {
+    work.has_capacity_refusal()
+  })
+  if refused {
+    guard targets_returned &&
+      owner is Some(work) &&
+      work.owns_refused_entry() &&
+      self.first.model_compiled is Some(compiled) &&
+      selected_model_settlement_refusal(models, operation, publisher)
+      is Some(refusal) &&
+      (match (start, self.resumed_model) {
+        (FirstValuesStart(_), None) => true
+        (ResumedModelValuesStart(_), Some((_, group))) =>
+          physical_equal(work, group.claimed())
+        _ => false
+      }) &&
+      operation.defer_model_settlement_refusal(
+        publisher,
+        reference,
+        compiled,
+        start,
+        refusal,
+        ports.clock,
+        effect=Some(self.first),
+        returned_source_credentials=self.acquisition.returned_source_credentials,
+      ) else {
+      return Err(Journal(Journal(CustodyLost)))
+    }
+    return Ok(None)
   }
   // The terminal Write waits for the original Effect children to return.
   if targets_returned &&

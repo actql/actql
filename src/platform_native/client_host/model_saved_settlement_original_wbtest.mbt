@@ -974,3 +974,63 @@ test "A second Model settlement capacity refusal keeps the first settlement and 
   assert_true(verify() is Err(CustodyLost))
   assert_true(verify_predecessor() is Err(CustodyLost))
 }
+
+///|
+test "an Effect with a confirmed Store refusal keeps only the original unsettled attempt" {
+  let (database, journal, request) = journal_start_operation_fixture(
+    "model-effect-refusal",
+  )
+  defer database.close_checked().unwrap()
+  let binding = "fixture-publication"
+  let run = {
+    ..journal.retained(request).unwrap().unwrap(),
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    publication_binding: Some(binding),
+  }
+  let scope = "sha256:" + "d".repeat(64)
+  let (attempt, _, entry, settlement) = saved_model_journal_rows(
+    run,
+    "sha256:" + "f".repeat(64),
+    binding,
+    0,
+    timestamped=true,
+  )
+  let access = journal_test_operation_access(database, [])
+  let check = candidate => {
+    journal.transaction_with_reads(
+      () => {
+        recheck_model_settlement_refusal_prefix(
+          run,
+          binding,
+          scope,
+          2,
+          Some((0, candidate)),
+          1048576L,
+          access.reads,
+        )
+      },
+      reads=Some(access.reads),
+    )
+  }
+  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
+  assert_true(check(attempt) is Err(_))
+  database
+  .insert(ordinal.namespace_name, ordinal.key, @utf8.encode(attempt))
+  .unwrap()
+  |> ignore
+  database.insert("client_model_call_originals", attempt, entry).unwrap()
+  |> ignore
+  check(attempt).unwrap()
+  assert_true(check("sha256:" + "e".repeat(64)) is Err(CustodyLost))
+  database.insert("client_model_call_settlements", attempt, settlement).unwrap()
+  |> ignore
+  assert_true(check(attempt) is Err(CustodyLost))
+  assert_true(
+    NativeModelSettlementRefusalReason::EvidenceCapacity.values_failure()
+    is Some(ResultStoreCapacityExceeded),
+  )
+  assert_true(
+    NativeModelSettlementRefusalReason::RefusedOverrun.values_failure() is None,
+  )
+}

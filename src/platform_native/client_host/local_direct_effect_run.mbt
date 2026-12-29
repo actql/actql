@@ -1171,23 +1171,20 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
         binding,
         clock: ports.clock,
       })
-      guard self.finish_failed_file_effect_in_original_read(
-          journal,
-          policy,
-          reference,
-          operation,
-          store,
-          start,
-          run,
-          models,
-          ports,
-          Some(registered),
-          failure,
-        )
-        is Some(terminal) else {
-        raise failure
-      }
-      return Some(terminal.wire())
+      let terminal = self.finish_failed_file_effect_in_original_read(
+        journal,
+        policy,
+        reference,
+        operation,
+        store,
+        start,
+        run,
+        models,
+        ports,
+        Some(registered),
+        failure,
+      )
+      return terminal.map(state => state.wire())
     }
   }
   if published is Some(state) {

@@ -9,6 +9,24 @@ priv struct NativeBoundModelSettlementRefusal {
 }
 
 ///|
+// Only the entered ordinal can supply the capacity refusal. A pending
+// settlement, a lost acknowledgement or an overrun is not this proof.
+fn NativeClientMockModelWork::has_capacity_refusal(self : Self) -> Bool {
+  self.settlement is Some({ refusal: Some((reason, _)), .. }) &&
+  reason.values_failure() is Some(ResultStoreCapacityExceeded)
+}
+
+///|
+fn NativeClientMockModelWork::owns_refused_entry(self : Self) -> Bool {
+  self.settlement is Some(saved) &&
+  !saved.journal_recorded &&
+  self.entry_recorded &&
+  self.entry_attempt == Some((saved.slot, saved.attempt_cid)) &&
+  self.scope is Some(scope) &&
+  @publication.model_invocation_scope_cid(scope) == saved.scope_cid
+}
+
+///|
 fn selected_model_settlement_refusal(
   works : Array[NativeClientMockModelWork],
   operation : NativeLocalStoreOperation,
@@ -181,7 +199,14 @@ fn NativeLocalStoreOperation::defer_model_raw_capacity_refusal(
 fn NativeBoundModelSettlementRefusal::values_failure(
   self : Self,
 ) -> NativeLocalValuesTerminalFailure? {
-  match self.reason {
+  self.reason.values_failure()
+}
+
+///|
+fn NativeModelSettlementRefusalReason::values_failure(
+  self : Self,
+) -> NativeLocalValuesTerminalFailure? {
+  match self {
     RefusedOverrun => None
     EvidenceCapacity | InputCapacity | SettlementIndexCapacity =>
       Some(ResultStoreCapacityExceeded)
