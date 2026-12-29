@@ -87,7 +87,8 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     self.configuration.sources.resident() is Some(resident) {
     // Effect adoption uses these configured readers. The ordinary computation
     // input selection does not populate a resident source for an Effect.
-    guard self.configuration.resident_source_current(self.capture, resident) else {
+    guard self.configuration.settings.source_file == Some(resident.binding.name) &&
+      self.configuration.resident_source_current(self.capture, resident) else {
       stop("LocalModelAuthorizationOriginalNotSelected")
     }
     self.capture

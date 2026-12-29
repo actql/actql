@@ -422,6 +422,18 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                 adopted.policy,
                 saved,
               )
+            } else if saved.effect is Some(_) &&
+              configuration.sources.resident() is Some(_) {
+              // A registered Effect resumes with the same adopted resident
+              // Source even when the CLI opened it with explicit settings.
+              let policy = local_registered_checkpoint_policy(
+                capture, configuration,
+              ) catch {
+                ClientStop(message) => return Err(CommandApplication(message))
+              }
+              capture.adopted_sdk_model_recovery_approval_in_original_read(
+                policy, saved,
+              )
             } else {
               guard configuration.model_authorization is Some(authorization) else {
                 return Err(
