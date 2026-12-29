@@ -1,4 +1,61 @@
 ///|
+// Source ancestry accompanies a restored Result. Only the saved owner and
+// its authenticated imports may establish evidence for that completion.
+fn OutputUse::issue_bound_model_evidence(
+  held : Self,
+  compiled : @publication_host.ClientCompiledRun,
+  scope : @publication_host.ClientInferCallScope,
+  body : @publication.CapturedEffectDependencyBody,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  imports : @publication_host.ClientEffectImportedEvidence?,
+  saved_import_originals : @publication_host.ClientEffectSavedModelImportOriginals?,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[
+  @publication_host.ClientEffectModelAcquiredEvidence,
+  @publication_host.ClientEffectAcquiredEvidenceIssue,
+] {
+  match
+    (
+      held.owner.saved_call_scope,
+      held.owner.composed_sources,
+      imports,
+      saved_import_originals,
+    ) {
+    (Some(saved), _, Some(original), Some(originals)) =>
+      @publication_host.issue_restored_model_client_effect_imported_evidence(
+        compiled,
+        scope,
+        saved,
+        body,
+        retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        original,
+        originals,
+        before_body~,
+      )
+    (None, Some(sources), _, None) =>
+      @publication_host.issue_single_model_client_effect_acquired_evidence(
+        compiled,
+        scope,
+        body,
+        sources,
+        retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        imports~,
+        before_body~,
+      )
+    _ => Err(Invocation(ForeignCapturedInput))
+  }
+}
+
+///|
 /// Complete provenance from the SAME live Model output and accepted issuer.
 /// The enclosing capture operation backs and retains the returned metadata;
 /// neither this projection nor an individual Source contribution grants apply.
@@ -29,53 +86,33 @@ pub fn issue_original_local_model_acquired_evidence(
         original_local_model_observation_current(value.held, value.issued)
       })
   }
-  let result = match
-    (
-      value.held.owner.saved_call_scope,
-      value.held.owner.composed_sources,
+  let result = if value.held.owner.composed_sources is None &&
+    imports is None &&
+    saved_import_originals is None {
+    @publication_host.issue_source_free_model_client_effect_evidence(
+      value.issued.state.compiled,
+      scope,
+      value.body,
+      retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      saved_scope=value.held.owner.saved_call_scope,
+      before_body=funded,
+    )
+  } else {
+    value.held.issue_bound_model_evidence(
+      value.issued.state.compiled,
+      scope,
+      value.body,
+      retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
       imports,
       saved_import_originals,
-    ) {
-    (Some(saved), None, Some(original), Some(originals)) =>
-      @publication_host.issue_restored_model_client_effect_imported_evidence(
-        value.issued.state.compiled,
-        scope,
-        saved,
-        value.body,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        original,
-        originals,
-        before_body=funded,
-      )
-    (None, Some(sources), _, None) =>
-      @publication_host.issue_single_model_client_effect_acquired_evidence(
-        value.issued.state.compiled,
-        scope,
-        value.body,
-        sources,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        imports~,
-        before_body=funded,
-      )
-    (saved, None, None, None) =>
-      @publication_host.issue_source_free_model_client_effect_evidence(
-        value.issued.state.compiled,
-        scope,
-        value.body,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        saved_scope=saved,
-        before_body=funded,
-      )
-    _ => Err(Invocation(ForeignCapturedInput))
+      funded,
+    )
   }
   if !original_local_model_observation_current(value.held, value.issued) {
     return Err(Invocation(ForeignCapturedInput))
@@ -238,64 +275,37 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     held.owner.call_scope is Some(scope) else {
     return Err(Invocation(ForeignCapturedInput))
   }
-  let result = match
-    (
-      held.owner.saved_call_scope,
-      held.owner.composed_sources,
-      imports,
-      saved_import_originals,
-    ) {
-    (Some(saved), None, None, None) =>
-      @publication_host.issue_restored_model_unit_evidence(
-        compiled,
-        scope,
-        saved,
-        body,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        held.owner.result_artifacts.length(),
-        index => {
-          guard original_host_output_matches(held, compiled, definition, plan) else {
-            return None
-          }
-          guard held.owner.bound_result_at(index)
-            is Some(EffectResult(_, artifact, manifest)) else {
-            return None
-          }
-          Some((artifact, manifest))
-        },
-        before_body,
-      )
-    (Some(saved), None, Some(original), Some(originals)) =>
-      @publication_host.issue_restored_model_client_effect_imported_evidence(
-        compiled,
-        scope,
-        saved,
-        body,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        original,
-        originals,
-        before_body~,
-      )
-    (None, Some(sources), _, None) =>
-      @publication_host.issue_single_model_client_effect_acquired_evidence(
-        compiled,
-        scope,
-        body,
-        sources,
-        retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        imports~,
-        before_body~,
-      )
-    _ => Err(Invocation(ForeignCapturedInput))
+  // Only this stage can borrow ports before the final inventory exists.
+  let result = if held.owner.saved_call_scope is Some(saved) &&
+    imports is None &&
+    saved_import_originals is None {
+    @publication_host.issue_restored_model_unit_evidence(
+      compiled,
+      scope,
+      saved,
+      body,
+      retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      held.owner.result_artifacts.length(),
+      index => {
+        guard original_host_output_matches(held, compiled, definition, plan) else {
+          return None
+        }
+        guard held.owner.bound_result_at(index)
+          is Some(EffectResult(_, artifact, manifest)) else {
+          return None
+        }
+        Some((artifact, manifest))
+      },
+      before_body,
+    )
+  } else {
+    held.issue_bound_model_evidence(
+      compiled, scope, body, retention, max_bytes, max_nodes, max_depth, imports,
+      saved_import_originals, before_body,
+    )
   }
   guard original_host_output_matches(held, compiled, definition, plan) &&
     borrow_original_model_observation_relations(

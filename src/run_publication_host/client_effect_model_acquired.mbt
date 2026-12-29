@@ -116,28 +116,15 @@ pub fn issue_single_model_client_effect_acquired_evidence(
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,
 ] {
-  if !physical_equal(compiled.owner, call_scope.owner) ||
-    !physical_equal(sources.occurrence.owner, call_scope.owner) ||
-    !client_infer_occurrence_matches_plan(
-      call_scope.plan.occurrence,
-      call_scope.plan,
-    ) ||
-    !client_infer_composed_source_origin_matches(
-      sources.occurrence,
-      call_scope.plan.occurrence,
-    ) {
+  guard physical_equal(compiled.owner, call_scope.owner) else {
     return Err(Invocation(ForeignCapturedInput))
+  }
+  if call_scope.check_live_composed_sources(sources) is Err(issue) {
+    return Err(issue)
   }
   if call_scope.named_sources.length() !=
     sources.inputs.length() + (if sources.keyed is Some(_) { 1 } else { 0 }) {
     return Err(Invocation(ForeignSourceObservation))
-  }
-  for input in sources.inputs {
-    if !call_scope.named_sources.any(entry => {
-        entry.0 == input.name && physical_equal(entry.1, input.observation)
-      }) {
-      return Err(Invocation(ForeignSourceObservation))
-    }
   }
   let mut keyed_from_scope = false
   let retained_keyed = match sources.keyed {

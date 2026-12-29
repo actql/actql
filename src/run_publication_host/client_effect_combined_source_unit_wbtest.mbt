@@ -1597,6 +1597,19 @@ fn combined_source_unit_completed_fixture(
             result_inputs=[port],
           ).unwrap()
           assert_true(physical_equal(rebound.result_inputs[0], port))
+          // Restored ancestry is not a second live Source acquisition.
+          assert_true(
+            issue_single_model_client_effect_acquired_evidence(
+              compiled, rebound, model, sources, retention, 100000, 10000, 100,
+            )
+            is Err(Invocation(ForeignCapturedInput)),
+          )
+          assert_true(
+            issue_single_model_client_effect_direct_source_evidence(
+              compiled, rebound, model, sources, retention, 100000, 10000, 100,
+            )
+            is Err(Invocation(ForeignCapturedInput)),
+          )
           let bound = Ref(true)
           let issue = (size, fund) => {
             issue_restored_model_unit_evidence(

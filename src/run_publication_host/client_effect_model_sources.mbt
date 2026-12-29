@@ -1,4 +1,32 @@
 ///|
+fn ClientInferCallScope::check_live_composed_sources(
+  self : Self,
+  sources : ClientInferComposedSources,
+) -> Result[Unit, ClientEffectAcquiredEvidenceIssue] {
+  // Scope admission already checked this immutable composed inventory. Keep
+  // its exact original observation/Plan association; do not repeat Source
+  // admission/current callbacks here. The Model original and later raw-body
+  // borrow retain their own actual current boundaries.
+  if self.saved_origin is Some(_) ||
+    !physical_equal(self.owner, sources.occurrence.owner) ||
+    !client_infer_occurrence_matches_plan(self.plan.occurrence, self.plan) ||
+    !client_infer_composed_source_origin_matches(
+      sources.occurrence,
+      self.plan.occurrence,
+    ) {
+    return Err(Invocation(ForeignCapturedInput))
+  }
+  for input in sources.inputs {
+    if !self.named_sources.any(entry => {
+        entry.0 == input.name && physical_equal(entry.1, input.observation)
+      }) {
+      return Err(Invocation(ForeignSourceObservation))
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Contributing Direct/Whole Source Relations for one accepted Model context.
 /// This deliberately excludes the separate keyed output: a complete Artifact
 /// must also retain its actual admitted lookup provenance before publication.
@@ -17,24 +45,8 @@ pub fn issue_single_model_client_effect_direct_source_evidence(
   (ClientEffectLocalInvocation, Array[ClientEffectAcquiredEvidence]),
   ClientEffectAcquiredEvidenceIssue,
 ] {
-  // Scope admission already checked this immutable composed inventory. Keep
-  // its exact original observation/Plan association; do not repeat Source
-  // admission/current callbacks here. The Model original and later raw-body
-  // borrow retain their own actual current boundaries.
-  if !physical_equal(scope.owner, sources.occurrence.owner) ||
-    !client_infer_occurrence_matches_plan(scope.plan.occurrence, scope.plan) ||
-    !client_infer_composed_source_origin_matches(
-      sources.occurrence,
-      scope.plan.occurrence,
-    ) {
-    return Err(Invocation(ForeignCapturedInput))
-  }
-  for input in sources.inputs {
-    if !scope.named_sources.any(entry => {
-        entry.0 == input.name && physical_equal(entry.1, input.observation)
-      }) {
-      return Err(Invocation(ForeignSourceObservation))
-    }
+  if scope.check_live_composed_sources(sources) is Err(issue) {
+    return Err(issue)
   }
   let invocation = match
     issue_single_model_client_effect_local_invocation(
