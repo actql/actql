@@ -437,6 +437,57 @@ pub fn NativeClientRunJournal::effect_row_response(
 }
 
 ///|
+priv enum NativeEffectResponseRead {
+  BorrowedResponseRead(NativeClientJournalReadAccess)
+  OwnedResponseRead(NativeClientJournalOperationAccess)
+}
+
+///|
+// The response and terminal receipt use the same original dispatch admission.
+// A caller that already owns the SQL snapshot keeps its existing return path.
+fn[T] NativeClientRunJournal::with_effect_dispatch_read(
+  self : Self,
+  dispatch : NativeClientEffectDispatchClaim,
+  access : NativeEffectResponseRead,
+  read : (
+    NativeClientRunRecord,
+    @host.ClientEffectLedgerProgress?,
+    NativeClientJournalReadAccess?,
+  ) -> Result[T, NativeClientRunJournalIssue],
+) -> Result[T, NativeClientRunJournalIssue] {
+  match access {
+    BorrowedResponseRead(reads) => {
+      guard physical_equal(self.database, reads.database) else {
+        return Err(CustodyLost)
+      }
+      self
+      .require_effect_dispatch_locked(dispatch, reads=Some(reads))
+      .bind(record => read(record, None, Some(reads)))
+    }
+    OwnedResponseRead(operations) => {
+      guard physical_equal(self.database, operations.reads.database) else {
+        return Err(CustodyLost)
+      }
+      let reads = Some(operations.reads)
+      self.with_effect_ledger_write(
+        dispatch.ledger_tip,
+        dispatch.dispatching.logical_item_locator_cid,
+        operations,
+        write => {
+          self
+          .require_effect_dispatch_locked(
+            dispatch,
+            reads~,
+            ledger_write=Some(write),
+          )
+          .bind(record => read(record, write.progress, reads))
+        },
+      )
+    }
+  }
+}
+
+///|
 /// With original read access, join the caller's open SQLite snapshot.
 /// The caller must already have restored custody and owns returning the Read.
 fn NativeClientRunJournal::read_effect_row_response(
@@ -446,12 +497,13 @@ fn NativeClientRunJournal::read_effect_row_response(
   max_response_bytes : Int32,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@journal.NativeEffectSavedResponse?, NativeClientRunJournalIssue] {
+  let access = match reads {
+    Some(reads) => BorrowedResponseRead(reads)
+    None => OwnedResponseRead(standalone_journal_access(self.database))
+  }
   self
   .read_original_effect_row_response(
-    dispatch,
-    current,
-    max_response_bytes,
-    reads~,
+    dispatch, current, max_response_bytes, access,
   )
   .bind(saved => {
     match saved {
@@ -485,7 +537,7 @@ fn NativeClientRunJournal::read_original_effect_row_response(
   dispatch : NativeClientEffectDispatchClaim,
   current : () -> Bool,
   max_response_bytes : Int32,
-  reads~ : NativeClientJournalReadAccess? = None,
+  access : NativeEffectResponseRead,
 ) -> Result[@host.ClientEffectJournalResponse?, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
@@ -497,14 +549,7 @@ fn NativeClientRunJournal::read_original_effect_row_response(
     max_response_bytes > native_client_effect_storage_profile.response_bytes {
     return Err(CapacityExceeded)
   }
-  fn read() -> Result[
-    @host.ClientEffectJournalResponse?,
-    NativeClientRunJournalIssue,
-  ] {
-    match self.require_effect_dispatch_locked(dispatch, reads~) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
+  self.with_effect_dispatch_read(dispatch, access, (_, progress, reads) => {
     let saved = match
       read_client_effect_response_record(
         self.database,
@@ -515,6 +560,16 @@ fn NativeClientRunJournal::read_original_effect_row_response(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
+    if progress is Some(prefix) {
+      let matches_prefix = match saved {
+        Some(response) =>
+          prefix.confirms_response(dispatch.dispatching, response.metadata)
+        None => prefix.response_pending(dispatch.dispatching)
+      }
+      if !matches_prefix {
+        return Err(CustodyLost)
+      }
+    }
     if saved is Some(response) && response.body.length() > max_response_bytes {
       return Err(Physical(@sqlite.BodyTooLarge))
     }
@@ -522,12 +577,7 @@ fn NativeClientRunJournal::read_original_effect_row_response(
       return Err(AuthorizationDenied)
     }
     Ok(saved)
-  }
-  match reads {
-    Some(access) if physical_equal(self.database, access.database) => read()
-    Some(_) => Err(CustodyLost)
-    None => self.transaction(read)
-  }
+  })
 }
 
 ///|

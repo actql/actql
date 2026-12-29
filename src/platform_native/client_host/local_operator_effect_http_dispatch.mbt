@@ -1747,7 +1747,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
             canonical_request_cid,
             current,
             response_bytes,
-            reads=Some(operations.reads),
+            operations,
           )
           .bind(receipt => {
             match receipt {
@@ -1788,7 +1788,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
         dispatch,
         current,
         response_bytes,
-        reads=Some(operations.reads),
+        OwnedResponseRead(operations),
       )
       .bind(response => {
         guard response is Some(response) else { return Err(CustodyLost) }
