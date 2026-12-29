@@ -12,6 +12,7 @@ fn journal_submitted_decode_working(
     @host.SubmittedJournalParse(bytes) => bytes
     @host.SubmittedJournalIntent(bytes, _, _, _) => bytes
     @host.SubmittedJournalCanonical(bytes, _, _, _) => bytes
+    @host.SubmittedJournalStateManifest(bytes, _, _, _, _) => bytes
     @host.SubmittedJournalRetained(_, _, _, _) => return None
   }
   // Pinned Native constructors: UTF16 builder doubles from one; any tree
@@ -101,7 +102,13 @@ fn NativeLocalJournalReadQueries::prepare_submitted_decode(
   guard journal_submitted_decode_working(stage) is Some(working) else {
     return Err(CustodyLost)
   }
-  self.prepare_submitted_working(working)
+  self.prepare_submitted_working(working).map(_ => {
+    if stage is @host.SubmittedJournalStateManifest(_, _, _, _, _) {
+      self.original.retain_metadata_total(
+        self.original.metadata_retained() + working.0,
+      )
+    }
+  })
 }
 
 ///|

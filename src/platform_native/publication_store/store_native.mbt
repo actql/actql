@@ -7329,3 +7329,9 @@ pub fn Store::matches_original_operation(
     None => false
   }
 }
+
+///|
+/// The admitted physical record boundary of this selected Store.
+pub fn Store::publication_record_byte_limit(self : Store) -> Int32? {
+  Some(self.max_record_bytes)
+}

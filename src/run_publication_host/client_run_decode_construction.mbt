@@ -144,6 +144,7 @@ fn client_journal_nested_json_preflight(
 fn client_run_decode_definition_construction(
   bytes~ : Int32 = 65536,
   longest~ : Int32 = 65536,
+  output_bytes~ : Int32 = 65536,
   nodes~ : Int32 = 4096,
   depth~ : Int32 = 64,
 ) -> @execution.PreparationRepresentationUnits? {
@@ -158,15 +159,15 @@ fn client_run_decode_definition_construction(
     @canonical_value.nfc_lf_retained_output_units(bytes.to_int64())
     is Some(parsed_text) &&
     @canonical_value.nfc_lf_construction_extent(
-      Int64::min(65536L, longest_parsed).to_int(),
+      Int64::min(output_bytes.to_int64(), longest_parsed).to_int(),
     )
     is Some(keys) &&
     @canonical_value.nfc_lf_retained_output_units(
-      Int64::min(65536L, parsed_text),
+      Int64::min(output_bytes.to_int64(), parsed_text),
     )
     is Some(normalized_text) &&
     @encode.hash_writer_construction_inventory(nodes, depth) is Some(identity) &&
-    @encode.text_writer_construction_inventory(65536, nodes, depth)
+    @encode.text_writer_construction_inventory(output_bytes, nodes, depth)
     is Some(wire) &&
     @shape.collection_construction_extent({
       // from_source: value/field tuple, recursive control carriers, sorted

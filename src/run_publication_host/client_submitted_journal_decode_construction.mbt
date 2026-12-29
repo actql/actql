@@ -4,6 +4,12 @@
 pub fn client_submitted_journal_decode_construction(
   stage : ClientSubmittedJournalConstruction,
 ) -> (Int64, Int64, Int32)? {
+  if stage
+    is SubmittedJournalStateManifest(bytes, manifest, longest, nodes, depth) {
+    return submitted_state_manifest_decode_construction(
+      bytes, manifest, longest, nodes, depth,
+    )
+  }
   let outer_nodes = 16
   let outer_depth = 2
   let (bytes, text_units, nodes, depth) = match stage {
@@ -13,6 +19,7 @@ pub fn client_submitted_journal_decode_construction(
       (bytes, text_units, nodes, depth)
     SubmittedJournalRetained(bytes, text_units, nodes, depth) =>
       (bytes, text_units, nodes, depth)
+    SubmittedJournalStateManifest(_, _, _, _, _) => return None
   }
   if bytes <= 0 ||
     bytes >= 2147483519 ||
@@ -232,4 +239,81 @@ fn submitted_journal_fixed_nested_construction(
     ),
     request,
   ])
+}
+
+///|
+// The original state envelope backs its parsed strings and canonical rewrite.
+// The nested Manifest uses the existing contract decoder's parser, conversion
+// and writers measured from this wire. Its Artifact validations run in order.
+fn submitted_state_manifest_decode_construction(
+  envelope : Int32,
+  manifest : Int32,
+  longest : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> (Int64, Int64, Int32)? {
+  guard envelope <= CLIENT_RUN_STATE_ORIGINAL_BYTES &&
+    manifest > 65536 &&
+    manifest < envelope &&
+    longest >= 0 &&
+    longest <= manifest &&
+    nodes >= 1 &&
+    nodes <= 8192 &&
+    depth >= 1 &&
+    depth <= 64 &&
+    @decode.preserving_json_admission_construction_inventory(envelope, 8, 1)
+    is Some(parser) &&
+    @encode.text_writer_construction_inventory(envelope, 8, 1) is Some(writer) &&
+    client_run_decode_definition_construction(
+      bytes=manifest,
+      longest~,
+      output_bytes=manifest,
+      nodes~,
+      depth~,
+    )
+    is Some(nested) &&
+    @source.json_tree_retained_construction_extent(
+      nodes,
+      nodes - 1,
+      nodes,
+      0,
+      manifest.to_int64(),
+    )
+    is Some(tree) &&
+    @publication.protocol_wire_validation_construction_extent(nodes.to_int64())
+    is Some(validation) else {
+    return None
+  }
+  let retained = client_run_decode_units(
+    tree.record_headers + 4L,
+    tree.reference_slots + 12L,
+    tree.scalar_words + 4L,
+    tree.owned_utf16_units + envelope.to_int64(),
+    0L,
+  )
+  let envelope_codec = client_run_decode_units(
+    parser.record_headers + writer.record_headers,
+    parser.reference_slots + writer.reference_slots,
+    parser.scalar_words + writer.scalar_words,
+    parser.owned_utf16_units + writer.owned_utf16_units,
+    envelope.to_int64(),
+  )
+  guard @execution.preparation_representation_cost(retained) is Some(holding) &&
+    @execution.compose_preparation_representation([
+      retained,
+      envelope_codec,
+      nested,
+      client_run_decode_units(
+        validation.record_headers,
+        validation.reference_slots,
+        validation.scalar_words,
+        0L,
+        0L,
+      ),
+    ])
+    is Some(working) &&
+    @execution.preparation_representation_cost(working) is Some(peak) else {
+    return None
+  }
+  Some((holding, peak, nodes))
 }

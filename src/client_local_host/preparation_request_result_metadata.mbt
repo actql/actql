@@ -359,6 +359,9 @@ pub fn[I] reserve_request_submitted_journal_decode(
       },
     )
   }
+  if stage is @publication_host.SubmittedJournalStateManifest(_, _, _, _, _) {
+    return reserve_request_result_read_metadata_peak(owner, input, working)
+  }
   guard owner.result_read_metadata is Some(value) &&
     value.active &&
     value.submitted_decode_peak is Some((peak, measured)) else {
@@ -403,7 +406,8 @@ pub fn[I] reserve_request_submitted_journal_decode(
         peak - retained,
       ).map(_ => value.submitted_decode_peak = None)
     }
-    @publication_host.SubmittedJournalParse(_) => Err(WrongPhase)
+    @publication_host.SubmittedJournalParse(_)
+    | @publication_host.SubmittedJournalStateManifest(_, _, _, _, _) => Err(WrongPhase)
   }
 }
 

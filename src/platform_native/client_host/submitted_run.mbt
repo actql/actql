@@ -75,6 +75,7 @@ fn NativeClientRunJournal::validate_submitted_run_admission(
                 wire,
                 revision,
                 key,
+                before_construction=submitted_decode_construction(self.database, reads),
               )
               is Ok(_) else {
               return Err(CustodyLost)

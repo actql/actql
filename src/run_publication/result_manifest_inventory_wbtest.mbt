@@ -107,3 +107,76 @@ test "Manifest inventory rejects repeated ambiguous and absent original bindings
     }
   }
 }
+
+///|
+test "all 100 original Result Artifacts fit the selected record and fail one byte short" {
+  let (run, invocation, definitions, artifacts) = manifest_inventory_fixture(
+    100,
+  )
+  let limits = (131072, 8192, 64)
+  let original = issue_result_manifest(
+    run,
+    invocation,
+    definitions,
+    artifacts,
+    limits.0,
+    limits.1,
+    limits.2,
+  ).unwrap()
+  let (bytes, nodes, depth) = publication_contract_wire_usage(original).unwrap()
+  assert_true(bytes > 65536)
+  let allocations : Array[(Int32, Int32, Int32)] = []
+  let backed = issue_result_manifest(
+    run,
+    invocation,
+    definitions,
+    artifacts,
+    bytes,
+    nodes,
+    depth,
+    funding=Some(
+      (
+        count => count == 100,
+        (wire, nodes, depth) => {
+          allocations.push((wire, nodes, depth))
+          true
+        },
+      ),
+    ),
+  ).unwrap()
+  assert_eq(allocations.length(), 1)
+  assert_eq(backed.wire, original.wire)
+  assert_eq(backed.identity, original.identity)
+  let cold = admit_stored_publication_contract(
+      "result_manifest",
+      backed.identity,
+      publication_contract_json(backed),
+      bytes,
+      nodes,
+      depth,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(cold.identity, original.identity)
+  let entries = @json.object_field(cold.value, "results").unwrap()
+  assert_eq(@json.object_field_count(entries), Some(100))
+  for index, artifact in artifacts {
+    let actual = @json.object_field(entries, "result_\{index}").unwrap()
+    assert_eq(
+      evidence_string(actual, "result_artifact_cid"),
+      Some(artifact.identity),
+    )
+  }
+  assert_true(
+    issue_result_manifest(
+      run,
+      invocation,
+      definitions,
+      artifacts,
+      bytes - 1,
+      nodes,
+      depth,
+    )
+    is Err(_),
+  )
+}

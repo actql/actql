@@ -1,4 +1,7 @@
 ///|
+const CLIENT_RUN_STATE_ORIGINAL_BYTES : Int32 = 131072
+
+///|
 /// Private saved metadata, not execution authority, current availability,
 /// control revision or a new versioned RunState. Preserve exact original bytes.
 struct ClientRunStateOriginal {
@@ -172,7 +175,7 @@ fn encode_client_run_state_original_body(
   locator : ClientRunStateModelLocator?,
 ) -> Result[String, ClientJournalDecodingIssue] {
   try {
-    let writer = @encode.writer(131072, 8, 1)
+    let writer = @encode.writer(CLIENT_RUN_STATE_ORIGINAL_BYTES, 8, 1)
     @encode.begin_object(writer)
     @encode.key(writer, "manifest")
     match manifest_wire {
@@ -224,9 +227,13 @@ pub fn admit_client_retained_run_state_original(
   wire : String,
   revision : Int64,
   key : String,
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
 ) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue] {
   let retained = match
-    decode_client_run_state_original_body(definition, wire, false) {
+    decode_client_run_state_original_body(definition, wire, false, before_construction~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -597,10 +604,14 @@ fn decode_client_run_state_original_body(
   definition : @publication.PublicationContract,
   wire : String,
   historical : Bool,
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
 ) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue] {
   let parsed = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: 131072,
+      max_input_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES,
       max_nodes: 8,
       max_depth: 1,
     }) {
@@ -610,8 +621,12 @@ fn decode_client_run_state_original_body(
   guard @decode.admit(parsed, {
       max_nodes: 8,
       max_depth: 1,
-      max_string_bytes: 65536,
-      max_total_string_bytes: 131072,
+      max_string_bytes: if !historical && before_construction is Some(_) {
+        CLIENT_RUN_STATE_ORIGINAL_BYTES
+      } else {
+        65536
+      },
+      max_total_string_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES,
     })
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
@@ -706,10 +721,34 @@ fn decode_client_run_state_original_body(
       _ => Err(CustodyLost)
     }
   }
-  guard text("manifest") is Some(manifest_wire) else { return Err(CustodyLost) }
+  // Only an observed original Read may fund a Manifest past the legacy
+  // limit. Its closed envelope, original Run and revision still have to
+  // compare equal after the nested admission.
+  guard text("manifest") is Some(manifest_wire) &&
+    @scalar.admit_utf8_length(manifest_wire, CLIENT_RUN_STATE_ORIGINAL_BYTES)
+    is Ok(manifest_bytes) else {
+    return Err(CustodyLost)
+  }
+  if manifest_bytes > 65536 {
+    guard !historical &&
+      before_construction is Some(fund) &&
+      @scalar.admit_utf8_length(wire, CLIENT_RUN_STATE_ORIGINAL_BYTES)
+        is Ok(envelope_bytes) &&
+      client_journal_nested_json_preflight(
+        manifest_wire, max_input_bytes=manifest_bytes, max_nodes=8192, max_depth=64,
+      ) is Some((_, longest, nodes, depth)) else {
+      return Err(CustodyLost)
+    }
+    match fund(SubmittedJournalStateManifest(
+        envelope_bytes, manifest_bytes, longest, nodes, depth,
+      )) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
   let manifest = match
     @publication.admit_publication_contract(
-      "result_manifest", manifest_wire, 65536, 8192, 64,
+      "result_manifest", manifest_wire, manifest_bytes, 8192, 64,
     ) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)

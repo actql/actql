@@ -394,6 +394,7 @@ fn[E] read_node_values_start_submission(
       record,
       Some(original.definition),
       custody_lost,
+      Some(fund_submission),
     )
     is Ok(Some(observation)) &&
     observation.resolve() is Ok(state) &&

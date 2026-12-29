@@ -1181,3 +1181,9 @@ pub fn NativePublicationRead::read_captured_model_source(
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+/// The admitted physical record boundary of this selected Store.
+pub fn Store::publication_record_byte_limit(_self : Store) -> Int32? {
+  None
+}

@@ -288,6 +288,7 @@ fn[Plan, E] read_client_saved_submission_row_with_task_original(
     validate_run,
     custody_lost,
     task_original,
+    before_construction~,
     expected_reference~,
     require_original~,
     before_run~,
@@ -313,6 +314,10 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   internally_accepted~ : (ClientJournalPhysicalRow, ClientRunJournalInspection)? = None,
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
   require_original~ : ((ClientSubmittedJournalEncoding) -> Result[Unit, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
@@ -374,6 +379,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
       record,
       inspection.map(value => value.definition),
       custody_lost,
+      before_construction,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -465,6 +471,7 @@ pub fn[Plan, E] read_client_scanned_submission_with_task_original(
       custody_lost,
       task_original,
       expected_reference=Some(reference),
+      before_construction~,
     )
   } else {
     // A miss retains the original validator and its failure/callback order.
@@ -750,6 +757,10 @@ fn[E] inspect_client_saved_submission_state_original(
   record : ClientSubmittedJournalEncoding,
   definition : @publication.PublicationContract?,
   custody_lost : E,
+  before_construction : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
 ) -> Result[ClientRetainedRunStateOriginal?, E] {
   guard record.run_state_original is Some(wire) else { return Ok(None) }
   guard definition is Some(contract) else { return Err(custody_lost) }
@@ -759,7 +770,7 @@ fn[E] inspect_client_saved_submission_state_original(
       .map(_ => None)
       .map_err(_ => custody_lost)
     Some((revision, Some(key))) =>
-      admit_client_retained_run_state_original(contract, wire, revision, key)
+      admit_client_retained_run_state_original(contract, wire, revision, key, before_construction~)
       .map(value => Some(value))
       .map_err(_ => custody_lost)
     Some((_, None)) => Err(custody_lost)

@@ -173,6 +173,10 @@ pub fn prepare_exported_effect_free_run_publication_native(
   publication~ : @local.ClientProgramPublication? = None,
   content~ : Array[@publication.BoundContentGeneration] = [],
   after_all_results_sealed~ : (() -> Unit)? = None,
+  records~ : (
+    @publication.CommittedPublicationLimits,
+    NativePublicationRecordFunding,
+  )? = None,
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,
@@ -188,6 +192,7 @@ pub fn prepare_exported_effect_free_run_publication_native(
     publication~,
     content~,
     after_all_results_sealed~,
+    records~,
   )
 }
 
@@ -204,10 +209,24 @@ fn prepare_exported_effect_free_original_graph(
   content~ : Array[@publication.BoundContentGeneration] = [],
   work_remaining~ : Ref[Int32]? = None,
   after_all_results_sealed~ : (() -> Unit)? = None,
+  records~ : (
+    @publication.CommittedPublicationLimits,
+    NativePublicationRecordFunding,
+  )? = None,
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,
 ] {
+  if records is Some((limits, _)) &&
+    (
+      publication is None ||
+      !original_publication_record_limits_match(service, limits)
+    ) {
+    for output in exports {
+      output.cancel()
+    }
+    return Err(Prepare(InvalidCapturedRun))
+  }
   if exports.is_empty() ||
     results.length() != exports.length() ||
     exports.length() != @strategy.graph_result_count(graph) {
@@ -324,6 +343,7 @@ fn prepare_exported_effect_free_original_graph(
       service.max_depth,
       publication~,
       content~,
+      records~,
     ) {
     Ok(value) => value
     Err(issue) =>
@@ -663,4 +683,15 @@ pub fn prepare_native_terminal_serialization_publication(
     content=[content],
     work_remaining=Some(remaining),
   )
+}
+
+///|
+fn original_publication_record_limits_match(
+  service : NativeRunPublicationService,
+  limits : @publication.CommittedPublicationLimits,
+) -> Bool {
+  service.original_record_limits() is Some(selected) &&
+  limits.wire_bytes == selected.wire_bytes &&
+  limits.nodes == selected.nodes &&
+  limits.depth == selected.depth
 }

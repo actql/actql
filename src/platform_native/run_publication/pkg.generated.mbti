@@ -48,7 +48,7 @@ pub fn prepare_effect_free_run_publication_native(NativeRunPublicationService, @
 
 pub fn prepare_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, Array[String]) -> Result[NativeEffectfulRunPublicationPreparation, NativeRunPublicationIssue]
 
-pub fn prepare_exported_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[@run_publication_host.PublicationOutputExport], Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, publication? : @client_local_host.ClientProgramPublication?, content? : Array[@actql/actql/run_publication.BoundContentGeneration], after_all_results_sealed? : (() -> Unit)?) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
+pub fn prepare_exported_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[@run_publication_host.PublicationOutputExport], Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, publication? : @client_local_host.ClientProgramPublication?, content? : Array[@actql/actql/run_publication.BoundContentGeneration], after_all_results_sealed? : (() -> Unit)?, records? : (@actql/actql/run_publication.CommittedPublicationLimits, NativePublicationRecordFunding)?) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
 pub fn prepare_native_terminal_serialization_publication(NativeRunPublicationService, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, NativeTerminalSerializationRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @client_local_host.ClientSerializationOutputDemand, Int32, source_evidence? : Array[@actql/actql/run_publication.RunEvidenceValue]) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
@@ -224,6 +224,11 @@ pub(all) enum NativePublicationOutputIssue {
   TerminalWorkCleanup(@publication_store.NativePublicationStoreIssue)
 }
 
+pub(all) struct NativePublicationRecordFunding {
+  manifest : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)
+  receipt : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)
+}
+
 pub(all) struct NativePublishedEffectfulResult {
   binding : @actql/actql/run_publication.PublicationContract
   binding_schema_wire : String
@@ -306,6 +311,7 @@ pub(all) struct NativeRunPublicationResult {
 }
 
 type NativeRunPublicationService
+pub fn NativeRunPublicationService::original_record_limits(Self) -> @actql/actql/run_publication.CommittedPublicationLimits?
 pub fn NativeRunPublicationService::uses_sealed_result_replay(Self) -> Bool
 
 type NativeRunStateCandidate

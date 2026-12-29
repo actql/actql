@@ -242,6 +242,25 @@ struct NativeRunPublicationService {
 }
 
 ///|
+pub(all) struct NativePublicationRecordFunding {
+  manifest : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)
+  receipt : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)
+}
+
+///|
+pub fn NativeRunPublicationService::original_record_limits(
+  self : NativeRunPublicationService,
+) -> @publication.CommittedPublicationLimits? {
+  self.store
+  .publication_record_byte_limit()
+  .map(wire_bytes => {
+    wire_bytes,
+    nodes: self.max_nodes,
+    depth: self.max_depth,
+  })
+}
+
+///|
 pub fn NativeRunPublicationService::uses_sealed_result_replay(
   self : NativeRunPublicationService,
 ) -> Bool {
@@ -945,6 +964,10 @@ fn assemble_native_effect_free_publication_owned(
   max_depth : Int32,
   publication~ : @local.ClientProgramPublication? = None,
   content~ : Array[@publication.BoundContentGeneration] = [],
+  records~ : (
+    @publication.CommittedPublicationLimits,
+    NativePublicationRecordFunding,
+  )? = None,
 ) -> Result[
   (NativeEffectFreePublicationEvidence, @local.ClientProgramCapture?),
   NativeRunPublicationAssemblyIssue,
@@ -972,15 +995,19 @@ fn assemble_native_effect_free_publication_owned(
   let bindings = outputs.map(output => output.binding)
   let binding_schema_wires = outputs.map(output => output.binding_schema_wire)
   let snapshots = outputs.map(output => output.snapshot)
+  let wire_bytes = records
+    .map(record => record.0.wire_bytes)
+    .unwrap_or(max_wire_bytes)
   let manifest = match
     @publication.issue_result_manifest(
       context.run_definition,
       context.invocation,
       definitions,
       artifacts,
-      max_wire_bytes,
+      wire_bytes,
       max_nodes,
       max_depth,
+      funding=records.map(record => record.1.manifest),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Manifest(issue))
@@ -1000,10 +1027,11 @@ fn assemble_native_effect_free_publication_owned(
       context.source_evidence,
       context.model_evidence,
       context.barrier_attempt_receipt_cids,
-      max_wire_bytes,
+      wire_bytes,
       max_nodes,
       max_depth,
       content_generations=content,
+      funding=records.map(record => record.1.receipt),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Receipt(issue))

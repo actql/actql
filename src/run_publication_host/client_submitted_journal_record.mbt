@@ -45,6 +45,8 @@ pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalIntent(Int32, Int32, Int32, Int32)
   SubmittedJournalCanonical(Int32, Int64, Int32, Int32)
   SubmittedJournalRetained(Int32, Int64, Int32, Int32)
+  // Exact envelope bytes, Manifest bytes, longest text, nodes and depth.
+  SubmittedJournalStateManifest(Int32, Int32, Int32, Int32, Int32)
 }
 
 ///|

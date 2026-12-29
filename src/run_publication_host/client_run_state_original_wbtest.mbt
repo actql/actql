@@ -78,3 +78,99 @@ test "restored Manifest comes from the same authenticated envelope and refuses c
     is Err(CustodyLost),
   )
 }
+
+///|
+test "restore a large complete Manifest only through its original funded state Read" {
+  let (definition, _) = client_saved_manifest_fixture()
+  let names = Array::makei(100, index => "r" + index.to_string())
+  let rows = Array::make(100, 1L)
+  assert_true(
+    @publication.measure_complete_result_manifest_wire(names, rows) is None,
+  )
+  let measured = @publication.measure_complete_result_manifest_wire(
+    names,
+    rows,
+    max_wire_bytes=CLIENT_RUN_STATE_ORIGINAL_BYTES,
+  ).unwrap()
+  guard @json.parse(client_saved_manifest_manifest) is Object(body) &&
+    body.get("results") is Some(Object(results)) &&
+    results.get("answer") is Some(artifact) else {
+    abort("Invalid saved Manifest fixture")
+  }
+  let inventory : Map[String, Json] = Map([], capacity=names.length())
+  for name in names {
+    inventory[name] = artifact
+  }
+  body["results"] = Json::object(inventory)
+  body.remove("result_manifest_cid")
+  let manifest = @publication.seal_publication_contract(
+    "result_manifest",
+    Json::object(body).stringify(),
+    CLIENT_RUN_STATE_ORIGINAL_BYTES,
+    8192,
+    64,
+  ).unwrap()
+  let manifest_bytes = @utf8.encode(@publication.publication_contract_json(manifest)).length()
+  assert_true(manifest_bytes > 65536)
+  assert_true(@utf8.encode(measured).length() >= manifest_bytes)
+  let at = "2026-10-21T00:00:01.000Z"
+  let observations : Array[@publication.ResultAvailability] = names.map(name => {
+    name,
+    state: Available,
+    reason: ConfirmedPresent,
+  })
+  let state = @publication.issue_succeeded_run_state(
+    "saved-manifest-fixture",
+    at,
+    names,
+    observations,
+    names.map(_ => at),
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let observation = @publication.prepare_run_state_observation(
+    state, "saved-manifest-fixture", 4L, 65536, 8192, 64,
+  ).unwrap()
+  let original = prepare_client_run_state_original(
+    definition, manifest, observation.wire(4L).unwrap(),
+  ).unwrap()
+  let envelope_bytes = @utf8.encode(original.wire()).length()
+  assert_true(envelope_bytes <= CLIENT_RUN_STATE_ORIGINAL_BYTES)
+  assert_true(admit_client_retained_run_state_original(
+    definition, original.wire(), 4L, observation.key(),
+  ) is Err(CustodyLost))
+
+  let quote = Ref(None)
+  assert_true(admit_client_retained_run_state_original(
+    definition, original.wire(), 4L, observation.key(),
+    before_construction=Some(stage => {
+      quote.val = Some(stage)
+      Err(CustodyLost)
+    }),
+  ) is Err(CustodyLost))
+  let allocation = quote.val.unwrap()
+  guard allocation is SubmittedJournalStateManifest(envelope, manifest_extent, _, _, _) else {
+    abort("Expected the original Manifest reservation")
+  }
+  assert_eq(envelope, envelope_bytes)
+  assert_eq(manifest_extent, manifest_bytes)
+  let (_, peak, _) = client_submitted_journal_decode_construction(allocation).unwrap()
+  let mut loans = 0
+  let restored = admit_client_retained_run_state_original(
+    definition, original.wire(), 4L, observation.key(),
+    before_construction=Some(stage => {
+      loans += 1
+      if client_submitted_journal_decode_construction(stage).unwrap().1 != peak {
+        return Err(CustodyLost)
+      }
+      Ok(())
+    }),
+  ).unwrap().resolve().unwrap()
+  assert_eq(loans, 1)
+  assert_eq(restored.wire(), original.wire())
+  assert_eq(
+    @publication.publication_contract_identity(restored.original_manifest().unwrap()),
+    @publication.publication_contract_identity(manifest),
+  )
+}

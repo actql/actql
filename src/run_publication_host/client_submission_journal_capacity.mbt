@@ -242,7 +242,13 @@ fn measure_client_submission_capacity(
       Err(issue) => return Err(issue)
     }
   }
-  guard @publication.measure_complete_result_manifest_wire(names, rows)
+  // The measured Manifest must fit inside the same original state
+  // envelope that measure_terminal encodes below, including JSON quoting.
+  guard @publication.measure_complete_result_manifest_wire(
+      names,
+      rows,
+      max_wire_bytes=CLIENT_RUN_STATE_ORIGINAL_BYTES,
+    )
     is Some(manifest) else {
     return Err(CapacityExceeded)
   }

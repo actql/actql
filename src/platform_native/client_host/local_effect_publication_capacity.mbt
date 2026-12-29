@@ -252,34 +252,9 @@ pub fn issue_native_local_effect_publication_records(
   NativeLocalEffectPublicationRecordsIssue,
 ] {
   let manifest_funding = fund.map(reserve => {
-    let mut inventory = 0L
-    let before_inventory = fn(count) {
-      let capacity = native_local_effect_public_manifest_inventory(
-        count, max_depth,
-      )
-      if reserve(
-          capacity.bind(bytes => @execution.execution_capacity(0L, bytes)),
-        ) {
-        inventory = capacity.unwrap()
-        true
-      } else {
-        false
-      }
-    }
-    let before_material = fn(bytes, nodes, depth) {
-      reserve(
-        native_local_effect_public_manifest_capacity(
-          definitions.length(),
-          bytes,
-          nodes,
-          depth,
-          max_bytes,
-          max_nodes,
-          inventory,
-        ),
-      )
-    }
-    (before_inventory, before_material)
+    native_publication_manifest_funding(
+      max_bytes, max_nodes, max_depth, reserve,
+    )
   })
   let manifest = match
     @publication.issue_result_manifest(
@@ -307,26 +282,7 @@ pub fn issue_native_local_effect_publication_records(
     return Err(Bindings(issue))
   }
   let receipt_funding = fund.map(reserve => {
-    let mut inventory = 0L
-    let before_inventory = fn(slots) {
-      let capacity = native_local_effect_receipt_inventory(slots, max_depth)
-      if reserve(
-          capacity.bind(bytes => @execution.execution_capacity(0L, bytes)),
-        ) {
-        inventory = capacity.unwrap()
-        true
-      } else {
-        false
-      }
-    }
-    let before_material = fn(bytes, nodes, depth) {
-      reserve(
-        native_local_effect_receipt_body_capacity(
-          bytes, nodes, depth, max_bytes, max_nodes, inventory,
-        ),
-      )
-    }
-    (before_inventory, before_material)
+    native_publication_receipt_funding(max_bytes, max_nodes, max_depth, reserve)
   })
   @publication.issue_effect_free_run_receipt(
     @host.client_effect_allowed_run_admission(materials.allowed),
@@ -348,4 +304,100 @@ pub fn issue_native_local_effect_publication_records(
     content_generations~,
     funding=receipt_funding,
   ).map_err(issue => Receipt(issue))
+}
+
+///|
+fn native_publication_manifest_funding(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  reserve : (@execution.ExecutionCapacity?) -> Bool,
+) -> ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool) {
+  let mut inventory = 0L
+  let count = Ref(0)
+  let before_inventory = fn(length) {
+    count.val = length
+    let capacity = native_local_effect_public_manifest_inventory(
+      length, max_depth,
+    )
+    if reserve(capacity.bind(bytes => @execution.execution_capacity(0L, bytes))) {
+      inventory = capacity.unwrap()
+      true
+    } else {
+      false
+    }
+  }
+  let before_material = fn(bytes, nodes, depth) {
+    reserve(
+      native_local_effect_public_manifest_capacity(
+        count.val,
+        bytes,
+        nodes,
+        depth,
+        max_bytes,
+        max_nodes,
+        inventory,
+      ),
+    )
+  }
+  (before_inventory, before_material)
+}
+
+///|
+fn native_publication_receipt_funding(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  reserve : (@execution.ExecutionCapacity?) -> Bool,
+) -> ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool) {
+  let mut inventory = 0L
+  let before_inventory = fn(slots) {
+    let capacity = native_local_effect_receipt_inventory(slots, max_depth)
+    if reserve(capacity.bind(bytes => @execution.execution_capacity(0L, bytes))) {
+      inventory = capacity.unwrap()
+      true
+    } else {
+      false
+    }
+  }
+  let before_material = fn(bytes, nodes, depth) {
+    reserve(
+      native_local_effect_receipt_body_capacity(
+        bytes, nodes, depth, max_bytes, max_nodes, inventory,
+      ),
+    )
+  }
+  (before_inventory, before_material)
+}
+
+///|
+// The adopted operation has already selected a checked publication and its
+// Store. Retain only the measured aggregate records, with their construction
+// using the same live publication reservation as the other Results.
+fn native_local_original_publication_record_funding(
+  original : @local.ClientProgramPublication,
+  limits : @publication.CommittedPublicationLimits,
+) -> @native_publication.NativePublicationRecordFunding {
+  let reserve = capacity => {
+    guard capacity is Some(capacity) else { return false }
+    original.reserve_result_reference_growth(
+      @execution.execution_capacity_retained_bytes(capacity),
+      @execution.execution_capacity_execution_bytes(capacity),
+    )
+    is Ok(_)
+  }
+  {
+    manifest: native_publication_manifest_funding(
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+      reserve,
+    ),
+    receipt: native_publication_receipt_funding(
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+      reserve,
+    ),
+  }
 }

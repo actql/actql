@@ -312,6 +312,7 @@ fn emit_result_artifact_inventory(
 pub fn measure_complete_result_manifest_wire(
   names : Array[String],
   row_bounds : Array[Int64],
+  max_wire_bytes~ : Int32 = 65536,
 ) -> String? {
   if names.length() != row_bounds.length() {
     return None
@@ -336,7 +337,7 @@ pub fn measure_complete_result_manifest_wire(
       }
       artifacts.push(artifact.value)
     }
-    let writer = @encode.writer(65536, 8192, 64)
+    let writer = @encode.writer(max_wire_bytes, 8192, 64)
     emit_result_manifest_fields(
       cid,
       cid,
@@ -348,7 +349,7 @@ pub fn measure_complete_result_manifest_wire(
     seal_publication_contract(
       "result_manifest",
       @encode.finish(writer),
-      65536,
+      max_wire_bytes,
       8192,
       64,
     )

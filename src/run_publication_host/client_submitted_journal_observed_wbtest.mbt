@@ -78,7 +78,8 @@ test "observed cold row resource refusal cannot replace canonical admission" {
             canonical_calls += 1
             Err(CustodyLost)
           }
-          SubmittedJournalRetained(_, _, _, _) =>
+          SubmittedJournalRetained(_, _, _, _)
+          | SubmittedJournalStateManifest(_, _, _, _, _) =>
             abort("refused decode cannot hand off")
         }
       }),
@@ -98,7 +99,8 @@ test "observed cold row resource refusal cannot replace canonical admission" {
             Err(CustodyLost)
           }
           SubmittedJournalCanonical(_, _, _, _)
-          | SubmittedJournalRetained(_, _, _, _) =>
+          | SubmittedJournalRetained(_, _, _, _)
+          | SubmittedJournalStateManifest(_, _, _, _, _) =>
             abort("refused intent grammar cannot reach canonical admission")
         }
       }),

@@ -580,6 +580,16 @@ pub fn NativeClientValuesWork::prepare_local_publication(
       return Err(Work(issue))
     }
   }
+  let records = self.publication.bind(original => {
+    service
+    .original_record_limits()
+    .map(limits => {
+      (
+        limits,
+        native_local_original_publication_record_funding(original, limits),
+      )
+    })
+  })
   let prepared = @native_publication.prepare_exported_effect_free_run_publication_native(
     service,
     self.run,
@@ -602,6 +612,7 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     intent,
     occurrence,
     publication=self.publication,
+    records~,
     after_all_results_sealed=if retire_terminal_execution &&
       model_leader is None {
       Some(() => self.retire_sealed_terminal_execution())
