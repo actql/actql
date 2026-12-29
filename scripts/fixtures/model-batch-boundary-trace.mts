@@ -11,7 +11,7 @@ type Boundary =
   | 'sdk-connect-start' | 'sdk-connect-end'
   | 'answer-1-start' | 'answer-1-end' | 'answer-2-start' | 'answer-2-end'
   | 'model-request-created' | 'model-connect-start' | 'model-connected'
-  | 'model-headers-sent' | 'provider-headers-received' | 'model-original-deadline';
+  | 'model-headers-sent' | 'provider-headers-received' | 'model-response-received' | 'model-original-deadline';
 
 type TransportEvent = {
   request?: {origin?: string; path?: string};
@@ -66,6 +66,10 @@ export function startModelBatchBoundaryTrace(file: string) {
     channel('undici:client:sendHeaders').subscribe(message => {
       const {request} = message as TransportEvent;
       if (request !== undefined && requests.has(request)) mark('model-headers-sent');
+    });
+    channel('undici:request:trailers').subscribe(message => {
+      const {request} = message as TransportEvent;
+      if (request !== undefined && requests.has(request)) mark('model-response-received');
     });
     server.prependListener('request', () => mark('provider-headers-received'));
 

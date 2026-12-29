@@ -38,6 +38,8 @@ test('Model batch boundary marks survive termination before the answer returns',
     channel('undici:client:connected').publish({connectParams: {port: '12345'}});
     channel('undici:client:sendHeaders').publish({request, headers: 'fixture-header'});
     peer.emit('request');
+    channel('undici:request:trailers').publish({request: unrelated});
+    channel('undici:request:trailers').publish({request});
     process.kill(process.pid, 'SIGKILL');
   `, file], {encoding: 'utf8', timeout: 10_000});
   assert.ifError(child.error);
@@ -46,7 +48,7 @@ test('Model batch boundary marks survive termination before the answer returns',
   assert.deepEqual(rows.map(row => row.event), [
     'child-start', 'provider-listening', 'answer-2-start', 'checkpoint-answer-stage', 'model-request-created',
     'model-connect-start', 'model-original-deadline', 'model-connected',
-    'model-headers-sent', 'provider-headers-received',
+    'model-headers-sent', 'provider-headers-received', 'model-response-received',
   ]);
   rows.forEach((row, index) => {
     if (row.event === 'checkpoint-answer-stage') {
