@@ -203,43 +203,50 @@ fn observed_installed_local_wait_issue(
   if code == "RunStateObservationUnavailable" &&
     original.run_observer is Some(observer) &&
     observer.wait_unavailable() is Some(emit) {
-    let reason = match issue {
-      Callback(Adoption(OriginalResourceScopePending)) =>
-        "original_read_pending"
-      Callback(Adoption(Closed)) => "original_closed"
-      Callback(Adoption(_)) => "adoption"
-      Callback(SavedState(Journal(_))) => "saved_state_journal"
-      Callback(SavedState(_)) => "saved_state"
-      Callback(SavedRead(_)) => "saved_read"
-      Callback(Submission(_)) => "submission"
-      Callback(
-        EffectCheckpointAnswer(
-          SavedEffectAnswerResume(HostAttestationUnavailable),
-        ),
-      ) => "effect_resume_unavailable"
-      Callback(
-        EffectCheckpointAnswer(
-          SavedEffectAnswerResume(HostAttestationOriginal(_)),
-        ),
-      ) => "effect_resume_original"
-      Callback(
-        EffectCheckpointAnswer(
-          SavedEffectAnswerResume(HostAttestationJournal(_)),
-        ),
-      ) => "effect_resume_journal"
-      Callback(EffectCheckpointAnswer(SavedEffectAnswerResume(_))) =>
-        "effect_resume"
-      Callback(EffectCheckpointAnswer(SavedEffectAnswerApplication(_))) =>
-        "effect_application"
-      Callback(_) => "callback"
-      ClockUnavailable => "clock"
-      ProgressFailed => "progress"
-      WaitUnavailable => "delay"
-      _ => "watch"
-    }
-    emit(stage, reason)
+    emit(stage, installed_local_wait_diagnostic_reason(issue))
   }
   code
+}
+
+///|
+fn installed_local_wait_diagnostic_reason(
+  issue : @installed_host.NativeLocalStatusWatchIssue[
+    InstalledLocalRuntimeIssue,
+  ],
+) -> String {
+  match issue {
+    Callback(Adoption(OriginalResourceScopePending)) => "original_read_pending"
+    Callback(Adoption(Closed)) => "original_closed"
+    Callback(Adoption(_)) => "adoption"
+    Callback(SavedState(Journal(_))) => "saved_state_journal"
+    Callback(SavedState(_)) => "saved_state"
+    Callback(SavedRead(_)) => "saved_read"
+    Callback(Submission(EffectProposal(HostExecution(original)))) =>
+      @installed_host.native_local_effect_execution_diagnostic(original).1
+    Callback(Submission(_)) => "submission"
+    Callback(
+      EffectCheckpointAnswer(
+        SavedEffectAnswerResume(HostAttestationUnavailable),
+      ),
+    ) => "effect_resume_unavailable"
+    Callback(
+      EffectCheckpointAnswer(
+        SavedEffectAnswerResume(HostAttestationOriginal(_)),
+      ),
+    ) => "effect_resume_original"
+    Callback(
+      EffectCheckpointAnswer(SavedEffectAnswerResume(HostAttestationJournal(_))),
+    ) => "effect_resume_journal"
+    Callback(EffectCheckpointAnswer(SavedEffectAnswerResume(_))) =>
+      "effect_resume"
+    Callback(EffectCheckpointAnswer(SavedEffectAnswerApplication(_))) =>
+      "effect_application"
+    Callback(_) => "callback"
+    ClockUnavailable => "clock"
+    ProgressFailed => "progress"
+    WaitUnavailable => "delay"
+    _ => "watch"
+  }
 }
 
 ///|

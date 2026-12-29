@@ -544,6 +544,7 @@ fn installed_local_file_effect_issue(
           reference=issue => Reference(issue),
           source=issue => SourceWork(issue),
           managed=issue => Managed(issue),
+          execution=issue => EffectProposal(HostExecution(issue)),
           store=issue => StoreOperation(issue),
           model=issue => ModelWork(issue),
           computation=(_, issue) => EffectComputationFailure(issue),

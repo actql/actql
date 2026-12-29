@@ -110,6 +110,7 @@ fn local_file_effect_failure(
     },
     source=cause => CommandBusinessEffectStart(cause),
     managed=cause => CommandBusinessEffectProposals(Managed(cause)),
+    execution=cause => CommandBusinessEffectProposals(HostExecution(cause)),
     store=cause => CommandStoreOperation(cause),
     model=cause => CommandBusinessModel(cause),
     computation=(code, _) => CommandApplication(code),
@@ -145,10 +146,6 @@ fn[T] LocalCommandPreparationOriginal::stop_mock_file_effect(
     @local_host.NativeLocalFileEffectContentIssue::Model(code, cause) => {
       self.retain_primary(CommandBusinessModel(cause))
       stop(code)
-    }
-    @local_host.NativeLocalDirectFileEffectIssue::Execution(cause) => {
-      self.retain_primary(CommandBusinessEffectProposals(HostExecution(cause)))
-      stop("LocalOriginalEffectProposalsUnavailable")
     }
     @local_host.NativeLocalDirectFileEffectIssue::Evidence(cause) => {
       self.retain_primary(CommandBusinessSourceIdentity(cause))

@@ -172,11 +172,27 @@ export function inferTerminalFailureData(terminal: unknown) {
   return Object.freeze(data);
 }
 
+function runWaitUnavailableData(detail: unknown) {
+  const stage = ownData(detail, 'stage');
+  const reason = ownData(detail, 'reason');
+  if ((stage === 'authorization' || stage === 'watch') &&
+      typeof reason === 'string' && /^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/u.test(reason)) {
+    return Object.freeze({stage, reason});
+  }
+}
+
 // Test-only command observation. No caller-supplied value becomes a Run,
 // authority, currentness decision or acceptance receipt through this helper.
 export function createInferFailureObserver({emit, record = () => {}, readCalls}: ObserverOptions) {
-  let inferObserved = false, dispatchObserved = false;
+  let inferObserved = false, dispatchObserved = false, waitObserved = false;
   return (name: string, detail: unknown) => {
+    if (name === 'run_wait_unavailable' && !waitObserved) {
+      const data = runWaitUnavailableData(detail);
+      if (data === undefined) return;
+      waitObserved = true;
+      const observed = Object.freeze({event:name,...data});
+      record(observed);emit(observed);return;
+    }
     if (name === 'dispatch_failed' && readCalls !== undefined && !dispatchObserved) {
       const data = inferDispatchFailureData(detail);
       if (data === undefined) return;

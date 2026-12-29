@@ -12,6 +12,33 @@ pub(all) suberror NativeLocalDirectFileEffectIssue {
 }
 
 ///|
+/// Return the Effect execution family and its closed diagnostic label.
+/// Neither includes private inputs or the original exception payload.
+pub fn native_local_effect_execution_diagnostic(
+  issue : @local.LocalValuesExecutionIssue,
+) -> (String, String) {
+  let family = match issue {
+    ModelApprovalPending(_) => "EffectHostModelApprovalPending"
+    ModelActivationRefused => "EffectHostModelActivationRefused"
+    ModelDispatchRefused(_) => "EffectHostModelDispatchRefused"
+    InvalidLimits => "EffectHostLimits"
+    Fenced => "EffectHostFenced"
+    UnsupportedGraph => "EffectHostGraph"
+    MissingLocalModule => "EffectHostModule"
+    Driver(original) => {
+      let family = "EffectHostDriver"
+      let (cause, _) = @local_driver.local_dispatch_failure_diagnostic(original)
+      return (family, family + ":" + cause)
+    }
+    Compute(_) => "EffectHostCompute"
+    Estimate(_) => "EffectHostEstimate"
+    FinalizationLimit => "EffectHostFinalization"
+    MissingOutput => "EffectHostOutput"
+  }
+  (family, family)
+}
+
+///|
 /// Project the original failure once, after the Work owner has decided
 /// whether its terminal state could be recorded. Keep the stage code and
 /// the typed cause together, without inspecting transport or private data.
@@ -22,6 +49,7 @@ pub fn[T] classify_file_effect_failure(
   reference~ : (NativeClientRunJournalIssue) -> T,
   source~ : (NativeClientSourceWorkIssue) -> T,
   managed~ : (@local.ClientInstalledManagedRunIssue) -> T,
+  execution~ : (@local.LocalValuesExecutionIssue) -> T,
   store~ : (NativeLocalStoreOperationIssue) -> T,
   model~ : (NativeClientMockModelIssue) -> T,
   computation~ : (String, NativeLocalEffectComputationIssue) -> T,
@@ -43,6 +71,8 @@ pub fn[T] classify_file_effect_failure(
       Some(("LocalOriginalEffectHostUnavailable", managed(issue)))
     NativeLocalDirectFileEffectIssue::Target(Managed(issue)) =>
       Some(("LocalOriginalEffectProposalsUnavailable", managed(issue)))
+    NativeLocalDirectFileEffectIssue::Execution(issue) =>
+      Some(("LocalOriginalEffectProposalsUnavailable", execution(issue)))
     NativeLocalDirectFileEffectIssue::Store(issue)
     | NativeLocalFileEffectModelIssue::Store(issue) =>
       Some(("LocalBusinessScopeUnavailable", store(issue)))

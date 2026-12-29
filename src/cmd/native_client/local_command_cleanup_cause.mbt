@@ -196,20 +196,7 @@ fn command_preparation_cleanup_cause(
             _ => "EffectImportedEvidence"
           }
         HostExecution(original) =>
-          match original {
-            ModelApprovalPending(_) => "EffectHostModelApprovalPending"
-            ModelActivationRefused => "EffectHostModelActivationRefused"
-            ModelDispatchRefused(_) => "EffectHostModelDispatchRefused"
-            InvalidLimits => "EffectHostLimits"
-            Fenced => "EffectHostFenced"
-            UnsupportedGraph => "EffectHostGraph"
-            MissingLocalModule => "EffectHostModule"
-            Driver(_) => "EffectHostDriver"
-            Compute(_) => "EffectHostCompute"
-            Estimate(_) => "EffectHostEstimate"
-            FinalizationLimit => "EffectHostFinalization"
-            MissingOutput => "EffectHostOutput"
-          }
+          @local_host.native_local_effect_execution_diagnostic(original).0
         PublicExport(original) =>
           match original {
             InvalidState => "EffectPublicExportState"

@@ -179,7 +179,7 @@ export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>
       const stage = ownData(detail, 'stage');
       const reason = ownData(detail, 'reason');
       if ((stage === 'authorization' || stage === 'watch') &&
-          typeof reason === 'string' && /^[a-z_]{1,32}$/u.test(reason)) {
+          typeof reason === 'string' && /^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/u.test(reason)) {
         waitUnavailable = {stage, reason};
       }
     },

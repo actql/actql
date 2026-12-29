@@ -421,18 +421,15 @@ fn local_effect_proposal_failure_message(
   primary : LocalCommandPreparationIssue?,
 ) -> String {
   guard message == "LocalOriginalEffectProposalsUnavailable" &&
-    primary
-    is Some(
-      CommandBusinessEffectProposals(HostExecution(execution)) as original,
-    ) else {
+    primary is Some(CommandBusinessEffectProposals(HostExecution(execution))) else {
     return message
   }
-  let labelled = message + ":" + command_preparation_cleanup_cause(original)
+  let (_, cause) = @local_host.native_local_effect_execution_diagnostic(
+    execution,
+  )
+  let labelled = message + ":" + cause
   match execution {
-    Driver(issue) => {
-      let (name, _) = @local_driver.local_dispatch_failure_diagnostic(issue)
-      local_driver_capacity_message(labelled + ":" + name, issue)
-    }
+    Driver(issue) => local_driver_capacity_message(labelled, issue)
     _ => labelled
   }
 }

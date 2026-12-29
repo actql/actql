@@ -49,6 +49,23 @@ test "a current Run observation waits for the original Model return from any con
 }
 
 ///|
+test "an approved Effect configuration refusal keeps its closed cause off the wire" {
+  let original : Error = @installed_host.NativeLocalDirectFileEffectIssue::Execution(
+    Driver(Configuration(ComputeUnsupported)),
+  )
+  let issue : @installed_host.NativeLocalStatusWatchIssue[
+    InstalledLocalRuntimeIssue,
+  ] = Callback(
+    Submission(installed_local_file_effect_issue(original, None, None)),
+  )
+  assert_eq(installed_local_wait_issue(issue), "RunStateObservationUnavailable")
+  assert_eq(
+    installed_local_wait_diagnostic_reason(issue),
+    "EffectHostDriver:Configuration:ComputeUnsupported",
+  )
+}
+
+///|
 test "a returned Effect refusal matches the authorized poll by original Run revision and deadline" {
   let reference : InstalledLocalRunRef = {
     namespace_id: "workspace",

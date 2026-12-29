@@ -166,7 +166,7 @@ pub fn check_native_client_submission_journal_capacity(NativeClientPreparation, 
 
 pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
 
-pub fn[T] classify_file_effect_failure(Error, journal~ : (NativeLocalAdoptionIssue) -> T, acceptance~ : (NativeClientSubmittedEffectMaterialsIssue) -> T, reference~ : (NativeClientRunJournalIssue) -> T, source~ : (NativeClientSourceWorkIssue) -> T, managed~ : (@client_local_host.ClientInstalledManagedRunIssue) -> T, store~ : (NativeLocalStoreOperationIssue) -> T, model~ : (NativeClientMockModelIssue) -> T, computation~ : (String, NativeLocalEffectComputationIssue) -> T) -> (String, T)?
+pub fn[T] classify_file_effect_failure(Error, journal~ : (NativeLocalAdoptionIssue) -> T, acceptance~ : (NativeClientSubmittedEffectMaterialsIssue) -> T, reference~ : (NativeClientRunJournalIssue) -> T, source~ : (NativeClientSourceWorkIssue) -> T, managed~ : (@client_local_host.ClientInstalledManagedRunIssue) -> T, execution~ : (@client_local_host.LocalValuesExecutionIssue) -> T, store~ : (NativeLocalStoreOperationIssue) -> T, model~ : (NativeClientMockModelIssue) -> T, computation~ : (String, NativeLocalEffectComputationIssue) -> T) -> (String, T)?
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
@@ -373,6 +373,8 @@ pub fn native_local_effect_contract_extent_walk_capacity(Int32) -> @execution_re
 pub fn native_local_effect_dependency_inventory_detail(@client_local_host.ClientInstalledManagedRunIssue) -> String
 
 pub fn native_local_effect_dependency_measurement_bytes(Int32, Int32) -> Int64?
+
+pub fn native_local_effect_execution_diagnostic(@client_local_host.LocalValuesExecutionIssue) -> (String, String)
 
 pub fn native_local_effect_extra_unit_results(@run_publication_host.PreparedClientEffectComputation, Int32) -> Int32
 

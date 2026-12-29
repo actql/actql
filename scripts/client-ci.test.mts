@@ -327,8 +327,15 @@ test('packed composition retains the first original Model admission event in com
   observe('infer_preparation_rejected',{boundary:'model_execution',code:'MoonBitHostFailure',
     typedCause:'missing_body',cause:{$tag:3},ref:'private',input:['private']});
   observe('infer_preparation_rejected',{boundary:'model_dependencies',code:'later'});
-  assert.deepEqual(lines.map(line=>JSON.parse(line)),[{event:'infer_preparation_rejected',
-    boundary:'model_execution',code:'MoonBitHostFailure',typedCause:'missing_body',issueTag:3}]);
+  observe('run_wait_unavailable',{stage:'watch',reason:'/private/path'});
+  observe('run_wait_unavailable',{stage:'watch',reason:'EffectHostDriver:Configuration:ComputeUnsupported',
+    input:['private']});
+  observe('run_wait_unavailable',{stage:'watch',reason:'later'});
+  assert.deepEqual(lines.map(line=>JSON.parse(line)),[
+    {event:'infer_preparation_rejected',boundary:'model_execution',code:'MoonBitHostFailure',
+      typedCause:'missing_body',issueTag:3},
+    {event:'run_wait_unavailable',stage:'watch',reason:'EffectHostDriver:Configuration:ComputeUnsupported'},
+  ]);
 });
 
 test('the packed Model diagnostic is executable from the consumer installation', async t => {
