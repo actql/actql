@@ -460,6 +460,10 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
   .bind(selection => checker().map(check => (selection, check)))
   .bind(original_check => {
     let (selection, (base, declared)) = original_check
+    if native_project_directory_access(declared, Some(selection.connections))
+      is DirectoryExcluded {
+      return Err(ModelAuthorizationSourceBindingRequired)
+    }
     let environment = match (settings.source_file, declared) {
       (None, None) => Ok(base)
       (Some(name), Some(sources)) if sources.model_positions_match(

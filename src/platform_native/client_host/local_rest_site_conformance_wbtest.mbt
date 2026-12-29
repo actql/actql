@@ -175,7 +175,16 @@ async fn check_registered_rest_pages(
   // this REST row. Check the same live and saved inventory in both cases.
   let unused = source_policy_declaration().views[0]
   let engine = model_conformance_original(unused.source_ref, unused.view_cid)
-  assert_false(engine.allows_project_directory())
+  assert_true(
+    native_project_directory_access(Some(engine), None) is DirectoryExcluded,
+  )
+  assert_true(
+    native_project_directory_access(
+      Some(engine),
+      Some(@host.admit_client_project_connections(document).unwrap()),
+    )
+    is DirectoryNotRequired,
+  )
   for
     (inventory, installed) in [
       (sites, None),

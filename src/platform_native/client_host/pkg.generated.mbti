@@ -492,6 +492,8 @@ pub fn native_operator_policy(Bytes) -> Result[NativeOperatorPolicy, NativeLocal
 
 pub fn native_original_managed_model_provider(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits, Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, () -> NativeClientMockModelWork?, () -> NativeLocalModelReadOwnership?, (NativeClientMockModelIssue) -> Unit, group? : (() -> Array[NativeClientMockModelWork])?) -> @local.ManagedProvider
 
+pub fn native_project_directory_access(NativeLocalInstalledSources?, @run_publication_host.ClientProjectConnections?) -> NativeProjectDirectoryAccess
+
 pub fn native_relation_file_entries_read_raw_bytes(Int32) -> Int64?
 
 pub fn native_relation_file_entry_raw_quote_control_bytes() -> Int64
@@ -3305,7 +3307,6 @@ pub fn[I] NativeLocalInstalledSiteMaterial::finish_construction(Self[I], Bool) -
 pub struct NativeLocalInstalledSources {
   // private fields
 }
-pub fn NativeLocalInstalledSources::allows_project_directory(Self) -> Bool
 pub fn NativeLocalInstalledSources::catalog_aliases_visible(Self, (String) -> Bool) -> Bool
 pub fn NativeLocalInstalledSources::configuration_file(Self, String) -> NativeLocalDeclaredFileSourceOriginal?
 pub fn NativeLocalInstalledSources::configuration_originals(Self) -> Array[(String, Bytes)]
@@ -5359,6 +5360,12 @@ pub struct NativePreparedModelResume {
 }
 pub fn[Issue] NativePreparedModelResume::commit(Self, ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, Issue], () -> Result[Unit, NativeClientRunJournalIssue], () -> String, (NativeClientRunJournalIssue) -> Issue, (Issue?) -> Issue) -> Result[NativeModelResumeReadiness, Issue]
 pub fn NativePreparedModelResume::commit_in_original_read(Self, NativeLocalJournalCapture, String, String, () -> String) -> Result[NativeModelResumeReadiness, NativeLocalAdoptionIssue]
+
+pub(all) enum NativeProjectDirectoryAccess {
+  DirectoryNotRequired
+  DirectoryAvailable
+  DirectoryExcluded
+}
 
 pub(all) enum NativeProjectReadAccount {
   CurrentAccount

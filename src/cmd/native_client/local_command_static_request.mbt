@@ -314,7 +314,10 @@ fn LocalCheckContext::project_request(
   let selected_sources = local_host_result(
     capture.project_source_selection_in_original_read(),
   )
-  let project_directory = configuration.sources.allows_project_directory()
+  let project_directory = @local_host.native_project_directory_access(
+    Some(configuration.sources),
+    selected_sources.map(s => s.connections),
+  )
   // Both installed Project files and a later Source selection derive STORE
   // identities from the same admitted Runtime as Run, before building the catalog.
   fn bind_project_runtime() -> Unit raise ClientStop {
@@ -332,20 +335,12 @@ fn LocalCheckContext::project_request(
       )
     }
   }
-  if project_directory {
-    if selected_sources is Some(selection) {
-      let connections = selection.connections
-      for index in 0..<connections.count() {
-        if connections.at(index) is Some((_, "local", _)) {
-          bind_project_runtime()
-          break
-        }
-      }
-    } else if configuration.settings.installation_files.contains(
-        "actql.config.json",
-      ) {
-      bind_project_runtime()
-    }
+  if project_directory is @local_host.DirectoryAvailable &&
+    (
+      selected_sources is Some(_) ||
+      configuration.settings.installation_files.contains("actql.config.json")
+    ) {
+    bind_project_runtime()
   }
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(

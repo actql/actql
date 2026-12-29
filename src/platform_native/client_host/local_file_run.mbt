@@ -265,13 +265,8 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
 ] {
   let (principal, connection) = policy.subjects()
   // Retain the selection before declaration funding can invoke callbacks.
-  let directory = project.filter(_ => {
-    context.source
-    .map(sources => sources.allows_project_directory())
-    .unwrap_or(true)
-  })
   let preselect = project_http is Some(_) ||
-    (directory is Some(_) && (checking || context.source is Some(_)))
+    (project is Some(_) && (checking || context.source is Some(_)))
   let selected = if preselect {
     match journal.project_source_selection_in_original_read() {
       Ok(value) => value
@@ -293,7 +288,7 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     principal,
     connection,
     scope,
-    directory,
+    project,
     selected,
     project_http,
     policy.project_read_account(https_subject),
@@ -352,10 +347,14 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     return Err(OriginalUnavailable)
   }
   let file = directory.filter(_ => {
-    selected is Some(_) ||
+    native_project_directory_access(installed, selected.map(s => s.connections))
+    is DirectoryAvailable &&
     (
-      declarations is None &&
-      installed.map(source => source.originals.is_empty()).unwrap_or(true)
+      selected is Some(_) ||
+      (
+        declarations is None &&
+        installed.map(source => source.originals.is_empty()).unwrap_or(true)
+      )
     )
   })
   let file = if file is Some(open_directory) {

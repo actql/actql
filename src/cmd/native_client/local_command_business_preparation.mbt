@@ -548,11 +548,7 @@ fn LocalCommandPreparationOriginal::command_source_context(
       settings.principal,
       settings.connection,
       scope,
-      if configuration.sources.allows_project_directory() {
-        Some(open_native_project_directory)
-      } else {
-        None
-      },
+      Some(open_native_project_directory),
       selected,
       local_host_result(
         capture.project_http_originals_in_original_read(

@@ -1489,8 +1489,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
               return Ok((context.environment, None))
             }
             guard settings.source_file is Some(_) &&
-              context.source is Some(sources) &&
-              sources.allows_project_directory() else {
+              context.source is Some(sources) else {
               return Err(ModelAuthorizationSourceBindingRequired)
             }
             Ok((context.environment, Some(sources)))

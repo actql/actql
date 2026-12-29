@@ -409,11 +409,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
         .query_contract_assets()
         .to_option()
         .bind(value => value),
-      project_files=if configuration.sources.allows_project_directory() {
-        Some(open_native_project_directory)
-      } else {
-        None
-      },
+      project_files=Some(open_native_project_directory),
       project_workspace=native_project_directory_workspace(),
     )
     .map_err(local_whole_model_resume_issue)

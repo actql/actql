@@ -337,6 +337,18 @@ async fn check_project_csv_acquisition(
     )
   }
   let admitted = @host.admit_client_project_connections(connections).unwrap()
+  if mixed {
+    let unused = source_policy_declaration().views[0]
+    let engine = model_conformance_original(unused.source_ref, unused.view_cid)
+    assert_true(
+      native_project_directory_access(Some(engine), Some(admitted))
+      is DirectoryExcluded,
+    )
+    assert_true(
+      native_project_directory_access(None, Some(admitted))
+      is DirectoryAvailable,
+    )
+  }
   let catalog = admitted
     .local_files(0, project_file_listing_limits.max_path_bytes, 32)
     .unwrap()

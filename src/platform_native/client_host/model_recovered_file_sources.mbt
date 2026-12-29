@@ -235,9 +235,8 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
     if http is Some(original) {
       self.retain_project_source_selection(original)
     }
-    guard installed
-      .map(sources => sources.allows_project_directory())
-      .unwrap_or(true) else {
+    if native_project_directory_access(installed, Some(selected.connections))
+      is DirectoryExcluded {
       return Err(WholeModelFile(RecoveredFileSelection))
     }
     let base = match base_environment() {

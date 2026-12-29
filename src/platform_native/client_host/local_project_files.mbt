@@ -875,9 +875,6 @@ fn NativeLocalJournalCapture::prepare_project_file_declaration(
   let installed = host.session.retained_product.bind(product => {
     product.operator_source
   })
-  if installed is Some(sources) && !sources.allows_project_directory() {
-    return Ok(None)
-  }
   let selection = match journal.project_source_selection_in_original_read() {
     Ok(value) => value
     Err(issue) => return Err(Authority(issue))
@@ -885,6 +882,13 @@ fn NativeLocalJournalCapture::prepare_project_file_declaration(
   if expected_selection is Some(cid) &&
     selection.map(original => original.selection_cid) != Some(cid) {
     return Err(Authority(CustodyLost))
+  }
+  guard native_project_directory_access(
+      installed,
+      selection.map(s => s.connections),
+    )
+    is DirectoryAvailable else {
+    return Ok(None)
   }
   if selection is Some(selection) {
     return journal
