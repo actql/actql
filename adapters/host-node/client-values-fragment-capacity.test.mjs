@@ -259,7 +259,7 @@ test('Node funds the largest terminal Journal row for many Results', async () =>
   }, {resultNames: names.toSorted(), storeObjects: 32});
 });
 
-test('Node refuses a second named task graph at the adopted Journal limit before Preparing', async () => {
+test('Node refuses a second submission for a named Result at the adopted one-record Journal limit before Preparing', async () => {
   await withClient(undefined, async (client, directory) => {
     const chained = program([{id: 1}, {id: 2}], [], ['id']);
     chained.stages.push({id: 'consumer', inputs: {original: {result: {stage: 'main', result: 'rows'}}},
