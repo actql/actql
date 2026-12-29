@@ -213,7 +213,7 @@ async fn explain_installed_run(
         Adoption(Journal(CapacityExceeded | Physical(BodyTooLarge))) =>
           "RunExplanationReadLimit"
         Adoption(Journal(ExplanationProjection(projection))) =>
-          @client.request_explanation_read_issue_code(Projection(projection))
+          @client.request_explanation_read_issue_code(projection)
         _ => installed_local_plan_failure(issue)
       }
     })

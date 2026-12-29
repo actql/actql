@@ -1468,7 +1468,7 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
       }
     }
     assert_eq(
-      request_explanation_read_issue_code(Projection(ForeignFacts)),
+      request_explanation_read_issue_code(ForeignFacts),
       "RunExplanationEncodingRejected",
     )
     let environment = @publication_host.prepared_client_effect_computation_environment_cid(
@@ -1535,129 +1535,104 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
       )
       is Err(ForeignOriginal),
     )
-    // A cold consumer starts a separate existing Request. Use the exact
-    // issued originals above and an independently constructed scalar extent.
-    let definition_wire = @publication.publication_contract_json(definition)
-    let extent = wire => @scalar.admit_utf8_length(wire, 65536).unwrap()
-    let base_extent = 142 +
-      extent(definition_wire) +
-      extent(selected.compiled_plan) +
-      extent(selected.plan) +
-      extent(selected.facts)
-    let context_extent = extent(selected.context)
-    let template_extent = extent(selected.invocation_template)
-    for
-      (context, template, expected) in [
-        (Some(selected.context), Some(selected.invocation_template), 0),
-        (Some(changed_context), Some(other_template_wire), 1),
-        (Some(selected.context + " "), Some(selected.invocation_template), 2),
-        (None, None, 3),
-      ] {
-      let reader_input = [4]
-      let current = Ref(true)
-      let reader = begin_request_preparation(
-        request_parent_fixture(reader_input, current=() => current.val),
-        reader_input,
-        client_local_resource_policy(),
-      ).unwrap()
-      let original_capacity = reader.capacity
-      begin_request_explanation_context_read(reader, reader_input).unwrap()
-      let (stored, context_bytes, template_bytes) = if expected == 3 {
-        (base_extent, 0, 0)
-      } else {
-        (
-          base_extent + context_extent + template_extent + 64,
-          context_extent,
-          template_extent,
-        )
-      }
-      if expected != 3 {
-        assert_true(
-          reserve_request_explanation_context_read(
-            reader, reader_input, stored, context_bytes, 0, 65536, 8192, 64,
-          )
-          is Err(Policy),
-        )
-      }
-      reserve_request_explanation_context_read(
-        reader, reader_input, stored, context_bytes, template_bytes, 65536, 8192,
-        64,
-      ).unwrap()
-      let read_selected = candidate => {
-        read_request_explanation_context(
-          reader,
-          candidate,
-          definition_wire,
-          Some(selected.compiled_plan),
-          Some(selected.plan),
-          Some(selected.facts),
-          context,
-          template,
-          identity.program_definition_cid,
-          same_parameters,
-          "scope",
-          "sha256:" + "a".repeat(64),
-          definition_cid,
-          stored,
-          65536,
-          8192,
-          64,
-        )
-      }
-      assert_true(
-        read_selected(reader_input.copy()) is Err(Preparation(ForeignOriginal)),
+    let authority_scope_cid = "sha256:" + "a".repeat(64)
+    let request = @publication_host.prepare_client_effect_request_identity(
+      prepared,
+      authority_scope_cid,
+      "first-effect-explanation",
+      "sha256:" + "b".repeat(64),
+    ).unwrap()
+    let record = @publication_host.prepare_client_effect_run_explanation_record(
+      request,
+      definition,
+      {
+        compiled_plan: selected.compiled_plan,
+        plan: selected.plan,
+        facts: selected.facts,
+        context: selected.context,
+        invocation_template: selected.invocation_template,
+      },
+    ).unwrap()
+    let row : @publication_host.ClientJournalPhysicalRow = {
+      key: record.target.key,
+      revision: 0L,
+      body: record.body,
+    }
+    let restored = @publication_host.read_client_effect_run_explanation_record(
+      row, request, definition,
+    ).unwrap()
+    assert_eq(restored.compiled_plan, selected.compiled_plan)
+    let altered_body = @utf8.encode(
+      @utf8.decode(row.body).replace(
+        old="\n" + selected.context + "\n",
+        new="\n" + selected.context + " \n",
+      ),
+    )
+    assert_eq(altered_body.length(), row.body.length() + 1)
+    assert_true(
+      @publication_host.read_client_effect_run_explanation_record(
+        { ..row, body: altered_body, },
+        request,
+        definition,
       )
-      let value = read_selected(reader_input)
-      match expected {
-        0 => {
-          let delivery = @publication.parse_interactive_run_control_shape(
-            "run_explanation_context_view",
-            value.unwrap(),
-            65536,
-            8192,
-            64,
-          ).unwrap()
-          let explanation = @identity.object_field(delivery, "explanation").unwrap()
-          let view = @identity.object_field(explanation, "view").unwrap()
-          for
-            (key, wire) in [
-              ("context", selected.context),
-              ("facts", selected.facts),
-              ("plan", selected.plan),
-            ] {
-            assert_eq(
-              @identity.stringify_value(
-                @identity.object_field(view, key).unwrap(),
-                65536,
-                8192,
-                64,
-              ),
-              wire,
-            )
-          }
-        }
-        1 => assert_true(value is Err(Projection(ForeignOriginal)))
-        2 => assert_true(value is Err(ReadLimit))
-        _ => {
-          let delivery = @publication.parse_interactive_run_control_shape(
-            "run_explanation_context_view",
-            value.unwrap(),
-            65536,
-            8192,
-            64,
-          ).unwrap()
-          let envelope = @identity.object_field(delivery, "explanation").unwrap()
-          assert_true(
-            @identity.object_field(envelope, "reason")
-            is Some(@identity.String(reason)) &&
-            reason == "not_retained",
+      is Err(InvalidOriginal),
+    )
+    assert_true(
+      @publication_host.read_client_effect_run_explanation_record(
+        row, request, sibling,
+      )
+      is Err(InvalidOriginal),
+    )
+    let projected = @publication_host.retained_client_run_explanation_context(
+      equal_wire,
+      Some(original_plan),
+      identity.program_definition_cid,
+      same_parameters,
+      Some(restored.plan),
+      Some(restored.facts),
+      Some(restored.context),
+      Some(restored.invocation_template),
+      "scope",
+      definition_cid,
+      @publication_host.CLIENT_EFFECT_RUN_EXPLANATION_BYTES,
+      65536,
+      8192,
+      64,
+      admit_binding,
+    ).unwrap()
+    assert_true(projected is Some(_))
+    for projection in [projected, None] {
+      let wire = retained_explanation_context_wire(
+        projection, "scope", authority_scope_cid, definition_cid, 65536, 8192, 64,
+      ).unwrap()
+      let delivery = @publication.parse_interactive_run_control_shape(
+        "run_explanation_context_view", wire, 65536, 8192, 64,
+      ).unwrap()
+      let envelope = @identity.object_field(delivery, "explanation").unwrap()
+      if projection is Some(_) {
+        let view = @identity.object_field(envelope, "view").unwrap()
+        for
+          (key, wire) in [
+            ("context", selected.context),
+            ("facts", selected.facts),
+            ("plan", selected.plan),
+          ] {
+          assert_eq(
+            @identity.stringify_value(
+              @identity.object_field(view, key).unwrap(),
+              65536,
+              8192,
+              64,
+            ),
+            wire,
           )
         }
+      } else {
+        assert_true(
+          @identity.object_field(envelope, "reason")
+          is Some(@identity.String("not_retained")),
+        )
       }
-      assert_true(read_selected(reader_input) is Err(Preparation(WrongPhase)))
-      assert_true(physical_equal(reader.capacity, original_capacity))
-      abort_request_preparation_after_cleanup(reader).unwrap()
-      assert_eq(@resources.ledger_usage(reader.ledger).live_reservations, 0)
     }
     assert_true(
       read(equal_wire, same_parameters, None, None, admit_binding) is Ok(None),

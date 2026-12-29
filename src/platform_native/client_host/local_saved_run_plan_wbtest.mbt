@@ -315,8 +315,95 @@ test "saved explanation reads compiler Facts from the original Run and refuses c
   )
   let body = @utf8.encode(@publication.run_evidence_value_json(facts))
   assert_eq(database.insert(point.namespace_name, point.key, body).unwrap(), 0L)
-  let projected = native_saved_run_explanation(run, scope, reads, limits, false).unwrap()
+  let quoted = Ref(None)
+  let projected = native_saved_run_explanation(
+    run,
+    scope,
+    {
+      ..reads,
+      before_metadata_construction: Some((retained, working, _) => {
+        if quoted.val is None {
+          quoted.val = Some((retained, working))
+        }
+        Ok(())
+      }),
+    },
+    limits,
+    false,
+  ).unwrap()
   assert_true(projected.contains(@publication.run_evidence_value_json(facts)))
+  let (first_retained, first_working) = quoted.val.unwrap()
+  let read_limits = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap()
+  for shortage in [0L, 1L] {
+    let statements : Array[String] = []
+    let ledger = @resources.create_ledger(read_limits).unwrap()
+    let original = @resources.reserve_capacity(ledger, 0L, 0L).unwrap()
+    let pressure = @resources.reserve_capacity(
+      ledger,
+      read_limits.retained_bytes - first_retained + shortage,
+      0L,
+    ).unwrap()
+    let mut peak = (0L, 0L)
+    let mut calls = 0
+    let first = Ref(None)
+    let refusal = Ref(None)
+    let fund = (retained, working, _) => {
+      calls += 1
+      if calls == 1 {
+        first.val = Some((retained, working))
+      }
+      let next = (Int64::max(peak.0, retained), Int64::max(peak.1, working))
+      match
+        @resources.grow_capacity_reservation(ledger, original, next.0, next.1) {
+        Ok(_) => {
+          peak = next
+          if calls == 1 {
+            @resources.settle_capacity(ledger, pressure).unwrap()
+          }
+          Ok(())
+        }
+        Err(issue) => {
+          refusal.val = Some(issue)
+          Err(NativeClientRunJournalIssue::CapacityExceeded)
+        }
+      }
+    }
+    let bounded = native_saved_run_explanation(
+      run,
+      scope,
+      {
+        ..journal_test_read_access(database, statements),
+        before_metadata_construction: Some(fund),
+      },
+      limits,
+      false,
+    )
+    assert_eq(first.val, Some((first_retained, first_working)))
+    if shortage == 0L {
+      assert_eq(bounded.unwrap(), projected)
+      assert_true(calls > 1)
+      assert_true(refusal.val is None)
+    } else {
+      assert_true(bounded is Err(CapacityExceeded))
+      assert_eq(calls, 1)
+      assert_true(refusal.val is Some(@resources.RetentionLimit))
+      assert_eq(statements, [
+        "read-bounded:" + point.namespace_name + ":" + point.key,
+      ])
+      assert_true(
+        @resources.capacity_reservation_matches(ledger, original, 0L, 0L),
+      )
+      @resources.settle_capacity(ledger, pressure).unwrap()
+    }
+    @resources.settle_capacity(ledger, original).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    let again = journal.retained(request).unwrap().unwrap()
+    assert_eq(run_record_body(again).unwrap(), run_record_body(run).unwrap())
+    assert_eq(again.revision, run.revision)
+    assert_false(again.physical_start_claimed)
+  }
   assert_true(
     native_saved_run_explanation(run, scope, reads, limits, true)
     .unwrap()

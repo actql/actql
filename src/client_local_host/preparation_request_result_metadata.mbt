@@ -84,14 +84,7 @@ fn[I] check_request_result_metadata_owner(
   owner : ClientRequestPreparation[I],
   input : I,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
-  guard owner.phase
-    is (Open
-    | ResultRead
-    | ExplanationRead
-    | ExplanationContextRead
-    | ExplanationReadComplete) else {
-    return Err(WrongPhase)
-  }
+  guard owner.phase is (Open | ResultRead) else { return Err(WrongPhase) }
   guard owner.input is Some(original) && physical_equal(original, input) else {
     return Err(ForeignOriginal)
   }

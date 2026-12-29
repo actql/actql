@@ -262,10 +262,6 @@ pub fn[I] begin_request_effect_managed_run(ClientRequestPreparation[I], @run_pub
 
 pub fn[I] begin_request_effect_model_managed_run(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientModelReadScope, scopes? : Array[@run_publication_host.ClientModelReadScope]?) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
-pub fn[I] begin_request_explanation_context_read(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[I] begin_request_explanation_read(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
-
 pub fn[I] begin_request_model_managed_run(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientModelReadScope, scopes? : Array[@run_publication_host.ClientModelReadScope]?) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
 pub fn[I] begin_request_preparation(@physical_resources.NodePreparationAdmission[I], I, ClientLocalResourcePolicy) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue]
@@ -495,8 +491,6 @@ pub fn client_original_keyed_content_suffix_capacity(@run_publication_host.Prepa
 pub fn client_original_keyed_left_prefix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_original_keyed_serialization_suffix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_request_explanation_decisions(Array[@run_publication_host.ClientRunExecutionDecision]) -> ClientRequestExplanationDecisions
 
 pub fn client_request_preparation_control_capacity(ClientLocalResourcePolicy) -> (Int64, Int64)?
 
@@ -1688,10 +1682,6 @@ pub fn read_client_whole_source_snapshot(Bytes, ClientInstalledWholeSourceCapaci
 
 pub fn read_installed_logical_observation(ClientLogicalObservation, @physical_strategy_host.CapturedTaskBoundaryPhase) -> Result[ClientLogicalObservationRecord, ClientLogicalObservationIssue]
 
-pub fn[I] read_request_explanation_context(ClientRequestPreparation[I], I, String, String?, String?, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[String, ClientRequestExplanationReadIssue]
-
-pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, String?, String?, String?, String, String, String, String, String, Int32, Int32, Int32, Int32, execution_decisions? : ClientRequestExplanationDecisions?) -> Result[String, ClientRequestExplanationReadIssue]
-
 pub fn readmit_installed_relation_sample_profile_wires(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, ClientLogicalObservation, String, String, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[ClientCheckedRelationSampleProfile, InstalledRelationSampleProfileIssue]
 
 pub fn readmit_installed_task_continuation_relation(InstalledRestoredTaskRelation, InstalledRestoredTaskCut, String, () -> Bool) -> Result[Unit, InstalledTaskContinuationReadIssue]
@@ -1770,7 +1760,7 @@ pub fn[I] request_computation_policy_subject(ClientRequestPreparation[I], I, @pr
 
 pub fn[I] request_default_program_preparation_limits(ClientRequestPreparation[I], I, structural_nodes? : Int32?) -> @run_publication_host.ClientProgramPreparationLimits raise ClientRequestTerminalIssue
 
-pub fn request_explanation_read_issue_code(ClientRequestExplanationReadIssue) -> String
+pub fn request_explanation_read_issue_code(@run_publication_host.ClientRetainedExplanationIssue) -> String
 
 pub fn[I] request_model_direct_occurrences(ClientRequestPreparation[I], I) -> Result[@run_publication_host.ClientDirectAcquisitionOccurrences, ClientInstalledManagedRunIssue]
 
@@ -1885,10 +1875,6 @@ pub fn[I] reserve_request_effect_capture_recovery(ClientRequestPreparation[I], I
 pub fn[I] reserve_request_effect_original_material(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientEffectComputation, Int32, (Int32) -> String) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_effect_plan(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[I] reserve_request_explanation_context_read(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[I] reserve_request_explanation_read(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -2879,15 +2865,6 @@ pub struct ClientRequestEffectRunExplanationFacets {
   invocation_template : String
   facts : String
   context : String
-}
-
-type ClientRequestExplanationDecisions
-
-#derive(@debug.Debug)
-pub(all) enum ClientRequestExplanationReadIssue {
-  Preparation(ClientRequestPreparationIssue)
-  Projection(@run_publication_host.ClientRetainedExplanationIssue)
-  ReadLimit
 }
 
 pub enum ClientRequestFileSourceInputs[I] {

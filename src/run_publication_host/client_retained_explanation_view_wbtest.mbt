@@ -104,6 +104,64 @@ test "retained explanation reads exact compiler Facts and full original Run with
 }
 
 ///|
+test "retained explanation refuses separate Plan and Facts byte shortages" {
+  let (prepared, compiled, definition) = local_values_invocation_fixture(false)
+  let limits = (65536, 8192, 64)
+  let (original, view) = capture_client_structural_explanation_plan_original(
+    compiled,
+    prepared,
+    limits.0,
+    limits.1,
+    limits.2,
+  ).unwrap()
+  let facts = @publication.run_evidence_value_json(
+    seal_client_structural_explanation_facts(
+      original,
+      compiled,
+      prepared,
+      limits.0,
+      limits.1,
+      limits.2,
+    ).unwrap(),
+  )
+  let identity = prepared_client_identity(prepared)
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let view_bytes = @utf8.encode(view).length()
+  let facts_bytes = @utf8.encode(facts).length()
+  assert_true(facts_bytes < view_bytes)
+  let oversized_facts = facts + " ".repeat(view_bytes - facts_bytes + 1)
+  for
+    (budget, selected, expected_bindings) in [
+      (view_bytes - 1, facts, 0),
+      (view_bytes, oversized_facts, 1),
+    ] {
+    let bindings = Ref(0)
+    assert_true(
+      retained_client_run_explanation_view(
+        definition,
+        Some(client_compiled_run_plan(compiled)),
+        identity.program_definition_cid,
+        identity.parameter_values_cid,
+        Some(view),
+        Some(selected),
+        "local-values",
+        "sha256:" + "a".repeat(64),
+        definition_cid,
+        budget,
+        limits.1,
+        limits.2,
+        before_binding=Some((_, _) => {
+          bindings.val += 1
+          true
+        }),
+      )
+      is Err(Contract(InvalidWire)),
+    )
+    assert_eq(bindings.val, expected_bindings)
+  }
+}
+
+///|
 test "retained explanation emits execution attempts linked to its own logical Steps" {
   let (prepared, compiled, definition) = local_values_invocation_fixture(true)
   let (original, view) = capture_client_structural_explanation_plan_original(
