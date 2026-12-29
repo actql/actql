@@ -27,6 +27,17 @@ pub(all) enum RowHostIssue {
 }
 
 ///|
+/// The optional balance observation refines a physical refusal. Keep the
+/// original issue (including the amounts) for callers that report it.
+pub fn RowHostIssue::is_memory_limit(self : Self) -> Bool {
+  match self {
+    Physical(issue) | PhysicalCapacity({ dimension: issue, .. }) =>
+      issue is RetentionLimit || issue is ExecutionLimit
+    _ => false
+  }
+}
+
+///|
 fn spec_text(value : Json, key : String) -> String? {
   match value {
     Object(entries) =>

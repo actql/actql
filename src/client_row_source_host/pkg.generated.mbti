@@ -1030,6 +1030,7 @@ pub(all) enum RowHostIssue {
   InputScores(@execution_relation.InputScoreIssue)
   InvalidState
 }
+pub fn RowHostIssue::is_memory_limit(Self) -> Bool
 
 type RowInputAcquisition
 

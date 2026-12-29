@@ -341,8 +341,8 @@ fn native_local_http_source_charge_failure(
   issue : @rows.RowHostIssue,
 ) -> NativeLocalSourceReadFailure {
   match issue {
-    Physical(RetentionLimit | ExecutionLimit | TransferLimit) =>
-      HttpResponseLimit
+    _ if issue.is_memory_limit() => HttpResponseLimit
+    Physical(TransferLimit) => HttpResponseLimit
     InputKeys(DuplicateKey(_, _))
     | Residual(Execution(InputKey(_, DuplicateKey(_, _)))) => HttpDuplicateKey
     Physical(DurationLimit) | Source(ListingLimit(ListingDuration)) =>

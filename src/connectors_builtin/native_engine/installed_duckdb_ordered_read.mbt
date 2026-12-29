@@ -241,8 +241,7 @@ fn reserve_ordered_read(
       }
     }) {
     Ok(value) => value
-    Err(@row_source_host.Physical(RetentionLimit | ExecutionLimit)) =>
-      return Ok(None)
+    Err(issue) if issue.is_memory_limit() => return Ok(None)
     Err(issue) => return Err(issue)
   }
   let output = match

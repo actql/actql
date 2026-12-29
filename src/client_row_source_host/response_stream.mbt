@@ -157,8 +157,7 @@ pub fn begin_row_run_streamed_transfer(
       return Err(BoundUnavailable)
     }
     match grow_row_run_response_construction_capacity(borrow, required) {
-      Err(Physical(RetentionLimit | ExecutionLimit)) =>
-        return Err(MinimumUnavailable)
+      Err(issue) if issue.is_memory_limit() => return Err(MinimumUnavailable)
       Err(issue) => return Err(Owner(issue))
       Ok(_) => borrow.streamed_capacity = Some(quote)
     }
@@ -224,8 +223,7 @@ pub fn observe_row_run_streamed_transfer(
       return Err(BoundUnavailable)
     }
     match grow_row_run_response_capacity(borrow, required) {
-      Err(Physical(RetentionLimit | ExecutionLimit)) =>
-        return Err(MinimumUnavailable)
+      Err(issue) if issue.is_memory_limit() => return Err(MinimumUnavailable)
       Err(issue) => return Err(Owner(issue))
       Ok(_) => ()
     }
