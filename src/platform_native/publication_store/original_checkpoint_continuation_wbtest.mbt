@@ -792,15 +792,74 @@ fn native_exact_capture_read_and_retirement(
   } else {
     65536L
   }
+  let baseline = store.capacity_usage().unwrap()
   assert_true(store.close().unwrap())
-  let store = open_store(library, root, authority, 262144L, 8L, record_bytes).unwrap()
+  fn prepare_capture(store : Store) {
+    prepare_private_effect_custody(
+      store, holding, "effect_capture", cid, wire, "effect_capture_custody", "effect-capture",
+      "{\"cleanup_complete\":true}", crypto, key,
+    ).unwrap()
+  }
+  let total_bytes = if split {
+    baseline.reserved_bytes + layout.envelope_bytes.to_int64() + 72L
+  } else {
+    262144L
+  }
+  if split {
+    let short = open_store(
+      library,
+      root,
+      authority,
+      total_bytes - 1L,
+      8L,
+      record_bytes,
+    ).unwrap()
+    let refused = prepare_capture(short)
+    assert_eq(refused.envelope.length().to_int64(), record_bytes + 1L)
+    assert_eq(
+      short.capacity_usage().unwrap().reserved_bytes,
+      baseline.reserved_bytes,
+    )
+    assert_true(
+      short.with_write(write => refused.persist(write))
+      is Err(Database(@sqlite.CapacityExceeded)),
+    )
+    assert_true(
+      short.database.transaction_state()
+      is Ok(@sqlite.NoActiveSqliteTransaction),
+    )
+    assert_true(
+      short.database.read("effect_capture_custody", holding)
+      is Err(@sqlite.NotFound),
+    )
+    assert_true(
+      short.database.read_capacity(
+        "publication_payload",
+        "effect-capture:" + holding,
+      )
+      is Err(@sqlite.NotFound),
+    )
+    for index in 0..<2 {
+      assert_true(
+        short.database.read(
+          effect_capture_parts_namespace,
+          holding + ":" + index.to_string(),
+        )
+        is Err(@sqlite.NotFound),
+      )
+    }
+    let remaining = short.capacity_usage().unwrap()
+    assert_eq(remaining.reserved_bytes, baseline.reserved_bytes)
+    assert_eq(remaining.reserved_objects, baseline.reserved_objects)
+    assert_true(short.close().unwrap())
+  }
+  let store = open_store(
+    library, root, authority, total_bytes, 8L, record_bytes,
+  ).unwrap()
   let previous = store.capacity_usage().unwrap()
   // Install the original encrypted body through the same independent durable
-  // Capture writer. This control targets Store custody, not Effect approval.
-  let child = prepare_private_effect_custody(
-    store, holding, "effect_capture", cid, wire, "effect_capture_custody", "effect-capture",
-    "{\"cleanup_complete\":true}", crypto, key,
-  ).unwrap()
+  // Capture writer used by the positive and one-byte-short controls.
+  let child = prepare_capture(store)
   child.store.with_write(store_write => child.persist(store_write)).unwrap()
   let usage = store.capacity_usage().unwrap()
   assert_eq(
@@ -815,8 +874,22 @@ fn native_exact_capture_read_and_retirement(
       1L
     },
   )
+  if split {
+    assert_eq(usage.reserved_bytes, total_bytes)
+    let first = store.database
+      .read(effect_capture_parts_namespace, holding + ":0")
+      .unwrap()
+    let second = store.database
+      .read(effect_capture_parts_namespace, holding + ":1")
+      .unwrap()
+    assert_eq(first.body.length().to_int64(), record_bytes)
+    assert_eq(second.body.length(), 1)
+    assert_eq(first.body + second.body, child.envelope)
+  }
   assert_true(store.close().unwrap())
-  let reopened = open_store(library, root, authority, 262144L, 8L, record_bytes).unwrap()
+  let reopened = open_store(
+    library, root, authority, total_bytes, 8L, record_bytes,
+  ).unwrap()
   let entry = standalone_publication_read_entry()
   let funded = Ref(0)
   let captured_units = Ref(0L)
@@ -894,6 +967,17 @@ fn native_exact_capture_read_and_retirement(
     )
     .unwrap(),
   )
+  if split {
+    for index in 0..<2 {
+      assert_true(
+        reopened.database.read(
+          effect_capture_parts_namespace,
+          holding + ":" + index.to_string(),
+        )
+        is Err(@sqlite.NotFound),
+      )
+    }
+  }
   assert_eq(funded.val, 2)
   assert_true(reopened.close().unwrap())
   crypto.close_checked().unwrap()
