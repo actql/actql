@@ -1181,7 +1181,7 @@ fn unknown_effect_capture_controls(
     plan.declarations[0],
     0,
   ).unwrap()
-  let rows = start_installed_source_read_rows(
+  let rows = start_component_query_rows(
     read,
     acquisition,
     "unknown-effect-original-rows",

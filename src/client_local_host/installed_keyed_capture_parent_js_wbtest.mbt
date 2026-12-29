@@ -192,7 +192,7 @@ fn capture_keyed_parent_listing(
     declaration,
     0,
   ).unwrap()
-  let rows = start_installed_source_read_rows(
+  let rows = start_component_query_rows(
     read,
     acquisition,
     "keyed-parent-empty",

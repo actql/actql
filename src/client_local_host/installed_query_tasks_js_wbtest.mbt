@@ -338,27 +338,22 @@ fn installed_query_tasks_fixture(
       }
       true
     }
-    let source = (match provider {
-      Some(original) =>
-        start_installed_source_read_provider_rows(
-          read,
-          acquisition,
-          Some(original),
-          "query-original-" + index.to_string(),
-          verify,
-          page_bytes.to_int64(),
-          page_bytes.to_int64(),
-        )
-      None =>
-        start_installed_source_read_rows(
-          read,
-          acquisition,
-          "query-original-" + index.to_string(),
-          verify,
-          page_bytes.to_int64(),
-          page_bytes.to_int64(),
-        )
-    }).unwrap()
+    let transfer = page_bytes.to_int64()
+    let nonce = "query-original-" + index.to_string()
+    let source = if retained_provider {
+      start_installed_original_source_rows(
+        original,
+        parent.ledger,
+        nonce,
+        verify,
+        transfer,
+        transfer,
+      ).unwrap()
+    } else {
+      start_component_query_rows(
+        read, acquisition, nonce, verify, transfer, transfer,
+      ).unwrap()
+    }
     @row_source_host.begin_row_run(source, page_bytes, page_rows, page_rows).unwrap()
     (source, acquisition)
   }

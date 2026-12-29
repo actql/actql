@@ -1239,13 +1239,16 @@ fn request_acquired_model_capture_fixture(
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   let run = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
   let verify_hook : Ref[(() -> Unit)?] = Ref(None)
-  let (read, requirement, acquisition, capacity) = begin_installed_managed_capture_source_read(
+  let selected = begin_installed_original_source_read(
     run,
     f.prepared,
     f.request,
     f.declaration.unwrap(),
     0,
   ).unwrap()
+  guard selected is OriginalQueryRead(read, requirement, acquisition, capacity) else {
+    fail("selected original Model Query read")
+  }
   assert_true(physical_equal(requirement, module_plan.captures[0].requirement))
   let ledger = prepare_installed_managed_run_ledger(
     run,
@@ -1266,21 +1269,13 @@ fn request_acquired_model_capture_fixture(
     }
     true
   }
-  let started = match provider {
-    None =>
-      start_installed_source_read_rows(
-        read, acquisition, "same-request-acquired-model", verify, 4096L, 2048L,
-      )
-    Some(value) =>
-      start_installed_source_read_provider_rows(
-        read,
-        acquisition,
-        Some(value),
-        "same-request-acquired-model",
-        verify,
-        4096L,
-        2048L,
-      )
+  let nonce = "same-request-acquired-model"
+  let started = if provider is Some(_) {
+    start_installed_original_source_rows(
+      selected, ledger, nonce, verify, 4096L, 2048L,
+    )
+  } else {
+    start_component_query_rows(read, acquisition, nonce, verify, 4096L, 2048L)
   }
   let source = match started {
     Ok(value) => value
@@ -2216,13 +2211,16 @@ fn request_plain_captured_model_case(
   complete_request_model_preparation(f.parent, f.input, plan).unwrap()
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   let run = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
-  let (read, requirement, acquisition, capacity) = begin_installed_managed_capture_source_read(
+  let selected = begin_installed_original_source_read(
     run,
     f.prepared,
     f.request,
     f.declaration.unwrap(),
     0,
   ).unwrap()
+  guard selected is OriginalQueryRead(read, requirement, acquisition, capacity) else {
+    fail("selected original Model Query read")
+  }
   assert_true(
     physical_equal(acquisition, original.captures[0].acquisition.unwrap()),
   )
@@ -2256,15 +2254,19 @@ fn request_plain_captured_model_case(
   ).unwrap()
   assert_true(physical_equal(ledger, f.parent.ledger))
   if consume_input {
-    let source = start_installed_source_read_rows(
-      read,
-      acquisition,
+    let source = start_installed_original_source_rows(
+      selected,
+      ledger,
       "same-unit-model-input",
       _ => true,
       4096L,
       2048L,
     ).unwrap()
     @row_source_host.begin_row_run(source, 128, 1, 1).unwrap()
+    let responses = borrow_installed_original_source_rows(selected, source).unwrap()
+    // The fixture provides a synchronous page without an outstanding
+    // physical reader. Exercise the production reader's return contract.
+    @row_source_host.bind_row_run_response_borrow_cleanup(responses, () => true).unwrap()
     assert_eq(
       @row_source_host.accept_row_run_page(
         source,
@@ -4569,7 +4571,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
   assert_true(physical_equal(ledger, f.parent.ledger))
   let sources = []
   for index in 0..<2 {
-    let rows = start_installed_source_read_rows(
+    let rows = start_component_query_rows(
       reads[index],
       original.captures[index].acquisition.unwrap(),
       "same-original-two-inputs",
@@ -4766,7 +4768,7 @@ test "captured unavailable originals receive no missing-copy credit or provider 
   assert_true(physical_equal(ledger, f.parent.ledger))
   let sources = []
   for index in 0..<2 {
-    let rows = start_installed_source_read_rows(
+    let rows = start_component_query_rows(
       reads[index],
       original.captures[index].acquisition.unwrap(),
       "same-original-two-inputs",

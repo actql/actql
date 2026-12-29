@@ -96,3 +96,26 @@ test "Source read consumer identity without an admitted Run is unavailable" {
   retire_installed_source_read(value).unwrap()
   assert_true(check_installed_source_read_current(value) is Err(Retired))
 }
+
+///|
+// These component cases supply rows directly, with no installed reader to
+// quote or return. Use the real accounted RowHost and its managed Source
+// owner; an installed read still starts through its selected provider.
+#cfg(target="js")
+fn start_component_query_rows(
+  read : ClientInstalledSourceRead,
+  acquisition : @row_source_host.RowAcquisition,
+  nonce : String,
+  verify : (@row_source_host.RowAttempt) -> Bool,
+  transfer_bytes : Int64,
+  execution_scratch : Int64,
+) -> Result[@row_source_host.RowRun, ClientInstalledSourceReadIssue] {
+  claim_installed_source_read_start(read, acquisition).bind(ledger => {
+    retain_installed_source_read_run(
+      read,
+      @row_source_host.start_accounted_row_acquisition(
+        acquisition, nonce, verify, ledger, transfer_bytes, execution_scratch,
+      ),
+    )
+  })
+}

@@ -347,7 +347,7 @@ test "captured Request opens its same accounted capture with retained configurat
   let read = begin_installed_managed_capture_read(run, 0).unwrap()
   let ledger = request_capture_ledger_fixture(run, plan).unwrap()
   let acquisition = prepared_installed_managed_capture_acquisition(plan, 0).unwrap()
-  let rows = start_installed_source_read_rows(
+  let rows = start_component_query_rows(
     read,
     acquisition,
     "same-request-source",
@@ -726,7 +726,7 @@ test "captured Source publication retains original evidence Plan and one invocat
   let read = begin_installed_managed_capture_read(run, 0).unwrap()
   let acquisition = prepared_installed_managed_capture_acquisition(plan, 0).unwrap()
   let requirement = plan.captures[0].requirement
-  let rows = start_installed_source_read_rows(
+  let rows = start_component_query_rows(
     read,
     acquisition,
     "same-request-publication-source",
@@ -1023,7 +1023,7 @@ test "captured Event Program reserves its original first task on the same finite
     assert_true(physical_equal(ledger, parent.ledger))
     let limits = @resources.ledger_limits(ledger)
     let acquisition = prepared_installed_managed_capture_acquisition(plan, 0).unwrap()
-    let rows = start_installed_source_read_rows(
+    let rows = start_component_query_rows(
       read,
       acquisition,
       "same-request-events",

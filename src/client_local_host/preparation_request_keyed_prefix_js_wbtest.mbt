@@ -59,7 +59,7 @@ fn request_keyed_prefix_fixture(
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let rows = start_installed_source_read_rows(
+  let rows = start_component_query_rows(
     read,
     acquisition,
     "request-keyed-empty-source",

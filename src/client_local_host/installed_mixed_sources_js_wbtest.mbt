@@ -302,42 +302,46 @@ test "restored mixed Effect inputs return their own holdings in either physical 
     let (owner, ledger) = open()
     let inputs = []
     for index in 0..<2 {
-      let (read, rows) = if index == query {
-        let (read, _, acquisition, _) = begin_installed_effect_managed_source_read(
-          owner,
-          plan.declarations[0],
-          index,
-        ).unwrap()
-        (
-          read,
-          start_installed_source_read_rows(
+      let declaration = if index == query {
+        plan.declarations[0]
+      } else {
+        plan.whole_sources[index].unwrap().0
+      }
+      let coordinates = installed_effect_managed_source_occurrence(
+        owner,
+        plan.prepared,
+        plan.request,
+        index,
+      ).unwrap()
+      let selected = begin_installed_effect_original_source_read(
+        owner,
+        plan.prepared,
+        plan.request,
+        declaration,
+        index,
+        coordinates,
+      ).unwrap()
+      let read = installed_original_source_read(selected).unwrap()
+      let rows = match selected {
+        OriginalQueryRead(_, _, acquisition, _) if index == query =>
+          start_component_query_rows(
             read,
             acquisition,
             "query",
             _ => true,
             1024L,
             2048L,
-          ).unwrap(),
-        )
-      } else {
-        let (read, _, acquisition, _) = begin_installed_effect_managed_whole_source_read(
-          owner,
-          plan.prepared,
-          plan.request,
-          plan.whole_sources[index].unwrap().0,
-          index,
-        ).unwrap()
-        (
-          read,
-          start_installed_whole_source_read_rows(
-            read,
-            acquisition,
+          ).unwrap()
+        OriginalWholeRead(_) if index == whole =>
+          start_installed_original_source_rows(
+            selected,
+            ledger,
             "whole",
             _ => true,
             1024L,
             2048L,
-          ).unwrap(),
-        )
+          ).unwrap()
+        _ => fail("expected original input at its selected position")
       }
       @row_source_host.begin_row_run_with_page_limits(
         rows,
@@ -357,7 +361,7 @@ test "restored mixed Effect inputs return their own holdings in either physical 
           break
         }
       }
-      let capture = @row_source_host.capture_row_run(rows).unwrap()
+      let capture = capture_installed_original_source_rows(selected, rows).unwrap()
       inputs.push((read, @row_source_host.row_capture_source(capture).unwrap()))
     }
     let capacity = plan.captures[0]

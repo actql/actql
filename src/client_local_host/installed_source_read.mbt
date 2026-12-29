@@ -214,29 +214,6 @@ pub fn attach_installed_source_read_acquisition(
 }
 
 ///|
-/// Source-only entry. There is intentionally no bare-Ledger getter or Compute,
-/// Model, Result, Effect or Content-publication constructor on this consumer.
-pub fn start_installed_source_read_rows(
-  value : ClientInstalledSourceRead,
-  acquisition : @row_source_host.RowAcquisition,
-  nonce : String,
-  original_stop : (@row_source_host.RowAttempt) -> Bool,
-  transfer_bytes : Int64,
-  execution_bytes : Int64,
-) -> Result[@row_source_host.RowRun, ClientInstalledSourceReadIssue] {
-  let ledger = match claim_installed_source_read_start(value, acquisition) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  retain_installed_source_read_run(
-    value,
-    @row_source_host.start_accounted_row_acquisition(
-      acquisition, nonce, original_stop, ledger, transfer_bytes, execution_bytes,
-    ),
-  )
-}
-
-///|
 fn claim_installed_source_read_start(
   value : ClientInstalledSourceRead,
   acquisition : @row_source_host.RowAcquisition,
