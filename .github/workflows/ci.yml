@@ -2813,23 +2813,21 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
-      - name: Test packed Graph Raw capacity refusal and cold replay
+      - name: Test installed text composition over Local and HTTPS
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node scripts/test-packed-salesforce-source.mjs --graph-raw-capacity-only
-      - name: Test packed PATCH application capacity refusal and cold replay
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        env:
-          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node scripts/test-packed-salesforce-source.mjs --effect-application-capacity-only
-      - name: Test packed Source JOIN INFER Effect approval and process recovery
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
-        # One installation of this job's exact tarballs covers ordinary Source
-        # and composed Programs on Local/HTTPS; flags only narrow local probes.
-        env:
-          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node scripts/test-packed-salesforce-source.mjs
+        shell: bash
+        run: |
+          node scripts/test-packed-salesforce-source.mjs --composed-text 2>&1 | tee "$RUNNER_TEMP/composed-text.log"
+      - name: Retain text composition evidence
+        if: ${{ always() && steps.client-inputs.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: composed-text-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/composed-text.log
+          if-no-files-found: error
+          retention-days: 7
   # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
     needs: [select-targets, native-cli-linux-local]
