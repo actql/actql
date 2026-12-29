@@ -33,22 +33,3 @@ test "Kintone sets the exact ordinary and guest HTTP targets before transport" {
     ),
   )
 }
-
-///|
-async test "Kintone Form HTTP budget reuses an issued grant and refuses an extra use" {
-  let caps : Array[Int32] = []
-  let uses : FormHttpUses[Int32] = FormHttpUses::new(3)
-  let issue : async (Int32) -> Result[Int32, String] = cap => {
-    caps.push(cap)
-    Ok(caps.length())
-  }
-  assert_true(uses.take(2, issue) is Ok(1))
-  assert_true(uses.take(2, issue) is Ok(1))
-  assert_true(uses.take(2, issue) is Ok(2))
-  assert_true(uses.take(2, issue) is Err(Exhausted))
-  assert_eq(caps, [2, 1])
-  let occurrences = FormHttpOccurrences::new()
-  assert_eq(occurrences.take("dispatch"), Some("dispatch-kintone-form-0"))
-  assert_eq(occurrences.take("dispatch"), Some("dispatch-kintone-form-1"))
-  assert_eq(occurrences.take_index(2L), None)
-}

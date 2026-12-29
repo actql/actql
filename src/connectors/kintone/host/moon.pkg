@@ -24,7 +24,6 @@ import {
 
 import {
   "actql/actql/source_value" @source,
-  "moonbitlang/core/async",
   "moonbitlang/core/debug",
 } for "wbtest"
 

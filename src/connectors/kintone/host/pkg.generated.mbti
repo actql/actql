@@ -295,26 +295,6 @@ pub fn retire_record_read(RecordRead) -> Result[Unit, RecordReadIssue]
 // Errors
 
 // Types and methods
-pub struct FormHttpOccurrences {
-  mut next : Int64
-}
-pub fn FormHttpOccurrences::new() -> Self
-pub fn FormHttpOccurrences::take(Self, String) -> String?
-pub fn FormHttpOccurrences::take_index(Self, Int64) -> Int64?
-
-pub(all) enum FormHttpUseIssue[Issue] {
-  Exhausted
-  IssueGrant(Issue)
-}
-
-pub struct FormHttpUses[Grant] {
-  mut remaining : Int32
-  mut available : Int32
-  mut grant : Grant?
-}
-pub fn[Grant] FormHttpUses::new(Int32) -> Self[Grant]
-pub async fn[Grant, Issue] FormHttpUses::take(Self[Grant], Int32, async (Int32) -> Result[Grant, Issue]) -> Result[Grant, FormHttpUseIssue[Issue]]
-
 pub(all) enum KintoneHttpRoute {
   FormRead
   RecordsRead
