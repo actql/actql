@@ -689,46 +689,6 @@ pub fn original_local_model_observation_input_dependency_bodies(
 }
 
 ///|
-/// Contributing Direct/Whole Source provenance from this SAME accepted Model
-/// and its original retained composed inputs. The separate keyed proof is not
-/// completed by this projection. No second output use, Source read or issuer.
-pub fn issue_original_local_model_direct_source_evidence(
-  value : LocalModelObservation,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  (
-    @publication_host.ClientEffectLocalInvocation,
-    Array[@publication_host.ClientEffectAcquiredEvidence],
-  ),
-  @publication_host.ClientEffectAcquiredEvidenceIssue,
-] {
-  guard original_local_model_observation_current(value.held, value.issued) &&
-    value.held.owner.call_scope is Some(scope) &&
-    value.held.owner.composed_sources is Some(sources) else {
-    return Err(Invocation(ForeignCapturedInput))
-  }
-  let result = @publication_host.issue_single_model_client_effect_direct_source_evidence(
-    value.issued.state.compiled,
-    scope,
-    value.body,
-    sources,
-    retention,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-  // Static Request emission can call an original Ref current observer. Do not
-  // return a semantic projection if that callback retired the actual Model.
-  if !original_local_model_observation_current(value.held, value.issued) {
-    return Err(Invocation(ForeignCapturedInput))
-  }
-  result
-}
-
-///|
 /// A local Unit contribution may be needed before the remaining Models run.
 /// The SAME complete outcome and first input Scope supply this semantic body;
 /// no whole-Run observation, invocation binding, new output or authority is issued.
