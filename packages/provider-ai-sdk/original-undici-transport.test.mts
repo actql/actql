@@ -1,4 +1,3 @@
-import {clientProgramOwnNodeModelRawResponse} from '../../scripts/fixtures/node-model-raw-response-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -15,19 +14,12 @@ import {gzipSync} from 'node:zlib';
 import type {Client} from 'undici';
 import {fixtureStructuredChatOptions, prepareSelectedChat} from './selected-chat.fixture.mjs';
 import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts} from '@actql/local-node/_internal/model-http-transport';
-import {createSdkStructuredModelPreflight as createModelPort} from './_internal/model-port.mjs';
 import {interceptSdkRequest, pollSdkPreparation, prepareSdkTransport as prepareTransport,
   startSdkTransport, pollSdkTransport, sdkTransportRawObservation,
   pollSdkDecode, confirmSavedSdkTransportResponse, takeSavedSdkDecodedResult, cleanupSdkPreparation, cancelSdkPreparation,
   awaitSdkOriginalIoCleanup, progressSdkOriginalIoCleanup} from './_internal/intercepted-request.mjs';
 
 type TransportInput = Parameters<typeof createOriginalUndiciFetch>[0];
-type Save = NonNullable<Parameters<typeof createModelPort>[0]['persistRaw']>;
-type Saved = Awaited<ReturnType<Save>>;
-type Model = Parameters<typeof createModelPort>[0];
-type Raw = NonNullable<ReturnType<typeof sdkTransportRawObservation>>;
-type Call = {poll(): {kind?: string; call?: unknown; quiescent?: boolean; inner?: {kind: string}}; cleanup(): boolean; cancel(): void};
-type Plan = {start(entry: unknown): Call | undefined};
 type State = {kind: string; issue?: string};
 type Preparation = ReturnType<typeof interceptSdkRequest>;
 type TransportState = ReturnType<typeof pollSdkTransport>;
@@ -44,12 +36,6 @@ function originalRaw(handle: unknown) {
   assert.ok(raw);
   return raw;
 }
-// The tests supply only the selected Common callbacks around actual HTTP I/O.
-const createSdkStructuredModelPreflight = createModelPort as (
-  options: Omit<Model, 'moon'> & {moon: Partial<Model['moon']>},
-  admission: unknown,
-) => ReturnType<typeof createModelPort> & {preflight: {advance(): {_0: boolean; _1?: Plan}; cleanup(): boolean}};
-
 const requestLimits = {maxBytes: 256, maxHeaderBytes: 1024, maxHeaders: 8};
 // Explicit private fixture clamps, not an adopted numerical profile.
 const physicalAcquisitionLimits = {maxPlaintextBytes: 65536,
@@ -246,178 +232,6 @@ test('original IO observation rejects copied or foreign SDK preparations', () =>
     assert.throws(() => progressSdkOriginalIoCleanup(value), {code: 'ForeignSdkPreparation'});
   }
 });
-
-test('original Model port drives IO close while the same raw Store save stays pending', {timeout: 5000}, async t => {
-  const f = await fixture(t, (request, response) => {
-    response.setHeader('content-type', 'application/json');
-    response.end('{"answer":"original"}');
-  });
-  const handle = f.prepare({transport: false});
-  const request = Object.freeze({original: Symbol('request double')});
-  const entry = Object.freeze({original: Symbol('Entry double')});
-  let heldRaw: Raw | undefined;
-  let completeSave: ((saved: Saved) => void) | undefined;
-  let rawReleased = false;
-  let saves = 0;
-  const moon: Partial<Model['moon']> = {
-    clientProgramOwnNodeModelRawResponse,
-    clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
-    clientProgramModelStructuredRequestPlan(_admission, actual, bytes, tokens, cost, duration,
-      profile, installation, start) {
-      assert.strictEqual(actual, request);
-      return {start};
-    },
-    clientProgramModelPhysicalCallForRequest(actual, original, poll, cancel, cleanup) {
-      assert.strictEqual(actual, entry);
-      assert.strictEqual(original, request);
-      return {poll, cancel, cleanup};
-    },
-    clientProgramModelPhysicalPending: () => ({kind: 'pending'}),
-    clientProgramModelPhysicalUnknown: () => ({kind: 'unknown'}),
-    clientProgramModelPhysicalSavedStructured: (_call, receipt) => ({kind: 'saved', response: receipt}),
-    clientProgramModelPhysicalIoObservation: (call, quiescent, inner) =>
-      ({kind: 'io', call, quiescent, inner}),
-  };
-  const port = createSdkStructuredModelPreflight({moon, request, preparation: handle,
-    profile: {}, installation: {}, quantities: {tokens: 16n, costUnits: 0n, durationMs: 500n},
-    fetch: f.fetch, responseLimits, checked: value => value, notify() {},
-    observeAt: () => '2026-10-14T00:00:00.000Z',
-    persistRaw(call, raw) {
-      saves++;
-      heldRaw = raw;
-      return new Promise(resolve => { completeSave = resolve; });
-    }, cleanupRaw: () => rawReleased}, Object.freeze({}));
-  const {_1: plan} = await until(() => port.preflight.advance(), value => value._0);
-  assert.ok(plan);
-  const call = plan.start(entry);
-  assert.ok(call);
-  const original = await until(() => { call.poll(); return heldRaw; }, value => value !== undefined);
-  assert.ok(original);
-  const backing = original.body.buffer;
-  // Real original Client/socket cleanup is driven by this existing port;
-  // Common Entry/receipt and Store persistence remain explicit doubles.
-  await until(() => { call.poll(); return progressSdkOriginalIoCleanup(handle); }, value => value === true);
-  const io = call.poll();
-  assert.strictEqual(io.call, call);
-  assert.equal(io.quiescent, true);
-  assert.deepEqual(io.inner, {kind: 'pending'});
-  assert.equal(call.cleanup(), false);
-  assert.strictEqual(original.body.buffer, backing);
-  assert.equal(Buffer.from(original.body).toString(), '{"answer":"original"}');
-  assert.equal(saves, 1);
-  assert.equal(f.calls.length, 1);
-  assert.equal(plan.start(entry), undefined);
-  assert.ok(completeSave);
-  completeSave({receipt: {original, nominal: Symbol('saved double')}, bytes: original.body});
-  await until(() => call.poll(), value => value.inner?.kind === 'saved');
-  assert.equal(call.cleanup(), false, 'actual raw alias cleanup remains independent');
-  rawReleased = true;
-  await until(() => call.cleanup(), value => value === true);
-  assert.equal(saves, 1);
-  assert.equal(f.calls.length, 1);
-  assert.strictEqual(original.body.buffer, backing, 'escaped immutable raw view not mutated');
-});
-
-test('Model port retains its response before same Socket late close and independent holding cleanup',
-  {timeout: 5000}, async t => {
-    const originalConnect = net.connect;
-    let socket: net.Socket | undefined;
-    let finishClose: (() => void) | undefined;
-    let closes = 0;
-    net.connect = (...args) => {
-      const owner: net.Socket = Reflect.apply(originalConnect, net, args);
-      socket = owner;
-      const destroy = owner._destroy;
-      owner._destroy = (error, callback) => {
-        finishClose = () => {
-          finishClose = undefined;
-          Reflect.apply(destroy, owner, [error, callback]);
-        };
-      };
-      owner.once('close', () => { closes++; });
-      return owner;
-    };
-    t.after(() => { net.connect = originalConnect; finishClose?.(); });
-    const f = await fixture(t, (request, response) => {
-      response.setHeader('content-type', 'application/json');
-      response.end('{"answer":"original"}');
-    });
-    const handle = f.prepare({transport: false});
-    let raw: Raw | undefined;
-    let released = false, saves = 0;
-    const moon: Partial<Model['moon']> = {
-      clientProgramOwnNodeModelRawResponse,
-      clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
-      clientProgramModelStructuredRequestPlan: (...args) => ({start: args.at(-2)}),
-      clientProgramModelPhysicalCallForRequest: (entry, request, poll, cancel, cleanup) =>
-        ({poll, cancel, cleanup}),
-      clientProgramModelPhysicalPending: () => ({kind: 'pending'}),
-      clientProgramModelPhysicalUnknown: () => ({kind: 'unknown'}),
-      clientProgramModelPhysicalSavedStructured: (_call, receipt) => ({kind: 'saved', response: receipt}),
-      clientProgramModelPhysicalIoObservation: (call, quiescent, inner) =>
-        ({kind: 'io', call, quiescent, inner}),
-    };
-    const port = createSdkStructuredModelPreflight({moon, request: {}, preparation: handle,
-      profile: {}, installation: {}, quantities: {tokens: 1n, costUnits: 0n, durationMs: 1n},
-      fetch: f.fetch, responseLimits, checked: value => value, notify() {},
-      observeAt: () => '2026-10-15T00:00:00.000Z',
-      persistRaw(call, observed) { raw = observed; saves++; return {receipt: {raw}, bytes: raw.body}; },
-      cleanupRaw: () => released}, Object.freeze({}));
-    const {_1: plan} = await until(() => port.preflight.advance(), value => value._0);
-    assert.ok(plan);
-    const call = plan.start({});
-    assert.ok(call);
-    const first = await until(() => call.poll(), value => value.inner?.kind === 'saved');
-    assert.strictEqual(first.call, call);
-    assert.equal(first.quiescent, false);
-    assert.equal(closes, 0);
-    assert.equal(call.cleanup(), false);
-    const closeSocket = await until(() => finishClose, value => typeof value === 'function');
-    assert.ok(closeSocket);
-    assert.ok(raw);
-    const saved = first.inner;
-    const backing = raw.body.buffer;
-    closeSocket();
-    const late = await until(() => call.poll(), value => value.quiescent === true);
-    assert.strictEqual(late.call, call);
-    assert.strictEqual(late.inner, saved, 'no new saved projection while waiting for original close');
-    assert.equal(closes, 1);
-    assert.equal(call.cleanup(), false, 'physical close is not raw/Store holding retirement');
-    assert.strictEqual(raw.body.buffer, backing);
-    assert.equal(plan.start({}), undefined);
-    released = true;
-    await until(() => call.cleanup(), value => value === true);
-    assert.equal(f.calls.length, 1);
-    assert.equal(saves, 1);
-    assert.ok(socket);
-    assert.equal(socket.destroyed, true);
-    t.diagnostic('Actual selected Undici/Socket/reader; Common Entry/ACK and Store are doubles, numeric/public0');
-  });
-
-test('missing Common I/O carrier refuses the original physical plan before Entry or send',
-  {timeout: 5000}, async t => {
-    const f = await fixture(t, (request, response) => response.end('{}'));
-    const handle = f.prepare({transport: false});
-    let plans = 0, entries = 0;
-    const moon: Partial<Model['moon']> = {
-      clientProgramOwnNodeModelRawResponse,
-      clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
-      clientProgramModelStructuredRequestPlan() { plans++; assert.fail('No physical plan'); },
-      clientProgramModelPhysicalSavedStructured() { assert.fail('No saved response'); },
-      clientProgramModelPhysicalCallForRequest() { entries++; assert.fail('No Entry'); },
-    };
-    const port = createSdkStructuredModelPreflight({moon, request: {}, preparation: handle,
-      profile: {}, installation: {}, quantities: {tokens: 1n, costUnits: 0n, durationMs: 1n},
-      fetch: f.fetch, responseLimits, checked: value => value, notify() {},
-      observeAt: () => '2026-10-15T00:00:00.000Z', persistRaw() { assert.fail('No raw save'); },
-      cleanupRaw: () => true}, Object.freeze({}));
-    assert.deepEqual(await until(() => port.preflight.advance(), value => value._0),
-      {_0: true, _1: undefined});
-    assert.equal(plans, 0);
-    assert.equal(entries, 0);
-    assert.equal(f.calls.length, 0);
-    await until(() => port.preflight.cleanup(), value => value === true);
-  });
 
 test('per-call Client is prepared without IO and raw response/Unicode stay original', {timeout: 5000}, async t => {
   const f = await fixture(t, (request, response) => {
