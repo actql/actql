@@ -128,16 +128,8 @@ fn select_installed_effect_retained_model_host(
     ) {
     return Err(ForeignOriginal)
   }
-  if whole {
-    for occurrence, source in sources {
-      guard plan.whole_sources[occurrence] is Some((_, selected)) &&
-        @query.captured_source_matches_input_acquisition(
-          source,
-          selected.original,
-        ) else {
-        return Err(ForeignOriginal)
-      }
-    }
+  if whole && !installed_effect_inputs_match_originals(plan, sources) {
+    return Err(ForeignOriginal)
   }
   let captured = if models.is_empty() {
     let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(

@@ -263,52 +263,18 @@ fn prepare_planned_installed_effect_ledger(
     plan.ordered_body != ordered_body ||
     plan.transport_bytes != transport_bytes ||
     plan.transport_execution_bytes != transport_execution_bytes ||
-    capacities.length() != plan.captures.length() ||
-    value.reads.length() != plan.captures.length() {
+    capacities.length() != plan.captures.length() {
     return Err(ForeignOriginal)
   }
+  // Both arrays are packed in Query order. Reads instead use the original
+  // occurrence number, including Whole inputs; validate them on the common
+  // ledger path before lending that ledger.
   for index, capacity in capacities {
     if !physical_equal(capacity, plan.captures[index]) {
       return Err(ForeignOriginal)
     }
-    if !capacity.original_input {
-      if capacity.acquisition is Some(_) ||
-        capacity.provider is Some(_) ||
-        value.reads[index] is Some(_) {
-        return Err(ForeignOriginal)
-      }
-      continue
-    }
-    guard installed_effect_source_row_index(plan, index) is Some(row_index) else {
-      return Err(ForeignOriginal)
-    }
-    guard value.reads[index] is Some(read) &&
-      read.declaration is Some(declaration) &&
-      physical_equal(declaration, plan.declarations[row_index]) &&
-      read.acquisition is Some(acquisition) &&
-      physical_equal(acquisition, plan.acquisitions[row_index]) &&
-      read.requirement is Some(requirement) &&
-      physical_equal(requirement, capacity.requirement) else {
-      return Err(ForeignOriginal)
-    }
-    if capacity.provider is Some((selected, provider)) &&
-      (
-        !physical_equal(selected, acquisition) ||
-        !installed_provider_row_capture_capacity_matches(
-          capacity, acquisition, provider,
-        )
-      ) {
-      return Err(ForeignOriginal)
-    }
   }
-  let ledger = match require_installed_managed_run(value) {
-    Err(issue) => return Err(issue)
-    Ok(ledger) => ledger
-  }
-  if !installed_effect_managed_limits_fit(value, plan, ledger) {
-    return Err(InsufficientCapacity)
-  }
-  Ok(ledger)
+  installed_effect_managed_sources_ledger(value, plan.prepared, plan.request)
 }
 
 ///|

@@ -272,6 +272,7 @@ fn effect_operation_source_plan_fixture(
   provider~ : @execution.ExecutionCapacity? = None,
   whole_inputs~ : Bool = false,
   whole_source_count~ : Int32 = 2,
+  installed_rows~ : Bool = false,
   whole_capacity~ : ClientInstalledEffectRowCapacity? = None,
   source_request~ : String? = None,
   source_declaration~ : @row_source_host.RowDeclaration? = None,
@@ -561,7 +562,7 @@ fn effect_operation_source_plan_fixture(
   } else {
     [demand]
   }
-  if whole_inputs {
+  if whole_inputs || installed_rows {
     let policy = match whole_policy_for {
       Some(select) => select(prepared)
       None =>

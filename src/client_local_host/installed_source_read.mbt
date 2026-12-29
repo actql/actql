@@ -322,9 +322,14 @@ pub fn attach_installed_source_read_acquisition(
       Some((selected_stage, selected_input, task)) =>
         if stage != selected_stage ||
           source_index != selected_input ||
-          !(match run.captured_preparation {
-            Some(plan) => plan.graph.is_capture_task(task)
-            None => task == occurrence
+          !(match run.preparation {
+            Some(PlannedEffectManaged(_, plan)) =>
+              plan.graph.is_capture_task(task)
+            _ =>
+              match run.captured_preparation {
+                Some(plan) => plan.graph.is_capture_task(task)
+                None => task == occurrence
+              }
           }) {
           return Err(ForeignOriginal)
         }

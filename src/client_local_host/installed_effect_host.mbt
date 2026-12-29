@@ -570,6 +570,40 @@ fn select_installed_effect_managed_host(
 }
 
 ///|
+/// Both initial execution and retained Model completion bind the original
+/// occurrence before opening the graph. Only Query captures are packed.
+fn installed_effect_inputs_match_originals(
+  plan : ClientInstalledEffectManagedPlan,
+  sources : Array[@query.CapturedInputSource],
+) -> Bool {
+  if sources.length() != plan.whole_sources.length() {
+    return false
+  }
+  for occurrence, source in sources {
+    let matches = match plan.whole_sources[occurrence] {
+      Some((_, selected)) =>
+        @query.captured_source_matches_input_acquisition(
+          source,
+          selected.original,
+        )
+      None =>
+        prepared_installed_effect_managed_query_requirement(plan, occurrence)
+        is Ok(requirement) &&
+        @query.captured_source_matches_query(
+          source,
+          @planning.query_material_owner(
+            @planning.query_requirement_material(requirement),
+          ),
+        )
+    }
+    if !matches {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn open_installed_effect_managed_host_original(
   owner : ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,
@@ -610,6 +644,9 @@ fn open_installed_effect_managed_host_original(
     (!whole || keyed is Some(_) || deferred_keyed) {
     return Err(ForeignOriginal)
   }
+  if whole && !installed_effect_inputs_match_originals(plan, sources) {
+    return Err(ForeignOriginal)
+  }
   let opened = if deferred_keyed && plan.model is None {
     guard plan.keyed_original is Some(original) &&
       @publication_host.client_effect_keyed_original_current(original) &&
@@ -618,15 +655,6 @@ fn open_installed_effect_managed_host_original(
       return Err(ForeignOriginal)
     }
     if whole {
-      for occurrence, source in sources {
-        guard plan.whole_sources[occurrence] is Some((_, selected)) &&
-          @query.captured_source_matches_input_acquisition(
-            source,
-            selected.original,
-          ) else {
-          return Err(ForeignOriginal)
-        }
-      }
       @strategy.open_source_inputs_effect_run_dag(
         checked,
         graph,
@@ -666,18 +694,6 @@ fn open_installed_effect_managed_host_original(
       read,
     )
   } else if whole {
-    if sources.length() != plan.whole_sources.length() {
-      return Err(ForeignOriginal)
-    }
-    for occurrence, source in sources {
-      guard plan.whole_sources[occurrence] is Some((_, selected)) &&
-        @query.captured_source_matches_input_acquisition(
-          source,
-          selected.original,
-        ) else {
-        return Err(ForeignOriginal)
-      }
-    }
     let source_results = match keyed {
       None => source_results
       Some(lookup) => {

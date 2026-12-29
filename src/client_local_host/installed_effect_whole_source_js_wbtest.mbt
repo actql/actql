@@ -1712,3 +1712,39 @@ test "Effect Query and Whole use the original projected File page without prepay
     }
   }
 }
+
+///|
+test "Effect keyed requirements use packed Query positions and never borrow a neighbouring requirement" {
+  let two = effect_operation_source_plan_fixture(additional_source=true)
+  let whole = effect_operation_source_plan_fixture(whole_inputs=true).whole_sources[0]
+  assert_true(whole is Some(_))
+  let a = two.captures[0]
+  let b = two.captures[1]
+  assert_false(physical_equal(a.requirement, b.requirement))
+  for slots in [[whole, None], [None, whole], [None, whole, None]] {
+    let plan = {
+      ..two,
+      whole_sources: slots,
+      captures: if slots.length() == 2 {
+        [a]
+      } else {
+        [a, b]
+      },
+    }
+    for occurrence, source in slots {
+      let requirement = prepared_installed_effect_managed_query_requirement(
+        plan, occurrence,
+      )
+      if source is Some(_) {
+        assert_true(requirement is Err(ForeignOriginal))
+      } else {
+        let expected = if occurrence == 2 { b } else { a }
+        assert_true(physical_equal(requirement.unwrap(), expected.requirement))
+      }
+    }
+    assert_true(
+      prepared_installed_effect_managed_query_requirement(plan, slots.length())
+      is Err(ForeignOriginal),
+    )
+  }
+}

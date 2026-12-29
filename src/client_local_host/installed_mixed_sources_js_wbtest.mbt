@@ -55,3 +55,92 @@ test "Direct mixed inputs keep the original occurrence through Query funding in 
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
 }
+
+///|
+#cfg(target="js")
+test "Effect mixed Read owners retain the supplied port and packed Query on the same ledger" {
+  for query in 0..<2 {
+    let plan = effect_operation_source_plan_fixture(
+      additional_source=true,
+      installed_rows=true,
+      document_for=Some(document => {
+        one_filtered_input(document, query)
+      }),
+    )
+    assert_eq(plan.captures.length(), 1)
+    assert_eq(plan.whole_sources.length(), 2)
+    assert_true(plan.graph.is_capture_task(query))
+    assert_false(plan.graph.is_capture_task(1 - query))
+    let (input, initial, ledger, capacity) = effect_parent_test_preparation(
+      plan,
+      prepared_installed_effect_managed_requirements(plan),
+    )
+    let owner = begin_preparation_owned_installed_effect_managed_run(
+      initial,
+      input,
+      capacity,
+      plan.prepared,
+      plan.request,
+      plan,
+    ).unwrap()
+    let reads = []
+    for index in 0..<2 {
+      let declaration = if index == query {
+        plan.declarations[0]
+      } else {
+        plan.whole_sources[index].unwrap().0
+      }
+      let coordinates = (index, 0, index)
+      assert_true(
+        begin_installed_effect_original_source_read(
+          owner,
+          plan.prepared,
+          plan.request,
+          declaration,
+          index,
+          (1 - index, 0, 1 - index),
+        )
+        is Ok(SourceOccurrenceMismatch),
+      )
+      match
+        begin_installed_effect_original_source_read(
+          owner,
+          plan.prepared,
+          plan.request,
+          declaration,
+          index,
+          coordinates,
+        ) {
+        Ok(OriginalQueryRead(read, requirement, _, _)) if index == query => {
+          assert_true(physical_equal(requirement, plan.captures[0].requirement))
+          reads.push(read)
+        }
+        Ok(OriginalWholeRead(read, original, _, _)) if index != query => {
+          assert_true(
+            physical_equal(
+              original,
+              plan.whole_sources[index].unwrap().1.original,
+            ),
+          )
+          reads.push(read)
+        }
+        _ => fail("wrong Read owner")
+      }
+    }
+    assert_true(
+      physical_equal(
+        installed_effect_managed_sources_ledger(
+          owner,
+          plan.prepared,
+          plan.request,
+        ).unwrap(),
+        ledger,
+      ),
+    )
+    for read in reads {
+      retire_installed_source_read(read).unwrap()
+    }
+    retire_installed_managed_run(owner).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
+}

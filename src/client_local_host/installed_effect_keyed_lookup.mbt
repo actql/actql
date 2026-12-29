@@ -157,7 +157,9 @@ pub fn start_installed_effect_keyed_capture_input(
           capture, ledger,
         )
         is Some(requirement) &&
-        physical_equal(requirement, plan.captures[index].requirement) else {
+        prepared_installed_effect_managed_query_requirement(plan, index)
+        is Ok(original_requirement) &&
+        physical_equal(requirement, original_requirement) else {
         return Err(ForeignOriginal)
       }
     }

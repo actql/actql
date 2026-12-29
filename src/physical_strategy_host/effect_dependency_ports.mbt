@@ -18,7 +18,7 @@ pub fn captured_effect_local_result_matches_source(
   if !inputs.live ||
     inputs.run.captured.stopped ||
     result.stage < 0 ||
-    result.stage >= inputs.run.captured.graph.captured_prefix_value() ||
+    !inputs.run.captured.graph.is_capture_task(result.task) ||
     result.task != result.stage ||
     !inputs.local_results.any(value => physical_equal(value, result)) ||
     !captured_any_result_borrow_available(result.borrow) {
@@ -48,10 +48,7 @@ fn captured_effect_original_acquisition_matches(
     return false
   }
   let graph = run.graph
-  if graph.captured_prefix_value() > 0 {
-    if unit >= graph.captured_prefix_value() {
-      return false
-    }
+  if graph.is_capture_task(unit) {
     guard run.original_sources.get(unit).bind(value => value) is Some(source) else {
       return false
     }
@@ -420,7 +417,7 @@ pub fn captured_effect_local_result_export_matches_computed_unit(
     return false
   }
   let graph = run.captured.graph
-  result.task >= graph.captured_prefix_value() &&
+  !graph.is_capture_task(result.task) &&
   graph_stage_target_task(
     graph,
     unit,
@@ -507,7 +504,7 @@ fn captured_effect_local_result_export_matches_model_suffix_owner(
   }
   let graph = run.graph
   let result = value.result
-  if model_task < graph.captured_prefix_value() ||
+  if graph.is_capture_task(model_task) ||
     model_task >= result.task ||
     graph_task_unit_index(graph, model_task) != Some(unit) ||
     !run.done[model_task] {

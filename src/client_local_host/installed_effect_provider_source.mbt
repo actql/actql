@@ -130,11 +130,15 @@ pub fn begin_installed_effect_managed_source_read(
       selected, occurrence,
     )
     is Some((stage, input, task)) &&
-    task == occurrence else {
+    plan.graph.is_capture_task(task) else {
     return Err(ForeignOriginal)
   }
   let read = match
-    begin_installed_managed_run_source_read_at(owner, stage, input, task) {
+    begin_installed_managed_run_source_read_owned(
+      owner,
+      occurrence,
+      Some((stage, input, task)),
+    ) {
     Err(issue) => return Err(issue)
     Ok(read) => read
   }
@@ -362,10 +366,23 @@ pub fn installed_effect_managed_sources_ledger(
             physical_equal(requirement, capacity.requirement) &&
             read.acquisition is Some(acquisition) &&
             capacity.acquisition is Some(original) &&
-            physical_equal(acquisition, original) else {
+            physical_equal(acquisition, original) &&
+            plan.acquisitions.get(row) is Some(selected) &&
+            physical_equal(selected, acquisition) else {
             return Err(ForeignOriginal)
           }
-        } else if owner.reads[occurrence] is Some(_) {
+          if capacity.provider is Some((selected, provider)) &&
+            (
+              !physical_equal(selected, acquisition) ||
+              !installed_provider_row_capture_capacity_matches(
+                capacity, acquisition, provider,
+              )
+            ) {
+            return Err(ForeignOriginal)
+          }
+        } else if capacity.acquisition is Some(_) ||
+          capacity.provider is Some(_) ||
+          owner.reads[occurrence] is Some(_) {
           return Err(ForeignOriginal)
         }
       }

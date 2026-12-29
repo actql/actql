@@ -868,21 +868,15 @@ fn prepare_installed_effect_managed_plan_owned(
       )
     }
   }
-  let whole = whole_sources.filter_map(value => {
-    value.map(pair => pair.1.original)
-  })
-  let graph = if whole.is_empty() {
-    graph
-  } else {
-    // Whole inputs are Input ports, never completed captured tasks. Mixed
-    // Query/whole roots need a distinct checked graph and are refused here.
-    if !captures.is_empty() {
-      return Err(Unsupported)
-    }
-    match @strategy.prepare_source_inputs_dag(graph, whole) {
-      Ok(value) => value
-      Err(_) => return Err(Unsupported)
-    }
+  let graph = match
+    installed_source_inputs_graph(
+      graph,
+      direct_occurrences,
+      captures,
+      whole_sources.filter_map(value => value.map(pair => pair.1)),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let compute = match
     prepare_installed_compute_preparation(
@@ -906,6 +900,7 @@ fn prepare_installed_effect_managed_plan_owned(
       },
       runtime_admission~,
       physical_graph=Some(graph),
+      direct=direct_occurrences,
       whole_sources~,
     ) {
     Err(issue) => return Err(issue)
@@ -921,7 +916,7 @@ fn prepare_installed_effect_managed_plan_owned(
   let mut completed_execution = compute_limits.execution_bytes
   if provider_sources > 0 &&
     provider_sources == captures.length() &&
-    whole.is_empty() {
+    !whole_sources.any(slot => slot is Some(_)) {
     guard installed_effect_provider_execution_phases(
         captures,
         transport_execution_bytes,
