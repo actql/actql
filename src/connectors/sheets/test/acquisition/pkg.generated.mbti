@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/sheets/test/acquisition"
+
+// Values
+pub fn acquisition() -> @actql/actql/connector_conformance/fixtures/acquisition.Case
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

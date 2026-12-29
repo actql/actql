@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connector_conformance/fixtures/acquisition"
+
+import {
+  "actql/actql/connector_io",
+}
+
+// Values
+pub fn text_cases(String, String) -> Array[(String, Array[String], Bool)]
+
+pub fn trends(String) -> Array[String]
+
+// Errors
+
+// Types and methods
+pub(all) struct Case {
+  name : String
+  connection : String
+  resource : String
+  profile : String
+  store : (String, String, String)?
+  site : String
+  files : Map[String, String]
+  queries : Array[(String, Array[String], Bool)]
+  whole : Bool
+  input_format : String
+  score_type : String
+  requests : Int32
+  respond : (@connector_io.Request, Int32) -> Bytes
+}
+
+// Type aliases
+
+// Traits

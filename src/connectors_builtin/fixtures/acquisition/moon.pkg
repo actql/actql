@@ -1,0 +1,11 @@
+supported_targets = "+js"
+
+import {
+  "actql/actql/connector_conformance/fixtures/acquisition" @fixture,
+  "actql/actql/connectors/bigquery/test/acquisition" @bigquery,
+  "actql/actql/connectors/gcs/test/acquisition" @gcs,
+  "actql/actql/connectors/github/test/acquisition" @github,
+  "actql/actql/connectors/salesforce/test/acquisition" @salesforce,
+  "actql/actql/connectors/sheets/test/acquisition" @sheets,
+  "actql/actql/connectors/snowflake/test/acquisition" @snowflake,
+}

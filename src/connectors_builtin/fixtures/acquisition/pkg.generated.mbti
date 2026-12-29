@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors_builtin/fixtures/acquisition"
+
+// Values
+pub fn grid() -> @actql/actql/connector_conformance/fixtures/acquisition.Case
+
+pub fn issues() -> @actql/actql/connector_conformance/fixtures/acquisition.Case
+
+pub fn jobs() -> @actql/actql/connector_conformance/fixtures/acquisition.Case
+
+pub fn objects() -> @actql/actql/connector_conformance/fixtures/acquisition.Case
+
+pub fn records() -> @actql/actql/connector_conformance/fixtures/acquisition.Case
+
+pub fn statements() -> @actql/actql/connector_conformance/fixtures/acquisition.Case
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @actql/actql/connector_conformance/fixtures/acquisition {type Case}
+
+// Traits

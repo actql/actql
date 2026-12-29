@@ -1,0 +1,8 @@
+supported_targets = "+js"
+
+import {
+  "actql/actql/connector_conformance/fixtures/acquisition" @fixture,
+  "moonbitlang/core/encoding/utf8",
+  "actql/actql/client_row_source_host" @rows,
+  "actql/actql/sha256" @sha,
+}

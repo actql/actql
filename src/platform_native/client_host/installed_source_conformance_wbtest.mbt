@@ -7,8 +7,11 @@ fn open_conformance_journal(
   connection : String,
   resource : String,
 ) -> (NativeLocalJournalCapture, () -> Unit, @checked.CheckEnvironment) raise {
+  let resources = ["files", resource]
+  resources.sort_by(@canonical_value.compare_utf16)
+  let names = Json::array(resources.map(Json::string)).stringify()
   let account =
-    $|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["\{connection}"]},"resource":{"any_of":["files","\{resource}"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"submit","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["submit"]},"exclusions":[]}]}
+    $|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["\{connection}"]},"resource":{"any_of":\{names}},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"submit","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["submit"]},"exclusions":[]}]}
   local_adoption_write(root, "account.json", @utf8.encode(account)).unwrap()
   |> ignore
   root.close().unwrap()
@@ -44,7 +47,11 @@ async fn check_installed_acquisition(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   table : String,
+  queries~ : Array[(String, Array[String], Bool)]? = None,
+  input_format~ : String = "sql",
+  score_type~ : String = "int64",
   nullable~ : Bool = true,
+  whole~ : Bool = false,
   check_positive~ : () -> Unit raise = () => (),
   check_short~ : (NativeClientSourceWorkIssue, NativeLocalSourceReadFailure?) -> Bool = (
     issue,
@@ -58,7 +65,7 @@ async fn check_installed_acquisition(
   let duplicated = [
     "{\"score\":\"4\"}", "{\"score\":\"4\"}", "{\"score\":\"-2\"}",
   ]
-  let cases = [
+  let cases = queries.unwrap_or([
     ("SELECT score FROM " + table + " WHERE score >= -2", duplicated, false),
     (
       "SELECT id, score FROM " +
@@ -77,11 +84,19 @@ async fn check_installed_acquisition(
       },
       false,
     ),
-  ]
+  ])
   for index, item in cases {
     let (sql, expected, ordered) = item
     let rows = installed_acquisition_rows(
-      journal, site, environment, publication, sql, index,
+      journal,
+      site,
+      environment,
+      publication,
+      sql,
+      index,
+      input_format~,
+      whole~,
+      score_type~,
     ).unwrap()
     if !ordered {
       rows.sort()
@@ -100,6 +115,9 @@ async fn check_installed_acquisition(
     environment,
     publication,
     sql,
+    input_format~,
+    whole~,
+    score_type~,
     cases.length(),
     short=true,
   )
@@ -110,6 +128,9 @@ async fn check_installed_acquisition(
     environment,
     publication,
     sql,
+    input_format~,
+    whole~,
+    score_type~,
     cases.length() + 1,
     cancel=true,
   )
@@ -125,6 +146,8 @@ async fn installed_acquisition_rows(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   sql : String,
   index : Int32,
+  input_format~ : String = "sql",
+  score_type~ : String = "int64",
   short~ : Bool = false,
   transfer~ : Int64? = None,
   whole~ : Bool = false,
@@ -133,8 +156,9 @@ async fn installed_acquisition_rows(
   Array[String],
   (NativeClientSourceWorkIssue, NativeLocalSourceReadFailure?),
 ] {
+  let escaped = Json::string(sql).stringify()
   let submitted =
-    $|{"kind":"aql","input":{"text":"\{sql}","format":"sql"},"parameters":null}
+    $|{"kind":"aql","input":{"text":\{escaped},"format":"\{input_format}"},"parameters":null}
   let intent = @host.prepare_client_submitted_intent(submitted, 65536, 8192, 64).unwrap()
   let scope = journal
     .with_original_read(_ => {
@@ -181,7 +205,7 @@ async fn installed_acquisition_rows(
     fields.get("score") is Some(Object(score)) else {
     fail("missing result column")
   }
-  assert_eq(score.get("type"), Some(Json::string("int64")))
+  assert_eq(score.get("type"), Some(Json::string(score_type)))
   let identity = @host.prepare_source_free_client_request_identity(
     prepared,
     scope,

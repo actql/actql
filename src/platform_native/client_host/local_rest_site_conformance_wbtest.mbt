@@ -74,7 +74,47 @@ async test "installed REST pages answer the common acquisition cases" {
     _ => Ok(()),
     issue => issue,
   ).unwrap()
-  let paths = []
+  check_adopted_http_acquisition(journal, original, check, "records", 2, (
+    request,
+    ordinal,
+  ) => {
+    guard request.verb is Get else { abort("unexpected REST method") }
+    guard request.path ==
+      (if ordinal == 0 {
+        "/v1/records?limit=100"
+      } else {
+        "/v1/records?limit=100&cursor=second"
+      }) else {
+      abort("unexpected REST path")
+    }
+    if request.path.contains("cursor=second") {
+      b"{\"records\":[{\"key\":\"a\",\"id\":\"1\",\"score\":\"4\"},{\"key\":\"d\",\"id\":\"4\",\"score\":null}]}"
+    } else {
+      b"{\"records\":[{\"key\":\"c\",\"id\":\"3\",\"score\":\"4\"},{\"key\":\"b\",\"id\":\"2\",\"score\":\"-2\"}],\"next\":\"second\"}"
+    }
+  })
+}
+
+///|
+#cfg(target="js")
+async fn check_adopted_http_acquisition(
+  journal : NativeLocalJournalCapture,
+  original : NativeLocalHttpSourceOriginal,
+  check : @host.ClientProjectReadCheck,
+  resource : String,
+  requests : Int32,
+  respond : (@connector_io.Request, Int32) -> Bytes,
+  queries~ : Array[(String, Array[String], Bool)]? = None,
+  input_format~ : String = "sql",
+  score_type~ : String = "int64",
+  whole~ : Bool = false,
+) -> Unit {
+  let definition = original.definition
+  let view = definition.declaration.views
+    .iter()
+    .find_first(v => v.resource == resource)
+    .unwrap()
+  let sent = Ref(0)
   let closed = Ref(0)
   let exchange : @local.InstalledHttpSourceExchange[String] = (
     request,
@@ -83,12 +123,8 @@ async test "installed REST pages answer the common acquisition cases" {
     meter,
   ) => {
     guard enter() else { return Err("not entered") }
-    paths.push(request.path)
-    let body = if request.path.contains("cursor=second") {
-      b"{\"records\":[{\"key\":\"a\",\"id\":\"1\",\"score\":\"4\"},{\"key\":\"d\",\"id\":\"4\",\"score\":null}]}"
-    } else {
-      b"{\"records\":[{\"key\":\"c\",\"id\":\"3\",\"score\":\"4\"},{\"key\":\"b\",\"id\":\"2\",\"score\":\"-2\"}],\"next\":\"second\"}"
-    }
+    let body = respond(request, sent.val % requests)
+    sent.val += 1
     guard meter(body) is Ok(charge) else { return Err("page") }
     Ok(
       (
@@ -109,22 +145,65 @@ async test "installed REST pages answer the common acquisition cases" {
     original.describe,
     original.budget.bounds,
     (input, read) => {
+      let invocation_cid = http_source_invocation_cid(input)
       let selection = @local.installed_http_source_read_selection(
         read,
         input.source,
-        http_source_invocation_cid(input),
+        invocation_cid,
       )
-      guard definition.reader is Pages(prepare) &&
-        prepare(selection) is Ok(codec) else {
-        return Err(Some(HttpInvalidResponse))
+      let reader : @local.InstalledHttpSourceReader[
+        @local.InstalledHttpSourceCodecIssue,
+      ] = match definition.reader {
+        Pages(prepare) =>
+          match prepare(selection) {
+            Ok(codec) => Pages(codec)
+            Err(issue) =>
+              return Err(Some(installed_http_source_codec_failure(issue)))
+          }
+        AsyncQuery(prepare) => {
+          let record = match
+            prepare_original_http_async_query(input, invocation_cid) {
+            Ok(record) => record
+            Err(issue) => return Err(Some(issue))
+          }
+          match prepare(selection) {
+            Err(issue) =>
+              return Err(Some(installed_http_source_codec_failure(issue)))
+            Ok((codec, capacity)) => AsyncQuery(codec, record, capacity)
+          }
+        }
       }
+      let operations = original.resource_operations
+        .get(resource)
+        .unwrap_or(definition.operations)
       Ok({
-        reader: Pages(codec),
+        reader,
         gzip: (_, _) => Err(InvalidResponse),
         bind_request: request => {
+          guard operations
+            .iter()
+            .find_first(op => {
+              op.name == request.operation &&
+              @connector_io.credential_request_target(request.path)
+              is Some(target) &&
+              (match op.route {
+                FixedPath(path, route) =>
+                  @connector_io.CredentialReadTarget::{ route, target, }.matches_path(
+                    path,
+                  )
+                SelectedExactPath(paths) =>
+                  paths.get(resource) == Some(request.path)
+              })
+            })
+            is Some(operation) else {
+            return None
+          }
           Some({
             operation: request.operation,
-            verb: Get,
+            verb: match operation.verb {
+              Get => Get
+              JsonPost => Post
+            },
             path: request.path,
             body: request.body,
             headers: [],
@@ -145,32 +224,35 @@ async test "installed REST pages answer the common acquisition cases" {
       })
     },
     () => true,
+    describe_source=source => original.describe_source(source),
+    keyless_resource?=original.keyless_resource,
+    reference_issuer?=original.keyed_content.map(keyed => {
+      @values.bind_scoped_resource_reference_issuer(keyed.reference_scope, _ => {
+        original.describe_source(view.source_ref) is Some(profile) &&
+        profile.connection == original.describe.connection
+      })
+    }),
   )
   check_installed_acquisition(
     journal,
     site,
-    definition.declaration.views[0].source_ref,
+    view.source_ref,
     check.environment,
     check.prepared,
-    "dock.records",
+    "dock." + resource,
+    queries~,
+    input_format~,
+    score_type~,
+    whole~,
     check_positive=() => {
       assert_eq(closed.val, 4)
-      for index, path in paths {
-        assert_eq(
-          path,
-          if index % 2 == 0 {
-            "/v1/records?limit=100"
-          } else {
-            "/v1/records?limit=100&cursor=second"
-          },
-        )
-      }
+      assert_eq(sent.val, 4 * requests)
     },
     check_short=(issue, reason) => {
       issue is Configuration && reason is Some(SourceUnavailable)
     },
   )
-  assert_eq(paths.length(), 8)
+  assert_eq(sent.val, 4 * requests)
   // The unfunded attempt closes before exchange. Cancellation precedes reader preparation.
   assert_eq(closed.val, 5)
 }
