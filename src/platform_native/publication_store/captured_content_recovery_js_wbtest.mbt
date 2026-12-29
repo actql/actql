@@ -2090,3 +2090,131 @@ test "Four original Model holdings survive a confirmed partial evidence capacity
     )
   }
 }
+
+///|
+#cfg(target="js")
+test "saved Effect Capture withholds authenticated material until the original Read returns" {
+  let path = writer_loan_test_directory()
+  let authority = captured_recovery_cid("effect Capture return")
+  let definition = model_evidence_capacity_definition("effect-capture-return")
+  let holding = @publication.effect_computation_record_holding_cid(
+    definition, authority,
+  ).unwrap()
+  let wire = "{\"captured\":\"雪\"}"
+  let semantic = captured_recovery_cid(wire)
+  let key = Bytes::make(32, b'K')
+  let crypto = @signature.bind_local_crypto(
+    @node_filesystem.node_local_crypto(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=true,
+    payload_bytes=65536L,
+    store => {
+      let child = prepare_private_effect_custody(
+        store, holding, "effect_capture", semantic, wire, "effect_capture_custody",
+        "effect-capture", "retired", crypto, key,
+      ).unwrap()
+      store.with_write(write => child.persist(write)).unwrap()
+      assert_true(store.close().unwrap())
+    },
+  )
+
+  let pending = Ref(false)
+  let entries = Ref(0)
+  let refusals = Ref(0)
+  let refuse_return = Ref(false)
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=false,
+    payload_bytes=65536L,
+    pending=() => pending.val,
+    route=tag => {
+      match tag {
+        0 | 4 => {
+          if pending.val {
+            return 42
+          }
+          pending.val = true
+          entries.val += 1
+        }
+        3 => {
+          if !pending.val {
+            return 43
+          }
+          if refuse_return.val {
+            refuse_return.val = false
+            refusals.val += 1
+            return 41
+          }
+          pending.val = false
+        }
+        _ => ()
+      }
+      0
+    },
+    store => {
+      let original = store.database
+        .read("effect_capture_custody", holding)
+        .unwrap()
+      let usage = store.capacity_usage().unwrap()
+      let funds = Ref(0)
+      let consumers = Ref(0)
+      let read = () => {
+        store
+        .observe_effect_capture(
+          definition,
+          semantic,
+          crypto,
+          _ => {
+            funds.val += 1
+            refuse_return.val = funds.val == 1
+            (Ok(key) : Result[Bytes, Unit])
+          },
+          standalone_publication_read_entry(),
+        )
+        .map(result => {
+          result.map(captured => {
+            consumers.val += 1
+            captured
+          })
+        })
+      }
+      // A missing primary cause proves the authenticated body completed.
+      // The successful body cannot escape a failed return of its own loan.
+      assert_true(
+        read()
+        is Err(OperationRouting(None, @sqlite.OperationRoutingBefore(41))),
+      )
+      assert_eq((funds.val, consumers.val, refusals.val), (1, 0, 1))
+      assert_true(pending.val)
+      let entered = entries.val
+      assert_true(read() is Err(CleanupPending))
+      assert_eq((entries.val, funds.val, consumers.val), (entered, 1, 0))
+
+      assert_true(store.reconcile_original_return().unwrap())
+      assert_false(store.reconcile_original_return().unwrap())
+      assert_false(pending.val)
+      assert_eq((entries.val, funds.val, consumers.val), (entered, 1, 0))
+
+      assert_eq(read().unwrap().unwrap(), wire)
+      assert_eq((entries.val, funds.val, consumers.val), (entered + 1, 2, 1))
+      assert_false(pending.val)
+      let retained = store.database
+        .read("effect_capture_custody", holding)
+        .unwrap()
+      assert_eq(
+        (retained.revision, retained.body),
+        (original.revision, original.body),
+      )
+      let remaining = store.capacity_usage().unwrap()
+      assert_eq(remaining.reserved_bytes, usage.reserved_bytes)
+      assert_eq(remaining.reserved_objects, usage.reserved_objects)
+      assert_true(store.close().unwrap())
+    },
+  )
+}
