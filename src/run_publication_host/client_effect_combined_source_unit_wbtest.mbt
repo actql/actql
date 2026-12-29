@@ -1403,6 +1403,48 @@ fn combined_source_unit_completed_fixture(
             observed,
           ),
         )
+        // Both import names refer to the same producer. CIDs alone cannot
+        // distinguish a swapped or repeated port on the restored Read.
+        let snapshot = client_infer_call_scope_snapshot(scope).unwrap()
+        let available = Ref(true)
+        let saved = read_client_infer_saved_call_scope(
+          client_effect_allowed_component_run(allowed, None),
+          definition,
+          occurrence,
+          infers[0],
+          snapshot,
+          authority,
+          () => available.val,
+        ).unwrap()
+        let ports = [0, 1].map(index => {
+          restore_effect_result_artifact_input(
+            saved,
+            input,
+            index,
+            artifact,
+            manifest.unwrap(),
+          ).unwrap()
+        })
+        let restore = inputs => {
+          restore_client_infer_call_scope(
+            saved,
+            input,
+            model_receipt,
+            sources=ancestry,
+            result_inputs=inputs,
+          )
+        }
+        assert_true(restore(ports.rev()) is Err(ForeignInput))
+        assert_true(restore([ports[0], ports[0]]) is Err(ForeignInput))
+        assert_true(restore([ports[0]]) is Err(ForeignInput))
+        let restored = restore(ports).unwrap()
+        assert_eq(client_infer_call_scope_snapshot(restored).unwrap(), snapshot)
+        for index, port in ports {
+          assert_true(physical_equal(restored.result_inputs[index], port))
+        }
+        available.val = false
+        assert_true(restore(ports) is Err(ForeignInput))
+        assert_false(client_infer_call_scope_generation_available(restored))
         // Both inputs were issued through the real completed prefix/Kernel
         // proof. Mutating the public view cannot replace the sealed originals.
         scope.result_inputs[1] = imported
