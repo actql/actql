@@ -540,24 +540,18 @@ fn ResidentStartedSourceInput::confirm_port_close(
 ///|
 fn ResidentStartedSourceInput::return_transport(
   self : Self,
-  returned_frame~ : Int64 = 0L,
 ) -> Result[Unit, @resources.LedgerIssue] {
-  let execution = self.input.capacity.execution_bytes
-  if returned_frame < 0L || returned_frame > execution {
-    return Err(InvalidCharge)
-  }
-  let remaining = execution - returned_frame
   if self.metered {
     @resources.settle_execution_reservation(
       self.ledger,
       self.reservation,
-      remaining_execution=remaining,
+      remaining_execution=self.input.capacity.execution_bytes,
     )
   } else {
     @resources.reduce_execution_reservation(
       self.ledger,
       self.reservation,
-      remaining,
+      self.input.capacity.execution_bytes,
     )
   }
 }

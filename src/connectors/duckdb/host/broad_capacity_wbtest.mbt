@@ -103,7 +103,8 @@ test "Broad phase peak keeps the scan alongside physical transport and full late
     l,
     @execution.execution_capacity(512L, 10000L).unwrap(),
   ).unwrap()
-  // The complete entry quote is unchanged, including the temporary frame.
+  // Seven receiving structural occurrences, two text occurrences; the entire
+  // original non-residual scratch remains present even before completion.
   assert_eq(broad_receiving_retention(l), Some(1808L))
   assert_eq(broad_receiving_scratch(l), Some(3360L))
   let peak = broad_physical_capacity(l, full, 10000L).unwrap()
@@ -168,15 +169,13 @@ test "Broad phase reservation preserves pending scan debt and the same consumed 
   assert_true(@resources.reservation_pending(original))
   // The adapter may make this existing transition only after its SAME native
   // session owner confirms cleanup. All retained scan/evidence debt stays live.
-  let frame = broad_receive_frame_scratch(l).unwrap()
-  assert_eq(frame, 784L)
   @resources.settle_execution_reservation(
     ledger,
     original,
-    remaining_execution=full.execution_bytes - frame,
+    remaining_execution=full.execution_bytes,
   ).unwrap()
   let residual = @resources.ledger_usage(ledger)
-  assert_eq(residual.reserved_execution_bytes, 13576L)
+  assert_eq(residual.reserved_execution_bytes, 14360L)
   assert_eq(residual.reserved_retention_bytes, 4384L)
   assert_eq(residual.attempts, 1)
   assert_eq(residual.transferred_bytes, 2L)
