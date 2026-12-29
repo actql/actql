@@ -59,6 +59,7 @@ export function nativeClientCheckpointFixture(root: string, env: NodeJS.ProcessE
   for (const [prefix, file] of [
     ['', 'src/platform_native/client_host/run_checkpoint_wbtest.mbt'],
     ['RECEIPT_', 'src/platform_native/client_host/run_effect_receipt_wbtest.mbt'],
+    ['SUBMITTED_RECEIPT_', 'src/platform_native/client_host/effect_approval_history_wbtest.mbt'],
     ...(fileReceipt ? [['FILE_RECEIPT_', 'src/platform_native/client_host/run_effect_file_response_wbtest.mbt']] as const : []),
   ] as const) {
     for (const [name, reference] of originalReferences(root, env, file, prefix, strip, denyWarn, release)) {

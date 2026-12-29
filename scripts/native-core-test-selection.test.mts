@@ -572,7 +572,7 @@ test('split Native jobs do not multiply the large checkpoint prerequisite compil
     .filter(lane => nativeCoreCheckpointRequired(nativeCorePartitionProfiles(profiles, lane)));
   assert.deepEqual(required, ['1/4', 'scoped']);
   assert.equal(nativeCoreCheckpointRequired({...profiles, ordinary: {args: [
-    'src/platform_native/client_host/another_original_wbtest.mbt']}, scoped: {tests: []}}), true);
+    'src/platform_native/client_host/effect_approval_history_wbtest.mbt']}, scoped: {tests: []}}), true);
   assert.equal(nativeCoreCheckpointRequired({ordinary: {args: null}, scoped: {tests: []}}), false);
 });
 

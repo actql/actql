@@ -1452,10 +1452,11 @@ if (['runtime-values','scoped-review-values'].includes(process.env.ACTQL_FIXTURE
   }
   console.log('Total tests: 1, passed: 1, failed: 0.'); process.exit(0);
 }
-if (['src/platform_native/client_host/run_checkpoint_wbtest.mbt',
+const submittedReceipt = process.argv.includes('src/platform_native/client_host/effect_approval_history_wbtest.mbt');
+if ((submittedReceipt || ['src/platform_native/client_host/run_checkpoint_wbtest.mbt',
      'src/platform_native/client_host/run_effect_receipt_wbtest.mbt',
-     'src/platform_native/client_host/run_effect_file_response_wbtest.mbt'].some(file => process.argv.includes(file)) &&
-    process.argv.includes('--index')) {
+     'src/platform_native/client_host/run_effect_file_response_wbtest.mbt'].some(file => process.argv.includes(file))) &&
+    process.argv[process.argv.indexOf('--index') + 1] === '0') {
   assert.equal(process.env.ACTQL_TEST_NATIVE_RUNTIME_CUSTODY_ROOT, undefined,
     'checkpoint producers must not receive Reader injection');
   assert.equal(process.env.DYLD_INSERT_LIBRARIES, undefined);
@@ -1465,7 +1466,7 @@ if (['src/platform_native/client_host/run_checkpoint_wbtest.mbt',
   const fileReceipt = process.argv.includes('src/platform_native/client_host/run_effect_file_response_wbtest.mbt');
   const fixed = digit => 'sha256:' + digit.repeat(64);
   const original = {
-    checkpoint_id: 'mock-checkpoint', checkpoint_cid: fixed(fileReceipt ? '9' : '1'),
+    checkpoint_id: 'mock-checkpoint', checkpoint_cid: fixed(submittedReceipt ? '7' : fileReceipt ? '9' : '1'),
     run_id: 'mock-run', run_definition_cid: fixed('2'),
     required_artifact: {artifact_cid: fixed(fileReceipt ? '8' : '3')}, review_projection_cid: fixed('4'),
     requirements: ['effect_scope_approved'], created_at: '2026-10-10T00:00:00.000Z',
@@ -1475,6 +1476,17 @@ if (['src/platform_native/client_host/run_checkpoint_wbtest.mbt',
     console.log('ACTQL_CLIENT_TABLE_CHECKPOINT ' + JSON.stringify({...original,
       checkpoint_cid: fixed('5'), required_artifact: {artifact_cid: fixed('6')}}));
   }
+  console.log('Total tests: 1, passed: 1, failed: 0.');
+  process.exit(0);
+}
+if (submittedReceipt) {
+  assert.equal(process.argv[process.argv.indexOf('--index') + 1], '1');
+  const approval = JSON.parse(process.env.ACTQL_TEST_CLIENT_SUBMITTED_RECEIPT_APPROVE_RESOLUTION_WIRE);
+  const verified = JSON.parse(process.env.ACTQL_TEST_CLIENT_SUBMITTED_RECEIPT_APPROVE_VERIFIED_WIRE);
+  assert.equal(approval.checkpoint_cid, 'sha256:' + '7'.repeat(64));
+  assert.equal(verified.resolution.checkpoint_cid, approval.checkpoint_cid);
+  assert(process.env.ACTQL_TEST_CLIENT_HOST_PUBLIC_KEY);
+  console.log('SUBMITTED_RECEIPT_APPROVAL_PROVISIONED');
   console.log('Total tests: 1, passed: 1, failed: 0.');
   process.exit(0);
 }
@@ -1699,6 +1711,18 @@ test('selected Native tests do not activate the unrelated target fixture', t => 
   assert.doesNotMatch(result.stdout, /PRIVATE_HOST_FIXTURE_PROVISIONED/u);
   assert.doesNotMatch(result.stdout, /ORIGINAL_SIGNING_FIXTURE_PROVISIONED/u);
   assert.match(result.stdout, /child stopped/u);
+  f.verifyExternal();
+});
+
+test('focused Native approval history receives the signed submitted receipt original', t => {
+  const f = fixture(t);
+  const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs',
+    '--deny-warn', 'src/platform_native/client_host/effect_approval_history_wbtest.mbt', '--index', '1'], {
+    cwd: f.checkout, encoding: 'utf8', timeout: 10_000, env: f.env,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /SUBMITTED_RECEIPT_APPROVAL_PROVISIONED/u);
   f.verifyExternal();
 });
 
@@ -1999,6 +2023,7 @@ function checkpointProducer(t: TestContext, reference: string) {
   mkdirSync(join(root, 'scripts'));
   const calls = join(root, 'calls.jsonl');
   const table = JSON.stringify({...JSON.parse(reference), checkpoint_cid: 'sha256:' + '9'.repeat(64)});
+  const submitted = JSON.stringify({...JSON.parse(reference), checkpoint_cid: 'sha256:' + '7'.repeat(64)});
   writeFileSync(join(root, 'scripts', 'test-execution.mjs'), `
     import {appendFileSync} from 'node:fs';
     import assert from 'node:assert/strict';
@@ -2013,21 +2038,27 @@ function checkpointProducer(t: TestContext, reference: string) {
         if (!process.env.omitTable) lines.push(marker);
         if (process.env.duplicateTable) lines.push(marker);
         console.log(JSON.stringify({output: lines.join('\\n')}));
+      } else if (args.some(arg => arg.endsWith('/effect_approval_history_wbtest.mbt'))) {
+        console.log('ACTQL_CLIENT_CHECKPOINT ' + process.env.submitted);
       } else console.log(lines[0]);
       return 0;
     }`);
-  return {root, env: {selected: 'original', row: reference, table},
+  return {root, env: {selected: 'original', row: reference, table, submitted},
     calls: () => readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line) as string[])};
 }
 
-test('Native saved target approval fixture signs independent row and Table originals with the same claim keys', t => {
+test('Native saved target approval fixture signs independent row, Table and submitted originals with the same claim keys', t => {
   const signers = {reviewer: generateKeyPairSync('ed25519'), host: generateKeyPairSync('ed25519')};
   const reference = nativeResolutionFixture(undefined, signers).ACTQL_TEST_EFFECT_CHECKPOINT_WIRE;
   const producer = checkpointProducer(t, reference);
   const env = {...producer.env, ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE: 'foreign'};
   const actual = nativeClientCheckpointFixture(producer.root, env, true, true, true, false, signers);
   assert.equal(env.ACTQL_TEST_SAVED_EFFECT_APPROVAL_SINGLE_WIRE, 'foreign');
-  for (const [prefix, wire] of [['RECEIPT_', reference], ['TABLE_RECEIPT_', producer.env.table]] as const) {
+  for (const [prefix, wire] of [
+    ['RECEIPT_', reference],
+    ['TABLE_RECEIPT_', producer.env.table],
+    ['SUBMITTED_RECEIPT_', producer.env.submitted],
+  ] as const) {
     const expected = nativeResolutionFixture(wire, signers);
     assert.equal(actual[`ACTQL_TEST_CLIENT_${prefix}APPROVE_RESOLUTION_WIRE`], expected.ACTQL_TEST_EFFECT_RESOLUTION_WIRE);
     assert.equal(actual[`ACTQL_TEST_CLIENT_${prefix}APPROVE_VERIFIED_WIRE`], expected.ACTQL_TEST_EFFECT_VERIFIED_WIRE);
@@ -2089,6 +2120,7 @@ test('Native checkpoint producers retain selected optimization and debug setting
     }
     assert(producers.has('src/platform_native/client_host/run_checkpoint_wbtest.mbt'));
     assert(producers.has('src/platform_native/client_host/run_effect_receipt_wbtest.mbt'));
+    assert(producers.has('src/platform_native/client_host/effect_approval_history_wbtest.mbt'));
   }
 });
 
@@ -2105,25 +2137,25 @@ test('strict Native checkpoint producers share the full release child compilatio
   assert.equal(result.status, 0, result.stderr);
   const records = readFileSync(commands, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => CommandRecord);
   const calls = records.map(record => record.args);
-  assert.equal(calls.length, 3);
-  assert.deepEqual(records.map(record => record.backend), ['0', '0', '0']);
+  const ordinary = records.at(-1)!;
+  assert(records.every(record => record.backend === '0'));
   const compilation = (args: string[]) => args.filter(arg =>
     ['--target', 'native', '--strip', '--deny-warn', '--release'].includes(arg)).sort();
-  assert.deepEqual(calls[2], ['test', '--target', 'native',
+  assert.deepEqual(ordinary.args, ['test', '--target', 'native',
     '--deny-warn', '--release', '--strip', '-j', '3', '--verbose', 'src/fixture-native']);
-  assert(records[0].path === records[1].path);
-  assert.equal(records[0].path, records[2].path,
-    'the same selected compiler executable must populate and reuse the test cache');
-  assert.match(records[0].path!, /\/test-c-compiler:/u);
-  assert.equal(records[2].compiler, records[0].compiler);
-  assert.equal(records[2].allocator, records[0].allocator);
-  for (const [index, file] of [
-    'src/platform_native/client_host/run_checkpoint_wbtest.mbt',
-    'src/platform_native/client_host/run_effect_receipt_wbtest.mbt',
-  ].entries()) {
-    assert.deepEqual(compilation(calls[index]), compilation(calls[2]),
+  assert.match(ordinary.path!, /\/test-c-compiler:/u);
+  assert.deepEqual(calls.slice(0, -1).map(args => args.slice(-3)), [
+    ['src/platform_native/client_host/run_checkpoint_wbtest.mbt', '--index', '0'],
+    ['src/platform_native/client_host/run_effect_receipt_wbtest.mbt', '--index', '0'],
+    ['src/platform_native/client_host/effect_approval_history_wbtest.mbt', '--index', '0'],
+  ]);
+  for (const producer of records.slice(0, -1)) {
+    assert.equal(producer.path, ordinary.path,
+      'the same selected compiler executable must populate and reuse the test cache');
+    assert.equal(producer.compiler, ordinary.compiler);
+    assert.equal(producer.allocator, ordinary.allocator);
+    assert.deepEqual(compilation(producer.args), compilation(ordinary.args),
       'original producer must not invalidate the full child compilation cache');
-    assert.deepEqual(calls[index].slice(-3), [file, '--index', '0']);
   }
   f.verifyExternal();
 });
@@ -2156,8 +2188,7 @@ test('full Native Core routes the complete Source package to its existing peer o
         env:{...f.env,ACTQL_FIXTURE_NATIVE_COMMANDS:commands,ACTQL_FIXTURE_SOURCE_FAILED:fail?'1':'0'}});
     assert.equal(result.status,fail?9:0,result.stdout+result.stderr);
     const calls=readFileSync(commands,'utf8').trim().split('\n').map(JSON.parse as (line: string) => CommandRecord);
-    assert.equal(calls.length,4,'two original checkpoint producers plus ordinary and Source children');
-    const [ordinary,source]=calls.slice(2);
+    const [ordinary,source]=calls.slice(-2);
     assert.deepEqual(ordinary.args.filter(arg=>arg.startsWith('src/')),['src/fixture-native']);
     assert.deepEqual(source.args,['test','--target','native',...flags,
       'src/platform_native/remote_resident_source_compute_tests']);
@@ -2286,15 +2317,16 @@ test('full Native Core requires both ordinary and selected profiles and propagat
     assert.equal(result.signal, null);
     assert.equal(result.status, fail ? 7 : 0, result.stdout + result.stderr);
     const calls = readFileSync(commands, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => CommandRecord);
-    assert.equal(calls.length, fail ? 4 : 10,
-      'two original checkpoint producers, ordinary Core and every selected case until failure');
-    const [ordinary, ...selectedCases] = calls.slice(2);
+    const ordinaryIndex = calls.findIndex(call => call.installedProcess?.endsWith('/installed-process') &&
+      call.profile === 'ordinary');
+    const [ordinary, ...selectedCases] = calls.slice(ordinaryIndex);
+    assert.equal(selectedCases.length, fail ? 1 : 7);
     const selected = selectedCases[0];
     assert.equal(ordinary.profile, 'ordinary');
     assert.equal(ordinary.installedProcess!.endsWith('/installed-process'), true);
     assert.equal(ordinary.sqliteComponent, undefined);
     assert.equal(ordinary.cryptoComponent, undefined);
-    for (const producer of calls.slice(0, 2)) assert.equal(producer.installedProcess, undefined);
+    for (const producer of calls.slice(0, ordinaryIndex)) assert.equal(producer.installedProcess, undefined);
     for (const selected of selectedCases) assert.notEqual(selected.installedProcess, ordinary.installedProcess);
     assert.equal(selected.profile, 'runtime-values');
     assert.deepEqual(ordinary.args.filter(value => value.startsWith('src/')), [
@@ -2365,8 +2397,9 @@ test('Native first-member capture uses the original scoped Request provider and 
     assert.ifError(result.error); assert.equal(result.signal, null);
     assert.equal(result.status === 0, !zero, result.stdout + result.stderr);
     const calls = readFileSync(commands, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => CommandRecord);
-    const ordinary = calls[2];
-    assert.equal(ordinary.profile, 'ordinary', 'both original checkpoint producers precede ordinary Core');
+    const ordinary = calls.find(call => call.args.includes(effectPublicationCapacity));
+    assert(ordinary);
+    assert.equal(ordinary.profile, 'ordinary');
     assert(!ordinary.args.includes(captureFile));
     assert(!ordinary.args.includes(fileCapacity));
     assert.deepEqual(calls.filter(call => call.args.includes(effectPublicationCapacity)), [ordinary],
@@ -2396,7 +2429,7 @@ test('Native first-member capture uses the original scoped Request provider and 
       })), expectedCapacityCases.map(({index}) => ({index: String(index), profile: 'runtime-values'})));
       const otherScopedFixtureCases = 7;
       const scopedCaseCount: number = otherScopedFixtureCases + expectedCases.length + expectedCapacityCases.length;
-      assert.equal(calls.length, 3 + scopedCaseCount, 'both checkpoints, ordinary Core and every scoped case execute');
+      assert.equal(calls.filter(call => call.profile !== 'ordinary').length, scopedCaseCount);
       assert(result.stdout.includes(JSON.stringify({
         ordinary: 4, http: 0, source: 0, scoped: scopedCaseCount, physical: scopedCaseCount - 1, repeatedGeometry: 1,
       })));
@@ -2453,14 +2486,13 @@ test('Native checkpoint and full child keep the selected backend and explicit co
     });
     assert.ifError(result.error); assert.equal(result.signal, null); assert.equal(result.status, 0, result.stderr);
     const records = readFileSync(commands, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => CommandRecord);
-    assert.equal(records.length, 3);
     for (const record of records) {
       assert.equal(record.backend, backend);
       assert.equal(record.compiler, compiler);
       assert.equal(record.path, f.env.PATH);
       assert.equal(record.allocator, records[0].allocator);
     }
-    assert.deepEqual(records[2].args, ['test', '--target', 'native',
+    assert.deepEqual(records.at(-1)!.args, ['test', '--target', 'native',
       '--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize', '--verbose', 'src/fixture-native']);
     f.verifyExternal();
   }
@@ -2589,7 +2621,7 @@ test('Native Core routes Content, target lineage and original file receipts with
     }
     for (const call of selected.filter(call => !content.includes(call))) assert.equal(call.effectPlanOnly, undefined);
     if (!failed) {
-      assert.equal(calls.length, 20 + 5 + 3 + 5 + 11,
+      assert.equal(selected.length, 40,
         'Content, target I/O, lineage, file responses and original supporting cases all run');
       assert.match(result.stdout, /"scoped":40,"physical":39,"repeatedGeometry":1/u);
     } else assert.match(result.stderr + result.stdout, /no successfully executed test cases|expected tests=1/u);
@@ -2635,7 +2667,6 @@ if (process.env.ACTQL_FIXTURE_PROFILE) {
       unexecutedCases: 0, succeeded: true});
   }
   const calls = readFileSync(commands, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => CommandRecord);
-  assert.equal(calls.length, 10, 'Two checkpoint originals, ordinary Core and seven scoped cases; no second prerequisites');
   const selected = calls.filter(call => call.profile !== 'ordinary');
   assert.equal(selected.length, 7);
   assert.equal(new Set(selected.map(call => JSON.stringify(call.args))).size, 7);
