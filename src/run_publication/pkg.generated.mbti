@@ -1122,8 +1122,6 @@ pub fn model_raw_response_profile_cid(BoundModelRawResponse) -> String
 
 pub fn model_raw_response_store_binding(BoundModelRawResponse) -> (String, String, String, String, Int32)
 
-pub fn model_raw_response_store_plaintext(String, String, Int32, Bytes) -> String?
-
 pub fn model_raw_response_transport_facts(BoundModelRawResponse) -> (Int32, Bool, String)
 
 pub fn model_raw_response_value(BoundModelRawResponse) -> RunEvidenceValue
@@ -1457,8 +1455,6 @@ pub fn read_installation_publication_storage_binding(String, String, Int32, Int3
 pub fn read_model_capture_bundle(String, String, Int32, Int32, Int32) -> Result[ModelCaptureBundleRead, RunEvidenceValueIssue]
 
 pub fn read_model_original_resource_document(String, Int32, Int32, Int32) -> Result[ModelOriginalResourceDocument, PublicationContractIssue]
-
-pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int32) -> Bytes?
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 

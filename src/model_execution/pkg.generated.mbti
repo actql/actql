@@ -37,8 +37,6 @@ pub fn acknowledge_model_call_entry(ModelCallEntry, ModelPreparedCallSet) -> Mod
 
 pub fn acknowledge_model_call_settlement(ModelCallSettlement) -> Bool
 
-pub fn acknowledge_portable_model_raw_readback(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(ModelSavedRawReceipt, Bytes), ModelRawCaptureSaveIssue]
-
 pub fn acknowledge_saved_model_call_entry(ModelCallEntry, ModelPreparedCallSet) -> ModelCallEntryAcknowledgement?
 
 pub fn acknowledge_saved_model_raw_capture(ModelRawCaptureSave) -> Result[ModelSavedRawReceipt, ModelRawCaptureSaveIssue]
@@ -311,8 +309,6 @@ pub fn model_raw_capture_save_current(ModelRawCaptureSave) -> Result[Unit, Model
 
 pub fn model_raw_capture_save_matches_run(ModelRawCaptureSave, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
 
-pub fn model_raw_capture_save_portable_input(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(Bytes, Bytes), ModelRawCaptureSaveIssue]
-
 pub fn model_recovery_attempt(@run_publication.BoundModelInvocationScope, Int32, String) -> Result[@run_publication.RunEvidenceValue, ModelExecutionIssue]
 
 pub fn model_saved_http_chat_outcome(ModelSavedRawReceipt, Bytes, Int64, Int64) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
@@ -402,8 +398,6 @@ pub fn portable_model_http_configuration_construction_extent(Int32, Int32, Int32
 pub fn portable_model_http_mode(String) -> @wire.PortableModelHttp?
 
 pub fn portable_model_http_providers() -> Iter[@wire.PortableModelHttp]
-
-pub fn portable_model_saved_http_outcome(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32, Int64, Int64) -> Result[ModelPhysicalCallPoll, ModelRawCaptureSaveIssue]
 
 pub fn prepare_model_call_entry_journal_write(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (@run_publication_host.ClientJournalPhysicalKey) -> Bool, (Int32) -> Bool, resume_claim? : (@run_publication_host.ClientModelResumeLease, Int64)?) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue]
 

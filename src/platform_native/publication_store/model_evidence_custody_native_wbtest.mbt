@@ -121,7 +121,7 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
   let cid = "sha256:" + "a".repeat(64)
   let holding = "sha256:" + "b".repeat(64)
   let descriptor = "{\"http_status\":200}"
-  let bytes = b"\x00\xff\x80\xa0x\n"
+  let bytes = b"{\xc3(}"
   let selected = (
     cid,
     holding,
@@ -175,34 +175,47 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
     is Err(InvalidConfiguration),
   )
   assert_true(foreign.close().unwrap())
-  // Model a same-generation replacement in the exact physical cell. This
-  // ciphertext has the right length and authenticates under the same AAD;
-  // its different body still fails the committed descriptor's content CID.
-  let other = crypto
-    .seal_private_evidence(
-      key,
-      "model_raw_response",
-      cid,
-      @utf8.encode(descriptor + "\n" + @base64.encode(b"\x00\xff\x80\xa0x!")),
-    )
-    .unwrap()
-  assert_eq(other.length(), committed.body.length())
-  reopened.database.begin_immediate().unwrap()
-  reopened.database.remove_exact(table, holding, 0L, committed.body).unwrap()
-  assert_eq(reopened.database.insert(table, holding, other).unwrap(), 0L)
-  reopened.database.commit().unwrap()
-  assert_true(
-    extent.store.with_publication_read(fn(read) {
+  // Each authenticated fixture keeps the original extent and AAD. The
+  // physical Read still rejects a different descriptor, body or Base64 form.
+  let variants = [
+    ("{\"http_status\":201}\ne8MofQ==", StateCollision),
+    (descriptor + "\ne8MoXQ==", DigestMismatch),
+    (descriptor + "\ne8MowwA=", DigestMismatch),
+    (descriptor + "\ne8MofR==", StateCollision),
+  ]
+  for (wire, issue) in variants {
+    let other = crypto
+      .seal_private_evidence(key, "model_raw_response", cid, @utf8.encode(wire))
+      .unwrap()
+    assert_eq(other.length(), committed.body.length())
+    reopened.database.begin_immediate().unwrap()
+    reopened.database.remove_exact(table, holding, 0L, committed.body).unwrap()
+    assert_eq(reopened.database.insert(table, holding, other).unwrap(), 0L)
+    reopened.database.commit().unwrap()
+    let observed = extent.store.with_publication_read(read => {
       read.verify_original(extent, crypto, key)
     })
-    is Err(DigestMismatch),
-  )
+    assert_true(
+      match (issue, observed) {
+        (StateCollision, Err(StateCollision))
+        | (DigestMismatch, Err(DigestMismatch)) => true
+        _ => false
+      },
+      msg=wire,
+    )
+    assert_eq(reopened.database.read(table, holding).unwrap().body, other)
+    reopened.database.begin_immediate().unwrap()
+    reopened.database.remove_exact(table, holding, 0L, other).unwrap()
+    assert_eq(
+      reopened.database.insert(table, holding, committed.body).unwrap(),
+      0L,
+    )
+    reopened.database.commit().unwrap()
+  }
+  extent.store
+  .with_publication_read(read => read.verify_original(extent, crypto, key))
+  .unwrap()
   reopened.database.begin_immediate().unwrap()
-  reopened.database.remove_exact(table, holding, 0L, other).unwrap()
-  assert_eq(
-    reopened.database.insert(table, holding, committed.body).unwrap(),
-    0L,
-  )
   assert_eq(
     reopened.database
     .compare_exchange(table, holding, 0L, committed.body)
