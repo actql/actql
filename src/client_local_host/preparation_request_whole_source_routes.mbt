@@ -19,7 +19,7 @@ fn select_request_source_input_at(
     @checked.SourceExecutionSubject,
     @planning.QuerySourceEvidenceFacts,
   ) -> ModelSourceRequirement?)?,
-  before_selection : (Bool) -> Unit raise ClientRequestProgramPlanIssue,
+  before_selection : (ModelSourceRequirement) -> Unit raise ClientRequestProgramPlanIssue,
 ) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
   guard @publication_host.client_direct_acquisition_occurrences_match_program(
       occurrences, prepared,
@@ -30,7 +30,7 @@ fn select_request_source_input_at(
     is Some((stage, source_index, _)) else {
     raise Preparation(ForeignOriginal)
   }
-  let whole_model = if requirement_for is Some(select) {
+  let requirement = if requirement_for is Some(select) {
     guard @publication_host.client_direct_acquisition_occurrence_subject(
         occurrences, position,
       )
@@ -39,18 +39,18 @@ fn select_request_source_input_at(
       select(subject, facts) is Some(requirement) else {
       raise Preparation(ForeignOriginal)
     }
-    requirement is CompleteInput
+    requirement
   } else {
-    false
+    CheckedRoute
   }
-  before_selection(whole_model)
+  before_selection(requirement)
   match
     select_installed_source_input(
       prepared,
       request,
       stage,
       source_index,
-      whole_model~,
+      requirement~,
     ) {
     Ok(route) => route
     Err(issue) => raise Installed(issue)
@@ -75,7 +75,6 @@ fn[I] reserve_request_whole_source_routes(
     select_query,
     None,
     phase,
-    query_if_unforced=false,
     retain=route => {
       match route {
         @sourceviews.WholeInputRoute(source) => Some(source)
@@ -101,7 +100,6 @@ fn[I, Route] reserve_request_source_routes(
     @planning.QuerySourceEvidenceFacts,
   ) -> ModelSourceRequirement?)?,
   phase : ClientRequestPreparationPhase,
-  query_if_unforced~ : Bool,
   retain~ : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
 ) -> (@publication_host.ClientDirectAcquisitionOccurrences, Array[Route]) raise ClientRequestProgramPlanIssue {
   guard owner.phase == phase &&
@@ -166,8 +164,10 @@ fn[I, Route] reserve_request_source_routes(
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   let mut query_backed = select_query
-  let fund_selection = fn(whole_model) raise ClientRequestProgramPlanIssue {
-    if query_if_unforced && !whole_model && !query_backed {
+  let fund_selection = fn(requirement) raise ClientRequestProgramPlanIssue {
+    if requirement_for is Some(_) &&
+      requirement is CheckedRoute &&
+      !query_backed {
       guard request_whole_source_route_frontier_bytes(
           count,
           scans,
@@ -203,7 +203,7 @@ fn[Route] collect_request_source_routes(
     @checked.SourceExecutionSubject,
     @planning.QuerySourceEvidenceFacts,
   ) -> ModelSourceRequirement?)?,
-  before_selection : (Bool) -> Unit raise ClientRequestProgramPlanIssue,
+  before_selection : (ModelSourceRequirement) -> Unit raise ClientRequestProgramPlanIssue,
   retain : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
 ) -> Array[Route] raise ClientRequestProgramPlanIssue {
   let count = @publication_host.client_direct_acquisition_occurrence_count(
@@ -236,9 +236,13 @@ fn bind_request_model_source_routes(
   sources : Array[@sourceviews.SourceAcquisitionRoute],
   queries : Int32,
   fund : (Int64) -> Unit raise ClientRequestProgramPlanIssue,
-) -> @publication_host.ClientDirectAcquisitionOccurrences raise ClientRequestProgramPlanIssue {
+) -> (
+  @publication_host.ClientDirectAcquisitionOccurrences,
+  Array[@sourceviews.SourceAcquisitionRoute],
+  Bool,
+) raise ClientRequestProgramPlanIssue {
   if queries == 0 || queries == sources.length() {
-    return direct
+    return (direct, sources, queries > 0)
   }
   let failure : Ref[ClientRequestProgramPlanIssue?] = Ref(None)
   match
@@ -255,7 +259,7 @@ fn bind_request_model_source_routes(
       }
       true
     }) {
-    Ok(value) => value
+    Ok(value) => (value, sources, true)
     Err(_) => raise failure.val.unwrap_or(Preparation(ForeignOriginal))
   }
 }

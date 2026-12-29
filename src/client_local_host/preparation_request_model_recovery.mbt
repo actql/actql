@@ -989,7 +989,7 @@ pub fn[I] request_model_recovery_source_routes(
     _ => return None
   }
   let count = model_source_query_count(routes)
-  let direct = bind_request_model_source_routes(occurrences, routes, count, bytes => {
+  let bound = bind_request_model_source_routes(occurrences, routes, count, bytes => {
     match
       reserve_request_model_recovery_construction(
         owner,
@@ -1002,7 +1002,7 @@ pub fn[I] request_model_recovery_source_routes(
       Err(issue) => raise Preparation(issue)
     }
   })
-  Some((direct, routes, count > 0))
+  Some(bound)
 }
 
 ///|

@@ -865,13 +865,13 @@ test "acquired Model and terminal Content adopt the same Request and configured 
       f.definition,
     ),
   )
-  let (_, sources) = reserve_request_model_file_source_inputs(
+  let (_, sources, has_query) = reserve_request_model_file_source_inputs(
     f.parent,
     f.input,
     f.request,
-    requirement_for=Some((_, _) => Some(CompleteInput)),
+    requirement_for=(_, _) => Some(CompleteInput),
   )
-  guard sources is [@sourceviews.WholeInputRoute(original)] else {
+  guard !has_query && sources is [@sourceviews.WholeInputRoute(original)] else {
     fail("expected the original Whole input route")
   }
   let source = prepare_installed_whole_source_capacity(
@@ -3518,24 +3518,27 @@ fn request_captured_models_original_case(
     "two-model-captured",
   ).unwrap()
   let selected_positions = Ref(0)
-  let requirement_for = whole_position.map(position => {
-    (subject : @checked.SourceExecutionSubject, _) => {
-      selected_positions.val += 1
-      Some(
-        if position == subject.stage {
-          ModelSourceRequirement::CompleteInput
-        } else {
-          CheckedRoute
-        },
-      )
-    }
-  })
-  let (direct, sources) = if native {
-    (request_model_direct_occurrences(parent, input).unwrap(), [])
+  let requirement_for = (subject : @checked.SourceExecutionSubject, _) => {
+    selected_positions.val += 1
+    Some(
+      if whole_position == Some(subject.stage) {
+        ModelSourceRequirement::CompleteInput
+      } else {
+        CheckedRoute
+      },
+    )
+  }
+  let (direct, sources, has_query) = if native {
+    (request_model_direct_occurrences(parent, input).unwrap(), [], false)
   } else {
     assert_true(
       (Ok(
-        reserve_request_model_file_source_inputs(parent, input.copy(), request),
+        reserve_request_model_file_source_inputs(
+          parent,
+          input.copy(),
+          request,
+          requirement_for~,
+        ),
       ) catch {
         issue => Err(issue)
       })
@@ -3583,9 +3586,12 @@ fn request_captured_models_original_case(
       is Err(Preparation(ForeignOriginal)),
     )
   }
+  assert_eq(has_query, !native && !whole)
+  if !native {
+    assert_eq(selected_positions.val, 2)
+  }
   if whole_position is Some(position) {
     assert_eq(sources.length(), 2)
-    assert_eq(selected_positions.val, 2)
     let authored_graph = @publication_host.prepared_client_graph(prepared)
     let authored = @publication_host.select_client_direct_acquisition_occurrences(
       prepared, 1000000,
@@ -3609,7 +3615,7 @@ fn request_captured_models_original_case(
       saved, saved_input, request, definition, prepared,
     ).unwrap()
     selected_positions.val = 0
-    let select = requirement_for.unwrap()
+    let select = requirement_for
     assert_true(
       request_model_recovery_source_routes(
         saved,

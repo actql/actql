@@ -54,7 +54,7 @@ pub fn select_installed_source_input(
   request : @publication_host.ClientRequestIdentity,
   stage : Int32,
   source_index : Int32,
-  whole_model~ : Bool = false,
+  requirement~ : ModelSourceRequirement = CheckedRoute,
 ) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -63,23 +63,19 @@ pub fn select_installed_source_input(
     @publication_host.client_request_parameters_cid(request) {
     return Err(ForeignOriginal)
   }
-  if whole_model {
-    let graph = @publication_host.prepared_client_graph(prepared)
+  if requirement is CompleteInput {
     guard @publication_host.prepared_client_composed_infer_count(prepared)
       is Some(count) &&
-      count > 0 &&
-      @context.program_identity_stage_requests(
-        @checked.source_identity(@strategy.graph_program(graph)),
-        stage,
-      )
-      is Some(requests) else {
+      count > 0 else {
       return Err(ForeignOriginal)
     }
-    return @sourceviews.derive_source_acquisition(
-        requests, source_index, 1000000,
-      )
-      .map(original => @sourceviews.WholeInputRoute(original))
-      .map_err(issue => SourceRoute(@sourceviews.SourceInput(issue)))
+    return installed_complete_source_input(
+      @publication_host.prepared_client_graph(prepared),
+      stage,
+      source_index,
+      1000000,
+      ForeignOriginal,
+    )
   }
   select_checked_installed_source_input(prepared, stage, source_index, 1000000)
 }
@@ -106,20 +102,37 @@ pub fn select_checked_installed_source_input(
     // Both terminal ordinary Content and a checked root with acquisition
     // results keep the original complete input before Query lowering. This
     // is not fallback from a failed Query or a caller purpose flag.
-    guard @context.program_identity_stage_requests(
-        @checked.source_identity(@strategy.graph_program(graph)),
-        stage,
-      )
-      is Some(requests) else {
-      return Err(SourceAcquisition(@publication_host.MissingRequests))
-    }
-    return @sourceviews.derive_source_acquisition(
-        requests, source_index, max_work,
-      )
-      .map(original => @sourceviews.WholeInputRoute(original))
-      .map_err(issue => SourceRoute(@sourceviews.SourceInput(issue)))
+    return installed_complete_source_input(
+      graph,
+      stage,
+      source_index,
+      max_work,
+      SourceAcquisition(@publication_host.MissingRequests),
+    )
   }
   select_installed_source_input_graph(graph, stage, source_index, max_work~)
+}
+
+///|
+fn installed_complete_source_input(
+  graph : @strategy.CheckedDAG,
+  stage : Int32,
+  source_index : Int32,
+  max_work : Int32,
+  missing : ClientInstalledManagedRunIssue,
+) -> Result[@sourceviews.SourceAcquisitionRoute, ClientInstalledManagedRunIssue] {
+  guard @context.program_identity_stage_requests(
+      @checked.source_identity(@strategy.graph_program(graph)),
+      stage,
+    )
+    is Some(requests) else {
+    return Err(missing)
+  }
+  return @sourceviews.derive_source_acquisition(
+      requests, source_index, max_work,
+    )
+    .map(original => @sourceviews.WholeInputRoute(original))
+    .map_err(issue => SourceRoute(@sourceviews.SourceInput(issue)))
 }
 
 ///|

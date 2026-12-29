@@ -1434,19 +1434,17 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     parent,
     input,
     request,
-    requirement_for=Some((subject, facts) => {
-      source.requirement_for(subject, facts)
-    }),
+    requirement_for=(subject, facts) => source.requirement_for(subject, facts),
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))
   }
-  let (occurrences, originals) = direct
+  let (occurrences, originals, has_query) = direct
   if originals.length() !=
     @host.client_direct_acquisition_occurrence_count(occurrences) {
     return Err(ModelFileSourceMissing)
   }
   guard readers is Some(readers) else { return Err(ModelFileSourceMissing) }
-  let material = if originals.any(route => route is @sourceviews.QueryRoute(_)) {
+  let material = if has_query {
     guard query_contracts is Some((query, evidence)) else {
       return Err(ModelFileSource(MissingQueryContracts))
     }

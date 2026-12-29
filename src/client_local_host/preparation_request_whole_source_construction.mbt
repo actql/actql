@@ -740,13 +740,14 @@ pub fn[I] reserve_request_model_file_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-  requirement_for~ : ((
+  requirement_for~ : (
     @checked.SourceExecutionSubject,
     @planning.QuerySourceEvidenceFacts,
-  ) -> ModelSourceRequirement?)? = None,
+  ) -> ModelSourceRequirement?,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisitionRoute],
+  Bool,
 ) raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
@@ -768,10 +769,9 @@ pub fn[I] reserve_request_model_file_source_inputs(
         owner,
         input,
         request,
-        requirement_for is None,
-        requirement_for,
+        false,
+        Some(requirement_for),
         ModelPlanReserved,
-        query_if_unforced=true,
         retain=route => Some(route),
       ) catch {
         issue => return Err(issue)
@@ -813,15 +813,15 @@ pub fn[I] reserve_request_model_file_source_inputs(
       reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
         issue => return Err(issue)
       }
-      let direct = bind_request_model_source_routes(direct, sources, queries, bytes => {
+      let bound = bind_request_model_source_routes(direct, sources, queries, bytes => {
         reserve_request_domain_graph_construction(owner, input, prepared, bytes)
       }) catch {
         issue => return Err(issue)
       }
-      owner.program_model_direct = Some(direct)
+      owner.program_model_direct = Some(bound.0)
       owner.program_domain_quote = None
       owner.phase = ModelPlanReserved
-      Ok((direct, sources))
+      Ok(bound)
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
