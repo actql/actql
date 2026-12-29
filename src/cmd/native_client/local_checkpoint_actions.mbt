@@ -145,10 +145,7 @@ async fn LocalCommandPreparationOriginal::observe_waited_registered_effect(
   guard self.registered_effect_stop is Some((_, checkpoint)) else {
     stop("LocalCheckpointContinuationUnavailable")
   }
-  command_preparation_result(self.close_run_observation())
-  command_preparation_result(self.close_business_children(None))
-  command_preparation_result(self.close_business_operation())
-  let stopped = command_preparation_result(self.finish_registered_effect_stop())
+  let stopped = command_preparation_result(self.close_run_work())
   guard stopped is Some(state) else { stop("LocalOriginalRunStateUnavailable") }
   guard state.has_published_manifest() &&
     state.owner_observation()
@@ -188,11 +185,7 @@ async fn LocalCommandPreparationOriginal::observe_waited_registered_effect(
   guard self.current_selected_status(selected.authority) else {
     stop("LocalRunStateReadAuthorizationDenied")
   }
-  let wire = local_status_cancellation_json(
-    sample.wire,
-    sample.cancellation_requested,
-    journal_only=sample.journal_only,
-  )
+  let wire = local_status_watch_sample_json(sample)
   self.reply_outcome = Some(Ok(wire))
   wire
 }

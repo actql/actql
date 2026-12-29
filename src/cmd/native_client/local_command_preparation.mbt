@@ -832,31 +832,8 @@ fn LocalCommandPreparationOriginal::close_checked(
         .map_err(issue => CommandAdoption(issue)),
       )
     }
-    // A pending Saved publication still borrows its original review/current
-    // scope. Settle its actual payload children before cutting those aliases.
-    self.cleanup_stage = "run-observation"
-    command_preparation_value(self.close_run_observation())
-    self.cleanup_stage = "business-children"
-    command_preparation_value(
-      self.close_business_children(
-        observe_published_stop.map(observe => {
-          run => {
-            observe({
-              delivery_run_id: Some(run.run_id),
-              wire: run.state.state_wire(),
-            })
-          }
-        }),
-      ),
-    )
-    self.cleanup_stage = "business-operation"
-    command_preparation_value(self.close_business_operation())
-    let stopped = command_preparation_value(
-      self.finish_registered_effect_stop(),
-    )
-    if stopped is Some(state) && observe_published_stop is Some(observe) {
-      observe({ delivery_run_id: None, wire: state.wire(), })
-    }
+    command_preparation_value(self.close_run_work(observe_published_stop~))
+    |> ignore
     if self.journal is Some(journal) {
       command_preparation_value(
         journal
@@ -935,6 +912,45 @@ fn LocalCommandPreparationOriginal::close_checked(
   } catch {
     LocalCommandPreparationStop(issue) => Err(issue)
   }
+}
+
+///|
+fn LocalCommandPreparationOriginal::close_run_work(
+  self : Self,
+  observe_published_stop~ : ((LocalStoppedRunReply) -> Unit)? = None,
+) -> Result[
+  @local_host.NativeClientSavedRunState?,
+  LocalCommandPreparationIssue,
+] {
+  // A pending Saved publication still borrows its original review/current
+  // scope. Settle its actual payload children before cutting those aliases.
+  self.cleanup_stage = "run-observation"
+  self
+  .close_run_observation()
+  .bind(_ => {
+    self.cleanup_stage = "business-children"
+    self.close_business_children(
+      observe_published_stop.map(observe => {
+        run => {
+          observe({
+            delivery_run_id: Some(run.run_id),
+            wire: run.state.state_wire(),
+          })
+        }
+      }),
+    )
+  })
+  .bind(_ => {
+    self.cleanup_stage = "business-operation"
+    self.close_business_operation()
+  })
+  .bind(_ => self.finish_registered_effect_stop())
+  .map(stopped => {
+    if stopped is Some(state) && observe_published_stop is Some(observe) {
+      observe({ delivery_run_id: None, wire: state.wire(), })
+    }
+    stopped
+  })
 }
 
 ///|
