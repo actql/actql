@@ -94,6 +94,26 @@ fn model_refusal_predecessors(
 }
 
 ///|
+fn NativeClientMockModelWork::refused_raw_capture(
+  self : Self,
+) -> (
+  NativeClientModelHttpWork,
+  Int32,
+  String,
+  NativeModelCooperativeCall,
+  NativeClientModelRawCapture,
+)? {
+  guard self.provider_role is PortableHttp(http) &&
+    self.entry_attempt is Some((slot, attempt)) &&
+    http.cooperative_calls.get(slot) is Some(Some(call)) &&
+    call.raw is Some(raw) &&
+    raw.phase is StoreCapacityRefused else {
+    return None
+  }
+  Some((http, slot, attempt, call, raw))
+}
+
+///|
 fn selected_model_raw_capacity_refusal(
   works : Array[NativeClientMockModelWork],
   operation : NativeLocalStoreOperation,
@@ -101,11 +121,7 @@ fn selected_model_raw_capacity_refusal(
 ) -> (NativeClientModelRawCapture, NativeBoundModelSettlementRefusal)? {
   let mut selected = None
   for index, work in works {
-    guard work.provider_role is PortableHttp(http) &&
-      work.entry_attempt is Some((slot, attempt)) &&
-      http.cooperative_calls.get(slot) is Some(Some(call)) &&
-      call.raw is Some(raw) &&
-      raw.phase is StoreCapacityRefused else {
+    guard work.refused_raw_capture() is Some((http, slot, attempt, call, raw)) else {
       continue
     }
     guard selected is None &&

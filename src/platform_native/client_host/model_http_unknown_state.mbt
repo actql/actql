@@ -916,6 +916,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               operations.reads,
               original,
               effect,
+              initial=false,
             ) {
             Ok(_) => ()
             Err(issue) => return Err(issue)

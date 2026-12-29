@@ -239,23 +239,11 @@ test "lost cancellation COMMIT before Model producer return preserves the origin
 }
 
 ///|
-fn check_waiting_model_cancellation(
-  name : String,
-  lost_commit : Bool?,
-) -> Unit raise {
-  let (database, journal, request, _, _, original, reference) = run_observation_reuse_fixture(
-    name,
-  )
-  journal.operation_active = false
-  journal.invalidate_operation_record()
-  let operations = standalone_journal_access(database)
-  journal
-  .bind_publication(request, "waiting-model-store", () => true, operations)
-  .unwrap()
-  let start = claim_native_client_retained_work_first_start(journal, request, () => {
-    true
-  }).unwrap()
-  let template = checkpoint_test_artifact(original.definition).checkpoint
+fn model_waiting_test_record(
+  database : @sqlite.Database,
+  definition : @publication.PublicationContract,
+) -> NativeClientCheckpointRecord raise {
+  let template = checkpoint_test_artifact(definition).checkpoint
   let model = @checkpoint.seal_checkpoint(
     {
       ..template,
@@ -268,7 +256,6 @@ fn check_waiting_model_cancellation(
     native_checkpoint_limits(),
   ).unwrap()
   let persisted = checkpoint_test_persist(database, model)
-  let started = journal.retained(request).unwrap().unwrap()
   let at = "2026-10-10T00:00:30.000Z"
   let results = ["answer"]
   let state = @checkpoint.issue_waiting_run_state(
@@ -277,7 +264,7 @@ fn check_waiting_model_cancellation(
     results,
     native_checkpoint_limits(),
   ).unwrap()
-  let paused : NativeClientCheckpointRecord = {
+  {
     artifact: model,
     state: @checkpoint.admit_run_state_wire(state, native_checkpoint_limits()).unwrap(),
     declared_results: results,
@@ -301,6 +288,29 @@ fn check_waiting_model_cancellation(
       configuration_cid: Some("sha256:" + "d".repeat(64)),
     }),
   }
+}
+
+///|
+fn check_waiting_model_cancellation(
+  name : String,
+  lost_commit : Bool?,
+) -> Unit raise {
+  let (database, journal, request, _, _, original, reference) = run_observation_reuse_fixture(
+    name,
+  )
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let operations = standalone_journal_access(database)
+  journal
+  .bind_publication(request, "waiting-model-store", () => true, operations)
+  .unwrap()
+  let start = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
+  let paused = model_waiting_test_record(database, original.definition)
+  let started = journal.retained(request).unwrap().unwrap()
+  let model = paused.artifact
+  let at = paused.updated_at
   let (_, pending) = @host.client_waiting_checkpoint_indexes(
     request,
     original.definition,

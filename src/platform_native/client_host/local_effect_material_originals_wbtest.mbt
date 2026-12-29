@@ -69,31 +69,7 @@ test "File Effect Model stop binds the original packet in the terminal Read" {
       1002.0,
     )
     .unwrap()
-  let materials = @host.bind_prepared_client_effect_original_materials(
-    allowed,
-    definition,
-    issued,
-    request=Some(request),
-  ).unwrap()
-  let bound = @host.bind_client_effect_compiled_run(
-    materials.prepared,
-    allowed,
-    definition,
-  ).unwrap()
-  let effect : NativeLocalEffectCompilation = {
-    request,
-    allowed,
-    definition,
-    issued: Some(issued),
-    materials_wire: @host.client_effect_issued_normalization_materials_wire(
-      issued,
-    ),
-    materials,
-    bound,
-    model_compiled: None,
-    _retained_sources: [],
-    _retained_models: [],
-  }
+  let effect = terminal_test_effect(request, allowed, definition, issued)
   let record = host.journal.retained(request).unwrap().unwrap()
   let reads = standalone_journal_access(host.database).reads
   let wire = record.effect_material_originals.unwrap()
@@ -815,5 +791,125 @@ test "Native first original packet acceptance rechecks current authority before 
     )
     assert_eq(run_journal_custody(host.database, 8).unwrap().0, 0)
     host.close().unwrap()
+  }
+}
+
+///|
+fn terminal_test_effect(
+  request : @host.ClientRequestIdentity,
+  allowed : @host.ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  issued : @host.ClientEffectIssuedNormalizationMaterials,
+) -> NativeLocalEffectCompilation {
+  let materials = @host.bind_prepared_client_effect_original_materials(
+    allowed,
+    definition,
+    issued,
+    request=Some(request),
+  ).unwrap()
+  let bound = @host.bind_client_effect_compiled_run(
+    materials.prepared,
+    allowed,
+    definition,
+  ).unwrap()
+  {
+    request,
+    allowed,
+    definition,
+    issued: Some(issued),
+    materials_wire: @host.client_effect_issued_normalization_materials_wire(
+      issued,
+    ),
+    materials,
+    bound,
+    model_compiled: None,
+    _retained_sources: [],
+    _retained_models: [],
+  }
+}
+
+///|
+// The material check is independent of the live lease and producer-stop
+// checks. Exercise it against both accepted packets, before and after waiting.
+test "Model capacity refusal checks the same original materials at first start and resume with or without Effect" {
+  let target = target_read_test_original("capacity-effect")
+  defer target.database.close_checked().unwrap()
+  let issued = @host.issue_prepared_client_effect_normalization_materials(
+    target.allowed,
+    target.definition,
+    @host.issue_prepared_client_effect_normalization(
+      @host.client_effect_compilation_owner(target.allowed.compilation),
+    ).unwrap(),
+    request=Some(target.request),
+  ).unwrap()
+  let effect = terminal_test_effect(
+    target.request,
+    target.allowed,
+    target.definition,
+    issued,
+  )
+  let (database, journal, request, _, _, _, reference) = run_observation_reuse_fixture(
+    "capacity-pure",
+  )
+  defer database.close_checked().unwrap()
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  claim_native_client_retained_work_first_start(journal, request, () => true).unwrap()
+  |> ignore
+  let pure = journal.retained(request).unwrap().unwrap()
+  for
+    (owner, submission_ref, record, material, foreign) in [
+      (journal, reference, pure, None, Some(effect)),
+      (target.journal, target.reference, target.before, Some(effect), None),
+    ] {
+    let original = owner.retained_submission(submission_ref).unwrap().unwrap()
+    let reads = standalone_journal_access(owner.database).reads
+    let waiting = model_waiting_test_record(owner.database, record.definition)
+    for initial in [true, false] {
+      let run = if initial {
+        record
+      } else {
+        { ..record, checkpoint: Some(waiting), }
+      }
+      run
+      .confirm_model_terminal_materials(
+        owner,
+        reads,
+        original,
+        material,
+        initial~,
+      )
+      .unwrap()
+      assert_true(
+        run.confirm_model_terminal_materials(
+          owner,
+          reads,
+          original,
+          foreign,
+          initial~,
+        )
+        is Err(CustodyLost),
+      )
+      if material is Some(_) {
+        let wrong = if initial {
+          { ..run, physical_start_claimed: false, }
+        } else {
+          {
+            ..run,
+            checkpoint: Some({ ..waiting, unknown_effects: ["unresolved"], }),
+          }
+        }
+        assert_true(
+          wrong.confirm_model_terminal_materials(
+            owner,
+            reads,
+            original,
+            material,
+            initial~,
+          )
+          is Err(CustodyLost),
+        )
+      }
+    }
   }
 }

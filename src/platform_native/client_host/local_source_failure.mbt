@@ -735,35 +735,12 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               ) else {
               return Err(CustodyLost)
             }
-            match (start, stopped_effect) {
-              (FirstValuesStart(_), None) if run.initial_compute_started() => ()
-              (FirstValuesStart(_), Some(effect)) => {
-                // File Effects retain their accepted material on the Run
-                // before entering the original Model call.
-                guard run.dispatch_reserved &&
-                  run.physical_start_claimed &&
-                  !run.cancellation_requested() &&
-                  run.checkpoint is None &&
-                  run.effect_material_originals is Some(wire) else {
-                  return Err(CustodyLost)
-                }
-                match
-                  confirm_stopped_file_effect_materials(
-                    journal.database,
-                    operations.reads,
-                    wire,
-                    effect,
-                    original,
-                    run,
-                  ) {
-                  Ok(_) => ()
-                  Err(issue) => return Err(issue)
-                }
-              }
-              (ResumedModelValuesStart(resumed), effect) if resumed.owner.owns_recorded_model_response(
+            match start {
+              FirstValuesStart(_) => ()
+              ResumedModelValuesStart(resumed) if resumed.owner.owns_recorded_model_response(
                   run, observed_at,
                 ) =>
-                if effect is Some(_) {
+                if stopped_effect is Some(_) {
                   guard resumed.owner is CheckpointOwner(claim) &&
                     @publication.model_invocation_scope_cid(
                       claim.original.input.scope,
@@ -993,16 +970,6 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   return Err(CustodyLost)
                 }
                 match
-                  run.confirm_model_terminal_materials(
-                    journal,
-                    operations.reads,
-                    original,
-                    stopped_effect,
-                  ) {
-                  Ok(_) => ()
-                  Err(issue) => return Err(issue)
-                }
-                match
                   journal.recheck_model_run_cut(
                     start.owner.request(),
                     operations.reads,
@@ -1029,6 +996,20 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                     }
                   }
                 }
+              }
+            }
+            if model_settlement_refusal is Some(_) ||
+              start is ResumedModelValuesStart(_) {
+              match
+                run.confirm_model_terminal_materials(
+                  journal,
+                  operations.reads,
+                  original,
+                  stopped_effect,
+                  initial=start is FirstValuesStart(_),
+                ) {
+                Ok(_) => ()
+                Err(issue) => return Err(issue)
               }
             }
             None
@@ -1134,13 +1115,25 @@ fn NativeClientRunRecord::confirm_model_terminal_materials(
   reads : NativeClientJournalReadAccess,
   original : NativeClientSubmittedIntentRecord,
   effect : NativeLocalEffectCompilation?,
+  initial~ : Bool,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  if initial {
+    guard self.dispatch_reserved &&
+      self.physical_start_claimed &&
+      !self.cancellation_requested() &&
+      self.checkpoint is None else {
+      return Err(CustodyLost)
+    }
+  }
   match (self.effect_material_originals, effect) {
     (None, None) => Ok(())
-    (Some(wire), Some(effect)) if self.checkpoint is Some(checkpoint) &&
-      checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
-      checkpoint.effect_ledger.is_empty() &&
-      checkpoint.unknown_effects.is_empty() =>
+    (Some(wire), Some(effect)) if initial ||
+      (
+        self.checkpoint is Some(checkpoint) &&
+        checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        checkpoint.effect_ledger.is_empty() &&
+        checkpoint.unknown_effects.is_empty()
+      ) =>
       confirm_stopped_file_effect_materials(
         journal.database,
         reads,
@@ -1330,6 +1323,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     !(entered is Some(work) &&
     (
       work.has_capacity_refusal() ||
+      work.refused_raw_capture() is Some(_) ||
       work.http_unknown_observed() ||
       work.http_unknown_observed(awaiting_stop=true)
     )) {
@@ -1432,21 +1426,26 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   // A confirmed settlement refusal must not fall through to the
   // transport-unknown path if ownership or return cannot be proved.
   let (refused, owner) = unsettled_model_owner(models, work => {
-    work.has_capacity_refusal()
+    work.has_capacity_refusal() || work.refused_raw_capture() is Some(_)
   })
   if refused {
     guard targets_returned &&
       owner is Some(work) &&
-      work.owns_refused_entry() &&
       self.first.model_compiled is Some(compiled) &&
-      selected_model_settlement_refusal(models, operation, publisher)
-      is Some(refusal) &&
       (match (start, self.resumed_model) {
         (FirstValuesStart(_), None) => true
         (ResumedModelValuesStart(_), Some((_, group))) =>
           physical_equal(work, group.claimed())
         _ => false
-      }) &&
+      }) else {
+      return Err(Journal(Journal(CustodyLost)))
+    }
+    let returned_source_credentials = self.acquisition.returned_source_credentials
+    let effect = Some(self.first)
+    let deferred = if work.has_capacity_refusal() {
+      work.owns_refused_entry() &&
+      selected_model_settlement_refusal(models, operation, publisher)
+      is Some(refusal) &&
       operation.defer_model_settlement_refusal(
         publisher,
         reference,
@@ -1454,28 +1453,25 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         start,
         refusal,
         ports.clock,
-        effect=Some(self.first),
-        returned_source_credentials=self.acquisition.returned_source_credentials,
-      ) else {
-      return Err(Journal(Journal(CustodyLost)))
+        effect~,
+        returned_source_credentials~,
+      )
+    } else {
+      operation.defer_model_raw_capacity_refusal(
+        publisher,
+        reference,
+        compiled,
+        start,
+        models,
+        ports.clock,
+        effect~,
+        returned_source_credentials~,
+      )
     }
-    return Ok(None)
-  }
-  // The terminal Write waits for the original Effect children to return.
-  if targets_returned &&
-    start is FirstValuesStart(_) &&
-    self.first.model_compiled is Some(compiled) &&
-    operation.defer_model_raw_capacity_refusal(
-      publisher,
-      reference,
-      compiled,
-      start,
-      models,
-      ports.clock,
-      effect=Some(self.first),
-      returned_source_credentials=self.acquisition.returned_source_credentials,
-    ) {
-    return Ok(None)
+    if deferred {
+      return Ok(None)
+    }
+    return Err(Journal(Journal(CustodyLost)))
   }
   let at = (ports.clock)()
   let model_failure = match
