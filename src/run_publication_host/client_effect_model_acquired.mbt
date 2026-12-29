@@ -111,6 +111,7 @@ pub fn issue_single_model_client_effect_acquired_evidence(
   max_nodes : Int32,
   max_depth : Int32,
   imports~ : ClientEffectImportedEvidence? = None,
+  saved_scope~ : ClientInferSavedCallScope? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   ClientEffectModelAcquiredEvidence,
@@ -119,8 +120,24 @@ pub fn issue_single_model_client_effect_acquired_evidence(
   guard physical_equal(compiled.owner, call_scope.owner) else {
     return Err(Invocation(ForeignCapturedInput))
   }
-  if call_scope.check_live_composed_sources(sources) is Err(issue) {
+  if call_scope.check_composed_sources(sources, saved_scope) is Err(issue) {
     return Err(issue)
+  }
+  if saved_scope is Some(saved) {
+    let occurrence = call_scope.plan.occurrence
+    let program = @strategy.graph_program(occurrence.owner.graph)
+    guard imports is None &&
+      sources.keyed is None &&
+      !sources.inputs.is_empty() &&
+      saved.result_inputs.is_empty() &&
+      call_scope.original_result_inputs.is_empty() &&
+      @checked.unit_result_import_count(program, occurrence.stage) == Some(0) &&
+      sources.inputs.all(input => {
+        model_effect_inline_source(program, occurrence.stage, input.original)
+      }) &&
+      saved_model_imported_scope_matches(compiled, call_scope, saved) else {
+      return Err(Invocation(ForeignCapturedInput))
+    }
   }
   if call_scope.named_sources.length() !=
     sources.inputs.length() + (if sources.keyed is Some(_) { 1 } else { 0 }) {
@@ -300,6 +317,10 @@ pub fn issue_single_model_client_effect_acquired_evidence(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Relation(issue))
+  }
+  if saved_scope is Some(saved) &&
+    !saved_model_imported_scope_matches(compiled, call_scope, saved) {
+    return Err(Invocation(ForeignCapturedInput))
   }
   if !client_infer_result_input_inventory_current(call_scope) {
     return Err(Invocation(ForeignResultImport))

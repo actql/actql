@@ -10,6 +10,15 @@ pub(all) enum ModelResultImports {
 }
 
 ///|
+priv enum ModelEvidenceStage {
+  BeforeConsumer(
+    @publication.PublicationContract,
+    @publication_host.ClientInferPlanGraph,
+  )
+  FinalImports(ModelResultImports)
+}
+
+///|
 // Source ancestry accompanies a restored Result. Only the saved owner and
 // its authenticated imports may establish evidence for that completion.
 fn OutputUse::issue_bound_model_evidence(
@@ -21,12 +30,48 @@ fn OutputUse::issue_bound_model_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports : ModelResultImports,
+  stage : ModelEvidenceStage,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
   @publication_host.ClientEffectModelAcquiredEvidence,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
 ] {
+  // Before the final inventory exists only bound Result ports may be lent.
+  // A Source in this Unit has no producer Result at either boundary.
+  let imports = match stage {
+    BeforeConsumer(definition, plan) => {
+      if held.owner.saved_call_scope is Some(saved) &&
+        @publication_host.client_infer_occurrence_result_import_count(
+          plan.occurrence,
+        ) >
+        0 {
+        return @publication_host.issue_restored_model_unit_evidence(
+          compiled,
+          scope,
+          saved,
+          body,
+          retention,
+          max_bytes,
+          max_nodes,
+          max_depth,
+          held.owner.result_artifacts.length(),
+          index => {
+            guard original_host_output_matches(held, compiled, definition, plan) else {
+              return None
+            }
+            guard held.owner.bound_result_at(index)
+              is Some(EffectResult(_, artifact, manifest)) else {
+              return None
+            }
+            Some((artifact, manifest))
+          },
+          before_body,
+        )
+      }
+      LiveImports(None)
+    }
+    FinalImports(inputs) => inputs
+  }
   match (held.owner.saved_call_scope, held.owner.composed_sources, imports) {
     (Some(saved), _, RestoredImports(owner, original)) if physical_equal(
         owner, saved,
@@ -43,7 +88,7 @@ fn OutputUse::issue_bound_model_evidence(
         original,
         before_body~,
       )
-    (None, Some(sources), LiveImports(inputs)) =>
+    (saved, Some(sources), LiveImports(inputs)) =>
       @publication_host.issue_single_model_client_effect_acquired_evidence(
         compiled,
         scope,
@@ -54,6 +99,7 @@ fn OutputUse::issue_bound_model_evidence(
         max_nodes,
         max_depth,
         imports=inputs,
+        saved_scope=saved,
         before_body~,
       )
     _ => Err(Invocation(ForeignCapturedInput))
@@ -112,7 +158,7 @@ pub fn issue_original_local_model_acquired_evidence(
       max_bytes,
       max_nodes,
       max_depth,
-      imports,
+      FinalImports(imports),
       funded,
     )
   }
@@ -275,43 +321,17 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     held.owner.call_scope is Some(scope) else {
     return Err(Invocation(ForeignCapturedInput))
   }
-  // Only this stage can borrow ports before the final inventory exists.
-  let result = if held.owner.saved_call_scope is Some(saved) {
-    @publication_host.issue_restored_model_unit_evidence(
-      compiled,
-      scope,
-      saved,
-      body,
-      retention,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      held.owner.result_artifacts.length(),
-      index => {
-        guard original_host_output_matches(held, compiled, definition, plan) else {
-          return None
-        }
-        guard held.owner.bound_result_at(index)
-          is Some(EffectResult(_, artifact, manifest)) else {
-          return None
-        }
-        Some((artifact, manifest))
-      },
-      before_body,
-    )
-  } else {
-    held.issue_bound_model_evidence(
-      compiled,
-      scope,
-      body,
-      retention,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      LiveImports(None),
-      before_body,
-    )
-  }
+  let result = held.issue_bound_model_evidence(
+    compiled,
+    scope,
+    body,
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    BeforeConsumer(definition, plan),
+    before_body,
+  )
   guard original_host_output_matches(held, compiled, definition, plan) &&
     borrow_original_model_observation_relations(
       held, compiled, definition, plan,

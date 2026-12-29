@@ -17,6 +17,27 @@ fn mixed_model_source_fixture(
     ),
   ],
 ) raise {
+  let prepared = prepare_model_source_fixture(following, false)
+  let occurrence = prepared_client_effect_infer_occurrences(prepared).unwrap()[0]
+  let imported = combined_unit_whole_capture(
+    prepared,
+    live.unwrap_or(Ref(true)),
+    0,
+  )
+  let inline = combined_unit_whole_capture(
+    prepared,
+    live.unwrap_or(Ref(true)),
+    0,
+    stage=1,
+  )
+  (prepared, occurrence, [imported, inline])
+}
+
+///|
+fn prepare_model_source_fixture(
+  following : Bool,
+  direct : Bool,
+) -> PreparedClientEffectComputation raise {
   let base = admit_client_check_environment(
     bound_effect_source_environment,
     "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
@@ -47,7 +68,25 @@ fn mixed_model_source_fixture(
   } else {
     document
   }
-  let prepared = match
+  let document = if direct {
+    guard @json.parse(document) is Object(program) &&
+      program["stages"] is Array(stages) &&
+      stages[0] is Object(source) &&
+      stages[1] is Object(model) &&
+      model["steps"] is Array(steps) else {
+      fail("original Source and Model stages")
+    }
+    model["inputs"] = source["inputs"]
+    model["from"] = Json::string("remote")
+    let projection =
+      #|{"derive":{"value":"id"},"as":"joined"}
+    steps[0] = @json.parse(projection)
+    program["stages"] = Json::array(stages[1:].to_owned())
+    Json::object(program).stringify()
+  } else {
+    document
+  }
+  match
     prepare_client_effect_computation(
       document,
       Json,
@@ -97,19 +136,6 @@ fn mixed_model_source_fixture(
     Err(Graph(issue)) => fail("mixed fixture Graph: " + @debug.to_string(issue))
     Err(_) => fail("mixed fixture other preparation")
   }
-  let occurrence = prepared_client_effect_infer_occurrences(prepared).unwrap()[0]
-  let imported = combined_unit_whole_capture(
-    prepared,
-    live.unwrap_or(Ref(true)),
-    0,
-  )
-  let inline = combined_unit_whole_capture(
-    prepared,
-    live.unwrap_or(Ref(true)),
-    0,
-    stage=1,
-  )
-  (prepared, occurrence, [imported, inline])
 }
 
 ///|
@@ -324,4 +350,37 @@ test "inherited keyed observation rejects a foreign or released original respons
       scope, compiled, definition, plan, ledger, holding,
     ),
   )
+}
+
+///|
+test "Effect plans retain a same-stage Source before either a successor Model or final publication" {
+  for following in [false, true] {
+    for direct in [true, false] {
+      let prepared = prepare_model_source_fixture(following, direct)
+      let plans = prepared_client_effect_infer_occurrences(prepared).unwrap()
+      assert_eq(plans.length(), if following { 2 } else { 1 })
+      let first = plans[0]
+      assert_true(client_infer_occurrence_has_captured_sources(first))
+      let program = @strategy.graph_program(first.owner.graph)
+      assert_eq(
+        @checked.unit_result_import_count(program, first.stage),
+        Some(if direct { 0 } else { 1 }),
+      )
+      assert_eq(first.stage, if direct { 0 } else { 1 })
+      if direct {
+        let direct_inputs = select_client_effect_direct_acquisition_occurrences(
+          prepared,
+          client_standard_effect_computation_limits().effects.max_work,
+        ).unwrap()
+        assert_eq(client_direct_acquisition_occurrence_count(direct_inputs), 1)
+        assert_eq(
+          client_direct_acquisition_occurrence_subject(direct_inputs, 0).unwrap().stage,
+          first.stage,
+        )
+      }
+      if following {
+        assert_eq(client_infer_occurrence_result_import_count(plans[1]), 1)
+      }
+    }
+  }
 }

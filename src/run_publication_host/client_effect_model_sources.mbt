@@ -1,14 +1,19 @@
 ///|
-fn ClientInferCallScope::check_live_composed_sources(
+fn ClientInferCallScope::check_composed_sources(
   self : Self,
   sources : ClientInferComposedSources,
+  saved_scope : ClientInferSavedCallScope?,
 ) -> Result[Unit, ClientEffectAcquiredEvidenceIssue] {
   // Scope admission already checked this immutable composed inventory. Keep
   // its exact original observation/Plan association; do not repeat Source
   // admission/current callbacks here. The Model original and later raw-body
   // borrow retain their own actual current boundaries.
-  if self.saved_origin is Some(_) ||
-    !physical_equal(self.owner, sources.occurrence.owner) ||
+  match (self.saved_origin, saved_scope) {
+    (None, None) => ()
+    (Some(original), Some(saved)) if physical_equal(original, saved) => ()
+    _ => return Err(Invocation(ForeignCapturedInput))
+  }
+  if !physical_equal(self.owner, sources.occurrence.owner) ||
     !client_infer_occurrence_matches_plan(self.plan.occurrence, self.plan) ||
     !client_infer_composed_source_origin_matches(
       sources.occurrence,
@@ -45,7 +50,7 @@ pub fn issue_single_model_client_effect_direct_source_evidence(
   (ClientEffectLocalInvocation, Array[ClientEffectAcquiredEvidence]),
   ClientEffectAcquiredEvidenceIssue,
 ] {
-  if scope.check_live_composed_sources(sources) is Err(issue) {
+  if scope.check_composed_sources(sources, None) is Err(issue) {
     return Err(issue)
   }
   let invocation = match
