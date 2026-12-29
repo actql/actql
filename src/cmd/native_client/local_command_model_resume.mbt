@@ -327,7 +327,6 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   let retain_work = fn(work : @local_host.NativeClientMockModelWork) {
     business.model_work.push(work)
   }
-  let selected_site : Ref[@local_host.NativeLocalSiteInventory?] = Ref(None)
   let file_admission = fn(
     request : @local_host.NativeOriginalModelResumeRequest[
       LocalCommandBusinessInput,
@@ -336,6 +335,36 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     retain_reads : (@local_host.NativeLocalModelReadOwnership) -> Unit,
     retain_managed : (@local_values.ClientInstalledManagedRun) -> Unit,
   ) {
+    let site = if configuration.sources.https_site() is Some(_) {
+      let environment = local_resume_environment(capture, configuration) catch {
+        ClientStop(message) => return Err(CommandApplication(message))
+      }
+      let registered = local_command_registered_effect_check(
+        Some(capture),
+        settings,
+        environment,
+        preparing=configuration.adopted_sdk().map(value => value.policy),
+        runtime=Some(runtime),
+      ) catch {
+        ClientStop(message) => return Err(CommandApplication(message))
+      }
+      match
+        capture
+        .recovery_site_originals_in_original_read(
+          configuration.sources,
+          principal,
+          environment,
+          registered,
+        )
+        .bind(sources => {
+          self.prepare_http_source_ports(capture, runtime, sources)
+        }) {
+        Ok(ports) => ports
+        Err(issue) => return Err(CommandAdoption(issue))
+      }
+    } else {
+      None
+    }
     business.file
     .admit_installed_whole_model_resume(
       capture,
@@ -353,7 +382,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       },
       retain_reads,
       retain_managed,
-      site=selected_site.val,
+      site~,
       query_contracts=runtime
         .query_contract_assets()
         .to_option()
@@ -381,61 +410,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
             ) catch {
               ClientStop(message) => return Err(CommandApplication(message))
             }
-            selected_site.val = if saved.effect is None &&
-              configuration.sources.https_site() is Some(_) &&
-              @run_host.prepared_client_has_checked_sources(compiled.owner) {
-              let environment = local_resume_environment(capture, configuration) catch {
-                ClientStop(message) => return Err(CommandApplication(message))
-              }
-              let context = match
-                capture.adopted_operator_https_source_in_original_read(
-                  configuration.sources,
-                  principal,
-                  environment,
-                ) {
-                Ok(value) => value
-                Err(issue) => return Err(CommandAdoption(issue))
-              }
-              match context {
-                None => None
-                Some(original) => {
-                  let registered = local_command_registered_effect_check(
-                    Some(capture),
-                    settings,
-                    environment,
-                    preparing=configuration
-                      .adopted_sdk()
-                      .map(value => value.policy),
-                    runtime=Some(runtime),
-                  ) catch {
-                    ClientStop(message) =>
-                      return Err(CommandApplication(message))
-                  }
-                  let sources = match
-                    capture.prepare_shared_http_sources_in_original_read(
-                      original,
-                      Checked(registered),
-                    ) {
-                    Ok(value) => value
-                    Err(issue) => return Err(CommandAdoption(issue))
-                  }
-                  match
-                    self.prepare_http_source_ports(capture, runtime, sources) {
-                    Ok(value) => value
-                    Err(issue) => return Err(CommandAdoption(issue))
-                  }
-                }
-              }
-            } else {
-              None
-            }
             capture
             .adopted_sdk_model_recovery_approval_in_original_read(
               policy,
               saved,
               compiled.owner,
               business.file,
-              selected_site.val,
             )
             .map_err(_ => {
               CommandApplication("LocalModelAuthorizationOriginalNotSelected")

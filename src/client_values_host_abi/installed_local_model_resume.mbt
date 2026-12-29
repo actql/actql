@@ -335,7 +335,6 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 saved,
                 compiled.owner,
                 submission.file,
-                self.original.site_source_ports(),
               )
               .map_err(issue => ModelApproval(issue))
             },

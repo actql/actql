@@ -1366,13 +1366,33 @@ fn[T] require_native_model_provider_original(
 
 ///|
 /// A saved Run cannot supply its own current ResumeBinding.
+pub fn NativeLocalJournalCapture::recovery_site_originals_in_original_read(
+  self : Self,
+  sources : NativeLocalInstalledSources,
+  principal : String,
+  environment : @checked.CheckEnvironment,
+  registered : NativeLocalRegisteredEffectCheck,
+) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
+  self
+  .adopted_operator_https_source_in_original_read(
+    sources, principal, environment,
+  )
+  .bind(original => {
+    guard original is Some(context) else { return Err(CustodyLost) }
+    self.prepare_shared_http_sources_in_original_read(
+      context,
+      Checked(registered),
+    )
+  })
+}
+
+///|
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   saved : @host.ClientModelResumePreparationOriginal,
   prepared : @host.PreparedClientProgram,
   file : NativeLocalFileRun,
-  site : NativeLocalSiteInventory?,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   let project_selection = saved.project_source_selection
   self
@@ -1482,39 +1502,32 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         }
       }
       let bind = (environment, files) => {
-        let input = if saved.effect is Some(_) {
+        // Claim validation needs the current descriptions, never a physical port.
+        let sites = if sources.https_site() is Some(_) {
           guard context.registered_effect is Some(effects) else {
             return Err(ModelAuthorizationSourceBindingRequired)
           }
-          let sites = if sources.https_site() is Some(_) {
-            match
-              self
-              .read_adopted_source_material(sources, settings.principal, true)
-              .bind(https_sites => {
-                self.prepare_shared_http_sources_in_original_read(
-                  { ..context, https_sites, },
-                  Checked(effects),
-                )
-              }) {
-              Ok(http) => Some(described_sites(http))
-              Err(issue) => return Err(ModelAuthorizationAdoption(issue))
-            }
-          } else {
-            None
-          }
           match
-            checked_effect_approval_sources(
-              prepared,
-              file.input_catalog(files, sites, Some(sources)),
+            self.recovery_site_originals_in_original_read(
+              sources,
+              settings.principal,
+              context.environment,
+              effects,
             ) {
+            Ok(http) => Some(described_sites(http))
+            Err(issue) => return Err(ModelAuthorizationAdoption(issue))
+          }
+        } else {
+          None
+        }
+        let catalog = file.input_catalog(files, sites, Some(sources))
+        let input = if saved.effect is Some(_) {
+          match checked_effect_approval_sources(prepared, catalog) {
             Ok(value) => value.effect_origin(None)
             Err(issue) => return Err(issue)
           }
         } else {
-          guard file
-            .input_catalog(files, site, Some(sources))
-            .model_inputs(prepared)
-            is Some(selection) else {
+          guard catalog.model_inputs(prepared) is Some(selection) else {
             return Err(
               NativeLocalModelApprovalIssue::ModelAuthorizationSourceBindingRequired,
             )
