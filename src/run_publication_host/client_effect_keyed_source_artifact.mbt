@@ -36,41 +36,6 @@ pub fn issue_keyed_source_client_effect_local_result_artifact(
 }
 
 ///|
-pub fn issue_keyed_source_client_effect_unit_result_artifact(
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectLocalUnitInputs,
-  exported : @strategy.CapturedEffectLocalResultExport,
-  acquired : ClientEffectKeyedSourceUnit,
-  definition : ClientEffectLocalResultDefinition,
-  receipt : @execution.CompletedRelationExportReceipt,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
-  run_invocation : @publication.PublicationContract,
-  observation : @publication.RunEvidenceValue,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  ClientEffectLocalResultArtifact,
-  ClientEffectLocalResultArtifactIssue,
-] {
-  build_keyed_source_client_effect_local_result_artifact(
-    owner,
-    AcquiredUnit(inputs),
-    exported,
-    acquired,
-    definition,
-    receipt,
-    admission,
-    run_definition,
-    Some((run_invocation, observation)),
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn build_keyed_source_client_effect_local_result_artifact(
   owner : PreparedClientEffectComputation,
   custody : ClientEffectLocalArtifactCustody,

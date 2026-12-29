@@ -365,25 +365,6 @@ pub fn client_serialization_generation_recovery_bindings(
 }
 
 ///|
-pub fn client_serialization_generation_recovery_bindings_fixed(
-  generation : ClientSerializationGeneration,
-  run : ClientCompiledRun,
-  store_authority_cid : String,
-) -> FixedArray[(String, String, String, String)]? {
-  client_serialization_generation_recovery_bindings_with(
-    generation,
-    run,
-    store_authority_cid,
-    (input, evidence, generation) => {
-      let bindings : FixedArray[(String, String, String, String)] = [
-        input, evidence, generation,
-      ]
-      bindings
-    },
-  )
-}
-
-///|
 fn[Bindings] client_serialization_generation_recovery_bindings_with(
   generation : ClientSerializationGeneration,
   run : ClientCompiledRun,

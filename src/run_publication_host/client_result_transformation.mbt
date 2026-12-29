@@ -103,13 +103,6 @@ pub fn prepare_client_compiled_result_transformation(
 }
 
 ///|
-pub fn client_result_transformation_plan(
-  value : ClientResultTransformation,
-) -> ClientResultPlanIdentity {
-  value.plan
-}
-
-///|
 /// Publication inventory readers preserve the actual checked Result selection.
 /// A caller-supplied name or task number cannot replace this occurrence.
 pub fn client_result_transformation_name(

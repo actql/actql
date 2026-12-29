@@ -420,12 +420,3 @@ pub fn client_effect_keyed_capture_start_construction_inventory(
     },
   ])
 }
-
-///|
-/// Borrow the same immutable left object already owned by this lookup. This
-/// neither starts a second assembly nor confers a current Source permission.
-pub fn client_keyed_lookup_left(
-  lookup : ClientKeyedLookupInput,
-) -> ClientKeyedLeftRead {
-  lookup.left
-}

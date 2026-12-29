@@ -44,61 +44,6 @@ fn client_reserved_run_can_start(
 }
 
 ///|
-/// Invoke the same start policy for an already admitted Run whose hosting
-/// owner lives only for one invocation. A charged open may consume the
-/// reservation even when setup fails. This issues no Run or authorization.
-struct ClientInProcessRunStart {
-  mut phase : ClientInProcessRunStartPhase
-}
-
-///|
-priv enum ClientInProcessRunStartPhase {
-  Unreserved
-  Reserved(String)
-  Started(String)
-}
-
-///|
-pub fn client_in_process_run_start() -> ClientInProcessRunStart {
-  { phase: Unreserved, }
-}
-
-///|
-pub fn ClientInProcessRunStart::reserve(
-  self : Self,
-  definition_cid : String,
-) -> Result[ClientRunStartAction, ClientRunStartIssue] {
-  if definition_cid.is_empty() {
-    return Err(ForeignRunDefinition)
-  }
-  let original = match self.phase {
-    Unreserved => None
-    Reserved(cid) | Started(cid) => Some(cid)
-  }
-  let action = decide_client_run_reservation(definition_cid, original)
-  if action is Ok(ReserveDispatch) {
-    self.phase = Reserved(definition_cid)
-  }
-  action
-}
-
-///|
-pub fn ClientInProcessRunStart::claim(self : Self) -> Bool {
-  let action = if self.phase is Unreserved {
-    ReserveDispatch
-  } else {
-    ReconcileReservedDispatch
-  }
-  let unstarted = self.phase is Reserved(_)
-  guard client_reserved_run_can_start(action, unstarted, false, false) &&
-    self.phase is Reserved(cid) else {
-    return false
-  }
-  self.phase = Started(cid)
-  true
-}
-
-///|
 /// Decide the start boundary from the exact retained request and Run. The
 /// adapter atomically persists ReserveDispatch before physical work. An
 /// existing reservation can only be reconciled, even when the caller resends

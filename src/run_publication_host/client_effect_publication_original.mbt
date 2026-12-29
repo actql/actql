@@ -130,10 +130,3 @@ pub fn client_effect_publication_originals_match(
     definition,
   )
 }
-
-///|
-pub fn client_effect_source_free_invocation_original_compilation(
-  value : ClientEffectSourceFreeInvocationOriginal,
-) -> ClientEffectCompilation {
-  value.compilation
-}

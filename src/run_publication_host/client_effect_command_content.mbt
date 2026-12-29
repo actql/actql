@@ -284,28 +284,6 @@ pub fn client_effect_command_content_current(
 }
 
 ///|
-/// A preparation cannot substitute another Run/member's view even when that
-/// other Run happens to contain the exact same original Reference object.
-pub fn client_effect_command_content_matches(
-  value : ClientEffectCommandContent,
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
-  member_index : Int32,
-  artifact : ClientEffectLocalResultArtifact,
-  row : Int32,
-  input_name : String,
-) -> Bool {
-  guard value.original is Some(original) else { return false }
-  physical_equal(original.owner, owner) &&
-  physical_equal(original.inputs, inputs) &&
-  physical_equal(original.artifact, artifact) &&
-  original.member_index == member_index &&
-  original.row == row &&
-  original.input_name == input_name &&
-  client_effect_command_content_current(value)
-}
-
-///|
 /// Match the issued original, not an equal wire, CID or issuer domain. The
 /// captured occurrence must still be current after its Host callback. This
 /// predicate neither lends capacity nor authorizes physical byte acquisition.
@@ -347,19 +325,6 @@ pub fn borrow_client_effect_command_content_workspace(
     capacity,
     allocation,
   ).map_err(_ => Unavailable)
-}
-
-///|
-/// Immutable observed DATA only. Byte custody, funding and read permission
-/// must still be supplied by the original selected physical Store owner.
-pub fn client_effect_command_content_wire(
-  value : ClientEffectCommandContent,
-) -> Result[String, ClientEffectCommandContentIssue] {
-  if !client_effect_command_content_current(value) {
-    return Err(Unavailable)
-  }
-  guard value.original is Some(original) else { return Err(Unavailable) }
-  Ok(@values.reference_wire(original.reference))
 }
 
 ///|

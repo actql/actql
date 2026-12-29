@@ -406,13 +406,6 @@ pub fn client_effect_keyed_source_unit_invocation(
 }
 
 ///|
-pub fn client_effect_keyed_source_unit_scope_json(
-  value : ClientEffectKeyedSourceUnit,
-) -> String {
-  @publication.publication_contract_json(value.scope)
-}
-
-///|
 fn client_effect_keyed_source_unit_current(
   value : ClientEffectKeyedSourceUnit,
 ) -> Bool {

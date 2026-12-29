@@ -132,20 +132,6 @@ pub fn bind_recovered_client_table_preview(
 }
 
 ///|
-pub fn recovered_client_table_preview_operation(
-  value : RecoveredClientTablePreview,
-) -> @effect.TableOperation {
-  value.operation
-}
-
-///|
-pub fn recovered_client_table_preview_mapping(
-  value : RecoveredClientTablePreview,
-) -> @effect.StorageMappingReference {
-  value.mapping
-}
-
-///|
 /// Recovered schema material must reproduce the exact common-issued schema CID
 /// already bound to this member's original operation and captured Result.
 pub fn check_recovered_client_table_schema_wire(

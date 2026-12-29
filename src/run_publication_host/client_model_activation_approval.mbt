@@ -87,35 +87,6 @@ pub fn prepare_model_waiting_authorization(
 }
 
 ///|
-/// Re-admit only the committed approval for this Scope and live claim. This
-/// returns a scoped Host decision; Entry persistence and the physical gate
-/// must still independently confirm their own originals.
-pub fn ClientClosedModelCheckpointOriginal::authorize_model_resume(
-  self : Self,
-  grant : @checkpoint.ModelInvocationGrant,
-  lease : ClientModelResumeLease,
-  account : @authorization.AdmittedAccountConfiguration,
-  at : String,
-) -> Result[@authorization.RuntimeAction, ClientEffectResolutionOriginalIssue] {
-  let scope = @checkpoint.model_invocation_grant_scope(grant)
-  let scope_cid = @publication.model_invocation_scope_cid(scope)
-  guard @values.timestamp_epoch_milliseconds(at) is Some(now) &&
-    !self.checkpoint.settlement_only &&
-    @checkpoint.model_invocation_grant_current(grant, at) &&
-    @checkpoint.model_invocation_grant_checkpoint_cid(grant) ==
-    lease.checkpoint_cid &&
-    @checkpoint.model_invocation_grant_resolution_cid(grant) ==
-    lease.resolution_cid &&
-    @checkpoint.model_invocation_grant_verified_resolution_cid(grant) ==
-    lease.verified_resolution_cid &&
-    self.observe_resume_authorization(lease, scope_cid, now)
-    is Some((stored, approval)) else {
-    return Err(InvalidOriginal)
-  }
-  authorize_model_activation(scope, stored, approval, account)
-}
-
-///|
 /// Revalidate an owned approval and lease against a freshly admitted Run's
 /// Checkpoint. The caller independently checks cancellation on that Run.
 pub fn ClientModelResumeLease::authorize_observed_model_resume(

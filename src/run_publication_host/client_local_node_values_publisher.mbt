@@ -92,34 +92,6 @@ pub fn ClientLocalNodeValuesStartStep::effect_capture_original(
 }
 
 ///|
-pub fn ClientEffectClosedOriginal::target_capture_original(
-  self : Self,
-  intent_id : String,
-  claim : @checkpoint.ResumeClaim,
-  binding : @checkpoint.ResumeBinding,
-  clock : Int64,
-  retained : ClientEffectResumeSubmission,
-  restored : ClientEffectRunMaterials,
-  selected : ClientLocalNodeValuesPublicationBinding,
-  installed : ClientLocalNodeValuesInstalledPolicy,
-) -> ClientEffectCaptureOriginal? {
-  guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
-    self.admit_resume(intent_id, claim, binding, clock) is Ok(_) &&
-    self.current is Some((_, (run, _, _))) else {
-    return None
-  }
-  bind_resumed_effect_capture(
-    run,
-    retained,
-    restored,
-    selected,
-    installed.authority_scope_cid,
-    installed.account,
-    None,
-  )
-}
-
-///|
 /// Select the Effect capture owner from a live Model claim. The approved
 /// Model scope permits Model calls only. The next Effect uses its own gate.
 pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(

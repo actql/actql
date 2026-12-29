@@ -410,23 +410,6 @@ pub fn client_infer_occurrence_result_import_count(
 }
 
 ///|
-/// Original checked producer coordinates for the installing caller's bounded
-/// cache. This is immutable inventory DATA, never an Artifact or read grant.
-pub fn client_infer_occurrence_result_imports(
-  occurrence : ClientInferOccurrence,
-) -> Array[(Int32, String)] {
-  let program = @strategy.graph_program(occurrence.owner.graph)
-  let count = @checked.unit_result_import_count(program, occurrence.stage).unwrap_or(
-    0,
-  )
-  Array::makei(count, index => {
-    client_infer_occurrence_result_import_at(occurrence, index).unwrap_or(
-      (-1, ""),
-    )
-  })
-}
-
-///|
 /// Borrow one checked import coordinate without building a result inventory.
 pub fn client_infer_occurrence_result_import_at(
   occurrence : ClientInferOccurrence,

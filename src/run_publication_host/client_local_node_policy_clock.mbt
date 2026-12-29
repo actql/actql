@@ -63,23 +63,6 @@ pub fn ClientLocalNodePublicationClock::bounds(
 }
 
 ///|
-/// Compare the selected clock to the existing admitted retention contract and
-/// the dependencies already chosen for that original publication.
-pub fn ClientLocalNodePublicationClock::matches_policy(
-  self : Self,
-  policy : @publication.PublicationContract,
-  retention_contract_cid : String,
-  metadata_policy_cid : String,
-  clock_contract_cid : String,
-  effective_data_policy_cid : String,
-) -> Bool {
-  @publication.result_retention_capture_bounds(
-    policy, retention_contract_cid, metadata_policy_cid, clock_contract_cid, effective_data_policy_cid,
-  ) ==
-  Some(self.bounds())
-}
-
-///|
 /// The existing named Result authority supplies a fresh sample for each read.
 /// Holding the clock selection does not authorize a grant or a delivery.
 struct ClientLocalNodeReadClock {

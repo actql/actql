@@ -27,11 +27,6 @@ fn client_owner_observation_kind(kind : String) -> Bool {
 }
 
 ///|
-pub fn client_owner_observation_key(wire : String) -> String {
-  owner_observation_key(owner_observation_json(wire))
-}
-
-///|
 fn owner_observation_key(owner : Json) -> String {
   match owner {
     Object(fields) if fields.length() == 3 =>
@@ -46,34 +41,6 @@ fn owner_observation_key(owner : Json) -> String {
       }
     _ => ""
   }
-}
-
-///|
-pub fn client_owner_observation_sources_valid(
-  kinds : FixedArray[String],
-  keys : FixedArray[String],
-  problems : FixedArray[String],
-) -> Bool {
-  if keys.length() > 5 {
-    return false
-  }
-  let seen : Set[String] = Set([])
-  for index, key in keys {
-    if kinds[index] != "" {
-      guard client_owner_observation_kind(kinds[index]) else { return false }
-      match problems[index] {
-        "acquisition_failed"
-        | "limit_exceeded"
-        | "history_unrecoverable"
-        | "cursor_mismatch" => ()
-        _ => return false
-      }
-    } else {
-      guard key != "" && !seen.contains(key) else { return false }
-      seen.insert(key)
-    }
-  }
-  true
 }
 
 ///|
@@ -133,11 +100,6 @@ fn owner_history_head(value : Json) -> OwnerHistoryHead? {
   }
   guard valid_client_request_cid(entry_cid) else { return None }
   Some({ revision, entry_cid, })
-}
-
-///|
-pub fn client_owner_observation_position_valid(wire : String) -> Bool {
-  owner_observation_position_valid(owner_observation_json(wire))
 }
 
 ///|

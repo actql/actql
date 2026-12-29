@@ -108,25 +108,6 @@ pub fn ClientLocalProductBootstrapProfile::account_byte_limit(
 }
 
 ///|
-/// Maximum physical copies of the existing Local source assets at adoption.
-pub fn ClientLocalProductBootstrapProfile::source_file_byte_limit(
-  self : ClientLocalProductBootstrapProfile,
-) -> (String) -> Int32 {
-  let roles = client_local_product_sdk_settings()
-  name => {
-    if name == roles.account {
-      self.account_byte_limit()
-    } else if name == roles.profile ||
-      name == roles.sdk_read ||
-      name == roles.file_read {
-      LOCAL_POLICY_JSON_BYTES
-    } else {
-      65536
-    }
-  }
-}
-
-///|
 /// Project the existing SDK bootstrap originals onto their source filesystem
 /// roles. The physical installer owns each exclusive creation and generation.
 pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
@@ -488,58 +469,6 @@ pub fn client_local_product_sdk_mock_bootstrap_originals(
     mock_preparation=Some((targets, prepare)),
     accepted_run_policy~,
   )
-}
-
-///|
-/// Issue first-adoption metadata from the same selected Project Catalogs.
-/// The new Account is scoped to exact declared read tuples and one disjoint
-/// Host control connection. Reopen uses the retained adopted originals.
-pub fn client_local_product_sdk_file_bootstrap_originals(
-  configuration_root : String,
-  observed_at : String,
-  catalogs : Array[ClientProjectLocalFileCatalog],
-  prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
-) -> Result[
-  ClientLocalProductSDKBootstrapOriginals,
-  ClientLocalProductConfigurationIssue,
-] {
-  let mut rows = 0L
-  for catalog in catalogs {
-    rows += catalog.declaration.views.length().to_int64()
-  }
-  if rows < 1L || rows > 2147483647L {
-    return Err(ConfigurationLimit)
-  }
-  let vector : @authorization.AccountConfigurationConstructionUnits = {
-    record_headers: 4L + rows,
-    reference_slots: 8L + 4L * rows,
-    scalar_words: 8L + 2L * rows,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  guard prepare({ retained: vector, execution: vector, }) else {
-    return Err(ConfigurationLimit)
-  }
-  let sources : Array[(String, String)] = Array(capacity=rows.to_int())
-  for catalog in catalogs {
-    for view in catalog.declaration.views {
-      sources.push((catalog.project_files.connection, view.resource))
-    }
-  }
-  match
-    @authorization.local_standard_file_account_configuration_prepared(
-      sources, prepare,
-    ) {
-    Some(Ok(account)) =>
-      product_sdk_bootstrap_originals(
-        configuration_root,
-        observed_at,
-        RequestedOriginal,
-        file_account=Some(account),
-      )
-    Some(Err(_)) => Err(UnsupportedAsset)
-    None => Err(ConfigurationLimit)
-  }
 }
 
 ///|

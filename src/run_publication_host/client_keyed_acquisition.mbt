@@ -416,15 +416,6 @@ pub fn client_keyed_left_read_rows(left : ClientKeyedLeftRead) -> Int32? {
 }
 
 ///|
-pub fn client_keyed_left_matches_acquisition(
-  left : ClientKeyedLeftRead,
-  acquisition : ClientKeyedAcquisition,
-) -> Bool {
-  physical_equal(left.acquisition, acquisition) &&
-  client_keyed_left_available(left)
-}
-
-///|
 /// A continuation of the existing bounded request cursor, retaining the exact
 /// borrowed producer. It adds no scheduler, physical owner or success receipt.
 struct ClientKeyedRequestPreparation {
@@ -574,64 +565,4 @@ pub fn client_keyed_request_wire(
     max_nodes,
     max_depth,
   ).map_err(issue => Wire(issue))
-}
-
-///|
-/// Register the same selected keyed occurrence with the shared attempt owner.
-/// The original keyed profile is retained as-is; a Direct evidence contract
-/// is neither accepted nor synthesized. The callback observes physical
-/// settlement of the exact attempt, not successful private row admission.
-pub fn[A] register_client_keyed_acquisition(
-  value : ClientKeyedAcquisition,
-  nonce : String,
-  transport_matches : (A) -> Bool,
-) -> Result[
-  @planning.QueryEvidenceRegistration[
-    @acquisition.KeyedSourceFacts,
-    @checked.KeyedExecution,
-    A,
-  ],
-  @planning.QueryEvidenceCustodyIssue,
-] {
-  @planning.register_query_evidence_issuer(
-    value.facts,
-    value.binding,
-    nonce,
-    128,
-    "keyed-source-issuer",
-    transport_matches,
-  )
-}
-
-///|
-/// Reserve only the exact selected payload and original checked occurrence.
-/// Attempt numbering, liveness and close remain in the shared issuer owner.
-pub fn[A] reserve_client_keyed_acquisition_attempt(
-  registration : @planning.QueryEvidenceRegistration[
-    @acquisition.KeyedSourceFacts,
-    @checked.KeyedExecution,
-    A,
-  ],
-  choice : @planning.AcquisitionChoice[@checked.KeyedExecution],
-  candidate : @planning.PreparedAcquisition[
-    @checked.KeyedExecution,
-    ClientKeyedAcquisition,
-  ],
-) -> Result[
-  (
-    ClientKeyedAcquisition,
-    @planning.QueryEvidenceAttemptAuthority[
-      @acquisition.KeyedSourceFacts,
-      @checked.KeyedExecution,
-      A,
-    ],
-  ),
-  @planning.QueryEvidenceCustodyIssue,
-] {
-  @planning.reserve_selected_query_evidence_attempt(
-    registration,
-    choice,
-    candidate,
-    value => value.binding,
-  )
 }

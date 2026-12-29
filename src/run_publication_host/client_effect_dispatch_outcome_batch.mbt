@@ -43,19 +43,6 @@ fn client_effect_dispatch_heads(
 }
 
 ///|
-/// Look for saved HTTP response metadata for a row that still needs an
-/// outcome. Recovery authenticates the body and projects the terminal outcome.
-pub fn[E] ClientEffectClosedOriginal::has_unsettled_http_response(
-  self : Self,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-) -> Result[Bool, ClientEffectDispatchWriteIssue[E]] {
-  guard self.current is Some((_, (run, _, _))) && self.companion else {
-    return Err(DispatchOriginalChanged)
-  }
-  has_unsettled_effect_http_response(run, self.checkpoint.effect_ledger, read)
-}
-
-///|
 fn[E] has_unsettled_effect_http_response(
   run : ClientRunJournalEncoding,
   entries : Array[@effect.EffectLedgerEntry],

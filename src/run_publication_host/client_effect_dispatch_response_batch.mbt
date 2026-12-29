@@ -51,46 +51,6 @@ fn[E] client_effect_dispatched_members(
 }
 
 ///|
-/// Keep the same possibly-sent attempts on the original Run. The write does
-/// not acquire dispatch authority or require the old resume lease to be live.
-pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_unknown(
-  self : Self,
-  dispatches : FixedArray[@effect.EffectLedgerEntry],
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  before_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]] {
-  guard self.current is Some(before) && self.companion else {
-    return Err(DispatchOriginalChanged)
-  }
-  let (row, (run, _, _)) = before
-  let checkpoint = self.checkpoint
-  let entries = match
-    client_effect_dispatch_unknown_entries(checkpoint.effect_ledger, dispatches) {
-    Ok(entries) => entries
-    Err(issue) => return Err(issue)
-  }
-  read_effect_dispatch_witness(run, checkpoint, row.key, read).bind(original => {
-    if entries.is_empty() {
-      Ok(None)
-    } else {
-      let (witness, _, suffix) = original
-      stage_effect_dispatch_entries(
-        before,
-        checkpoint,
-        entries,
-        entries.length(),
-        witness,
-        suffix,
-        before_encode,
-      ).map(plan => Some(plan))
-    }
-  })
-}
-
-///|
 fn[E] client_effect_dispatch_unknown_entries(
   ledger : Array[@effect.EffectLedgerEntry],
   dispatches : FixedArray[@effect.EffectLedgerEntry],

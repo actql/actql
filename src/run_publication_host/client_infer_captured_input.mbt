@@ -62,41 +62,6 @@ pub fn admit_client_infer_captured_input(
 }
 
 ///|
-pub fn client_infer_captured_input_observation(
-  input : ClientInferCapturedInput,
-) -> @publication.ModelSourceObservation {
-  input.observation
-}
-
-///|
-/// Retain the live acquisition owner while restoring only its saved evidence.
-/// The replay execution separately verifies the saved Run and call scope.
-pub fn restore_client_infer_captured_input(
-  input : ClientInferCapturedInput,
-  source : @publication.RunEvidenceValue,
-  observation : @publication.RunEvidenceValue,
-) -> Result[ClientInferCapturedInput, ClientInferCallScopeIssue] {
-  let restored = match
-    @publication.restore_model_source_observation(
-      input.observation,
-      source,
-      observation,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Evidence(issue))
-  }
-  Ok({
-    owner: input.owner,
-    step: input.step,
-    source: input.source,
-    identity: input.identity,
-    logical: input.logical,
-    name: input.name,
-    observation: restored,
-  })
-}
-
-///|
 pub fn client_infer_captured_input_source(
   input : ClientInferCapturedInput,
   owner : PreparedClientProgram,

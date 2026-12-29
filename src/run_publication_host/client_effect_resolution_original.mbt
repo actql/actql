@@ -1088,13 +1088,6 @@ pub fn ClientCheckpointReviewOriginal::waiting_original(
 }
 
 ///|
-pub fn ClientCheckpointJournalRecord::expiry_milliseconds(
-  self : Self,
-) -> Int64? {
-  @values.timestamp_epoch_milliseconds(self.artifact.checkpoint.expires_at)
-}
-
-///|
 /// An unanswered Effect expires under the same ledger witness as an answer.
 /// Only a cancelled Model can exit on physical stop before its deadline.
 pub fn ClientCheckpointReviewOriginal::prepare_exit(
@@ -1414,20 +1407,6 @@ pub fn ClientEffectResolutionJournalDecision::confirmed(
 }
 
 ///|
-/// Project the committed answer only for the exact original successor. The
-/// physical caller must separately confirm its Read returned before disclosure.
-pub fn ClientEffectResolutionJournalDecision::committed_coordinates(
-  self : ClientEffectResolutionJournalDecision,
-  actual : ClientJournalPhysicalRow,
-) -> (String, String, String)? {
-  if !self.confirmed(actual) {
-    return None
-  }
-  let decision = self.verified.decision.token()
-  Some((self.verified.checkpoint_cid, self.verified.resolution_cid, decision))
-}
-
-///|
 /// A candidate claim belongs to the exact confirmed decision and one
 /// increasing lease generation. Its successor requires its own physical ACK.
 pub struct ClientEffectResolutionResumeClaim {
@@ -1715,51 +1694,11 @@ pub fn ClientEffectClosedOriginal::prepare_source_read_entry(
 }
 
 ///|
-/// Keep the same live Source claim while it owns the admitted physical read.
-/// The recorded generation remains fixed across renewals.
-pub fn ClientEffectClosedOriginal::renew_source_read(
-  self : Self,
-  intent_id : String,
-  claim : @checkpoint.ResumeClaim,
-  binding : @checkpoint.ResumeBinding,
-  now_ms : Int64,
-  lease_ms : Int64,
-  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
-  guard self.current is Some((before, (run, policy, observation))) &&
-    source_read_identity_matches(self.checkpoint.artifact) &&
-    self.admit_resume(intent_id, claim, binding, now_ms) is Ok(_) &&
-    @checkpoint.resume_lease_deadline(now_ms, lease_ms) is Ok(expires) else {
-    return Err(ResumeFenceStale)
-  }
-  let next = effect_resume_claimed_checkpoint(
-    self.checkpoint,
-    claim,
-    expires,
-    false,
-  )
-  encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
-      effect_run_checkpoint_plan(before, body, [
-        { namespace_name: "client_runs", row: before, },
-      ])
-    },
-  )
-}
-
-///|
 /// Borrow the confirmed resolution row and the exact first claim candidate.
 pub fn ClientEffectResolutionResumeClaim::rows(
   self : ClientEffectResolutionResumeClaim,
 ) -> (ClientJournalPhysicalRow, Bytes) {
   (self.before, self.body)
-}
-
-///|
-/// The candidate's selected lease role. It supplies no physical acceptance.
-pub fn ClientEffectResolutionResumeClaim::permits_application(
-  self : ClientEffectResolutionResumeClaim,
-) -> Bool {
-  !self.settlement_only
 }
 
 ///|
@@ -1845,39 +1784,4 @@ fn effect_waiting_guards(
       },
     },
   ])
-}
-
-///|
-/// Reobserve the affected ordinary rows under this proof's same waiting
-/// original. A new body, revision, locator or witness needs a new admission.
-pub fn[E] ClientEffectResolutionProofChallenge::require_waiting(
-  self : ClientEffectResolutionProofChallenge,
-  read : (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E],
-  custody_lost : E,
-  observed_run~ : ClientJournalPhysicalRow? = None,
-) -> Result[Unit, E] {
-  guard self.original.waiting() is Some(waiting) &&
-    client_saved_submission_run_row(waiting.submission) is Some(run) else {
-    return Err(custody_lost)
-  }
-  let expected_run = observed_run.unwrap_or(run)
-  guard expected_run.key == run.key &&
-    (
-      expected_run.revision == run.revision ||
-      expected_run.revision == run.revision + 1L ||
-      expected_run.revision == run.revision + 2L
-    ) &&
-    effect_waiting_guards(waiting, expected_run) is Some(expected_rows) else {
-    return Err(custody_lost)
-  }
-  for { namespace_name, row: expected, } in expected_rows {
-    match read(namespace_name, expected.key, expected.body.length()) {
-      Ok(Some(actual)) if actual.key == expected.key &&
-        actual.revision == expected.revision &&
-        actual.body == expected.body => ()
-      Ok(_) => return Err(custody_lost)
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(())
 }

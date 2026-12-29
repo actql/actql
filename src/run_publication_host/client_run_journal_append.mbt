@@ -194,62 +194,6 @@ pub fn[E] prepare_client_run_journal_append(
 }
 
 ///|
-/// Prepare against the admitted indexed Store. The physical insert owns
-/// Definition uniqueness and can classify only an actual collision.
-pub fn[E] prepare_indexed_client_run_journal_append(
-  request : ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  max_records : Int32,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  validate_run : (ClientJournalPhysicalRow) -> Result[
-    ClientRunJournalInspection,
-    E,
-  ],
-  custody_lost : E,
-  local_policy_original : ClientLocalRunPolicyOriginal,
-  run_observation_originals : ClientRunObservationOriginals,
-  task_materials_cid : String?,
-  publication_policy_originals : String?,
-) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[E]] {
-  let issuance = match
-    journal_issuance_anchor(
-      "client_run_custody", max_records, read, custody_lost,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Observation(issue))
-  }
-  match
-    read_client_retained_run_journal(request, read, validate_run, custody_lost) {
-    Ok(Some(retained)) =>
-      if @publication.publication_contract_identity(
-          retained.original.definition,
-        ) !=
-        @publication.publication_contract_identity(definition) {
-        Err(ForeignRun)
-      } else {
-        Ok(Retained(retained))
-      }
-    Err(issue) => Err(issue)
-    Ok(None) => {
-      if issuance.0 == max_records {
-        return Err(CapacityExceeded)
-      }
-      encode_client_run_journal_append(
-        request,
-        definition,
-        issuance,
-        Some(local_policy_original),
-        Some(run_observation_originals),
-        task_materials_cid,
-        publication_policy_originals,
-        None,
-        None,
-      ).map(plan => Append(plan))
-    }
-  }
-}
-
-///|
 /// The original preparing row and all successor candidates for one captured
 /// Task Run. Only the physical Store can commit their compare-and-swap.
 pub struct ClientCapturedTaskFirstRunRows {

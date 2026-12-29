@@ -364,14 +364,6 @@ pub fn ClientNodeReferenceScope::submission_action(
 }
 
 ///|
-pub fn ClientLocalNodeValuesInstalledPolicy::can_answer_without_account(
-  self : Self,
-  scope : String,
-) -> Bool {
-  self.accountless_checkpoints && scope == self.authority_scope_cid
-}
-
-///|
 /// An HTTPS installation without a current Account can still serve its
 /// Checkpoints and static operations.
 pub fn ClientLocalNodeValuesInstalledPolicy::retained_https_read_only(
@@ -423,31 +415,6 @@ pub fn client_local_node_accountless_https_operation(
     | "resolve" => true
     _ => false
   }
-}
-
-///|
-/// Namespace diagnostics and validation-only providers keep the original
-/// preparation order on the combined Journal.
-pub fn client_local_node_model_prepares_before_write(
-  combined_model : Bool,
-  retained_effect_root : Bool,
-  mock_installation : Bool,
-  configured_source_model : Bool,
-  explicit_source_namespace : Bool,
-  providers_exist : Bool,
-  has_validation_only_provider : () -> Bool,
-) -> Bool {
-  combined_model &&
-  (
-    (
-      !retained_effect_root &&
-      !mock_installation &&
-      !configured_source_model &&
-      explicit_source_namespace
-    ) ||
-    !providers_exist ||
-    has_validation_only_provider()
-  )
 }
 
 ///|
@@ -515,15 +482,6 @@ pub fn client_local_node_values_allows_submission(
 }
 
 ///|
-pub fn ClientLocalNodeValuesInstalledPolicy::can_reuse_values_submission(
-  self : Self,
-) -> Bool {
-  self.account is ConfiguredAccount(_) &&
-  !self.accountless_checkpoints &&
-  !self.retained_https_read_only
-}
-
-///|
 pub fn client_local_node_values_submission_decision(
   selected : ClientLocalNodeValuesInstalledPolicy,
   current_account : @authorization.AdmittedAccountConfiguration,
@@ -581,78 +539,6 @@ pub fn client_local_node_values_installed_read_originals(
   String,
 ) {
   (selected.read, selected.result_policy, selected.adoption_cid)
-}
-
-///|
-/// Complete installed Result admission after the public Run-read gate.
-/// The selected publication and policy came from the same original Run Read.
-pub fn client_local_node_values_authorize_committed_result(
-  selected : ClientLocalNodeValuesInstalledPolicy,
-  saved : ClientLocalSavedRunOriginal,
-  original : CommittedReadContext,
-  account : @authorization.AdmittedAccountConfiguration,
-  result_name : String,
-) -> Bool {
-  let choice = selected.read
-  guard @publication.local_sdk_result_read_selection_uses_installed_result_authority(
-      choice,
-    ) &&
-    @publication.local_sdk_result_read_selection_accepts_name(
-      choice, result_name,
-    ) &&
-    !@publication.local_sdk_result_read_selection_uses_accepted_run_policy(
-      choice,
-    ) &&
-    client_local_run_policy_original_read_dependencies(saved.policy)
-    is Ok((adoption, read_cid)) &&
-    adoption == selected.adoption_cid &&
-    read_cid == @publication.local_sdk_result_read_selection_cid(choice) else {
-    return false
-  }
-  let (principal, connection, _) = client_local_node_values_installed_control(
-    selected,
-  )
-  guard client_local_authority_scope_body(
-      account, adoption, principal, connection,
-    )
-    is Ok(scope) &&
-    "sha256:" + @sha.hex(scope) == original.request.authority_scope_cid else {
-    return false
-  }
-  @authorization.local_result_read_authority_resource(
-    account,
-    {
-      principal,
-      connection,
-      resource: "result/" + result_name,
-      operation: "read",
-    },
-    true,
-  )
-  is Some(_)
-}
-
-///|
-/// Supply the existing managed issuer with the installed profile's dependencies
-/// and the exact deadlines from this Run's creation observation.
-pub fn client_local_node_values_retention_parameters(
-  selected : ClientLocalNodeValuesInstalledPolicy,
-  issued_at : String,
-) -> (String, String, String, String, String, String, String, String)? {
-  client_local_run_policy_retention_deadlines(selected.profile, issued_at).map(deadlines => {
-    let (available, deletion, extension, metadata) = deadlines
-    let profile = selected.profile
-    (
-      profile.retention_contract_cid,
-      profile.result_policy_cid,
-      profile.metadata_retention_policy_cid,
-      profile.clock_contract_cid,
-      available,
-      deletion,
-      extension,
-      metadata,
-    )
-  })
 }
 
 ///|

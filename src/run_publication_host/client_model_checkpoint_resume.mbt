@@ -392,25 +392,6 @@ fn ClientModelResumeLease::matches_resume_fence(
 }
 
 ///|
-/// The authorization inputs preserved with this Checkpoint and its verified
-/// answer. The returned observation does not enter any Model call.
-pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(
-  self : Self,
-  lease : ClientModelResumeLease,
-  scope_cid : String,
-  at_ms : Int64,
-) -> (ClientEffectCheckpointAuthorization, @checkpoint.ResumedApproval)? {
-  guard self.current is Some((_, (run, _, _))) &&
-    self.approval is Some(approval) &&
-    self.checkpoint.effect_authorization is Some(authorization) &&
-    !run.cancellation_requested() &&
-    lease.matches_current_claim(self.checkpoint, approval, scope_cid, at_ms) else {
-    return None
-  }
-  Some((authorization, approval))
-}
-
-///|
 /// Renew the same live generation. The original approval and its deadline
 /// stay in force, including while a resumed provider call is outstanding.
 pub fn ClientClosedModelCheckpointOriginal::renew_resume(
@@ -468,34 +449,6 @@ fn client_resume_reconciliation_wire(
 pub(all) enum ClientModelResumeStopEvidence {
   PhysicalStopAcknowledged
   RecoveredWithoutStopAcknowledgement
-}
-
-///|
-/// Close the stopped claim with its durable cancellation or unresolved Entry.
-pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(
-  self : Self,
-  lease : ClientModelResumeLease,
-  at : String,
-  unresolved : Bool,
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  custody_lost : E,
-  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-  evidence~ : ClientModelResumeStopEvidence = PhysicalStopAcknowledged,
-) -> Result[
-  ClientJournalPhysicalWritePlan?,
-  ClientEffectResolutionOriginalIssue,
-] {
-  self
-  .prepare_resume_stop_observation(
-    lease,
-    at,
-    unresolved,
-    read,
-    custody_lost,
-    fund,
-    evidence~,
-  )
-  .map(value => value.map(plan => plan.0))
 }
 
 ///|

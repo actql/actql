@@ -39,57 +39,6 @@ pub fn prepare_client_local_checkpoint_proof(
 }
 
 ///|
-/// Project only the explicit unit of the same admitted Run materials and its
-/// original Submission identity. Durable authentication and current custody
-/// remain with the Host/Journal; these identities cannot establish them.
-pub fn client_local_checkpoint_effect_subject(
-  materials : ClientEffectRunMaterials,
-  reference_wire : String,
-  checkpoint_wire : String,
-) -> Result[(String, String), ClientLocalCheckpointProofIssue] {
-  guard materials.request is Some(request) else { return Err(MissingRequest) }
-  let reference = match
-    admit_client_submission_reference_record(reference_wire) {
-    Ok(value) => value
-    Err(_) => return Err(SubmissionReference)
-  }
-  if !client_submission_reference_matches_request(reference, request) {
-    return Err(ForeignOriginal)
-  }
-  let checkpoint = match
-    admit_client_effect_review_checkpoint_binding(
-      materials.allowed,
-      materials.run_definition,
-      checkpoint_wire,
-      @checkpoint.installed_checkpoint_wire_limits(),
-    ) {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(
-        CheckpointBinding(
-          match issue {
-            Run(_) => "run"
-            Checkpoint(_) => "wire"
-            ForeignSubject => "subject"
-            UnsupportedReview => "review"
-            OriginalLifetime => "lifetime"
-          },
-        ),
-      )
-  }
-  let unit = match
-    client_effect_review_checkpoint_unit_definition_cid(
-      materials.allowed,
-      materials.run_definition,
-      checkpoint,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(CheckpointUnit)
-  }
-  Ok((client_submission_reference_record_request_id(reference), unit))
-}
-
-///|
 pub fn ClientLocalCheckpointProof::preimage(
   self : ClientLocalCheckpointProof,
 ) -> String {

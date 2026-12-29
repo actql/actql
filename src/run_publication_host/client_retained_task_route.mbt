@@ -190,13 +190,6 @@ pub fn client_retained_task_route_producer_dispatch(
 }
 
 ///|
-pub fn client_retained_task_route_physical(
-  value : ClientRetainedTaskRoute,
-) -> ClientTransferInput {
-  value.physical
-}
-
-///|
 pub fn client_retained_task_route_transfer(
   route : ClientRetainedTaskRoute,
 ) -> @transfer.RemoteTransferRequest {

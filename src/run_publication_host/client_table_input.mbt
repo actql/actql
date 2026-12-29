@@ -19,7 +19,6 @@ pub(all) enum ClientTableInputIssue {
 struct ClientTableInput {
   artifact : ClientEffectLocalResultArtifact
   identity : ClientEffectLocalIdentity
-  mapping : @effect.StorageMappingReference
   operation : @effect.TableOperation
   scope : @request_scope.LogicalRequestScope
 }
@@ -110,7 +109,7 @@ pub fn bind_client_table_input(
     ) {
     return Err(ForeignInput)
   }
-  Ok({ artifact, identity, mapping, operation, scope, })
+  Ok({ artifact, identity, operation, scope, })
 }
 
 ///|
@@ -118,13 +117,6 @@ pub fn client_table_input_operation(
   value : ClientTableInput,
 ) -> @effect.TableOperation {
   value.operation
-}
-
-///|
-pub fn client_table_input_mapping(
-  value : ClientTableInput,
-) -> @effect.StorageMappingReference {
-  value.mapping
 }
 
 ///|
@@ -206,32 +198,6 @@ pub fn bind_client_table_preview(
 }
 
 ///|
-pub fn client_table_preview_subject_cid(value : ClientTablePreview) -> String {
-  @publication.effect_preview_semantic_identity(
-    @strategy.captured_effect_preview_ledger_identity(value.preview),
-  )
-}
-
-///|
-pub fn client_table_preview_operation(
-  value : ClientTablePreview,
-) -> @effect.TableOperation {
-  value.input.operation
-}
-
-///|
-pub fn client_table_preview_ledger_identity(
-  value : ClientTablePreview,
-) -> @publication.EffectPreviewIdentity {
-  @strategy.captured_effect_preview_ledger_identity(value.preview)
-}
-
-///|
-pub fn client_table_preview_member_index(value : ClientTablePreview) -> Int32 {
-  value.member_index
-}
-
-///|
 /// Availability is a live fact and must be checked again at apply admission.
 pub fn client_table_preview_input_available(value : ClientTablePreview) -> Bool {
   match value.input.artifact.source {
@@ -248,29 +214,4 @@ pub fn client_table_preview_input_available(value : ClientTablePreview) -> Bool 
       )
       is Some(_)
   }
-}
-
-///|
-/// Settling saved response evidence remains possible after source release.
-/// The immutable export measurement, not caller input/current data, fixes the
-/// expected row count. This does not authorize dispatch or borrow a live input.
-pub fn client_table_preview_commit_outcome(
-  value : ClientTablePreview,
-  response_wire : String,
-  status_code : Int32,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, ClientTableInputIssue] {
-  @effect.project_table_commit_outcome(
-    value.input.operation,
-    response_wire,
-    status_code,
-    @execution.completed_relation_export_measurement(
-      value.input.artifact.export_receipt,
-    ).row_count.to_int64(),
-    max_bytes,
-    max_nodes,
-    max_depth,
-  ).map_err(issue => Commit(issue))
 }

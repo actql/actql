@@ -68,60 +68,6 @@ pub fn issue_source_free_client_effect_local_table_artifact(
 }
 
 ///|
-/// A private Table export uses its own occurrence and retained export proof;
-/// an equal public Result cannot replace it. Import provenance comes from the
-/// existing checked imported Invocation, not a caller-authored dependency list.
-pub fn issue_imported_client_effect_local_table_artifact(
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
-  member_index : Int32,
-  importing_input : @strategy.CapturedEffectTableInput,
-  importing_output : @execution.ManagedCompletedOutput[Int32],
-  importing_bridge : @execution.ManagedPublicationBridge[Int32],
-  preparation : @execution.CompletedTableInputRelationExportPreparation,
-  definition : ClientEffectLocalTableDefinition,
-  imported : ClientEffectImportedEvidence,
-  receipt : @execution.CompletedRelationExportReceipt,
-  retention : @publication.PublicationContract,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
-  run_invocation : @publication.PublicationContract,
-  observation : @publication.RunEvidenceValue,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  ClientEffectLocalResultArtifact,
-  ClientEffectLocalResultArtifactIssue,
-] {
-  if !client_effect_imported_evidence_matches_owner(imported, owner, inputs) {
-    return Err(ForeignOwner)
-  }
-  issue_client_effect_local_table_artifact(
-    owner,
-    inputs,
-    member_index,
-    importing_input,
-    importing_output,
-    importing_bridge,
-    preparation,
-    definition,
-    imported.invocation,
-    receipt,
-    retention,
-    admission,
-    run_definition,
-    run_invocation,
-    observation,
-    imported.relations.map(@publication.publication_contract_identity),
-    Some(imported.scope),
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn issue_client_effect_local_table_artifact(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,

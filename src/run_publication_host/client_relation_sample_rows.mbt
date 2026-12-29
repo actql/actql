@@ -111,25 +111,6 @@ pub struct ClientRelationSampleStartFacts {
 }
 
 ///|
-/// The authenticated Saved Run supplies scope, plan and lifetime. The
-/// Sample row supplies the original admitted profile and physical revision.
-pub fn[E] read_client_relation_sample_start(
-  saved : ClientLocalSavedRunOriginal,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  absent : E,
-  include_lookup_expiry : Bool,
-) -> Result[ClientRelationSampleStartFacts, E] {
-  saved
-  .debug_observation()
-  .sample_start(
-    saved.snapshot.record.reference,
-    read,
-    absent,
-    include_lookup_expiry,
-  )
-}
-
-///|
 /// The original Submission and physical claim select the same point whether
 /// this Read belongs to the active driver or a later process.
 pub fn[E] ClientJournalDebugObservation::sample_start(

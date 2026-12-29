@@ -250,48 +250,6 @@ pub fn prepare_client_infer_item_limit(
 }
 
 ///|
-/// Read the actual checked Host policy, never an adapter default. This is one
-/// physical admission candidate, not the complete inference Plan envelope.
-pub fn prepared_client_infer_host_item_ceiling(
-  value : PreparedClientProgram,
-  step : Int32,
-) -> Result[Int64, ClientInferHostCapacityIssue] {
-  prepared_client_infer_host_ceiling(
-    value,
-    step,
-    "max_infer_items",
-    MissingItemCeiling,
-  )
-}
-
-///|
-/// Read the checked per-item request ceiling for bounded physical preflight.
-pub fn prepared_client_infer_host_request_ceiling(
-  value : PreparedClientProgram,
-  step : Int32,
-) -> Result[Int64, ClientInferHostCapacityIssue] {
-  prepared_client_infer_host_ceiling(
-    value,
-    step,
-    "max_model_request_bytes_per_item",
-    MissingRequestCeiling,
-  )
-}
-
-///|
-fn prepared_client_infer_host_ceiling(
-  value : PreparedClientProgram,
-  step : Int32,
-  field : String,
-  missing : ClientInferHostCapacityIssue,
-) -> Result[Int64, ClientInferHostCapacityIssue] {
-  if client_infer_metadata_owner(value, 0, step) is None {
-    return Err(UnsupportedProgram)
-  }
-  read_client_infer_host_ceiling(value, field, missing)
-}
-
-///|
 fn read_client_infer_host_ceiling(
   value : PreparedClientProgram,
   field : String,

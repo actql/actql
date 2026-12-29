@@ -15,16 +15,6 @@ const CLIENT_EFFECT_TARGET_ORIGINAL_ENVELOPE_MAX_BYTES : Int32 = 6 *
 const CLIENT_EFFECT_TARGET_ORIGINAL_MAX_DEPTH : Int32 = 64
 
 ///|
-/// Physical conversion ceilings of this existing DATA boundary, not funding.
-pub fn client_effect_target_original_codec_limits() -> Array[Int32] {
-  [
-    CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES,
-    CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES,
-    CLIENT_EFFECT_TARGET_ORIGINAL_MAX_DEPTH,
-  ]
-}
-
-///|
 priv suberror ClientEffectTargetOriginalStop {
   InvalidUpdateTargetOriginal
 }
@@ -413,81 +403,6 @@ pub fn client_effect_target_original_data_equal(
     client_effect_target_original_canonical(right)
   catch {
     _ => false
-  }
-}
-
-///|
-/// Compatibility projection for the existing saved DATA reader. It does not
-/// issue an original selection: only the prepared Owner above can do that.
-pub fn client_effect_target_selection_data_cid(
-  wire : String,
-) -> Result[String, ClientEffectUpdateTargetIssue] {
-  try {
-    let values = @decode.elements(client_effect_target_original_cursor(wire)).unwrap_or_else(() => {
-        raise InvalidUpdateTargetOriginal
-      },
-    )
-    if values.is_empty() || values.length() > 1024 {
-      raise InvalidUpdateTargetOriginal
-    }
-    let mut bytes = 2
-    for value in values {
-      let object = @decode.closed_object(value, [
-        "stage_index", "effect_id", "target_ref", "mapping_ref", "mapping_cid", "check_environment_cid",
-        "installation_binding_cid", "installation_owner_cid",
-      ]).unwrap_or_else(() => raise InvalidUpdateTargetOriginal)
-      let stage = @decode.safe_integer(
-        @decode.required(object, "stage_index").unwrap_or_else(() => {
-          raise InvalidUpdateTargetOriginal
-        }),
-      ).unwrap_or_else(() => raise InvalidUpdateTargetOriginal)
-      if stage < 0L {
-        raise InvalidUpdateTargetOriginal
-      }
-      bytes += 256
-      for
-        key in [
-          "effect_id", "target_ref", "mapping_ref", "mapping_cid", "check_environment_cid",
-          "installation_binding_cid", "installation_owner_cid",
-        ] {
-        bytes += client_effect_target_original_string_bytes(
-          client_effect_target_original_text(object, key),
-        )
-      }
-      if bytes > CLIENT_EFFECT_TARGET_ORIGINAL_MAX_BYTES {
-        raise InvalidUpdateTargetOriginal
-      }
-    }
-    let canonical = client_effect_target_original_canonical(wire)
-    Ok("sha256:" + @sha.hex(@utf8.encode(canonical)))
-  } catch {
-    _ => Err(InvalidMaterials)
-  }
-}
-
-///|
-pub fn client_effect_target_run_selection_cid(
-  wire : String,
-) -> Result[Array[String], ClientEffectUpdateTargetIssue] {
-  try {
-    let object = @decode.open_object(client_effect_target_original_cursor(wire)).unwrap_or_else(() => {
-        raise InvalidUpdateTargetOriginal
-      },
-    )
-    match @decode.lookup(object, "effect_target_selections_cid") {
-      None => Ok([])
-      Some(value) => {
-        let cid = @decode.text(value).unwrap_or_else(() => {
-          raise InvalidUpdateTargetOriginal
-        })
-        if !valid_client_request_cid(cid) {
-          raise InvalidUpdateTargetOriginal
-        }
-        Ok([cid])
-      }
-    }
-  } catch {
-    _ => Err(InvalidMaterials)
   }
 }
 

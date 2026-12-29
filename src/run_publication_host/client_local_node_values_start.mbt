@@ -47,22 +47,6 @@ pub fn ClientLocalNodeValuesObservedStartStep::revision(self : Self) -> Int64 {
 }
 
 ///|
-/// Read the output inventory from the original Task or Model compilation.
-pub fn ClientLocalNodeValuesStartStep::captured_result_names(
-  self : Self,
-  definition : @publication.PublicationContract,
-) -> Array[String] {
-  let original = self.pending
-  guard self.physical &&
-    @publication.publication_contract_identity(original.definition) ==
-    @publication.publication_contract_identity(definition) &&
-    original.companion is Compiled(compiled) else {
-    return []
-  }
-  client_compiled_run_result_names(compiled)
-}
-
-///|
 pub(all) enum ClientLocalNodeValuesStartIssue[E] {
   Observation(E)
   Start(ClientRunStartIssue)
@@ -764,24 +748,6 @@ pub fn ClientLocalNodeValuesStartStep::retained_reservation(
   self : Self,
 ) -> Bool {
   self.retained_reservation
-}
-
-///|
-/// Borrow the immutable Source acquisition selected by this Run's physical
-/// start. The caller must compare the row inside the capture's Write.
-pub fn ClientLocalNodeValuesStartStep::source_capture_original(
-  self : Self,
-  request : ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-) -> ClientJournalPhysicalExactRow? {
-  guard self.physical &&
-    client_request_identity_relation(request, self.pending.request)
-    is SameRequest &&
-    @publication.publication_contract_identity(definition) ==
-    @publication.publication_contract_identity(self.pending.definition) else {
-    return None
-  }
-  self.pending.source_original
 }
 
 ///|

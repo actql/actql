@@ -396,51 +396,6 @@ pub fn client_effect_model_acquired_direct_sources(
 }
 
 ///|
-/// Borrow the original compiler-issued Lookup barrier preimage. The same
-/// live lookup retains its complete protocol evidence; this is semantic DATA,
-/// not a fresh compiler, dependency admission, current permission or custody.
-pub fn client_effect_model_acquired_lookup_barrier(
-  value : ClientEffectModelAcquiredEvidence,
-) -> (String, String)? {
-  guard value.keyed is Some((lookup, completed)) &&
-    !lookup.closed &&
-    lookup.left.lookup_issue is None &&
-    lookup.native_completion is Some(original) &&
-    physical_equal(original, completed) &&
-    value.call_scope.plan.keyed is Some(component) else {
-    return None
-  }
-  Some(
-    (
-      component.barrier.logical_cid,
-      @encode.document_text(component.barrier_body),
-    ),
-  )
-}
-
-///|
-/// Borrow the complete original closure frozen before the Model Read. Its
-/// original lookup retains all semantic bodies through the existing lifetime;
-/// a copy of the pointer array cannot mutate that private retained inventory.
-pub fn client_effect_model_acquired_lookup_dependency_bodies(
-  value : ClientEffectModelAcquiredEvidence,
-) -> Result[
-  Array[@publication.CapturedEffectDependencyBody],
-  ClientEffectLocalResultArtifactIssue,
-] {
-  guard value.keyed is Some((lookup, completed)) else { return Ok([]) }
-  guard !lookup.closed &&
-    lookup.left.lookup_issue is None &&
-    lookup.native_completion is Some(same) &&
-    physical_equal(same, completed) &&
-    lookup.native_sources is Some(state) &&
-    state.dependency_bodies is Some(bodies) else {
-    return Err(ForeignOwner)
-  }
-  Ok(bodies.copy())
-}
-
-///|
 /// Numerical funding for the original Model Artifact issuer. The first
 /// callback backs the relation vector and measuring sinks; the second backs
 /// the measured contracts while those controls are still owned.

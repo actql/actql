@@ -20,7 +20,6 @@ struct ClientEffectLocalIdentity {
   member_index : Int32
   artifact : ClientEffectLocalResultArtifact
   cid : String
-  wire : String
 }
 
 ///|
@@ -232,7 +231,7 @@ pub fn issue_source_free_client_effect_local_identity(
   ) catch {
     _ => return Err(Encoding)
   }
-  let (wire, actual_bytes, actual_nodes, actual_depth) = @encode.finish_text_usage(
+  let (_, actual_bytes, actual_nodes, actual_depth) = @encode.finish_text_usage(
     writer,
   ) catch {
     _ => return Err(Encoding)
@@ -241,7 +240,7 @@ pub fn issue_source_free_client_effect_local_identity(
     usage != (actual_bytes, actual_nodes, actual_depth) {
     return Err(Encoding)
   }
-  Ok({ owner, member_index, artifact, cid, wire, })
+  Ok({ owner, member_index, artifact, cid, })
 }
 
 ///|
@@ -342,13 +341,6 @@ pub fn client_effect_local_identity_cid(
   identity : ClientEffectLocalIdentity,
 ) -> String {
   identity.cid
-}
-
-///|
-pub fn client_effect_local_identity_json(
-  identity : ClientEffectLocalIdentity,
-) -> String {
-  identity.wire
 }
 
 ///|

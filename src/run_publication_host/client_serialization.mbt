@@ -15,16 +15,6 @@ pub fn prepared_client_serialization_occurrences(
 }
 
 ///|
-/// Collect the same checked coordinates directly into the caller's carrier.
-pub fn[T] prepared_client_serialization_occurrences_into(
-  owner : PreparedClientProgram,
-  make : () -> T,
-  append : (T, (Int32, Int32)) -> Unit,
-) -> T {
-  client_graph_serialization_occurrences_into(owner.graph, make, append)
-}
-
-///|
 /// Enumerate the original checked Effect graph without exposing an Effect-free
 /// owner or manufacturing another preparation for physical task selection.
 pub fn prepared_client_effect_serialization_occurrences(
@@ -158,14 +148,6 @@ pub fn client_serialization_input_rows(
   value : ClientSerializationInput,
 ) -> Int32 {
   value.rows
-}
-
-///|
-pub fn client_serialization_input_matches_encoder(
-  input : ClientSerializationInput,
-  encoder : @publication.ContentByteEncoder,
-) -> Bool {
-  physical_equal(input.encoder, encoder)
 }
 
 ///|

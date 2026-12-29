@@ -1957,36 +1957,6 @@ pub fn issue_prepared_client_result_schema(
 }
 
 ///|
-pub fn issue_prepared_client_task_output_schema(
-  value : PreparedClientProgram,
-  task : Int32,
-  sequence_limits : @lower.SequenceLimits,
-  schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[@execution.RelationSchemaIdentity, ClientTaskOutputSchemaIssue] {
-  match
-    issue_prepared_client_task_fragment(
-      value, task, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Fragment(issue))
-  }
-  guard @strategy.graph_task_owner(value.graph, task) is Some(owner) else {
-    return Err(MissingCheckedOutput)
-  }
-  let prepared = @lower.bound_preparation(owner)
-  guard client_task_output_target(value.graph, task) is Some(target) &&
-    @lower.preparation_schema_at(prepared, target) is Some(schema) else {
-    return Err(MissingCheckedOutput)
-  }
-  @execution.identify_relation_schema(schema, schema_limits).map_err(issue => {
-    Identity(issue)
-  })
-}
-
-///|
 /// Reparse the owner-emitted pipeline under the pinned canonical JSON rules
 /// before exposing its logical CID to a compiler. No caller-supplied AoA body
 /// or claimed CID enters this operation.

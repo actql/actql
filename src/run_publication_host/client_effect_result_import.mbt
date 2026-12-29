@@ -216,31 +216,6 @@ pub fn client_effect_result_import_observation_retained_capacity(
 }
 
 ///|
-/// Imported-input Units need every checked input observation, including
-/// inputs not referenced by the final Result. This entry does not admit
-/// additional external acquisition contracts or caller-provided CID lists.
-pub fn issue_imported_client_effect_local_invocation(
-  owner : PreparedClientEffectComputation,
-  inputs : @strategy.CapturedEffectInputs,
-  unit : Int32,
-  observations : Array[ClientEffectResultImportObservation],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
-  issue_imported_client_effect_local_invocation_body(
-    owner,
-    inputs,
-    unit,
-    observations,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    None,
-  )
-}
-
-///|
 fn issue_imported_client_effect_local_invocation_body(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,

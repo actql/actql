@@ -1,45 +1,10 @@
 ///|
-pub(all) struct ClientStoredRunPlanWires {
-  fields : Int32
-  compiled : String?
-  view : String?
-}
-
-///|
 pub(all) enum ClientStoredRunPlanIssue {
   InvalidOriginal
   InvalidCompiledPlan
   ForeignPlan
   InvalidLogicalMap
   ForeignLogicalMap
-}
-
-///|
-fn read_saved_run_plan_view(
-  original : ClientStoredRunPlanWires,
-  definition : @publication.PublicationContract,
-  program_cid : String,
-  limits : (Int32, Int32, Int32),
-) -> Result[@canonical.CanonicalValue, ClientStoredRunPlanIssue] {
-  let (bytes, nodes, depth) = limits
-  guard original.fields == 2 &&
-    original.compiled is Some(compiled) &&
-    original.view is Some(wire) &&
-    @scalar.utf8_length_within(compiled, bytes) is Some(_) &&
-    @scalar.utf8_length_within(wire, bytes) is Some(_) &&
-    bytes > 0 &&
-    nodes > 0 &&
-    depth > 0 else {
-    return Err(InvalidOriginal)
-  }
-  let plan = match
-    @publication.admit_publication_contract(
-      "compiled_plan", compiled, bytes, nodes, depth,
-    ) {
-    Ok(plan) => plan
-    Err(_) => return Err(InvalidCompiledPlan)
-  }
-  read_bound_run_plan_view(plan, wire, definition, program_cid, limits)
 }
 
 ///|
@@ -107,17 +72,4 @@ pub fn client_check_retained_run_plan_limits(
     program_cid,
     limits,
   ).map(_ => ())
-}
-
-///|
-/// Sampling consumes the same checked original without the Run Plan envelope.
-pub fn client_read_stored_run_plan_wire(
-  original : ClientStoredRunPlanWires,
-  definition : @publication.PublicationContract,
-  program_cid : String,
-  limits : (Int32, Int32, Int32),
-) -> Result[String, ClientStoredRunPlanIssue] {
-  read_saved_run_plan_view(original, definition, program_cid, limits).map(_ => {
-    original.view.unwrap()
-  })
 }

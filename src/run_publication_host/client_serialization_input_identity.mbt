@@ -273,10 +273,3 @@ fn bind_client_serialization_input_identity_owned(
     "content_input_artifact", body, max_wire_bytes, max_nodes, max_depth,
   ).map(artifact => { run, input, artifact, original, })
 }
-
-///|
-pub fn client_serialization_input_artifact(
-  evidence : ClientSerializationInputEvidence,
-) -> @publication.RunEvidenceValue {
-  evidence.artifact
-}

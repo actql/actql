@@ -101,13 +101,6 @@ pub fn client_execution_material_template_cid(
 }
 
 ///|
-pub fn client_execution_material_template_wire(
-  value : ClientExecutionMaterial,
-) -> String {
-  value.invocation_template_wire
-}
-
-///|
 /// Bind source, parameter and Result identities to the exact compiler
 /// manifests, AoA contract and checked template. The Result map is issued
 /// from checked declarations, rather than accepted as caller-supplied CIDs.

@@ -27,29 +27,6 @@ fn client_captured_content_schema_media_matches(
 }
 
 ///|
-pub fn prepare_client_captured_content(
-  acquisition : ClientKeyedAcquisition,
-  request : ClientKeyedRequest,
-  binding_wire : String,
-  media_type : String,
-  content_cid : String,
-  size_bytes : Int32,
-  limits : @values.ReferenceLimits,
-) -> Result[ClientCapturedContent, @publication.GeneratedContentReferenceIssue] {
-  let facts = match
-    client_captured_content_request_facts(acquisition, request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  @publication.parse_content_reference_binding(binding_wire, limits).bind(binding => {
-    prepare_client_captured_content_bound(
-      acquisition, request, facts, binding, media_type, content_cid, size_bytes,
-      limits,
-    )
-  })
-}
-
-///|
 fn client_captured_content_request_facts(
   acquisition : ClientKeyedAcquisition,
   request : ClientKeyedRequest,
@@ -576,40 +553,4 @@ pub fn prepare_client_captured_content_storage(
     pending,
     retired,
   })
-}
-
-///|
-pub fn client_pending_captured_content_storage(
-  holding : String,
-  body : Bytes,
-  max_record_bytes : Int32,
-) -> ClientCapturedContentStoragePlan? {
-  guard @source.parse_json_bytes_preserving(body, {
-      max_input_bytes: max_record_bytes,
-      max_nodes: 5,
-      max_depth: 2,
-    })
-    is Ok(parsed) &&
-    @decode.admit(parsed, {
-      max_nodes: 5,
-      max_depth: 2,
-      max_string_bytes: max_record_bytes,
-      max_total_string_bytes: max_record_bytes,
-    })
-    is Ok(fields) &&
-    @decode.array_length(fields) == Some(4) else {
-    return None
-  }
-  let text = index => {
-    @decode.element_at(fields, index).bind(value => {
-      @decode.text(value).to_option()
-    })
-  }
-  guard text(2) is Some(wire) &&
-    prepare_client_captured_content_storage(holding, wire, max_record_bytes)
-    is Ok(plan) &&
-    plan.pending == body else {
-    return None
-  }
-  Some(plan)
 }

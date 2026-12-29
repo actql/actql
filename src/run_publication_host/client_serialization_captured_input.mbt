@@ -46,46 +46,6 @@ pub fn admit_client_serialization_captured_input(
 }
 
 ///|
-/// Borrow the Source observation through the exact admitted Effect component.
-/// Its retained private graph view is reused, never recreated or rechecked as
-/// an Effect-free Program. The existing capture validator owns all evidence.
-pub fn admit_client_effect_serialization_captured_input(
-  run : ClientCompiledRun,
-  owner : PreparedClientEffectComputation,
-  source : @query.CapturedInputSource,
-  identity : @query.CapturedSourceRelationIdentity,
-  requirement : @planning.QueryRequirement,
-  logical : @publication.RunEvidenceValue,
-  source_evidence : @publication.RunEvidenceValue,
-  authority_scope_cid : String,
-  started_at : String,
-  completed_at : String,
-) -> Result[
-  ClientSerializationCapturedInput,
-  @publication.RunEvidenceValueIssue,
-] {
-  guard run.compilation is Effects(allowed) &&
-    physical_equal(allowed.compilation.owner, owner) &&
-    client_compiled_run_serialization(run) is Some(component) else {
-    return Err(
-      @publication.RunEvidenceReferenceMismatch("content_effect_owner"),
-    )
-  }
-  admit_client_serialization_captured_input(
-    run.owner,
-    component,
-    source,
-    identity,
-    requirement,
-    logical,
-    source_evidence,
-    authority_scope_cid,
-    started_at,
-    completed_at,
-  )
-}
-
-///|
 /// Borrow a completed whole Source through its original checked acquisition.
 /// Whole input has no Query requirement or residual; the same captured-input
 /// record and observation constructor retain its existing custody and policy.

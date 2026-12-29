@@ -91,42 +91,6 @@ pub fn issue_prepared_client_direct_values_result_root(
 }
 
 ///|
-/// Bind a checked Result to any checked task output with no remaining
-/// projection or ordering operation.
-pub fn issue_prepared_client_direct_task_result_root(
-  value : PreparedClientProgram,
-  result : Int32,
-  sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientDirectResultRoot, ClientDirectResultRootIssue] {
-  if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
-    return Err(InvalidLimits)
-  }
-  guard @strategy.graph_result_task(value.graph, result) is Some(task) else {
-    return Err(MissingResult)
-  }
-  let fragment = match
-    issue_prepared_client_task_fragment(
-      value, task, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(fragment) => fragment
-    Err(issue) => return Err(TaskFragment(issue))
-  }
-  issue_prepared_client_direct_result_root_for_output(
-    value,
-    result,
-    client_task_fragment_node_id(fragment),
-    client_task_fragment_output_port(fragment),
-    client_task_fragment_output_contract_cid(fragment),
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn issue_prepared_client_direct_result_root_for_output(
   value : PreparedClientProgram,
   result : Int32,

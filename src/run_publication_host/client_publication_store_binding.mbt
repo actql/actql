@@ -57,21 +57,6 @@ pub fn client_publication_logical_store_binding(
 }
 
 ///|
-/// The configured Node Store already retains an authority for its original
-/// root and owner. It has no combined Journal installation id.
-pub fn client_publication_configured_store_binding(
-  authority : String,
-) -> Result[
-  ClientPublicationLogicalStoreBinding,
-  ClientPublicationStoreBindingIssue,
-] {
-  guard valid_client_request_cid(authority) else { return Err(Encoding) }
-  publication_store_binding_body(["local", authority]).map(original => {
-    original,
-  })
-}
-
-///|
 pub fn ClientPublicationLogicalStoreBinding::wire(
   self : ClientPublicationLogicalStoreBinding,
 ) -> String {

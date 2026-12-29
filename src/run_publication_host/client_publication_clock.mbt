@@ -66,21 +66,6 @@ fn observe_client_publication_clock(
 }
 
 ///|
-pub fn ClientPublicationClockConfirmation::permits_observation(
-  self : Self,
-  key : String,
-  prior : Bytes?,
-  observed_at : String,
-) -> Bool {
-  observe_client_publication_clock(
-    prior,
-    observed_at,
-    confirmed_floor=self.confirmed.get(key),
-  )
-  is ClockPermitted(_)
-}
-
-///|
 pub fn admit_client_publication_clock_sample(
   observed_at : String,
 ) -> ClientPublicationClockSample? {

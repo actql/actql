@@ -28,34 +28,8 @@ pub(all) enum ClientTaskFragmentAdmissionIssue {
 }
 
 ///|
-pub fn client_task_fragment_wire(value : ClientTaskFragmentNode) -> String {
-  value.wire
-}
-
-///|
 pub fn client_task_fragment_node_id(value : ClientTaskFragmentNode) -> String {
   value.node_id
-}
-
-///|
-pub fn client_task_fragment_output_port(
-  value : ClientTaskFragmentNode,
-) -> String {
-  value.output_port
-}
-
-///|
-pub fn client_task_fragment_logical_cid(
-  value : ClientTaskFragmentNode,
-) -> String {
-  value.logical_cid
-}
-
-///|
-pub fn client_task_fragment_output_contract_cid(
-  value : ClientTaskFragmentNode,
-) -> String {
-  value.output_contract_cid
 }
 
 ///|

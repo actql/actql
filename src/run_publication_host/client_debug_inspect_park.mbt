@@ -23,16 +23,6 @@ pub fn client_static_plan_limits_valid(
 }
 
 ///|
-/// Bound both nested RunRefs and the displayed Run ID by their UTF-16 widths.
-/// The fixed area includes scalar framing, CIDs, timestamps and delivery.
-pub fn client_inspect_park_bytes(
-  namespace_units : Double,
-  run_id_units : Double,
-) -> Double {
-  2.0 * (2112.0 + 6.0 * (namespace_units + run_id_units))
-}
-
-///|
 pub fn client_inspect_park_wire(
   wire : String,
   paused_at : String,

@@ -203,31 +203,6 @@ fn[E] observe_client_effect_completion_index(
 }
 
 ///|
-/// The selected Saved reader already checked the complete applied witness and
-/// original index in its enclosing snapshot. Borrow only that Preview name.
-pub fn client_completed_effect_file_preview(
-  row : ClientJournalPhysicalRow,
-  run : ClientRunJournalEncoding,
-) -> String? {
-  guard run.checkpoint is Some(wire) &&
-    run.effect_material_originals is Some(_) &&
-    decode_client_checkpoint_journal_row(
-      wire,
-      run.definition,
-      client_effect_ledger_wire_limits(),
-    )
-    is Ok(checkpoint) &&
-    checkpoint.state.status == @publication.Succeeded &&
-    checkpoint.resume_intent is Some(intent) &&
-    intent.state == @checkpoint.ResumeCompleted &&
-    !checkpoint.effect_ledger.is_empty() &&
-    row.revision == 6L + checkpoint.effect_ledger.length().to_int64() else {
-    return None
-  }
-  Some(checkpoint.artifact.checkpoint.required_artifact_cid)
-}
-
-///|
 fn client_effect_publication_anchor(
   definition : String,
   checkpoint : String,

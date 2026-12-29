@@ -50,30 +50,6 @@ pub fn issue_prepared_client_infer_bound_template(
 }
 
 ///|
-/// Bind an arbitrary checked Effect-free task graph with no opaque
-/// declarations. Physical source evidence is supplied by the Observation Set
-/// after capture; this template does not authorize a provider read.
-pub fn issue_prepared_client_task_bound_template(
-  value : PreparedClientProgram,
-  manifests : ClientCompilationManifests,
-  sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[@publication.RunEvidenceValue, ClientTaskBoundTemplateIssue] {
-  match
-    issue_prepared_client_task_plan_graph(
-      value, sequence_limits, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Graph(issue))
-  }
-  issue_client_task_bound_template(
-    value, manifests, max_wire_bytes, max_nodes, max_depth,
-  )
-}
-
-///|
 fn issue_client_task_bound_template(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,

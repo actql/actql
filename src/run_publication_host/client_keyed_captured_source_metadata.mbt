@@ -1,36 +1,4 @@
 ///|
-/// Bind the SAME already-captured Query metadata before request planning.
-/// The actual original Source supplied identity/logical/observation once;
-/// neither the Source scan nor its observation issuer is repeated here.
-pub fn bind_client_keyed_query_source_metadata(
-  lookup : ClientKeyedLookupInput,
-  index : Int32,
-  requirement : @planning.QueryRequirement,
-  identity : @query.CapturedSourceRelationIdentity,
-  logical : @publication.RunEvidenceValue,
-  observation : @publication.RunEvidenceValue,
-  request : ClientRequestIdentity,
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
-  bind_client_keyed_captured_source_metadata(
-    lookup,
-    index,
-    Query(requirement),
-    identity,
-    logical,
-    observation,
-    request,
-    retention,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 /// The original complete-input capture retains its SourceAcquisition. Derive
 /// that original from the lookup's existing captured inventory, never a caller
 /// Query substitute, reported coordinate or a reconstructed Source check.

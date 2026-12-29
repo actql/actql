@@ -195,20 +195,6 @@ pub fn client_infer_plan_graph_coordinates(
 }
 
 ///|
-pub fn client_infer_plan_graph_input_cid(
-  value : ClientInferPlanGraph,
-) -> String {
-  value.input_fragment_cid
-}
-
-///|
-pub fn client_infer_plan_graph_request_wire(
-  value : ClientInferPlanGraph,
-) -> String {
-  value.request_wire
-}
-
-///|
 pub fn client_infer_plan_graph_request_cid(
   value : ClientInferPlanGraph,
 ) -> String {

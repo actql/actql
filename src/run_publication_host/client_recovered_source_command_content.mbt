@@ -46,17 +46,6 @@ pub fn client_effect_keyed_original_source_evidence_facts(
 }
 
 ///|
-pub fn client_effect_keyed_original_source_evidence_facts_fixed(
-  original : ClientEffectKeyedOriginal,
-  owner : PreparedClientEffectComputation,
-  request : ClientRequestIdentity,
-) -> Result[FixedArray[String], ClientEffectCommandContentIssue] {
-  client_effect_keyed_original_source_evidence_facts_into(
-    original, owner, request, @planning.query_source_evidence_fact_values_fixed,
-  )
-}
-
-///|
 fn[A] client_effect_keyed_original_source_evidence_facts_into(
   original : ClientEffectKeyedOriginal,
   owner : PreparedClientEffectComputation,
@@ -305,30 +294,6 @@ pub fn recovered_client_effect_source_command_content_matches(
   original.row == row &&
   original.input_name == input_name &&
   recovered_client_effect_source_command_content_current(value)
-}
-
-///|
-pub fn recovered_client_effect_source_command_content_matches_issued(
-  value : RecoveredClientEffectSourceCommandContent,
-  content : @values.CheckedValue,
-) -> Bool {
-  guard value.original is Some(original) &&
-    content.value is @values.Reference(reference) else {
-    return false
-  }
-  physical_equal(reference, original.reference) &&
-  recovered_client_effect_source_command_content_current(value)
-}
-
-///|
-pub fn recovered_client_effect_source_command_content_wire(
-  value : RecoveredClientEffectSourceCommandContent,
-) -> Result[String, ClientEffectCommandContentIssue] {
-  if !recovered_client_effect_source_command_content_current(value) {
-    return Err(Unavailable)
-  }
-  guard value.original is Some(original) else { return Err(Unavailable) }
-  Ok(@values.reference_wire(original.reference))
 }
 
 ///|

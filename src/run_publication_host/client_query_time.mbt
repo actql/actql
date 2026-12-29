@@ -358,29 +358,6 @@ pub fn restore_client_effect_query_evaluation_time(
 }
 
 ///|
-pub fn restore_client_query_evaluation_time(
-  owner : PreparedClientProgram,
-  compilation : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  request : ClientRequestIdentity,
-) -> Result[@publication.QueryEvaluationTime, ClientQueryTimeIssue] {
-  if !client_compiled_run_matches(compilation, owner) ||
-    check_client_compiled_run_definition(compilation, definition) is Err(_) {
-    return Err(ForeignRun)
-  }
-  guard @publication.run_definition_lifetime(definition) is Some((created, _)) else {
-    return Err(ForeignRun)
-  }
-  let preparation = match prepare_client_query_time(owner, request, created) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  bind_client_query_evaluation_time(
-    preparation, owner, compilation, definition, request,
-  )
-}
-
-///|
 pub fn restore_client_effect_query_time_preparation(
   owner : PreparedClientEffectComputation,
   allowed : ClientEffectAllowedRun,

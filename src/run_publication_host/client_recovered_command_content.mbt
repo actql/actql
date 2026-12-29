@@ -233,30 +233,6 @@ pub fn recovered_client_effect_command_content_matches(
 }
 
 ///|
-pub fn recovered_client_effect_command_content_matches_issued(
-  value : RecoveredClientEffectCommandContent,
-  content : @values.CheckedValue,
-) -> Bool {
-  guard value.original is Some(original) &&
-    content.value is @values.Reference(reference) else {
-    return false
-  }
-  physical_equal(reference, original.reference) &&
-  recovered_client_effect_command_content_current(value)
-}
-
-///|
-pub fn recovered_client_effect_command_content_wire(
-  value : RecoveredClientEffectCommandContent,
-) -> Result[String, ClientEffectCommandContentIssue] {
-  if !recovered_client_effect_command_content_current(value) {
-    return Err(Unavailable)
-  }
-  guard value.original is Some(original) else { return Err(Unavailable) }
-  Ok(@values.reference_wire(original.reference))
-}
-
-///|
 /// Alias release only. Physical readers and Store holdings remain with their
 /// original parent; there is deliberately no reconstructed workspace borrower.
 pub fn release_recovered_client_effect_command_content(

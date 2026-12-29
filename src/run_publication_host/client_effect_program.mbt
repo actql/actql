@@ -640,39 +640,6 @@ pub fn open_prepared_source_free_client_effect_run(
 }
 
 ///|
-/// Open the same checked Effect Run over one Host-retained acquisition. The
-/// source owner must remain live until its computed consumers and Effect input
-/// holdings are independently retained or released.
-pub fn open_prepared_captured_client_effect_run(
-  value : PreparedClientEffectRun,
-  source : @query.CapturedInputSource,
-  limits : @resources.LedgerLimits,
-) -> Result[@strategy.CapturedEffectRunDAG, ClientRunOpenIssue] {
-  let ledger = match @resources.create_ledger(limits) {
-    Ok(value) => value
-    Err(issue) => return Err(Ledger(issue))
-  }
-  @strategy.open_captured_effect_run_dag(value.checked, source, ledger).map_err(issue => {
-      Run(issue)
-    },
-  )
-}
-
-///|
-/// Acquisition and its registered Content family retain the original ledger.
-/// The existing checked Source binding still decides whether Compute can open.
-pub fn open_prepared_accounted_captured_client_effect_run(
-  value : PreparedClientEffectRun,
-  source : @query.CapturedInputSource,
-  ledger : @resources.Ledger,
-) -> Result[@strategy.CapturedEffectRunDAG, ClientRunOpenIssue] {
-  @strategy.open_captured_effect_run_dag(value.checked, source, ledger).map_err(issue => {
-      Run(issue)
-    },
-  )
-}
-
-///|
 /// The two acquisition owners transfer their existing ledger and original
 /// captures; opening Compute must not re-account them on a fresh ledger.
 pub fn open_prepared_multi_captured_client_effect_run(

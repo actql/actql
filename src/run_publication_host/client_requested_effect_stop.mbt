@@ -446,24 +446,3 @@ pub fn seal_client_requested_effect_stop(
   }
   @checkpoint.seal_checkpoint(body, limits).map_err(issue => Checkpoint(issue))
 }
-
-///|
-/// Admit the existing closed Checkpoint body codec before applying the original
-/// requested-stop binding. Canonicalization/CID generation stays in that Owner.
-pub fn seal_client_requested_effect_stop_body(
-  original : ClientRequestedEffectStop,
-  body_wire : String,
-  continuation_wire : String,
-  limits : @checkpoint.WireLimits,
-) -> Result[String, ClientRequestedEffectStopIssue] {
-  let candidate = match @checkpoint.seal_checkpoint_body(body_wire, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(Checkpoint(issue))
-  }
-  seal_client_requested_effect_stop(
-    original,
-    candidate.checkpoint,
-    continuation_wire,
-    limits,
-  ).map(value => value.wire)
-}
