@@ -35,6 +35,7 @@ type Receipt = {completed: boolean; status: Status; unexecutedReason?: string;
   pid?: number | null; error?: Failure};
 type CollectionRecord = Receipt & {
   phase: CollectionPhase; actual?: CollectionObservation; largeRowUnexecutedReason?: string;
+  defaultMemoryOutcome?: 'succeeded' | 'resource_refused';
   partialObservation?: unknown; partialObservationUnavailable?: Failure;
   progressObservation?: unknown; progressObservationUnavailable?: Failure;
 };
@@ -302,6 +303,9 @@ export async function runCollectionPhase({collection, command, record, capturePi
         record.largeRowUnexecutedReason = actual.largeRow!.unexecutedReason;
       }
     }
+    if (phase === 'accepted-memory-recovery') {
+      record.defaultMemoryOutcome = actual.acceptedComputeTerminal!.status === 'succeeded' ? 'succeeded' : 'resource_refused';
+    }
     record.completed = true; record.status = 'passed';
   } catch (error) {
     observed ??= (error as CommandFailure)?.commandResult;
@@ -415,9 +419,13 @@ async function runCollectionConsumer({prepared, root, repository, command, repor
           : record.phase === 'work-recovery' ? 100000 : 30000000);
         await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
       };
-      try {await runCollectionPhase({collection, command, record, initialize,
-        capturePid: record.phase === 'large-row-saved' ? largeCapturePid : capturePid});}
-      catch (error) {failures.push(error);}
+      try {
+        await runCollectionPhase({collection, command, record, initialize,
+          capturePid: record.phase === 'large-row-saved' ? largeCapturePid : capturePid});
+        if (record.defaultMemoryOutcome === 'resource_refused') {
+          failures.push(new Error('The 100,000-row Result must complete with the default request memory'));
+        }
+      } catch (error) {failures.push(error);}
       if (record.phase === 'capture') capturePid = record.pid;
       if (record.phase === 'large-row-capture') largeCapturePid = record.pid;
     }

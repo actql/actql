@@ -3805,34 +3805,43 @@ export function registerSalesforceAuthorizationTests() {
 }
 
 export function registerSalesforceProviderTests() {
-  test('adopted Salesforce UPDATE publishes all 43 rows beyond the inline ledger limit', async t => {
-    const ids = Array.from({length: 43}, (_, index) => 'a' + String(index + 1).padStart(14, '0'));
-    const fixture = await holdAdoptedSalesforceUpdate(t, 'update-past-inline-ledger', {
-      valuesIds: ids,
-      requestMemory: {retainedBytes: 2 * 1024 ** 3, executionBytes: 2 * 1024 ** 3},
-      sourceProvider: {storedRecords: ids.map((Id, ordinal) =>
-        ({Id, Name: `record-${ordinal + 1}`, External_Key__c: `key-${ordinal + 1}`}))},
+  for (const {name, nonce, requestMemory} of [
+    {name: 'adopted Salesforce UPDATE publishes all 43 rows beyond the inline ledger limit', nonce: 'update-past-inline-ledger',
+      requestMemory: {retainedBytes: 2 * 1024 ** 3, executionBytes: 2 * 1024 ** 3}},
+    {name: 'adopted Salesforce UPDATE publishes all 43 rows with the default request memory', nonce: 'update-default-memory'},
+  ]) {
+    test(name, async t => {
+      const ids = Array.from({length: 43}, (_, index) => 'a' + String(index + 1).padStart(14, '0'));
+      const fixture = await holdAdoptedSalesforceUpdate(t, nonce, {
+        valuesIds: ids, requestMemory,
+        sourceProvider: {storedRecords: ids.map((Id, ordinal) =>
+          ({Id, Name: `record-${ordinal + 1}`, External_Key__c: `key-${ordinal + 1}`}))},
+      });
+      const {configurationDirectory, held, hostInput, open, org, run, writes} = fixture;
+      const {native: {run: {request_memory: installedMemory}}} =
+        JSON.parse(await readFile(join(configurationDirectory, 'run-installation.json'), 'utf8'));
+      assert.deepEqual(installedMemory, requestMemory === undefined ? undefined :
+        {retained_bytes: requestMemory.retainedBytes, execution_bytes: requestMemory.executionBytes});
+      await stopAfterApproval(fixture);
+      assert.deepEqual(writes(), []);
+      const resumed = await open();
+      const original = await resumed.client.attach(run.ref);
+      const deadline = AbortSignal.timeout(120_000);
+      const state = await original.reconcile({signal: deadline});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      assert.equal(state.run_id, held.run_id);
+      const expectedRows = ids.map(id => ({id}));
+      assert.deepEqual(await original.result('answer').all(), expectedRows);
+      const requests = writes().map(({method, path, body}) => ({method, target: path?.split('/').at(-1), body}));
+      assert.deepEqual(requests, ids.map(id => ({method: 'PATCH', target: id, body: JSON.stringify({Name: id})})));
+      assert.deepEqual(org.records()?.map(record => record.Name), ids);
+      const traffic = org.seen.length;
+      await resumed.close();
+      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+        transport: 'local', status: 'succeeded', rows: expectedRows, result: 'answer'});
+      assert.equal(org.seen.length, traffic);
     });
-    const {held, hostInput, open, org, run, writes} = fixture;
-    await stopAfterApproval(fixture);
-    assert.deepEqual(writes(), []);
-    const resumed = await open();
-    const original = await resumed.client.attach(run.ref);
-    const deadline = AbortSignal.timeout(120_000);
-    const state = await original.reconcile({signal: deadline});
-    assert.equal(state.status, 'succeeded', JSON.stringify(state));
-    assert.equal(state.run_id, held.run_id);
-    const expectedRows = ids.map(id => ({id}));
-    assert.deepEqual(await original.result('answer').all(), expectedRows);
-    const requests = writes().map(({method, path, body}) => ({method, target: path?.split('/').at(-1), body}));
-    assert.deepEqual(requests, ids.map(id => ({method: 'PATCH', target: id, body: JSON.stringify({Name: id})})));
-    assert.deepEqual(org.records()?.map(record => record.Name), ids);
-    const traffic = org.seen.length;
-    await resumed.close();
-    await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
-      transport: 'local', status: 'succeeded', rows: expectedRows, result: 'answer'});
-    assert.equal(org.seen.length, traffic);
-  });
+  }
 
   test('a Salesforce UPDATE with a server error retains uncertainty after its transport closes', async t => {
     const fixture = await holdAdoptedSalesforceUpdate(t, 'update-server-error', {

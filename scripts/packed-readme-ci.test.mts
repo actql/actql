@@ -57,7 +57,7 @@ type ObservationFile = {phase?: string; pid?: number; submits?: number; complete
 type RunPhase = {phase: string; status?: string; completed?: boolean; exitCode?: number;
   actual?: ObservationFile; partialObservation?: ObservationFile; partialObservationUnavailable?: unknown;
   progressObservation?: ObservationFile; progressObservationUnavailable?: unknown; firstClose?: unknown;
-  largeRowUnexecutedReason?: string; unexecutedReason?: string};
+  largeRowUnexecutedReason?: string; unexecutedReason?: string; defaultMemoryOutcome?: 'succeeded' | 'resource_refused'};
 type ReportCase = RunPhase & {case?: string; template?: string; variant?: string; mode?: string;
   publicationLoss?: {phase: string; pid: number; status: string}[]};
 type RowControls = {collection: ReportCase[]; projectFiles: ReportCase[]; cases: ReportCase[];
@@ -2416,7 +2416,11 @@ test('required accepted Compute parent rejects generic Unknown incomplete recove
       assert.equal(args[1], 'accepted-memory-recovery');
       return {pid: 12345, code: 0, stdout: JSON.stringify(actual)};
     }});
-    if (mode === 'exact' || mode === 'success') {await promise; assert.equal(record.completed, true);}
+    if (mode === 'exact' || mode === 'success') {
+      await promise;
+      assert.equal(record.completed, true);
+      assert.equal(record.defaultMemoryOutcome, mode === 'exact' ? 'resource_refused' : 'succeeded');
+    }
     else {await assert.rejects(promise); assert.equal(record.completed, false);}
   }
 });
