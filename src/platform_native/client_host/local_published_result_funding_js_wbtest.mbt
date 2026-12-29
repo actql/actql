@@ -266,8 +266,6 @@ async fn with_published_values_for_read_test(
     }
   }
   assert_true(state.has_published_manifest())
-  let store = opened_store.val.unwrap()
-  verify(capture, store, operation, policy, reference)
   operation.retry_scope_cleanup().unwrap()
   request.enter().unwrap()
   let returned_work = values_work.val.unwrap().close()
@@ -275,21 +273,28 @@ async fn with_published_values_for_read_test(
   if !returned_work {
     fail("the published Values work did not return")
   }
-  if !store.close().unwrap() {
-    fail("the original publication Store did not return")
-  }
-  opened_store.val = None
-  operation.close_checked().unwrap()
-  request.close().unwrap()
   let receipt = published_receipt.val.unwrap()
-  let returned = capture
-    .retain_published_run_stop_in_original_read(reference, receipt, [])
-    .unwrap()
+  let returned = match
+    operation.with_returned_business_stop_read(() => {
+      capture.retain_published_run_stop_in_original_read(reference, receipt, [])
+    }) {
+    Ok(returned) => returned
+    Err(issue) => {
+      let tags = []
+      test_observe_adoption(issue, tag => tags.push(tag), 8)
+      fail(
+        "The original published stop could not be retained: " +
+        @debug.to_string(tags),
+      )
+    }
+  }
   assert_true(
     native_model_resume_observation(None, Some(returned)) is Some((wire, true)) &&
     wire == returned.state.state_wire() &&
     wire.contains("\"physical_stop\":\"confirmed\""),
   )
+  // The one-byte refusal fences its Read, so keep it after the stop write.
+  verify(capture, opened_store.val.unwrap(), operation, policy, reference)
 }
 
 ///|
