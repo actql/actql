@@ -564,13 +564,6 @@ pub fn prepare_installed_managed_query_serialization_source_plan(
 }
 
 ///|
-pub fn prepared_installed_managed_capture_requirements(
-  original : ClientInstalledManagedCapturePlan,
-) -> Array[Int64] {
-  installed_effect_requirements(original.limits)
-}
-
-///|
 /// Translate the original Read ordinal only at a packed capacity boundary.
 /// Homogeneous plans (including serialization) already have dense ordinals.
 fn installed_plan_source_index(

@@ -750,8 +750,6 @@ pub fn installed_effect_dependency_fixed_capacity(Int32, Int32, Int32) -> @execu
 
 pub fn installed_effect_dependency_graph_capacity(Int32, Int32, Int32, Int64) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_effect_funded_model_selection_count(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Int32, ClientInstalledManagedRunIssue]
-
 pub fn installed_effect_http_response_construction_capacity(Int32, Int32, response_buffer? : InstalledEffectResponseBuffer) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_imported_model_evidence_body_capacity(String, @encode_core.EncodingConstructionGeometry, String, Int64) -> @execution_relation.ExecutionCapacity?
@@ -1584,8 +1582,6 @@ pub fn prepared_installed_effect_managed_query_requirement(ClientInstalledEffect
 
 pub fn prepared_installed_effect_managed_requirements(ClientInstalledEffectManagedPlan) -> Array[Int64]
 
-pub fn prepared_installed_effect_managed_requirements_fixed(ClientInstalledEffectManagedPlan) -> FixedArray[Int64]
-
 pub fn prepared_installed_effect_managed_shape(ClientInstalledEffectManagedPlan) -> (Int32?, Int32, Int32?)
 
 pub fn prepared_installed_effect_managed_source(ClientInstalledEffectManagedPlan, Int32) -> Result[(@client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
@@ -1602,8 +1598,6 @@ pub fn prepared_installed_local_dispatch(ClientInstalledManagedCapturePlan) -> (
 
 pub fn prepared_installed_managed_capture_acquisition(ClientInstalledManagedCapturePlan, Int32) -> @client_row_source_host.RowAcquisition?
 
-pub fn prepared_installed_managed_capture_requirements(ClientInstalledManagedCapturePlan) -> Array[Int64]
-
 pub fn prepared_installed_managed_keyed_prefix_requirements(ClientInstalledManagedKeyedPreparation) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
 pub fn prepared_installed_managed_keyed_prefix_requirements_fixed(ClientInstalledManagedKeyedPreparation) -> Result[FixedArray[Int64], ClientInstalledManagedRunIssue]
@@ -1611,10 +1605,6 @@ pub fn prepared_installed_managed_keyed_prefix_requirements_fixed(ClientInstalle
 pub fn prepared_installed_managed_model_requirements(ClientInstalledManagedModelPlan) -> Array[Int64]
 
 pub fn prepared_installed_managed_publication_limits(ClientInstalledManagedSourceFreePreparation, @run_publication_host.PreparedClientProgram, Int32) -> @run_publication_host.PublicationOutputExportLimits?
-
-pub fn prepared_installed_managed_serialization_prefix_requirements(ClientInstalledManagedSerializationPreparation) -> Array[Int64]
-
-pub fn prepared_installed_managed_serialization_prefix_requirements_fixed(ClientInstalledManagedSerializationPreparation) -> FixedArray[Int64]
 
 pub fn prepared_installed_managed_source_free_requirements(ClientInstalledManagedSourceFreePreparation) -> Array[Int64]
 

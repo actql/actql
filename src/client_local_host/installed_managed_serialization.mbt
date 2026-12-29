@@ -294,22 +294,6 @@ fn prepare_installed_managed_serialization(
 }
 
 ///|
-/// Read the selected prefix envelope only. Other live Host/Store/output
-/// obligations still have to be backed on this same original parent.
-pub fn prepared_installed_managed_serialization_prefix_requirements(
-  selected : ClientInstalledManagedSerializationPreparation,
-) -> Array[Int64] {
-  installed_effect_requirements(selected.limits)
-}
-
-///|
-pub fn prepared_installed_managed_serialization_prefix_requirements_fixed(
-  selected : ClientInstalledManagedSerializationPreparation,
-) -> FixedArray[Int64] {
-  installed_effect_requirements_fixed(selected.limits)
-}
-
-///|
 /// Start this original retained prefix once. The managed Run holds the child
 /// before a post-callback refusal can escape; cleanup can retrieve that same
 /// original without acquiring another prefix or creating a Ledger.

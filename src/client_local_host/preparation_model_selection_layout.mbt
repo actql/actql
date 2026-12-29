@@ -42,20 +42,3 @@ fn installed_model_selection_layout(count : Int32) -> (Int64, Int64)? {
   }
   Some((r, e))
 }
-
-///|
-// Pure DATA through the SAME admitted numerical Run. Current/foreign and
-// retired reservations are checked by the existing original Plan entrance.
-pub fn installed_effect_funded_model_selection_count(
-  value : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientEffectComputation,
-  request : @publication_host.ClientRequestIdentity,
-) -> Result[Int32, ClientInstalledManagedRunIssue] {
-  let plan = match
-    installed_effect_managed_operation_plan(value, prepared, request) {
-    Err(issue) => return Err(issue)
-    Ok(plan) => plan
-  }
-  guard plan.model is Some(model) else { return Err(ForeignOriginal) }
-  Ok(model.components.map(values => values.length()).unwrap_or(1))
-}
