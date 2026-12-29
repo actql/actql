@@ -18,7 +18,7 @@ const invalidSdkInstallation = 'InvalidInstalledModelSdkInstallation';
 const plainSdkRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> => value !== null && typeof value === 'object' &&
   !nodeTypes.isProxy(value) && Object.getPrototypeOf(value) === Object.prototype;
 
-export function originalSdkRecord(value: unknown, keys: readonly PropertyKey[], optional: readonly PropertyKey[] = []) {
+function originalSdkRecord(value: unknown, keys: readonly PropertyKey[], optional: readonly PropertyKey[] = []) {
   if (!plainSdkRecord(value) || !Object.isFrozen(value) ||
       Reflect.ownKeys(value).some(key => !keys.includes(key) && !optional.includes(key)) ||
       [...keys, ...optional.filter(key => Object.hasOwn(value, key))].some(key => {

@@ -15,7 +15,7 @@ export function checked(result: unknown): unknown {
   throw Object.assign(new Error('InvalidHostRuntimeResult'), {code: 'InvalidHostRuntimeResult'});
 }
 
-export function moonBitHostFailure(cause: unknown): Error {
+function moonBitHostFailure(cause: unknown): Error {
   return Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'});
 }
 

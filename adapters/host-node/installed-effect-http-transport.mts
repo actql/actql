@@ -32,7 +32,7 @@ type PreparedTransport = Readonly<{
   cleanup(): Promise<boolean>;
 }>;
 
-export const installedEffectHttpSizing = Object.freeze({
+const installedEffectHttpSizing = Object.freeze({
   response_header_bytes: httpsCredentialResponseHeaderByteLimit,
   ...effectHttpReadLimits(),
 });
