@@ -533,6 +533,19 @@ test "same Native original guards and callbackful reentry" {
   assert.match(result.stdout+'\n'+result.stderr, /Total tests: 1, passed: 1, failed: 0/);
 });
 
+const hostSettingsArenaPort = `
+#derive(Eq, Debug)
+pub(all) enum Issue { Refused }
+pub(all) struct InstalledArenaOriginalRead { marker : Int }
+pub(all) struct InstalledArenaHost { original : InstalledArenaOriginalRead; ceiling : Int64; calls : Array[(Int64, Int64, Int64)] }
+pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self, read : InstalledArenaOriginalRead, r : Int64, e : Int64, raw : Int64, optional_limit~ : Bool = false) -> Result[Unit, Issue] {
+  if !optional_limit { abort("Host settings must preserve prior frames on refusal") }
+  if !physical_equal(read, self.original) { abort("foreign Read") }
+  self.calls.push((r, e, raw))
+  if r > self.ceiling || e > self.ceiling { Err(Refused) } else { Ok(()) }
+}
+`;
+
 // The exact Native initial-owner method with explicit read/current/refusal
 // ports. This is constructor ordering, not Native ABI or ordinary acceptance.
 test('Native Host settings keeps the same retained prefix and rejects construction before entry', {timeout: 90_000}, t => {
@@ -552,17 +565,7 @@ test('Native Host settings keeps the same retained prefix and rejects constructi
   assert(arithmetic);
   writeFileSync(join(root, 'src/execution/arithmetic.mbt'), arithmetic);
   writeFileSync(join(root, 'src/arena/moon.pkg'), 'supported_targets = "js"\n');
-  writeFileSync(join(root, 'src/arena/ports.mbt'), `
-#derive(Eq, Debug)
-pub(all) enum Issue { Refused }
-pub(all) struct InstalledArenaOriginalRead { marker : Int }
-pub(all) struct InstalledArenaHost { original : InstalledArenaOriginalRead; ceiling : Int64; calls : Array[(Int64, Int64, Int64)] }
-pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self, read : InstalledArenaOriginalRead, r : Int64, e : Int64, raw : Int64) -> Result[Unit, Issue] {
-  if !physical_equal(read, self.original) { abort("foreign Read") }
-  self.calls.push((r, e, raw))
-  if r > self.ceiling || e > self.ceiling { Err(Refused) } else { Ok(()) }
-}
-`);
+  writeFileSync(join(root, 'src/arena/ports.mbt'), hostSettingsArenaPort);
   writeFileSync(join(root, 'src/probe_wbtest.mbt'), `
 #derive(Eq, Debug)
 priv enum LocalCommandPreparationIssue { CommandUnavailable; CommandRead(@initial_arena.Issue) }
@@ -675,17 +678,7 @@ import {
   writeFileSync(join(root, 'src/execution/representation.mbt'), representation.slice(0,
     representation.indexOf('///|\n/// Domain callers supply storage/slot inventories')));
   writeFileSync(join(root, 'src/arena/moon.pkg'), 'supported_targets = "js"\n');
-  writeFileSync(join(root, 'src/arena/ports.mbt'), `
-#derive(Eq, Debug)
-pub(all) enum Issue { Refused }
-pub(all) struct InstalledArenaOriginalRead { marker : Int }
-pub(all) struct InstalledArenaHost { original : InstalledArenaOriginalRead; ceiling : Int64; calls : Array[(Int64, Int64, Int64)] }
-pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self, read : InstalledArenaOriginalRead, r : Int64, e : Int64, raw : Int64) -> Result[Unit, Issue] {
-  if !physical_equal(read, self.original) { abort("foreign Read") }
-  self.calls.push((r, e, raw))
-  if r > self.ceiling || e > self.ceiling { Err(Refused) } else { Ok(()) }
-}
-`);
+  writeFileSync(join(root, 'src/arena/ports.mbt'), hostSettingsArenaPort);
   writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/actql/arena" @initial_arena, "actql/actql/execution" @execution, "actql/actql/local_host" @local_host, "actql/actql/run_host" @run_host, "actql/actql/client_local_host" @local_values, "actql/actql/source_value" @source, "actql/actql/decode_core" @decode, "actql/actql/decode_shape" @shape, "moonbitlang/core/encoding/utf8" } for "wbtest"\n');
   const preparation = blocks('src/cmd/native_client/local_host_settings_preparation.mbt')
     .filter(body => !body.includes('fn local_host_configuration_text_file(')).join('///|');
