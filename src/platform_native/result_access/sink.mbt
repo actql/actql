@@ -49,6 +49,7 @@ struct NativeResultSink {
   max_output_bytes : Int64
   write : (Bytes) -> NativeResultSinkWrite
   finish : () -> Bool
+  finish_exposure : Ref[Int32?]?
   mut written : Int64
   mut phase : NativeResultSinkPhase
 }
@@ -60,6 +61,7 @@ pub fn install_native_result_sink(
   max_output_bytes : Int64,
   write : (Bytes) -> NativeResultSinkWrite,
   finish : () -> Bool,
+  finish_exposure~ : Ref[Int32?]? = None,
 ) -> Result[NativeResultSink, NativeResultSinkIssue] {
   if chunk_bytes < 1 || max_output_bytes < 0 {
     return Err(InvalidSinkLimits)
@@ -70,6 +72,7 @@ pub fn install_native_result_sink(
     max_output_bytes,
     write,
     finish,
+    finish_exposure,
     written: 0,
     phase: Read,
   })
@@ -172,7 +175,10 @@ pub fn NativeResultSink::poll(
           let finished = if (self.finish)() {
             Ok(())
           } else {
-            Err((SinkFinishFailed, None, None))
+            // Snapshot once: retrying the terminal receipt must not write
+            // again or consult a later observation of this same sink.
+            let possible = self.finish_exposure.bind(bound => bound.val)
+            Err((SinkFinishFailed, None, possible))
           }
           self.phase = Terminal(
             @publication.observe_result_delivery_sink_finish((), finished),

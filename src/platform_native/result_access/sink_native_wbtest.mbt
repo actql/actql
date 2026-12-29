@@ -273,7 +273,21 @@ test "Native sink output limit does not expose the private probe byte or finish 
 
 ///|
 test "Native sink finish failure cannot certify complete output" {
-  let (store, session, _) = sink_access_case("finish-failed")
+  for possible in [None, Some(17)] {
+    check_finish_failure(possible)
+  }
+}
+
+///|
+fn check_finish_failure(possible : Int32?) -> Unit raise {
+  let (store, session, _) = sink_access_case(
+    if possible is None {
+      "finish-failed"
+    } else {
+      "finish-write-failed"
+    },
+  )
+  let exposure : Ref[Int32?] = Ref(None)
   let written = Ref(0)
   let finishes = Ref(0)
   let sink = install_native_result_sink(
@@ -286,8 +300,10 @@ test "Native sink finish failure cannot certify complete output" {
     },
     () => {
       finishes.val += 1
+      exposure.val = possible
       false
     },
+    finish_exposure=if possible is Some(_) { Some(exposure) } else { None },
   ).unwrap()
   let mut failed = false
   for _ in 0..<40 {
@@ -295,10 +311,24 @@ test "Native sink finish failure cannot certify complete output" {
       SinkFailed(SinkFinishFailed, record) => {
         assert_eq(record.confirmed_bytes, 12L)
         assert_eq(record.state, "failed")
+        let saved = store
+          .read_publication_contract(
+            "delivery_record",
+            record.delivery_record_cid,
+          )
+          .unwrap()
+        let wire = @publication.publication_contract_json(saved)
+        if possible is Some(_) {
+          assert_true(wire.contains("\"exposure\":\"unknown_additional\""))
+          assert_true(wire.contains("\"possible_unconfirmed_max_bytes\":17"))
+        } else {
+          assert_true(wire.contains("\"exposure\":\"exact\""))
+          assert_false(wire.contains("\"possible_unconfirmed_max_bytes\""))
+        }
         failed = true
         break
       }
-      SinkProgress => ()
+      SinkProgress => exposure.val = None
       _ => fail("failed sink finish cannot be completion")
     }
   }

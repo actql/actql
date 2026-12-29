@@ -8,6 +8,7 @@ priv struct LocalTableDisplay {
   rows : Array[@publication.ResultMaterialRow]
   mut shape : (@publication.ResultMaterialSchema, Int64)?
   mut failure : String?
+  finish_exposure : Ref[Int32?]
 }
 
 ///|
@@ -15,7 +16,15 @@ fn LocalTableDisplay::new(
   owner : LocalCommandPreparationOriginal,
   limit : Int32,
 ) -> LocalTableDisplay {
-  { owner, limit, partial: [], rows: [], shape: None, failure: None, }
+  {
+    owner,
+    limit,
+    partial: [],
+    rows: [],
+    shape: None,
+    failure: None,
+    finish_exposure: Ref(None),
+  }
 }
 
 ///|
@@ -114,9 +123,16 @@ fn LocalTableDisplay::finish(self : Self) -> Bool {
       false
     }
     Ok(text) => {
-      if write_native_result_stdout(@utf8.encode(text)) is SinkChunkConfirmed &&
-        flush_stdout_ffi() {
-        return true
+      let bytes = @utf8.encode(text)
+      match write_native_result_stdout(bytes) {
+        SinkChunkConfirmed => {
+          if flush_stdout_ffi() {
+            return true
+          }
+          self.finish_exposure.val = Some(bytes.length())
+        }
+        SinkChunkFailed(_, possible) =>
+          self.finish_exposure.val = Some(possible)
       }
       self.failure = Some("LocalResultTableOutputUnknown")
       false

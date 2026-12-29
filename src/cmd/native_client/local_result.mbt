@@ -42,5 +42,6 @@ fn native_local_stdout_sink(
         Some(display) => display.finish()
       }
     },
+    finish_exposure=table.map(display => display.finish_exposure),
   )
 }
