@@ -5,7 +5,6 @@
 #define ACTQL_LOCAL_SQLITE_NAMESPACE_LOCAL_READ_EVIDENCE "client_local_read_evidence"
 #define ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES "client_submission_names"
 #define ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAME_CUSTODY "client_submission_name_custody"
-#define ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX "public_index"
 #define ACTQL_LOCAL_SQLITE_APPLICATION_ID 1095846978
 #define ACTQL_LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT 4096
 #define ACTQL_LOCAL_SQLITE_STATE_DIRECTORY "state"
@@ -32,22 +31,7 @@ typedef struct { const char *kind, *name, *table, *ddl; } actql_local_sqlite_cat
 static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {
   ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES
 };
-#define ACTQL_LOCAL_SQLITE_READ_CATALOG "SELECT type, CASE WHEN length(CAST(name AS BLOB)) <= 893 THEN name END, CASE WHEN length(CAST(tbl_name AS BLOB)) <= 893 THEN tbl_name END, CASE WHEN length(CAST(sql AS BLOB)) <= 893 THEN sql END FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT 10"
-#define ACTQL_LOCAL_SQLITE_READ_HEADER "SELECT revision, length(body) FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2"
-#define ACTQL_LOCAL_SQLITE_READ_BOUNDED_BODY "SELECT revision, length(body), CASE WHEN length(body) <= ?3 THEN body END FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2"
-#define ACTQL_LOCAL_SQLITE_OBSERVE_RECORD "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2"
-#define ACTQL_LOCAL_SQLITE_OBSERVE_SINGLETON_RECORD "SELECT revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)"
-#define ACTQL_LOCAL_SQLITE_OBSERVE_NEXT_RECORD "SELECT record_key, revision, length(body) AS body_bytes FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1"
-#define ACTQL_LOCAL_SQLITE_COPY_EXACT_RECORD "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4"
 #define ACTQL_LOCAL_SQLITE_COPY_EXACT_SINGLETON_RECORD "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = ?4 AND NOT EXISTS (SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key <> ?2)"
-#define ACTQL_LOCAL_SQLITE_COPY_EXACT_NEXT_RECORD "SELECT body FROM main.actql_records WHERE namespace = ?1 AND record_key = ?3 AND revision = ?4 AND length(body) = ?5 AND record_key = (SELECT record_key FROM main.actql_records WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key LIMIT 1)"
-#define ACTQL_LOCAL_SQLITE_MATCH_EXACT_RECORD "SELECT 1 FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4"
-#define ACTQL_LOCAL_SQLITE_REMOVE_EXACT_RECORD "DELETE FROM main.actql_records WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND length(body) = length(?4) AND body = ?4"
-#define ACTQL_LOCAL_SQLITE_INSERT_RECORD "INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)"
-#define ACTQL_LOCAL_SQLITE_INSERT_RECORD_IF_ABSENT "INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3) ON CONFLICT(namespace, record_key) DO NOTHING"
-#define ACTQL_LOCAL_SQLITE_REPLACE_RECORD "UPDATE main.actql_records SET revision = revision + 1, body = ?4 WHERE namespace = ?1 AND record_key = ?2 AND revision = ?3 AND revision < 9223372036854775807"
-#define ACTQL_LOCAL_SQLITE_READ_RUN_DEFINITION_OWNER "SELECT record_key, revision, length(body) FROM main.actql_records INDEXED BY actql_client_run_definition_unique WHERE namespace = 'client_runs' AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid') = ?1"
-#define ACTQL_LOCAL_SQLITE_READ_EVIDENCE_FOR_REQUEST "SELECT length(body) FROM main.actql_records INDEXED BY actql_client_read_evidence_request WHERE namespace = 'client_local_read_evidence' AND (CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END) = ?1 COLLATE BINARY LIMIT ?2"
 #define ACTQL_LOCAL_SQLITE_READ_RESERVATION "SELECT reserved_bytes, reserved_objects FROM main.actql_capacity WHERE namespace = ?1 AND reservation_key = ?2"
 #define ACTQL_LOCAL_SQLITE_READ_CAPACITY_USAGE "SELECT reservations, reserved_bytes, reserved_objects FROM main.actql_capacity_usage WHERE namespace = ?1"
 #define ACTQL_LOCAL_SQLITE_READ_STORE_USAGE "SELECT reservations, records, payload_bytes FROM main.actql_store_usage WHERE singleton = ?1"
@@ -59,9 +43,6 @@ static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {
 #define ACTQL_LOCAL_SQLITE_REPLACE_CAPACITY_USAGE "UPDATE main.actql_capacity_usage SET reservations = ?5, reserved_bytes = ?6, reserved_objects = ?7 WHERE namespace = ?1 AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
 #define ACTQL_LOCAL_SQLITE_DELETE_CAPACITY_USAGE "DELETE FROM main.actql_capacity_usage WHERE namespace = ?1 AND reservations = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4"
 #define ACTQL_LOCAL_SQLITE_REPLACE_STORE_USAGE "UPDATE main.actql_store_usage SET reservations = ?5, records = ?6, payload_bytes = ?7 WHERE singleton = ?1 AND reservations = ?2 AND records IS ?3 AND payload_bytes IS ?4"
-#define ACTQL_LOCAL_SQLITE_READ_CLAIM "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 AND claim_key = ?2"
-#define ACTQL_LOCAL_SQLITE_READ_LAST_CLAIM "SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1"
-#define ACTQL_LOCAL_SQLITE_INSERT_CLAIM "INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)"
 #define ACTQL_LOCAL_SQLITE_ENSURE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX "CREATE INDEX IF NOT EXISTS actql_private_effect_result_recovery ON actql_records(record_key) WHERE namespace = 'effect_result_payload_owner' AND NOT (revision = 1 AND body = X'72657469726564')"
 #define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID 1095846992
 #define ACTQL_LOCAL_SQLITE_PUBLICATION_RESULTS_DIRECTORY "results"

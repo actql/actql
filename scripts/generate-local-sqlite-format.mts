@@ -98,8 +98,7 @@ const roster: {
   readonly namespaces: readonly {readonly name: string; readonly formatBinding?: string}[];
   readonly nativeBootstrap: readonly string[];
   readonly reservation: Readonly<Record<'readReservation' | 'readCapacityUsage' | 'readStoreUsage' | 'insertStoreUsage' | 'insertReservation' | 'replaceReservation' | 'deleteReservation' | 'insertCapacityUsage' | 'replaceCapacityUsage' | 'deleteCapacityUsage' | 'replaceStoreUsage', string>>;
-  readonly recordPoint: Readonly<Record<'observeRecord' | 'observeSingletonRecord' |
-    'copyExactRecord' | 'copyExactSingletonRecord' | 'observeNextRecord' | 'copyExactNextRecord' | 'matchExactRecord', string>>;
+  readonly recordPoint: Readonly<Record<'copyExactRecord' | 'copyExactSingletonRecord', string>>;
 } = JSON.parse(execFileSync(moon, ['run', '--target', 'js', '--frozen', 'src/cmd/local_sqlite_format'], {
   cwd: fileURLToPath(root), encoding: 'utf8',
 }));
@@ -160,9 +159,9 @@ function expandFormatReferences(sql: string) {
 const {readEvidenceScope} = definition.publicationStore;
 const publicationEvidenceScope = expandFormatReferences(readEvidenceScope.expression);
 replacements.set('readEvidenceScope.expression', publicationEvidenceScope);
-const catalog = definition.catalog.map(entry => ({...entry, ddl: expandFormatReferences(entry.ddl)}));
-const catalogNames = new Set(catalog.map(entry => entry.name));
-if (catalogNames.size !== catalog.length || catalog.some(entry => !catalogNames.has(entry.table))) {
+const entries = definition.catalog.map(entry => ({...entry, ddl: expandFormatReferences(entry.ddl)}));
+const catalogNames = new Set(entries.map(entry => entry.name));
+if (catalogNames.size !== entries.length || entries.some(entry => !catalogNames.has(entry.table))) {
   throw new Error('Invalid Local SQLite catalog membership');
 }
 function readCatalog(entries: readonly CatalogEntry[]) {
@@ -182,22 +181,7 @@ const claimKey = keyPredicate(definition.keyColumns.claims);
 const insertRecord = 'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?1, ?2, 0, ?3)';
 const {runDefinition, readEvidenceRequest} = definition.selector;
 const storage = {
-  applicationId: definition.applicationId,
-  ordinaryReservationLimit: definition.ordinaryReservationLimit,
-  storeLocation: definition.storeLocation,
-  connectionProfile: definition.connectionProfile,
-  catalog,
-  readCatalog: readCatalog(catalog),
-  readHeader: 'SELECT revision, length(body) FROM main.actql_records WHERE ' + recordKey,
-  readBoundedBody: 'SELECT revision, length(body), CASE WHEN length(body) <= ?3 THEN body END ' +
-    'FROM main.actql_records WHERE ' + recordKey,
-  observeRecord: roster.recordPoint.observeRecord,
-  observeSingletonRecord: roster.recordPoint.observeSingletonRecord,
-  observeNextRecord: roster.recordPoint.observeNextRecord,
-  copyExactRecord: roster.recordPoint.copyExactRecord,
-  copyExactSingletonRecord: roster.recordPoint.copyExactSingletonRecord,
-  copyExactNextRecord: roster.recordPoint.copyExactNextRecord,
-  matchExactRecord: roster.recordPoint.matchExactRecord,
+  readCatalog: readCatalog(entries),
   removeExactRecord: 'DELETE FROM main.actql_records WHERE ' + sameRecord,
   insertRecord,
   insertRecordIfAbsent: insertRecord + ` ON CONFLICT(${definition.keyColumns.records.join(', ')}) DO NOTHING`,
@@ -209,26 +193,16 @@ const storage = {
   readEvidenceForRequest: 'SELECT length(body) FROM main.actql_records ' +
     'INDEXED BY actql_client_read_evidence_request WHERE ' +
     `namespace = '${readEvidenceRequest.namespace}' AND (${readEvidenceRequest.expression}) = ?1 COLLATE BINARY LIMIT ?2`,
-  readReservation: roster.reservation.readReservation,
-  readCapacityUsage: roster.reservation.readCapacityUsage,
-  readStoreUsage: roster.reservation.readStoreUsage,
-  insertStoreUsage: roster.reservation.insertStoreUsage,
-  insertReservation: roster.reservation.insertReservation,
-  replaceReservation: roster.reservation.replaceReservation,
-  deleteReservation: roster.reservation.deleteReservation,
-  insertCapacityUsage: roster.reservation.insertCapacityUsage,
-  replaceCapacityUsage: roster.reservation.replaceCapacityUsage,
-  deleteCapacityUsage: roster.reservation.deleteCapacityUsage,
-  replaceStoreUsage: roster.reservation.replaceStoreUsage,
   readClaim: 'SELECT ordinal FROM main.actql_claims WHERE ' + claimKey,
   readLastClaim: 'SELECT ordinal FROM main.actql_claims WHERE namespace = ?1 ORDER BY ordinal DESC LIMIT 1',
   insertClaim: 'INSERT INTO main.actql_claims(namespace, claim_key, ordinal) VALUES (?1, ?2, ?3)',
 };
 
-const {
-  applicationId, ordinaryReservationLimit, storeLocation, connectionProfile,
-  catalog: entries, ...statements
-} = storage;
+const {applicationId, ordinaryReservationLimit, storeLocation, connectionProfile} = definition;
+const nativeStatements = {
+  copyExactSingletonRecord: roster.recordPoint.copyExactSingletonRecord,
+  ...roster.reservation,
+};
 const {stateDirectory, journalDatabaseFile} = storeLocation;
 const {applicationId: combinedId, resultRecordNamespace} = definition.combinedStore;
 const {applicationId: publicationId, resultsDirectory, databaseFile: publicationDatabaseFile, catalogTables} =
@@ -446,7 +420,7 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
     connectionProfile,
     catalog: entries,
     readCatalog: storage.readCatalog,
-    copyExactRecord: storage.copyExactRecord,
+    copyExactRecord: roster.recordPoint.copyExactRecord,
   }, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
   JSON.stringify({
     applicationId: publicationId,
@@ -479,7 +453,6 @@ const cNamespaces = {
   LOCAL_READ_EVIDENCE: readEvidenceRequest.namespace,
   SUBMISSION_NAMES: definition.selector.submittedNames.namespace,
   SUBMISSION_NAME_CUSTODY: definition.selector.retainedNames.namespace,
-  PUBLICATION_INDEX: publicationIndex.namespace,
 };
 generated('src/sqlite_journal_batch/scan_recovery_sql_generated.mbt',
   '// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
@@ -509,7 +482,7 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   cRows(entries).replaceAll('\n', ' \\\n') + '\n' +
   'static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {\n' +
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES\n};\n' +
-  Object.entries(statements).map(([name, sql]) =>
+  Object.entries(nativeStatements).map(([name, sql]) =>
     `#define ACTQL_LOCAL_SQLITE_${name.replace(/[A-Z]/gu, letter => '_' + letter).toUpperCase()} ${quoted(sql)}\n`).join('') +
   `#define ACTQL_LOCAL_SQLITE_ENSURE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX ${quoted(ensurePrivateEffectResultRecoveryIndex)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID ${publicationId}\n` +
