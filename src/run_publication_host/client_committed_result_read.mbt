@@ -3,36 +3,6 @@
 pub const CLIENT_RESULT_METADATA_BYTES : Int32 = 65536
 
 ///|
-/// The Run state envelope already admits this shared manifest. Other records
-/// stay on the Result request's original bound and the Store caps every row.
-pub fn[E] client_saved_manifest_read(
-  read : (ClientJournalPhysicalBodyTarget) -> Result[
-    ClientJournalPhysicalRow?,
-    E,
-  ],
-  limits : @publication.CommittedPublicationLimits,
-  changed : E,
-) -> @publication.StoredManifestRead[E]? {
-  if limits.wire_bytes != CLIENT_RESULT_METADATA_BYTES {
-    return None
-  }
-  Some({
-    wire_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES,
-    read: (namespace_name, key) => {
-      read_client_publication_store_row(
-        read,
-        {
-          key: { namespace_name, key, },
-          max_body_bytes: CLIENT_RUN_STATE_ORIGINAL_BYTES.to_int64(),
-        },
-        Some(0L),
-        changed,
-      ).map(row => row.map(row => row.body))
-    },
-  })
-}
-
-///|
 /// The selected Result and its exact head from a single original Read.
 pub struct ClientCommittedResultRead {
   selected : AdmittedCommittedResult
@@ -60,6 +30,7 @@ pub fn[E] read_client_committed_result_in_original(
   result_name : String,
   limits : @publication.CommittedPublicationLimits,
   policy : ClientLocalRunPolicyOriginal,
+  manifest : @publication.StoredManifestRead[E],
   read : (ClientJournalPhysicalBodyTarget) -> Result[
     ClientJournalPhysicalRow?,
     E,
@@ -79,7 +50,7 @@ pub fn[E] read_client_committed_result_in_original(
   ],
 ) -> Result[ClientCommittedResultRead, E] {
   let changed = invalid(CommittedPublicationOriginal)
-  let manifest_read = client_saved_manifest_read(read, limits, changed)
+  let manifest_read = Some(manifest)
   fn point(namespace_name : String, key : String) {
     read_client_publication_store_row(
       read,

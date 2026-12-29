@@ -155,6 +155,29 @@ fn Store::observe_publication_read_stamp(
 }
 
 ///|
+/// The committed head identifies one shared manifest. Use the original Store's
+/// record extent in this snapshot, retaining the immutable revision check.
+fn Store::original_manifest_read(
+  self : Store,
+  rows : @sqlite.NativeStoreRead,
+) -> @publication.StoredManifestRead[NativePublicationStoreIssue] {
+  {
+    wire_bytes: self.max_record_bytes,
+    read: cid => {
+      @run_host.read_client_publication_store_body(
+        target => self.read_publication_point(rows, target),
+        @run_host.ReadPublicationContract(
+          cid,
+          self.max_record_bytes.to_int64(),
+          Some(0L),
+        ),
+        StateCollision,
+      )
+    },
+  }
+}
+
+///|
 /// Select one Result through the original combined Store snapshot.
 pub fn[Run, T] Store::read_saved_result_original(
   self : Store,
@@ -219,6 +242,7 @@ pub fn[Run, T] Store::read_saved_result_original(
         result_name,
         limits,
         policy,
+        self.original_manifest_read(store_read),
         read,
         request => bind_original(run, request),
         issue => {
@@ -394,11 +418,7 @@ fn Store::resolve_combined_store_result(
         StateCollision,
       ).map(row => row.map(row => row.body))
     }
-    let manifest_read = @run_host.client_saved_manifest_read(
-      target => self.read_publication_point(store_read, target),
-      limits,
-      StateCollision,
-    )
+    let manifest_read = Some(self.original_manifest_read(store_read))
     @publication.committed_result_record_key(
       head.index_cid(),
       result_name,

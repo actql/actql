@@ -4031,7 +4031,7 @@ type StoredGeneratedContentReference
 
 pub(all) struct StoredManifestRead[E] {
   wire_bytes : Int32
-  read : (String, String) -> Result[Bytes?, E]
+  read : (String) -> Result[Bytes?, E]
 }
 
 pub(all) enum StoredPublicationReadIssue[E] {

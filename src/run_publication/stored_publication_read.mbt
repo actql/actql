@@ -690,7 +690,7 @@ pub fn[E] map_stored_committed_result_issue(
 /// Only the manifest CID from the committed head selects this point read.
 pub(all) struct StoredManifestRead[E] {
   wire_bytes : Int32
-  read : (String, String) -> Result[Bytes?, E]
+  read : (String) -> Result[Bytes?, E]
 }
 
 ///|
@@ -701,7 +701,7 @@ fn[E] read_result_manifest(
   manifest_read : StoredManifestRead[E]?,
 ) -> Result[PublicationContract, StoredPublicationReadIssue[E]] {
   let (point, bound) = match manifest_read {
-    Some(original) => (original.read, original.wire_bytes)
+    Some(original) => ((_, key) => (original.read)(key), original.wire_bytes)
     None => (read, limits.wire_bytes)
   }
   read_committed_publication_contract("result_manifest", cid, point, {
