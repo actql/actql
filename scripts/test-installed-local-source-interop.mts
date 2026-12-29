@@ -4385,10 +4385,12 @@ function checkHttpsModelResumeCompetition() {
 }
 
 function requireAdoptedModelCheck(outcome: {outcome: string; report?: {verdict: string; runnable: unknown}},
-  journal: string) {
+  journal: string, modelAvailable = true) {
   assert.equal(outcome.outcome, 'completed');
   assert.equal(outcome.report?.verdict, 'verified');
-  assert.deepEqual(outcome.report?.runnable, {verdict: 'yes', reasons: []});
+  assert.deepEqual(outcome.report?.runnable, modelAvailable
+    ? {verdict: 'yes', reasons: []}
+    : {verdict: 'no', reasons: [{code: 'implementation_limit'}]});
   const database = new DatabaseSync(journal, {readOnly: true});
   try {
     assert.equal(database.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(),
@@ -4438,7 +4440,14 @@ const client = await connect({mode: 'local', owner: 'local', durability: 'durabl
     if (name === 'physical_start_reserved') physicalStarts++;
   }},
 }});
-try {
+async function runPhase() {
+  if (phase === 'check-unselected-execution') {
+    const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
+    requireAdoptedModelCheck(checked, journal, false);
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({runnable: checked.report.runnable, physicalStarts}));
+    return;
+  }
   const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'project-model-approval'}) : original;
   if (phase === 'submit') {
     const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
@@ -4480,7 +4489,8 @@ try {
     assert.equal(state.result_available, true);
     console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, rows: await run.result('answer').all()}));
   }
-} finally {await client.close();}
+}
+try {await runPhase();} finally {await client.close();}
 `;
 
 async function checkProjectModelApproval() {
@@ -4609,6 +4619,32 @@ async function checkProjectModelApproval() {
         report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid});
       }
     }
+    const project = join(root, 'unselected-execution');
+    const home = join(root, 'home-unselected-execution');
+    const providerBefore = {modelSends, restGets};
+    const env = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
+      ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
+    await mkdir(home, {mode: 0o700});
+    await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
+      'file', platformPackage, '--omit-execution-selection'], {cwd: consumer, env, timeout: 30000});
+    const program = join(project, 'original.json');
+    const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
+      localSqliteFormat.storeLocation.journalDatabaseFile);
+    await writeFile(program, canonicalText(adoptedDirectModelProgram));
+    const cliCheck = await execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root', join(project, 'source'),
+      '--config-file', 'config.json', '--input-root', project, 'check', '--format', 'json', '--program-file', basename(program), '--json'],
+    {cwd: project, env, timeout: 90000});
+    const checked = JSON.parse(cliCheck.stdout);
+    requireAdoptedModelCheck(checked, journal, false);
+    const sdkCheck = await execFileAsync(process.execPath, ['--input-type=module', '-e', projectModelApprovalClient,
+      project, 'check-unselected-execution', program, journal], {cwd: consumer, env, timeout: 30000});
+    const sdkStatic = JSON.parse(sdkCheck.stdout);
+    assert.deepEqual(sdkStatic.runnable, checked.report.runnable);
+    assert.equal(sdkStatic.physicalStarts, 0);
+    assert.deepEqual({modelSends, restGets}, providerBefore);
+    assert.ifError(failure);
+    report.push({projectModelApproval: 'unselected-execution', cli: checked.report.runnable, sdk: sdkStatic,
+      additionalModelSends: modelSends - providerBefore.modelSends, additionalSourceGets: restGets - providerBefore.restGets});
   } finally {
     provider.closeAllConnections();
     await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));

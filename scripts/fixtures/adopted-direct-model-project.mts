@@ -25,7 +25,7 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
   caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest',
-  runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime') {
+  runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', omitExecutionSelection = false) {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
   assert.equal(endpoint.protocol, 'https:');
@@ -86,7 +86,9 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   environment.evidence_bundle_cid = cid(environment);
   const configuration = await json(join(directory, 'config.json'));
   configuration.native.check_environment.evidence_bundle_cid = environment.evidence_bundle_cid;
-  Object.assign(configuration.native.local, {model_http_installations: [configured.installation],
+  const {execution_file, ...withoutExecution} = configured.installation;
+  const installation = omitExecutionSelection ? withoutExecution : {...withoutExecution, execution_file};
+  Object.assign(configuration.native.local, {model_http_installations: [installation],
     model_authorization_file: authorization.file});
   configuration.native.local.installation_files.push(...configured.files, ...authorization.files);
   const account = await json(join(directory, 'account.json'));
@@ -145,7 +147,9 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   assert.equal(JSON.parse(adopted).kind, 'local_host_adopted');
 }
 
-const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources, runtimeDirectory] = process.argv.slice(2);
+const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources, runtimeDirectory, selection] = process.argv.slice(2);
 assert(isAdoptedDirectModelCase(caseId));
 assert(sources === undefined || sources === 'file' || sources === 'file-rest');
-await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory);
+assert(selection === undefined || selection === '--omit-execution-selection');
+await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory,
+  selection === '--omit-execution-selection');
