@@ -13,7 +13,7 @@ assert.equal(process.platform, 'linux');
 assert.equal(process.arch, 'x64');
 
 const sourceSha = '435cc5245dddb9fedceebcef423e403eaa30fd0e';
-const selectionSha = 'b314fe1549447c5813154ecdd327bcea229f56b5';
+const selectionSha = 'dd07edb9fd85f820ea977dba982cd6e58aaf3acb';
 const receipt = JSON.parse(await readFile(cohortReceipt, 'utf8'));
 assert.equal(receipt.source, sourceSha);
 assert.equal(receipt.run, 52488194800);
@@ -30,9 +30,9 @@ const platformPackage = join(consumer, 'node_modules/@actql/cli-linux-x64-gnu');
 const abi = join(consumer, 'node_modules/@actql/local-node',
   '_build/js/release/build/client_values_host_abi/client_values_host_abi.js');
 assert.equal(await sha256(abi), receipt.node_component);
-const fixture = join(checkout, 'scripts/fixtures/table12-second-lease-diagnostic.mjs');
+const fixture = join(checkout, 'scripts/fixtures/table12-second-lease-receipt-diagnostic.mjs');
 const fixtureSha256 = await sha256(fixture);
-assert.equal(fixtureSha256, '08d4cf2620bda286ef483e772af633988b5d452027a0e6751e372f26037727c9');
+assert.equal(fixtureSha256, '1eb24fb5f4a2100760521d86cf88133db17d1b53cc8f00faab5a5d8b8c3aeb8b');
 const importTool = path => import(pathToFileURL(join(checkout, 'scripts', path)).href);
 const {admitInstalledNativeArtifact} = await importTool('native-cli-artifact-reader.mjs');
 const {createOwnedScratch} = await importTool('owned-scratch.mjs');

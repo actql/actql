@@ -349,18 +349,18 @@ jobs:
           DIAGNOSTIC_SOURCE: ${{ github.sha }}
         run: |
           set -euo pipefail
-          for file in run-table12-real-linux.mjs table12-second-lease-diagnostic.mjs verified-cohort.json; do
+          for file in run-table12-receipt-real-linux.mjs table12-second-lease-receipt-diagnostic.mjs verified-cohort.json; do
             gh api "repos/actql/actql/contents/.github/diagnostics/table12-second-lease/$file?ref=$DIAGNOSTIC_SOURCE" \
               -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/$file"
           done
           printf '%s  %s\n' \
-            955ae00267a1e1dccadca9d4860486f248924a2dab68cebefc26383706468551 "$RUNNER_TEMP/run-table12-real-linux.mjs" \
-            08d4cf2620bda286ef483e772af633988b5d452027a0e6751e372f26037727c9 "$RUNNER_TEMP/table12-second-lease-diagnostic.mjs" | sha256sum --check
-          cp "$RUNNER_TEMP/table12-second-lease-diagnostic.mjs" scripts/fixtures/table12-second-lease-diagnostic.mjs
+            3dfff48f96e3254820757ca259059674bf366404715e1bfcdefee36cb454e36b "$RUNNER_TEMP/run-table12-receipt-real-linux.mjs" \
+            1eb24fb5f4a2100760521d86cf88133db17d1b53cc8f00faab5a5d8b8c3aeb8b "$RUNNER_TEMP/table12-second-lease-receipt-diagnostic.mjs" | sha256sum --check
+          cp "$RUNNER_TEMP/table12-second-lease-receipt-diagnostic.mjs" scripts/fixtures/table12-second-lease-receipt-diagnostic.mjs
       - name: Observe the original second HTTPS Model lease with fixed packages
         if: matrix.suite == 'table12-second-lease'
         run: >-
-          node "$RUNNER_TEMP/run-table12-real-linux.mjs" "$PWD" "$RUNNER_TEMP/phase2-source-consumer"
+          node "$RUNNER_TEMP/run-table12-receipt-real-linux.mjs" "$PWD" "$RUNNER_TEMP/phase2-source-consumer"
           "$RUNNER_TEMP/verified-cohort.json" "$RUNNER_TEMP/table12-second-lease"
       - name: Require actual fresh installed source-free Local execution
         if: matrix.suite == 'source-free-install'

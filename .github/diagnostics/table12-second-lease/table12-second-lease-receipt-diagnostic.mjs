@@ -13,6 +13,7 @@ const execFileAsync = promisify(execFile);
 const joinedModelClient = String.raw `
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {dirname, join} from 'node:path';
@@ -38,7 +39,9 @@ if (phase === 'approve-saved-lease') {
   stopAfterCommittedModelSettlement({
     accepts: () => secondApproval !== undefined,
     stop(boundary, detail, runId) {
-      console.log(JSON.stringify({boundary, detail, runId, checkpoint: secondApproval}));
+      // The crash skips normal stdout flushing. Preserve only the committed boundary.
+      writeFileSync(input + '.settlement.json', JSON.stringify({boundary, detail, runId, checkpoint: secondApproval}),
+        {flag: 'wx', mode: 0o600});
       process.exit(77);
     },
   });
@@ -176,6 +179,9 @@ try {
         try {
           waiting = await run.wait({signal: signal()});
         } catch (error) {
+          if (phase === 'approve-saved-lease') {
+            console.error(JSON.stringify({phase, afterApproval: approved.length, waitFailure: error?.code ?? error?.name}));
+          }
           const observed = await run.status();
           console.error(JSON.stringify({phase, afterApproval: approved.length, state: observed.status, runId: observed.run_id,
             checkpoint: observed.checkpoint?.id, terminalError: observed.terminal_error, control: observed.control}));
@@ -311,7 +317,7 @@ export async function invokeJoinedModelClient(consumer, project, mode, certifica
     const stdout = phase === 'approve-saved-lease' ? await child.then(() => { throw new Error('The second Model settlement did not stop its owner'); }, (error) => {
         if (error.code !== 77)
             throw error;
-        return error.stdout;
+        return readFile(path + '.settlement.json', 'utf8');
     }) : (await child).stdout;
     assert(child.child.pid);
     const original = JSON.parse(stdout);
