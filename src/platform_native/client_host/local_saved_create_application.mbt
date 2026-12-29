@@ -5,6 +5,7 @@ pub(all) struct NativeSavedCreateTransportSizing {
   secret_bytes : Int32
   response_header_bytes : Int32
   response_read_quantum : Int32
+  may_use_credential_command : Bool
 }
 
 ///|

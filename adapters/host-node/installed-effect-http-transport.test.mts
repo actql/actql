@@ -96,7 +96,7 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
     [{authorized: true, body, path: '/graphql'}]);
 });
 
-test('the adopted PATCH borrows and clears its original command credential', async t => {
+test('the adopted PATCH uses only its selected credential provider', async t => {
   const path = '/v1/records/original';
   const patch = '{"Name":"updated"}';
   const server = await openHttpsExchangeFixture(t, {routes: [{
@@ -105,7 +105,7 @@ test('the adopted PATCH borrows and clears its original command credential', asy
   const token = new TextEncoder().encode('fixture-token');
   let borrowed = 0;
   const lifetime = new AbortController();
-  const {prepareAdoptedCreateHttp} = bindInstalledCreateHttp(lifetime.signal, undefined);
+  const {prepareAdoptedCreateHttp, effectHttpSizing} = bindInstalledCreateHttp(lifetime.signal, undefined);
   const request = {
     origin: server.origin, ca: server.ca, path, url: server.origin + path,
     max_secret_bytes: 128, max_response_bytes: 4096, max_request_bytes: 4096,
@@ -118,6 +118,13 @@ test('the adopted PATCH borrows and clears its original command credential', asy
     body: patch,
     async resolve_command() {borrowed++; return token;},
   };
+  const selected = bindInstalledCreateHttp(lifetime.signal, () => undefined);
+  assert.equal(selected.effectHttpSizing.may_use_credential_command, false);
+  assert.equal(Object.isFrozen(selected.effectHttpSizing), true);
+  await assert.rejects(selected.prepareAdoptedCreateHttp(request), {code: 'RemoteCredentialSecretUnavailable'});
+  assert.equal(borrowed, 0);
+  assert.deepEqual(server.seen(), []);
+  assert.equal(effectHttpSizing.may_use_credential_command, true);
   await assert.rejects(prepareAdoptedCreateHttp({...request, url: request.url + '/foreign'}),
     {code: 'ForeignInstalledEffectTransport'});
   assert.equal(borrowed, 0);

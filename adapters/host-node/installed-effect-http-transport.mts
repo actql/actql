@@ -155,8 +155,14 @@ type InstalledCreateHttpRequest = Readonly<{
 }>;
 
 export function bindInstalledCreateHttp(sourceSignal: AbortSignal, resolveSecret: unknown) {
+  // The planner borrows the same resolver selection as this transport.
+  // An installed resolver's refusal does not fall back to the command.
+  const effectHttpSizing = Object.freeze({
+    ...installedEffectHttpSizing,
+    may_use_credential_command: resolveSecret === undefined,
+  });
   return {
-    effectHttpSizing: installedEffectHttpSizing,
+    effectHttpSizing,
     async prepareAdoptedCreateHttp({
       origin, credential_environment, authentication_name, authentication_prefix, resolve_command, ca,
       max_secret_bytes, max_response_bytes, url, path,
