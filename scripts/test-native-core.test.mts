@@ -1463,6 +1463,11 @@ if ((submittedReceipt || ['src/platform_native/client_host/run_checkpoint_wbtest
   assert.equal(process.env.LD_PRELOAD, undefined);
   assert.equal(process.env.ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT, undefined);
   assert.equal(process.env.ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE, undefined);
+  if (submittedReceipt) {
+    assert(process.env.ACTQL_TEST_NATIVE_SQLITE_LIBRARY);
+    assert(process.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY);
+    console.log('SUBMITTED_RECEIPT_REFERENCE_ROOT=' + process.env.ACTQL_TEST_NATIVE_SQLITE_ROOT);
+  }
   const fileReceipt = process.argv.includes('src/platform_native/client_host/run_effect_file_response_wbtest.mbt');
   const fixed = digit => 'sha256:' + digit.repeat(64);
   const original = {
@@ -1722,6 +1727,9 @@ test('focused Native approval history receives the signed submitted receipt orig
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
+  const namespace = /^Native core SQLite namespace: (.+)$/mu.exec(result.stdout)?.[1];
+  assert(namespace);
+  assert(result.stdout.split('\n').includes(`SUBMITTED_RECEIPT_REFERENCE_ROOT=${namespace}`));
   assert.match(result.stdout, /SUBMITTED_RECEIPT_APPROVAL_PROVISIONED/u);
   f.verifyExternal();
 });

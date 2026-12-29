@@ -150,11 +150,23 @@ const originalSigning = requiresFixture('src/platform_native/signature')
   ? nativeOriginalSigningFixture(namespace) : {};
 const processRegion = requiresFixture('src/platform_native/host_bootstrap')
   ? nativeProcessRegionFixture(namespace) : {};
+// The submitted reference producer opens the same Native Journal and epoch
+// authority as the test. Only the later test child receives physical injection.
+const journalFixtureEnvironment = {
+  ACTQL_TEST_NATIVE_CRYPTO_LIBRARY:
+    process.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY ??
+    (process.platform === 'darwin' ?
+      '/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib' : 'libcrypto.so.3'),
+  ACTQL_TEST_NATIVE_SQLITE_LIBRARY:
+    process.env.ACTQL_TEST_NATIVE_SQLITE_LIBRARY ??
+    (process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0'),
+  ACTQL_TEST_NATIVE_SQLITE_ROOT: namespace,
+};
 const clientCheckpoint = needsClientCheckpoint
   // Match optimization, debug and warning modes before the original producers
   // populate the cache. Changing the mode afterwards invalidates their Core
   // dependencies even when the physical test source has not changed.
-  ? nativeClientCheckpointFixture(root, compilerEnvironment,
+  ? nativeClientCheckpointFixture(root, {...compilerEnvironment, ...journalFixtureEnvironment},
     args.lastIndexOf('--strip') > args.lastIndexOf('--no-strip'),
     args.includes('--deny-warn') || args.includes('-d'), args.includes('--release'),
     selection?.profiles.scoped.tests.some(test => test.source === nativeClientFileResponseTestFile) ?? false) : {};
@@ -207,18 +219,11 @@ const fixtureEnvironment = {
   ACTQL_TEST_NATIVE_CLI_PARENT_ROOT: join(namespace, 'cli-parent'),
   ACTQL_REQUIRE_NATIVE_RETAINED_TEST: '1',
   ACTQL_TEST_NATIVE_CRYPTO_MISSING_LIBRARY: join(namespace, 'missing-crypto-library'),
-  ACTQL_TEST_NATIVE_CRYPTO_LIBRARY:
-    process.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY ??
-    (process.platform === 'darwin' ?
-      '/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib' : 'libcrypto.so.3'),
-  ACTQL_TEST_NATIVE_SQLITE_LIBRARY:
-    process.env.ACTQL_TEST_NATIVE_SQLITE_LIBRARY ??
-    (process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0'),
+  ...journalFixtureEnvironment,
   ACTQL_TEST_DUCKDB_LIBRARY: process.env.ACTQL_TEST_DUCKDB_LIBRARY ?? join(root,
     'adapters', 'connectors', 'duckdb', 'node', 'node_modules', '@duckdb',
     `node-bindings-${process.platform}-${process.arch}`,
     process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so'),
-  ACTQL_TEST_NATIVE_SQLITE_ROOT: namespace,
   ACTQL_SQLITE_TEST_JOURNAL_PATH: join(namespace, 'journal #?%2F café.sqlite3'),
   ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR: requiresFixture('src/platform_native/client_host')
     ? userInfo().username : undefined,
