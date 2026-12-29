@@ -448,3 +448,150 @@ test "Run Receipt issuer rejects a foreign captured ObservationSet" {
     is Err(ReceiptIssuanceReferenceMismatch("invocation")),
   )
 }
+
+///|
+test "a listing Receipt embeds sealed Source evidence within the adopted record extent" {
+  let program = ordering_test_cid("8")
+  let template = receipt_test_template(program)
+  let admission = receipt_test_admission(template, program)
+  let run = @run_publication.issue_run_definition(
+    admission,
+    "scope",
+    "listed-run",
+    ordering_test_cid("0"),
+    "2026-09-18T00:00:00.000Z",
+    "2026-09-18T04:00:00.000Z",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let policy = ordering_test_cid("e")
+  let source_contract = ordering_test_cid("a")
+  let input = @run_publication.seal_run_evidence_value(
+    "source_input_logical",
+    "{\"completeness\":\"complete\",\"logical_relation_cid\":\"" +
+    ordering_test_cid("1") +
+    "\",\"ordering_evidence\":{\"keys\":[],\"stable\":false},\"relation_schema_cid\":\"" +
+    ordering_test_cid("2") +
+    "\",\"source_contract_cid\":\"" +
+    source_contract +
+    "\",\"version\":\"actql-source-input-logical/0.1\"}",
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let reports : Array[@run_publication.CompletedFileListingReportRow] = Array::makei(
+    256,
+    index => {
+      let suffix = index.to_string()
+      {
+        row_ordinal: index,
+        resource_ref_cid: "sha256:" + "0".repeat(64 - suffix.length()) + suffix,
+        version: Some(ordering_test_cid("4")),
+        reported_media_type: Some("text/csv"),
+        media_type: Some("text/csv"),
+      }
+    },
+  )
+  let source = @run_publication.seal_completed_file_listing_observation(
+    {
+      input,
+      source_ref: "connector://local/files#records",
+      source_contract_cid: source_contract,
+      schema_evidence_cid: ordering_test_cid("2"),
+      capability_evidence_cid: ordering_test_cid("5"),
+      authority_scope_cid: ordering_test_cid("6"),
+      source_data_policy_cid: policy,
+      data_classification: "internal",
+      source_view_contract_cid: ordering_test_cid("7"),
+      observed_at: "2026-09-18T00:00:01.000Z",
+      snapshot_ref: ordering_test_cid("9"),
+    },
+    reports.length(),
+    reports,
+    max_bytes=1048576,
+  ).unwrap()
+  let source_cid = @run_publication.run_evidence_value_identity(source)
+  let observation = @run_publication.seal_run_evidence_value(
+    "observation_set",
+    "{\"version\":\"actql-observation-set/0.1\",\"invocation_template_cid\":\"" +
+    @run_publication.run_evidence_value_identity(template) +
+    "\",\"source_evidence_cids\":[\"" +
+    source_cid +
+    "\"],\"captured_input_artifact_cids\":[],\"consistency\":\"independent_snapshots\"," +
+    "\"capture_started_at\":\"2026-09-18T00:00:00.000Z\"," +
+    "\"capture_completed_at\":\"2026-09-18T00:00:01.000Z\"," +
+    "\"replayability\":{\"materialized\":false,\"availability_evidence_cids\":[]}," +
+    "\"data_policy_cid\":\"" +
+    policy +
+    "\"}",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 8192, 64,
+  ).unwrap()
+  let (definition, _, artifact) = manifest_test_result(
+    "answer",
+    ordering_test_cid("f"),
+    invocation,
+    manifest_test_retention(policy),
+    policy,
+  )
+  let manifest = @run_publication.issue_result_manifest(
+    run,
+    invocation,
+    [definition],
+    [artifact],
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let measured : Ref[Int32] = Ref(0)
+  let issue = (limit, reserve) => {
+    @run_publication.issue_effect_free_run_receipt(
+      admission,
+      run,
+      invocation,
+      observation,
+      [definition],
+      [artifact],
+      manifest,
+      receipt_test_journal(),
+      [],
+      [],
+      [source],
+      [],
+      [],
+      limit,
+      8192,
+      64,
+      funding=Some(
+        (
+          slots => slots > 0L,
+          (bytes, _, _) => {
+            measured.val = bytes
+            reserve
+          },
+        ),
+      ),
+    )
+  }
+  assert_true(issue(65536, true) is Err(ReceiptIssuanceEncoding))
+  assert_eq(measured.val, 0)
+  assert_true(issue(1048576, false) is Err(ReceiptIssuanceEncoding))
+  assert_true(measured.val > 65536)
+  let receipt = issue(1048576, true).unwrap()
+  let (bytes, _, _) = @run_publication.publication_contract_wire_usage(receipt).unwrap()
+  assert_true(
+    @run_publication.publication_contract_json(receipt).contains(
+      @run_publication.run_evidence_value_json(source),
+    ),
+  )
+  assert_eq(
+    @run_publication.publication_contract_identity(issue(bytes, true).unwrap()),
+    @run_publication.publication_contract_identity(receipt),
+  )
+  assert_true(issue(bytes - 1, true) is Err(_))
+}

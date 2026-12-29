@@ -374,10 +374,17 @@ fn native_publication_receipt_funding(
 // The adopted operation has already selected a checked publication and its
 // Store. Retain only the measured aggregate records, with their construction
 // using the same live publication reservation as the other Results.
-fn native_local_original_publication_record_funding(
-  original : @local.ClientProgramPublication,
-  limits : @publication.CommittedPublicationLimits,
-) -> @native_publication.NativePublicationRecordFunding {
+fn native_local_original_publication_records(
+  original : @local.ClientProgramPublication?,
+  service : @native_publication.NativeRunPublicationService,
+) -> (
+  @publication.CommittedPublicationLimits,
+  @native_publication.NativePublicationRecordFunding,
+)? {
+  guard original is Some(original) &&
+    service.original_record_limits() is Some(limits) else {
+    return None
+  }
   let reserve = capacity => {
     guard capacity is Some(capacity) else { return false }
     original.reserve_result_reference_growth(
@@ -386,18 +393,23 @@ fn native_local_original_publication_record_funding(
     )
     is Ok(_)
   }
-  {
-    manifest: native_publication_manifest_funding(
-      limits.wire_bytes,
-      limits.nodes,
-      limits.depth,
-      reserve,
+  Some(
+    (
+      limits,
+      {
+        manifest: native_publication_manifest_funding(
+          limits.wire_bytes,
+          limits.nodes,
+          limits.depth,
+          reserve,
+        ),
+        receipt: native_publication_receipt_funding(
+          limits.wire_bytes,
+          limits.nodes,
+          limits.depth,
+          reserve,
+        ),
+      },
     ),
-    receipt: native_publication_receipt_funding(
-      limits.wire_bytes,
-      limits.nodes,
-      limits.depth,
-      reserve,
-    ),
-  }
+  )
 }

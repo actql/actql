@@ -378,6 +378,10 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     Err(issue) => return Err(Work(issue))
     Ok(_) => ()
   }
+  let records = native_local_original_publication_records(
+    self.publication,
+    service,
+  )
   let prepared = @native_publication.prepare_exported_effect_free_run_publication_native(
     service,
     self.run.unwrap(),
@@ -401,6 +405,7 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     occurrence,
     publication=self.publication,
     content~,
+    records~,
   ).map_err(issue => CapturedPublication(issue))
   self.close_export()
   prepared
