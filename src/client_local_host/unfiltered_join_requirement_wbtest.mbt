@@ -189,12 +189,13 @@ test "plural Whole Plan binds checked Source order and refuses equal foreign or 
     None,
   ).unwrap()
   let limits = installed_row_input_policy(4, 4096, 256, 16, 4)
+  let connector = "duckdb"
   let sources = [0, 1].map(stage => {
     prepare_installed_catalog_whole_source_capacity(
       prepared,
       unfiltered_join_whole_input(prepared, request, stage),
       contracts,
-      "duckdb",
+      connector,
       limits,
     ).unwrap()
   })
@@ -247,7 +248,7 @@ test "plural Whole Plan binds checked Source order and refuses equal foreign or 
     prepared,
     unfiltered_join_whole_input(prepared, request, 1),
     contracts,
-    "duckdb",
+    connector,
     installed_row_input_policy(4, 2048, 256, 16, 4),
   ).unwrap()
   let substituted = { ..sources[1], acquisition: other.acquisition, }
