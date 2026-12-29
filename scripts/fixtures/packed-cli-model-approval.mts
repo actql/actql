@@ -92,11 +92,19 @@ export function mixedApprovalProgram(mapping: string, input: MixedInput) {
   return {...program, stages: [...(input === 'file' ? [right, site] : [site, right]), ...tail]};
 }
 
-export function fileHttpPureApprovalProgram(mapping: string, id: string) {
+export function fileHttpPureApprovalProgram(mapping: string, id: string, queryWhole: boolean) {
   const program = compositionProgram(mapping);
   const [left, right, classify] = program.stages;
+  const file = approvalSource(left, 'file', 10);
+  const site = approvalSource(right, 'http', 100, 3);
+  // The Filter/Select inputs are Query-shaped. The adopted File keeps that
+  // route, while the Model uses the Site's existing Whole input.
+  const sources = queryWhole ? [
+    {...file, steps: [{filter: "notes = 'record-1' OR notes = 'record-2' OR notes = 'record-4'"}, ...file.steps]},
+    {...site, steps: [{filter: "Name = 'record-1' OR Name = 'record-2' OR Name = 'record-3'"}, ...site.steps]},
+  ] : [file, site];
   return {...program, id,
-    stages: [approvalSource(left, 'file', 10), approvalSource(right, 'http', 100, 3), classify],
+    stages: [...sources, classify],
     results: {classified: {from: {stage: classify.id, result: 'rows'}}}};
 }
 

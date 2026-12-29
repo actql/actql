@@ -102,7 +102,8 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalCliInitialOnly = process.argv.includes('--model-approval-cli-initial-only');
 const siteModelApprovalCliOnly = process.argv.includes('--model-approval-cli-site-only');
-const fileHttpPureCliOnly = process.argv.includes('--model-approval-cli-file-http-pure');
+const fileHttpQueryWholeCliOnly = process.argv.includes('--model-approval-cli-file-http-query-whole');
+const fileHttpPureCliOnly = fileHttpQueryWholeCliOnly || process.argv.includes('--model-approval-cli-file-http-pure');
 const modelRouteMatrixCliOnly = fileHttpPureCliOnly || process.argv.includes('--model-approval-cli-route-matrix');
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
@@ -3033,7 +3034,8 @@ try {
         {input: 'site', completion: 'pure', content: true},
       ] as const;
       const caseName = (testCase: typeof cases[number]) => 'cli-model-' + testCase.input + '-' + testCase.completion +
-        ('content' in testCase && testCase.content ? '-jsonl' : '');
+        ('content' in testCase && testCase.content ? '-jsonl' : '') +
+        (fileHttpQueryWholeCliOnly ? '-query-whole' : '');
       const observeCase = async (testCase: typeof cases[number]) => {
         const name = caseName(testCase);
         childBoundary = {source: name, protocol: transport};
@@ -3065,7 +3067,7 @@ try {
           [{name: 'answer', rows: modelEffectRows}];
         let document: object;
         if (fileHttp) {
-          document = fileHttpPureApprovalProgram(mapping.mapping_ref, name);
+          document = fileHttpPureApprovalProgram(mapping.mapping_ref, name, fileHttpQueryWholeCliOnly);
         } else if (!site) {
           document = modelEffectProgram({target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref});
         } else {
