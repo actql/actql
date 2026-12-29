@@ -4878,9 +4878,11 @@ async function checkProjectModelApproval() {
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
-      for (const sources of ['file', 'file-rest', 'file-store'] as const) {
+      for (const variant of ['file', 'file-rest', 'file-store', 'large-file-store'] as const) {
+        const large = variant === 'large-file-store';
+        const sources = large ? 'file-store' : variant;
         const before = modelSends;
-        const name = `${entry}-${sources}`;
+        const name = `${entry}-${variant}`;
         const project = join(root, name);
         const home = join(root, 'home-' + name);
         const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_EXTRA_CA_CERTS: certificate,
@@ -4893,8 +4895,16 @@ async function checkProjectModelApproval() {
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
           localSqliteFormat.storeLocation.journalDatabaseFile);
+        if (large) {
+          // The adopted directory already contains events.csv and first.
+          // Keep all 256 physical observations but only one Model call.
+          const data = join(project, 'data');
+          for (let i = 0; i < 254; i++) await writeFile(join(data, 'empty-' + i), '', {flag: 'wx'});
+          assert.equal((await readdir(data)).length, 256);
+        }
         await writeFile(program, store
-          ? "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])" +
+          ? (large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
+            : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])") +
             ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
             ' |> SELECT assessment.outcome AS outcome' +
             " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
@@ -4963,6 +4973,7 @@ async function checkProjectModelApproval() {
           runId = submitted.value.run_id;
           assert.equal(modelSends, before);
           if (store) assert.deepEqual(await readdir(destination), []);
+          if (large) await rename(join(project, 'data/first'), join(project, 'held-first'));
           approved = await native('approve', submitted.value.checkpoint.checkpoint_id,
             '--signer', 'direct-model-reviewer', '--wait', '--json');
           assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
@@ -4974,6 +4985,7 @@ async function checkProjectModelApproval() {
           await writeFile(reference, canonicalText(submitted.value.submissionRef));
           assert.equal(modelSends, before);
           if (store) assert.deepEqual(await readdir(destination), []);
+          if (large) await rename(join(project, 'data/first'), join(project, 'held-first'));
           approved = await sdk('approve', reference);
           assert.equal(approved.value.runId, runId);
           assert.deepEqual(approved.value.ref, submitted.value.ref);
