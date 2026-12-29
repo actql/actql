@@ -5,7 +5,6 @@ import {
   "actql/actql/run_publication",
   "actql/actql/effect_application" @effect,
   "moonbitlang/core/debug",
-  "actql/actql/internal_structural_fixture" @aql,
   "actql/actql/frontend_source_map" @origin,
   "actql/actql/sha256" @sha,
   "actql/actql/canonical_json" @json,

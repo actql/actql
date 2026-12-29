@@ -186,3 +186,47 @@ test "structural diagnostic paths are caller-owned and retention limits have no 
   )
   assert_true(@program_check.diagnostic_location_path(location) is None)
 }
+
+///|
+test "forward Program producers retain the original reference location" {
+  let (_, _, environment, _, limits) = public_input_fixture(generated=true)
+  let text =
+    #|{"version":"actql/0.1","id":"forward","stages":[{"id":"s","steps":[
+    #|{"from":"future","take":1,"as":"early"},
+    #|{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"future"}],
+    #|"results":{"r":{"from":"early"}}}],"results":{"r":{"from":{"stage":"s","result":"r"}}}}
+  let diagnostic = public_rejected(
+    @program_check.check_document(
+      text,
+      environment,
+      None,
+      limits,
+      format=Json,
+      source_path="forward.json",
+    ),
+  )
+  assert_eq(@program_check.diagnostic_origin(diagnostic), Some(ProgramDocument))
+  let location = @program_check.diagnostic_location(diagnostic).unwrap()
+  assert_eq(
+    @program_check.diagnostic_location_source_path(location),
+    "forward.json",
+  )
+  assert_eq(
+    @program_check.diagnostic_location_path(location),
+    Some([
+      @source.Key("stages"),
+      @source.Index(0),
+      @source.Key("steps"),
+      @source.Index(0),
+      @source.Key("from"),
+    ]),
+  )
+  match @program_check.diagnostic_location_position(location) {
+    Source(span) =>
+      assert_eq(
+        (span.start_line, span.start_column, span.end_line, span.end_column),
+        (2, 9, 2, 17),
+      )
+    _ => fail("expected the authored producer reference span")
+  }
+}

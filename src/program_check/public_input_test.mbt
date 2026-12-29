@@ -1,14 +1,46 @@
 ///|
 test "document and parsed public entries retain the same decisions and evidence roles" {
   for (generated, repeated) in [(false, false), (true, false), (true, true)] {
-    let a = public_program_fixture(generated~, repeated~)
-    let b = public_program_fixture(generated~, repeated~, document=true)
+    let (text, program, environment, evidence, limits) = public_input_fixture(
+      generated~,
+      repeated~,
+    )
+    let from_document = evidence => {
+      @program_check.check_document_with_evidence(
+        text,
+        environment,
+        None,
+        evidence,
+        limits,
+        format=Json,
+        source_path="fixture.actql",
+      )
+    }
+    let from_program = evidence => {
+      @program_check.check_parsed_with_evidence(
+        program,
+        environment,
+        None,
+        evidence,
+        limits,
+      )
+    }
+    let a = public_checked(from_program(evidence))
+    let b = public_checked(from_document(evidence))
     assert_eq(@program_check.unit_count(a), 2)
     assert_eq(@program_check.unit_count(b), 2)
     for unit in 0..<2 {
       assert_eq(
         @program_check.unit_definition_cid(a, unit),
         @program_check.unit_definition_cid(b, unit),
+      )
+      assert_eq(
+        @program_check.unit_contracts_cid(a, unit),
+        @program_check.unit_contracts_cid(b, unit),
+      )
+      assert_eq(
+        @program_check.unit_used_values_cid(a, unit),
+        @program_check.unit_used_values_cid(b, unit),
       )
       let x = @program_check.unit_publication_at(a, unit, 0).unwrap()
       let y = @program_check.unit_publication_at(b, unit, 0).unwrap()
@@ -36,6 +68,23 @@ test "document and parsed public entries retain the same decisions and evidence 
           @program_check.proof_input_count(right),
         )
       }
+    }
+    match (from_program([]), from_document([])) {
+      (Checked(_), Checked(_)) => ()
+      (Rejected(a), Rejected(b)) =>
+        assert_eq(
+          @program_check.diagnostic_category(a),
+          @program_check.diagnostic_category(b),
+        )
+      (NeedsInputs(a), NeedsInputs(b)) =>
+        assert_eq(
+          @program_check.input_request_count(a),
+          @program_check.input_request_count(b),
+        )
+      _ =>
+        fail(
+          "Program document and parsed admission disagree about required evidence",
+        )
     }
   }
 }
