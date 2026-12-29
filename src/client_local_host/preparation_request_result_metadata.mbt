@@ -80,31 +80,6 @@ pub fn[I] reserve_request_result_read_construction(
 }
 
 ///|
-/// Price the Journal row writer and its UTF-8 output on the original pending
-/// request. Each funded group can retain its outputs until the request returns.
-pub fn[I] reserve_request_journal_row_construction(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> Result[Unit, ClientRequestPreparationIssue] {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) &&
-    @execution.preparation_representation_cost({
-      record_headers: writer.record_headers + 1L,
-      reference_slots: writer.reference_slots,
-      scalar_words: writer.scalar_words,
-      owned_utf16_units: writer.owned_utf16_units,
-      owned_wire_bytes: bytes.to_int64(),
-    })
-    is Some(peak) else {
-    return Err(Policy)
-  }
-  reserve_request_result_read_metadata_peak(owner, input, peak)
-}
-
-///|
 fn[I] check_request_result_metadata_owner(
   owner : ClientRequestPreparation[I],
   input : I,

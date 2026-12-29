@@ -274,8 +274,6 @@ pub fn[I] begin_request_program_managed_run(ClientRequestPreparation[I], @run_pu
 
 pub fn[I] begin_request_program_managed_run_with_explanation(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, ClientRequestOriginalExplanation[I]) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
-pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, Int64, preserve_window? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
-
 pub fn[I] begin_restored_request_preparation(@physical_resources.NodePreparationAdmission[I], I, ClientLocalResourcePolicy, @physical_resources.LedgerContinuationState) -> Result[ClientRequestPreparation[I], ClientRequestPreparationIssue]
 
 pub fn bind_installed_effect_managed_keyed_host(ClientInstalledManagedRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientKeyedLookupInput) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -708,8 +706,6 @@ pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I, retain?
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] fund_request_result_read_wire_rows(ClientRequestPreparation[I], I, FixedArray[String]) -> Result[Unit, ClientRequestPreparationIssue]
-
 pub fn fund_terminal_serialization_store(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_relation.PreparationRepresentationUnits) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn grow_installed_effect_operation_input(ClientInstalledEffectOperationBorrow, ClientInstalledEffectOperationExtent, reuse_execution_peak? : Bool) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -717,8 +713,6 @@ pub fn grow_installed_effect_operation_input(ClientInstalledEffectOperationBorro
 pub fn grow_installed_effect_operation_ledger_history(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn grow_installed_task_continuation_capacity(InstalledTaskContinuationCapacity, Int64, Int64) -> Result[Unit, InstalledTaskContinuationOutputIssue]
-
-pub fn[I] grow_request_result_read_frame(ClientRequestPreparation[I], I, Int32) -> Result[(Int32, Int32), ClientRequestPreparationIssue]
 
 pub fn[I] grow_request_result_read_row(ClientRequestPreparation[I], I, Int32) -> Result[(Int32, Int32), ClientRequestPreparationIssue]
 
@@ -1899,8 +1893,6 @@ pub fn[I] reserve_request_explanation_read(ClientRequestPreparation[I], I, Int32
 pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I], I, String) -> Result[@source_value.ParseLimits, ClientRequestPreparationIssue]
-
-pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, requirement_for~ : (@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool) raise ClientRequestProgramPlanIssue
 

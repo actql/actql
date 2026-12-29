@@ -9,8 +9,6 @@ priv struct ClientRequestResultReadBudget {
   max_nodes : Int32
   mut window : Int32
   mut row_units : Int32
-  mut preserve_window : Bool
-  mut wire_work : @resources.PreparationPhaseWorkContinuation64?
 }
 
 ///|
@@ -146,8 +144,8 @@ pub fn[I] reserve_request_result_read(
   }
   // Original metadata, partial raw row, decoded frame and physical FD backing
   // coexist. The later row high-water grow precedes canonical parse/encoding.
-  // Two nullable reference slots on this SAME existing budget record. None
-  // and a reference use the same word tariff; no new owner is constructed.
+  // Keep the fixed Request budget control allowance while the legacy metadata
+  // owner still shares this reservation.
   let base_r = old.0 + schema + frames + 16L
   let base_e = old.1 + schema + frames + 16L
   let limits = @resources.ledger_limits(owner.ledger)
@@ -194,8 +192,6 @@ pub fn[I] reserve_request_result_read(
         max_nodes,
         window,
         row_units,
-        preserve_window: false,
-        wire_work: None,
       })
       owner.phase = ResultRead
       Ok(window)
@@ -213,7 +209,6 @@ pub fn[I] grow_request_result_read_row(
 ) -> Result[(Int32, Int32), ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
-    read.wire_work is None &&
     !result_read_metadata_active(owner) else {
     return Err(WrongPhase)
   }
@@ -251,7 +246,6 @@ fn[I] reserve_request_result_read_row_cost(
   read : ClientRequestResultReadBudget,
   high : Int32,
   row : Int64,
-  shrink_window~ : Bool = true,
 ) -> Result[(Int32, Int32), ClientRequestPreparationIssue] {
   let old = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
@@ -276,9 +270,7 @@ fn[I] reserve_request_result_read_row_cost(
   )
   // The caller has flushed/disposed its old staged text before this boundary.
   // Prefer a smaller real window over a policy-sized whole-result allocation.
-  let window = if !shrink_window {
-    read.window
-  } else if spare < result_read_window_cost(1).unwrap() {
+  let window = if spare < result_read_window_cost(1).unwrap() {
     1
   } else {
     Int64::min(
@@ -289,12 +281,6 @@ fn[I] reserve_request_result_read_row_cost(
   let output = result_read_window_cost(window).unwrap()
   let retained = base_retention + output + row
   let execution = base_execution + output + row
-  if high == read.row_units &&
-    window == read.window &&
-    retained <= old.0 &&
-    execution <= old.1 {
-    return Ok((high, window))
-  }
   owner.phase = Selecting
   let result = @resources.reserve_working_preparation_phase(
     owner.capacity,

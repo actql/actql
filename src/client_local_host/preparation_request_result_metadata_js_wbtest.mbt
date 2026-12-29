@@ -47,7 +47,7 @@ test "READ metadata reconciles ended decode scratch to distinct actual retained 
   assert_eq(grow_request_result_read_row(owner, input, 50).unwrap(), (64, 64))
   let grown = @resources.ledger_usage(owner.ledger)
   // Coheld roles: metadata736+224, schema32*160+8*64+64,
-  // original128-byte frame with initial32-unit row, two wire-work slots,
+  // original128-byte frame with initial32-unit row, fixed budget controls,
   // 64-byte output window, and the grown64-unit/32-node row plus buffers.
   let expected = 736L +
     224L +

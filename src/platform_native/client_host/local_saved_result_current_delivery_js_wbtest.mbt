@@ -523,6 +523,173 @@ async test "saved Result reserves its original delivery workspace exactly before
 
 ///|
 #cfg(target="js")
+async test "same-size saved Result rows fund their observed structure before serialization" {
+  let dense_value = "[" + Array::make(65536, "0").join(",") + "]"
+  let escaped = "x\\\"[{},]"
+  let text_units = dense_value.length() - 2
+  let text_value = "\"" +
+    escaped.repeat(text_units / escaped.length()) +
+    "x".repeat(text_units % escaped.length()) +
+    "\""
+  let to_row = value => "{\"n\":{\"$json\":" + value + "}}"
+  let dense = to_row(dense_value)
+  let text = to_row(text_value)
+  let malformed = to_row("\"\\ud800" + "x".repeat(text_units - 6) + "\"")
+  assert_eq(dense.length(), text.length())
+  assert_eq(text.length(), malformed.length())
+  let frame = 1024
+  let row_limit = dense.length() + 1
+  let body = @publication.durable_result_row_limits(row_limit, 8)
+  let limits : @source.ParseLimits = {
+    max_input_bytes: body.wire_bytes,
+    max_nodes: body.nodes,
+    max_depth: body.depth,
+  }
+  let (dense_shape, _) = @source.preflight_json_source_with_width(
+    dense,
+    limits,
+    data_keys=true,
+  ).unwrap()
+  let (text_shape, _) = @source.preflight_json_source_with_width(
+    text,
+    limits,
+    data_keys=true,
+  ).unwrap()
+  assert_eq(text_shape.input_bytes, dense_shape.input_bytes)
+  assert_true(text_shape.node_upper < 10 && dense_shape.node_upper > 65536)
+  let (dense_cost, _, _) = @local.saved_result_observed_text_cost(
+    dense_shape, limits,
+  ).unwrap()
+  let (text_cost, _, _) = @local.saved_result_observed_text_cost(
+    text_shape, limits,
+  ).unwrap()
+  assert_true(text_cost < dense_cost)
+  let construction = @local.result_read_frame_cost(row_limit, frame).unwrap() +
+    dense_cost
+
+  let select = (
+    capture : NativeLocalJournalCapture,
+    store : @publication_store.Store,
+    authority : String,
+    wire : String,
+    row : String,
+  ) => {
+    let (evidence, base) = saved_result_chunk_inputs(
+      capture,
+      store,
+      authority,
+      field_type="json",
+      max_body_bytes=row_limit + 1,
+      rows=[row],
+    )
+    let request = { ..base, chunk_bytes: frame, }
+    capture
+    .with_original_read(_ => {
+      capture.admit_configured_https_result_read_in_original_read(
+        request.principal_id,
+        @utf8.encode(wire.replace(old="\"delegate\"", new="\"allow\"")),
+        request.result_name,
+      )
+    })
+    .unwrap()
+    .unwrap()
+    |> ignore
+    let (_, port) = saved_result_chunk_ports(
+      store,
+      evidence,
+      request,
+      max_row_bytes=row_limit,
+    )
+    (port.open)(evidence.selected, request.format, evidence).unwrap()
+  }
+  let retained = (route : NativeLocalStoreOperation) => {
+    let original = route.receiver.original.unwrap()
+    // The standard fixture starts this Read with 1 MiB of bootstrap and 1 MiB
+    // of consumer retention. Hold the original metadata and opening quote too.
+    2L * 1048576L +
+    original.metadata_retained() +
+    route.receiver.delivery_preparation_bytes +
+    route.receiver.publication_preparation_bytes
+  }
+  let observed_base = Ref(0L)
+  with_named_result_delivery_store(
+    (capture, store, route, authority, wire) => {
+      let lease = select(capture, store, authority, wire, dense)
+      observed_base.val = retained(route)
+      (lease.release)().unwrap()
+      assert_false(route.pending_scope().unwrap())
+    },
+    payload_capacity=1048576L,
+  )
+
+  for (row, shortage) in [(dense, 0L), (text, 1L), (dense, 1L), (malformed, 0L)] {
+    with_named_result_delivery_store(
+      (capture, store, route, authority, wire) => {
+        let lease = select(capture, store, authority, wire, row)
+        defer @async.protect_from_cancel(() => {
+          (lease.release)().unwrap()
+          assert_false(route.pending_scope().unwrap())
+        })
+        assert_eq(retained(route), observed_base.val)
+        let original = route.receiver.original.unwrap()
+        if shortage == 1L && row == dense {
+          assert_true(
+            (lease.read)(0L, frame)
+            is Err(SavedResultNativeStore(OperationRouting(_, _))),
+          )
+          assert_true(
+            route.receiver.primary
+            is Some(
+              StoreOperationResources(
+                @arena.Read(@arena.Domain(Accounting(Resource(RetentionLimit)))),
+              ),
+            ),
+          )
+          assert_true(route.pending_scope().unwrap())
+        } else if row == malformed {
+          assert_true(
+            (lease.read)(0L, frame)
+            is Err(
+              SavedResultNativeStore(
+                @publication_store.Delivery(
+                  @publication.DeliverySerializationInvalidRow,
+                ),
+              ),
+            ),
+          )
+        } else {
+          let expected = @utf8.encode(row + "\n")
+          let mut offset = 0
+          let mut rows = 0L
+          while (lease.read)(offset.to_int64(), frame).unwrap() is Some(chunk) {
+            let end = offset + chunk.bytes.length()
+            assert_true(end > offset && end <= expected.length())
+            assert_true(chunk.bytes[:] == expected[offset:end])
+            if offset == 0 {
+              assert_true(
+                (lease.read)(0L, frame)
+                is Err(
+                  SavedResultNativeStore(@publication_store.StateCollision),
+                ),
+              )
+              assert_false(route.pending_scope().unwrap())
+            }
+            rows += chunk.rows
+            offset = end
+          }
+          assert_eq(offset, expected.length())
+          assert_eq(rows, 1L)
+        }
+        assert_true(physical_equal(route.receiver.original.unwrap(), original))
+      },
+      payload_capacity=1048576L,
+      read_retained_limit=observed_base.val + construction - shortage,
+    )
+  }
+}
+
+///|
+#cfg(target="js")
 async test "one saved row above the metadata limit uses the same geometry in all text formats" {
   with_named_result_delivery_store((capture, store, route, authority, wire) => {
     let array = "[" + Array::make(9000, "0").join(",") + "]"
