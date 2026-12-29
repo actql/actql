@@ -364,6 +364,7 @@ pub struct NativeLocalAdoptedRequestEnvironment {
 }
 
 ///|
+/// The CLI and SDK retain their selected Source originals on the Session.
 /// The Site documents and Check Environment belong to the same adopted Host
 /// and Read. Only Site construction borrows the documents. Request admission
 /// uses the selected installation and Environment.
@@ -375,9 +376,9 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
     return Err(issue)
   }
   guard self.opening is JournalAcquired(host) &&
-    host.session.retained_product is Some(owner) &&
-    owner.operator_source is Some(source) &&
-    owner.operator_settings is Some((settings, name, evidence)) else {
+    host.session.source_originals is Some(source) &&
+    !source.originals.is_empty() &&
+    host.session.operator_settings is Some((settings, name, evidence)) else {
     return Ok(None)
   }
   self
