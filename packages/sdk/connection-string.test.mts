@@ -2,9 +2,34 @@ import test from 'node:test';
 import './loopback-http.test.mjs';
 import './loopback-http-browser.test.mjs';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {inspect} from 'node:util';
 import {parseConnectionString, connectionStringCredential} from
   './connection-string.mjs';
+
+const hostAdmissionCases = JSON.parse(readFileSync(new URL(
+  '../../scripts/fixtures/connection-string-hosts.json', import.meta.url), 'utf8')) as
+  Array<{host: string; endpoint: string | null}>;
+
+for (const {host, endpoint} of hostAdmissionCases) {
+  test(`Workspace connection host admission: ${host}`, () => {
+    const secret = 'do-not-disclose-host-test-token';
+    const input = `actql://token:${secret}@${host}/workspace`;
+    if (endpoint === null) {
+      assert.throws(() => parseConnectionString(input), (error: unknown) => {
+        assert(error instanceof TypeError);
+        assert.equal(error.message, 'InvalidConnectionString');
+        assert.equal(error.cause, undefined);
+        assert.equal(inspect(error, {showHidden: true}).includes(secret), false);
+        return true;
+      }, host);
+    } else {
+      const admitted = parseConnectionString(input);
+      assert.deepEqual(admitted, {endpoint, workspaceId: 'workspace'}, host);
+      assert.equal(connectionStringCredential(admitted), secret);
+    }
+  });
+}
 
 test('connection strings separate a bearer credential from the HTTPS target', () => {
   const secret = 'example:+/@?#%credential';

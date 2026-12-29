@@ -1,0 +1,20 @@
+[
+  {"host":"example.test","endpoint":"https://example.test/"},
+  {"host":"EXAMPLE.test:8443","endpoint":"https://example.test:8443/"},
+  {"host":"a_b.test","endpoint":"https://a_b.test/"},
+  {"host":"192.0.2.1","endpoint":"https://192.0.2.1/"},
+  {"host":"[2001:db8::1]:8443","endpoint":"https://[2001:db8::1]:8443/"},
+  {"host":"localhost","endpoint":"https://localhost/"},
+  {"host":"127.0.0.1","endpoint":"https://127.0.0.1/"},
+  {"host":"[::1]","endpoint":"https://[::1]/"},
+  {"host":"café.test","endpoint":"https://xn--caf-dma.test/"},
+  {"host":"faß.de","endpoint":"https://xn--fa-hia.de/"},
+  {"host":"例え.テスト","endpoint":"https://xn--r8jz45g.xn--zckzah/"},
+  {"host":"café。test","endpoint":"https://xn--caf-dma.test/"},
+  {"host":"l·l.test","endpoint":"https://xn--ll-0ea.test/"},
+  {"host":"cafe\u0301.test","endpoint":null},
+  {"host":"ｅｘａｍｐｌｅ.test","endpoint":null},
+  {"host":"☕.test","endpoint":null},
+  {"host":"a·b.test","endpoint":null},
+  {"host":"é_.test","endpoint":null}
+]

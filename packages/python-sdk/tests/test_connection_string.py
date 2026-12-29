@@ -3,6 +3,7 @@ import asyncio
 import json
 import traceback
 import unittest
+from pathlib import Path
 
 import httpx
 
@@ -59,6 +60,24 @@ INVALID = [
 
 
 class ParserTests(unittest.TestCase):
+    def test_host_names_follow_the_shared_sdk_admission_cases(self):
+        fixture = Path(__file__).resolve().parents[3] / 'scripts/fixtures/connection-string-hosts.json'
+        cases = json.loads(fixture.read_text(encoding='utf-8'))
+        secret = 'do-not-disclose-host-test-token'
+        for case in cases:
+            host, endpoint = case['host'], case['endpoint']
+            uri = f'actql://token:{secret}@{host}/workspace'
+            with self.subTest(host=host):
+                if endpoint is not None:
+                    self.assertEqual(remote_connection(uri, NO_TOKEN, None),
+                                     (endpoint, secret, 'workspace', True))
+                else:
+                    with self.assertRaises(ClientError) as failure:
+                        remote_connection(uri, NO_TOKEN, None)
+                    self.assertEqual(failure.exception.code, 'InvalidConnectionString')
+                    self.assertIsNone(failure.exception.__context__)
+                    self.assertNotIn(secret, repr(failure.exception))
+
     def test_independent_targets_decode_once_and_remain_network_origins(self):
         for uri, origin, workspace, token in VALID:
             with self.subTest(uri=uri):
