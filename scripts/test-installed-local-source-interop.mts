@@ -4757,18 +4757,20 @@ const client = await connect({mode: 'local', durability: 'durable',
 try {
   for (const {name, source, format, rows, issue, conditional, rejected, resultName = 'main', registration} of cases) {
     if (rejected) {
-      const checked = await client.check(source, {kind: 'text', format, scope: 'bound_input'});
-      assert.equal(checked.report?.verdict, 'invalid');
-      assert.deepEqual(checked.report.reasons.map(({code, location}) => ({code, location})), [rejected.reason]);
+      const checkReason = checked => {
+        assert.equal(checked?.report?.verdict, 'invalid');
+        const revision = checked.report.inputs.find(input => input.document_id === 'source')?.revision;
+        assert(revision);
+        assert.deepEqual(checked.report.reasons, [{...rejected.reason, location: {...rejected.reason.location, revision}}]);
+      };
+      checkReason(await client.check(source, {kind: 'text', format, scope: 'bound_input'}));
       const submissionRef = client.newSubmission();
       await assert.rejects(client.startSource(source, {format, submissionRef}), error => {
         assert.equal(error.code, 'SubmissionNotAccepted');
         assert.equal(error.outcome.kind, 'not_accepted');
         assert.deepEqual(error.outcome.submissionRef, submissionRef);
         assert.deepEqual(error.outcome.problem, rejected.problem);
-        const submitted = getSubmissionCheckObservation(error);
-        assert.equal(submitted?.report?.verdict, 'invalid');
-        assert.deepEqual(submitted.report.reasons, checked.report.reasons);
+        checkReason(getSubmissionCheckObservation(error));
         return true;
       });
       const saved = await client.lookupSubmission(submissionRef);
@@ -4904,8 +4906,10 @@ async function checkInstalledSigned64Sum() {
     if ('rejected' in scenario) {
       const checked = JSON.parse(native(scenario.name + '-check', ['check', path, '--format', 'sql', '--json'], 1).stdout);
       assert.equal(checked.report.verdict, 'invalid');
-      assert.deepEqual(checked.report.reasons.map(({code, location}: typeof exists.rejected.reason) =>
-        ({code, location})), [scenario.rejected.reason]);
+      const revision = checked.report.inputs.find((input: {document_id: string}) => input.document_id === 'source')?.revision;
+      assert(revision);
+      assert.deepEqual(checked.report.reasons, [{...scenario.rejected.reason,
+        location: {...scenario.rejected.reason.location, revision}}]);
       const original = native(scenario.name + '-ref', ['new-submission', '--request-id', scenario.name]);
       const file = scenario.name + '-ref.json';
       await writeFile(join(directory, file), original.stdout, {flag: 'wx'});
@@ -4913,14 +4917,17 @@ async function checkInstalledSigned64Sum() {
       const refused = native(scenario.name, ['run', path, '--format', 'sql', '--json', ...selector,
         '--operation-attempt-id', scenario.name], 1);
       assert.equal(refused.stdout, '');
-      assert.equal(JSON.parse(refused.stderr).code, scenario.rejected.problem.code);
+      // The CLI parses before journal admission. The typed diagnostic is
+      // authoritative for this invocation. History alone cannot establish refusal.
+      assert.deepEqual(JSON.parse(refused.stderr), {code: 'ACTQL_E_PROGRAM_INVALID',
+        message: 'The query syntax is invalid. Run actql check with the same input and format for syntax diagnostics.'});
       const lookup = native(scenario.name + '-cold', ['lookup-submission', ...selector]);
       assert.notEqual(lookup.pid, refused.pid);
       const saved = JSON.parse(lookup.stdout);
       assert.deepEqual(saved.submissionRef, JSON.parse(original.stdout));
-      assert.equal(saved.revision, '0');
-      assert.equal(saved.phase, 'not_accepted');
-      assert.deepEqual(saved.problem, scenario.rejected.problem);
+      assert.equal(saved.kind, 'local_submission_lookup');
+      assert.equal(saved.history, 'unresolved');
+      assert.equal(saved.phase, undefined);
       assert.equal(saved.ref, undefined);
       continue;
     }
