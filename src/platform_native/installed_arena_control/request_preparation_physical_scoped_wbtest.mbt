@@ -23,6 +23,9 @@ test "actual Request starts its own pristine census and retains escaped physical
   assert_true(host.prepare_request_admission(live, input) is Err(_))
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   let ledger = @resources.start_backed_preparation_admission(initial, input).unwrap()
+  assert_true(
+    @resources.start_backed_preparation_admission(initial, input) is Err(_),
+  )
   assert_true(host.borrow_request_read_frame(live, input) is Err(_))
   // This reservation succeeds only when Native has not installed the
   // incompatible Initialization bootstrap census before Common's Request.
@@ -72,6 +75,9 @@ test "actual Request starts its own pristine census and retains escaped physical
   assert_true(host.close_domain_after_owner_ack(domain) is Err(_))
   held.val = None
   host.close_request_preparation(live).unwrap()
+  assert_true(
+    @resources.check_imported_original_child_ledger(frame, ledger) is Err(_),
+  )
   assert_true(host.borrow_request_read_frame(live, input) is Err(_))
   assert_true(host.observe_request_read_cleanup_scope(live, input) is Err(_))
   @resources.cleanup_backed_preparation_admission(initial).unwrap()
@@ -205,4 +211,57 @@ test "actual Common Request entrance keeps its controller outside child Read ret
   @client.abort_request_preparation_after_cleanup(owner).unwrap()
   host.close_request_preparation(live).unwrap()
   initialization_physical_finish(host, domain, descriptor)
+}
+
+///|
+test "actual Native Request rejects a Ledger from another entered frame" {
+  let (host, domain, descriptor) = initialization_physical_fixture(
+    "source-frame-left",
+  )
+  let (other, other_domain, other_descriptor) = initialization_physical_fixture(
+    "source-frame-right",
+  )
+  let input = Ref(91)
+  let other_input = Ref(92)
+  let live = match host.prepare_domain_request_child(domain, input).unwrap() {
+    @bootstrap.LiveChildReady(value) => value
+    @bootstrap.LiveChildPending(_, _) => fail("left Source Request pending")
+  }
+  let other_live = match
+    other.prepare_domain_request_child(other_domain, other_input).unwrap() {
+    @bootstrap.LiveChildReady(value) => value
+    @bootstrap.LiveChildPending(_, _) => fail("right Source Request pending")
+  }
+  let initial = host.prepare_request_admission(live, input).unwrap()
+  let other_initial = other
+    .prepare_request_admission(other_live, other_input)
+    .unwrap()
+  let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
+  let other_frame = @resources.backed_preparation_original_frame(
+    other_initial, other_input,
+  ).unwrap()
+  let ledger = @resources.start_backed_preparation_admission(initial, input).unwrap()
+  let other_ledger = @resources.start_backed_preparation_admission(
+    other_initial, other_input,
+  ).unwrap()
+  host.enter_domain_read(domain).unwrap()
+  @resources.check_imported_original_child_ledger(frame, ledger).unwrap()
+  assert_true(
+    @resources.check_imported_original_child_ledger(frame, other_ledger)
+    is Err(@resources.ForeignOriginal),
+  )
+  host.leave_domain_read(domain).unwrap()
+  other.enter_domain_read(other_domain).unwrap()
+  @resources.check_imported_original_child_ledger(other_frame, other_ledger).unwrap()
+  assert_true(
+    @resources.check_imported_original_child_ledger(other_frame, ledger)
+    is Err(@resources.ForeignOriginal),
+  )
+  other.leave_domain_read(other_domain).unwrap()
+  host.close_request_preparation(live).unwrap()
+  other.close_request_preparation(other_live).unwrap()
+  @resources.cleanup_backed_preparation_admission(initial).unwrap()
+  @resources.cleanup_backed_preparation_admission(other_initial).unwrap()
+  initialization_physical_finish(host, domain, descriptor)
+  initialization_physical_finish(other, other_domain, other_descriptor)
 }

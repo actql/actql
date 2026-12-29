@@ -220,8 +220,6 @@ pub fn begin_installed_managed_whole_source_read_on_ledger(ClientInstalledManage
 
 pub fn begin_installed_original_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, Int32, coordinates? : (Int32, Int32, Int32)?) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue]
 
-pub fn begin_installed_source_read(@physical_resources.ImportedChildLedger) -> Result[ClientInstalledSourceRead, ClientInstalledSourceReadIssue]
-
 pub fn[I] begin_preparation_owned_installed_capture_run(@physical_resources.NodePreparationAdmission[I], I, @physical_resources.PreparationCapacity[I, @run_publication_host.PreparedClientProgram], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledManagedCapturePlan) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
 pub fn[I] begin_preparation_owned_installed_content_run(@physical_resources.NodePreparationAdmission[I], I, @physical_resources.PreparationCapacity[I, @run_publication_host.PreparedClientProgram], @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledManagedKeyedPreparation) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
@@ -265,10 +263,6 @@ pub fn bind_installed_effect_managed_keyed_host(ClientInstalledManagedRun, @phys
 pub fn bind_installed_effect_managed_keyed_source_host(ClientInstalledManagedRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientKeyedLookupInput) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn bind_installed_effect_source_free_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication_host.ClientEffectSourceFreeInvocationOriginal) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]
-
-pub fn bind_installed_source_read_effect_program(ClientInstalledSourceRead, @run_publication_host.PreparedClientEffectComputation) -> Result[Unit, ClientInstalledSourceReadIssue]
-
-pub fn bind_installed_source_read_program(ClientInstalledSourceRead, @run_publication_host.PreparedClientProgram) -> Result[Unit, ClientInstalledSourceReadIssue]
 
 pub fn bind_local_compute_host(@physical_strategy_host.CapturedDAG, @driver.LocalDispatchPreparation, @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, LocalComputeRates, @physical_strategy_host.SearchLimits?, (@driver.LocalDispatchIssue) -> @physical_strategy_host.RunIssue, (@driver.LocalEstimateIssue) -> @physical_strategy_host.RunIssue, captured_effect? : @physical_strategy_host.CapturedEffectRunDAG?) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], LocalComputeHostIssue]
 
@@ -347,12 +341,6 @@ pub fn check_installed_relation_sample_profile(ClientInstalledManagedRun, @run_p
 pub fn check_installed_relation_sample_profile_journal_reference(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, ClientLogicalObservation, String, InstalledRelationSampleProfileEvidence, Int32, Int32, Int32) -> Result[ClientCheckedRelationSampleProfile, InstalledRelationSampleProfileIssue]
 
 pub fn check_installed_source_read_current(ClientInstalledSourceRead) -> Result[Unit, ClientInstalledSourceReadIssue]
-
-pub fn check_installed_source_read_frame(ClientInstalledSourceRead, @physical_resources.ImportedChildLedger) -> Result[ClientInstalledSourceReadFrame, ClientInstalledSourceReadIssue]
-
-pub fn check_installed_source_read_frame_retained(ClientInstalledSourceReadFrame, ClientInstalledSourceRead, @physical_resources.ImportedChildLedger) -> Result[Unit, ClientInstalledSourceReadIssue]
-
-pub fn check_installed_source_read_ledger(ClientInstalledSourceRead, @physical_resources.Ledger) -> Result[Unit, ClientInstalledSourceReadIssue]
 
 pub fn check_installed_whole_listing_capacity(ClientInstalledWholeSourceCapacity, @client_row_source_host.RowInputAcquisition) -> Bool
 
@@ -2438,8 +2426,6 @@ type ClientInstalledSequenceContracts
 
 type ClientInstalledSourceRead
 
-type ClientInstalledSourceReadFrame
-
 pub(all) enum ClientInstalledSourceReadIssue {
   ForeignOriginal
   AlreadyBound
@@ -2447,7 +2433,6 @@ pub(all) enum ClientInstalledSourceReadIssue {
   Unbound
   Retired
   CleanupPending
-  Import(@physical_resources.ImportedChildLedgerIssue)
   Resource(@physical_resources.LedgerIssue)
   Acquisition(@client_row_source_host.RowHostIssue)
   ManagedRun(ClientInstalledManagedRunIssue)

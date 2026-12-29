@@ -189,24 +189,27 @@ test "managed Source correspondence keeps the exact retained read and Ledger" {
     declaration,
     0,
   ).unwrap()
-  check_installed_source_read_ledger(read, parent.ledger).unwrap()
+  assert_true(
+    physical_equal(
+      require_installed_source_read_current(read).unwrap(),
+      parent.ledger,
+    ),
+  )
   check_installed_source_read_retained_ledger(read, parent.ledger).unwrap()
   let copied = { ..read, }
   assert_true(
-    check_installed_source_read_ledger(copied, parent.ledger)
-    is Err(ForeignOriginal),
+    check_installed_source_read_current(copied) is Err(ForeignOriginal),
   )
   let foreign = @resources.create_ledger(
     @resources.ledger_limits(parent.ledger),
   ).unwrap()
   assert_true(
-    check_installed_source_read_ledger(read, foreign) is Err(ForeignOriginal),
+    check_installed_source_read_retained_ledger(read, foreign)
+    is Err(ForeignOriginal),
   )
   retire_installed_source_read(read).unwrap()
   assert_true(physical_equal(owner.reads[0].unwrap(), read))
-  assert_true(
-    check_installed_source_read_ledger(read, parent.ledger) is Err(Retired),
-  )
+  assert_true(check_installed_source_read_current(read) is Err(Retired))
   retire_installed_managed_run(owner).unwrap()
 }
 
@@ -231,9 +234,7 @@ test "managed Source current callback cannot revive its synchronously retired re
     0,
   ).unwrap()
   selected.val = Some(read)
-  assert_true(
-    check_installed_source_read_ledger(read, parent.ledger) is Err(Retired),
-  )
+  assert_true(check_installed_source_read_current(read) is Err(Retired))
   assert_true(retired.val)
   assert_true(
     check_installed_source_read_retained_ledger(read, parent.ledger)
@@ -263,7 +264,12 @@ test "managed Source retained fence rejects retirement after an earlier successf
     declaration,
     0,
   ).unwrap()
-  check_installed_source_read_ledger(read, parent.ledger).unwrap()
+  assert_true(
+    physical_equal(
+      require_installed_source_read_current(read).unwrap(),
+      parent.ledger,
+    ),
+  )
   check_installed_source_read_retained_ledger(read, parent.ledger).unwrap()
   selected.val = Some(read)
   // A later original-current observer can still succeed for the same parent

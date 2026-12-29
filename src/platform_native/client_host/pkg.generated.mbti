@@ -160,8 +160,6 @@ pub fn capture_native_local_packaged_runtime_reply((@installed_arena_control.Ins
 
 pub fn[I] check_native_client_request_model_read(@installed_arena_control.InstalledArenaHost, @host_bootstrap.NativeBackedLiveChild[@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaDomain, I], I, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> Result[Unit, NativeClientRequestModelReadIssue]
 
-pub fn[I] check_native_client_request_source_read(@installed_arena_control.InstalledArenaHost, @host_bootstrap.NativeBackedLiveChild[@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaDomain, I], I, @client_local_host.ClientInstalledSourceRead) -> Result[Unit, NativeClientRequestSourceReadIssue]
-
 pub fn check_native_client_submission_journal_capacity(NativeClientPreparation, NativeClientSubmissionReference, @run_publication_host.ClientSubmittedIntent, Int64) -> Result[Unit, @run_publication_host.ClientJournalEncodingIssue]
 
 pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
@@ -1340,11 +1338,6 @@ pub(all) enum NativeClientRequestModelReadIssue {
 pub(all) enum NativeClientRequestPreparationIssue {
   Native(@host_bootstrap.NativeBackedRequestPreparationIssue)
   Request(@client_local_host.ClientRequestPreparationIssue)
-}
-
-pub(all) enum NativeClientRequestSourceReadIssue {
-  Native(@host_bootstrap.NativeBackedRequestPreparationIssue)
-  Source(@client_local_host.ClientInstalledSourceReadIssue)
 }
 
 pub(all) struct NativeClientResultSelection {

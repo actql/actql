@@ -1061,7 +1061,7 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     'measured Model Preview keeps the imported bodies and excludes cold recovery',
   ]) assert.equal(captureNames.filter(name => name === required).length, 1, required);
   for (const [directory, file, cases, profile] of [
-    ['src/platform_native/installed_arena_control', 'request_source_frame_physical_scoped_wbtest.mbt', 2, 'scoped-review-values'],
+    ['src/platform_native/installed_arena_control', 'request_preparation_physical_scoped_wbtest.mbt', 5, 'scoped-review-values'],
     ['src/platform_native/installed_arena_control', 'owned_body_extent_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
     ['src/platform_native/installed_arena_control', 'publication_read_construction_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
     ['src/cmd/native_client', 'local_project_mock_request_physical_scoped_wbtest.mbt', 2, 'runtime-values'],

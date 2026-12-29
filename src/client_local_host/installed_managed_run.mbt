@@ -1224,7 +1224,6 @@ fn begin_installed_managed_run_source_read_owned(
   }
   let read : ClientInstalledSourceRead = {
     original: None,
-    child: None,
     managed_run: Some((value, occurrence)),
     ledger: Some(ledger),
     owner: Some(owner),

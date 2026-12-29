@@ -54,12 +54,11 @@ test "Source read requirement keeps the same checked Program and occurrence" {
 }
 
 ///|
-// No imported parent is fabricated here. An original-looking consumer with
-// no child cannot issue capacity; copying a retired consumer cannot revive it.
-test "Source read consumer identity without an original child is unavailable" {
+// A Source read without an admitted Run cannot issue capacity. Copying a
+// retired consumer cannot revive it.
+test "Source read consumer identity without an admitted Run is unavailable" {
   let value : ClientInstalledSourceRead = {
     original: None,
-    child: None,
     managed_run: None,
     ledger: None,
     owner: None,
@@ -77,8 +76,7 @@ test "Source read consumer identity without an original child is unavailable" {
   )
   value.original = Some(value)
   assert_true(check_installed_source_read_current(value) is Err(Retired))
-  // Merely supplying an actual Ledger cannot replace the missing imported
-  // original. These are explicit unaccounted test limits, not a supplier.
+  // Equal-looking capacity cannot replace an admitted Run.
   let expected = @resources.create_ledger({
     planning_work: 1,
     attempts: 1,
@@ -88,7 +86,7 @@ test "Source read consumer identity without an original child is unavailable" {
     execution_bytes: 1L,
   }).unwrap()
   assert_true(
-    check_installed_source_read_ledger(value, expected) is Err(Retired),
+    check_installed_source_read_retained_ledger(value, expected) is Err(Retired),
   )
   let copied = { ..value, }
   assert_true(
