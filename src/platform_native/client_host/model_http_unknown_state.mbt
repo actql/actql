@@ -551,7 +551,7 @@ fn require_absent_model_attempt(
 }
 
 ///|
-fn require_unsettled_model_ordinal(
+fn require_original_model_ordinal(
   reads : NativeClientJournalReadAccess,
   scope_cid : String,
   slot : Int32,
@@ -573,6 +573,20 @@ fn require_unsettled_model_ordinal(
   guard @model.read_model_call_recovery_ordinal(0L, indexed) is Ok(key) &&
     key == attempt else {
     return Err(CustodyLost)
+  }
+  Ok(())
+}
+
+///|
+fn require_unsettled_model_ordinal(
+  reads : NativeClientJournalReadAccess,
+  scope_cid : String,
+  slot : Int32,
+  attempt : String,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  match require_original_model_ordinal(reads, scope_cid, slot, attempt) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   match (reads.read_bounded)("client_model_call_settlements", attempt, 1L) {
     Err(@sqlite.NotFound) => ()

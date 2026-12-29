@@ -23,6 +23,7 @@ priv struct NativeSavedModelSuccessLeaves {
 
 ///|
 priv struct NativeSavedModelSuccessSelection {
+  approval : (NativeClaimedModelResume, String)?
   slot : Int32
   scope_cid : String
   observation_cid : String
@@ -575,9 +576,23 @@ fn read_native_model_settlement_in_snapshot(
       )
   }
   let resuming = selection is ResumeSettlement(_)
+  let approved = match selection {
+    DependentSuccess(_, { approval: Some((claim, at)), .. } as expected) => {
+      let scope = claim.original.input.scope
+      guard !run.cancellation_requested() &&
+        claim.owns_recorded_model_response(run, at) &&
+        @publication.model_invocation_scope_cid(scope) == expected.scope_cid &&
+        expected.slot >= 0 &&
+        expected.slot < @publication.model_invocation_scope_slot_count(scope) else {
+        return Err(CustodyLost)
+      }
+      Some(scope)
+    }
+    _ => None
+  }
   guard run.dispatch_reserved &&
     run.physical_start_claimed &&
-    (resuming || run.checkpoint is None) &&
+    (resuming || approved is Some(_) || run.checkpoint is None) &&
     run.publication_binding == Some(binding) &&
     selection_valid &&
     saved_effect_capture_cid_valid(attempt_cid) &&
@@ -585,6 +600,20 @@ fn read_native_model_settlement_in_snapshot(
     max_bytes > 0L &&
     max_bytes < 2147483519L else {
     return Err(CustodyLost)
+  }
+  // A live producer's acknowledged call must be the exact ordinal in
+  // this same Read. Keep the success selector and all of its leaf checks.
+  if approved is Some(_) && selection is DependentSuccess(_, expected) {
+    match
+      require_original_model_ordinal(
+        reads,
+        expected.scope_cid,
+        expected.slot,
+        attempt_cid,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   let entry = match
     read_native_saved_model_row(
@@ -628,7 +657,7 @@ fn read_native_model_settlement_in_snapshot(
   }
   let ordinal_entry = match selection {
     ResumeSettlement(recorded) => recorded.attempt.has_ordinal
-    _ => false
+    _ => approved is Some(_)
   }
   guard (!ordinal_entry || settlement_original.settled_at is Some(_)) &&
     settlement_original.location_count() is Some(count) &&
@@ -640,7 +669,7 @@ fn read_native_model_settlement_in_snapshot(
   let scope_cid = settlement_original.scope_cid
   let resumed_scope = match selection {
     ResumeSettlement(recorded) => Some(recorded.scope)
-    _ => None
+    _ => approved
   }
   let (call, attempt, authority) = match
     read_native_saved_model_entry(

@@ -358,12 +358,27 @@ test "dependent Model success Journal points select the exact originating slot a
     )
   }
   let exact : NativeSavedModelSuccessSelection = {
+    approval: None,
     slot: 0,
     scope_cid,
     observation_cid,
     dependency: None,
     require_raw: true,
   }
+  let waiting = model_waiting_test_record(database, run.definition)
+  let unclaimed = { ..run, checkpoint: Some(waiting), }
+  let restricted = journal_test_read_access(database, [])
+  assert_true(
+    read_native_model_settlement_in_snapshot(
+      unclaimed,
+      binding,
+      store,
+      DependentSuccess(first.0, exact),
+      first_cap,
+      restricted,
+    )
+    is Err(CustodyLost),
+  )
   let requested = DependentSuccess(first.0, exact)
   let selected = select(store, requested, first_cap).unwrap()
   assert_eq(selected.raw_cid, Some(first.1))
@@ -1026,6 +1041,24 @@ test "an Effect with a confirmed Store refusal keeps only the original unsettled
   database.insert("client_model_call_settlements", attempt, settlement).unwrap()
   |> ignore
   assert_true(check(attempt) is Err(CustodyLost))
+  let original = (cid, slot, key) => {
+    require_original_model_ordinal(access.reads, cid, slot, key)
+  }
+  original(scope, 0, attempt).unwrap()
+  let other = "sha256:" + "e".repeat(64)
+  assert_true(original(other, 0, attempt) is Err(CustodyLost))
+  assert_true(original(scope, 1, attempt) is Err(CustodyLost))
+  assert_true(original(scope, 0, other) is Err(CustodyLost))
+  database
+  .compare_exchange(
+    ordinal.namespace_name,
+    ordinal.key,
+    0L,
+    @utf8.encode(attempt),
+  )
+  .unwrap()
+  |> ignore
+  assert_true(original(scope, 0, attempt) is Err(CustodyLost))
   assert_true(
     NativeModelSettlementRefusalReason::EvidenceCapacity.values_failure()
     is Some(ResultStoreCapacityExceeded),
