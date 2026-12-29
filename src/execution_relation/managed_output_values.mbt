@@ -1081,17 +1081,42 @@ pub fn managed_output_value_row_wire_bound(
   if receipt.rows == 0 {
     return Some(3)
   }
-  let mut cell = 0
-  for maximum in receipt.column_maxima {
-    if maximum < 0 {
-      return None
-    }
-    cell = Int32::max(cell, maximum)
+  let width = @schema.field_count(schema)
+  if result is Some(occurrence) &&
+    @results.port_projection_count(occurrence.port) != width {
+    return None
   }
   let mut total = 3
-  for column in 0..<@schema.field_count(schema) {
-    guard @schema.field_reference_name_at(schema, column) is Some(name) &&
-      measured_row_wire_add(total, name, cell, max_bytes) is Some(next) else {
+  for column in 0..<width {
+    // Sum checked occurrences in publication order. Only the source
+    // position indexes the canonical receipt, even for repeated inputs.
+    let (name, position) = match result {
+      None => {
+        guard @schema.field_reference_name_at(schema, column) is Some(name) else {
+          return None
+        }
+        (name, column)
+      }
+      Some(occurrence) => {
+        guard @results.port_projection_field_at(occurrence.port, column)
+          is Some(field) &&
+          managed_typed_schema_column(
+            receipt.schema,
+            @schema.reference_name(field.input),
+          )
+          is Some(position) else {
+          return None
+        }
+        (@schema.reference_name(field.output), position)
+      }
+    }
+    guard measured_row_wire_add(
+        total,
+        name,
+        receipt.column_maxima[position],
+        max_bytes,
+      )
+      is Some(next) else {
       return None
     }
     total = next

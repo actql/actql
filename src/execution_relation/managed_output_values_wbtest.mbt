@@ -242,3 +242,85 @@ test "managed values reject reentrant finish and cancellation leaves no receipt"
     assert_true(stream.buffer.rows.is_empty())
   }
 }
+
+///|
+test "row wire bounds charge each selected column maximum at its checked position" {
+  let owner = bound_pipeline(
+    (
+      #|[{"values":{"schema":{"n":{"type":"number","nullable":false},"s":{"type":"string","nullable":false}},"rows":[{"n":1,"s":"abcdefghijklmnopqrstuvwxyz012345"},{"n":2,"s":"x"}]},"as":"v"},{"select":[{"z":"s"},"n",{"a":"s"}],"as":"selected"}]
+    ),
+  )
+  let source = export_fixture(owner)
+  let values = prepare_managed_output_values(
+    owner,
+    Step(1),
+    2,
+    stream_value_limits(),
+    100,
+    managed_test_measure_limits(),
+  ).unwrap()
+  for row in 0..<2 {
+    append_completed_projection_managed_wire(
+      values,
+      source,
+      row,
+      row_wire_limits(),
+      retained_row_test_limits(),
+    ).unwrap()
+  }
+  let receipt = finish_managed_output_values(values).unwrap()
+  assert_eq(receipt.column_maxima, [34, 1, 34])
+  // The row envelope costs three bytes, each one-letter key costs ten.
+  assert_eq(
+    managed_output_value_row_wire_bound(receipt, None, 3, 102),
+    Some(102),
+  )
+  assert_eq(managed_output_value_row_wire_bound(receipt, None, 3, 101), None)
+  for
+    (fields, bound, expected) in [
+      ("\"n\"", 14, "[{\"n\":1},{\"n\":2}]"),
+      (
+        "\"z\",\"n\"", 58, "[{\"n\":1,\"z\":\"abcdefghijklmnopqrstuvwxyz012345\"},{\"n\":2,\"z\":\"x\"}]",
+      ),
+      (
+        "\"z\",\"a\"", 91, "[{\"a\":\"abcdefghijklmnopqrstuvwxyz012345\",\"z\":\"abcdefghijklmnopqrstuvwxyz012345\"},{\"a\":\"x\",\"z\":\"x\"}]",
+      ),
+    ] {
+    let occurrence = result_export_occurrence(
+      owner,
+      "answer",
+      "{\"answer\":{\"from\":\"selected\",\"fields\":[\{fields}],\"order_by\":[{\"n\":\"asc\"}]}}",
+    )
+    assert_eq(
+      managed_output_value_row_wire_bound(receipt, Some(occurrence), 3, bound),
+      Some(bound),
+    )
+    assert_eq(
+      managed_output_value_row_wire_bound(
+        receipt,
+        Some(occurrence),
+        3,
+        bound - 1,
+      ),
+      None,
+    )
+    let stream = prepare_completed_result_relation_export(
+      source,
+      occurrence,
+      result_view_limits(),
+      2,
+      stream_value_limits(),
+      row_wire_limits(),
+      row_wire_limits(),
+      publication_schema_limits(),
+      bound,
+    ).unwrap()
+    let text = StringBuilder()
+    while next_completed_output_export(stream).unwrap() is Some(part) {
+      text.write_string(part)
+    }
+    let (_, tail) = finish_completed_relation_export(stream).unwrap()
+    text.write_string(tail)
+    assert_eq(text.to_string(), expected)
+  }
+}
