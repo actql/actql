@@ -7,6 +7,7 @@ import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from '../adapters
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
+import {watch} from 'node:fs';
 import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile, stat} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -86,7 +87,8 @@ const effectApplicationCapacityOnly = process.argv.includes('--effect-applicatio
 const effectRefusalOnly = effectCommitRefusalOnly || effectApplicationCapacityOnly;
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
-const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
+const foregroundEffectControlClock = process.argv.includes('--foreground-effect-control-clock');
+const targetReadCombinedOnly = foregroundEffectControlClock || process.argv.includes('--target-read-combined');
 const targetReadLegacyOnly = process.argv.includes('--target-read-approval');
 const targetReadFreshOnly = process.argv.includes('--target-read-fresh-roots');
 const targetReadOnly = targetReadCombinedOnly || targetReadLegacyOnly || targetReadFreshOnly;
@@ -152,7 +154,8 @@ const server = await (async () => {
   // The current Name every target read answers; a test changes it to make
   // a Preview stale.
   const target = {name: 'prior-name', loseReply: false,
-    rowsBeforePreviewRefresh: undefined as Set<string> | undefined};
+    rowsBeforePreviewRefresh: undefined as Set<string> | undefined,
+    pauseRead: undefined as (() => Promise<void>) | undefined};
   const prefix = '/services/data/v62.0/';
   const records: Record<string, string>[] = [1, 2, 3].map(index => ({Id: `a0000000000000${index}`,
     Name: `record-${index}`, External_Key__c: `key-${index}`}));
@@ -227,7 +230,11 @@ const server = await (async () => {
         `${prefix}sobjects/${record}/`.length));
       const changed = target.rowsBeforePreviewRefresh?.has(id);
       target.rowsBeforePreviewRefresh?.add(id);
-      json({Id: id, Name: changed ? 'changed-after-preview' : target.name, External_Key__c: id});
+      const row = {Id: id, Name: changed ? 'changed-after-preview' : target.name, External_Key__c: id};
+      const pauseRead = target.pauseRead;
+      target.pauseRead = undefined;
+      if (pauseRead === undefined) json(row);
+      else void pauseRead().then(() => json(row), error => { response.destroy(error); });
       return;
     }
     if (request.method === 'PATCH' && record !== undefined) {
@@ -769,7 +776,8 @@ export const journal = observePackedQueryJournal();
   await writeFile(join(root, 'effect-run.mjs'), `
 import assert from 'node:assert/strict';
 import {createHash, createPrivateKey, generateKeyPairSync, sign} from 'node:crypto';
-import {appendFileSync, readFileSync, writeFileSync, writeSync} from 'node:fs';
+import {channel} from 'node:diagnostics_channel';
+import {appendFileSync, existsSync, readFileSync, writeFileSync, writeSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createServer} from 'node:https';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
@@ -1246,7 +1254,42 @@ try {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
     const execution = await client.attach(ref);
-    if (step === 'target-resume' && process.argv[3] === '2') await execution.reconcile();
+    if (step === 'target-resume' && process.argv[3] === '2') {
+      if (process.env.PACKED_FOREGROUND_EFFECT_CONTROL_CLOCK === '1') {
+        const replayWhileReading = async () => {
+          const original = JSON.parse(readFileSync('target-answer-1.json', 'utf8'));
+          await waitFor(() => existsSync('foreground-target-read-open'));
+          const timing = channel('actql:test:checkpoint-answer-timing');
+          const spans = [];
+          const record = row => { spans.push(row); };
+          const ticks = [performance.now()];
+          const timer = setInterval(() => { ticks.push(performance.now()); }, 2);
+          timing.subscribe(record);
+          try {
+            const reply = await client.resolveCheckpoints(original);
+            assert.deepEqual(reply.results.map(result => [result.checkpointCid, result.status]),
+              [[original[0].checkpointCid, 'duplicate']]);
+            // A standalone answer Read would also record read-entry/select.
+            assert.deepEqual(spans.map(span => span.stage), ['item']);
+            const [{began, ended}] = spans;
+            await new Promise(resolve => setTimeout(resolve, 2));
+            const lastBefore = ticks.findLast(tick => tick <= began);
+            const firstAfter = ticks.find(tick => tick >= ended);
+            assert.ok(Number.isFinite(lastBefore) && Number.isFinite(firstAfter));
+            writeFileSync('foreground-target-read-clock.json', JSON.stringify({
+              controlReadMs: ended - began, overlappingTimerGapMs: firstAfter - lastBefore,
+            }));
+          } finally {
+            timing.unsubscribe(record);
+            clearInterval(timer);
+            writeFileSync('foreground-target-read-return', '');
+          }
+        };
+        await Promise.all([execution.reconcile(), replayWhileReading()]);
+      } else {
+        await execution.reconcile();
+      }
+    }
     await waitFor(async () => {
       const state = await execution.status();
       if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
@@ -2538,7 +2581,7 @@ console.log('identity-refused');
     }
   }
   const targetReadCases = targetReadModes.flatMap(mode =>
-    ['local', 'https'].map(transport => ({mode, transport})));
+    (foregroundEffectControlClock ? ['https'] : ['local', 'https']).map(transport => ({mode, transport})));
   if (targetReadFreshOnly) {
     await writeFile(join(root, 'publish-fresh-connectors.mjs'), `
 import assert from 'node:assert/strict';
@@ -2670,7 +2713,27 @@ try {
     let afterDispatch = before;
     for (const [index, phase] of phases.entries()) {
       const [step] = phase;
-      const calls = await runPhase(environment, before, phase);
+      const clockThisPhase = foregroundEffectControlClock && step === 'target-resume' && phase[1][0] === '2';
+      const calls = await (async () => {
+        if (!clockThisPhase) return runPhase(environment, before, phase);
+        const returned = Promise.withResolvers<void>();
+        const watcher = watch(root, (_event, file) => {
+          if (file === 'foreground-target-read-return') returned.resolve();
+        });
+        server.target.pauseRead = async () => {
+          await writeFile(join(root, 'foreground-target-read-open'), '');
+          await returned.promise;
+        };
+        try {
+          return await runPhase({...environment, PACKED_FOREGROUND_EFFECT_CONTROL_CLOCK: '1'}, before, phase);
+        } finally {
+          returned.resolve();
+          watcher.close();
+          server.target.pauseRead = undefined;
+        }
+      })();
+      if (clockThisPhase) console.log('foreground Effect control Read timing ' +
+        await readFile(join(root, 'foreground-target-read-clock.json'), 'utf8'));
       targetReads.push(calls.filter(item => item.method === 'GET' && targetPaths.includes(item.path)).length);
       effectWrites.push(calls.filter(item => item.method === 'PATCH').length);
       if (step === 'resume' || step === 'recheck') {
