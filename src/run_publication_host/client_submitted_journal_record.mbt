@@ -388,10 +388,12 @@ fn restore_observed_client_submitted_intent(
   (ClientSubmittedIntent, ClientSubmittedJournalConstruction),
   ClientJournalDecodingIssue,
 ] {
+  // Each JSON node occupies at least one original byte. The lexical scan
+  // measures the actual grammar before the original Read funds the parser.
   guard client_journal_nested_json_preflight(
       wire,
       max_input_bytes=row_bytes,
-      max_nodes=65536,
+      max_nodes=row_bytes,
       max_depth=64,
       data_keys=true,
     )
@@ -405,7 +407,7 @@ fn restore_observed_client_submitted_intent(
   let parser = match
     @source.start_json_parse(
       wire,
-      { max_input_bytes: row_bytes, max_nodes: 65536, max_depth: 64, },
+      { max_input_bytes: row_bytes, max_nodes: nodes, max_depth: 64, },
       data_keys=true,
     ) {
     Ok(value) => value
@@ -432,14 +434,14 @@ fn restore_observed_client_submitted_intent(
   }
   let value = @canonical.from_source(
     parsed.node,
-    65536,
+    nodes,
     64,
     row_bytes,
     data_keys=true,
   ) catch {
     _ => return Err(CustodyLost)
   }
-  prepare_client_submitted_intent_value(value, row_bytes, 65536, 64)
+  prepare_client_submitted_intent_value(value, row_bytes, nodes, 64)
   .map(intent => {
     (intent, SubmittedJournalRetained(row_bytes, text_units, nodes, depth))
   })

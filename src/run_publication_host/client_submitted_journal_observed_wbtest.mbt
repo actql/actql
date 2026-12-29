@@ -52,6 +52,68 @@ test "observed cold row retains exact original identity and same-parse geometry"
 }
 
 ///|
+test "funded structured submission restores more than the legacy node window" {
+  let reference = decode_client_submitted_journal_row(
+      @utf8.encode(saved_submission_preparing),
+    ).unwrap().reference
+  let count = 32769
+  let prefix =
+    #|{"input":{"version":"actql/0.1","id":"wide-original","stages":[{"id":"main","inputs":{},"steps":[{"as":"v","values":{"schema":{"v0":{"type":"number","nullable":false}},"rows":[
+  let suffix =
+    #|{"v0":0}]}}],"results":{"rows":{"from":"v","fields":["v0"]}}}],"results":{"answer0":{"from":{"stage":"main","result":"rows"}}}},"kind":"program","parameters":null}
+  let wire = prefix + "{\"v0\":0},".repeat(count - 1) + suffix
+  let intent = prepare_client_submitted_intent(
+    wire,
+    wire.length(),
+    wire.length(),
+    64,
+  ).unwrap()
+  let body = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    before_construction=Some((_, _, _) => Ok(())),
+  ).unwrap()
+  let stages : Array[ClientSubmittedJournalConstruction] = []
+  let record = decode_client_submitted_journal_row(
+    body,
+    before_construction=Some(stage => {
+      stages.push(stage)
+      if client_submitted_journal_decode_construction(stage) is Some(_) {
+        Ok(())
+      } else {
+        Err(CustodyLost)
+      }
+    }),
+  ).unwrap()
+  assert_submitted_decode_handoffs(stages, 1)
+  guard stages[1] is SubmittedJournalIntent(row, wire, nodes, _) else {
+    fail("Expected the funded original grammar")
+  }
+  assert_eq(row, body.length())
+  assert_eq(wire, intent.wire_bytes)
+  assert_true(nodes > 65536 && nodes <= wire)
+  assert_eq(record.intent, intent)
+  assert_true(decode_client_submitted_journal_row(body) is Err(CustodyLost))
+  stages.clear()
+  assert_true(
+    decode_client_submitted_journal_row(
+      body,
+      before_construction=Some(stage => {
+        stages.push(stage)
+        if stage is SubmittedJournalParse(_) {
+          Ok(())
+        } else {
+          Err(CustodyLost)
+        }
+      }),
+    )
+    is Err(CustodyLost),
+  )
+  assert_eq(stages.length(), 2)
+  assert_true(stages[1] is SubmittedJournalIntent(_, _, _, _))
+}
+
+///|
 test "observed cold row resource refusal cannot replace canonical admission" {
   let bytes = @utf8.encode(saved_submission_preparing)
   let mut calls = 0

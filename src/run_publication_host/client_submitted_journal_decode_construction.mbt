@@ -24,7 +24,7 @@ pub fn client_submitted_journal_decode_construction(
   if bytes <= 0 ||
     bytes >= 2147483519 ||
     nodes < 1 ||
-    nodes > 65536 ||
+    nodes > bytes ||
     depth < 0 ||
     depth > 64 ||
     text_units < 0L ||
