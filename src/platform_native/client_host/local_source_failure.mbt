@@ -90,8 +90,10 @@ fn registered_acquisition_refusal(
 ) -> NativeLocalSourceReadFailure? {
   match cause {
     Acquisition(Database(DatabaseOpen(_) | Query(_)))
-    | CooperativeAcquisition(Binding(Database(DatabaseOpen(_) | Query(_)))) =>
-      Some(RegisteredReadRefused)
+    | CooperativeAcquisition(
+      Binding(Database(DatabaseOpen(_) | Query(_)))
+      | OrderedInputRejected,
+    ) => Some(RegisteredReadRefused)
     Execution(failure) | CooperativeAcquisition(Read(failure)) if failure.rollback
       is None &&
       failure.primary is Runtime(Query(_) | CapacityExceeded) =>

@@ -19,11 +19,16 @@ test "ordered validation admits exactly one bounded full-table count witness" {
   assert_eq(receive(full, full, zero, 100000, 1499999), Err(InvalidWitness))
   assert_eq(
     receive(full, "[\"99999\"]", zero, 100000, 1500000),
+    Err(InvalidInput),
+  )
+  assert_eq(receive(full, full, "[\"1\"]", 100000, 1500000), Err(InvalidInput))
+  assert_eq(
+    receive(full, "[\"99999\"]", "[\"100001\"]", 100000, 1500000),
     Err(InvalidWitness),
   )
   assert_eq(
-    receive(full, full, "[\"1\"]", 100000, 1500000),
-    Err(InvalidWitness),
+    receive(full, "[\"99999\"]", zero, 99999, 1500000),
+    Err(InputRowLimit),
   )
   for
     bad in [

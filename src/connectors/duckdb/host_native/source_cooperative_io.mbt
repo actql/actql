@@ -6,6 +6,7 @@ pub(all) enum CooperativeSourceFailure {
   BroadRead(@duckdb_host.BroadHostIssue)
   Transport
   TransportFailure(@duckdb_host.CooperativeSourceTransportFailure)
+  OrderedInputRejected
   ReturnPending
   SourceNotCurrent
   Capture

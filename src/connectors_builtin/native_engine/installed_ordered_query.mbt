@@ -35,7 +35,7 @@ async fn InstalledNativeWholeTransport::validated_query(
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   used : Ref[Int64],
-  exceeded : Ref[Bool],
+  refusal : Ref[@driver.CooperativeSourceFailure?],
   remaining : Ref[@duckdb_input.PhysicalResultLimits],
 ) -> Result[ClientDuckDBOrderedRead?, Unit] noraise {
   let limits = @row_source_host.row_input_acquisition_limits(acquisition)
@@ -93,7 +93,7 @@ async fn InstalledNativeWholeTransport::validated_query(
   // The auxiliary witness has its own three fields, independent of the
   // projection width. The installed frame bytes, nodes and rows still apply.
   let aggregate = self.frame.frame_budget().for_width(3)
-  let full = Ref(None)
+  let witness = Ref(None)
   if !receive_installed_duckdb_columns(
       command,
       { sql: plan.counts_sql, parameters: [], max_rows: 1, },
@@ -106,7 +106,7 @@ async fn InstalledNativeWholeTransport::validated_query(
           @duckdb_input.decode_physical_fields(fields, aggregate) is Ok(header) &&
           @duckdb_input.decode_transport_columns(columns, aggregate)
           is Ok(values) &&
-          full.val is None else {
+          witness.val is None else {
           return false
         }
         if rows == 0 {
@@ -114,9 +114,8 @@ async fn InstalledNativeWholeTransport::validated_query(
         }
         guard rows == 1 else { return false }
         match plan.validated_rows(header, values, bounds.max_cells) {
-          Ok(n) => full.val = Some(n)
-          Err(InputRowLimit) => exceeded.val = true
           Err(InvalidWitness) => return false
+          observed => witness.val = Some(observed)
         }
         true
       },
@@ -124,10 +123,21 @@ async fn InstalledNativeWholeTransport::validated_query(
     !active() {
     return Err(())
   }
-  if exceeded.val {
-    return Err(())
+  // A constraint refusal belongs to this Read only after its command
+  // returns the complete witness and the original input is still current.
+  let n = match witness.val {
+    Some(Ok(n)) => n
+    Some(Err(InvalidInput)) => {
+      refusal.val = Some(OrderedInputRejected)
+      return Err(())
+    }
+    Some(Err(InputRowLimit)) => {
+      refusal.val = Some(TransportFailure(Observed(Some("Rows"))))
+      return Err(())
+    }
+    Some(Err(InvalidWitness)) => return Err(())
+    None => return Ok(None)
   }
-  guard full.val is Some(n) else { return Ok(None) }
   // The header probe consumed bytes only. This witness consumed one row
   // and three cells, even if the ordered reservation subsequently declines.
   remaining.val = after_witness

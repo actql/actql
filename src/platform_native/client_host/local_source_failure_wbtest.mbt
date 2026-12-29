@@ -954,7 +954,7 @@ test "binding and Local residual refusals are not physical Source read failures"
 }
 
 ///|
-test "Whole and registered acquisition agree on declined transport, receipt, Rows and database refusal" {
+test "Whole and registered acquisition agree on declined transport and confirmed read refusals" {
   let cases : Array[(@resident.ResidentSourceComputeIssue, String?)] = [
     (CooperativeAcquisition(Transport), None),
     (
@@ -964,6 +964,10 @@ test "Whole and registered acquisition agree on declined transport, receipt, Row
     (
       CooperativeAcquisition(TransportFailure(Observed(Some("Rows")))),
       Some("ACTQL_E_SOURCE_ROW_LIMIT"),
+    ),
+    (
+      CooperativeAcquisition(OrderedInputRejected),
+      Some("ACTQL_E_SOURCE_READ_UNAVAILABLE"),
     ),
     (
       CooperativeAcquisition(

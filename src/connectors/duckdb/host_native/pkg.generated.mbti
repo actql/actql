@@ -155,6 +155,7 @@ pub(all) enum CooperativeSourceFailure {
   BroadRead(@host.BroadHostIssue)
   Transport
   TransportFailure(@host.CooperativeSourceTransportFailure)
+  OrderedInputRejected
   ReturnPending
   SourceNotCurrent
   Capture

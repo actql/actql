@@ -18,3 +18,45 @@ test "ordered validation shares the exact row and cell allowance with the Take a
     ordered_validation_remainder(limits, 9223372036854775807L, 15) is None,
   )
 }
+
+///|
+test "ordered input refusal requires a current Read and a confirmed physical return" {
+  let settlement : @physical.CooperativeSourceSettlement[
+    @driver.CooperativeSourceFailure,
+  ] = { outcome: Declined, closed: () => true, }
+  let refusal = Some(@driver.OrderedInputRejected)
+  assert_true(
+    finish_installed_duckdb_read(settlement, refusal, () => true, true)
+    is Some(OrderedInputRejected),
+  )
+  assert_true(
+    finish_installed_duckdb_read(settlement, None, () => true, true)
+    is Some(Transport),
+  )
+  assert_true(
+    finish_installed_duckdb_read(settlement, refusal, () => false, true)
+    is Some(Transport),
+  )
+  assert_true(
+    finish_installed_duckdb_read(settlement, refusal, () => true, false)
+    is Some(Transport),
+  )
+  assert_true(
+    finish_installed_duckdb_read(
+      { ..settlement, outcome: Failed(TransportFailure(ReplyUnavailable)), },
+      refusal,
+      () => true,
+      true,
+    )
+    is Some(TransportFailure(ReplyUnavailable)),
+  )
+  assert_true(
+    finish_installed_duckdb_read(
+      { ..settlement, outcome: Failed(Rollback(Closed)), },
+      refusal,
+      () => true,
+      true,
+    )
+    is Some(Rollback(Closed)),
+  )
+}

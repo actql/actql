@@ -402,7 +402,7 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
         assert.equal(failed.result_available, false);
         assert.equal(failed.control?.physical_stop, 'confirmed');
         assert.equal(failed.terminal_error?.code,
-          nonce === 'over-limit' ? 'ACTQL_E_SOURCE_ROW_LIMIT' : 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
+          nonce === 'over-limit' ? 'ACTQL_E_SOURCE_ROW_LIMIT' : 'ACTQL_E_SOURCE_READ_UNAVAILABLE', nonce);
         const commands = probe.snapshot().sourceReadCommands;
         assert.equal(commands.length, 2);
         assert.equal(commands[0].session, commands[1].session);

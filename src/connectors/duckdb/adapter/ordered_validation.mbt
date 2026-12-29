@@ -151,6 +151,7 @@ pub fn OrderedValidation::matches_fields(
 #derive(Eq, Debug)
 pub(all) enum OrderedValidationIssue {
   InvalidWitness
+  InvalidInput
   InputRowLimit
 }
 
@@ -197,10 +198,11 @@ fn ordered_validation_counts(
   if rows == max_rows.to_int64() + 1L {
     return Err(InputRowLimit)
   }
-  guard valid &&
-    rows <= max_rows.to_int64() &&
-    rows <= (max_cells / width).to_int64() else {
+  guard rows <= max_rows.to_int64() && rows <= (max_cells / width).to_int64() else {
     return Err(InvalidWitness)
+  }
+  if !valid {
+    return Err(InvalidInput)
   }
   Ok(rows.to_int())
 }

@@ -733,6 +733,7 @@ pub fn OrderedValidation::validated_rows(Self, Array[(String, PhysicalType)], Ar
 #derive(Eq, @debug.Debug)
 pub(all) enum OrderedValidationIssue {
   InvalidWitness
+  InvalidInput
   InputRowLimit
 }
 

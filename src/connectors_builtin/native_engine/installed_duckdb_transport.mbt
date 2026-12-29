@@ -159,7 +159,7 @@ pub async fn InstalledNativeWholeTransport::read(
     Cooperative(read) => @driver.cooperative_source_with_failures(read)
   }
   let used = Ref(0L)
-  let exceeded = Ref(false)
+  let refusal = Ref(None)
   let charge = Ref(0L)
   let ordered = Ref(None)
   stopped.val = () => false
@@ -178,7 +178,7 @@ pub async fn InstalledNativeWholeTransport::read(
       let candidate = match
         self.validated_query(
           command, source, prepared, capacity, run, acquisition, responses, current,
-          used, exceeded, remaining,
+          used, refusal, remaining,
         ) {
         Err(_) => return false
         Ok(Some(value)) => Ok(Some(value))
@@ -191,7 +191,7 @@ pub async fn InstalledNativeWholeTransport::read(
               () => header.val = charge.val,
               (ticket, fields, columns, rows) => {
                 if rows > remaining.val.max_rows - total.val {
-                  exceeded.val = true
+                  refusal.val = Some(TransportFailure(Observed(Some("Rows"))))
                   return false
                 }
                 guard (total.val + rows).to_int64() * self.width.to_int64() <=
@@ -268,12 +268,29 @@ pub async fn InstalledNativeWholeTransport::read(
   )
   stopped.val = transport.closed
   let returned = (transport.closed)()
-  let failure = match
+  let failure = finish_installed_duckdb_read(
+    transport,
+    refusal.val,
+    current,
+    returned,
+  )
+  { returned, failure, transfer_bytes: used.val, ordered: ordered.val, }
+}
+
+///|
+fn finish_installed_duckdb_read(
+  transport : @physical.CooperativeSourceSettlement[
+    @driver.CooperativeSourceFailure,
+  ],
+  refusal : @driver.CooperativeSourceFailure?,
+  current : () -> Bool,
+  returned : Bool,
+) -> @driver.CooperativeSourceFailure? {
+  match
     @driver.finish_cooperative_source_read(transport, None, current, returned~) {
     Ok(_) => None
-    Err((Transport, _)) if exceeded.val && returned && current() =>
-      Some(@driver.TransportFailure(@physical.Observed(Some("Rows"))))
+    Err((Transport, _)) if refusal is Some(_) && returned && current() =>
+      refusal
     Err((issue, _)) => Some(issue)
   }
-  { returned, failure, transfer_bytes: used.val, ordered: ordered.val, }
 }
