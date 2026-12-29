@@ -1186,10 +1186,13 @@ async function prepareModelApprovalReconciliation(execution) {
   assert.ok(Number.isSafeInteger(leaseExpiry) && leaseExpiry > Date.now());
   const recoveryClock = leaseExpiry + 1;
   assert.ok(recoveryClock < Date.parse(modelCheckpoint.expiresAt));
+  targetOperation = 'resolve-duplicate';
   const acknowledged = await client.resolveCheckpoints(answer.signed);
   assert.deepEqual(acknowledged.results.map(item => [item.status, item.resolutionCid]),
     [['duplicate', answer.resolutionCid]]);
+  targetOperation = 'status-live-lease';
   const pending = await execution.status();
+  targetOperation = 'reconcile-live-lease';
   const busy = await execution.reconcile();
   assert.equal(pending.run_id, modelCheckpoint.subject.runId);
   assert.equal(busy.run_id, pending.run_id);
@@ -1204,14 +1207,17 @@ async function prepareModelApprovalReconciliation(execution) {
 }
 async function reconcileModelApproval(execution) {
   const approved = await prepareModelApprovalReconciliation(execution);
+  targetOperation = 'reconcile-after-lease';
   const resumed = await execution.reconcile();
   assert.equal(resumed.run_id, approved.modelCheckpoint.subject.runId);
   return approved;
 }
 async function observeModelEntryState(execution, ref) {
+  targetOperation = 'status-confirm-terminal';
   const state = await execution.status();
   if (settlementCapacity) assertModelStoreCapacityState(state);
   if (rateLimited) assert.equal(state.terminal_error?.code, 'ACTQL_E_MODEL_RATE_LIMIT');
+  targetOperation = 'checkpoints-terminal';
   assert.deepEqual((await client.checkpoints()).items, []);
   console.log(JSON.stringify({ref, runId: state.run_id, revision: state.revision, status: state.status,
     physicalStop: state.control?.physical_stop, resultAvailable: state.result_available, pid: process.pid}));
@@ -1595,6 +1601,7 @@ try {
     assert.equal(modelApproval, true);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const checkpoint = JSON.parse(readFileSync('model-approval-checkpoint.json', 'utf8'));
+    targetOperation = 'checkpoints-initial';
     assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
     const configuration = resolve(installation.directory, 'source');
     const loadOriginal = file => JSON.parse(readFileSync(resolve(configuration, file), 'utf8')).native;
@@ -1607,12 +1614,16 @@ try {
     const key = createPrivateKey(readFileSync(resolve(configuration, signing_key.private_key_file), 'utf8'));
     const signer = {keyId: model_reviewer.key_id, reviewerId: model_reviewer.reviewer_id,
       authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)};
+    targetOperation = 'sign';
     const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
     if (terminalProgram || settlementCapacity) {
+      targetOperation = 'attach';
       const execution = await client.attach(ref);
+      targetOperation = 'resolve';
       const answer = await client.resolveCheckpoints([signed]);
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
       const observed = await waitFor(async () => {
+        targetOperation = 'status-await-terminal';
         const state = await execution.status();
         assert.equal(state.run_id, checkpoint.subject.runId);
         return state.status === (settlementCapacity || rateLimited ? 'failed' : 'needs_reconciliation') &&
@@ -1622,15 +1633,19 @@ try {
       await observeModelEntryState(execution, ref);
     } else if (step === 'model-next') {
       assert(twoApprovals);
+      targetOperation = 'attach';
       const execution = await client.attach(ref);
+      targetOperation = 'resolve';
       const answer = await client.resolveCheckpoints([signed]);
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
       const next = await waitFor(async () => {
+        targetOperation = 'status-await-next';
         const state = await execution.status();
         assert.equal(state.run_id, checkpoint.subject.runId);
         assert(!['failed', 'cancelled', 'needs_reconciliation', 'succeeded'].includes(state.status));
         if (state.status !== 'waiting_checkpoint' || state.control?.physical_stop !== 'confirmed') return;
         assert.equal(state.result_available, false);
+        targetOperation = 'checkpoints-next';
         const {items} = await client.checkpoints();
         assert.equal(items.length, 1);
         return items[0].checkpointCid !== checkpoint.checkpointCid ? items[0] : undefined;
@@ -1639,9 +1654,11 @@ try {
       assert.equal(next.subject.runId, checkpoint.subject.runId);
       assert.equal(next.subject.runDefinitionCid, ref.runDefinitionCid);
       assert.notEqual(next.requiredArtifact.cid, checkpoint.requiredArtifact.cid);
+      targetOperation = 'resolve-duplicate';
       const repeated = await client.resolveCheckpoints([signed]);
       assert.deepEqual(repeated.results.map(item => [item.status, item.resolutionCid]),
         [['duplicate', answer.results[0].resolutionCid]]);
+      targetOperation = 'checkpoints-after-duplicate';
       assert.deepEqual((await client.checkpoints()).items, [next]);
       writeFileSync('model-approval-checkpoint.json', JSON.stringify(next));
       await terminate('second-model-waiting', ref);
@@ -1691,6 +1708,7 @@ try {
         writeSync(1, 'approved\\n');
         process.exit(77);
       };
+      targetOperation = 'resolve-before-exit';
       await client.resolveCheckpoints([signed]);
       assert.fail('The Model claim must commit before the SDK receives its reply');
     }
@@ -1698,25 +1716,30 @@ try {
     assert.equal(independentModelApproval, true);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
+    targetOperation = 'lookup';
     const lookup = await client.lookupSubmission(submission.submissionRef);
     assert.deepEqual(lookup.submissionRef, submission.submissionRef);
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
+    targetOperation = 'start-source';
     const execution = await client.startSource(submission.document, {
       format: submission.format, submissionRef: submission.submissionRef});
     assert.deepEqual(execution.ref, ref);
     if (modelEntryUnknown) {
       // The duplicate answer and live-lease observations must succeed first.
       await prepareModelApprovalReconciliation(execution);
+      targetOperation = 'reconcile-unknown';
       await assert.rejects(execution.reconcile(), {code: 'RunStateObservationUnavailable'});
       await observeModelEntryState(execution, ref);
     } else {
       const {modelCheckpoint, answer} = await reconcileModelApproval(execution);
       await waitFor(async () => {
+        targetOperation = 'status-after-reconcile';
         const state = await execution.status();
         if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
           throw new Error('PackedModelEffectResumeFailed: ' + JSON.stringify({state, resumeFailures}));
         }
+        targetOperation = 'checkpoints-after-reconcile';
         return (await client.checkpoints()).items.some(item => item.kind === 'effect_set');
       });
       const [checkpoint] = (await client.checkpoints()).items;
@@ -2281,6 +2304,11 @@ try {
     throw new Error('InvalidPackedEffectStep');
   }
 } catch (error) {
+  if (step === 'model-resume' || step === 'model-answer' || step === 'model-next') {
+    // Only fixed public operation labels. Preserve the original error and
+    // avoid another observation after a failed claim or transport reply.
+    console.error('Model approval before close', step, 'last operation', targetOperation);
+  }
   if (targetReadApproval) {
     const causeTags = [];
     let cause = process.env.PACKED_RCE_TRANSPORT === 'local' ? error?.cause : undefined;
