@@ -614,13 +614,6 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     prepare(reopened, use_cid, bytes, outcome) is Ok(([same], None)) &&
     same.cid == terminal.cid,
   )
-  let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
-    [{ locator, key, basis, }],
-  ]
-  let persisted = @checkpoint.confirm_checkpoint_persisted(
-    artifact,
-    artifact.wire,
-  ).unwrap()
   let review_wire = @publication.run_evidence_value_json(review)
   let frame = @utf8.encode(
     artifact.checkpoint.checkpoint_id + "\n" + review_wire,
@@ -646,21 +639,29 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     Ok(frame),
   )
   assert_eq(charges, [frame.length()])
-  // Supply the answered original at the data boundary. This fixture concerns
-  // the two saved proofs and the real receipt planner, not decision signing.
+  // Supply the answered original at the data boundary for the saved Review.
   let answered = ClosedEffect({
     ..reopened,
     checkpoint: { ..next, resolution_cid: Some(cid("b")), },
   })
-  let projection = answered
-    .project_saved_answer(persisted, preview, review_wire, limits)
-    .unwrap()
   assert_eq(
-    @publication.run_evidence_value_identity(projection.review),
-    artifact.checkpoint.review_projection_cid,
+    answered.confirm_review_original(
+      artifact.checkpoint_cid,
+      review_wire,
+      limits,
+    ),
+    Ok(artifact.checkpoint.review_projection_cid),
   )
+  let (original_preview, _) = admit_client_effect_review_checkpoint_preview_with_original(
+    artifact,
+    fixture.allowed,
+    fixture.definition,
+    artifact.wire,
+    completed_preview_wire,
+    limits,
+  ).unwrap()
   assert_eq(
-    @publication.effect_preview_semantic_identity(projection.preview),
+    @publication.effect_preview_semantic_identity(original_preview),
     artifact.checkpoint.required_artifact_cid,
   )
   let other_review = @publication.project_effect_review_projection(
@@ -674,27 +675,26 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     limits.max_depth,
   ).unwrap()
   assert_true(
-    answered.project_saved_answer(
-      persisted,
-      preview,
+    answered.confirm_review_original(
+      artifact.checkpoint_cid,
       @publication.run_evidence_value_json(other_review),
       limits,
     )
     is Err(InvalidMaterial),
   )
   assert_true(
-    answered.project_saved_answer(
-      persisted, preview, completed_preview_wire, limits,
+    answered.confirm_review_original(
+      artifact.checkpoint_cid,
+      completed_preview_wire,
+      limits,
     )
     is Err(InvalidMaterial),
   )
-  let other_checkpoint = @checkpoint.confirm_checkpoint_persisted(
-    fixture.checkpoint,
-    fixture.checkpoint.wire,
-  ).unwrap()
   assert_true(
-    answered.project_saved_answer(
-      other_checkpoint, preview, review_wire, limits,
+    answered.confirm_review_original(
+      fixture.checkpoint.checkpoint_cid,
+      review_wire,
+      limits,
     )
     is Err(InvalidMaterial),
   )
@@ -716,10 +716,15 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     preview_cid,
   )
   assert_true(
-    answered.project_saved_answer(
-      persisted, foreign_preview, review_wire, limits,
+    admit_client_effect_review_checkpoint_preview_with_original(
+      artifact,
+      fixture.allowed,
+      fixture.definition,
+      artifact.wire,
+      foreign_wire,
+      limits,
     )
-    is Err(InvalidMaterial),
+    is Err(Preview(_)),
   )
   let foreign_authoring = @publication.seal_run_evidence_value(
     "review_projection",
@@ -756,10 +761,6 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     },
   })
   let changed_wire = @publication.run_evidence_value_json(foreign_authoring)
-  let changed_persisted = @checkpoint.confirm_checkpoint_persisted(
-    changed_artifact,
-    changed_artifact.wire,
-  ).unwrap()
   assert_true(
     changed.confirm_review_original(
       changed_artifact.checkpoint_cid,
@@ -769,28 +770,21 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     is Ok(_),
   )
   assert_true(
-    changed.project_saved_answer(
-      changed_persisted, preview, changed_wire, limits,
+    answered.confirm_review_original(
+      artifact.checkpoint_cid,
+      changed_wire,
+      limits,
     )
     is Err(InvalidMaterial),
   )
   assert_true(
-    ClosedEffect(reopened).project_saved_answer(
-      persisted, preview, review_wire, limits,
+    ClosedEffect(reopened).confirm_review_original(
+      artifact.checkpoint_cid,
+      review_wire,
+      limits,
     )
     is Err(InvalidMaterial),
   )
-  raw_reads = 0
-  guard projection.read_receipt_set(claims, read, (_, _, _) => Ok(()))
-    is Ok(evidence) else {
-    fail("the original terminal write must substantiate the Effect Set")
-  }
-  assert_eq(evidence.members.length(), 1)
-  assert_eq(
-    @publication.effect_set_apply_receipt_disposition(evidence.outcomes),
-    0,
-  )
-  assert_eq(raw_reads, 1)
   let observed = @checkpoint.issue_waiting_exit_run_state(
       checkpoint.state.run_id,
       checkpoint.updated_at,
@@ -821,10 +815,6 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   records.remove(receipt_key)
   assert_true(
     prepare(reopened, use_cid, bytes, outcome) is Err(DispatchOriginalChanged),
-  )
-  assert_true(
-    projection.read_receipt_set(claims, read, (_, _, _) => Ok(()))
-    is Err(DispatchOriginalChanged),
   )
 }
 

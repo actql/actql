@@ -545,49 +545,11 @@ fn[E] prepare_effect_ledger_outcomes(
 }
 
 ///|
-pub struct ClientEffectDispatchReceiptSet {
-  members : Array[@publication.PublicationContract]
-  outcomes : @publication.EffectSetApplyReceiptEvidence
-}
-
-///|
-/// Aggregate the exact ordered claims against the same Read that verifies
-/// the saved responses, receipt rows and ledger witness.
-pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
-  self : Self,
-  preview : @publication.EffectPreviewIdentity,
-  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[ClientEffectDispatchReceiptSet, ClientEffectDispatchWriteIssue[E]] {
-  let checkpoint = self.checkpoint
-  guard self.current is Some((row, (run, _, _))) && self.companion else {
-    return Err(DispatchOriginalChanged)
-  }
-  collect_effect_ledger_receipts(
-    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
-    run,
-    row.key,
-    checkpoint.effect_ledger,
-    Some(checkpoint),
-    checkpoint.artifact.checkpoint.required_artifact_cid,
-    preview,
-    members,
-    read,
-    fund,
-  ).map(collected => {
-    let (members, outcomes, _) = collected
-    { members, outcomes, }
-  })
-}
-
-///|
 fn[E] collect_effect_ledger_receipts(
   owner : ClientEffectLedgerOwner,
   run : ClientRunJournalEncoding,
   scope_key : String,
   entries : Array[@effect.EffectLedgerEntry],
-  checkpoint : ClientCheckpointJournalRecord?,
   original_preview : String,
   preview : @publication.EffectPreviewIdentity,
   members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
@@ -620,7 +582,7 @@ fn[E] collect_effect_ledger_receipts(
       owner,
       run,
       entries,
-      checkpoint,
+      None,
       scope_key,
       read,
       file_original~,

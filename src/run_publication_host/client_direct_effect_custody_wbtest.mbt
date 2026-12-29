@@ -302,7 +302,13 @@ async test "Direct Effect settles the saved HTTP reply without another dispatch"
   let (_, prepared, claim, preview) = direct_effect_test_plan()
   let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
   rows[("client_runs", prepared.run_row.key)] = prepared.run_row
-  let read = (table, key, _) => Ok(rows.get((table, key)))
+  let raw_reads = Ref(0)
+  let read = (table, key, _) => {
+    if table == "client_effect_response_bytes" {
+      raw_reads.val += 1
+    }
+    Ok(rows.get((table, key)))
+  }
   let commit = plan => direct_effect_test_commit(rows, plan)
   commit(prepared.write).unwrap()
   let fund = (_, _, _) => Ok(())
@@ -362,7 +368,10 @@ async test "Direct Effect settles the saved HTTP reply without another dispatch"
     fail("the matching response must produce the original terminal receipt")
   }
   commit(settled.write).unwrap()
+  raw_reads.val = 0
   let receipts = settled.read_receipts(preview, [[claim]], read, fund).unwrap()
+  assert_eq(receipts.members.length(), 1)
+  assert_eq(raw_reads.val, 1)
   assert_eq(
     @publication.effect_set_apply_receipt_disposition(receipts.outcomes),
     0,
@@ -371,6 +380,14 @@ async test "Direct Effect settles the saved HTTP reply without another dispatch"
   assert_true(
     settled.drive_http_row(claim, journal, send, 4096)
     is Ok(@effect.Retained(_)),
+  )
+  let receipt_cid = settled.entries.last().unwrap().outcome_receipt_cid.unwrap()
+  let receipt_key = ("client_effect_row_receipt", receipt_cid)
+  assert_true(rows.contains(receipt_key))
+  rows.remove(receipt_key)
+  assert_true(
+    settled.read_receipts(preview, [[claim]], read, fund)
+    is Err(DispatchOriginalChanged),
   )
   assert_eq(sends.val, 1)
 }

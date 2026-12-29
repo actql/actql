@@ -799,7 +799,6 @@ pub fn[E] ClientDirectEffectLedgerPlan::read_receipts(
     self.run,
     self.run_row.key,
     self.entries,
-    None,
     self.preview_cid,
     preview,
     members,
