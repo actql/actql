@@ -23,11 +23,3 @@ pub fn sha256(bytes : Bytes) -> Bytes {
   hash.update(bytes)
   hash.finish()
 }
-
-///|
-#module("node:crypto")
-pub extern "js" fn random_bytes(count : Int32) -> Bytes = "randomBytes"
-
-///|
-#module("node:crypto")
-pub extern "js" fn random_uuid() -> String = "randomUUID"

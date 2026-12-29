@@ -2,10 +2,6 @@
 package "actql/actql/platform_node/unkeyed_crypto"
 
 // Values
-pub fn random_bytes(Int32) -> Bytes
-
-pub fn random_uuid() -> String
-
 pub fn sha256(Bytes) -> Bytes
 
 pub fn sha256_hasher() -> Sha256Hasher

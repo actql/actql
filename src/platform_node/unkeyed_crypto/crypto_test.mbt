@@ -8,15 +8,3 @@ test "Node returns the same SHA-256 bytes for one-shot and split input" {
   hasher.update(b"bc")
   assert_eq(hasher.finish(), expected)
 }
-
-///|
-test "Node entropy supplies the requested bytes and the existing UUID form" {
-  assert_eq(@unkeyed_crypto.random_bytes(32).length(), 32)
-  let uuid = @unkeyed_crypto.random_uuid()
-  assert_eq(uuid.length(), 36)
-  assert_eq(uuid[8], '-')
-  assert_eq(uuid[13], '-')
-  assert_eq(uuid[14], '4')
-  assert_eq(uuid[18], '-')
-  assert_eq(uuid[23], '-')
-}

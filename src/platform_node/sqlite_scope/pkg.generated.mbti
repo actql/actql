@@ -2,65 +2,23 @@
 package "actql/actql/platform_node/sqlite_scope"
 
 // Values
-pub fn client_assert_node_store_owner_format(String) -> Unit
-
-pub fn client_bind_node_sqlite_named_arguments(SqliteDatabase, SqliteOperandBindings) -> SqliteDatabase
-
 pub fn client_bind_node_sqlite_record_points(SqliteDatabase) -> SqlitePointBindings
-
-pub fn client_bind_node_sqlite_reservations(SqliteDatabase) -> SqliteReservationAccess
 
 pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Bool) -> NodeSqliteScope
 
-pub fn client_bind_sqlite_physical_statements(SqliteDatabase) -> SqlitePhysicalStatements
-
 pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransaction
-
-pub fn client_configure_node_local_sqlite(SqliteDatabase, Bool) -> Bool
-
-pub fn client_create_node_journal_database(String, Bool, Bool) -> SqliteDatabase
-
-pub fn client_decide_node_journal_observation_charge(Int64, Int64, Int64, Int64, Int64, String?, String?) -> String
-
-pub fn client_initialize_node_sqlite_catalog(SqliteDatabase, String) -> Bool
-
-pub fn client_inspect_sqlite_journal_directory(SqliteJournalDirectoryValue, () -> SqliteJournalDirectoryValue) -> SqliteJournalDirectoryNames
-
-pub fn client_match_node_sqlite_catalog(SqliteDatabase, String) -> Bool
 
 pub fn client_match_node_sqlite_exact_rows(SqliteDatabase, SqliteExactGuards) -> Bool
 
-pub fn client_node_bound_journal_pages(SqliteDatabase, Double) -> Bool
-
-pub fn client_node_configure_observation_busy_timeout(SqliteDatabase) -> Unit
-
-pub fn client_node_journal_geometry(SqliteDatabase, Double, (Int32) -> Unit, () -> NodeJournalGeometry) -> NodeJournalGeometry
-
-pub fn client_node_select_journal_temporary_storage(SqliteDatabase) -> Bool
-
 pub fn client_node_sqlite_batch_blob_slots(String) -> FixedArray[Int32]
 
-pub fn client_open_node_store_owner_lease(String, (String) -> () -> Bool) -> NodeStoreOwnerLease
-
-pub fn client_prepare_node_sqlite_store_metadata(SqliteDatabase, SqlitePointBindings, Bool) -> SqliteStoreMetadata
-
-pub fn client_prepare_node_sqlite_store_usage(SqliteDatabase) -> (Int64, () -> SqliteUsageOutput) -> SqliteUsageOutput
-
-pub fn client_prepare_node_sqlite_store_writes(SqliteDatabase, SqlitePointBindings) -> SqliteStoreWrites
-
 pub fn client_read_node_sqlite_singleton(SqliteDatabase, String, String, Int64, (Int64, Int64) -> Bool, () -> Bytes) -> Bytes
-
-pub fn client_read_sqlite_publication_recovery(SqlitePublicationRecoveryRead) -> Int32
-
-pub fn client_retain_sqlite_inspection_file_close(Int32, SqliteInspectionFileClose) -> () -> Unit
 
 pub fn client_throw_sqlite_initialization_failure(SqliteDatabase, SqliteInitializationValue, String) -> Unit
 
 // Errors
 
 // Types and methods
-type NodeJournalGeometry
-
 #external
 pub type NodeSqliteLoanIdentity
 
@@ -72,9 +30,6 @@ pub(all) enum NodeSqliteWriteOutcome {
   ScopeWriteRefused(SqliteError)
   ScopeCommitUnknown(SqliteError)
 }
-
-#external
-pub type NodeStoreOwnerLease
 
 #external
 pub type SqliteDatabase
@@ -89,19 +44,6 @@ pub type SqliteExactGuards
 pub type SqliteInitializationValue
 
 #external
-pub type SqliteInspectionFileClose
-
-#external
-pub type SqliteJournalDirectoryNames
-
-#external
-pub type SqliteJournalDirectoryValue
-
-type SqliteOperandBindings
-
-type SqlitePhysicalStatements
-
-#external
 pub type SqlitePointBindings
 
 pub(all) enum SqlitePointIssue {
@@ -109,8 +51,6 @@ pub(all) enum SqlitePointIssue {
   PointChanged
   PointUnfunded
 }
-
-type SqlitePublicationRecoveryRead
 
 pub struct SqliteRecordHeader {
   revision : Int64
@@ -149,17 +89,7 @@ pub struct SqliteRelationSampleOrdinals {
 }
 
 #external
-pub type SqliteReservationAccess
-
-type SqliteStoreMetadata
-
-type SqliteStoreWrites
-
-#external
 pub type SqliteTransaction
-
-#external
-pub type SqliteUsageOutput
 
 // Type aliases
 

@@ -683,6 +683,3 @@ extern "js" fn sqlite_point_bindings(
 
 ///|
 extern "js" fn sqlite_affected_row_count(value : SqliteValue) -> Int64 = "(value) => Number.isSafeInteger(value) ? BigInt(value) : -1n"
-
-///|
-extern "js" fn sqlite_value_is_null(value : SqliteValue) -> Bool = "(value) => value === null"
