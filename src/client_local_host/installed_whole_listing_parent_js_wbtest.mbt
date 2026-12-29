@@ -133,12 +133,54 @@ test "keyed Effect census counts actual holdings with zero one and two Whole lis
   assert_true(query.whole_sources.all(input => input is None))
   assert_eq(query.captures.length(), 1)
   let query_tasks = @strategy.graph_task_count(query.graph)
-  assert_eq(
-    installed_effect_keyed_base_inventory(query),
-    Some((request_preparation_borrow_limit + query_tasks + 2, query_tasks + 2)),
-  )
+  check_keyed_effect_inventory_quote(query, query_tasks + 2, prefix=false)
   check_effect_whole_listing_growth(false, whole_source_count=1)
   check_effect_whole_listing_growth(false, whole_source_count=2)
+}
+
+///|
+#cfg(target="js")
+fn check_keyed_effect_inventory_quote(
+  plan : ClientInstalledEffectManagedPlan,
+  expected_holdings : Int32,
+  prefix~ : Bool,
+) -> Unit raise {
+  let expected_reservations = request_preparation_borrow_limit +
+    expected_holdings +
+    (if prefix { 1 } else { 0 })
+  let (reservations, holdings) = installed_effect_keyed_base_inventory(plan).unwrap()
+  assert_eq(
+    (reservations, holdings),
+    (expected_reservations, expected_holdings),
+  )
+  let base = keyed_effect_inventory_control_bytes(0, 0)
+  let reservation = keyed_effect_inventory_control_bytes(1, 0) - base
+  let holding = keyed_effect_inventory_control_bytes(0, 1) - base
+  assert_true(reservation > 0L && holding > reservation)
+  assert_eq(
+    keyed_effect_inventory_control_bytes(reservations, holdings),
+    base +
+    expected_reservations.to_int64() * reservation +
+    expected_holdings.to_int64() * holding,
+  )
+}
+
+///|
+#cfg(target="js")
+fn keyed_effect_inventory_control_bytes(
+  reservations : Int32,
+  holdings : Int32,
+) -> Int64 {
+  let (headers, references, words) = @resources.preparation_inventory_initial_control_slots(
+    reservations, holdings, 0,
+  ).unwrap()
+  @execution.preparation_representation_cost({
+    record_headers: headers,
+    reference_slots: references,
+    scalar_words: words,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).unwrap()
 }
 
 ///|
@@ -182,9 +224,6 @@ fn check_effect_whole_listing_growth(
   assert_true(plan.captures.is_empty())
   assert_eq(plan.whole_sources.length(), whole_source_count)
   let tasks = @strategy.graph_task_count(plan.graph)
-  let (reservations, holdings) = installed_effect_keyed_base_inventory(plan).unwrap()
-  let prefix = if whole_source_count > 1 { 1 } else { 0 }
-  assert_eq(reservations, request_preparation_borrow_limit + holdings + prefix)
   let initial_holdings = @resources.ledger_usage(ledger).holdings
   let reads = []
   for occurrence in 0..<whole_source_count {
@@ -197,7 +236,11 @@ fn check_effect_whole_listing_growth(
   let actual_whole_holdings = @resources.ledger_usage(ledger).holdings -
     initial_holdings
   assert_eq(actual_whole_holdings, whole_source_count)
-  assert_eq(holdings, actual_whole_holdings + tasks + 1)
+  check_keyed_effect_inventory_quote(
+    plan,
+    actual_whole_holdings + tasks + 1,
+    prefix=whole_source_count > 1,
+  )
   for read in reads {
     retire_installed_source_read(read).unwrap()
   }
