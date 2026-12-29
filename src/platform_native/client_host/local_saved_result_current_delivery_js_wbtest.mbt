@@ -446,3 +446,167 @@ async test "saved delivery keeps its schema bound when the row fits exactly" {
     }
   })
 }
+
+///|
+#cfg(target="js")
+test "the original Result binding funds its first metadata before selecting a delivery" {
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  defer crypto.close_checked().unwrap()
+  let mib = 1048576L
+  let policy_limits = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap()
+  let (budget, limits) = @arena.installed_local_read_budget(
+    policy_limits,
+    8L * mib,
+  )
+  // The selected Read must cohold its bootstrap, workspace and consumer
+  // execution reservations before the first Result metadata is admitted.
+  let available = limits.execution_bytes -
+    budget.bootstrap_execution -
+    budget.workspace_execution -
+    budget.read_execution
+  for shortage in [0L, 1L] {
+    let (parent, _, _) = product_staging_test_roots()
+    exercise_initial_recovery_open(
+      parent + "/sdk-installation",
+      parent,
+      filesystem,
+      @local_journal.open_host_journal,
+      (opened, capture, _, _) => {
+        assert_true(opened is Ok(None))
+        let capture = capture.unwrap()
+        let host = capture.original_host().unwrap()
+        with_expired_review_store_for_test(
+          capture,
+          "sha256:" + "1".repeat(64),
+          (store, _) => {
+            seed_answered_review_for_expiry_test(
+              capture,
+              store,
+              "sha256:" + "1".repeat(64),
+            )
+            |> ignore
+            let (policy, run) = capture
+              .with_original_read(_ => {
+                let policy = capture
+                  .bind_adopted_sdk_run_policy_in_original_read()
+                  .unwrap()
+                let (principal, connection) = policy.subjects()
+                let run = capture
+                  .lookup_submitted_run_original_by_id_in_original_read(
+                    principal, connection, "answered-review",
+                  )
+                  .unwrap()
+                  .unwrap()
+                (policy, run)
+              })
+              .unwrap()
+            let read = prepare => {
+              capture.bind_requested_original_result_read_in_original_read(
+                policy,
+                run,
+                None,
+                "local",
+                "answer",
+                5000.0,
+                prepare,
+              )
+            }
+            let quote = Ref(None)
+            let ordinary = capture
+              .with_original_read(_ => {
+                read((retained, execution) => {
+                  if quote.val is None {
+                    quote.val = Some(retained)
+                  }
+                  capture.fund_saved_result_read_metadata(retained, execution)
+                })
+              })
+              .unwrap()
+            assert_true(
+              ordinary
+              is Err(
+                Adoption(Journal(PublicationObservation(RecoveryRequired))),
+              ),
+            )
+            let original = capture.original_resources.unwrap()
+            let run_key = @host.client_request_scope_cid(run.request())
+            let before_run = host.database.read("client_runs", run_key).unwrap()
+            let before = host.database.read_data_version().unwrap()
+            let first = Ref(None)
+            let attempts = Ref(0)
+            let result = Ref(None)
+            let released = Ref(false)
+            let pressure_funded = Ref(false)
+            ignore(
+              capture.with_original_read(_ => {
+                // Install pressure after ordinary Read admission, under a
+                // separate metadata owner on this same physical receiver.
+                let active = original.metadata_read
+                let pressure = original.lend_metadata()
+                original.metadata_read = Some(pressure)
+                pressure_funded.val = capture.fund_saved_result_read_metadata(
+                  available -
+                  original.metadata_retained() -
+                  quote.val.unwrap() +
+                  shortage,
+                  0L,
+                )
+                original.metadata_read = active
+                result.val = Some(
+                  read((retained, execution) => {
+                    let funded = capture.fund_saved_result_read_metadata(
+                      retained, execution,
+                    )
+                    if attempts.val == 0 {
+                      first.val = Some((retained, funded))
+                      if funded {
+                        released.val = original.return_metadata(pressure)
+                      }
+                    }
+                    attempts.val += 1
+                    funded
+                  }),
+                )
+                if !released.val {
+                  released.val = original.return_metadata(pressure)
+                }
+              }),
+            )
+            assert_true(pressure_funded.val)
+            assert_true(released.val)
+            assert_eq(first.val, Some((quote.val.unwrap(), shortage == 0L)))
+            if shortage == 0L {
+              assert_true(
+                result.val
+                is Some(
+                  Err(
+                    Adoption(Journal(PublicationObservation(RecoveryRequired))),
+                  ),
+                ),
+              )
+            } else {
+              assert_eq(attempts.val, 1)
+              assert_true(
+                result.val is Some(Err(Adoption(OriginalResourceScopePending))),
+              )
+            }
+            assert_false(capture.original_read_is_entered())
+            assert_true(original.metadata_read is None)
+            assert_true(original.active_phase is None)
+            assert_true(original.read.physical_control_scope_clear())
+            assert_eq(host.database.read_data_version().unwrap(), before)
+            let after_run = host.database.read("client_runs", run_key).unwrap()
+            assert_eq(
+              (after_run.revision, after_run.body),
+              (before_run.revision, before_run.body),
+            )
+          },
+        )
+      },
+      crypto~,
+    )
+  }
+}
