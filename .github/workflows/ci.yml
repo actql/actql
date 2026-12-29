@@ -2061,17 +2061,19 @@ jobs:
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           DIAGNOSTIC_TEST_PATTERN: ${{ inputs.diagnostic_test_pattern }}
-          ACTQL_TEST_MODEL_BATCH_BOUNDARY_TRACE: ${{ inputs.diagnostic_test_pattern == '^public Model HTTPS pages original Checkpoints and answers each item independently$' && format('{0}/actql-model-batch-boundaries.jsonl', runner.temp) || '' }}
+          ACTQL_TEST_MODEL_BATCH_BOUNDARY_TRACE: ${{ (inputs.diagnostic_test_pattern == '^public Model HTTPS pages original Checkpoints and answers each item independently$' || inputs.diagnostic_test_pattern == '^public Model HTTPS (pages original Checkpoints and answers each item independently|preserves independent batch answers across a committed claim)$') && format('{0}/actql-model-batch-boundaries.jsonl', runner.temp) || '' }}
         run: |
           node --input-type=module <<'JS'
           import {existsSync, readFileSync} from 'node:fs';
           import {runFocusedTests} from './scripts/test-execution.mjs';
           const trace = process.env.ACTQL_TEST_MODEL_BATCH_BOUNDARY_TRACE;
+          const pattern = process.env.DIAGNOSTIC_TEST_PATTERN;
+          const batchPair = pattern === '^public Model HTTPS (pages original Checkpoints and answers each item independently|preserves independent batch answers across a committed claim)$';
           try {
             process.exitCode = runFocusedTests('node', [
-              '--test-name-pattern', process.env.DIAGNOSTIC_TEST_PATTERN,
+              '--test-name-pattern', pattern,
               'adapters/host-node/model-resume-public.test.mjs',
-            ], {requireAllPassed: true, expectedTests: trace ? 1 : undefined});
+            ], {requireAllPassed: true, expectedTests: trace ? (batchPair ? 2 : 1) : undefined});
           } finally {
             if (trace && existsSync(trace)) {
               process.stdout.write(readFileSync(trace, 'utf8'));
