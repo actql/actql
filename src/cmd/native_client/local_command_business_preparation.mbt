@@ -314,7 +314,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   }
   let submitted = @local_host.native_client_submitted_preparation(preparation)
   let model_compilation = match (settings.model_http_installations, submitted) {
-    (Some(installation), Computation(prepared)) =>
+    (Some(installation), Computation(prepared)) if self
+      .model_registrations(installation[:])
+      .select(@local_values.Pure)
+      is OperatorRoute =>
       self.prepare_model_compilation(capture, prepared, installation, runtime)
     _ => Ok(None)
   }

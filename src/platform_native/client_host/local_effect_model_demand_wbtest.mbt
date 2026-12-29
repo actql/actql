@@ -1,8 +1,8 @@
 ///|
-#cfg(target="native")
-fn native_file_effect_model_demand_fixture(
+fn file_model_program(
   count : Int32,
-) -> (NativeLocalEffectCompilation, Ref[Int32]) raise {
+  kind : @local.ClientRequestComputationKind,
+) -> (@checked.CheckEnvironment, String) raise {
   let task =
     #|{"authored_model_selector":"fixture-risk-model","connector_id":"models/fixture","contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","data_handling":{"accepted_classifications":["public","internal"],"allowed_regions":["fixture-region"],"contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retention":"none","training_use":"forbidden"},"generation_config":{"max_output_tokens":32,"seed_requested":-7,"temperature":0,"top_p":1},"input_contract":{"additional_properties":false,"fields":{"text":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"input_schema_cid":"sha256:57887e29c270383ae1e005ba3476a81c8b0012a8b566db860c75abba9c786dd7","max_items":2,"output_contract":{"additional_properties":false,"fields":{"reason":{"nullable":true,"type":"string"},"risk":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"},"output_schema_cid":"sha256:d67003c78c0eb8b7ab0499bbed57bc8d5895c43ed0b3ce27755b656a65fd49f3","prompt_template_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retrieval_policy":"none","schema":"actql.model_task/0.1","streaming":false,"task_id":"model-task:risk-score.v1","task_kind":"structured_generate","tool_policy":"none","version":"1"}
   // Borrow the existing Catalog and Mapping declaration. The demand fixture
@@ -32,9 +32,7 @@ fn native_file_effect_model_demand_fixture(
     8192,
     64,
   )
-  let environment = @host.admit_local_relation_check_environment(wire, selected).native_request_stage(
-    "File Effect check Environment",
-  )
+  let environment = @host.admit_local_relation_check_environment(wire, selected).unwrap()
   let stages = [
     (
       #|{"id":"input","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
@@ -50,10 +48,26 @@ fn native_file_effect_model_demand_fixture(
   }
   let terminal =
     $|{"id":"save","inputs":{"rows":{"result":{"stage":"\{final_model}","result":"rows"}}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}},"effects":{"save":{"update":{"from":{"result":"out"},"id":"id","set":{"Name":{"field":"id"}},"mapping":"mapping:crm.account.v1","target":"connector://crm/account"}}}}
-  stages.push(terminal)
+  if kind == @local.Effect {
+    stages.push(terminal)
+  }
   let units = stages.join(",")
+  let published = if kind == @local.Effect {
+    ("save", "out")
+  } else {
+    (final_model, "rows")
+  }
   let input =
-    $|{"kind":"program","input":{"id":"native-effect-model-demand","stages":[\{units}],"results":{"published":{"from":{"stage":"save","result":"out"}}},"version":"actql/0.1"},"parameters":null}
+    $|{"kind":"program","input":{"id":"native-effect-model-demand","stages":[\{units}],"results":{"published":{"from":{"stage":"\{published.0}","result":"\{published.1}"}}},"version":"actql/0.1"},"parameters":null}
+  (environment, input)
+}
+
+///|
+#cfg(target="native")
+fn native_file_effect_model_demand_fixture(
+  count : Int32,
+) -> (NativeLocalEffectCompilation, Ref[Int32]) raise {
+  let (environment, input) = file_model_program(count, @local.Effect)
   let intent = @host.prepare_client_submitted_intent(input, 65536, 65536, 64).native_request_stage(
     "File Effect submitted intent",
   )

@@ -899,7 +899,7 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   saved : @host.ClientModelResumePreparationOriginal,
   selected : NativeLocalCheckpointSelection,
   result_policy_cid : String,
-  configured : ArrayView[LocalModelHttpInstallationSettings],
+  registrations : NativeLocalModelRegistrations,
   claimant : String,
   approval : (
     @host.ClientModelResumePreparationOriginal,
@@ -923,6 +923,13 @@ pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_orig
   NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery],
   Issue,
 ] {
+  // This is the dispatching path for a saved operator approval. A Mock
+  // registration cannot be substituted for its original provider.
+  let kind = if saved.effect is Some(_) { @local.Effect } else { @local.Pure }
+  let configured = match registrations.resume_http(kind) {
+    Ok(value) => value
+    Err(issue) => return Err(preparation_issue(issue))
+  }
   compile().bind(original => {
     let approved = match approval(saved, original.2) {
       Ok(approved) => approved

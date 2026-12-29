@@ -47,24 +47,30 @@ test "Operator Model authorization selects only an installed original" {
 }
 
 ///|
-test "Operator adoption keeps registered Task policy originals separate from portable installations" {
-  let item =
-    #|{"transport":"registered_sdk","task_id":"model-task:registered.v1","provider_id":"models/registered","response_profile":"model-profile.json","response_profile_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","execution_file":"model-execution.json","run_policy_file":"model-policy.json"}
+fn model_operator_settings_fixture() -> (String, (String) -> String) {
   let portable =
     #|{"task_id":"model-task:portable.v1","provider_id":"models/portable","credential_installation":"portable-key.json","installation_revision":"portable-revision.json","configuration_contract":"portable-contract.json","response_profile":"portable-profile.json","response_profile_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
   let files =
     #|["model-profile.json","model-execution.json","model-policy.json","portable-key.json","portable-revision.json","portable-contract.json","portable-profile.json"]
   let wire =
     #|{"version":"actql-config/0.1","account_config":"account.json","native":{"local":{"account_id":"operator","principal":"operator","connection":"local","state_parent":"/test/local","state_name":"host","managed_root":"/test/local","sqlite_library":"/test/libsqlite.dylib","signature_library":"/test/libcrypto.dylib","submission_ttl_ms":60000,"journal_record_limit":8,"journal_snapshot_bytes":8388608,"installation_files":["placeholder.json"]}}}
-  let parse = fn(wire : String) raise NativeLocalOperatorSettingsIssue {
-    admit_native_local_operator_settings(
-      native_local_operator_settings_cursor(None, wire),
-    )
-  }
   let configured = fn(items) {
     wire.replace_all(
       old="[\"placeholder.json\"]",
       new=files + ",\"model_http_installations\":[" + items + "]",
+    )
+  }
+  (portable, configured)
+}
+
+///|
+test "Operator adoption keeps registered Task policy originals separate from portable installations" {
+  let item =
+    #|{"transport":"registered_sdk","task_id":"model-task:registered.v1","provider_id":"models/registered","response_profile":"model-profile.json","response_profile_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","execution_file":"model-execution.json","run_policy_file":"model-policy.json"}
+  let (portable, configured) = model_operator_settings_fixture()
+  let parse = fn(wire : String) raise NativeLocalOperatorSettingsIssue {
+    admit_native_local_operator_settings(
+      native_local_operator_settings_cursor(None, wire),
     )
   }
   let registered = parse(configured(item))
@@ -143,5 +149,99 @@ test "Operator adoption keeps registered Task policy originals separate from por
       NativeLocalOperatorSettingsIssue(issue) => issue
     }
     assert_eq(refused, expected)
+  }
+}
+
+///|
+test "one submitted Model Program selects the adopted route before dispatch and operator recovery" {
+  let (portable, configure) = model_operator_settings_fixture()
+  let original = configure(
+    portable.replace(
+      old="model-task:portable.v1",
+      new="model-task:risk-score.v1",
+    ),
+  )
+  let installed = fn() raise {
+    admit_native_local_operator_settings(
+      native_local_operator_settings_cursor(None, original),
+    ).model_http_installations.unwrap()
+  }
+  let profile = @environment.install_model_mock_profile(
+    @host.client_local_model_task_limits(),
+  ).unwrap()
+  for kind in [@local.Pure, @local.Effect] {
+    let (environment, wire) = file_model_program(1, kind)
+    let prepare = fn(wire : String) raise {
+      let intent = @host.prepare_client_submitted_intent(wire, 65536, 65536, 64).unwrap()
+      let prepared = prepare_native_client_submitted_program(
+        intent,
+        environment,
+        None,
+        [],
+        @host.client_standard_effect_computation_limits(),
+      ).unwrap()
+      let actual = match native_client_submitted_preparation(prepared) {
+        Computation(program) => {
+          assert_eq(
+            @host.prepared_client_composed_infer_count(program),
+            Some(1),
+          )
+          @local.Pure
+        }
+        EffectComputation(program) => {
+          assert_eq(@host.prepared_client_effect_infer_count(program), Some(1))
+          @local.Effect
+        }
+      }
+      (intent, actual)
+    }
+    let (submitted, start) = prepare(wire)
+    let (cold, restored) = prepare(
+      @host.client_submitted_intent_wire(submitted),
+    )
+    assert_eq(
+      @host.client_submitted_intent_cid(cold),
+      @host.client_submitted_intent_cid(submitted),
+    )
+    assert_eq(start, kind)
+    assert_eq(restored, start)
+    let mock = Some((Some(profile), ["model-task:risk-score.v1"]))
+    let http = installed()
+    let cold_http = installed()
+    for
+      (tasks, live, reopened, expected) in [
+        (mock, [], [], MockRoute),
+        (None, http, cold_http, OperatorRoute),
+        (
+          mock,
+          http,
+          cold_http,
+          if kind == @local.Pure {
+            OperatorRoute
+          } else {
+            ConflictingRegistrations
+          },
+        ),
+      ] {
+      let current = native_local_model_registrations(tasks, live[:])
+      assert_eq(current.select(start), expected)
+      let recover = native_local_model_registrations(tasks, reopened[:])
+      assert_eq(recover.select(restored), expected)
+      match expected {
+        OperatorRoute => {
+          let retained = recover.resume_http(restored).unwrap()
+          assert_eq(retained.length(), 1)
+          assert_eq(retained[0].task_id, live[0].task_id)
+          assert_eq(
+            retained[0].response_profile_cid,
+            live[0].response_profile_cid,
+          )
+        }
+        MockRoute | ConflictingRegistrations =>
+          assert_true(
+            recover.resume_http(restored) is Err(SavedModelGraphUnavailable),
+          )
+      }
+    }
   }
 }

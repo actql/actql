@@ -38,7 +38,7 @@ pub fn[I] borrow_native_client_request_plan_input(
       .map(value => Program(value))
       .map_err(issue => RequestPreparation(issue))
     Ok(@local.Effect) =>
-      @local.borrow_request_effect_plan_input(owner, input)
+      @local.borrow_request_effect_plan_input(owner, input, static_models=true)
       .map(value => Effect(value))
       .map_err(issue => RequestPreparation(issue))
   }

@@ -966,9 +966,33 @@ pub fn[I] prepare_file_effect_model_graph(
   vector_count~ : Int32 = 1,
   keyed_native_profile~ : @publication.PublicationContract? = None,
 ) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue] {
+  let route = if provider is MockModel(_, _) {
+    MockRoute
+  } else {
+    OperatorRoute
+  }
+  prepare_file_effect_graph_and_bounds(
+    parent, input, occurrence, execution, contracts, vector_count, route, keyed_native_profile,
+  ).map(pair => { graph: pair.0, provider, _retained_limits: pair.1, })
+}
+
+///|
+fn[I] prepare_file_effect_graph_and_bounds(
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  occurrence : @host.ClientInferOccurrence,
+  execution : @environment.ModelExecutionContract,
+  contracts : @local.ClientInstalledSequenceContracts,
+  vector_count : Int32,
+  route : NativeLocalModelRoute,
+  keyed_native_profile : @publication.PublicationContract?,
+) -> Result[
+  (@host.ClientInferPlanGraph, @infer.Limits),
+  NativeLocalFileEffectModelPlanIssue,
+] {
   guard native_local_effect_model_selection_storage(
       vector_count,
-      mock_work=provider is MockModel(_, _),
+      mock_work=route is MockRoute,
     )
     is Some(caller_material) else {
     return Err(Bounds)
@@ -989,5 +1013,5 @@ pub fn[I] prepare_file_effect_model_graph(
   guard @infer.prepared_composed_bounds(occurrence, graph) is Ok(limits) else {
     return Err(Bounds)
   }
-  Ok({ graph, provider, _retained_limits: limits, })
+  Ok((graph, limits))
 }

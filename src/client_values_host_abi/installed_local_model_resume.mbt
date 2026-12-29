@@ -322,9 +322,9 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               contracts,
               result_policy: "sha256:" +
               @sha.hex(@utf8.encode(assets.result_policy)),
-              installations: retained
-              .operator_model_http_installations()
-              .unwrap_or([][:]),
+              registrations: journal.model_registrations(
+                retained.operator_model_http_installations().unwrap_or([][:]),
+              ),
               claimant,
               clock,
             },
@@ -953,7 +953,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
       store_record_bytes: installation.store_record_bytes,
       contracts,
       result_policy: "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),
-      installations: configured,
+      registrations: journal.model_registrations(configured),
       claimant: attempt,
       clock,
     },

@@ -1105,7 +1105,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       saved,
       None,
       request.result_policy,
-      request.installations,
+      request.registrations.http,
       () => {
         operation
         .enter_business_from_original_read()

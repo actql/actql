@@ -293,7 +293,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     account_source: @local_host.LocalModelAccount,
     store_record_bytes: installation.store_record_bytes,
     result_policy,
-    installations: configured[:],
+    registrations: self.model_registrations(configured[:]),
     clock: local_utc_now,
   }
   let provider = fn(

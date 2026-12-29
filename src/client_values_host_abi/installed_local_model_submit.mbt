@@ -32,7 +32,8 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   guard self.parent is Some(parent) && self.body is Some(body) else {
     return Err(UnsupportedProfile)
   }
-  let mock = journal.sdk_mock_project_selected()
+  let mock = journal.model_registrations(configured).select(@client.Pure)
+    is MockRoute
   let approval = if mock {
     Ok(None)
   } else {

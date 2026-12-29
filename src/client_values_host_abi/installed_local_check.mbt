@@ -44,12 +44,7 @@ priv struct InstalledLocalCheckWork {
   file : @installed_host.NativeLocalFileRun
   scope : @installed_arena.InstalledLocalRequestScope[InstalledLocalCheckInput]
   mut parent : @client.ClientRequestPreparation[InstalledLocalCheckInput]?
-  mut effect_plan_input : @resources.PreparationBodyBorrow[
-    @host.PreparedClientEffectComputation,
-  ]?
-  mut program_plan_input : @resources.PreparationBodyBorrow[
-    @host.PreparedClientProgram,
-  ]?
+  mut plan_input : @installed_host.NativeClientSubmittedRequestBody?
   mut entered : Bool
 }
 
@@ -130,17 +125,12 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
       }
       self.entered = true
     }
-    if self.effect_plan_input is Some(input) {
-      guard @resources.return_preparation_body_borrow(input) is Ok(_) else {
+    if self.plan_input is Some(body) {
+      guard @installed_host.return_native_client_submitted_request_body(body)
+        is Ok(_) else {
         return Err("ClientDispatchCleanupPending")
       }
-      self.effect_plan_input = None
-    }
-    if self.program_plan_input is Some(input) {
-      guard @resources.return_preparation_body_borrow(input) is Ok(_) else {
-        return Err("ClientDispatchCleanupPending")
-      }
-      self.program_plan_input = None
+      self.plan_input = None
     }
     guard @client.retire_backed_request_preparation_payload(parent) is Ok(_) else {
       return Err("ClientDispatchCleanupPending")
@@ -329,8 +319,66 @@ fn installed_static_read_request_issue(explanation : Bool) -> String {
 }
 
 ///|
-// Use the original project's Model metadata and checked input on the
-// same Request. Only the graph is used by the static compiler.
+fn InstalledLocalRuntime::model_registrations(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+) -> @installed_host.NativeLocalModelRegistrations {
+  journal.model_registrations(
+    self.retained
+    .bind(adopted => adopted.operator_model_http_installations())
+    .unwrap_or([][:]),
+  )
+}
+
+///|
+fn InstalledLocalCheckWork::static_models(
+  self : Self,
+  owner : InstalledLocalRuntime,
+  journal : @installed_host.NativeLocalJournalCapture,
+) -> @installed_host.NativeStaticModelSettings {
+  owner
+  .model_registrations(journal)
+  .static_settings(
+    runtime=owner.runtime,
+    mock=task => {
+      journal
+      .select_sdk_mock_model_task_in_original_read(
+        task,
+        @host.client_local_model_task_limits(),
+      )
+      .to_option()
+      .map(pair => pair.0)
+    },
+    registered=owner.registered_sdk.map(sdk => sdk.provider_original),
+    listings=self.file.declared_sources().bind(files => files.listings),
+    portable=None,
+  )
+}
+
+///|
+fn InstalledLocalCheckWork::enter_static_read(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+) -> Bool {
+  guard self.scope.leave() is Ok(_) else { return false }
+  self.entered = false
+  journal.resume_original_read_after_preparation() is Ok(_)
+}
+
+///|
+fn InstalledLocalCheckWork::enter_static_preparation(
+  self : Self,
+  journal : @installed_host.NativeLocalJournalCapture,
+) -> Bool {
+  guard journal.suspend_original_read_for_preparation() is Ok(_) &&
+    self.scope.enter() is Ok(_) else {
+    return false
+  }
+  self.entered = true
+  true
+}
+
+///|
 fn InstalledLocalCheckWork::prepare_static_model_graphs(
   self : Self,
   owner : InstalledLocalRuntime,
@@ -341,172 +389,45 @@ fn InstalledLocalCheckWork::prepare_static_model_graphs(
   kind : @client.ClientRequestComputationKind,
 ) -> Result[Array[@host.ClientInferPlanGraph], String] {
   let refused = "InvalidClientHostPlanView"
-  let occurrences = match kind {
-    Effect => {
-      guard @client.borrow_request_effect_plan_input(
-          parent,
-          input,
-          static_models=true,
-        )
-        is Ok(borrow) else {
-        return Err(refused)
-      }
-      self.effect_plan_input = Some(borrow)
-      guard @resources.preparation_body_borrow_value(borrow) is Some(prepared) &&
-        @host.prepared_client_effect_infer_occurrences(prepared)
-        is Some(occurrences) else {
-        return Err(refused)
-      }
-      occurrences
-    }
-    Pure => {
-      guard @client.borrow_request_program_plan_input(parent, input)
-        is Ok(borrow) else {
-        return Err(refused)
-      }
-      self.program_plan_input = Some(borrow)
-      guard @resources.preparation_body_borrow_value(borrow) is Some(prepared) &&
-        @host.prepared_client_composed_infer_occurrences(prepared)
-        is Some(occurrences) else {
-        return Err(refused)
-      }
-      if !occurrences.is_empty() {
-        // Select the existing Model Plan loan on the same Request as CLI.
-        guard @resources.return_preparation_body_borrow(borrow) is Ok(_) else {
-          return Err("ClientDispatchCleanupPending")
-        }
-        self.program_plan_input = None
-        guard @client.borrow_request_model_plan_input(parent, input)
-          is Ok(model) else {
-          return Err(refused)
-        }
-        self.program_plan_input = Some(model)
-        guard @resources.preparation_body_borrow_value(model) is Some(selected) &&
-          physical_equal(prepared, selected) else {
-          return Err(refused)
-        }
-      }
-      occurrences
-    }
+  let pending = "ClientDispatchCleanupPending"
+  let selected = match
+    @installed_host.borrow_static_model_occurrences(parent, input, kind, body => {
+      self.plan_input = body
+    }) {
+    Ok(value) => value
+    Err(StaticReturn) => return Err(pending)
+    Err(_) => return Err(refused)
   }
-  let graphs = []
-  if occurrences.is_empty() {
-    return Ok(graphs)
+  if selected.0.is_empty() {
+    return Ok([])
   }
   guard runtime.installed_assets() is Ok((_, contracts)) else {
     return Err(refused)
   }
-  let listings = self.file.declared_sources().bind(files => files.listings)
-  let limits = @host.client_local_model_task_limits()
-  let mock = journal.sdk_mock_project_selected()
-  let mut configurations = None
-  for index, occurrence in occurrences {
-    guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
-      return Err(refused)
-    }
-    // Read the installed Model contract with the same Journal before
-    // re-entering the Request to construct its original graph.
-    guard self.scope.leave() is Ok(_) else {
-      return Err("ClientDispatchCleanupPending")
-    }
-    self.entered = false
-    guard journal.resume_original_read_after_preparation() is Ok(_) else {
-      return Err("ClientDispatchCleanupPending")
-    }
-    let selected = if mock {
-      journal
-      .prepare_sdk_mock_model_occurrence(occurrence, limits)
-      .map(pair => pair.0)
-      .map_err(_ => refused)
-    } else {
-      let registered = if kind == @client.Pure {
-        journal
-        .select_registered_model_execution_in_original_read(
-          task,
-          limits,
-          owner.registered_sdk.map(sdk => sdk.provider_original),
-        )
-        .map_err(_ => refused)
-      } else {
-        // The installed file Effect entrance selects the original HTTP route.
-        Ok(None)
+  guard self.enter_static_read(journal) else { return Err(pending) }
+  let outcome = journal.static_model_graphs(
+    parent,
+    input,
+    kind,
+    selected,
+    self.static_models(owner, journal),
+    contracts,
+    step => {
+      guard self.enter_static_preparation(journal) else {
+        return Err(@installed_host.StaticReturn)
       }
-      registered.bind(execution => {
-        if execution is Some(contract) {
-          return Ok(contract)
-        }
-        guard runtime.has_model_http_transport() else { return Err(refused) }
-        let installed = match configurations {
-          Some(configurations) => configurations
-          None => {
-            guard owner.retained.bind(adopted => {
-                adopted.operator_model_http_installations()
-              })
-              is Some(described) &&
-              journal.read_original_model_http_configurations(
-                described[:],
-                limits,
-              )
-              is Ok(read) else {
-              return Err(refused)
-            }
-            configurations = Some(read)
-            read
-          }
-        }
-        journal
-        .select_original_model_http_execution(occurrence, installed, limits)
-        .map(execution => execution.execution_contract())
-        .map_err(_ => refused)
-      })
-    }
-    guard journal.suspend_original_read_for_preparation() is Ok(_) &&
-      self.scope.enter() is Ok(_) else {
-      return Err("ClientDispatchCleanupPending")
-    }
-    self.entered = true
-    guard selected is Ok(execution) else { return Err(refused) }
-    let keyed_native_profile = if kind == @client.Effect && mock {
-      match
-        @installed_host.native_local_effect_keyed_model_profile(
-          occurrence, listings,
-        ) {
-        Ok(profile) => profile
-        Err(_) => return Err(refused)
+      let result = step()
+      guard self.enter_static_read(journal) else {
+        return Err(@installed_host.StaticReturn)
       }
-    } else {
-      None
-    }
-    guard @installed_host.native_local_effect_model_selection_storage(
-        if index == 0 {
-          occurrences.length()
-        } else {
-          0
-        },
-        mock_work=mock,
-      )
-      is Some(caller_material) else {
-      return Err(refused)
-    }
-    let graph = @client.prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      contracts,
-      manifests=@installed_host.native_local_request_compilation_manifests(),
-      compilation_limits=@host.client_standard_pure_compilation_limits(),
-      caller_material=Some(caller_material),
-      keyed_native_profile~,
-    ) catch {
-      _ => return Err(refused)
-    }
-    guard @infer.prepared_composed_bounds(occurrence, graph) is Ok(_) else {
-      return Err(refused)
-    }
-    graphs.push(graph)
+      result
+    },
+  )
+  if outcome is Err(StaticReturn) {
+    return Err(pending)
   }
-  Ok(graphs)
+  guard self.enter_static_preparation(journal) else { return Err(pending) }
+  outcome.map_err(_ => refused)
 }
 
 ///|
@@ -514,7 +435,6 @@ fn InstalledLocalCheckWork::check_static_model_tasks(
   self : Self,
   owner : InstalledLocalRuntime,
   journal : @installed_host.NativeLocalJournalCapture,
-  runtime : @installed_host.NativeLocalPackagedRuntime,
   parent : @client.ClientRequestPreparation[InstalledLocalCheckInput],
   input : InstalledLocalCheckInput,
 ) -> Result[Bool, String] {
@@ -523,62 +443,18 @@ fn InstalledLocalCheckWork::check_static_model_tasks(
     }) {
     return Ok(true)
   }
-  guard self.scope.leave() is Ok(_) else {
+  guard self.enter_static_read(journal) else {
     return Err("ClientDispatchCleanupPending")
   }
-  self.entered = false
-  guard journal.resume_original_read_after_preparation() is Ok(_) else {
+  let available = journal.checked_static_model_tasks(
+    parent,
+    input,
+    self.static_models(owner, journal),
+  )
+  guard self.enter_static_preparation(journal) else {
     return Err("ClientDispatchCleanupPending")
   }
-  let limits = @host.client_local_model_task_limits()
-  let mock = journal.sdk_mock_project_selected()
-  let mut configurations = None
-  let installed = @client.request_checked_model_tasks_available(parent, input, (
-    task,
-    effect,
-  ) => {
-    if mock {
-      return journal.select_sdk_mock_model_task_in_original_read(task, limits)
-        is Ok(_)
-    }
-    if !effect {
-      match
-        journal.select_registered_model_execution_in_original_read(
-          task,
-          limits,
-          owner.registered_sdk.map(sdk => sdk.provider_original),
-        ) {
-        Ok(Some(_)) => return true
-        Err(_) => return false
-        Ok(None) => ()
-      }
-    }
-    guard runtime.has_model_http_transport() else { return false }
-    let selected = match configurations {
-      Some(configurations) => configurations
-      None => {
-        guard owner.retained.bind(adopted => {
-            adopted.operator_model_http_installations()
-          })
-          is Some(described) &&
-          journal.read_original_model_http_configurations(described[:], limits)
-          is Ok(read) else {
-          return false
-        }
-        configurations = Some(read)
-        read
-      }
-    }
-    journal.check_original_model_http_task_in_original_read(
-      task, selected, limits,
-    )
-  })
-  guard journal.suspend_original_read_for_preparation() is Ok(_) &&
-    self.scope.enter() is Ok(_) else {
-    return Err("ClientDispatchCleanupPending")
-  }
-  self.entered = true
-  Ok(installed)
+  Ok(available)
 }
 
 ///|
@@ -586,7 +462,7 @@ fn InstalledLocalRuntime::has_selected_pure_model(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
 ) -> Bool {
-  if journal.sdk_mock_project_selected() {
+  if self.model_registrations(journal).select(@client.Pure) is MockRoute {
     return true
   }
   // The Operator opening holds the settings selected for this original Read.
@@ -698,8 +574,7 @@ fn InstalledLocalCheckWork::run(
       issue =>
         return Err(installed_plan_refusal(issue, "InvalidClientHostPlanView"))
     }
-    let infers = if read.explanation ||
-      (kind == @client.Effect && journal.sdk_mock_project_selected()) {
+    let infers = if read.explanation || kind == @client.Effect {
       match
         self.prepare_static_model_graphs(
           original, journal, runtime, parent, input, kind,
@@ -796,8 +671,7 @@ fn InstalledLocalCheckWork::run(
   }
   let checked = check_document()
   let model_installed = if checked is Ok(_) {
-    match
-      self.check_static_model_tasks(original, journal, runtime, parent, input) {
+    match self.check_static_model_tasks(original, journal, parent, input) {
       Ok(available) => available
       Err(issue) => return Err(issue)
     }
@@ -1078,8 +952,7 @@ fn InstalledLocalRuntime::check_installed_request(
       file: @installed_host.NativeLocalFileRun::new(),
       scope: scope_owner,
       parent: None,
-      effect_plan_input: None,
-      program_plan_input: None,
+      plan_input: None,
       entered: false,
     }
     original.static_check = Some(check)

@@ -424,12 +424,11 @@ fn native_mock_readme_static_explain(
   guard original.prepare_request_models(
       facility.parent,
       facility.input,
-      kind=@local_values.Effect,
-      occurrences,
+      prepared,
       environment,
       contracts,
     )
-    is ModelsPrepared(models) else {
+    is Ok(models) else {
     fail("expected the original Model plan")
   }
   let result = Ok(
@@ -605,14 +604,12 @@ fn native_mock_readme_request_payload(
                 original.prepare_request_models(
                   facility.parent,
                   facility.input,
-                  kind=@local_values.Effect,
-                  @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap(),
+                  prepared,
                   environment,
                   contracts,
                 ) {
-                ModelsPrepared(value) => value
-                ModelPlanDeclined(issue) =>
-                  stop(native_model_graph_test_cause(original, prepared, issue))
+                Ok(value) => value
+                Err(issue) => stop(issue)
               }
               let infers = models.map(value => value.graph)
               if infers.length() != 1 {
@@ -4336,12 +4333,11 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
   guard project.prepare_request_models(
       facility.parent,
       facility.input,
-      kind=@local_values.Effect,
-      @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap(),
+      prepared,
       environment,
       contracts,
     )
-    is ModelsPrepared(models) else {
+    is Ok(models) else {
     fail("expected the original Model plan")
   }
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
@@ -4831,6 +4827,33 @@ fn capture_scoped_native_file_source(
     original,
     () => {
       @local_values.retire_installed_source_read(read, finish_listing=listing)
+    },
+  )
+}
+
+///|
+fn[I] LocalProjectMockDeclarations::prepare_request_models(
+  self : Self,
+  parent : @local_values.ClientRequestPreparation[I],
+  input : I,
+  prepared : @run_host.PreparedClientEffectComputation,
+  environment : @checked.CheckEnvironment,
+  contracts : @local_values.ClientInstalledSequenceContracts,
+) -> Result[Array[@local_host.NativeLocalEffectModelInput], String] {
+  @local_host.prepare_native_local_file_effect_mock_models(
+    prepared,
+    None,
+    self.file_sources,
+    parent,
+    input,
+    contracts,
+    occurrence => self.select_request_mock_model(occurrence, environment),
+    step => step(),
+    issue => {
+      match issue {
+        Graph(issue) => native_model_graph_test_cause(self, prepared, issue)
+        _ => "LocalOriginalModelUnavailable"
+      }
     },
   )
 }

@@ -23,7 +23,7 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
   store_record_bytes : Int64
   contracts : @local.ClientInstalledSequenceContracts
   result_policy : String
-  installations : ArrayView[LocalModelHttpInstallationSettings]
+  registrations : NativeLocalModelRegistrations
   claimant : String
   clock : () -> String
 }
@@ -127,7 +127,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         saved,
         selected,
         request.result_policy,
-        request.installations,
+        request.registrations,
         request.claimant,
         approval,
         () => {
