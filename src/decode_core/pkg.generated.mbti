@@ -243,6 +243,21 @@ pub(all) struct SubtreeGeometry {
   work : Int64
 }
 
+pub(all) struct TypingCursorBudget[Limits] {
+  limits : Limits
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
+}
+pub fn[Limits] TypingCursorBudget::charge_text(Self[Limits], String) -> Bool
+pub fn[Limits] TypingCursorBudget::scan(Self[Limits], Cursor, Int32) -> Result[Unit, TypingCursorBudgetIssue]
+pub fn[Limits] TypingCursorBudget::spend_work(Self[Limits], Int32) -> Bool
+
+pub(all) enum TypingCursorBudgetIssue {
+  TypingCursorBudgetExceeded(Cursor)
+  TypingCursorDecodeIssue(Issue)
+}
+
 pub(all) enum ValueView {
   NullValue
   BoolValue(Bool)

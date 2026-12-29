@@ -46,6 +46,48 @@ test "raw physical JSON admission preserves text and exact budgets" {
 }
 
 ///|
+test "typing cursor budget preserves the first axis refusal and its original path" {
+  let span : @span.Span = {
+    start_byte: 0,
+    end_byte: 25,
+    start_line: 1,
+    end_line: 1,
+    start_column: 1,
+    end_column: 26,
+    source_path: "<typing>",
+  }
+  let source = admit_raw_json(@json.parse("{\"é\":[\"中\",\"x\"]}"), span, {
+    max_nodes: 4,
+    max_depth: 2,
+    max_string_bytes: 10,
+    max_total_string_bytes: 10,
+  }).unwrap()
+  let exact : TypingCursorBudget[Unit] = {
+    limits: (),
+    work: 4,
+    nodes: 4,
+    text: 6,
+  }
+  assert_true(exact.scan(source, 2) is Ok(_))
+  assert_eq((exact.work, exact.nodes, exact.text), (0, 0, 0))
+  for
+    (work, nodes, text, depth, path) in [
+      (3, 4, 6, 2, [@source.Key("é"), @source.Index(1)]),
+      (4, 3, 6, 2, [@source.Key("é")]),
+      (4, 4, 5, 2, [@source.Key("é"), @source.Index(1)]),
+      (4, 4, 6, 1, [@source.Key("é")]),
+      (4, 4, 1, 2, []),
+    ] {
+    let budget : TypingCursorBudget[Unit] = { limits: (), work, nodes, text, }
+    guard budget.scan(source, depth) is Err(TypingCursorBudgetExceeded(cursor)) else {
+      fail("expected the first typing budget refusal")
+    }
+    assert_eq(cursor_path(cursor), path)
+    assert_eq(cursor_span(cursor), span)
+  }
+}
+
+///|
 test "flat physical column admission matches generic raw JSON" {
   let span : @span.Span = {
     start_byte: 0,

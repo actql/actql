@@ -287,3 +287,56 @@ pub fn input(v : Options) -> Input {
 pub fn usage(v : Options) -> Usage {
   v.usage
 }
+
+///|
+type Budget = @decode.TypingCursorBudget[Limits]
+
+///|
+priv suberror Stop {
+  Stop(Issue)
+}
+
+///|
+fn[T] fail(c : @decode.Cursor, kind : IssueKind) -> T raise Stop {
+  raise Stop({
+    kind,
+    path: @decode.cursor_path(c),
+    span: @decode.cursor_span(c),
+  })
+}
+
+///|
+fn[T] decoded(result : Result[T, @decode.Issue]) -> T raise Stop {
+  match result {
+    Ok(v) => v
+    Err(e) =>
+      raise Stop({
+        kind: Decode(e.kind),
+        path: Array::from_fixed_array(e.path),
+        span: e.span,
+      })
+  }
+}
+
+///|
+fn spend(b : Budget, c : @decode.Cursor, n : Int32) -> Unit raise Stop {
+  if !b.spend_work(n) {
+    fail(c, BudgetExceeded)
+  }
+}
+
+///|
+fn charge(b : Budget, c : @decode.Cursor, text : String) -> Unit raise Stop {
+  if !b.charge_text(text) {
+    fail(c, BudgetExceeded)
+  }
+}
+
+///|
+fn scan(b : Budget, source : @decode.Cursor) -> Unit raise Stop {
+  match b.scan(source, b.limits.max_depth) {
+    Ok(_) => ()
+    Err(TypingCursorBudgetExceeded(cursor)) => fail(cursor, BudgetExceeded)
+    Err(TypingCursorDecodeIssue(issue)) => decoded(Err(issue))
+  }
+}
