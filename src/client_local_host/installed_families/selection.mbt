@@ -26,7 +26,10 @@ fn carrier_budget(capacity : @execution.ExecutionCapacity) -> CarrierBudget {
 }
 
 ///|
-fn selected_graph_limits(budget : CarrierBudget) -> @graph_storage.Limits {
+fn selected_graph_limits(
+  budget : CarrierBudget,
+  snapshot : @local_sga_provider.SnapshotPolicy,
+) -> @graph_storage.Limits {
   {
     max_input_rows: budget.slots,
     max_nodes: budget.slots,
@@ -34,8 +37,13 @@ fn selected_graph_limits(budget : CarrierBudget) -> @graph_storage.Limits {
     max_value_bytes: budget.bytes,
     max_total_value_bytes: budget.bytes,
     max_retained_value_bytes: budget.bytes,
-    max_value_nodes: budget.slots,
-    max_value_depth: 100,
+    // The ledger bounds all retained graph records. Composition stages price
+    // one value's encoding and recheck against the installed snapshot policy.
+    max_value_nodes: Int32::min(
+      budget.slots,
+      snapshot.serialization.value_limits.max_nodes,
+    ),
+    max_value_depth: snapshot.serialization.value_limits.max_depth,
     max_contract_work: budget.slots,
     max_work: budget.work,
     max_workspace_slots: budget.slots,
@@ -87,8 +95,9 @@ fn selected_graph_snapshot_policy() -> @local_sga_provider.SnapshotPolicy {
 /// Delta input conversion and application use the installed Graph provider.
 /// These are private runtime ceilings/reservations, not a count law, a saved
 /// admission receipt, or a machine-independent total-memory proof.
-fn selected_graph_delta_policy() -> @local_sga_provider.DeltaPolicy {
-  let snapshot = selected_graph_snapshot_policy()
+fn selected_graph_delta_policy(
+  snapshot : @local_sga_provider.SnapshotPolicy,
+) -> @local_sga_provider.DeltaPolicy {
   {
     limits: {
       max_workspace_slots: 2000000,
@@ -154,12 +163,13 @@ fn construct_graph_family(
   capacity : @execution.ExecutionCapacity,
 ) -> @local.ManagedProvider {
   let budget = carrier_budget(capacity)
+  let snapshot = selected_graph_snapshot_policy()
   @local_sga_provider.provider(
-    selected_graph_limits(budget),
+    selected_graph_limits(budget, snapshot),
     budget.bytes.to_int64(),
     capacity,
-    snapshot_policy=Some(selected_graph_snapshot_policy()),
-    delta_policy=Some(selected_graph_delta_policy()),
+    snapshot_policy=Some(snapshot),
+    delta_policy=Some(selected_graph_delta_policy(snapshot)),
     union_policy=Some(selected_graph_union_policy()),
     mean_policy=Some(selected_graph_mean_policy()),
   )

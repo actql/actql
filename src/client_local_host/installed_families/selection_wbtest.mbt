@@ -22,8 +22,10 @@ test "Graph stores all 101 received node rows" {
     max_definitions=1,
     max_contract_work=1000,
   ).unwrap()
+  let snapshot = selected_graph_snapshot_policy()
   let limits = selected_graph_limits(
     carrier_budget(@execution.execution_capacity(262144L, 524288L).unwrap()),
+    snapshot,
   )
   let builder = @graph_storage.prepare(graph, DeclaredNodes, limits).unwrap()
   for i in 0..<101 {
@@ -42,6 +44,7 @@ test "Graph stores all 101 received node rows" {
         carrier_budget(
           @execution.execution_capacity(measured.to_int64() - 1L, 524288L).unwrap(),
         ),
+        snapshot,
       )
     }
     let refused = @graph_storage.prepare(graph, DeclaredNodes, bounded).unwrap()
@@ -197,6 +200,7 @@ test "Graph and Events use the original ledger for cumulative append and exact b
   }).unwrap()
   let admitted = @resources.ledger_admission_limits(ledger)
   let count = 10001
+  let snapshot = selected_graph_snapshot_policy()
   let number = @contract.primitive(@contract.NumberType, nullable=false)
   let id = @schema.Unqualified("id")
   let time = @schema.Unqualified("time")
@@ -246,11 +250,13 @@ test "Graph and Events use the original ledger for cumulative append and exact b
         @execution.execution_capacity(bytes, admitted.execution_bytes).unwrap(),
       )
       if nodes {
-        let builder = @graph_storage.prepare(
-          graph,
-          DeclaredNodes,
-          selected_graph_limits(budget),
-        ).unwrap()
+        let limits = selected_graph_limits(budget, snapshot)
+        assert_eq(
+          limits.max_value_nodes,
+          snapshot.serialization.value_limits.max_nodes,
+        )
+        assert_eq(limits.max_workspace_slots, budget.slots)
+        let builder = @graph_storage.prepare(graph, DeclaredNodes, limits).unwrap()
         for i in 0..<count {
           let key = @value.checked_number_value(i.to_double(), number).unwrap()
           let result = @graph_storage.append_node(builder, 0, [key], [])
