@@ -108,8 +108,6 @@ pub fn local_standard_account_configuration_from_view(LocalStandardAccountSubjec
 
 pub fn local_standard_account_configuration_prepared(LocalStandardAccountSubjects, (AccountConfigurationConstruction) -> Bool) -> Result[String, LocalStandardProfileIssue]?
 
-pub fn local_standard_account_configuration_prepared_from_view(LocalStandardAccountSubjectsView, (AccountConfigurationConstruction) -> Bool) -> Result[String, LocalStandardProfileIssue]?
-
 pub fn local_standard_file_account_configuration_prepared(Array[(String, String)], (AccountConfigurationConstruction) -> Bool) -> Result[(String, String), LocalStandardProfileIssue]?
 
 pub fn local_standard_profile_body() -> String

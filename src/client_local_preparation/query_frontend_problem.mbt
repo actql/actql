@@ -1,12 +1,4 @@
 ///|
-/// Classify the original typed frontend cause for Local and installed Sources.
-pub fn client_query_frontend_issue_code(issue : @frontend.Issue) -> String {
-  client_query_order_problem(issue)
-  .map(problem => problem.0)
-  .unwrap_or_else(() => query_frontend_issue_kind(issue))
-}
-
-///|
 fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
   match issue {
     MissingQueryContext => "source_missing_input"

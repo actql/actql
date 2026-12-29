@@ -1579,8 +1579,6 @@ pub fn producer_storage_schema(ProducerStorage) -> @relation_schema.Schema
 
 pub fn project_preparation_capacity(ExecutionCapacity, PreparationCapacityProjection) -> ExecutionCapacity
 
-pub fn read_completed_relation_export_canonical_row(CompletedOutputExport, CompletedRelationExportReceipt, Int32, Int32, Int32, Int32, (Int32, Int32, Int32) -> Bool) -> Result[@canonical_json.CanonicalValue, CompletedExportIssue]
-
 pub fn read_retained_logical_relation(@lowering_relation.BoundPrepared, @pipeline_typing.Target, @decode_core.Cursor, Int32, RetainedRowDecodeLimits, ValueLimits, () -> Bool) -> Result[AdmittedOutputRows, AdmittedOutputWireIssue]
 
 pub fn read_retained_relation_row(@relation_schema.Schema, String, RetainedRowDecodeLimits, ValueLimits) -> Result[AdmittedRelationRow, RetainedRowDecodeIssue]

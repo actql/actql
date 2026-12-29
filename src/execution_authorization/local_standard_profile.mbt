@@ -137,17 +137,6 @@ pub fn local_standard_account_configuration_prepared(
 }
 
 ///|
-pub fn local_standard_account_configuration_prepared_from_view(
-  subjects : LocalStandardAccountSubjectsView,
-  prepare : (AccountConfigurationConstruction) -> Bool,
-) -> Result[String, LocalStandardProfileIssue]? {
-  local_standard_account_configuration_prepared_observing(
-    () => subjects,
-    prepare,
-  )
-}
-
-///|
 fn local_standard_account_configuration_prepared_observing(
   subjects : () -> LocalStandardAccountSubjectsView,
   prepare : (AccountConfigurationConstruction) -> Bool,
