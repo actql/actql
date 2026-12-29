@@ -1394,10 +1394,6 @@ pub fn NativeLocalJournalCapture::recovery_site_originals_in_original_read(
     physical_equal(source, original) else {
     return Err(CustodyLost)
   }
-  if context.registered_effect is Some(check) &&
-    !physical_equal(check, registered) {
-    return Err(CustodyLost)
-  }
   self.prepare_shared_http_sources_in_original_read(
     context,
     Checked(registered),

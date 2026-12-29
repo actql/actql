@@ -105,6 +105,7 @@ fn NativeLocalJournalCapture::project_effect_check_wire_in_original_read(
 
 ///|
 pub struct NativeLocalRegisteredEffectCheck {
+  priv source_environment : @checked.CheckEnvironment
   environment : @checked.CheckEnvironment
   registered_mappings : @local_input.RegisteredEffectCheckMappings
   priv linked : Map[Int32, NativeLocalLinkedTargets]
@@ -115,17 +116,19 @@ pub struct NativeLocalRegisteredEffectCheck {
 pub fn NativeLocalRegisteredEffectCheck::without_mappings(
   environment : @checked.CheckEnvironment,
 ) -> Self {
-  empty_registered_effect_check(environment, None)
+  empty_registered_effect_check(environment, environment, None)
 }
 
 ///|
 /// An empty Mapping list can still have a checked publication. A caller
 /// without the original Read cannot certify that no Effect was selected.
 fn empty_registered_effect_check(
+  source_environment : @checked.CheckEnvironment,
   environment : @checked.CheckEnvironment,
   source_sites : (NativeLocalReadMetadata, NativeLocalPublishedEffectSites)?,
 ) -> NativeLocalRegisteredEffectCheck {
   {
+    source_environment,
     environment,
     registered_mappings: @local_input.RegisteredEffectCheckMappings::empty(),
     linked: Map([]),
@@ -245,6 +248,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
     () => {
       empty_registered_effect_check(
         environment,
+        environment,
         read.map(owner => (owner, NoPublishedSites)),
       )
     },
@@ -255,6 +259,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       if documents.is_empty() {
         return Ok(
           empty_registered_effect_check(
+            environment,
             environment,
             read.map(owner => (owner, NoPublishedSites)),
           ),
@@ -330,7 +335,9 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       }
       if declarations.is_empty() && mutation_declarations.is_empty() {
         return Ok(
-          empty_registered_effect_check(adopted_environment, source_sites),
+          empty_registered_effect_check(
+            environment, adopted_environment, source_sites,
+          ),
         )
       }
       let registered_mappings : @local_input.RegisteredEffectCheckMappings = if observing {
@@ -414,8 +421,9 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           None
         },
       )
-      .map(environment => {
-        environment,
+      .map(projected => {
+        source_environment: environment,
+        environment: projected,
         registered_mappings,
         linked: linked_targets,
         source_sites,

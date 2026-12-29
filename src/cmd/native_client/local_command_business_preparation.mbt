@@ -186,12 +186,6 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         capture.prepare_shared_http_sources_in_original_read(
           context,
           Checked(registered),
-          checked_runtime=configuration.adopted_sdk() is None &&
-            configuration.environment is Some(original) &&
-            physical_equal(
-              @checked.checking_environment_wire(original),
-              @checked.checking_environment_wire(context.environment),
-            ),
         ),
       )
       local_host_result(

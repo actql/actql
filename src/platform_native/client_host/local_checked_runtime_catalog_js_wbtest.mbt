@@ -59,27 +59,51 @@ test "Checked Site construction borrows the adopted Runtime Catalog only on its 
             connection,
             scope,
           }
+          let check = empty_registered_effect_check(environment, other, None)
+          let source : NativeLocalAdoptedRequestEnvironment = {
+            source: Some(sources),
+            environment,
+            https_sites: None,
+            registered_effect: None,
+          }
+          let projected = { ..source, environment: other, }
+          let request = { ..projected, registered_effect: Some(check), }
+          let same = [source, projected, request].all(context => {
+            check.source_for_catalog(context) is Ok(bound) &&
+            physical_equal(bound, environment)
+          })
+          let different = check.source_for_catalog({ ..request, environment, })
+            is Err(CustodyLost)
           let missing = journal.adopted_relation_catalog_in_original_read(
-              environment, true,
+              environment,
+              Some(current),
             )
             is Err(Journal(AuthorizationDenied))
           host.packaged_runtime = Some(current)
-          let original = journal.adopted_relation_catalog_in_original_read(
-              environment, true,
+          let original = same &&
+            different &&
+            journal.adopted_relation_catalog_in_original_read(
+              check.source_for_catalog(request).unwrap(),
+              journal.selected_catalog_runtime(environment, Checked(check)),
             )
             is Ok(Some(_))
           let mismatched = journal.adopted_relation_catalog_in_original_read(
-              other, true,
+              other,
+              Some(current),
             )
             is Err(Journal(RuntimeBinding(EnvironmentMismatch)))
-          let unselected = journal.adopted_relation_catalog_in_original_read(
-              environment, false,
+          let unselected = journal.selected_catalog_runtime(
+              other,
+              Checked(check),
             )
+            is None &&
+            journal.adopted_relation_catalog_in_original_read(environment, None)
             is Ok(None)
           let other_scope = { ..current, scope: "foreign-scope", }
           host.packaged_runtime = Some(other_scope)
           let unauthorized = journal.adopted_relation_catalog_in_original_read(
-              environment, true,
+              environment,
+              host.packaged_runtime,
             )
             is Err(Journal(AuthorizationDenied))
           host.packaged_runtime = Some({
@@ -92,7 +116,8 @@ test "Checked Site construction borrows the adopted Runtime Catalog only on its 
             ],
           })
           let replaced = journal.adopted_relation_catalog_in_original_read(
-              environment, true,
+              environment,
+              host.packaged_runtime,
             )
             is Err(Journal(AuthorizationDenied))
           host.packaged_runtime = None

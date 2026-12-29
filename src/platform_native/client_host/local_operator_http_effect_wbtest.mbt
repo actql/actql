@@ -858,9 +858,11 @@ test "Source checks keep the selected publication with its original Read even wh
   let other = NativeLocalReadMetadata::{ retained: 0L, }
   let checked = empty_registered_effect_check(
     environment,
+    environment,
     Some((first, NoPublishedSites)),
   )
   let unrelated = empty_registered_effect_check(
+    environment,
     environment,
     Some((other, NoPublishedSites)),
   )
