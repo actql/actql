@@ -8,7 +8,7 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 
 test('public Local publishes every one of 100 aliases including distinct projections and empty rows',
- {skip:'Known limit: fixed journal codec extents on the unified Local path; tracked for the shared operation layer'},async()=>{
+ async()=>{
  const testRoot=await mkdtemp('/tmp/actql-publication-capacity-');
  const stateDir = join(testRoot, 'state');
  await adoptNativeLocalForTest({directory: stateDir});

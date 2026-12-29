@@ -1043,9 +1043,13 @@ jobs:
         run: npm run check:native-retained-task-file
       - name: Test Local filesystem admission, Store reads and owner exclusion
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: >-
-          node --test --test-name-pattern 'Local (enumeration charges examined names|listing enforces its duration)|actual Local stored Content|SQLite Store lock'
-          adapters/connectors/local/site/root-filesystem-native.test.mjs
+        run: |
+          node --input-type=module <<'NODE'
+          import {runFocusedTests} from './scripts/test-execution.mjs';
+          process.exitCode = runFocusedTests('node', [
+            'adapters/connectors/local/site/root-filesystem-native.test.mjs',
+          ], {expectedTests: 31, requireAllPassed: true});
+          NODE
       - name: Test ordinary Local Content and Result delivery
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
         env:
@@ -2349,7 +2353,15 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/client-publication-capacity.test.mjs adapters/host-node/grouped-count-capacity-public.test.mjs adapters/host-node/metadata-capacity-public.test.mjs
+        run: |
+          node --input-type=module <<'NODE'
+          import {runFocusedTests} from './scripts/test-execution.mjs';
+          process.exitCode = runFocusedTests('node', [
+            'adapters/host-node/client-publication-capacity.test.mjs',
+            'adapters/host-node/grouped-count-capacity-public.test.mjs',
+            'adapters/host-node/metadata-capacity-public.test.mjs',
+          ], {timeout: 1_200_000, expectedTests: 6, requireAllPassed: true});
+          NODE
       - name: Test distribution caller client-preparation-custody-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
