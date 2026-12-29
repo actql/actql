@@ -979,29 +979,15 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                   start.owner.owns_recorded_model_response(run, observed_at) else {
                   return Err(CustodyLost)
                 }
-                if stopped_effect is Some(effect) {
-                  // A Model claim can finish before Effect review only while
-                  // the original checkpoint holds no Effect dispatch.
-                  guard run.checkpoint is Some(checkpoint) &&
-                    checkpoint.artifact.checkpoint.kind ==
-                    @checkpoint.ModelInvocation &&
-                    checkpoint.effect_ledger.is_empty() &&
-                    checkpoint.unknown_effects.is_empty() &&
-                    run.effect_material_originals is Some(wire) else {
-                    return Err(CustodyLost)
-                  }
-                  match
-                    confirm_stopped_file_effect_materials(
-                      journal.database,
-                      operations.reads,
-                      wire,
-                      effect,
-                      original,
-                      run,
-                    ) {
-                    Ok(_) => ()
-                    Err(issue) => return Err(issue)
-                  }
+                match
+                  run.confirm_model_terminal_materials(
+                    journal,
+                    operations.reads,
+                    original,
+                    stopped_effect,
+                  ) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
                 }
                 match
                   journal.recheck_model_run_cut(
@@ -1125,6 +1111,33 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
       .map_err(issue => Journal(issue))
     })
   })
+}
+
+///|
+// A resumed Model cannot attest a stop on behalf of an Effect dispatch.
+fn NativeClientRunRecord::confirm_model_terminal_materials(
+  self : Self,
+  journal : NativeClientRunJournal,
+  reads : NativeClientJournalReadAccess,
+  original : NativeClientSubmittedIntentRecord,
+  effect : NativeLocalEffectCompilation?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  match (self.effect_material_originals, effect) {
+    (None, None) => Ok(())
+    (Some(wire), Some(effect)) if self.checkpoint is Some(checkpoint) &&
+      checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+      checkpoint.effect_ledger.is_empty() &&
+      checkpoint.unknown_effects.is_empty() =>
+      confirm_stopped_file_effect_materials(
+        journal.database,
+        reads,
+        wire,
+        effect,
+        original,
+        self,
+      )
+    _ => Err(CustodyLost)
+  }
 }
 
 ///|
@@ -1295,7 +1308,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
   }
   let resumed = start is ResumedModelValuesStart(_)
   let effect_failure = file_effect_terminal_failure(failure, resumed~)
-  if resumed && effect_failure is None {
+  let entered = match self.resumed_model {
+    Some((_, group)) if resumed => Some(group.claimed())
+    _ => None
+  }
+  if resumed &&
+    effect_failure is None &&
+    !(entered is Some(work) &&
+    (
+      work.http_unknown_observed() ||
+      work.http_unknown_observed(awaiting_stop=true)
+    )) {
     raise failure
   }
   self.read_lifetime.stop()
@@ -1332,6 +1355,25 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     Err(recording) =>
       raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
   }
+}
+
+///|
+// Retain the identity of the only unsettled owner. Multiple unresolved
+// children still mean unknown, but none can attest the stop of its siblings.
+fn[T] unsettled_model_owner(
+  works : Array[T],
+  unresolved : (T) -> Bool,
+) -> (Bool, T?) {
+  let mut owner = None
+  for work in works {
+    if unresolved(work) {
+      if owner is Some(_) {
+        return (true, None)
+      }
+      owner = Some(work)
+    }
+  }
+  (owner is Some(_), owner)
 }
 
 ///|
@@ -1398,23 +1440,47 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       .map(failure => Some(failure))
     None => Ok(None)
   }
-  // Every entered component retains its own settlement. A completed earlier
-  // component cannot confirm the stop of a later component's call.
-  let mut unsettled_call = false
-  let mut stopped_entry = None
-  for work in models {
-    if work.entry_recorded &&
-      !(work.active is Some(active) &&
-      @infer.execution_stopped(active) &&
-      !@infer.unknown_calls(active)) {
-      if unsettled_call {
-        stopped_entry = None
-        break
-      }
-      unsettled_call = true
-      stopped_entry = work.stopped_file_model_entry(publisher)
+  let (unsettled_call, unfinished) = unsettled_model_owner(models, work => {
+    work.entry_recorded &&
+    !(work.active is Some(active) &&
+    @infer.execution_stopped(active) &&
+    !@infer.unknown_calls(active))
+  })
+  // Keep the entered call alive through the same terminal transaction as
+  // a standalone Model. A saved Entry alone is not physical stop evidence.
+  if unsettled_call && start is ResumedModelValuesStart(_) {
+    guard self.resumed_model is Some((_, group)) &&
+      targets_returned &&
+      unfinished is Some(work) &&
+      physical_equal(group.claimed(), work) &&
+      work.http_unknown_observed() &&
+      (ports.with_request(journal, () => {
+        self.close_publication_children(Some(run)) is Ok(true)
+      }) catch {
+        _ => false
+      }) else {
+      return Err(Journal(Journal(CustodyLost)))
     }
+    let stopped_at = (ports.clock)()
+    guard @values.timestamp_epoch_milliseconds(stopped_at) is Some(now) else {
+      return Err(Journal(Encoding))
+    }
+    return work
+      .retain_http_terminal_in_original_read(
+        publisher,
+        reference,
+        connection,
+        stopped_at,
+        now.to_double(),
+        true,
+        effect=Some(self.first),
+      )
+      .map(pair => Some((pair.1, true)))
+      .map_err(issue => Journal(issue))
   }
+  let stopped_entry = unfinished.bind(work => {
+    work.stopped_file_model_entry(publisher)
+  })
   let returned = targets_returned &&
     (ports.with_request(journal, () => {
       self.close_request(
@@ -1428,7 +1494,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       _ => false
     })
   let execution_unknown = unsettled_call || !returned
-  if execution_unknown && start is ResumedModelValuesStart(_) {
+  if !returned && start is ResumedModelValuesStart(_) {
     return Err(Journal(CustodyLost))
   }
   let stopped_http_entry = if returned { stopped_entry } else { None }

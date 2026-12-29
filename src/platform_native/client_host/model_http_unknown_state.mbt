@@ -55,14 +55,17 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
       let at = clock()
       let observed = match @values.timestamp_epoch_milliseconds(at) {
         Some(now) =>
-          self.retain_http_terminal_in_original_read(
+          self
+          .retain_http_terminal_in_original_read(
             publisher,
             reference,
             connection,
             at,
             now.to_double(),
             physical_stop_confirmed,
+            effect=None,
           )
+          .map(pair => pair.0)
         None => Err(Encoding)
       }
       observed.map_err(issue => {
@@ -807,7 +810,11 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   observed_at : String,
   now : Double,
   physical_stop_confirmed : Bool,
-) -> Result[@publication.BoundModelHttpFailure?, NativeLocalAdoptionIssue] {
+  effect~ : NativeLocalEffectCompilation?,
+) -> Result[
+  (@publication.BoundModelHttpFailure?, NativeClientSavedRunState),
+  NativeLocalAdoptionIssue,
+] {
   let strict_failure = physical_stop_confirmed &&
     self.closed_http_failure_observed()
   let dispatch_refusal = if physical_stop_confirmed {
@@ -815,12 +822,9 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   } else {
     None
   }
-  if !(self.compiled.compilation is @host.Tasks(_)) ||
-    (
-      !strict_failure &&
-      dispatch_refusal is None &&
-      !self.http_unknown_observed()
-    ) {
+  if !strict_failure &&
+    dispatch_refusal is None &&
+    !self.http_unknown_observed() {
     return Err(Journal(ForeignRun))
   }
   guard self.matches_model_publisher(publisher) &&
@@ -906,9 +910,24 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
             run.publication_binding != Some(publisher.store_binding) {
             return Err(CustodyLost)
           }
+          match
+            run.confirm_model_terminal_materials(
+              journal,
+              operations.reads,
+              original,
+              effect,
+            ) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
           let supersede_producer_stop = match
             (original.run_state_original, original.run_state_observation) {
-            (None, Some((0L, None))) => false
+            (None, Some((0L, None))) => {
+              if self.claimed_model_resume() is Some(_) {
+                return Err(CustodyLost)
+              }
+              false
+            }
             _ => {
               guard self.resumption
                 is Some({ owner: CheckpointOwner(claim), .. }) else {
@@ -1122,7 +1141,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
       self.settlement is Some(saved) {
       saved.overrun_terminal = Some(state)
     }
-    proof
+    pair
   })
 }
 

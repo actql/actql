@@ -701,3 +701,21 @@ test "File stop selects only the unresolved occurrence among retained Model outp
   assert_eq(joined_unfinished_file_model(2, [held]), None)
   assert_eq(joined_unfinished_file_model(3, [None, held, None]), None)
 }
+
+///|
+test "a resumed HTTP stop requires the unique unresolved owner, not an earlier settlement" {
+  let prior = Ref(false)
+  let claimed = Ref(true)
+  let pending = Ref(true)
+  for works in [[prior, claimed], [claimed, prior]] {
+    let (unknown, owner) = unsettled_model_owner(works, work => work.val)
+    assert_true(unknown)
+    assert_true(owner is Some(work) && physical_equal(work, claimed))
+  }
+  let (multiple, ambiguous) = unsettled_model_owner([claimed, pending], work => {
+    work.val
+  })
+  assert_true(multiple && ambiguous is None)
+  let (unknown, owner) = unsettled_model_owner([prior], work => work.val)
+  assert_true(!unknown && owner is None)
+}

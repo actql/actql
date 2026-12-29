@@ -1121,42 +1121,42 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       })
     }
   }
-  self.run_managed_effect_models_in_original_read(
-    journal,
-    run,
-    operation,
-    store,
-    models,
-    scope,
-    started,
-    completed,
-    retention,
-    record_bytes,
-    await_io,
-    ports,
-    None,
-    waiting,
-  ) catch {
+  let published = try {
+    self.run_managed_effect_models_in_original_read(
+      journal,
+      run,
+      operation,
+      store,
+      models,
+      scope,
+      started,
+      completed,
+      retention,
+      record_bytes,
+      await_io,
+      ports,
+      None,
+      waiting,
+    )
+    self.complete_model_effect_after_managed_in_original_read(
+      journal,
+      run,
+      policy,
+      operation,
+      store,
+      installation,
+      models,
+      None,
+      [],
+      record_bytes,
+      ports,
+      Some(registered),
+      reference,
+    )
+  } catch {
     NativeLocalDirectFileEffectIssue::Execution(ModelApprovalPending(_)) if waiting
       is Some(_) &&
       operation.receiver.run_stop_after_return is Some(_) => return None
-    issue => raise issue
-  }
-  let published = self.complete_model_effect_after_managed_in_original_read(
-    journal,
-    run,
-    policy,
-    operation,
-    store,
-    installation,
-    models,
-    None,
-    [],
-    record_bytes,
-    ports,
-    Some(registered),
-    reference,
-  ) catch {
     failure => {
       guard journal.opening is JournalAcquired(host) &&
         operation.receiver.run_stop_after_return is None &&
