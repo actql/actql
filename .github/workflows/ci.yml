@@ -113,7 +113,7 @@ jobs:
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/diagnostics/* && "$CONFLICTING_INPUT" == false ]] || exit 1
           [[ -z "$DIAGNOSTIC_TEST_PATTERN" || "$DIAGNOSTIC_JOB" == client-distribution ]] || exit 1
           case "$DIAGNOSTIC_JOB" in
-            client-distribution|client-model-packed-22|client-model-packed-24|client-readme-packed-22|client-readme-packed-24|client-packed-infer|client-packed-composition|phase2-source-run) ;;
+            client-distribution|client-model-packed-22|client-model-packed-24|client-readme-packed-22|client-readme-packed-24|client-packed-infer|client-packed-composition|phase2-source-run|focused-cohort-producers) ;;
             *) exit 1 ;;
           esac
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
