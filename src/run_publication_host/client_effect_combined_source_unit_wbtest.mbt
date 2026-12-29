@@ -1869,6 +1869,10 @@ fn combined_source_unit_completed_fixture(
           artifact,
           manifest.unwrap(),
         ).unwrap()
+        check_restored_result_port_owner(
+          restored, original_snapshot, authority, model_receipt, ancestry, imported,
+          port,
+        )
         let rebound = restore_client_infer_call_scope(
           restored,
           input,

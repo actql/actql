@@ -876,6 +876,15 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
             None
           },
         ).unwrap()
+        check_restored_result_port_owner(
+          saved,
+          snapshot,
+          client_request_authority_scope_cid(request),
+          model_receipt,
+          Some(selected_sources),
+          original,
+          rebind,
+        )
         let restored = restore_client_infer_call_scope(
           saved,
           input,

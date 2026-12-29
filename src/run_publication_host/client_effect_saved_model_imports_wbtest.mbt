@@ -224,3 +224,46 @@ test "saved Model imported Source join rejects another actual capture with equal
   )
   assert_false(saved_model_imported_observation_matches(saved, left.4, right.3))
 }
+
+///|
+// Both producers retain the same checked rows and manifest across a second
+// decode. Each restored port belongs only to the Read that issued it.
+fn check_restored_result_port_owner(
+  saved : ClientInferSavedCallScope,
+  snapshot : String,
+  authority : String,
+  receipt : @execution.CompletedRelationExportReceipt,
+  sources : ClientInferComposedSources?,
+  live : ClientInferResultArtifactInput,
+  restored : ClientInferResultArtifactInput,
+) -> Unit raise {
+  let other = read_client_infer_saved_call_scope(
+    saved.compiled,
+    saved.definition,
+    saved.occurrence,
+    saved.plan,
+    snapshot,
+    authority,
+    saved.available,
+  ).unwrap()
+  assert_false(physical_equal(other, saved))
+  assert_eq(other.result_inputs, saved.result_inputs)
+  assert_true(physical_equal(live.input, restored.input))
+  assert_eq(
+    client_infer_result_artifact_original_cids(live),
+    client_infer_result_artifact_original_cids(restored),
+  )
+  for pair in [(other, restored), (saved, live)] {
+    let (owner, port) = pair
+    assert_true(
+      restore_client_infer_call_scope(
+        owner,
+        restored.input,
+        receipt,
+        sources~,
+        result_inputs=[port],
+      )
+      is Err(ForeignInput),
+    )
+  }
+}
