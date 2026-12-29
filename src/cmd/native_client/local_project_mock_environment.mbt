@@ -60,64 +60,13 @@ fn LocalProjectMockDeclarations::prepare_source_environment(
       Err(ForeignOriginal)
     }
   }
-  let result = @local_host.native_local_file_check_environment(
-    base,
-    self.sources,
-    self.file_lookup_policy(),
-    before_admit=() => native_timing_count(21),
-  ).map_err(_ => Environment)
+  let result = self
+    .borrowed_declarations()
+    .prepare_check_environment(base, before_admit=() => native_timing_count(21))
+    .map_err(_ => Environment)
   match result {
     Ok(prepared) => self.source_environment = Some((base, prepared))
     Err(issue) => self.model_failure = Some(issue)
   }
   result
-}
-
-///|
-fn LocalProjectMockDeclarations::prepare_source_publication(
-  self : Self,
-  environment : @checked.CheckEnvironment,
-  visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
-) -> Result[
-  (@source_publication.PreparedPublishedQueryEnvironment, String),
-  LocalProjectMockModelIssue,
-] {
-  if self.closing || self.retired {
-    return Err(ForeignOriginal)
-  }
-  guard self.model_environment is Some((_, original)) &&
-    physical_equal(original, environment) else {
-    return Err(ForeignOriginal)
-  }
-  if visible is None && self.publication is Some((original, wire, prepared)) {
-    return if physical_equal(original, environment) {
-      Ok((prepared, wire))
-    } else {
-      Err(ForeignOriginal)
-    }
-  }
-  let result = @local_host.native_local_file_source_publication(
-    environment,
-    self.sources,
-    self.live_write_installations(),
-    visible~,
-  ).map_err(local_file_publication_issue)
-  match result {
-    Ok((prepared, wire)) =>
-      if visible is None {
-        self.publication = Some((environment, wire, prepared))
-      }
-    Err(issue) => self.model_failure = Some(issue)
-  }
-  result
-}
-
-///|
-fn local_file_publication_issue(
-  issue : @local_host.NativeLocalFilePreparationIssue,
-) -> LocalProjectMockModelIssue {
-  match issue {
-    Publication(issue) => Publication(issue)
-    _ => Environment
-  }
 }

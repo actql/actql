@@ -84,46 +84,73 @@ fn[T] local_command_file_preparation_failure(
   control : LocalCommandPreparationOriginal,
   issue : @local_host.NativeLocalFilePreparationIssue,
 ) -> T raise ClientStop {
+  let (primary, message) = local_file_issue_detail(issue)
+  if primary is Some(cause) {
+    control.retain_primary(cause)
+  }
+  stop(message)
+}
+
+///|
+fn local_recovered_file_issue(
+  issue : @local_host.NativeLocalFilePreparationIssue,
+) -> LocalCommandPreparationIssue {
+  let (primary, message) = local_file_issue_detail(issue)
+  primary.unwrap_or(CommandApplication(message))
+}
+
+///|
+fn local_file_issue_detail(
+  issue : @local_host.NativeLocalFilePreparationIssue,
+) -> (LocalCommandPreparationIssue?, String) {
   match issue {
-    Installation => stop("InvalidLocalDeclaredFileSourceInstallation")
-    Layout => stop("LocalCommandPreparationLayoutUnavailable")
-    Funding => stop("LocalCommandPreparationLayoutUnavailable")
-    OriginalUnavailable => stop("LocalDeclaredFileSourceOriginalUnavailable")
-    InputOriginalUnavailable => stop("LocalBusinessOriginalUnavailable")
-    Environment | Publication(_) => stop("InvalidProjectBindings")
+    Installation => (None, "InvalidLocalDeclaredFileSourceInstallation")
+    Layout => (None, "LocalCommandPreparationLayoutUnavailable")
+    Funding => (None, "LocalCommandPreparationLayoutUnavailable")
+    OriginalUnavailable => (None, "LocalDeclaredFileSourceOriginalUnavailable")
+    InputOriginalUnavailable => (None, "LocalBusinessOriginalUnavailable")
+    Environment => (None, "InvalidProjectBindings")
+    Publication(issue) =>
+      (Some(CommandProjectMock(Publication(issue))), "InvalidProjectBindings")
     LocalIcebergUnsupported(_) =>
-      stop(
+      (
+        None,
         @run_host.client_project_local_files_issue_code(
           @run_host.LocalIcebergUnsupported,
         ),
       )
-    Authority(issue) => stop(local_host_issue(issue))
-    Selection => stop("LocalSourceInputSelectionUnavailable")
-    MissingQueryContracts => stop("LocalQueryContractsNotInstalled")
+    Authority(issue) => (None, local_host_issue(issue))
+    Selection => (None, "LocalSourceInputSelectionUnavailable")
+    MissingQueryContracts => (None, "LocalQueryContractsNotInstalled")
     AcquisitionDeferred | AcquisitionUnsupported =>
-      stop("LocalSourceAcquisitionUnavailable")
+      (None, "LocalSourceAcquisitionUnavailable")
     Capacity | ResidentInstallationCapacity(_) =>
-      stop("LocalSourceCapacityUnavailable")
-    Requirement(issue) => {
-      control.retain_primary(CommandBusinessQueryRequirement(issue))
-      stop("LocalSourceRequirementUnavailable")
-    }
-    DeclarationRow(issue) => {
-      control.retain_primary(CommandBusinessQueryRow(issue))
-      stop("InvalidLocalDeclaredFileSourceInstallation")
-    }
-    SelectionRow(issue) => {
-      control.retain_primary(CommandBusinessQueryRow(issue))
-      stop("LocalSourceInputSelectionUnavailable")
-    }
-    AcquisitionRow(issue) => {
-      control.retain_primary(CommandBusinessQueryRow(issue))
-      stop("LocalSourceAcquisitionUnavailable")
-    }
-    WholeCapacity(issue) => {
-      control.retain_primary(CommandBusinessQueryCapture(issue))
-      stop("LocalSourceWholeCapacityUnavailable")
-    }
+      (None, "LocalSourceCapacityUnavailable")
+    Requirement(issue) =>
+      (
+        Some(CommandBusinessQueryRequirement(issue)),
+        "LocalSourceRequirementUnavailable",
+      )
+    DeclarationRow(issue) =>
+      (
+        Some(CommandBusinessQueryRow(issue)),
+        "InvalidLocalDeclaredFileSourceInstallation",
+      )
+    SelectionRow(issue) =>
+      (
+        Some(CommandBusinessQueryRow(issue)),
+        "LocalSourceInputSelectionUnavailable",
+      )
+    AcquisitionRow(issue) =>
+      (
+        Some(CommandBusinessQueryRow(issue)),
+        "LocalSourceAcquisitionUnavailable",
+      )
+    WholeCapacity(issue) =>
+      (
+        Some(CommandBusinessQueryCapture(issue)),
+        "LocalSourceWholeCapacityUnavailable",
+      )
     FileInputs(issue) => {
       let (primary, message) = match issue {
         @local_values.NativeFileSourceSelection(primary) =>
@@ -133,8 +160,7 @@ fn[T] local_command_file_preparation_failure(
         @local_values.NativeFileQueryContracts(primary) =>
           (primary, "LocalSourceContractsUnavailable")
       }
-      control.retain_primary(CommandBusinessQueryPlan(primary))
-      stop(message)
+      (Some(CommandBusinessQueryPlan(primary)), message)
     }
     Capture(whole, issue) => {
       let (primary, message) = match issue {
@@ -152,8 +178,7 @@ fn[T] local_command_file_preparation_failure(
         @local_values.Module(issue) =>
           (CommandBusinessQueryPlan(issue), "LocalModulePreparationUnavailable")
       }
-      control.retain_primary(primary)
-      stop(message)
+      (Some(primary), message)
     }
   }
 }

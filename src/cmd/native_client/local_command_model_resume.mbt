@@ -652,6 +652,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
         ResumeEffectConfiguration | ResumeEffectUnsupported =>
           CommandApplication("LocalOriginalEffectContinuationUnavailable")
         ResumeEffectJournal(cause) => CommandAdoption(cause)
+        ResumeEffectFile(cause) => local_recovered_file_issue(cause)
         ResumeEffectSelection(cause) =>
           CommandBusinessEffectProposals(Managed(cause))
       }
@@ -737,6 +738,8 @@ fn local_whole_model_resume_issue(
       CommandBusinessModelPlan(cause)
     WholeModelFile(RecoveredFileModel(RecoveredModelModule(cause))) =>
       CommandBusinessModelGraph(cause)
+    WholeModelFile(RecoveredFilePreparation(cause)) =>
+      local_recovered_file_issue(cause)
     WholeModelFile(_) =>
       CommandApplication("LocalOriginalModelFilePreparationUnavailable")
   }

@@ -104,10 +104,9 @@ test "File declaration preserves the original Graph profile selection" {
     assert_eq(profile.operations, previous.operations)
     assert_eq(profile.expressions, previous.expressions)
     assert_eq(profile.graph, graph)
-    let (published, _) = native_local_file_source_publication(
+    let (published, _) = native_local_request_source_publication(
       selected,
-      [source],
-      [],
+      Some(native_local_project_file_sources([source], None)),
     ).unwrap()
     let (lowered, source_catalog) = @source_publication.lower_prepared_published_query(
       published,

@@ -19,11 +19,7 @@ priv struct LocalProjectMockDeclarations {
     @checked.CheckEnvironment,
     @checked.CheckEnvironment,
   )?
-  mut publication : (
-    @checked.CheckEnvironment,
-    String,
-    @source_publication.PreparedPublishedQueryEnvironment,
-  )?
+  mut declared : @local_host.NativeLocalDeclaredFileSources?
   mut model_started : Bool
   mut model_environment : (@checked.CheckEnvironment, @checked.CheckEnvironment)?
   mut model_failure : LocalProjectMockModelIssue?
@@ -131,7 +127,7 @@ fn local_project_read_mock_declarations(
     write_installations: None,
     file_sources: None,
     source_environment: None,
-    publication: None,
+    declared: None,
     model_started: false,
     model_environment: None,
     model_failure: None,
@@ -293,7 +289,7 @@ fn LocalProjectMockDeclarations::retire_originals(
   self.write_runtime = None
   self.write_capture = None
   self.write_principal = None
-  self.publication = None
+  self.declared = None
   self.model_environment = None
   self.source_environment = None
   while self.model_retire_index < self.models.length() {
@@ -351,9 +347,10 @@ fn local_project_mock_answer_limits() -> @mock_model.ModelMockAnswerLimits {
 // Reuse the existing Task projector and ordinary Native checker, retaining
 // both exact original environments. This is immutable semantic DATA only;
 // no Source, Model Scope, installed Host or permission is constructed here.
-fn LocalProjectMockDeclarations::prepare_model_environment(
+fn LocalProjectMockDeclarations::bind_model_environment(
   self : Self,
   base : @checked.CheckEnvironment,
+  admit : () -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue],
 ) -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue] {
   if self.closing || self.retired || !self.model_started {
     return Err(ForeignOriginal)
@@ -368,35 +365,23 @@ fn LocalProjectMockDeclarations::prepare_model_environment(
       Err(ForeignOriginal)
     }
   }
-  let tasks = []
-  for entry in self.models {
-    guard entry.normalized is Some(normalized) && entry.installation is Some(_) else {
-      return Err(ForeignOriginal)
-    }
-    tasks.push(normalized)
-  }
-  let (wire, cid, _) = match
-    @compiler_environment.project_public_model_task_environment(
-      @checked.checking_environment_wire(base),
-      tasks,
-      @run_host.client_local_model_task_limits(),
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      self.model_failure = Some(Task(issue))
-      return Err(Task(issue))
-    }
-  }
-  let prepared = match local_admitted_check_environment(wire, cid) {
-    Some(value) => value
-    None => {
-      self.model_failure = Some(Environment)
-      return Err(Environment)
+  let prepared = if self.models.is_empty() {
+    base
+  } else {
+    match admit() {
+      Ok(value) => value
+      Err(issue) => {
+        self.model_failure = Some(issue)
+        return Err(issue)
+      }
     }
   }
   // Retain the Environment before admitting any execution contract whose
   // original Task it owns. A later failure still retires this same Project.
   self.model_environment = Some((base, prepared))
+  if self.models.is_empty() {
+    return Ok(prepared)
+  }
   let selected = match @checked.checking_environment_model_tasks(prepared) {
     Some(value) => value
     None => {
@@ -545,7 +530,18 @@ fn local_command_project_environment(
       stop("InvalidProjectBindings")
     }
   }
-  match mock.prepare_model_environment(source) {
+  match
+    mock.bind_model_environment(source, () => {
+      guard capture is Some(journal) else { return Err(ForeignOriginal) }
+      journal
+      .admit_mock_model_task_environment_in_original_read(
+        source,
+        settings.principal,
+        mock.models.length(),
+        index => mock.models.get(index).bind(model => model.installation),
+      )
+      .map_err(issue => WriteHost(issue))
+    }) {
     Ok(value) => value
     Err(issue) => {
       original.retain_primary(CommandProjectMock(issue))

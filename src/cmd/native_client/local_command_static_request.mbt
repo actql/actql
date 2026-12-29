@@ -385,7 +385,7 @@ fn LocalCheckContext::project_request(
     self.registered_effect,
     scope,
     selected_sources,
-    checking=!explain,
+    checking=true,
     static_request=true,
     describe_site=namespace_site,
   )

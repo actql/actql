@@ -179,6 +179,7 @@ fn NativeLocalSiteInventory::checked_view(
 
 ///|
 priv struct NativeLocalInputCatalog {
+  project_http : NativeLocalProjectHttpSources?
   project_selection : String?
   files : NativeLocalDeclaredFileSources?
   declared : NativeLocalSiteInventory?
@@ -212,7 +213,25 @@ fn NativeLocalInputCatalog::resolve(
       Err(_) => return None
       Ok(None) => continue
       Ok(Some(row)) => {
-        view = Some({ ..row, owner, })
+        // The selected REST port must describe this exact declaration.
+        // An equal reference on an unrelated Site is not Project evidence.
+        let origin = if owner is Registered &&
+          row.profile.installation is None &&
+          self.project_http is Some(http) &&
+          http.originals.any(original => {
+            physical_equal(
+              original.describe.declaration,
+              row.profile.declaration,
+            )
+          }) {
+          guard self.project_selection == Some(http.selection_cid) else {
+            return None
+          }
+          Project
+        } else {
+          owner
+        }
+        view = Some({ ..row, owner: origin, })
         break
       }
     }
@@ -363,6 +382,7 @@ fn native_local_declared_request_readers(
       files: file_sources,
       declared: file_sources.bind(files => files.declared_inventory()),
       project_selection: None,
+      project_http: None,
       project: site.bind(port => combine_native_local_site_sources([port])),
       site: None,
       adopted: None,
@@ -1300,7 +1320,7 @@ fn NativeLocalInputCatalog::recovered_model_inputs(
   NativeInstalledWholeModelResumeIssue,
 ] {
   guard self.model_inputs(prepared) is Some(binding) &&
-    (self.project is None || binding.project is Some(_)) else {
+    (self.project_selection is None || binding.project is Some(_)) else {
     return Err(WholeModelFile(RecoveredFileSelection))
   }
   let readers = binding.readers(self.adopted, original => {
@@ -1559,7 +1579,8 @@ fn NativeLocalFileRun::input_catalog(
   {
     files,
     declared: files.bind(source => source.declared_inventory()),
-    project_selection: self.project_file_selection,
+    project_http: self.project_source_selection,
+    project_selection: self.selected_project_cid(),
     project: self.project_site,
     site,
     adopted,

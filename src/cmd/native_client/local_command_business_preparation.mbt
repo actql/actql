@@ -252,16 +252,6 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   if target_read is Some(original) {
     local_host_result(original.confirm_effect_preparation(preparation))
   }
-  if settings.model_http_installations is Some(_) &&
-    self.project is Some(project) &&
-    project.selects_operator_file_effect("run") {
-    guard @local_host.native_client_submitted_preparation(preparation)
-      is EffectComputation(effect) &&
-      @run_host.prepared_client_effect_infer_count(effect) is Some(count) &&
-      count > 0 else {
-      stop("LocalOriginalModelHttpEffectUnavailable")
-    }
-  }
   let submitted = @local_host.native_client_submitted_preparation(preparation)
   let model_compilation = match (settings.model_http_installations, submitted) {
     (Some(installation), Computation(prepared)) if self
@@ -515,12 +505,7 @@ fn LocalCommandPreparationOriginal::business_file_declarations(
     !original.retired else {
     return None
   }
-  Some(
-    @local_host.native_local_project_file_sources(
-      original.sources,
-      original.file_sources,
-    ),
-  )
+  Some(original.borrowed_declarations())
 }
 
 ///|
@@ -545,33 +530,22 @@ fn LocalCommandPreparationOriginal::command_source_context(
 ) raise ClientStop {
   let settings = configuration.settings
   let environment = registered.environment
-  if self.project.bind(project => project.mock_declarations) is Some(mock) &&
+  let borrowed = if self.project.bind(project => project.mock_declarations)
+    is Some(mock) &&
     selected is None &&
     self.file.declared_sources() is None {
-    guard !self.closing && !self.closed else {
-      stop("LocalBusinessOriginalUnavailable")
+    guard !self.closing &&
+      !self.closed &&
+      !mock.closing &&
+      !mock.retired &&
+      mock.model_failure is None &&
+      mock.model_environment is Some((_, original)) &&
+      physical_equal(original, environment) else {
+      stop("InvalidProjectBindings")
     }
-    let visible = if checking {
-      Some((source, resource) => {
-        !self.closing &&
-        !self.closed &&
-        capture.file_source_alias_visible_in_original_read(
-          settings.principal,
-          source,
-          resource,
-        )
-      })
-    } else {
-      None
-    }
-    match mock.prepare_source_publication(environment, visible~) {
-      Ok((publication, wire)) =>
-        return ((environment, publication, wire), false, None)
-      Err(issue) => {
-        self.retain_primary(CommandProjectMock(issue))
-        stop("InvalidProjectBindings")
-      }
-    }
+    Some(mock.borrowed_declarations())
+  } else {
+    None
   }
   match
     self.file.prepare_adopted_source_context(
@@ -594,6 +568,7 @@ fn LocalCommandPreparationOriginal::command_source_context(
         ),
       ),
       CurrentAccount,
+      borrowed~,
       checking~,
       static_request~,
       describe_site~,

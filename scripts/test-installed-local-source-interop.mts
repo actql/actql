@@ -258,6 +258,15 @@ try {
     assert.deepEqual(lookup.ref, result.ref.run);
     assert.deepEqual(await result.execution.result('main').all(), [{answer: 42}]);
     console.log(JSON.stringify(result.ref.run));
+  } else if (action === 'protected-alias') {
+    const sql = await readFile(input, 'utf8');
+    const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'});
+    requireProtectedSource(checked);
+    const code = await client.explain(sql, {format: 'sql'}).then(
+      () => assert.fail('A protected alias must not yield a plan'), error => error.code);
+    assert.equal(typeof code, 'string');
+    assert(!['ClientHostFailure', 'RunObservationAccessDenied', 'ClientConnectionDenied'].includes(code), code);
+    console.log(JSON.stringify({coverage: checked.report.coverage, code}));
   } else if (action === 'check-source-alias') {
     const sql = await readFile(input, 'utf8');
     console.log(JSON.stringify(await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'})));
@@ -273,6 +282,7 @@ try {
         kind: 'text', format: 'sql', scope: 'bound_input',
       });
       assert.equal((await sqlCheck('fixture.records')).report?.verdict, 'verified');
+      assert.equal((await client.explain('SELECT id FROM fixture.records', {format: 'sql'})).plan.provider_io, 0);
       const absent = await sqlCheck('fixture.absent');
       requireProtectedSource(absent);
       assert(!JSON.stringify(absent.report).includes('fixture.absent'));
@@ -2817,6 +2827,37 @@ async function checkLocalSourceRegistrationVisibility() {
       'adopt', '--json'], root, env, 'adopt-local-' + action);
     if (canRead) await checkPublicCliDiagnostics({cli, root, sourceDirectory, journal, env}, child);
     for (const file of sourceFiles) await rename(file, file + '.withheld');
+    const args = [cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json'];
+    const file = join(sourceDirectory, 'protected-alias.sql');
+    const flags = ['--format', 'sql', '--program-file', basename(file)];
+    if (canRead) {
+      await writeFile(file, 'SELECT id FROM fixture.records');
+      const checked = child([...args, 'check', ...flags, '--json'], root, env, action + '-check');
+      assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
+      const plan = child([...args, 'explain', ...flags, '--explanation-json'], root, env, action + '-explain');
+      assert.equal(JSON.parse(plan.stdout).plan.provider_io, 0);
+    } else {
+      const observe = async (name: string) => {
+        await writeFile(file, 'SELECT id FROM fixture.' + name);
+        const label = 'protected-alias-' + name;
+        const checked = JSON.parse(child([...args, 'check', ...flags, '--json'], root, env, label + '-check').stdout);
+        assert.equal(checked.report.verdict, 'undetermined');
+        assert.deepEqual(checked.report.reasons, []);
+        assert.deepEqual(checked.report.requirements, []);
+        const refused = child([...args, 'explain', ...flags, '--explanation-json'], root, env, label + '-explain', 1);
+        assert.equal(refused.stdout.trim(), '');
+        assert.doesNotMatch(refused.stderr, /fixture[.](?:records|absent)|LocalBusinessOriginalUnavailable/u);
+        const sdk = JSON.parse(child(['--input-type=module', '-e', sdkOperation, root, 'protected-alias', file],
+          consumer, env, label + '-sdk').stdout);
+        assert.deepEqual(checked.report.coverage, sdk.coverage);
+        return {sdk, cli: refused.stderr.trim()};
+      };
+      assert.deepEqual(await observe('records'), await observe('absent'));
+      const db = new DatabaseSync(journal, {readOnly: true});
+      try {
+        assert.equal(db.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
+      } finally {db.close();}
+    }
     child(['--input-type=module', '-e', sdkOperation, root, action, program], consumer, env, 'sdk-local-' + action);
   }
 }

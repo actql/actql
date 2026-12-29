@@ -255,6 +255,7 @@ test "Model Source selection borrows the same classified Site View" {
   ) => {
     NativeLocalInputCatalog::{
       project_selection: None,
+      project_http: None,
       files: None,
       declared: rows.bind(port => combine_native_local_site_sources([port])),
       project: selection_test_project(project).project_site,

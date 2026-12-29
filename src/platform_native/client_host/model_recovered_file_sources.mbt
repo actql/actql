@@ -222,8 +222,20 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
 ) -> Result[Unit, NativeInstalledWholeModelResumeIssue] {
   // A saved Project extends the same declared Environment as submission.
   if expected is Some(cid) {
-    guard project_files is Some(open_directory) &&
-      installed
+    let selected = match journal.project_source_selection_in_original_read() {
+      Ok(Some(selected)) if selected.selection_cid == cid => selected
+      Ok(_) => return Err(WholeModelAdoption(CustodyLost))
+      Err(issue) => return Err(WholeModelAdoption(issue))
+    }
+    let http = match
+      journal.project_http_originals_in_original_read(Some(selected), principal) {
+      Ok(http) => http
+      Err(issue) => return Err(WholeModelAdoption(issue))
+    }
+    if http is Some(original) {
+      self.retain_project_source_selection(original)
+    }
+    guard installed
       .map(sources => sources.allows_project_directory())
       .unwrap_or(true) else {
       return Err(WholeModelFile(RecoveredFileSelection))
@@ -238,17 +250,23 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
     }
     match
       prepared.bind(environment => {
-        self.prepare_project_directory(
-          journal,
-          environment,
-          principal,
-          scope,
-          open_directory,
-          physical_workspace=project_workspace,
-          expected_selection=Some(cid),
-        )
+        journal
+        .prepare_selected_project_files(selected, environment, principal, None)
+        .bind(project => {
+          guard project is Some(original) else { return Ok(None) }
+          guard project_files is Some(open_directory) else {
+            return Err(Selection)
+          }
+          self
+          .bind_selected_project_files(
+            journal, environment, principal, scope, open_directory, project_workspace,
+            selected, original,
+          )
+          .map(value => Some(value))
+        })
       }) {
       Ok(Some(_)) => ()
+      Ok(None) if http is Some(_) => ()
       Ok(None) => return Err(WholeModelFile(RecoveredFileSelection))
       Err(issue) => return Err(WholeModelFile(RecoveredFilePreparation(issue)))
     }
@@ -320,9 +338,11 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   let selected = self
     .input_catalog(
       files,
-      site.filter(_ => {
-        installed.bind(sources => sources.https_site()) is Some(_)
-      }),
+      self.recovered_request_sites(
+        site.filter(_ => {
+          installed.bind(sources => sources.https_site()) is Some(_)
+        }),
+      ),
       installed,
     )
     .recovered_model_inputs(recovery.plan.compiled.owner)
@@ -384,6 +404,9 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     (recovery.project_source_selection, self.recovered_project_listings) {
     (None, None) => None
     (Some(cid), Some(project)) if cid == project.selection => Some(project)
+    (Some(cid), None) if self.project_source_selection is Some(http) &&
+      http.selection_cid == cid &&
+      self.project_file_selection is None => None
     _ => return Err(RecoveredFileSelection)
   }
   guard self.sources is None &&
@@ -1146,4 +1169,16 @@ fn[T] joined_unfinished_file_model(
     }
   }
   pending
+}
+
+///|
+/// Restoration supplies descriptions only, never a new acquisition port.
+fn NativeLocalFileRun::recovered_request_sites(
+  self : Self,
+  installed : NativeLocalSiteInventory?,
+) -> NativeLocalSiteInventory? {
+  join_native_local_site_sources(
+    self.project_source_selection.map(http => described_sites(http.originals)),
+    installed,
+  )
 }

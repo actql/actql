@@ -29,7 +29,7 @@ fn LocalProjectMockDeclarations::bind_runtime(
   }
   if self.source_environment is Some(_) ||
     self.model_environment is Some(_) ||
-    self.publication is Some(_) {
+    self.declared is Some(_) {
     return Err(ForeignOriginal)
   }
   // Retain the SAME attempted selection before any original Read operation.
@@ -49,31 +49,39 @@ fn LocalProjectMockDeclarations::bind_runtime(
     Ok(value) => value
     Err(issue) => return refuse(Runtime(issue))
   }
-  for source in self.sources {
-    // A cold approved write has no Model/Source execution originals. Do not
-    // issue new ResourceRef identities or rebuild unused file listing hooks.
-    let (files, installations) = match
-      capture.prepare_file_installation_ports(
-        source,
-        principal,
-        include_listings=self._retained_registry is Some(_),
-        effect_runtime_cid=Some(runtime_cid),
-        current=() => {
-          !self.closing && !self.retired && self.file_sources is Some(_)
-        },
-      ) {
-      Ok(value) => value
-      Err(Source(cause) | Listing(cause)) => return refuse(Source(cause))
-      Err(Authority(cause)) => return refuse(WriteHost(cause))
-      Err(WriteInstallation(cause)) => return refuse(WriteInstallation(cause))
-      Err(ForeignOriginal) => return refuse(ForeignOriginal)
-    }
-    if files is Some(files) {
-      self.file_sources.unwrap().push(files)
-    }
-    self.write_installations.unwrap().append(installations)
+  // Saved writes have no new listing identities.
+  match
+    capture.bind_declaration_ports(
+      self.borrowed_declarations(),
+      principal,
+      include_listings=self._retained_registry is Some(_),
+      effect_runtime_cid=Some(runtime_cid),
+      current=() => {
+        !self.closing && !self.retired && self.file_sources is Some(_)
+      },
+    ) {
+    Ok(_) => Ok(())
+    Err(Source(cause) | Listing(cause)) => refuse(Source(cause))
+    Err(Authority(cause)) => refuse(WriteHost(cause))
+    Err(WriteInstallation(cause)) => refuse(WriteInstallation(cause))
+    Err(ForeignOriginal) => refuse(ForeignOriginal)
   }
-  Ok(())
+}
+
+///|
+fn LocalProjectMockDeclarations::borrowed_declarations(
+  self : Self,
+) -> @local_host.NativeLocalDeclaredFileSources {
+  if self.declared is Some(original) {
+    return original
+  }
+  let original = @local_host.native_local_project_file_sources(
+    self.sources,
+    self.file_sources,
+    effect_writes=self.live_write_installations(),
+  )
+  self.declared = Some(original)
+  original
 }
 
 ///|

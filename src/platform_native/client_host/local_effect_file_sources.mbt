@@ -689,6 +689,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
 ///|
 pub(all) enum NativeRegisteredModelEffectSelectionIssue {
   ResumeEffectConfiguration
+  ResumeEffectFile(NativeLocalFilePreparationIssue)
   ResumeEffectUnsupported
   ResumeEffectJournal(NativeLocalAdoptionIssue)
   ResumeEffectSelection(@local.ClientInstalledManagedRunIssue)
@@ -779,7 +780,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
             effect_runtime=Some(runtime),
           ) {
           Ok(files) => files
-          Err(_) => return Err(ResumeEffectConfiguration)
+          Err(issue) => return Err(ResumeEffectFile(issue))
         }
       } else {
         None
@@ -812,6 +813,8 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
           WholeModelAdoption(issue)
           | WholeModelFile(RecoveredFilePreparation(Authority(issue))),
         ) => return Err(ResumeEffectJournal(issue))
+        Err(WholeModelFile(RecoveredFilePreparation(issue))) =>
+          return Err(ResumeEffectFile(issue))
         Err(_) => return Err(ResumeEffectConfiguration)
       }
       let http = match
@@ -827,7 +830,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       let readers = file.request_source_readers(
         context.source,
         self,
-        Some(described_sites(http)),
+        file.recovered_request_sites(Some(described_sites(http))),
         declarations=files,
         cooperative~,
       )

@@ -1,5 +1,10 @@
 ///|
 pub struct NativeLocalDeclaredFileSources {
+  priv mut publication : (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  )?
   declarations : Array[LocalProjectMockSourceDeclaration]
   effect_writes : Array[LocalProjectMockWriteInstallation]
   listings : Array[LocalProjectMockFileSource]?
@@ -9,12 +14,14 @@ pub struct NativeLocalDeclaredFileSources {
 pub fn native_local_project_file_sources(
   declarations : Array[LocalProjectMockSourceDeclaration],
   listings : Array[LocalProjectMockFileSource]?,
+  effect_writes~ : Array[LocalProjectMockWriteInstallation] = [],
 ) -> NativeLocalDeclaredFileSources {
-  { declarations, effect_writes: [], listings, }
+  { declarations, effect_writes, listings, publication: None, }
 }
 
 ///|
 pub fn NativeLocalDeclaredFileSources::retire(self : Self) -> Unit {
+  self.publication = None
   if self.listings is Some(listings) {
     for listing in listings {
       listing.retire()
@@ -116,6 +123,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
     let sources : NativeLocalDeclaredFileSources = {
       declarations,
       effect_writes,
+      publication: None,
       listings: Some(listings),
     }
     let mut prepared = false

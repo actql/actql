@@ -135,6 +135,90 @@ async fn check_registered_rest_pages(
     )
     return
   }
+  let published = @source_publication.bind_published_query_context(
+    check.environment,
+    check.publication,
+    None,
+  ).unwrap()
+  let submitted =
+    #|{"kind":"aql","input":{"text":"SELECT id FROM dock.records","format":"sql"},"parameters":null}
+  let intent = @host.prepare_client_submitted_intent(submitted, 65536, 8192, 64).unwrap()
+  let program = prepare_native_client_submitted_program(
+    intent,
+    check.environment,
+    Some(published),
+    [],
+    @host.client_standard_effect_computation_limits(),
+  ).unwrap()
+  guard program.preparation is Computation(owner) else {
+    fail("expected REST query")
+  }
+  let cid = "sha256:" + @sha.hex(@utf8.encode("project REST"))
+  let project : NativeLocalProjectHttpSources = {
+    selection_cid: cid,
+    originals: [original],
+    aliases: [("dock", original)],
+  }
+  let request = NativeLocalFileRun::new()
+  let sites = Some(described_sites([original]))
+  // A description without its adopted Project is not an operator binding.
+  assert_true(
+    checked_effect_approval_sources(
+      owner,
+      request.input_catalog(None, sites, None),
+    )
+    is Err(ModelAuthorizationSourceBindingRequired),
+  )
+  request.retain_project_source_selection(project)
+  let restored = request.recovered_request_sites(None)
+  for inventory in [sites, restored] {
+    let catalog = request.input_catalog(None, inventory, None)
+    let approval = checked_effect_approval_sources(owner, catalog).unwrap()
+    assert_true(approval is NoInput)
+    let direct = @host.select_client_direct_acquisition_occurrences(
+      owner,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    ).unwrap()
+    let rows = catalog
+      .effect_rows(direct, (_, _) => Err(ForeignOriginal), (row, position) => {
+        Some((row, position))
+      })
+      .unwrap()
+    guard rows is [(SiteRows(row), NoInput)] else {
+      fail("expected Project REST slot")
+    }
+    assert_eq(row.slot, 0)
+    assert_true(row.port is None)
+    assert_true(
+      physical_equal(row.profile.declaration, original.describe.declaration),
+    )
+    let (selection, _) = catalog.effect_sites(rows)
+    assert_eq(selection, Some(cid))
+    assert_true(
+      approval.effect_origin(selection) is ProjectModelSelection(actual) &&
+      actual == cid,
+    )
+    let (binding, _) = catalog.recovered_model_inputs(owner).unwrap()
+    assert_eq(request.selected_project_model_source(Some(binding)), Some(cid))
+    assert_eq(
+      NativeLocalFileRun::new().selected_project_model_source(Some(binding)),
+      None,
+    )
+    assert_true(
+      verify_recovered_project_selection(Some("changed"), selection) is Err(_),
+    )
+  }
+  assert_true(
+    checked_effect_approval_sources(
+      owner,
+      request.input_catalog(
+        None,
+        Some(described_sites([original, original])),
+        None,
+      ),
+    )
+    is Err(ModelAuthorizationSourceBindingRequired),
+  )
   check_adopted_http_acquisition(journal, original, check, "records", 2, (
     request,
     ordinal,

@@ -650,6 +650,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   assert_true(
     NativeLocalInputCatalog::{
       project_selection: None,
+      project_http: None,
       files: None,
       declared: None,
       project: None,

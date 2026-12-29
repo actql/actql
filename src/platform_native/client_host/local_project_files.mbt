@@ -958,49 +958,12 @@ pub fn NativeLocalFileRun::prepare_project_directory(
     Err(issue) => return Err(issue)
   }
   if declaration is Some(SelectedProjectFileDeclaration(selection, project)) {
-    let current = () => {
-      journal.with_original_journal_queries((host, queries) => {
-        Ok(
-          host.project_source_selection_is_current(
-            selection.selection_cid,
-            queries.operation_access().reads,
-          ),
-        )
-      })
-      is Ok(true)
-    }
-    let directory = native_project_listing_sources(
-      open_directory,
-      project.catalogs,
-      journal,
-      scope,
-      current,
-      physical_workspace,
-      account=Some(project.account),
-      standard_account=project.standard_account,
-      primitives=host.session.root_primitives,
-    ).map_err(_ => Environment)
-    return directory.bind(directory => {
-      let csv = native_project_csv_sources(
-        journal,
-        project,
-        principal,
-        host.session.root_primitives,
+    return self
+      .bind_selected_project_files(
+        journal, environment, principal, scope, open_directory, physical_workspace,
+        selection, project,
       )
-      self.project_site = combine_native_local_site_sources([directory, csv])
-      self.project_file_selection = Some(selection.selection_cid)
-      self.recovered_project_listings = expected_selection.map(selection => {
-        selection,
-        catalogs: project.catalogs,
-      })
-      if self.declared_sources() is Some(_) {
-        self.declared_model_environment = Some(environment)
-      }
-      let check = project.check
-      // Return the original Project publication. The final request combines
-      // it with declarations and any selected REST publication exactly once.
-      Ok(Some((check.environment, check.prepared, check.publication)))
-    })
+      .map(value => Some(value))
   }
   guard declaration is Some(AdoptedProjectListingDeclaration(project)) else {
     return Ok(None)
@@ -1041,4 +1004,73 @@ fn project_file_media_type(name : String) -> String {
     "xml" => "application/xml"
     _ => "application/octet-stream"
   }
+}
+
+///|
+/// Use the selection already checked by this Read. Only a real File
+/// declaration needs a directory reader or File issuer inventory.
+fn NativeLocalFileRun::bind_selected_project_files(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  scope : String,
+  open_directory : NativeLocalProjectDirectoryOpen,
+  physical_workspace : Int64,
+  selection : NativeLocalProjectSourceSelection,
+  project : NativeLocalPreparedProjectFiles,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  ),
+  NativeLocalFilePreparationIssue,
+] {
+  guard journal.opening is JournalAcquired(host) else {
+    return Err(Environment)
+  }
+  let current = () => {
+    journal.with_original_journal_queries((host, queries) => {
+      Ok(
+        host.project_source_selection_is_current(
+          selection.selection_cid,
+          queries.operation_access().reads,
+        ),
+      )
+    })
+    is Ok(true)
+  }
+  let directory = native_project_listing_sources(
+    open_directory,
+    project.catalogs,
+    journal,
+    scope,
+    current,
+    physical_workspace,
+    account=Some(project.account),
+    standard_account=project.standard_account,
+    primitives=host.session.root_primitives,
+  ).map_err(_ => Environment)
+  return directory.bind(directory => {
+    let csv = native_project_csv_sources(
+      journal,
+      project,
+      principal,
+      host.session.root_primitives,
+    )
+    self.project_site = combine_native_local_site_sources([directory, csv])
+    self.project_file_selection = Some(selection.selection_cid)
+    self.recovered_project_listings = Some({
+      selection: selection.selection_cid,
+      catalogs: project.catalogs,
+    })
+    if self.declared_sources() is Some(_) {
+      self.declared_model_environment = Some(environment)
+    }
+    let check = project.check
+    // Return the original Project publication. The final request combines
+    // it with declarations and any selected REST publication exactly once.
+    Ok((check.environment, check.prepared, check.publication))
+  })
 }

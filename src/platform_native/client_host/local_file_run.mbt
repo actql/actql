@@ -179,13 +179,64 @@ fn NativeLocalFileRun::prepare_input_environment(
   self : Self,
   journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
-  installation : NativeLocalInstalledSources?,
+  context : NativeLocalAdoptedRequestEnvironment,
   principal : String,
-  environment : @checked.CheckEnvironment,
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
-  self
-  .prepare_installation(journal, runtime, installation, principal, environment)
-  .bind(environment => {
+  let selected_mock = journal.original_resources.bind(resources => {
+    resources.mock_project
+  })
+  if selected_mock is Some(original) && original.saved_only {
+    return Err(OriginalUnavailable)
+  }
+  let prepared = if context.source is None && selected_mock is Some(mock) {
+    guard journal.configuration_in_original_read() is Ok(account) &&
+      account.bootstrap_profile() ==
+      Some(@authorization.local_mock_profile_identity()) else {
+      return Err(OriginalUnavailable)
+    }
+    let listings = []
+    let declarations = native_local_project_file_sources(
+      mock.sources,
+      Some(listings),
+    )
+    self.declarations = Some(declarations)
+    let effect_runtime_cid = if mock.sources.any(source => {
+        !source._retained_writes.is_empty()
+      }) {
+      guard runtime.runtime_bundle_cid() is Ok(cid) else {
+        return Err(OriginalUnavailable)
+      }
+      Some(cid)
+    } else {
+      None
+    }
+    match
+      journal.bind_declaration_ports(
+        declarations,
+        principal,
+        include_listings=true,
+        effect_runtime_cid~,
+        current=() => {
+          self.declarations is Some(retained) &&
+          physical_equal(retained, declarations)
+        },
+      ) {
+      Ok(_) => ()
+      Err(Authority(issue)) => return Err(Authority(issue))
+      Err(Source(issue) | Listing(issue)) => return Err(DeclarationRow(issue))
+      Err(_) => return Err(Installation)
+    }
+    declarations.prepare_check_environment(context.environment)
+  } else {
+    self.prepare_installation(
+      journal,
+      runtime,
+      context.source,
+      principal,
+      context.environment,
+    )
+  }
+  prepared.bind(environment => {
     journal.admit_selected_mock_model_tasks(environment, principal)
   })
 }
@@ -213,70 +264,6 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
   NativeLocalFilePreparationIssue,
 ] {
   let (principal, connection) = policy.subjects()
-  let selected_mock = journal.original_resources.bind(resources => {
-    resources.mock_project
-  })
-  if selected_mock is Some(original) && original.saved_only {
-    return Err(OriginalUnavailable)
-  }
-  if context.source is None && selected_mock is Some(mock) {
-    guard journal.configuration_in_original_read() is Ok(account) &&
-      account.bootstrap_profile() ==
-      Some(@authorization.local_mock_profile_identity()) else {
-      return Err(OriginalUnavailable)
-    }
-    let listings = []
-    let declarations = native_local_project_file_sources(
-      mock.sources,
-      Some(listings),
-    )
-    self.declarations = Some(declarations)
-    let effect_runtime_cid = if mock.sources.any(source => {
-        !source._retained_writes.is_empty()
-      }) {
-      guard runtime.runtime_bundle_cid() is Ok(cid) else {
-        return Err(OriginalUnavailable)
-      }
-      Some(cid)
-    } else {
-      None
-    }
-    for source in mock.sources {
-      match
-        journal.prepare_file_installation_ports(
-          source,
-          principal,
-          include_listings=true,
-          effect_runtime_cid~,
-        ) {
-        Ok((listing, writes)) => {
-          if listing is Some(listing) {
-            listings.push(listing)
-          }
-          declarations.effect_writes.append(writes)
-        }
-        Err(Authority(issue)) => return Err(Authority(issue))
-        Err(Source(issue) | Listing(issue)) => return Err(DeclarationRow(issue))
-        Err(_) => return Err(Installation)
-      }
-    }
-    return declarations
-      .prepare_check_environment(context.environment)
-      .bind(environment => {
-        journal.admit_selected_mock_model_tasks(environment, principal)
-      })
-      .bind(environment => {
-        native_local_request_source_publication(
-          environment,
-          Some(declarations),
-          checking=if checking {
-            Some((journal, principal, connection))
-          } else {
-            None
-          },
-        ).map(pair => (environment, pair.0, pair.1))
-      })
-  }
   // Retain the selection before declaration funding can invoke callbacks.
   let directory = project.filter(_ => {
     context.source
@@ -294,13 +281,7 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     None
   }
   let base = match
-    self.prepare_input_environment(
-      journal,
-      runtime,
-      context.source,
-      principal,
-      context.environment,
-    ) {
+    self.prepare_input_environment(journal, runtime, context, principal) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -340,6 +321,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   selected : NativeLocalProjectSourceSelection?,
   project_http : NativeLocalProjectHttpSources?,
   current_account : NativeProjectReadAccount,
+  borrowed~ : NativeLocalDeclaredFileSources? = None,
   checking~ : Bool = false,
   static_request~ : Bool = false,
   physical_workspace~ : Int64 = 0L,
@@ -362,7 +344,17 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   if project_http is Some(original) && expected != Some(original.selection_cid) {
     return Err(Authority(CustodyLost))
   }
-  let file = if directory is Some(open_directory) {
+  let declarations = match (borrowed, self.declared_sources()) {
+    (Some(_), Some(_)) => return Err(OriginalUnavailable)
+    (Some(value), None) => Some(value)
+    (None, owned) => owned
+  }
+  let file = if declarations is None || selected is Some(_) {
+    directory
+  } else {
+    None
+  }
+  let file = if file is Some(open_directory) {
     let result = if static_request && selected is Some(selection) {
       journal.prepare_selected_project_file_check(
         selection,
@@ -422,7 +414,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   let environment = http.map(value => value.0).unwrap_or(environment)
   native_local_request_source_publication(
     environment,
-    self.declared_sources(),
+    declarations,
     installed~,
     journal=Some(journal),
     checking=if checking {
@@ -496,12 +488,29 @@ pub fn NativeLocalFileRun::selected_project_model_source(
   self : Self,
   source : NativeLocalModelSource?,
 ) -> String? {
-  guard source is Some({ project: Some(site), .. }) &&
-    self.project_site is Some(original) &&
-    physical_equal(original, site) else {
+  guard source is Some({ project: Some(_), catalog, .. }) &&
+    (match (self.project_site, catalog.project) {
+      (None, None) => true
+      (Some(current), Some(original)) => physical_equal(current, original)
+      _ => false
+    }) &&
+    (match (self.project_source_selection, catalog.project_http) {
+      (None, None) => true
+      (Some(current), Some(original)) => physical_equal(current, original)
+      _ => false
+    }) else {
     return None
   }
-  self.project_file_selection
+  self.selected_project_cid()
+}
+
+///|
+fn NativeLocalFileRun::selected_project_cid(self : Self) -> String? {
+  match (self.project_file_selection, self.project_source_selection) {
+    (Some(cid), Some(http)) if cid != http.selection_cid => None
+    (_, Some(http)) => Some(http.selection_cid)
+    (file, None) => file
+  }
 }
 
 ///|

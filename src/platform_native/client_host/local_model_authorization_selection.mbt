@@ -436,7 +436,7 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
   prepare_environment : (
     NativeLocalProjectSourceSelection?,
     @checked.CheckEnvironment,
-  ) -> Result[@checked.CheckEnvironment, NativeLocalModelApprovalIssue],
+  ) -> Result[@checked.CheckEnvironment?, NativeLocalModelApprovalIssue],
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
   .current_model_project_selection(expected)
@@ -466,10 +466,12 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
       )
       .map_err(_ => ModelAuthorizationBindingUnavailable)
       .bind(project => {
-        guard project is Some((environment, _, _)) else {
-          return Err(ModelAuthorizationSourceBindingRequired)
-        }
-        prepare_environment(Some(selection), environment).bind(checked => {
+        let file = project.map(value => value.0)
+        prepare_environment(Some(selection), file.unwrap_or(environment)).bind(http => {
+          let checked = match (http, file) {
+            (Some(checked), _) | (None, Some(checked)) => checked
+            (None, None) => return Err(ModelAuthorizationSourceBindingRequired)
+          }
           self.model_approval_on_selected_configuration(
             settings,
             original,

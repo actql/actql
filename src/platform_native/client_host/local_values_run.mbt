@@ -1005,7 +1005,7 @@ pub struct NativeLocalModelSource {
   priv catalog : NativeLocalInputCatalog
   priv inputs : Array[(String, String, NativeLocalInputSelection)]
   priv approval : ModelApprovalSelection
-  priv project : NativeLocalSiteInventory?
+  priv project : InstalledView?
 }
 
 ///|
@@ -1049,7 +1049,7 @@ fn NativeLocalInputCatalog::model_inputs(
       let position = input.position
       match input.view {
         Some({ owner: Declaration, .. }) => declarations = catalog.files
-        Some({ owner: Project, .. }) => selected_project = catalog.project
+        Some({ owner: Project, .. }) as selected => selected_project = selected
         Some({ owner: Registered, .. }) => selected_site = catalog.site
         None => {
           guard position is Selected(_, source) &&
@@ -1192,7 +1192,10 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       file,
       normalization,
       model,
-      site.filter(_ => source.bind(original => original.https_site()) is Some(_)),
+      site.filter(_ => {
+        project.project_source_selection is Some(_) ||
+        source.bind(original => original.https_site()) is Some(_)
+      }),
       project,
     )
     return match selected {

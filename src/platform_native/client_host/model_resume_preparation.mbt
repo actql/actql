@@ -1437,9 +1437,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
     let prepare_project_environment = (selection, environment) => {
       self
       .prepare_project_request_http_check(selection, environment, policy)
-      .map(project => {
-        project.map(check => check.environment).unwrap_or(environment)
-      })
+      .map(project => project.map(check => check.environment))
       .map_err(issue => ModelAuthorizationAdoption(issue))
     }
     if project_selection is Some(cid) {
@@ -1491,15 +1489,16 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         check
         .map_err(_ => ModelAuthorizationBindingUnavailable)
         .bind(project => {
-          prepare_project_environment(selected, project.unwrap_or(environment)).bind(check => {
-              self.model_approval_for_input_in_original_read(
-                settings,
-                authorization,
-                check,
-                WithoutInstallation,
-              )
-            },
-          )
+          let base = project.unwrap_or(environment)
+          prepare_project_environment(selected, base).bind(http => {
+            let check = http.unwrap_or(base)
+            self.model_approval_for_input_in_original_read(
+              settings,
+              authorization,
+              check,
+              WithoutInstallation,
+            )
+          })
         })
       })
     }

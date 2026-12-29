@@ -489,25 +489,6 @@ fn collect_native_local_https_source_aliases(
 }
 
 ///|
-pub fn native_local_file_source_publication(
-  environment : @checked.CheckEnvironment,
-  sources : Array[LocalProjectMockSourceDeclaration],
-  writes : Array[LocalProjectMockWriteInstallation],
-  visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
-) -> Result[
-  (@source_publication.PreparedPublishedQueryEnvironment, String),
-  NativeLocalFilePreparationIssue,
-] {
-  native_local_file_source_publication_wire(
-    environment, sources, writes, visible,
-  ).bind(wire => {
-    @source_publication.prepare_published_query_environment(environment, wire)
-    .map(value => (value, wire))
-    .map_err(issue => Publication(issue))
-  })
-}
-
-///|
 fn native_local_file_source_publication_wire(
   environment : @checked.CheckEnvironment,
   sources : Array[LocalProjectMockSourceDeclaration],
@@ -612,6 +593,23 @@ pub fn native_local_request_source_publication(
       installed.map(source => source.originals.is_empty()).unwrap_or(true) {
       return Ok((prepared, wire))
     }
+  }
+  // Only the unfiltered declaration itself is stable for its owner's
+  // lifetime. Never reuse a filtered publication or a joined Catalog.
+  let original = sources.filter(_ => {
+    checking is None &&
+    https_visibility is None &&
+    project is None &&
+    project_file is None &&
+    installed is None &&
+    registered is None
+  })
+  if original is Some(files) &&
+    files.publication is Some((prior, publication, wire)) {
+    guard physical_equal(prior, environment) else {
+      return Err(OriginalUnavailable)
+    }
+    return Ok((publication, wire))
   }
   let visible = https_visibility.unwrap_or((connection, resource) => {
     guard checking is Some((capture, principal, _)) else { return true }
@@ -759,22 +757,11 @@ pub fn native_local_request_source_publication(
       updates,
       original_catalog?,
       store_targets~,
-    )
+    ).map(pair => {
+      if original is Some(files) {
+        files.publication = Some((environment, pair.0, pair.1))
+      }
+      pair
+    })
   })
-}
-
-///|
-pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(
-  self : Self,
-  principal : String,
-  source : LocalProjectMockSourceDeclaration,
-  resource : String,
-) -> Bool {
-  self.authorize_in_original_read({
-    principal,
-    connection: source._retained_connection,
-    resource,
-    operation: "read",
-  })
-  is Ok(@authorization.Allow(_))
 }

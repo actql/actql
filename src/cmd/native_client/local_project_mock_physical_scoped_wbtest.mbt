@@ -1808,3 +1808,68 @@ fn local_project_mock_write_installations(
     },
   )
 }
+
+///|
+fn LocalProjectMockDeclarations::prepare_source_publication(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+  visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
+) -> Result[
+  (@source_publication.PreparedPublishedQueryEnvironment, String),
+  LocalProjectMockModelIssue,
+] {
+  if self.closing || self.retired {
+    return Err(ForeignOriginal)
+  }
+  guard self.model_environment is Some((_, original)) &&
+    physical_equal(original, environment) else {
+    return Err(ForeignOriginal)
+  }
+  @local_host.native_local_request_source_publication(
+    environment,
+    Some(self.borrowed_declarations()),
+    https_visibility=visible.map(disclose => {
+      (connection, resource) => {
+        self.sources.any(source => {
+          source._retained_connection == connection &&
+          disclose(source, resource)
+        })
+      }
+    }),
+  ).map_err(issue => {
+    match issue {
+      Publication(issue) => Publication(issue)
+      _ => Environment
+    }
+  })
+}
+
+///|
+/// The isolated declaration tests have no installed Journal. They lend the
+/// original normalized Tasks to the same environment owner as the command.
+fn LocalProjectMockDeclarations::prepare_model_environment(
+  self : Self,
+  base : @checked.CheckEnvironment,
+) -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue] {
+  self.bind_model_environment(base, () => {
+    let tasks = []
+    for entry in self.models {
+      guard entry.normalized is Some(task) && entry.installation is Some(_) else {
+        return Err(ForeignOriginal)
+      }
+      tasks.push(task)
+    }
+    @compiler_environment.project_public_model_task_environment(
+      @checked.checking_environment_wire(base),
+      tasks,
+      @run_host.client_local_model_task_limits(),
+    )
+    .map_err(issue => LocalProjectMockModelIssue::Task(issue))
+    .bind(item => {
+      match local_admitted_check_environment(item.0, item.1) {
+        Some(check) => Ok(check)
+        None => Err(Environment)
+      }
+    })
+  })
+}

@@ -251,3 +251,37 @@ fn native_local_row_effect_installation(
   }
   Ok((binding, owner))
 }
+
+///|
+/// The caller retains both arrays even when a later declaration fails.
+pub fn NativeLocalJournalCapture::bind_declaration_ports(
+  self : Self,
+  declarations : NativeLocalDeclaredFileSources,
+  principal : String,
+  include_listings~ : Bool,
+  effect_runtime_cid~ : String?,
+  current~ : () -> Bool,
+) -> Result[Unit, NativeLocalFileWriteInstallationIssue] {
+  guard declarations.listings is Some(listings) else {
+    return Err(ForeignOriginal)
+  }
+  for source in declarations.declarations {
+    match
+      self.prepare_file_installation_ports(
+        source,
+        principal,
+        include_listings~,
+        effect_runtime_cid~,
+        current~,
+      ) {
+      Ok((listing, writes)) => {
+        if listing is Some(value) {
+          listings.push(value)
+        }
+        declarations.effect_writes.append(writes)
+      }
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
+}
