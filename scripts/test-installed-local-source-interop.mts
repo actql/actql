@@ -1882,15 +1882,18 @@ import {connect} from '@actql/node';
 
 const [directory, program, expectedFile, action, handoff, projectRoot, checkRunnable] = process.argv.slice(1);
 const expected = JSON.parse(await readFile(expectedFile, 'utf8'));
+const rowLimit = action === 'row-limit';
 const small = action === 'small';
+const recover = rowLimit || small || action === 'recover';
 if (projectRoot) process.chdir(projectRoot);
 let starts = 0;
-const client = await connect({mode: 'local', durability: 'durable',
+const open = async () => connect({mode: 'local', durability: 'durable',
   ...(projectRoot ? {project: JSON.parse(await readFile('actql.config.json', 'utf8'))} : {}),
   installation: {directory,
     resolveSourceSecret() { throw new Error('A Project Local File cannot resolve a provider credential'); },
     authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}}},
 });
+const client = await open();
 async function terminal(run, refused) {
   const state = await run.wait();
   assert.equal(state.status, refused ? 'failed' : 'succeeded', JSON.stringify(state));
@@ -1898,11 +1901,16 @@ async function terminal(run, refused) {
   assert.equal(state.result_available, !refused);
   if (refused) {
     assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
-    assert.match(state.terminal_error?.message, /execution_bytes/u);
+    assert.match(state.terminal_error?.message, rowLimit ? /row execution limit/u : /execution_bytes/u);
+    assert.equal(state.result_availability.main.reason, 'not_published');
   } else {
     assert.deepEqual(await run.result('main').all(), expected);
   }
   return state.run_id;
+}
+async function next(host, requestId) {
+  const query = await host.sql('SELECT 42 AS n', undefined, {requestId});
+  assert.deepEqual(await query.execution.result('main').all(), [{n: 42}]);
 }
 try {
   if (action === 'content') {
@@ -1936,11 +1944,32 @@ try {
     assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
     if (checkRunnable) assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
     const submissionRef = client.newSubmission();
-    const run = await client.startSource(sql, {format: 'sql', submissionRef});
-    const runId = await terminal(run, small);
-    await writeFile(handoff, JSON.stringify({ref: run.ref, submissionRef, runId, refused: small}), {flag: 'wx'});
+    const named = rowLimit || action === 'recover';
+    const requestId = 'sdk-csv-input';
+    const run = await client.startSource(sql, {format: 'sql', ...(named ? {requestId} : {submissionRef})});
+    const refused = small || rowLimit;
+    const runId = await terminal(run, refused);
+    if (recover) {
+      const before = starts;
+      const lookup = named ? await client.lookupRequest(requestId) : await client.lookupSubmission(submissionRef);
+      assert.equal(lookup.kind, named ? 'found' : 'ready');
+      const ref = named ? lookup.ref : lookup.admission.ref;
+      assert.deepEqual(ref, run.ref);
+      const saved = await (await client.attach(ref)).status();
+      assert.equal(saved.run_id, runId);
+      assert.equal(saved.status, refused ? 'failed' : 'succeeded');
+      assert.equal(saved.control.physical_stop, 'confirmed');
+      assert.deepEqual(saved.terminal_error, (await run.status()).terminal_error);
+      assert.equal(starts, before);
+      await next(client, 'csv-next');
+    }
+    if (!named) await writeFile(handoff, JSON.stringify({ref: run.ref, submissionRef, runId, refused}), {flag: 'wx'});
   }
 } finally {await client.close();}
+if (recover) {
+  const reopened = await open();
+  try {await next(reopened, 'csv-reopen');} finally {await reopened.close();}
+}
 `;
 
 type ProjectCsvLayout = Parameters<typeof projectCsvBindingInputs>[0];
@@ -2297,6 +2326,86 @@ async function checkLocalFilePredicates(full = false) {
   if (failures.length) throw new AggregateError(failures, 'Installed Local File predicate checks failed');
 }
 
+async function checkCsvCliRecovery(project: string, directory: string, env: NodeJS.ProcessEnv,
+  label: string, expected: readonly unknown[], limit?: RegExp) {
+  const call = (name: string, args: string[], exit = 0) => child([cli, '--mode', 'local',
+    '--config', join(project, 'actql.config.json'), '--state-dir', directory, ...args],
+  project, env, 'csv-return-' + label + '-' + name, exit);
+  const ref = 'csv-return.json';
+  const epoch = call('ref', ['new-submission', '--request-id', 'csv-return-' + label]);
+  await writeFile(join(project, ref), epoch.stdout, {flag: 'wx'});
+  const submitted = call('run', ['run', '--format', 'sql', '--program-file', 'csv-return.sql',
+    '--json', '--submission-ref-file', ref, '--operation-attempt-id', 'csv-return-' + label], limit ? 1 : 0);
+  const state = JSON.parse(submitted.stdout);
+  assert.equal(state.status, limit ? 'failed' : 'succeeded');
+  assert.equal(state.control.physical_stop, 'confirmed');
+  assert.equal(state.result_available, !limit);
+  const result = (id: string, name: string) => call(name, ['result', id, '--result', 'main',
+    '--format', 'jsonl']).stdout.trim().split('\n').map(line => JSON.parse(line));
+  if (limit) {
+    assert.equal(state.terminal_error.code, 'ACTQL_E_EXECUTION_LIMIT');
+    assert.match(state.terminal_error.message, limit);
+    assert.match(submitted.stderr, /ACTQL_E_EXECUTION_LIMIT/u);
+    assert.equal(state.result_availability.main.reason, 'not_published');
+  } else {
+    assert.deepEqual(result(state.run_id, 'rows'), expected);
+  }
+  const lookup = JSON.parse(call('lookup', ['lookup-submission', '--submission-ref-file', ref]).stdout);
+  assert.equal(lookup.phase, 'ready');
+  assert.equal(lookup.requestId, state.run_id);
+  const cold = call('status', ['status', state.run_id, '--json']);
+  assert.notEqual(cold.pid, submitted.pid);
+  const saved = JSON.parse(cold.stdout);
+  assert.equal(saved.run_id, state.run_id);
+  assert.equal(saved.status, state.status);
+  assert.equal(saved.control.physical_stop, 'confirmed');
+  assert.deepEqual(saved.terminal_error, state.terminal_error);
+  await writeFile(join(project, 'csv-next.sql'), 'SELECT 42 AS n', {flag: 'wx'});
+  const next = JSON.parse(call('next', ['run', '--format', 'sql', '--program-file', 'csv-next.sql', '--json']).stdout);
+  assert.equal(next.status, 'succeeded');
+  assert.notEqual(next.run_id, state.run_id);
+  assert.deepEqual(result(next.run_id, 'answer'), [{n: 42}]);
+}
+
+async function checkProjectCsvRecovery() {
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  for (const count of [4097, 5000, 10001]) {
+    const project = join(scratch.path, 'csv-return-' + count);
+    const directory = join(project, '.actql');
+    const configuration = join(project, 'actql.config.json');
+    const program = join(project, 'csv-return.sql');
+    const home = join(project, 'home');
+    const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+    const data = join(project, 'data');
+    await mkdir(data, {recursive: true, mode: 0o700});
+    await mkdir(home, {mode: 0o700});
+    const rows = Array.from({length: count}, (_, i) => ({id: i + (count === 4097 ? 904 : 1), score: i % 9 - 4}));
+    const expected = rows.filter(row => row.id > 4996).map(row => ({id: String(row.id), score: String(row.score)}));
+    const expectedFile = join(project, 'expected.json');
+    await Promise.all([
+      writeFile(configuration, canonicalText({version: 'actql-config/0.1', connectors: './connectors.json',
+        model_tasks: './model-tasks.json', state_dir: './.actql'})),
+      writeFile(join(project, 'connectors.json'), canonicalText({version: 'actql-connectors/0.1', connections: {
+        local: {connector: 'local', root: './data', tables: {records: {
+          path: 'records.csv', columns: {id: 'int64', score: 'int64'}, key: ['id'],
+        }}},
+      }})),
+      writeFile(join(project, 'model-tasks.json'), canonicalText({version: 'actql-model-tasks/0.1', tasks: {}, providers: {}})),
+      writeFile(join(data, 'records.csv'), ['id,score', ...rows.map(r => r.id + ',' + r.score)].join('\n') + '\n'),
+      writeFile(program, 'SELECT id, score\nFROM local.records\nWHERE id > 4996 AND score >= -4\nORDER BY id;\n'),
+      writeFile(expectedFile, JSON.stringify(expected)),
+    ]);
+    child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: directory})],
+      project, env, 'csv-return-adopt-' + count);
+    await checkCsvCliRecovery(project, directory, env, String(count), expected,
+      count === 10001 ? /row execution limit/u : undefined);
+    child(['--input-type=module', '-e', localProjectCsvExtent, directory, program, expectedFile,
+      count === 10001 ? 'row-limit' : 'recover', join(project, 'sdk.json')], consumer, env, 'csv-return-sdk-' + count);
+    assert.deepEqual(countSourceCredentialJournalEntries(directory), {grants: 0, uses: 0, claims: 0});
+  }
+}
+
 async function checkLocalProjectCsvExtent() {
   const project = join(scratch.path, 'project-csv-extent');
   const data = join(project, 'data');
@@ -2388,6 +2497,8 @@ async function checkLocalProjectCsvExtent() {
     environment: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')}});
   const smallFile = join(project, 'sdk-small.json');
   const small = sdkCall('small', smallFile, limited);
+  await writeFile(join(source, 'csv-return.sql'), await readFile(program), {flag: 'wx'});
+  await checkCsvCliRecovery(source, limited, env, 'limited', [], /execution_bytes/u);
   const originals = [
     {ref: lookup.ref, submissionRef: JSON.parse(epoch.stdout), runId: nativeState.run_id, refused: false},
     JSON.parse(await readFile(sdkFile, 'utf8')),
@@ -4804,7 +4915,7 @@ async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(), checkInstalledSigned64Sum(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
-    checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
+    checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(), checkProjectCsvRecovery(),
     checkInitialFragmentWorkRefusal(),
     checkInstalledLeftJoins(), checkProjectCsvBindings(), checkLocalFilePredicates(), checkProjectRequestLookup(), checkProjectFileCancelReadRace(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
