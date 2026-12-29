@@ -379,12 +379,12 @@ pub fn NativeRelationFilePreparedProvider::fund_original_file_rows(
         guard file_projected_read_capacity(self, bytes) is Some(capacity) else {
           return Err(Capacity)
         }
-        let capacity = if measured_query {
-          file_response_capacity_peak(self.capacity, capacity)
-        } else {
-          Some(capacity)
+        // Both acquisitions start with the prepared provider's reservation.
+        // Measuring a small document cannot shrink that live workspace.
+        guard file_response_capacity_peak(self.capacity, capacity)
+          is Some(capacity) else {
+          return Err(Capacity)
         }
-        guard capacity is Some(capacity) else { return Err(Capacity) }
         @rows.grow_row_run_response_construction_capacity(borrow, capacity).map_err(issue => {
             Row(issue)
           },

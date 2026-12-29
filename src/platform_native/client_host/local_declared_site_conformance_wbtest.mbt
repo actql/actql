@@ -59,13 +59,23 @@ async test "installed Mock answers the common acquisition cases" {
 ///|
 #cfg(target="js")
 async test "declared ordered Whole and Query share the retained document and physical transfer bound" {
-  let (path, opening, custody) = product_staging_test_roots(name="ordered-rows")
+  for count in [1, 4, 101, 4097] {
+    check_ordered_document_size(count)
+  }
+}
+
+///|
+#cfg(target="js")
+async fn check_ordered_document_size(count : Int) -> Unit {
+  let (path, opening, custody) = product_staging_test_roots(
+    name="ordered-rows-" + count.to_string(),
+  )
   let root = local_adoption_open_private_root(
     path,
     custody,
     root_opening=opening,
   ).unwrap()
-  let records = Array::makei(4097, i => {
+  let records = Array::makei(count, i => {
     (
       $|{"key":"same","id":"\{i}","score":"\{i}"}
     )
@@ -121,7 +131,7 @@ async test "declared ordered Whole and Query share the retained document and phy
       index + 2,
       whole=index == 1,
     ).unwrap()
-    assert_eq(rows.length(), 4097)
+    assert_eq(rows.length(), count)
     for i, row in rows {
       assert_eq(row, "{\"score\":\"" + i.to_string() + "\"}")
     }
