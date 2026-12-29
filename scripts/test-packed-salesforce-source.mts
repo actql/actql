@@ -103,6 +103,7 @@ const siteModelApprovalCliOnly = process.argv.includes('--model-approval-cli-sit
 const modelRouteMatrixCliOnly = process.argv.includes('--model-approval-cli-route-matrix');
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
+const siteImmediateModelApproval = siteModelApprovalSdkOnly && immediateAfterApprovalOnly;
 assert(!(siteModelApprovalCliOnly && siteModelApprovalSdkOnly));
 const modelApprovalCliOnly = modelApprovalCliInitialOnly || siteModelApprovalCliOnly || modelRouteMatrixCliOnly ||
   process.argv.includes('--model-approval-cli-only');
@@ -2000,7 +2001,7 @@ try {
         'source-checkpoint.json', 'utf8')).subject.runId);
     }
     let retainedNamedResults;
-    const resultName = immediateAfterModel ? 'answer' : 'updates';
+    const resultName = immediateAfterModel && !siteOnlyModelApproval ? 'answer' : 'updates';
     const resumePastReviewDeadline = recordEffectDeadline && expiredEffectRecovery && process.argv[3] !== 'expired-on-connect';
     const unavailableResults = [];
     if (state.status === 'succeeded' && resumePastReviewDeadline) {
@@ -2010,7 +2011,7 @@ try {
         await assert.rejects(execution.result(name).all(), {code: 'ResultUnavailable', rowsYielded: 0});
         unavailableResults.push(name);
       }
-    } else if (state.status === 'succeeded' && immediateAfterModel) {
+    } else if (state.status === 'succeeded' && immediateAfterModel && !siteOnlyModelApproval) {
       assert.deepEqual(await execution.result(resultName).all(), modelEffectRows);
     } else if (state.status === 'succeeded' && optionalKind) {
       assert.deepEqual(await execution.result('updates').all(), optionalEffectExpectations.rows);
@@ -2222,6 +2223,16 @@ try {
         classification: view.data_classification, minimum_classification: null,
         source_data_policy_cid: view.source_data_policy_cid, source_ref: view.source_ref,
         source_view_contract_cid: view.source_view_contract_cid})]});
+  }
+
+  function modelApprovalSourceKeys(directory: string, checkpointCid: string, original?: DatabaseSync) {
+    const database = original ?? new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      return database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'model_evidence_custody' " +
+        'AND record_key GLOB ? ORDER BY record_key').all(checkpointCid + '/source/*').map(row => row.record_key);
+    } finally {
+      if (original === undefined) database.close();
+    }
   }
 
   let cliModelAdoption: PackedCliAdoption | undefined;
@@ -3037,7 +3048,7 @@ try {
       passed = true;
       break acceptance;
     }
-    if (siteModelApprovalOnly) {
+    if (siteModelApprovalOnly && !siteImmediateModelApproval) {
       const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
       rceEnvironment = await adoptPackedEffect({...rceEnvironment, PACKED_MODEL_SITE_ONLY: '1'}, coinstalledProfile,
         join(root, 'effect-publication.json'), authorization.accountConfiguration, undefined,
@@ -3123,6 +3134,7 @@ try {
       const directInput = {...rceEnvironment, ACTQL_LOCAL_STATE_DIR: join(root, prefix),
         ACTQL_LOCAL_EFFECT_PROFILE: profile, PACKED_EFFECT_AUTHORIZATION: authorization,
         PACKED_EFFECT_PUBLICATION: publication, PACKED_IMMEDIATE_AFTER_APPROVAL: '1',
+        ...(siteImmediateModelApproval ? {PACKED_MODEL_SITE_ONLY: '1'} : {}),
         ...(process.env.TMPDIR === undefined ? {} : {TMPDIR: process.env.TMPDIR})};
       // The unadopted control has its own Root. The adoption below still
       // creates the Project and its configuration through the normal fixture.
@@ -3138,7 +3150,9 @@ try {
       // Keep the retained Model and Effect records funded in the success case.
       // The original eight-object fixture is a separate capacity control.
       const direct = modelApproval
-        ? await adoptPackedEffect(directInput, originalProfile, publication, allowed, 32)
+        ? await adoptPackedEffect(directInput, originalProfile, publication, allowed, 32, undefined,
+          siteImmediateModelApproval ? siteOnlyModelPolicy() : undefined, undefined,
+          siteImmediateModelApproval ? {input: 'site', resultNames: ['classified', 'updates']} : undefined)
         : await adoptDuckDbComposition(directInput, {delegateSource: true, profile: originalProfile, publication});
       const writes = () => server.seen.filter(item => item.method === 'PATCH').length;
       const initialWrites = writes();
@@ -3154,17 +3168,29 @@ try {
       const startsBefore = await physicalStarts();
       const requestsBefore = server.seen.length;
       const modelsBefore = server.modelRequests();
+      const siteReads = () => server.seen.slice(requestsBefore).filter(call =>
+        call.method === 'GET' && call.path === '/services/data/v62.0/query').length;
       assert.equal((await runChild('effect-run.mjs', direct, ['rce-submit', prefix], 77)).trim(), 'held');
+      const requestsAfterCapture = server.seen.length;
+      if (siteImmediateModelApproval) {
+        assert.equal(siteReads(), 1);
+        assert.equal(server.modelRequests(), modelsBefore);
+        assert.equal(writes(), initialWrites);
+        const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
+        const saved = modelApprovalSourceKeys(direct.ACTQL_LOCAL_STATE_DIR, checkpoint.checkpointCid);
+        assert.deepEqual(saved, [checkpoint.checkpointCid + '/source/0']);
+      }
       assert.equal((await runChild('effect-run.mjs', direct,
         [modelApproval ? 'model-answer' : 'source-answer'], 77)).trim(), 'approved');
       assert.equal(writes(), initialWrites, 'the prerequisite approval performs no Effect write');
       if (modelApproval) {
         assert.equal(server.modelRequests(), modelsBefore);
-        assert.equal(server.seen.length, requestsBefore);
+        assert.equal(server.seen.length, siteImmediateModelApproval ? requestsAfterCapture : requestsBefore);
       }
       const live = JSON.parse((await runChild('effect-run.mjs', direct, ['finish-immediate-after-approval'])).trim());
       assert.equal(live.status, 'succeeded');
-      if (!modelApproval) assert.deepEqual(live.rows, expectedUpdates);
+      if (siteImmediateModelApproval) assert.equal(siteReads(), 1);
+      if (!modelApproval || siteImmediateModelApproval) assert.deepEqual(live.rows, expectedUpdates);
       assert.equal(writes() - initialWrites, modelApproval ? modelEffectWrites.length : expectedWrites.length);
       const receipts = modelApproval
         ? readCommittedEffectReceipts(direct.ACTQL_LOCAL_STATE_DIR, live.ref.runDefinitionCid)
@@ -3207,6 +3233,7 @@ try {
       assert.deepEqual(sources.at(-1).sourceProviderOpens, [], 'reopening acquires no Source');
       assert.deepEqual((await lines(modelTrace)).slice(modelBefore).map(item => item.score),
         modelApproval ? [100, 200] : []);
+      if (siteImmediateModelApproval) assert.equal(siteReads(), 1);
       console.log(`packed immediately allowed Effect after ${compositionKind} (${transport}): same Run on reopen, no Source, Compute, Model, or Effect replay`);
       if (immediateAfterApprovalOnly) continue;
     }
@@ -3402,9 +3429,8 @@ try {
           const retained = JSON.parse(Buffer.from(body).toString('utf8'));
           if (siteModelApprovalSdkOnly && index === 0) {
             const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
-            const saved = database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'model_evidence_custody' " +
-              'AND record_key GLOB ? ORDER BY record_key').all(checkpoint.checkpointCid + '/source/*');
-            assert.deepEqual(saved.map(row => row.record_key), [checkpoint.checkpointCid + '/source/0']);
+            assert.deepEqual(modelApprovalSourceKeys(directory, checkpoint.checkpointCid, database),
+              [checkpoint.checkpointCid + '/source/0']);
           }
           const definition = JSON.parse(retained.run_definition);
           const request = JSON.parse(retained.request);
