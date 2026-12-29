@@ -369,7 +369,14 @@ fn NativeLocalFileEffectWork::prepare_restored_model_effect_source_imports(
     let stage = @strategy.captured_effect_local_result_stage(producer)
     let interface = @strategy.captured_effect_result_import_interface(edge)
     guard self.retained_model_source_unit(stage) is Some(unit) &&
-      unit.original is Some(AcquiredSource(_)) &&
+      (match unit.original {
+        Some(AcquiredSource(_)) => true
+        Some(CompletedModel(evidence, original, _)) =>
+          @infer.preconsumer_model_unit_acquired_evidence(evidence)
+          .map(current => physical_equal(current, original))
+          .unwrap_or(false)
+        _ => false
+      }) &&
       unit.manifest is Some(manifest) &&
       unit.results.length() <= max_work &&
       @strategy.captured_effect_local_unit_inputs_match_inputs(

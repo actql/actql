@@ -44,6 +44,22 @@ pub fn borrow_original_live_host_output(
 }
 
 ///|
+/// Borrow only the completed producer. Restoring a saved input does not
+/// transfer its execution permission to the receiving Model.
+pub fn borrow_original_completed_host_output(
+  held : OutputUse,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : @publication_host.ClientInferPlanGraph,
+) -> (@relation.CompletedOutput, @model.ModelExecution)? {
+  if held.owner.saved_call_scope is Some(_) {
+    borrow_original_restored_host_output(held, compiled, definition, plan)
+  } else {
+    borrow_original_live_host_output(held, compiled, definition, plan)
+  }
+}
+
+///|
 /// A downstream Serialize may identify its actual Model input only while
 /// this Run still owns the completed physical Work and its output use.
 pub fn bind_original_model_serialization_input(
@@ -60,11 +76,9 @@ pub fn bind_original_model_serialization_input(
   @publication_host.ClientSerializationInputEvidence,
   @publication.RunEvidenceValueIssue,
 ] {
-  let borrowed = if held.owner.saved_call_scope is Some(_) {
-    borrow_original_restored_host_output(held, compiled, definition, plan)
-  } else {
-    borrow_original_live_host_output(held, compiled, definition, plan)
-  }
+  let borrowed = borrow_original_completed_host_output(
+    held, compiled, definition, plan,
+  )
   guard borrowed is Some((output, _)) else {
     return Err(
       @publication.RunEvidenceReferenceMismatch("content_model_output"),
@@ -132,7 +146,13 @@ pub fn preconsumer_effect_model_egress_original(
   let held = value.held
   let active = held.owner
   guard active.source is Physical(_) &&
-    active.saved_call_scope is None &&
+    borrow_original_completed_host_output(
+      held,
+      value.compiled,
+      value.definition,
+      value.plan,
+    )
+    is Some((borrowed, _)) &&
     active.egress_admission is Some(admission) &&
     preconsumer_model_unit_acquired_evidence(value) is Some(acquired) else {
     return Err(ForeignOwner)
@@ -146,7 +166,9 @@ pub fn preconsumer_effect_model_egress_original(
     artifact,
     manifest,
   ).bind(original => {
-    if original_host_output_matches(
+    // Egress observation can return the original saved input.
+    if @relation.completed_output_available(borrowed) &&
+      original_host_output_matches(
         held,
         value.compiled,
         value.definition,
@@ -169,6 +191,7 @@ pub fn preconsumer_model_unit_output_matches(
   held : OutputUse,
   plan : @publication_host.ClientInferPlanGraph,
 ) -> Bool {
+  held.owner.source is Physical(_) &&
   physical_equal(value.held, held) &&
   physical_equal(value.plan, plan) &&
   preconsumer_model_unit_acquired_evidence(value) is Some(_)

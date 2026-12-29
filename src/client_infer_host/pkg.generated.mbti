@@ -77,6 +77,8 @@ pub fn bind_run(Execution, @run_publication_host.ClientCompiledRun, @run_publica
 
 pub fn bind_whole_result_artifact_input(Execution, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, reader? : @run_publication_host.ClientInferWholeResultReaderOriginal?) -> Result[Unit, Issue]
 
+pub fn borrow_original_completed_host_output(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> (@execution_relation.CompletedOutput, @model_execution.ModelExecution)?
+
 pub fn borrow_original_live_host_output(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> (@execution_relation.CompletedOutput, @model_execution.ModelExecution)?
 
 pub fn borrow_original_live_model_relations(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph) -> (@execution_relation.CompletedOutput, @execution_relation.CompletedOutput)?

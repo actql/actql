@@ -1570,6 +1570,90 @@ fn combined_source_unit_completed_fixture(
           10000,
           100,
         ).unwrap()
+        if model_scope_imports {
+          // A saved producer must lend the very same checked Result before
+          // the receiving Model exists. It cannot pin the final inventory.
+          let compiled = client_effect_allowed_component_run(allowed, None)
+          let snapshot = client_infer_call_scope_snapshot(scope).unwrap()
+          let available = Ref(true)
+          let saved = read_client_infer_saved_call_scope(
+            compiled,
+            definition,
+            occurrence,
+            infers[0],
+            snapshot,
+            authority,
+            () => available.val,
+          ).unwrap()
+          let rebound = restore_client_infer_call_scope(
+            saved, input, model_receipt,
+          ).unwrap()
+          let producer = manifest.unwrap()
+          let bound = Ref(true)
+          let issue = (size, fund) => {
+            issue_restored_model_unit_evidence(
+              compiled,
+              rebound,
+              saved,
+              model,
+              retention,
+              100000,
+              10000,
+              100,
+              size,
+              index => {
+                if index == 0 && bound.val {
+                  Some((artifact, producer))
+                } else {
+                  None
+                }
+              },
+              fund,
+            )
+          }
+          assert_true(
+            issue(0, None) is Err(Invocation(IncompleteResultImports)),
+          )
+          let restored = issue(1, None).unwrap()
+          assert_true(physical_equal(restored.call_scope, rebound))
+          assert_eq(restored.invocation.cid, acquired.invocation.cid)
+          assert_eq(
+            restored.scope_imports[0].wire,
+            acquired.scope_imports[0].wire,
+          )
+          assert_eq(
+            @publication.publication_contract_identity(restored.scope),
+            @publication.publication_contract_identity(acquired.scope),
+          )
+          assert_eq(
+            client_infer_call_scope_snapshot(rebound).unwrap(),
+            snapshot,
+          )
+          assert_true(
+            issue(
+              1,
+              Some((_, _) => {
+                bound.val = false
+                true
+              }),
+            )
+            is Err(Invocation(ForeignResultImport)),
+          )
+          bound.val = true
+          assert_true(
+            issue(
+              1,
+              Some((_, _) => {
+                available.val = false
+                true
+              }),
+            )
+            is Err(_),
+          )
+          assert_false(available.val)
+          available.val = true
+          assert_true(issue(1, None) is Ok(_))
+        }
         assert_true(physical_equal(acquired.call_scope, scope))
         assert_eq(acquired.scope_imports.length(), 1)
         assert_true(physical_equal(acquired.scope_imports[0].input, imported))

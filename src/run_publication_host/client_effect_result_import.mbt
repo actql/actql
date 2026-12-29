@@ -410,8 +410,46 @@ fn issue_original_scope_result_import_observations(
     }) {
     return Err(ForeignResultImport)
   }
+  encode_scope_result_import_observations(
+    count,
+    consumer,
+    index => scope.original_result_inputs.get(index),
+    () => {
+      client_infer_result_input_inventory_current(scope) &&
+      (
+        !(role is WholeScope(_, _, _)) ||
+        (
+          client_infer_call_scope_matches(scope, occurrence.owner, scope.input) &&
+          client_infer_result_input_inventory_current(scope)
+        )
+      )
+    },
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body,
+  )
+}
+
+///|
+// The checked port owner supplies each original. Funding may retire that
+// owner, so verify custody again before writing the measured body.
+fn encode_scope_result_import_observations(
+  count : Int32,
+  consumer : String,
+  at : (Int32) -> ClientInferResultArtifactInput?,
+  current : () -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[
+  Array[ClientScopeResultImportObservation],
+  ClientEffectLocalInvocationIssue,
+] {
   let observations : Array[ClientScopeResultImportObservation] = []
-  for original in scope.original_result_inputs {
+  for index in 0..<count {
+    guard at(index) is Some(original) else { return Err(ForeignResultImport) }
     let (artifact_cid, manifest_cid) = client_infer_result_artifact_original_cids(
       original,
     )
@@ -443,14 +481,7 @@ fn issue_original_scope_result_import_observations(
       if !back("result_import_observation", shape) {
         return Err(Encoding)
       }
-      if !client_infer_result_input_inventory_current(scope) {
-        return Err(ForeignResultImport)
-      }
-      if role is WholeScope(_, _, _) &&
-        (
-          !client_infer_call_scope_matches(scope, occurrence.owner, scope.input) ||
-          !client_infer_result_input_inventory_current(scope)
-        ) {
+      if !current() {
         return Err(ForeignResultImport)
       }
     }

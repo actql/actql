@@ -245,6 +245,32 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
       imports,
       saved_import_originals,
     ) {
+    (Some(saved), None, None, None) =>
+      @publication_host.issue_restored_model_unit_evidence(
+        compiled,
+        scope,
+        saved,
+        body,
+        retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        held.owner.result_artifacts.length(),
+        index => {
+          guard original_host_output_matches(held, compiled, definition, plan) else {
+            return None
+          }
+          // Binding rejects duplicate ordinals but permits either arrival order.
+          for port in held.owner.result_artifacts {
+            if port is EffectResult(actual, artifact, manifest) &&
+              actual == index {
+              return Some((artifact, manifest))
+            }
+          }
+          None
+        },
+        before_body,
+      )
     (Some(saved), None, Some(original), Some(originals)) =>
       @publication_host.issue_restored_model_client_effect_imported_evidence(
         compiled,

@@ -83,6 +83,13 @@ test "restored Host output borrows the actual completed execution and retains cl
   assert_false(
     @model.original_completed_model_matches_parent(model, foreign_parent),
   )
+  assert_true(
+    borrow_original_live_host_output(held, compiled, definition, plan) is None,
+  )
+  let (borrowed, original) = borrow_original_completed_host_output(
+    held, compiled, definition, plan,
+  ).unwrap()
+  assert_true(physical_equal(model, original))
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(
     borrow_original_restored_host_output(held, compiled, definition, plan)
@@ -91,6 +98,11 @@ test "restored Host output borrows the actual completed execution and retains cl
   assert_false(cleanup(active).unwrap())
   assert_true(release_output(held))
   assert_false(@relation.completed_output_available(output))
+  assert_false(@relation.completed_output_available(borrowed))
+  assert_true(
+    borrow_original_completed_host_output(held, compiled, definition, plan)
+    is None,
+  )
   restored_host_output_fixture_close(
     active, ledger, read, installation, profile,
   )

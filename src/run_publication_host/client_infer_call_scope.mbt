@@ -157,14 +157,10 @@ pub fn issue_client_infer_occurrence_call_scope(
     }
     result_bindings.push(binding)
   }
-  let all_result_inputs = !result_bindings.is_empty() &&
-    result_bindings.length() ==
-    @checked.unit_result_import_count(
-      @strategy.graph_program(owner.graph),
-      occurrence.stage,
-    ).unwrap_or(-1) &&
-    result_bindings.length() ==
-    @pipeline.input_count(@lower.pipeline(@lower.bound_preparation(prefix)))
+  let all_result_inputs = infer_all_result_ports(
+    occurrence,
+    result_bindings.length(),
+  )
   if sources is Some(value) && !all_result_inputs {
     for index in 0..<value.inputs.length() {
       let source = value.inputs[index]
@@ -1143,11 +1139,10 @@ pub fn read_client_infer_saved_call_scope(
   let sources = @canonical.array_values(source_values)
   // This mirrors the live Scope's all-Result input arm. The authenticated
   // snapshot supplies the original semantic identities, not fresh Sources.
-  let all_result_ports = !result_inputs.is_empty() &&
-    result_inputs.length() ==
-    @pipeline.input_count(
-      @lower.pipeline(@lower.bound_preparation(occurrence.preparation)),
-    )
+  let all_result_ports = infer_all_result_ports(
+    occurrence,
+    result_inputs.length(),
+  )
   let expected = if all_result_ports && sources.is_empty() {
     match compiled.compilation {
       // The authenticated Effect form can bind the producer by its Result
@@ -1482,5 +1477,23 @@ pub fn client_infer_saved_source_originals(
       )
       (source, input)
     }),
+  )
+}
+
+///|
+// A partial set of Result imports cannot replace a direct Source.
+fn infer_all_result_ports(
+  occurrence : ClientInferOccurrence,
+  count : Int32,
+) -> Bool {
+  count > 0 &&
+  @checked.unit_result_import_count(
+    @strategy.graph_program(occurrence.owner.graph),
+    occurrence.stage,
+  ) ==
+  Some(count) &&
+  count ==
+  @pipeline.input_count(
+    @lower.pipeline(@lower.bound_preparation(occurrence.preparation)),
   )
 }

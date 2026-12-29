@@ -271,34 +271,12 @@ pub fn issue_single_model_client_effect_acquired_evidence(
     ) {
     return Err(Invocation(ForeignCapturedInput))
   }
-  let scopes = []
-  let scope_relations : Array[@publication.PublicationContract] = []
-  for observed in scope_imports {
-    guard observed.input.original is Effect(artifact, _) &&
-      artifact.scope is Some(original_scope) else {
-      return Err(Relation(@publication.WrongScope))
-    }
-    scopes.push(original_scope)
-    let relation = match
-      @publication.issue_derived_input_relation(
-        artifact.artifact,
-        artifact.evidence,
-        original_scope,
-        artifact.retention,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        before_body~,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Relation(issue))
-    }
-    if !scope_relations.any(value => {
-        @publication.publication_contract_identity(value) ==
-        @publication.publication_contract_identity(relation)
-      }) {
-      scope_relations.push(relation)
-    }
+  let (scopes, scope_relations) = match
+    model_scope_relations(
+      scope_imports, max_bytes, max_nodes, max_depth, before_body,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   for index, source in direct {
     if model_effect_scope_imported_source(scope_imports, sources.inputs[index]) {
@@ -803,4 +781,50 @@ pub fn client_effect_model_unit_artifact_construction_geometry(
     max_nodes,
     max_depth,
   )
+}
+
+///|
+fn model_scope_relations(
+  scope_imports : Array[ClientScopeResultImportObservation],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+) -> Result[
+  (
+    Array[@publication.PublicationContract],
+    Array[@publication.PublicationContract],
+  ),
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  let scopes = []
+  let scope_relations : Array[@publication.PublicationContract] = []
+  for observed in scope_imports {
+    guard observed.input.original is Effect(artifact, _) &&
+      artifact.scope is Some(original_scope) else {
+      return Err(Relation(@publication.WrongScope))
+    }
+    scopes.push(original_scope)
+    let relation = match
+      @publication.issue_derived_input_relation(
+        artifact.artifact,
+        artifact.evidence,
+        original_scope,
+        artifact.retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        before_body~,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Relation(issue))
+    }
+    if !scope_relations.any(value => {
+        @publication.publication_contract_identity(value) ==
+        @publication.publication_contract_identity(relation)
+      }) {
+      scope_relations.push(relation)
+    }
+  }
+  Ok((scopes, scope_relations))
 }
