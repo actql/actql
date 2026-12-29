@@ -4595,7 +4595,6 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   acquisition : @run_publication_host.ClientKeyedAcquisition
   request : @run_publication_host.ClientKeyedRequest
   request_identity : @run_publication_host.ClientRequestIdentity
-  before_run_deadline : () -> Bool
   declaration : @client_row_source_host.RowDeclaration
   page_bytes : Int32
   http_access : NativeLocalHttpSourceAccess

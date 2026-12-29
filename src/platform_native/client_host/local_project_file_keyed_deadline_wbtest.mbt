@@ -1,6 +1,6 @@
 ///|
 #cfg(target="js")
-extern "js" fn project_file_deadline_test_clocks(
+extern "js" fn keyed_deadline_test_clocks(
   wall : () -> Double,
   monotonic : () -> Double,
 ) -> () -> Unit =
@@ -91,7 +91,7 @@ test "Project File reads use the same Run expiry and retain the duration limit o
   let wall = Ref(20_000.0)
   let wall_reads = Ref(0)
   let monotonic = Ref(5_000.0)
-  let restore = project_file_deadline_test_clocks(
+  let restore = keyed_deadline_test_clocks(
     () => {
       wall_reads.val += 1
       wall.val
@@ -99,7 +99,7 @@ test "Project File reads use the same Run expiry and retain the duration limit o
     () => monotonic.val,
   )
   defer restore()
-  let window = project_file_keyed_run_window(definition)
+  let window = keyed_run_window(definition)
   wall.val = 0.0
   monotonic.val = 84_999.0
   assert_true(window())
@@ -109,7 +109,61 @@ test "Project File reads use the same Run expiry and retain the duration limit o
   assert_false(window())
   assert_eq(wall_reads.val, 1)
   wall.val = 100_000.0
-  let expired = project_file_keyed_run_window(definition)
+  let expired = keyed_run_window(definition)
   assert_false(expired())
   assert_eq(wall_reads.val, 2)
+}
+
+///|
+async test "Keyed reads preserve duration expiry before or after the returned Read" {
+  let current = Ref(false)
+  let starts = Ref(0)
+  let closes = Ref(0)
+  let returned : Array[() -> Bool] = []
+  let read : async () -> NativeLocalSiteKeyedOutcome noraise = () => {
+    starts.val += 1
+    current.val = false
+    {
+      capture: None,
+      close: () => {
+        closes.val += 1
+        true
+      },
+      stopped: true,
+      failure: None,
+    }
+  }
+  let issue = read_site_keyed_within_run(() => current.val, read, close => {
+    returned.push(close)
+  })
+  assert_true(issue is Err(SiteReadFailure(HttpDurationLimit)))
+  assert_eq(starts.val, 0)
+  assert_eq(returned.length(), 0)
+
+  current.val = true
+  let issue = read_site_keyed_within_run(() => current.val, read, close => {
+    returned.push(close)
+  })
+  assert_true(issue is Err(SiteReadFailure(HttpDurationLimit)))
+  assert_eq(starts.val, 1)
+  assert_eq(returned.length(), 1)
+  assert_eq(closes.val, 0)
+  assert_true(returned[0]())
+  assert_eq(closes.val, 1)
+
+  let issue = read_site_keyed_within_run(
+    () => true,
+    () => {
+      capture: None,
+      close: () => true,
+      stopped: true,
+      failure: Some(HttpResponseLimit),
+    },
+    close => returned.push(close),
+  )
+  assert_true(issue is Err(SiteReadFailure(HttpResponseLimit)))
+  assert_eq(
+    HttpDurationLimit.diagnostic(),
+    ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its duration limit"),
+  )
 }

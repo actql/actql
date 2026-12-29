@@ -34,40 +34,6 @@ fn project_file_resource(
 }
 
 ///|
-fn project_file_run_window_current(
-  started : Int64,
-  remaining : Int64,
-  now : Int64,
-) -> Bool {
-  started >= 0L && now >= started && now - started < remaining
-}
-
-///|
-fn project_file_keyed_run_window(
-  definition : @publication.PublicationContract,
-) -> () -> Bool {
-  // Use one elapsed clock for the complete lookup. Opening the next body
-  // does not renew the original Run's wall-clock deadline.
-  let started = native_file_monotonic_now()
-  guard @publication.run_definition_lifetime(definition) is Some((_, until)) &&
-    @values.timestamp_epoch_milliseconds(until) is Some(run_until) &&
-    @clock.read(false) is Ok(clock) &&
-    clock.milliseconds() is Some(opened_at) &&
-    opened_at >= 0L &&
-    opened_at < run_until else {
-    return () => false
-  }
-  let remaining = run_until - opened_at
-  () => {
-    project_file_run_window_current(
-      started,
-      remaining,
-      native_file_monotonic_now(),
-    )
-  }
-}
-
-///|
 fn project_file_body_window_current(started : Int64, now : Int64) -> Bool {
   started >= 0L &&
   now >= started &&
@@ -89,17 +55,16 @@ async fn read_project_file_content(
     stopped: true,
     failure: None,
   }
-  let timed_out = { ..refused, failure: Some(SourceUnavailable), }
+  let timed_out = { ..refused, failure: Some(HttpDurationLimit), }
   let access = input.http_access
   let current = access.current
   let started = native_file_monotonic_now()
-  let before_deadlines = () => {
-    (input.before_run_deadline)() &&
+  let before_body_deadline = () => {
     project_file_body_window_current(started, native_file_monotonic_now())
   }
   // The individual body clock controls this physical read, not the lifetime
   // of a ResourceRef or ContentRef already returned to the owning Run.
-  let reading = () => current() && before_deadlines()
+  let reading = () => current() && before_body_deadline()
   let limits = project_file_listing_limits
   guard input.page_bytes > 0 &&
     physical_equal(input.declaration, binding.catalog.declaration) &&
@@ -115,7 +80,7 @@ async fn read_project_file_content(
     key.resource == project_file_resource(binding, scope, path) &&
     native_local_input_file_location(binding.catalog.directory(), path)
     is Some((parent, name)) else {
-    return if before_deadlines() { refused } else { timed_out }
+    return if before_body_deadline() { refused } else { timed_out }
   }
   let attempt_scope = http_source_binding_cid([
     "actql-keyed-row-source-read/0.1",
@@ -252,6 +217,10 @@ async fn read_project_file_content(
     Ok(Err(failure)) => Err(failure)
     Err(SourceAccountDenied) => Err(AccountDenied)
     _ => Err(SourceUnavailable)
+  }
+  let result = match result {
+    Err(SourceUnavailable) if !before_body_deadline() => Err(HttpDurationLimit)
+    _ => result
   }
   if result is Err(_) {
     @host.fail_client_keyed_request_io(input.request)

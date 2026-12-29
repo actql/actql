@@ -323,6 +323,56 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
 }
 
 ///|
+fn keyed_run_window_current(
+  started : Int64,
+  remaining : Int64,
+  now : Int64,
+) -> Bool {
+  started >= 0L && now >= started && now - started < remaining
+}
+
+///|
+fn keyed_run_window(
+  definition : @publication.PublicationContract,
+) -> () -> Bool {
+  // Use one elapsed clock for the complete lookup. Opening the next body
+  // does not renew the original Run's wall-clock deadline.
+  let started = native_file_monotonic_now()
+  guard @publication.run_definition_lifetime(definition) is Some((_, until)) &&
+    @values.timestamp_epoch_milliseconds(until) is Some(run_until) &&
+    @clock.read(false) is Ok(clock) &&
+    clock.milliseconds() is Some(opened_at) &&
+    opened_at >= 0L &&
+    opened_at < run_until else {
+    return () => false
+  }
+  let remaining = run_until - opened_at
+  () => {
+    keyed_run_window_current(started, remaining, native_file_monotonic_now())
+  }
+}
+
+///|
+async fn read_site_keyed_within_run(
+  inside_run : () -> Bool,
+  read : async () -> NativeLocalSiteKeyedOutcome noraise,
+  retain_cleanup : (() -> Bool) -> Unit,
+) -> Result[@rows.RowKeyedSourceCapture, NativeClientSourceWorkIssue] noraise {
+  guard inside_run() else { return Err(SiteReadFailure(HttpDurationLimit)) }
+  let observed = read()
+  // A late response still belongs to this Read until its physical return.
+  retain_cleanup(observed.close)
+  let inside_run = inside_run()
+  match (observed.capture, observed.failure) {
+    (Some(original), _) if inside_run => Ok(original)
+    (None, Some(issue)) if inside_run || !(issue is SourceUnavailable) =>
+      Err(SiteReadFailure(issue))
+    _ if !inside_run => Err(SiteReadFailure(HttpDurationLimit))
+    _ => Err(Configuration)
+  }
+}
+
+///|
 // Both hosts start and own their own checked lookup. Drive each physical
 // request under that lookup's bound response, content custody and return.
 async fn drive_site_keyed_input(
@@ -354,7 +404,7 @@ async fn drive_site_keyed_input(
   // the final capture. Assembling or reusing a retained response only
   // borrows that exact Read; it never reopens the connector.
   let reads = captures.map(@rows.row_capture_original_read)
-  let before_run_deadline = project_file_keyed_run_window(publisher.definition)
+  let inside_run = keyed_run_window(publisher.definition)
   while true {
     match
       @host.next_client_keyed_lookup_read(
@@ -381,7 +431,11 @@ async fn drive_site_keyed_input(
           is Some((retained, execution)) &&
           @resources.reserve_capacity(ledger, retained, execution)
           is Ok(capacity) else {
-          return Err(Configuration)
+          return if inside_run() {
+            Err(Configuration)
+          } else {
+            Err(SiteReadFailure(HttpDurationLimit))
+          }
         }
         let content : NativeLocalSiteContentCapture = {
           publisher,
@@ -403,12 +457,11 @@ async fn drive_site_keyed_input(
           },
           _ => current(),
         )
-        let observed = (plan.site.read_keyed)({
+        let keyed_request : NativeLocalSiteKeyedRequest = {
           source: plan.source,
           acquisition: plan.acquisition,
           request,
           request_identity: publisher.request,
-          before_run_deadline,
           declaration: plan.declaration,
           page_bytes: max_bytes,
           http_access,
@@ -449,16 +502,19 @@ async fn drive_site_keyed_input(
             ).map_err(_ => "OriginalKeyedVerificationLimit")
           },
           capture_content: (bytes, mime, cid, subject) => {
+            guard inside_run() else { return Err(HttpDurationLimit) }
             content.save(bytes, mime, cid, subject, issuer)
           },
           issuer,
-        })
-        retain_cleanup(observed.close)
-        guard observed.capture is Some(original) else {
-          return match observed.failure {
-            Some(issue) => Err(SiteReadFailure(issue))
-            None => Err(Configuration)
-          }
+        }
+        let original = match
+          read_site_keyed_within_run(
+            inside_run,
+            async fn() noraise { (plan.site.read_keyed)(keyed_request) },
+            retain_cleanup,
+          ) {
+          Ok(original) => original
+          Err(issue) => return Err(issue)
         }
         match
           @local.begin_client_original_keyed_lookup_response(
