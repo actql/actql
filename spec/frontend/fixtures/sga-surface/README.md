@@ -14,8 +14,9 @@ existing Program side of syntax acceptance.
 node_rows and edge_rows. Both source forms must match the same Program.
 `reach-subgraph.expected-program.json` is a separately authored Program, not
 new-lowerer output. Both explicitly declare two Results and their order.
-The internal fixture test checks ordinary source admission and exact Program equality,
-including shared producer references. It is included by `aql-text.test.mjs`.
+The historical fixture test checked ordinary source admission and exact
+Program equality, including shared producer references. The current
+`query-program.test.mjs` admits and re-emits the independent machine Programs.
 
 `reach-selector.named.aql` and `reach-selector.op.aql` exercise a Relation
 selector for Reach. `seeds` aliases the existing `nodes` producer without

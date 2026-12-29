@@ -66,11 +66,11 @@ The [structural orders source](fixtures/orders.structural.aql),
 [independent Program](fixtures/orders.canonical.json),
 [input rows](fixtures/orders.jsonl) and
 [expected rows](fixtures/orders.expected.json) are byte-for-byte imported
-requirements. The structural source now has a translation comparison against
-the independent Program, as recorded separately; execution of its expected
-rows is not implied by that comparison. The
-existing identity-oracle files are recorded by digest, not regenerated from a
-new lowerer. Additional metadata, Effect, special-expression and all-operation
+requirements. The PR-2 record preserves the historical translation comparison.
+The current machine Program admission test uses the independent Program.
+The manifest pins the structural-text policy as recorded at withdrawal,
+including its description of the former fixture parser. The existing
+identity-oracle files retain their recorded digests. Additional metadata, Effect, special-expression and all-operation
 fixtures and their verification scope are listed in the PR-2 record.
 
 ## PR-0 dependency inventory

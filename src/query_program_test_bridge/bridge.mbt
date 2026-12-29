@@ -379,3 +379,30 @@ pub fn compile_two_values_set_query_json(
     _ => ""
   }
 }
+
+///|
+// Exercise ordinary machine Program admission and emission for independent test fixtures.
+#export_name("reemitProgramJson")
+pub fn reemit_program_json(text : String) -> String {
+  let caps : @program.Limits = {
+    source: { max_input_bytes: 1000000, max_nodes: 100000, max_depth: 128, },
+    tree: {
+      max_nodes: 100000,
+      max_depth: 128,
+      max_string_bytes: 1000000,
+      max_total_string_bytes: 1000000,
+    },
+    max_stages: 128,
+  }
+  let program = match @program.parse(text, caps, format=Json) {
+    Ok(program) => program
+    Err(_) => return ""
+  }
+  try {
+    let writer = @encode.writer(1000000, 100000, 128)
+    @program.emit_program_source(program, writer)
+    @encode.finish(writer)
+  } catch {
+    _ => ""
+  }
+}

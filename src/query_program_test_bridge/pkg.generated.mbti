@@ -10,6 +10,8 @@ pub fn compile_two_values_set_query_json(String, String, String, String, String,
 
 pub fn compile_values_query_json(String, String, String, String, String, String) -> String
 
+pub fn reemit_program_json(String) -> String
+
 // Errors
 pub suberror QueryBridgeRejected {
   QueryBridgeRejected

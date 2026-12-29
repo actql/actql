@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, readdir} from 'node:fs/promises';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {groupedQueryCases, quotedLeadQuery} from './fixtures/grouped-query-programs.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {hexIntegerSuccesses, hexIntegerRefusals} from './fixtures/hex-integer-source-input.mjs';
+import {programs, type ExampleDocument} from './document-validation.mjs';
 import {compileCapturedQueryJson as compileCapturedQueryWithCatalogJson, compileQueryJson,
-  compileValuesQueryJson} from
+  compileValuesQueryJson, reemitProgramJson} from
   '../_build/js/debug/build/query_program_test_bridge/query_program_test_bridge.js';
 
 type FixtureStep = {
@@ -280,4 +281,109 @@ test('SQL signed hex zero normalizes without admitting canonical JSON negative z
   assert.equal(compileValuesQueryJson('SELECT value FROM seed', 'seed', 'seed',
     jsonValues.replace('"value":0', '"value":-0'),
     '["value"]', 'fixture.json_negative_zero'), '');
+});
+
+type JsonObject = Record<string, unknown>;
+type ValuesExample = JsonObject & {stages: [{
+  meta?: JsonObject;
+  inputs: Record<string, JsonObject>;
+  steps: JsonObject[];
+  results: {rows: JsonObject};
+  effects?: Record<string, JsonObject>;
+}]};
+
+
+const readProgramFixture = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+
+function checkMachineProgram(expected: unknown, label: string) {
+  const wire = reemitProgramJson(JSON.stringify(expected));
+  assert.notEqual(wire, '', label);
+  assert.deepEqual(JSON.parse(wire), expected, label);
+  assert.equal(reemitProgramJson(wire), wire, label);
+}
+
+test('machine Program admission preserves independent orders, Values and Graph documents', async () => {
+  const graphFixtures = 'spec/frontend/fixtures/sga-surface/';
+  const paths = ['spec/frontend/fixtures/orders.canonical.json', 'packages/sdk/fixtures/values.json'];
+  const graphs = await readdir(new URL(`../${graphFixtures}`, import.meta.url));
+  for (const name of graphs.sort()) {
+    if (name.endsWith('.expected-program.json')) paths.push(graphFixtures + name);
+  }
+  for (const path of paths) checkMachineProgram(JSON.parse(await readProgramFixture(path)), path);
+});
+
+test('machine Program admission preserves the documented Program fixtures', async () => {
+  const examples: {documents: ExampleDocument[]} = JSON.parse(await readProgramFixture('spec/actql-doc-examples.json'));
+  for (const document of examples.documents) {
+    const fixtures = new Map(programs(await readProgramFixture(document.path), document.path)
+      .map(program => [program.id, program]));
+    for (const {id, expected_status} of document.programs) {
+      if (expected_status !== 'valid') continue;
+      const expected = fixtures.get(id);
+      assert.ok(expected, `${document.path}#${id}`);
+      checkMachineProgram(expected, `${document.path}#${id}`);
+    }
+  }
+});
+
+test('machine Program admission preserves every registered operation spelling and body', async () => {
+  const grammar: {operations: string[]} = JSON.parse(await readProgramFixture('spec/manifests/actql-grammar-0.1.json'));
+  const generators = new Set(['values', 'graph', 'mean_graphs', 'calendar_series', 'time_series']);
+  const input = {carrier: 'relation', schema: {x: {type: 'number', nullable: false}}};
+  for (const operation of grammar.operations) {
+    const body: JsonObject = {probe: ['concat(null, "x")', null, 3, {literal: {meta: 'data'}}]};
+    if (operation === 'graph') {
+      body.nodes = {from: 'input'};
+      body.edges = {from: 'input'};
+    }
+    const step = {...(generators.has(operation) ? {} : {from: 'input'}),
+      [operation]: body, as: 'output'};
+    checkMachineProgram({version: 'actql/0.1', id: 'inventory', stages: [{
+      id: 's', inputs: {input}, steps: [step], results: {r: {from: 'output'}},
+    }], results: {r: {from: {stage: 's', result: 'r'}}}}, operation);
+  }
+});
+
+test('explicit no-ops, unused fixed windows, composite defaults and metadata survive machine admission', async () => {
+  const expected: ValuesExample = JSON.parse(await readProgramFixture('packages/sdk/fixtures/values.json'));
+  expected.meta = {tag: 'root'};
+  expected.params = {config: {type: 'object', nullable: false,
+    fields: {items: {type: 'array', nullable: false, items: {type: 'number', nullable: true}}},
+    default: {items: [null, 3, 1]}}};
+  expected.bindings = {opaque: {kind: 'resource', resource_kind: 'table'}};
+  const stage = expected.stages[0];
+  stage.meta = {tag: 'stage'};
+  stage.inputs.original = {carrier: 'relation',
+    schema: {id: {type: 'number', nullable: false}}, meta: {tag: 'input'}};
+  stage.steps[0].meta = {tag: 'step'};
+  stage.steps.push({sort: []}, {rename: {}}, {drop: []},
+    {row_window: {kind: 'fixed', time: 'id', size: 10, step: 3}, as: 'unused'});
+  stage.results.rows.meta = {tag: 'local-result'};
+  stage.effects = {second: {kind: 'mapping', source: {result: 'rows'},
+    contract_ref: 'second', failure_policy: 'stop', meta: {tag: 'effect'}},
+  first: {kind: 'mapping', source: {result: 'rows'},
+    contract_ref: 'first', failure_policy: 'stop'}};
+  checkMachineProgram(expected, 'authored optional members');
+  const reversed = structuredClone(expected);
+  reversed.stages[0].effects = Object.fromEntries(
+    Object.entries(reversed.stages[0].effects!).reverse());
+  const reversedWire = reemitProgramJson(JSON.stringify(reversed));
+  assert.notEqual(reversedWire, '');
+  assert.deepEqual(JSON.parse(reversedWire), expected);
+});
+
+test('machine Program admission retains ranking peer occurrence order and policy bodies', () => {
+  const policies = [
+    {score_policy: 'max', score_contract: {domain: 'relevance', range: [0, 1], normalization: 'identity'}},
+    {score_policy: {rrf: {rank: 'rank', c: 60}}},
+  ];
+  for (const policy of policies) {
+    const body = {with: ['third', 'second', 'third'], by: ['query_id'],
+      candidate: 'candidate_id', score: 'score', k: 5, ...policy};
+    checkMachineProgram({version: 'actql/0.1', id: 'rank', stages: [{
+      id: 's', inputs: {first: {}, second: {}, third: {}},
+      steps: [{from: 'first', merge_rankings: body, as: 'merged'}],
+      results: {r: {from: 'merged'}},
+    }], results: {r: {from: {stage: 's', result: 'r'}}}}, 'ranking peers');
+  }
 });

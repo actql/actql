@@ -88,16 +88,13 @@ function runAsync(command: string, args: readonly string[], cwd: string, extraEn
   });
 }
 
-// Historical parser tests remain internal fixture checks. Installed Programs
-// use independent JSON machine input; no compatibility text entry is exposed.
+// Query lowering and machine Program admission are tested before packing.
 if (!graphOnly) {
-  const parserBridges = ['aql_text_test_bridge', 'query_program_test_bridge'];
-  const parserArtifacts = run('moon', ['build', '--target', 'js', '--debug', '--frozen',
-    '--output-json', ...parserBridges.map(owner => 'src/' + owner)], repository);
-  for (const owner of parserBridges) {
-    stageNodeRuntime(owner, linkedMoonJsSource(parserArtifacts, owner), repository, 'debug');
-  }
-  run('node', ['--test', 'scripts/aql-text.test.mjs', 'scripts/query-program.test.mjs'], repository);
+  const owner = 'query_program_test_bridge';
+  const parserArtifact = run('moon', ['build', '--target', 'js', '--debug', '--frozen',
+    '--output-json', 'src/' + owner], repository);
+  stageNodeRuntime(owner, linkedMoonJsSource(parserArtifact, owner), repository, 'debug');
+  run('node', ['--test', 'scripts/query-program.test.mjs'], repository);
 }
 
 for (const name of ['client-wire', 'sdk', 'local-node',

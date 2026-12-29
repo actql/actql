@@ -2,7 +2,6 @@ import test, {describe} from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash, type BinaryLike } from 'node:crypto';
-import { checkVocabulary } from './generate-aql-text-vocabulary.mjs';
 import {machineCid} from './actql-spec-family.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 
@@ -95,14 +94,15 @@ const index = json<AcceptanceIndex>('spec/frontend/acceptance-index.json');
 const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 
 test('public source closure has no legacy parser or formatter dependency', () => {
-  assert.equal(existsSync('src/aql_text/moon.pkg'), false);
+  for (const name of ['aql_text', 'internal_structural_fixture', 'aql_text_test_bridge']) {
+    assert.equal(existsSync(`src/${name}/moon.pkg`), false, name);
+  }
   const pending = ['source_frontend', 'client_values_host_abi'];
   const visited = new Set();
   while (pending.length) {
     const name = pending.pop()!;
     if (visited.has(name)) continue;
     visited.add(name);
-    assert.notEqual(name, 'internal_structural_fixture');
     const manifest = read(`src/${name}/moon.pkg`).toString();
     for (const section of manifest.matchAll(/import\s*\{([\s\S]*?)\}(\s*for\s*"test")?/gu)) {
       if (section[2]) continue;
@@ -137,7 +137,6 @@ test('retired text is distinct from retained machine input and migration complet
 });
 
 test('machine Program vocabulary matches the current closed inventory', () => {
-  checkVocabulary();
   const manifest = json<GrammarManifest>('spec/manifests/actql-grammar-0.1.json');
   const operations = profile.structured_total_coverage.map(x => x.operation);
   assert.equal(new Set(operations).size, 72);
