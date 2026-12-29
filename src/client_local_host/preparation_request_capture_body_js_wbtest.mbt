@@ -823,6 +823,7 @@ test "captured Source publication retains original evidence Plan and one invocat
       tight_bytes,
       8192,
       64,
+      retained_source_metadata=0L,
     )
     is Err(_),
   )
@@ -844,6 +845,7 @@ test "captured Source publication retains original evidence Plan and one invocat
     65536,
     8192,
     64,
+    retained_source_metadata=0L,
   ).unwrap()
   assert_true(physical_equal(run.publication_definition.unwrap(), definition))
   assert_true(physical_equal(run.publication_invocation.unwrap(), invocation))
@@ -871,6 +873,7 @@ test "captured Source publication retains original evidence Plan and one invocat
       65536,
       8192,
       64,
+      retained_source_metadata=0L,
     )
     is Err(WrongPhase),
   )
@@ -957,6 +960,7 @@ test "captured publication foreign definition leaves slot intact but semantic fa
       65536,
       8192,
       64,
+      retained_source_metadata=0L,
     )
   }
   assert_true(issue(copied) is Err(ForeignOriginal))

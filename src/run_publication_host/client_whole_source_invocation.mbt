@@ -35,6 +35,7 @@ pub fn issue_client_compiled_whole_source_invocation(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    retained_source_metadata=0L,
   )
 }
 
@@ -58,6 +59,7 @@ pub fn issue_client_compiled_direct_sources_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -94,5 +96,6 @@ pub fn issue_client_compiled_direct_sources_invocation(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    retained_source_metadata~,
   )
 }

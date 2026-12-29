@@ -669,6 +669,15 @@ fn NativeClientRelationFileWork::managed_whole_publication_invocation(
         Ok(value) => value
       }
   }
+  let retained_source_metadata = match
+    self.retain_invocation_source_metadata(
+      evidence.evidences,
+      max_wire_bytes,
+      max_nodes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let (observation, invocation) = match
     @local.issue_program_whole_sources_publication_invocation(
       owner,
@@ -686,6 +695,7 @@ fn NativeClientRelationFileWork::managed_whole_publication_invocation(
       max_wire_bytes,
       max_nodes,
       max_depth,
+      retained_source_metadata~,
     ) {
     Err(issue) => return Err(Preparation(issue))
     Ok(value) => value

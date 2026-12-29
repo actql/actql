@@ -9,6 +9,7 @@ fn pure_three_source_capture(
   prepared : PreparedClientProgram,
   stage : Int32,
   live : Ref[Bool],
+  count~ : Int32 = 1,
 ) -> (
   @query.CapturedInputSource,
   @query.CapturedSourceRelationIdentity,
@@ -36,11 +37,22 @@ fn pure_three_source_capture(
   let sequence = @planning.query_material_owner(
     @planning.query_requirement_material(requirement),
   )
-  let limits = string_try_number_execution_limits()
+  let standard = string_try_number_execution_limits()
+  let limits = {
+    ..standard,
+    rows: {
+      ..standard.rows,
+      max_rows: Int32::max(standard.rows.max_rows, count),
+    },
+  }
   let receipt = @query.admit_query_receipt(
     sequence,
-    [scalar_profile_cursor("{\"amount\":7,\"id\":1}")],
-    1,
+    Array::makei(count, index => {
+      scalar_profile_cursor(
+        "{\"amount\":7,\"id\":" + (index + 1).to_string() + "}",
+      )
+    }),
+    count,
     limits.rows.input_values,
   ).unwrap()
   let completed = @query.execute_query_receipt(sequence, receipt, limits).unwrap()
@@ -48,7 +60,7 @@ fn pure_three_source_capture(
     @query.query_sequence_requirement(sequence),
   )
   let output = @execution.completed_output(completed, target).unwrap()
-  assert_eq(@execution.completed_row_count(output), 1)
+  assert_eq(@execution.completed_row_count(output), count)
   let port = @query.prepare_trusted_capture_port(
     sequence,
     @planning.query_requirement_program(requirement),
@@ -57,19 +69,19 @@ fn pure_three_source_capture(
   let captured = @query.capture_verified_source(port, ()).unwrap()
   let wire : @execution.RowWireLimits = {
     max_columns: 10,
-    max_order_work: 1000,
-    max_bytes: 10000,
-    max_nodes: 1000,
+    max_order_work: Int32::max(1000, count * 1000),
+    max_bytes: Int32::max(10000, count * 100),
+    max_nodes: Int32::max(1000, count * 10),
     max_depth: 100,
   }
   let identity = @query.identify_captured_source_relation(
     captured,
-    1,
+    count,
     limits.rows.input_values,
     wire,
     wire,
     { max_fields: 10, max_bytes: 10000, max_nodes: 1000, max_depth: 100, },
-    1000,
+    wire.max_order_work,
   ).unwrap()
   let logical = issue_captured_source_input_logical(
     prepared.graph,
@@ -78,10 +90,21 @@ fn pure_three_source_capture(
     requirement,
     task=stage,
   ).unwrap()
+  let fields = pure_source_observation_fields(requirement, logical, stage)
+  let evidence = @publication.seal_completed_source_observation(fields).unwrap()
+  (captured, identity, requirement, evidence, logical)
+}
+
+///|
+fn pure_source_observation_fields(
+  requirement : @planning.QueryRequirement,
+  logical : @publication.RunEvidenceValue,
+  stage : Int32,
+) -> @publication.CompletedSourceObservationBody {
   let facts = @planning.query_source_evidence_fact_values(
     @planning.query_requirement_source_evidence_facts(requirement).unwrap(),
   )
-  let evidence = @publication.seal_completed_source_observation({
+  {
     input: logical,
     source_ref: facts[0],
     source_contract_cid: facts[1],
@@ -93,8 +116,7 @@ fn pure_three_source_capture(
     source_view_contract_cid: facts[5],
     observed_at: "2026-11-11T00:00:01.000Z",
     snapshot_ref: "original-" + stage.to_string(),
-  }).unwrap()
-  (captured, identity, requirement, evidence, logical)
+  }
 }
 
 ///|
@@ -160,6 +182,7 @@ test "Pure three Source captured invocation retains every original occurrence an
       bytes,
       100000,
       100,
+      retained_source_metadata=0L,
     )
   }
   let (observation, _) = match
@@ -398,7 +421,235 @@ test "Pure invocation inventory keeps original one and two Source coverage and r
       1000000,
       100000,
       100,
+      retained_source_metadata=0L,
     )
     is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
+  )
+}
+
+///|
+test "Query and Direct invocation retain the exact sealed Source under separate byte budgets" {
+  let prepared = multi_source_prepared(retained_input_program)
+  let compilation = issue_prepared_client_task_compilation(
+    prepared,
+    run_materials_manifests(),
+    client_standard_values_sequence_limits(),
+    1000,
+    1000,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let scope = "sha256:" + "a".repeat(64)
+  let run = issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    scope,
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_compiled_run_definition(
+    run, "original-source-extent", "original-run", "2026-11-11T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let count = 256
+  let (capture, identity, requirement, _, input) = pure_three_source_capture(
+    prepared,
+    0,
+    Ref(true),
+    count~,
+  )
+  let fields = pure_source_observation_fields(requirement, input, 0)
+  let reports : Array[@publication.CompletedFileListingReportRow] = Array::makei(
+    count + 1,
+    index => {
+      row_ordinal: index,
+      resource_ref_cid: "sha256:" + @sha.hex(@utf8.encode(index.to_string())),
+      version: Some("sha256:" + "9".repeat(64)),
+      reported_media_type: Some("text/csv"),
+      media_type: Some("text/csv"),
+    },
+  )
+  let rows = reports[:count].to_owned()
+  let measured = @publication.seal_completed_file_listing_observation(
+    fields,
+    count,
+    rows,
+    max_bytes=1048576,
+  ).unwrap()
+  let (source_bytes, _, _) = @publication.run_evidence_value_wire_usage(
+    measured,
+  ).unwrap()
+  let source = @publication.seal_completed_file_listing_observation(
+    fields,
+    count,
+    rows,
+    max_bytes=source_bytes,
+  ).unwrap()
+  assert_true(
+    @publication.seal_completed_file_listing_observation(
+      fields,
+      count,
+      rows,
+      max_bytes=source_bytes - 1,
+    )
+    is Err(@publication.FileListingEvidenceCapacity),
+  )
+  assert_true(
+    @publication.seal_completed_file_listing_observation(
+      fields,
+      count + 1,
+      reports,
+      max_bytes=source_bytes,
+    )
+    is Err(@publication.FileListingEvidenceCapacity),
+  )
+  let wire = @publication.run_evidence_value_json(source)
+  let tampered = wire.replace(
+    old="\"version\":\"sha256:" + "9".repeat(64),
+    new="\"version\":\"sha256:" + "8".repeat(64),
+  )
+  assert_true(tampered != wire)
+  assert_true(
+    @publication.admit_run_evidence_value(
+      "source_evidence", tampered, source_bytes, 8192, 64,
+    )
+    is Err(@publication.RunEvidenceIdentityMismatch),
+  )
+  let unsealed_body = @canonical.object_without_field(
+    @publication.run_evidence_value_data(source),
+    "source_evidence_cid",
+  ).unwrap()
+  let unsealed = @canonical.stringify_value(
+    unsealed_body, source_bytes, 8192, 64,
+  )
+  assert_true(
+    @publication.admit_run_evidence_value(
+      "source_evidence", unsealed, source_bytes, 8192, 64,
+    )
+    is Err(_),
+  )
+  let foreign = @publication.seal_completed_file_listing_observation(
+    { ..fields, authority_scope_cid: "sha256:" + "c".repeat(64), },
+    count,
+    rows,
+    max_bytes=source_bytes,
+  ).unwrap()
+  let (start, finish) = ("2026-11-11T00:00:00.000Z", "2026-11-11T00:00:01.000Z")
+  let policy = prepared_client_publication_data_policy_cid(prepared).unwrap()
+  let limit = 65536
+  let nodes = 8192
+  let depth = 64
+  let needed = client_invocation_source_metadata_growth([source], limit, nodes).unwrap()
+  assert_eq(needed, 16L * (source_bytes - limit).to_int64())
+  assert_true(needed > 0L)
+  let base = 32L
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 0L,
+    retained_bytes: base + needed,
+    execution_bytes: base + needed,
+  }).unwrap()
+  let reservation = @resources.reserve_attempt(ledger, 0L, base, base).unwrap()
+  let original_usage = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.grow_execution_reservation_capacity(
+      ledger,
+      reservation,
+      base + needed + 1L,
+      base + needed + 1L,
+    )
+    is Err(@resources.RetentionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), original_usage)
+  @resources.grow_execution_reservation_capacity(
+    ledger,
+    reservation,
+    base + needed,
+    base + needed,
+  ).unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.attempts, 1)
+  assert_eq(usage.reserved_retention_bytes, base + needed)
+  assert_eq(usage.reserved_execution_bytes, base + needed)
+  for direct in [false, true] {
+    let issue = (source, bytes, retained) => {
+      if direct {
+        issue_client_compiled_direct_sources_invocation(
+          run,
+          definition,
+          [capture],
+          [identity],
+          [QuerySourceOriginal(requirement)],
+          [source],
+          [input],
+          scope,
+          policy,
+          start,
+          finish,
+          bytes,
+          nodes,
+          depth,
+          retained_source_metadata=retained,
+        )
+      } else {
+        issue_client_compiled_captured_invocation(
+          run,
+          definition,
+          [capture],
+          [identity],
+          [requirement],
+          [source],
+          [input],
+          None,
+          scope,
+          policy,
+          start,
+          finish,
+          bytes,
+          nodes,
+          depth,
+          retained_source_metadata=retained,
+        )
+      }
+    }
+    let (observation, invocation) = issue(source, limit, needed).unwrap()
+    assert_true(
+      @publication.run_evidence_value_json(observation).contains(
+        @publication.run_evidence_value_identity(source),
+      ),
+    )
+    assert_eq(@publication.run_evidence_value_json(source), wire)
+    assert_true(
+      issue(source, limit, needed - 1L)
+      is Err(@publication.RunEvidenceInvalidWire),
+    )
+    assert_true(
+      issue(foreign, limit, needed)
+      is Err(@publication.RunEvidenceReferenceMismatch("source_evidence")),
+    )
+    let (observation_bytes, _, _) = @publication.run_evidence_value_wire_usage(
+      observation,
+    ).unwrap()
+    let (invocation_bytes, _, _) = @publication.publication_contract_wire_usage(
+      invocation,
+    ).unwrap()
+    let exact = Int32::max(observation_bytes, invocation_bytes)
+    for bytes in [exact, exact - 1] {
+      let required = client_invocation_source_metadata_growth(
+        [source],
+        bytes,
+        nodes,
+      ).unwrap()
+      assert_eq(issue(source, bytes, required) is Ok(_), bytes == exact)
+    }
+    assert_eq(@resources.ledger_usage(ledger), usage)
+  }
+  @resources.settle_reservation(ledger, reservation).unwrap()
+  assert_false(
+    @resources.ledger_usage_has_pending_resources(
+      @resources.ledger_usage(ledger),
+    ),
   )
 }

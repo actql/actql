@@ -908,6 +908,7 @@ pub fn issue_client_compiled_captured_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -921,19 +922,10 @@ pub fn issue_client_compiled_captured_invocation(
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(@publication.RunEvidenceInvalidLimits)
   }
-  for evidence in sources {
-    if !@publication.run_evidence_value_fits(
-        evidence, max_wire_bytes, max_nodes, max_depth,
-      ) {
-      return Err(@publication.RunEvidenceInvalidWire)
-    }
-  }
-  for input in inputs {
-    if !@publication.run_evidence_value_fits(
-        input, max_wire_bytes, max_nodes, max_depth,
-      ) {
-      return Err(@publication.RunEvidenceInvalidWire)
-    }
+  guard client_invocation_source_metadata_fits(
+    sources, inputs, max_wire_bytes, max_nodes, max_depth, retained_source_metadata,
+  ) else {
+    return Err(@publication.RunEvidenceInvalidWire)
   }
   if keyed is Some(observation) {
     if captures.length() != 1 ||

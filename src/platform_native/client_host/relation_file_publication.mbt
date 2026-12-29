@@ -405,3 +405,30 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
   self.close_export()
   prepared
 }
+
+///|
+// Keep the excess above the usual Invocation quote in the same publication
+// Work. Later identity and export quotes must continue to coexist with it.
+fn NativeClientRelationFileWork::retain_invocation_source_metadata(
+  self : Self,
+  sources : Array[@publication.RunEvidenceValue],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+) -> Result[Int64, NativeClientSourceWorkIssue] {
+  guard @host.client_invocation_source_metadata_growth(
+      sources, max_wire_bytes, max_nodes,
+    )
+    is Some(additional) else {
+    return Err(Preparation(PublicationInvocation(RunEvidenceInvalidWire)))
+  }
+  if additional == 0L {
+    return Ok(0L)
+  }
+  self
+  .grow_publication_identity(
+    additional,
+    @execution.execution_capacity(0L, 0L).unwrap(),
+    coheld=true,
+  )
+  .map(_ => additional)
+}

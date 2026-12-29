@@ -60,6 +60,7 @@ pub fn issue_client_effect_direct_sources_invocation(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    retained_source_metadata=0L,
   )
 }
 
@@ -80,14 +81,28 @@ fn issue_client_direct_source_observation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
 ] {
   prepare_client_direct_source_observation(
-    prepared, template, occurrences, captures, identities, originals, sources, inputs,
-    authority_scope_cid, data_policy_cid, capture_started_at, capture_completed_at,
-    max_wire_bytes, max_nodes, max_depth,
+    prepared,
+    template,
+    occurrences,
+    captures,
+    identities,
+    originals,
+    sources,
+    inputs,
+    authority_scope_cid,
+    data_policy_cid,
+    capture_started_at,
+    capture_completed_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata~,
   ).map(value => (value.observation, value.invocation))
 }
 
@@ -108,11 +123,23 @@ fn prepare_client_direct_source_observation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[ClientDirectSourceObservation, @publication.RunEvidenceValueIssue] {
   let original = match
     prepare_client_direct_source_inputs(
-      prepared, occurrences, captures, identities, originals, sources, inputs, authority_scope_cid,
-      data_policy_cid, max_wire_bytes, max_nodes, max_depth,
+      prepared,
+      occurrences,
+      captures,
+      identities,
+      originals,
+      sources,
+      inputs,
+      authority_scope_cid,
+      data_policy_cid,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      retained_source_metadata~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -214,6 +241,7 @@ pub fn prepare_client_effect_direct_sources_publication(
         max_nodes,
         max_depth,
         preconsumer=true,
+        retained_source_metadata=0L,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -243,6 +271,7 @@ pub fn prepare_client_effect_direct_sources_publication(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    retained_source_metadata=0L,
   ).map(value => {
     owner: prepared,
     source: value,
@@ -292,6 +321,7 @@ fn prepare_client_direct_source_inputs(
   max_nodes : Int32,
   max_depth : Int32,
   preconsumer~ : Bool = false,
+  retained_source_metadata~ : Int64,
 ) -> Result[ClientDirectSourceInputs, @publication.RunEvidenceValueIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(@publication.RunEvidenceInvalidLimits)
@@ -310,6 +340,11 @@ fn prepare_client_direct_source_inputs(
   }
   if client_direct_acquisition_occurrence_count(occurrences) != count {
     return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
+  }
+  guard client_invocation_source_metadata_fits(
+    sources, inputs, max_wire_bytes, max_nodes, max_depth, retained_source_metadata,
+  ) else {
+    return Err(@publication.RunEvidenceInvalidWire)
   }
   let publication_policy = prepared_client_publication_data_policy_cid(prepared)
   for index, capture in captures {
@@ -365,14 +400,6 @@ fn prepare_client_direct_source_inputs(
             )
         }
       }
-    }
-    if !@publication.run_evidence_value_fits(
-        source, max_wire_bytes, max_nodes, max_depth,
-      ) ||
-      !@publication.run_evidence_value_fits(
-        input, max_wire_bytes, max_nodes, max_depth,
-      ) {
-      return Err(@publication.RunEvidenceInvalidWire)
     }
     if publication_policy != Some(data_policy_cid) {
       return Err(
@@ -461,6 +488,7 @@ pub fn prepare_client_effect_source_unit_inputs(
     max_nodes,
     max_depth,
     preconsumer=true,
+    retained_source_metadata=0L,
   ).map(source => {
     owner: prepared,
     source,

@@ -569,6 +569,7 @@ test "preconsumer Whole evidence follows the exact task outside the captured Que
       10000,
       100,
       preconsumer=true,
+      retained_source_metadata=0L,
     )
   }
   let authority = "sha256:" + "a".repeat(64)

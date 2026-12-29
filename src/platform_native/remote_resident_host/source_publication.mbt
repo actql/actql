@@ -252,6 +252,7 @@ pub fn issue_resident_source_publication_invocation(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    retained_source_metadata=0L,
   ).map(result => {
     let input_relations = @host.client_result_input_relation_cids(
       observations.iter().map(observation => observation.identity),

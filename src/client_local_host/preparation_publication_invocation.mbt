@@ -195,6 +195,7 @@ pub fn issue_program_captured_publication_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -211,9 +212,22 @@ pub fn issue_program_captured_publication_invocation(
   }
   let issued = if plan.whole_sources.is_empty() {
     @publication_host.issue_client_compiled_captured_invocation(
-      compiled, definition, captures, identities, requirements, sources, inputs,
-      keyed, authority_scope_cid, data_policy_cid, capture_started_at, capture_completed_at,
-      max_wire_bytes, max_nodes, max_depth,
+      compiled,
+      definition,
+      captures,
+      identities,
+      requirements,
+      sources,
+      inputs,
+      keyed,
+      authority_scope_cid,
+      data_policy_cid,
+      capture_started_at,
+      capture_completed_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      retained_source_metadata~,
     )
   } else {
     guard keyed is None &&
@@ -238,9 +252,21 @@ pub fn issue_program_captured_publication_invocation(
       }
     }
     @publication_host.issue_client_compiled_direct_sources_invocation(
-      compiled, definition, captures, identities, originals, sources, inputs, authority_scope_cid,
-      data_policy_cid, capture_started_at, capture_completed_at, max_wire_bytes,
-      max_nodes, max_depth,
+      compiled,
+      definition,
+      captures,
+      identities,
+      originals,
+      sources,
+      inputs,
+      authority_scope_cid,
+      data_policy_cid,
+      capture_started_at,
+      capture_completed_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      retained_source_metadata~,
     )
   }
   match issued {

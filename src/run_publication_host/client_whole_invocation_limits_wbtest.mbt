@@ -39,6 +39,7 @@ test "Whole invocation preserves invalid-limit precedence before Source selectio
       bytes,
       nodes,
       depth,
+      retained_source_metadata=0L,
     )
   }
   for
