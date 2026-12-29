@@ -308,6 +308,12 @@ fn close_effect_publication_values(
 
 ///|
 test "closed Values publication retains exact early issuer tuple on same Request Run once" {
+  let early = installed_effect_early_publication_receipt_capacity()
+  assert_eq(@execution.execution_capacity_retained_bytes(early), 56L)
+  assert_eq(@execution.execution_capacity_execution_bytes(early), 88L)
+  let binding = installed_effect_publication_binding_capacity()
+  assert_eq(@execution.execution_capacity_retained_bytes(binding), 64L)
+  assert_eq(@execution.execution_capacity_execution_bytes(binding), 128L)
   let calls = Ref(0)
   let original = effect_publication_values_original(current=() => {
     calls.val += 1
@@ -476,97 +482,7 @@ test "closed publication current fence blocks reentry and never publishes after 
 }
 
 ///|
-test "trusted Model transition rejects foreign receipt changed tuple reuse and abort without granting authority" {
-  let early = installed_effect_early_publication_receipt_capacity()
-  assert_eq(@execution.execution_capacity_retained_bytes(early), 56L)
-  assert_eq(@execution.execution_capacity_execution_bytes(early), 88L)
-  let ordinary = installed_effect_publication_binding_capacity(false)
-  let model = installed_effect_publication_binding_capacity(true)
-  assert_eq(@execution.execution_capacity_retained_bytes(ordinary), 64L)
-  assert_eq(@execution.execution_capacity_execution_bytes(ordinary), 128L)
-  // Includes the sealed record AND its explicitly boxed self Some carrier.
-  assert_eq(@execution.execution_capacity_retained_bytes(model), 240L)
-  assert_eq(@execution.execution_capacity_execution_bytes(model), 304L)
-  let original = effect_publication_values_original()
-  let observation = @publication_host.client_effect_source_free_invocation_original_observation(
-    original.issued,
-  )
-  let invocation = @publication_host.client_effect_source_free_invocation_original_invocation(
-    original.issued,
-  )
-  let transition = begin_installed_effect_model_publication_transition(
-    original.run,
-    original.prepared,
-    original.request,
-    original.plan,
-    original.bound,
-    original.captured,
-    original.compilation,
-    @publication_host.client_effect_allowed_run_admission(original.allowed),
-    original.definition,
-    observation,
-    invocation,
-  ).unwrap()
-  // These are receipt-control negatives using genuine issued Values DATA.
-  // They do not substitute for the CLOSED opaque Model-binding positive.
-  let copy = { ..transition, }
-  assert_true(
-    finish_installed_effect_model_publication_transition(
-      copy, observation, invocation,
-    )
-    is Err(WrongPhase),
-  )
-  let foreign = effect_publication_values_original()
-  assert_true(
-    finish_installed_effect_model_publication_transition(
-      transition,
-      @publication_host.client_effect_source_free_invocation_original_observation(
-        foreign.issued,
-      ),
-      invocation,
-    )
-    is Err(ForeignOriginal),
-  )
-  assert_true(
-    original.run.publication_definition is Some(definition) &&
-    physical_equal(definition, original.definition) &&
-    original.run.publication_invocation is None,
-  )
-  assert_false(original.run.effect_operation_opening)
-  // A consumed-start Definition is not an issued publication. The ordinary
-  // complete dependency entrance still refuses this failed original.
-  let failed_usage = @resources.ledger_usage(original.parent.ledger)
-  assert_true(
-    prepare_installed_effect_dependency_inventory(
-      original.run,
-      original.prepared,
-      original.request,
-      original.plan,
-      [],
-      [],
-      [],
-      [],
-      1000000,
-      100000,
-      64,
-    )
-    is Err(Retired),
-  )
-  assert_eq(@resources.ledger_usage(original.parent.ledger), failed_usage)
-  assert_true(
-    finish_installed_effect_model_publication_transition(
-      transition, observation, invocation,
-    )
-    is Err(WrongPhase),
-  )
-  assert_true(bind_effect_publication_values(original) is Err(WrongPhase))
-  abort_installed_effect_model_publication_transition(transition)
-  close_effect_publication_values(foreign)
-  close_effect_publication_values(original)
-}
-
-///|
-test "closed Source publication uses actual captured generation and original issuer before dependency export" {
+fn exercise_effect_direct_source_publication(use_foreign : Bool) -> Unit raise {
   let original = effect_publication_source_original()
   let plan = original.plan
   let (read, capture, source) = effect_publication_source_capture(original)
@@ -600,7 +516,9 @@ test "closed Source publication uses actual captured generation and original iss
   let facts = @planning.query_source_evidence_fact_values(
     @planning.query_requirement_source_evidence_facts(requirement).unwrap(),
   )
-  let authority = "sha256:" + "c".repeat(64)
+  let authority = @publication_host.client_request_authority_scope_cid(
+    plan.request,
+  )
   let evidence = @row_source_host.issue_row_source_evidence(
     plan.acquisitions[0],
     capture,
@@ -610,40 +528,91 @@ test "closed Source publication uses actual captured generation and original iss
     facts[3],
     "2026-11-15T00:00:01.000Z",
   ).unwrap()
-  let value = issue_installed_effect_captured_invocation(
-    original.run,
+  let policy = @publication_host.prepared_client_effect_publication_data_policy_cid(
     plan.prepared,
-    plan.request,
-    plan,
-    bound,
-    captured,
-    compilation,
-    @publication_host.client_effect_allowed_run_admission(allowed),
-    definition,
-    source,
-    @publication.run_evidence_value_json(evidence),
-    @publication.run_evidence_value_json(logical),
-    facts[0],
-    facts[1],
-    authority,
-    facts[3],
-    "2026-11-15T00:00:00.000Z",
-    "2026-11-15T00:00:01.000Z",
-    1000000,
-    100000,
-    64,
   ).unwrap()
-  assert_true(
-    physical_equal(original.run.publication_definition.unwrap(), definition),
-  )
-  assert_true(
-    physical_equal(original.run.publication_invocation.unwrap(), value.1),
-  )
-  assert_true(
-    @publication.run_evidence_value_json(value.0).contains(
-      @publication.run_evidence_value_identity(evidence),
-    ),
-  )
+  let publish = (selected : @query.CapturedInputSource) => {
+    issue_installed_effect_direct_sources_invocation(
+      original.run,
+      plan.prepared,
+      plan.request,
+      plan,
+      bound,
+      captured,
+      compilation,
+      @publication_host.client_effect_allowed_run_admission(allowed),
+      definition,
+      [selected],
+      [identity],
+      [evidence],
+      [logical],
+      authority,
+      policy,
+      "2026-11-15T00:00:00.000Z",
+      "2026-11-15T00:00:01.000Z",
+      1000000,
+      100000,
+      64,
+    )
+  }
+  if use_foreign {
+    let foreign = effect_publication_source_original()
+    let (foreign_read, _, foreign_source) = effect_publication_source_capture(
+      foreign,
+    )
+    assert_true(publish(foreign_source) is Err(ForeignOriginal))
+    assert_true(
+      original.run.publication_definition is Some(retained) &&
+      physical_equal(retained, definition) &&
+      original.run.publication_invocation is None,
+    )
+    assert_false(original.run.effect_operation_opening)
+    let failed_usage = @resources.ledger_usage(original.parent.ledger)
+    assert_true(
+      prepare_installed_effect_dependency_inventory(
+        original.run,
+        plan.prepared,
+        plan.request,
+        plan,
+        [],
+        [],
+        [],
+        [],
+        1000000,
+        100000,
+        64,
+      )
+      is Err(Retired),
+    )
+    assert_true(publish(source) is Err(WrongPhase))
+    assert_eq(@resources.ledger_usage(original.parent.ledger), failed_usage)
+    assert_true(foreign.run.publication_definition is None)
+    retire_installed_source_read(foreign_read).unwrap()
+    retire_installed_managed_run(foreign.run).unwrap()
+    assert_eq(
+      @resources.ledger_usage(foreign.parent.ledger).live_reservations,
+      0,
+    )
+  } else {
+    let value = publish(source).unwrap()
+    let invocation = @publication_host.client_effect_direct_sources_publication_invocation(
+      value,
+    )
+    let observation = @publication_host.client_effect_direct_sources_publication_observation(
+      value,
+    )
+    assert_true(
+      physical_equal(original.run.publication_definition.unwrap(), definition),
+    )
+    assert_true(
+      physical_equal(original.run.publication_invocation.unwrap(), invocation),
+    )
+    assert_true(
+      @publication.run_evidence_value_json(observation).contains(
+        @publication.run_evidence_value_identity(evidence),
+      ),
+    )
+  }
   assert_true(retire_installed_effect_captured_consumers(original.run).unwrap())
   retire_installed_source_read(read).unwrap()
   retire_installed_managed_run(original.run).unwrap()
@@ -651,6 +620,16 @@ test "closed Source publication uses actual captured generation and original iss
     @resources.ledger_usage(original.parent.ledger).live_reservations,
     0,
   )
+}
+
+///|
+test "closed Direct Source publication uses the actual original capture before dependency export" {
+  exercise_effect_direct_source_publication(false)
+}
+
+///|
+test "closed Direct Source publication consumes the same Run on foreign capture and returns its backing" {
+  exercise_effect_direct_source_publication(true)
 }
 
 ///|

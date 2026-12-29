@@ -30,19 +30,14 @@ fn installed_effect_early_publication_receipt_capacity() -> @execution.Execution
 // Exact newly owned issuer carriers. Payload variants, including Some, own
 // one header, one scalar tag and their payload reference under the shared law.
 // Definition marker + successful invocation are 2H2R2W (64 logical bytes).
-// Model receipt record is 1H15R1W and its self Some is 1H1R1W: 2H16R2W
-// (176 bytes), retained before either constructor. No inferred unboxing/slack.
 // Transient return tuple + Ok is 2H3R1W (64 bytes); this also covers Begin's
-// smaller Ok(control)/Ok(receipt) carrier without overlapping live payloads.
-fn installed_effect_publication_binding_capacity(
-  model_transition : Bool,
-) -> @execution.ExecutionCapacity {
-  let model = if model_transition { 1L } else { 0L }
+// smaller Ok(control) carrier without overlapping live payloads.
+fn installed_effect_publication_binding_capacity() -> @execution.ExecutionCapacity {
   @execution.preparation_execution_capacity({
     retained: {
-      record_headers: 2L + 2L * model,
-      reference_slots: 2L + 16L * model,
-      scalar_words: 2L + 2L * model,
+      record_headers: 2L,
+      reference_slots: 2L,
+      scalar_words: 2L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     },
@@ -74,7 +69,6 @@ fn begin_installed_effect_publication_invocation(
   publication_admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   source_slots : Int32,
-  model_transition~ : Bool = false,
 ) -> Result[ClientEffectOperationControls, ClientClosedValuesPreparationIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
@@ -111,7 +105,7 @@ fn begin_installed_effect_publication_invocation(
     is Some(fixed) else {
     return Err(Installed(InsufficientCapacity))
   }
-  let binding = installed_effect_publication_binding_capacity(model_transition)
+  let binding = installed_effect_publication_binding_capacity()
   let fixed = match standard_create_sequence_pair_capacity(fixed, binding) {
     Some(value) => value
     None => return Err(Installed(InsufficientCapacity))
@@ -168,7 +162,7 @@ fn finish_installed_effect_publication_invocation(
     return Err(ForeignOriginal)
   }
   // Only immutable checks occur here; the actual external/current fences
-  // belong to Begin and the closed Source/Content/Model caller boundaries.
+  // belong to Begin and the closed Source/Content caller boundaries.
   owner.publication_invocation = Some(value.1)
   Ok(value)
 }
@@ -593,174 +587,4 @@ pub fn issue_installed_effect_content_invocation(
           )
       }
   }
-}
-
-///|
-/// Trusted Core-module-only handoff for the existing opaque Model binding.
-/// No Node export exposes Begin/Finish/Abort or accepts caller tuple DATA.
-/// The sole production caller is the CLOSED typed Model Node bridge: it reads
-/// the actual live InvocationBinding, begins, rechecks the same binding after
-/// current, finishes synchronously, and aborts in defer. No await or callback
-/// may retain this DATA receipt. It grants no capacity, permission or ownership.
-struct ClientInstalledEffectModelPublicationTransition {
-  mut original : ClientInstalledEffectModelPublicationTransition?
-  owner : ClientInstalledManagedRun
-  prepared : @publication_host.PreparedClientEffectComputation
-  request : @publication_host.ClientRequestIdentity
-  plan : ClientInstalledEffectManagedPlan
-  bound : @publication_host.PreparedClientEffectRun
-  captured : @strategy.CapturedEffectRunDAG
-  compilation : @publication_host.ClientEffectCompilation
-  admission : @publication.RunPublicationAdmission
-  definition : @publication.PublicationContract
-  ledger : @resources.Ledger
-  preparation : ClientInstalledManagedRunOriginal
-  control : ClientEffectOperationControls
-  observation : @publication.RunEvidenceValue
-  invocation : @publication.PublicationContract
-  mut used : Bool
-}
-
-///|
-pub fn begin_installed_effect_model_publication_transition(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientEffectComputation,
-  request : @publication_host.ClientRequestIdentity,
-  plan : ClientInstalledEffectManagedPlan,
-  bound : @publication_host.PreparedClientEffectRun,
-  captured : @strategy.CapturedEffectRunDAG,
-  compilation : @publication_host.ClientEffectCompilation,
-  admission : @publication.RunPublicationAdmission,
-  definition : @publication.PublicationContract,
-  observation : @publication.RunEvidenceValue,
-  invocation : @publication.PublicationContract,
-) -> Result[
-  ClientInstalledEffectModelPublicationTransition,
-  ClientClosedValuesPreparationIssue,
-] {
-  let original_control = match
-    begin_installed_effect_publication_invocation(
-      owner,
-      prepared,
-      request,
-      plan,
-      bound,
-      captured,
-      compilation,
-      admission,
-      definition,
-      0,
-      model_transition=true,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  // Begin above retained/funded these exact fields before this constructor.
-  let value : ClientInstalledEffectModelPublicationTransition = {
-    original: None,
-    owner,
-    prepared,
-    request,
-    plan,
-    bound,
-    captured,
-    compilation,
-    admission,
-    definition,
-    ledger: owner.ledger.unwrap(),
-    preparation: owner.preparation.unwrap(),
-    control: original_control,
-    observation,
-    invocation,
-    used: false,
-  }
-  value.original = Some(value)
-  Ok(value)
-}
-
-///|
-pub fn abort_installed_effect_model_publication_transition(
-  value : ClientInstalledEffectModelPublicationTransition,
-) -> Unit {
-  if value.original is Some(original) && physical_equal(original, value) {
-    value.used = true
-    value.original = None
-    value.owner.effect_operation_opening = false
-  }
-}
-
-///|
-pub fn finish_installed_effect_model_publication_transition(
-  value : ClientInstalledEffectModelPublicationTransition,
-  observation : @publication.RunEvidenceValue,
-  invocation : @publication.PublicationContract,
-) -> Result[
-  (@publication.RunEvidenceValue, @publication.PublicationContract),
-  ClientClosedValuesPreparationIssue,
-] {
-  guard value.original is Some(original) &&
-    physical_equal(original, value) &&
-    !value.used &&
-    value.owner.effect_operation_opening &&
-    value.owner.publication_definition is Some(original_definition) &&
-    physical_equal(original_definition, value.definition) &&
-    value.owner.publication_invocation is None else {
-    return Err(WrongPhase)
-  }
-  value.used = true
-  defer abort_installed_effect_model_publication_transition(value)
-  if !physical_equal(value.observation, observation) ||
-    !physical_equal(value.invocation, invocation) ||
-    !@publication_host.client_effect_publication_originals_match(
-      value.bound,
-      value.prepared,
-      value.compilation,
-      value.admission,
-      value.definition,
-    ) ||
-    !@strategy.captured_effect_run_matches_checked(
-      value.captured,
-      @publication_host.prepared_client_effect_run_graph(value.bound),
-    ) ||
-    !(match value.owner.source_free_captured {
-      Some(dag) =>
-        physical_equal(dag, @strategy.captured_effect_run_dag(value.captured))
-      None => false
-    }) {
-    return Err(ForeignOriginal)
-  }
-  match
-    check_installed_effect_managed_run_binding(
-      value.owner,
-      value.prepared,
-      value.request,
-    ) {
-    Err(issue) => return Err(Installed(issue))
-    Ok(_) => ()
-  }
-  match
-    check_installed_effect_operation_original(
-      value.owner,
-      value.ledger,
-      value.preparation,
-      Some(value.control),
-    ) {
-    Err(issue) => return Err(Installed(issue))
-    Ok(_) => ()
-  }
-  // This verifies current after the trusted caller rechecks its actual opaque
-  // binding. The one-shot latch blocks reentry before this external boundary.
-  match require_installed_managed_run(value.owner) {
-    Err(issue) => return Err(Installed(issue))
-    Ok(_) => ()
-  }
-  finish_installed_effect_publication_invocation(
-    value.owner,
-    value.plan,
-    value.bound,
-    value.captured,
-    value.control,
-    value.definition,
-    (observation, invocation),
-  )
 }
