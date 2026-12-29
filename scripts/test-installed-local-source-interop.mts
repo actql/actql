@@ -2338,16 +2338,17 @@ async function checkCsvCliRecovery(project: string, directory: string, env: Node
   const state = JSON.parse(submitted.stdout);
   assert.equal(state.status, limit ? 'failed' : 'succeeded');
   assert.equal(state.control.physical_stop, 'confirmed');
-  assert.equal(state.result_available, !limit);
-  const result = (id: string, name: string) => call(name, ['result', id, '--result', 'main',
-    '--format', 'jsonl']).stdout.trim().split('\n').map(line => JSON.parse(line));
+  const result = (id: string, name: string, ...priorPids: number[]) => {
+    const read = call(name, ['result', id, '--result', 'main', '--format', 'jsonl']);
+    for (const pid of priorPids) assert.notEqual(read.pid, pid);
+    return read.stdout.trim().split('\n').map(line => JSON.parse(line));
+  };
   if (limit) {
+    assert.equal(state.result_available, false);
     assert.equal(state.terminal_error.code, 'ACTQL_E_EXECUTION_LIMIT');
     assert.match(state.terminal_error.message, limit);
     assert.match(submitted.stderr, /ACTQL_E_EXECUTION_LIMIT/u);
     assert.equal(state.result_availability.main.reason, 'not_published');
-  } else {
-    assert.deepEqual(result(state.run_id, 'rows'), expected);
   }
   const lookup = JSON.parse(call('lookup', ['lookup-submission', '--submission-ref-file', ref]).stdout);
   assert.equal(lookup.phase, 'ready');
@@ -2359,11 +2360,19 @@ async function checkCsvCliRecovery(project: string, directory: string, env: Node
   assert.equal(saved.status, state.status);
   assert.equal(saved.control.physical_stop, 'confirmed');
   assert.deepEqual(saved.terminal_error, state.terminal_error);
+  if (limit) {
+    assert.equal(saved.result_available, false);
+    assert.equal(saved.result_availability.main.reason, 'not_published');
+  } else {
+    assertSourceAvailability(state, saved, ['main'], true);
+    assert.deepEqual(result(state.run_id, 'rows', submitted.pid, cold.pid), expected);
+  }
   await writeFile(join(project, 'csv-next.sql'), 'SELECT 42 AS n', {flag: 'wx'});
-  const next = JSON.parse(call('next', ['run', '--format', 'sql', '--program-file', 'csv-next.sql', '--json']).stdout);
+  const answer = call('next', ['run', '--format', 'sql', '--program-file', 'csv-next.sql', '--json']);
+  const next = JSON.parse(answer.stdout);
   assert.equal(next.status, 'succeeded');
   assert.notEqual(next.run_id, state.run_id);
-  assert.deepEqual(result(next.run_id, 'answer'), [{n: 42}]);
+  assert.deepEqual(result(next.run_id, 'answer', answer.pid), [{n: 42}]);
 }
 
 // Run each check in order on its adopted Host, even after a sibling fails.
