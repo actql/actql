@@ -1221,38 +1221,80 @@ export async function observeNativeInlineValuesJournalCapacity({project, cli, as
     }}], results: {rows: {from: 'v', fields: ['x']}}}],
     results: {answer0: {from: {stage: 'main', result: 'rows'}}}});
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  type ObservedState = NativeRunState & {revision: number; result_available: boolean; next_action: unknown};
+  const digest = (wire: string) => createHash('sha256').update(wire).digest('hex');
   const observe = () => {
     const journal = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
     try {
+      const submissions = journal.prepare(`SELECT record_key, revision, length(body) AS bytes, CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace = 'client_submitted_intents' ORDER BY record_key`).all();
+      assert.equal(submissions.length, 1);
+      const row = submissions[0];
+      assert(typeof row.record_key === 'string' && typeof row.revision === 'number'
+        && typeof row.bytes === 'number' && typeof row.body === 'string');
+      const {run_state_original: stateOriginal, run_state_revision: stateRevision, run_state_key: stateKey,
+        ...submission} = JSON.parse(row.body) as {run_state_original: string; run_state_revision: number; run_state_key: string};
+      const {state, ...original} = JSON.parse(stateOriginal) as {state: string; manifest: string; run_definition_cid: string};
+      assert(typeof original.manifest === 'string' && typeof original.run_definition_cid === 'string');
+      const savedRows = journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('client_runs', 'public_index') ORDER BY namespace, record_key`).all();
+      assert.deepEqual(savedRows.map(value => value.namespace), ['client_runs', 'public_index']);
       return {
-        submissions: journal.prepare(`SELECT record_key, revision, length(body) AS bytes
-          FROM actql_records WHERE namespace = 'client_submitted_intents' ORDER BY record_key`).all(),
-        runs: journal.prepare(`SELECT record_key FROM actql_records
-          WHERE namespace = 'client_runs' ORDER BY record_key`).all(),
-        committed: journal.prepare(`SELECT record_key FROM actql_records
-          WHERE namespace = 'public_index' ORDER BY record_key`).all(),
+        submission: {key: row.record_key, identity: digest(JSON.stringify(submission)),
+          binding: digest(JSON.stringify(original))},
+        savedRows: savedRows.map(({body, ...key}) => {
+          assert(body instanceof Uint8Array);
+          return {...key, digest: createHash('sha256').update(body).digest('hex')};
+        }),
+        observed: {revision: row.revision, bytes: row.bytes, digest: digest(row.body), stateKey, stateRevision,
+          state: JSON.parse(state) as ObservedState},
       };
     } finally {journal.close();}
   };
+  const assertAvailability = (state: ObservedState, available: boolean) => {
+    assert.equal(state.result_available, available);
+    assert.deepEqual(state.next_action, {kind: available ? 'read_result' : 'refresh_availability', results: ['answer0']});
+    assert.deepEqual(Object.keys(state.result_availability), ['answer0']);
+    const answer = state.result_availability.answer0 as {state: string; reason: string};
+    assert.equal(answer.state, available ? 'available' : 'unknown');
+    assert.equal(answer.reason, available ? 'confirmed_present' : 'verification_pending');
+  };
 
   await writeFile(join(project, 'values.json'), ' '.repeat(262144) + program, {flag: 'wx', mode: 0o600});
-  const valuesRun = JSON.parse((await command(['run', 'values.json', '--format', 'json', '--json'])).stdout) as NativeRunState;
+  const run = await command(['run', 'values.json', '--format', 'json', '--json']);
+  const valuesRun = JSON.parse(run.stdout) as ObservedState;
   assert.equal(valuesRun.status, 'succeeded');
   assert.equal(valuesRun.control?.physical_stop, 'confirmed');
+  assertAvailability(valuesRun, false);
   const saved = observe();
-  assert.equal(saved.submissions.length, 1);
-  assert.equal(saved.runs.length, 1);
-  assert.equal(saved.committed.length, 1);
-  assert(Number(saved.submissions[0].bytes) > 262144);
+  assert(saved.observed.bytes > 262144);
+  assertAvailability(saved.observed.state, false);
+  assert.equal(saved.observed.state.run_id, valuesRun.run_id);
+  assert.equal(saved.observed.stateRevision, valuesRun.revision);
   await unlink(join(project, 'values.json'));
-  const cold = JSON.parse((await command(['status', valuesRun.run_id, '--json'])).stdout) as NativeRunState;
+
+  const status = await command(['status', valuesRun.run_id, '--json']);
+  const cold = JSON.parse(status.stdout) as ObservedState;
   assert.equal(cold.run_id, valuesRun.run_id);
   assert.equal(cold.status, 'succeeded');
-  assert.equal(cold.control?.physical_stop, 'confirmed');
-  assert.deepEqual((await command(['result', valuesRun.run_id, '--format', 'jsonl'])).stdout.trim().split('\n')
-    .map(row => JSON.parse(row)), [{x: 1}, {x: 2}]);
-  assert.deepEqual(observe(), saved);
-  return {savedBytes: Number(saved.submissions[0].bytes), sameRun: true, additionalSubmissions: 0};
+  assert.deepEqual(cold.control, valuesRun.control);
+  assertAvailability(cold, true);
+  const observed = observe();
+  assert.deepEqual(observed.submission, saved.submission);
+  assert.deepEqual(observed.savedRows, saved.savedRows);
+  assert(observed.observed.bytes > 262144);
+  assert.equal(observed.observed.revision, saved.observed.revision + 1);
+  assert.equal(observed.observed.stateRevision, saved.observed.stateRevision + 1);
+  assert.equal(observed.observed.stateRevision, cold.revision);
+  assert.notEqual(observed.observed.stateKey, saved.observed.stateKey);
+  assert.deepEqual(observed.observed.state, cold);
+
+  const result = await command(['result', valuesRun.run_id, '--format', 'jsonl']);
+  assert.deepEqual(result.stdout.trim().split('\n').map(row => JSON.parse(row)), [{x: 1}, {x: 2}]);
+  assert.deepEqual(observe(), observed);
+  const pids = [run.pid, status.pid, result.pid];
+  assert(pids.every(pid => typeof pid === 'number') && new Set(pids).size === 3);
+  return {savedBytes: saved.observed.bytes, sameRun: true, additionalSubmissions: 0};
 }
 
 export async function observeNativeNumericOperatorScale({project, cli, assets, libraries, runtimeWire}:
