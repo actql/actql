@@ -22,31 +22,38 @@ async fn installed_http_file_listing_duration_fixture(
   pre_send_delay~ : Int64 = 0L,
 ) -> Unit {
   let acquisition = listing_report_acquisition_fixture(listing_duration_ms~)
+  let declaration = @execution.execution_capacity(7L, 9L)
+  let capture_capacity = @row_source_host.row_acquisition_listing_capacity(
+    acquisition, declaration,
+  ).unwrap()
+  let page_scratch = 4096L
   let ledger = @resources.create_ledger({
     planning_work: 0,
     attempts: 1,
     holdings: 1,
     transfer_bytes: 8L,
-    retained_bytes: @row_source_host.row_acquisition_retained_capacity(
-      acquisition,
+    retained_bytes: @execution.execution_capacity_retained_bytes(
+      capture_capacity,
+    ),
+    execution_bytes: @execution.execution_capacity_execution_bytes(
+      capture_capacity,
     ) +
-    47L,
-    execution_bytes: @row_source_host.row_acquisition_execution_capacity(
-      acquisition,
-    ) +
-    49L +
-    4096L,
+    page_scratch,
   }).unwrap()
-  let capacity = @execution.execution_capacity(7L, 9L).unwrap()
-  let run = @row_source_host.start_accounted_listing_row_acquisition(
+  let started = @row_source_host.start_accounted_listing_row_acquisition(
     acquisition,
-    Some(capacity),
+    declaration,
     "shared-http-listing",
     _ => true,
     ledger,
     8L,
-    4096L,
-  ).unwrap()
+    page_scratch,
+  )
+  guard started is Ok(run) else {
+    fail(
+      "registered HTTP listing fixture could not reserve its checked capacity",
+    )
+  }
   let clock = Ref(0L)
   let listing : InstalledHttpFileListingReceiver = {
     issuer: @admitted.bind_reference_issuer((_, _) => false, _ => false),
@@ -157,7 +164,7 @@ async fn installed_http_file_listing_duration_fixture(
       max_pages: 3,
       max_responses: 2,
       transfer_bytes: 8L,
-      execution_bytes: 4096L,
+      execution_bytes: page_scratch,
     },
     None,
     () => true,
