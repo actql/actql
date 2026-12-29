@@ -39,7 +39,7 @@ fn read_resident_source_installation(
   let installed = @local_host.admit_native_local_source_installation(name, body) catch {
     _ => return Err(SourceInstallationInvalid)
   }
-  guard installed is @local_host.Resident(original) &&
+  guard installed.registered_engine() is Some(original) &&
     original.settings.sources is [binding] else {
     return Err(SourceInstallationInvalid)
   }
