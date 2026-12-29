@@ -328,13 +328,16 @@ async test "saved delivery keeps its schema bound when the row fits exactly" {
     )
     let schema_bytes = @utf8.encode(evidence.schema).length()
     assert_true(schema_bytes > row_bytes)
+    // The existing formatted-record bound includes the JSONL newline.
+    // JSON brackets and the CSV header also count toward the separate total.
     for
-      (format, expected) in [
-        ("json", "[" + row + "]"),
-        ("jsonl", row + "\n"),
-        ("csv", "\"n\"\n1\n"),
+      (format, expected, delivery_row_bytes) in [
+        ("json", "[" + row + "]", row_bytes),
+        ("jsonl", row + "\n", row_bytes + 1),
+        ("csv", "\"n\"\n1\n", row_bytes),
       ] {
       let output = @utf8.encode(expected)
+      assert_true(schema_bytes > delivery_row_bytes)
       let request = {
         ..base,
         format,
@@ -345,15 +348,30 @@ async test "saved delivery keeps its schema bound when the row fits exactly" {
         store,
         evidence,
         request,
-        max_row_bytes=row_bytes,
+        max_row_bytes=delivery_row_bytes,
       )
       let exact = (port.open)(evidence.selected, format, evidence).unwrap()
       let actual = Buffer(capacity=output.length())
       let mut rows = 0L
-      while (exact.read)(actual.length().to_int64(), request.chunk_bytes).unwrap()
-            is Some(chunk) {
-        actual.write_bytesview(chunk.bytes[:])
-        rows += chunk.rows
+      while true {
+        match (exact.read)(actual.length().to_int64(), request.chunk_bytes) {
+          Ok(Some(chunk)) => {
+            actual.write_bytesview(chunk.bytes[:])
+            rows += chunk.rows
+          }
+          Ok(None) => break
+          Err(issue) => {
+            (exact.release)().unwrap()
+            let detail = match issue {
+              SavedResultNativeStore(@publication_store.Delivery(issue)) =>
+                @debug.to_string(issue)
+              SavedResultNativeStore(@publication_store.RowFrame(issue)) =>
+                @debug.to_string(issue)
+              _ => "The exact Store read did not complete."
+            }
+            fail("Read " + format + ": " + detail)
+          }
+        }
       }
       assert_eq(actual.to_bytes(), output)
       assert_eq(rows, 1L)
@@ -379,6 +397,29 @@ async test "saved delivery keeps its schema bound when the row fits exactly" {
         }
       }
       (short.release)().unwrap()
+      assert_false(route.pending_scope().unwrap())
+
+      let output_limit = output.length().to_int64() - 1L
+      let short_output = { ..request, max_output_bytes: Some(output_limit), }
+      let (_, port) = saved_result_chunk_ports(
+        store,
+        evidence,
+        short_output,
+        max_row_bytes=delivery_row_bytes,
+      )
+      let limited = (port.open)(evidence.selected, format, evidence).unwrap()
+      let mut offset = 0L
+      while true {
+        match (limited.read)(offset, request.chunk_bytes) {
+          Err(SavedResultNativeStore(@publication_store.DeliveryLimit)) => break
+          Ok(Some(chunk)) => {
+            offset += chunk.bytes.length().to_int64()
+            assert_true(offset <= output_limit)
+          }
+          _ => fail("Expected the delivery bound to reject one missing byte.")
+        }
+      }
+      (limited.release)().unwrap()
       assert_false(route.pending_scope().unwrap())
 
       let short_schema = {
