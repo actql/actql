@@ -948,3 +948,28 @@ test "Effect Mapping rule refusal describes the exact-set fix without retaining 
   assert_true(wire.contains("writable_fields"))
   assert_false(wire.contains("PRIVATE_MAPPING_PAYLOAD"))
 }
+
+///|
+test "Model HTTP preparation retains closed stage and cause without provider text" {
+  assert_eq(
+    local_model_http_installation_refusal(
+      "Installation",
+      @local_host.Egress(UnknownClassification),
+    ),
+    "LocalModelHttpInstallationRefused:Installation:ModelHttpEgressUnknownClassification",
+  )
+  assert_eq(
+    local_model_http_installation_refusal(
+      "Configuration",
+      @local_host.Original(CustodyLost),
+    ),
+    "LocalModelHttpInstallationRefused:Configuration:Original:CustodyLost",
+  )
+  assert_eq(
+    local_model_http_installation_refusal(
+      "Installation",
+      @local_host.Library(Load(LibraryLoad("private provider diagnostic"))),
+    ),
+    "LocalModelHttpInstallationRefused:Installation:ModelHttpLibraryLoad",
+  )
+}

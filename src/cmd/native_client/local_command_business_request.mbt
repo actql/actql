@@ -468,7 +468,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
           }
           Configuration(issue) => {
             self.original.retain_primary(CommandBusinessModelHttp(issue))
-            "LocalModelHttpInstallationRefused"
+            local_model_http_installation_refusal("Configuration", issue)
           }
           Selection(issue) =>
             self.original.model_occurrence_issue(issue, show_egress=false)

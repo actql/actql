@@ -269,7 +269,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   let claimant = local_generation_cid(crypto)
   let result_policy = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
   let configured = settings.model_http_installations.unwrap_or_else(() => {
-    stop("LocalModelHttpInstallationRefused")
+    stop("LocalModelHttpInstallationRefused:SavedConfigurationMissing")
   })
   let model_issue = issue => {
     self.retain_primary(CommandBusinessModel(issue))

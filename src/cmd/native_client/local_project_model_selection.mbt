@@ -244,7 +244,7 @@ fn LocalProjectPortableModel::checked_environment(
       )
       is Ok(task) &&
       configuration.matches_project_task(task) else {
-      stop("LocalModelHttpInstallationRefused")
+      stop("LocalModelHttpInstallationRefused:ProjectTaskConfigurationMismatch")
     }
     let (_, task_cid, _, _) = @compiler_environment.normalized_public_model_task_materials(
       task,

@@ -7,6 +7,21 @@ priv struct LocalCommandModelCompilation {
 }
 
 ///|
+// Keep the closed reason from the selected preparation stage. Provider
+// diagnostics, credentials and filesystem paths are never part of this reply.
+fn local_model_http_installation_refusal(
+  stage : String,
+  issue : @local_host.NativeClientModelHttpIssue,
+) -> String {
+  let reason = match issue {
+    Original(original) =>
+      "Original:" + local_publisher_adoption_issue_code(original, 0)
+    other => command_preparation_cleanup_cause(CommandBusinessModelHttp(other))
+  }
+  "LocalModelHttpInstallationRefused:" + stage + ":" + reason
+}
+
+///|
 fn LocalCommandPreparationOriginal::read_model_http_configurations(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
@@ -22,7 +37,7 @@ fn LocalCommandPreparationOriginal::read_model_http_configurations(
     }
     Err(issue) => {
       self.retain_primary(CommandBusinessModelHttp(issue))
-      stop("LocalModelHttpInstallationRefused")
+      stop(local_model_http_installation_refusal("Configuration", issue))
     }
   }
 }
@@ -37,7 +52,7 @@ fn LocalCommandPreparationOriginal::model_occurrence_issue(
     ModelHttpOccurrence => "LocalOriginalModelUnavailable"
     ModelHttpSelection => {
       self.retain_primary(CommandBusinessModelHttp(ForeignOriginal))
-      "LocalModelHttpInstallationRefused"
+      "LocalModelHttpInstallationRefused:TaskSelection"
     }
     ModelHttpBinding(issue) => {
       self.retain_primary(CommandBusinessModelHttp(issue))
@@ -47,7 +62,7 @@ fn LocalCommandPreparationOriginal::model_occurrence_issue(
       self.model_compilation_transport_issue(issue)
     ModelHttpInstallation(issue) => {
       self.retain_primary(CommandBusinessModelHttp(issue))
-      "LocalModelHttpInstallationRefused"
+      local_model_http_installation_refusal("Installation", issue)
     }
   }
 }
@@ -199,7 +214,11 @@ fn LocalCommandPreparationOriginal::model_compilation_transport_issue(
   issue : @local_host.NativeClientModelHttpIssue,
 ) -> String {
   self.retain_primary(CommandBusinessModelHttp(issue))
-  issue.egress_refusal_code().unwrap_or("LocalModelHttpInstallationRefused")
+  issue
+  .egress_refusal_code()
+  .unwrap_or_else(() => {
+    local_model_http_installation_refusal("Installation", issue)
+  })
 }
 
 ///|
