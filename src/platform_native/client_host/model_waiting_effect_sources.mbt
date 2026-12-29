@@ -72,8 +72,8 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
         }
         if @local.prepared_installed_effect_managed_whole_source(plan, index)
           is Ok((_, _, capacity)) {
-          let body = match
-            @local.capture_client_whole_source_snapshot(
+          match
+            prepare_whole_model_waiting_source_capture(
               source,
               capacity,
               binding,
@@ -82,22 +82,16 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
               started,
               completed,
               bytes => journal.fund_saved_result_read_metadata(0L, bytes),
+              bytes => {
+                journal.fund_saved_result_read_metadata(
+                  bytes,
+                  bytes,
+                  retain_output=true,
+                )
+              },
             ) {
-            Ok(body) => body
-            Err(issue) => return Err(SourceCapture(issue))
-          }
-          let bytes = body.length().to_int64()
-          guard journal.fund_saved_result_read_metadata(
-            bytes,
-            bytes,
-            retain_output=true,
-          ) else {
-            return Err(Start(FileWorkControlQuote))
-          }
-          match
-            @publication_store.prepare_native_model_waiting_source_capture(body) {
             Ok(capture) => captures.push(capture)
-            Err(issue) => return Err(Store(issue))
+            Err(issue) => return Err(issue)
           }
           continue
         }

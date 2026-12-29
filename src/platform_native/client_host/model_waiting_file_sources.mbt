@@ -141,33 +141,65 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   let domain = @publication.publication_contract_identity(self.definition)
   let mut retained = 0L
   for index, source in sources {
-    let input = @rows.row_capture_source(evidence.captures[index]).map_err(issue => {
-      NativeClientMockModelIssue::Start(CaptureIdentity(issue))
-    })
-    let body = match
-      input.bind(input => {
-        @local.capture_client_whole_source_snapshot(
-          input,
-          source.capacity,
-          domain + "/" + index.to_string(),
-          evidence.evidences[index],
-          evidence.logicals[index],
-          evidence.started,
-          evidence.completed,
-          bytes => fund(retained, retained + bytes),
-        ).map_err(issue => NativeClientMockModelIssue::SourceCapture(issue))
-      }) {
-      Ok(body) => body
+    guard evidence.captures.get(index) is Some(capture) &&
+      evidence.evidences.get(index) is Some(observation) &&
+      evidence.logicals.get(index) is Some(logical) else {
+      return Err(ForeignOriginal)
+    }
+    let input = match @rows.row_capture_source(capture) {
+      Ok(input) => input
+      Err(issue) => return Err(Start(CaptureIdentity(issue)))
+    }
+    match
+      prepare_whole_model_waiting_source_capture(
+        input,
+        source.capacity,
+        domain + "/" + index.to_string(),
+        observation,
+        logical,
+        evidence.started,
+        evidence.completed,
+        bytes => fund(retained, retained + bytes),
+        bytes => {
+          retained += bytes
+          fund(retained, retained)
+        },
+      ) {
+      Ok(saved) => captures.push(saved)
       Err(issue) => return Err(issue)
-    }
-    retained += body.length().to_int64()
-    if !fund(retained, retained) {
-      return Err(Start(FileWorkControlQuote))
-    }
-    match @publication_store.prepare_native_model_waiting_source_capture(body) {
-      Ok(capture) => captures.push(capture)
-      Err(issue) => return Err(Store(issue))
     }
   }
   Ok(captures)
+}
+
+///|
+fn prepare_whole_model_waiting_source_capture(
+  source : @execution_query.CapturedInputSource,
+  capacity : @local.ClientInstalledWholeSourceCapacity,
+  binding : String,
+  observation : @publication.RunEvidenceValue,
+  logical : @publication.RunEvidenceValue,
+  started : String,
+  completed : String,
+  fund_construction : (Int64) -> Bool,
+  fund_retention : (Int64) -> Bool,
+) -> Result[
+  @publication_store.NativeModelWaitingSourceCapture,
+  NativeClientMockModelIssue,
+] {
+  match
+    @local.capture_client_whole_source_snapshot(
+      source, capacity, binding, observation, logical, started, completed, fund_construction,
+    ) {
+    Err(issue) => Err(SourceCapture(issue))
+    Ok(body) => {
+      guard fund_retention(body.length().to_int64()) else {
+        return Err(Start(FileWorkControlQuote))
+      }
+      @publication_store.prepare_native_model_waiting_source_capture(body).map_err(issue => {
+          NativeClientMockModelIssue::Store(issue)
+        },
+      )
+    }
+  }
 }
