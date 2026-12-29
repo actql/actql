@@ -183,7 +183,7 @@ pub fn checked_task_control_operation_task(
 ) -> Int32? {
   let task = graph_stage_operation_task(graph, stage, operation)
   guard task is Some(index) &&
-    index >= graph_captured_prefix(graph) &&
+    !graph.is_capture_task(index) &&
     independent_control_operation(graph, stage, index, entry=true) ==
     Some(operation) else {
     return None
@@ -680,7 +680,7 @@ pub fn visit_captured_task_breakpoint_targets(
   @graph.visit_graph_task_units(graph, (stage, task) => {
     if current &&
       task > first &&
-      task >= graph_captured_prefix(graph) &&
+      !graph.is_capture_task(task) &&
       checked_control_boundary_available(graph, stage, task, entry=true) {
       current = visit(first, task) &&
         captured_task_control_state(run, hooks) is Ok((revision, Paused)) &&

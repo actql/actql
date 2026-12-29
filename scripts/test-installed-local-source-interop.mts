@@ -2247,8 +2247,13 @@ async function checkLocalFilePredicates(full = false) {
         rows: [{id: 'o1', name: 'Ann'}],
       })) : [];
     if (mixed.length) {
+      // Vary the filtered input independently of CTE declaration and JOIN order.
+      const orders = 'big AS (SELECT id, customer_id FROM local.orders)';
+      const selectedCustomers = "people AS (SELECT id, name FROM local.customers WHERE id = 'a')";
       for (const [order, declarations] of [
         ['whole-first', [customers, filtered]], ['query-first', [filtered, customers]],
+        ['orders-first-filter-customers', [orders, selectedCustomers]],
+        ['customers-first-filter-customers', [selectedCustomers, orders]],
       ] as const) {
         for (const [side, from] of [['left', 'big JOIN people AS c'], ['right', 'people AS c JOIN big']]) {
           mixed.push({
