@@ -195,6 +195,54 @@ export async function observeNativeSourceFreeCommand({args, cwd, cli, environmen
   return record;
 }
 
+// Each fresh project has one original Run and two independently opened deliveries.
+export async function observeNativeDefaultTables({root, cli}: RootCli) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const sevens = (count: number) => '[' + Array<string>(count).fill('7').join(',') + ']';
+  const cases = [
+    {query: 'SELECT 42 AS n', table: 'n\n--\n42\n', jsonl: '{"n":42}\n'},
+    {query: 'SELECT 42 AS n WHERE FALSE', table: 'n\n-\n', jsonl: ''},
+    {query: 'SELECT a AS n FROM UNNEST(' + sevens(11) + ') AS a CROSS JOIN UNNEST(' + sevens(91) + ') AS b',
+      table: 'n\n-\n' + '7\n'.repeat(1001), jsonl: '{"n":7}\n'.repeat(1001)},
+  ];
+  for (const operation of ['sql', 'aql']) {
+    for (const [index, {query, table, jsonl}] of cases.entries()) {
+      const project = join(root, 'default-table-' + operation + '-' + index);
+      await cli(['init', '--template', 'source-free', project], root);
+      const first = await cli([operation, query], project);
+      assert.equal(first.code, 0);
+      assert.equal(first.stdout, table);
+      assert.doesNotMatch(first.stderr, /ACTQL_E_CLEANUP_PENDING/u);
+      const path = join(project, '.actql', stateDirectory, journalDatabaseFile);
+      const original = nativeCapacityRunRecords(path);
+      const runs = original.filter(row => row.namespace === 'client_runs');
+      assert.equal(runs.length, 1);
+      const saved = JSON.parse(Buffer.from(String(runs[0]!.body), 'hex').toString('utf8')) as {run_definition: string};
+      const {run_id: id} = JSON.parse(saved.run_definition) as {run_id: string};
+      const cold = await cli(['result', id, '--format', 'jsonl'], project);
+      assert.notEqual(first.pid, cold.pid);
+      assert.equal(cold.code, 0);
+      assert.equal(cold.stdout, jsonl);
+      assert.doesNotMatch(cold.stderr, /ACTQL_E_CLEANUP_PENDING/u);
+      assert.deepEqual(nativeCapacityRunRecords(path), original);
+      const journal = new DatabaseSync(path, {readOnly: true});
+      try {
+        const deliveries = journal.prepare("SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'delivery_record_head'").all();
+        assert.equal(deliveries.length, 2);
+        for (const {body} of deliveries) {
+          const receipt = JSON.parse(String(body));
+          assert.equal(receipt.state, 'succeeded');
+          assert.deepEqual(receipt.cleanup_owner_cids, []);
+          assert.equal(receipt.confirmed_byte_count, Buffer.byteLength(jsonl));
+          assert.equal(receipt.delivered_sha256, createHash('sha256').update(jsonl).digest('hex'));
+        }
+      } finally {
+        journal.close();
+      }
+    }
+  }
+}
+
 export async function observeNativeNamedResults({root, cli}: RootCli) {
   const project = join(root, 'named-results');
   await cli(['init', '--template', 'source-free', project], root);
@@ -1841,6 +1889,8 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     diagnoseFailure = () => observeFreshSubmissionFailureDiagnostic({
       root: join(root, 'submission-failure-diagnostic'), cli, environment: env});
     assert.equal((await cli(['--version'], root)).stdout, `${manifest.cohort.packageVersion}\n`);
+    await phase('Native default SQL and AQL tables and cold JSONL delivery', () =>
+      observeNativeDefaultTables({root, cli}));
     const mockInitialization = await observeNativeInitializationSupport({root, cli});
     const catalogOnlyMockRefusal = await observeCatalogOnlyMockRefusal({root, cli});
     const plainInitialization = await observeTimingEnabledPlainInitialization({root, cli, environment: env});

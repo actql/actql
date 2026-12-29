@@ -80,6 +80,7 @@ struct NativeResultAccessSession {
   service : NativeResultAccessService
   request : NativeResultAccessRequest
   resolved : @store.NativeCommittedResult
+  schema_wire : String
   clock_contract_cid : String
   delivery : @store.ResultDelivery
   mut closed : Bool
@@ -460,10 +461,32 @@ pub fn open_native_result_access(
     service,
     request,
     resolved,
+    schema_wire,
     clock_contract_cid,
     delivery,
     closed: false,
   })
+}
+
+///|
+/// Project the schema already validated for this exact open stream. The
+/// caller cannot select a different Store, field order or Result generation.
+pub fn NativeResultAccessSession::presentation_schema(
+  self : Self,
+) -> (@publication.ResultMaterialSchema, Int64)? {
+  guard !self.closed && self.request.format == "jsonl" else { return None }
+  let original = self.resolved.read
+  let service = self.service
+  @publication.prepare_result_material_schema(
+    self.schema_wire,
+    original.result_fields,
+    Int32::max(service.max_wire_bytes, service.max_row_bytes),
+    service.max_nodes,
+    service.max_depth,
+    original.result_fields.length(),
+  )
+  .to_option()
+  .map(schema => (schema, original.row_count))
 }
 
 ///|

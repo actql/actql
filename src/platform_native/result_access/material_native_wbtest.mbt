@@ -125,11 +125,6 @@ test "Native material retains typed rows only from the original admitted session
 }
 
 ///|
-test "Native bounded SDK row receiver separates delivery from stdout authorization" {
-  check_native_material_session("jsonl", "python-local-read")
-}
-
-///|
 test "Native table output continues only the unwritten suffix" {
   let offers : Array[(Int32, Bytes, Int32, Int32)] = []
   let table = b"abcde-extra"

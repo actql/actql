@@ -56,6 +56,7 @@ pub fn NativeResultAccessSession::confirm_chunk(Self) -> Result[Int64, NativeRes
 pub fn NativeResultAccessSession::confirm_sink_finished(Self) -> Result[@publication_store.NativeResultDeliverySuccess, NativeResultAccessIssue]
 pub fn NativeResultAccessSession::matches_original(Self, @publication_store.Store, NativeResultAccessRequest) -> Bool
 pub fn NativeResultAccessSession::next(Self, Int32) -> Result[@publication_store.NativePublicationDeliveryChunk, NativeResultAccessIssue]
+pub fn NativeResultAccessSession::presentation_schema(Self) -> (@run_publication.ResultMaterialSchema, Int64)?
 pub fn NativeResultAccessSession::terminate(Self, Int32?, Bool, String, Int32?, String?) -> Result[@publication_store.NativeResultDeliveryFailure, NativeResultAccessIssue]
 
 pub(all) struct NativeResultDeliveryAuthorization {

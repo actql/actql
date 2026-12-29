@@ -436,9 +436,6 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
     stop("LocalResultFileOriginalNotSelected")
   }
   let table = presentation == "table"
-  if table && configuration.adopted_sdk() is None {
-    stop("LocalResultMaterialOriginalNotSelected")
-  }
   let format = if table { "jsonl" } else { presentation }
   let physical = self.host.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")

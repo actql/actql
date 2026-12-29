@@ -337,21 +337,14 @@ fn local_admitted_result_stream(
   retained~ : LocalCommandBusinessOriginal,
   captured_selection~ : @local_host.NativeClientOriginalRunSelection,
   geometry~ : @local_host.NativeLocalResultDeliveryGeometry,
-  material~ : @local_result.NativeResultMaterialReceiver? = None,
+  table~ : LocalTableDisplay?,
 ) -> String raise ClientStop {
   let attempt_id = request.attempt_id
   guard retained.store is Some(actual) &&
     physical_equal(actual, store) &&
     retained.operation is Some(_) &&
     retained.store_root_operation is Some(_) &&
-    (
-      retained.result_binding is None ||
-      (
-        material is Some(_) &&
-        retained.result_binding is Some(prior) &&
-        physical_equal(prior, binding)
-      )
-    ) &&
+    retained.result_binding is None &&
     retained.result_service is None &&
     retained.result_session is None &&
     retained.result_sink is None &&
@@ -407,28 +400,7 @@ fn local_admitted_result_stream(
         }
       }
     },
-    delivery => {
-      if delivery.request != request {
-        return false
-      }
-      if material is None {
-        return true
-      }
-      match
-        binding.authorize_table_output_at_start(
-          selected.request,
-          delivery.request,
-          delivery.observed_at,
-        ) {
-        Ok(_) => true
-        Err(issue) => {
-          if refusal.val is None {
-            refusal.val = Some(issue)
-          }
-          false
-        }
-      }
-    },
+    delivery => delivery.request == request,
     authorize_lookup=Some(queried => {
       queried.namespace_id == request.namespace_id &&
       queried.authority_scope_cid == request.authority_scope_cid &&
@@ -557,38 +529,7 @@ fn local_admitted_result_stream(
   }
   // Retain the acquired session before sink construction or another callback.
   retained.result_session = Some(session)
-  if material is Some(receiver) {
-    match receiver.attach(session) {
-      Err(_) =>
-        stop("LocalResultMaterialSessionUnavailable attempt-id=" + attempt_id)
-      Ok(_) => ()
-    }
-    while true {
-      match receiver.poll() {
-        Ok(true) => break
-        Ok(false) => ()
-        Err(_) => {
-          if refusal.val is Some(issue) {
-            stop(local_read_issue(issue) + " attempt-id=" + attempt_id)
-          }
-          stop("LocalResultMaterialReadUnknown attempt-id=" + attempt_id)
-        }
-      }
-    }
-    // The table writes directly to the descriptor. Drain any earlier stdio bytes first.
-    if !flush_stdout_ffi() {
-      stop("LocalResultTableOutputUnknown attempt-id=" + attempt_id)
-    }
-    match receiver.write_table(geometry.row_bytes) {
-      Err(_) => stop("LocalResultTableOutputUnknown attempt-id=" + attempt_id)
-      Ok(_) => ()
-    }
-    if receiver.close() is Err(_) {
-      stop("LocalReadSessionCleanupPending attempt-id=" + attempt_id)
-    }
-    return ""
-  }
-  let sink_result = native_local_stdout_sink(session, max_output)
+  let sink_result = native_local_stdout_sink(session, max_output, table~)
   let sink = match sink_result {
     Ok(value) => value
     Err(_) => {
@@ -606,8 +547,14 @@ fn local_admitted_result_stream(
     match sink.poll() {
       Ok(SinkProgress) => ()
       Ok(SinkComplete(_)) => break
-      Ok(SinkFailed(_, _)) => {
-        result = Some("LocalReadInterrupted")
+      Ok(SinkFailed(issue, _)) => {
+        result = Some(
+          if issue is SinkOutputLimit {
+            "LocalReadCapacityExceeded"
+          } else {
+            "LocalReadInterrupted"
+          },
+        )
         break
       }
       Err(_) => {
@@ -619,6 +566,9 @@ fn local_admitted_result_stream(
   // Close this exact handle; no new read, repeated write or receipt retry.
   if sink.close() is Err(_) {
     stop("LocalReadSessionCleanupPending attempt-id=" + attempt_id)
+  }
+  if table is Some(display) && display.failure is Some(reason) {
+    stop(reason + " attempt-id=" + attempt_id)
   }
   if result is Some(reason) {
     if refusal.val is Some(issue) {

@@ -4011,15 +4011,12 @@ type NativeLocalReadPolicyBinding
 pub fn NativeLocalReadPolicyBinding::admit_read(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[@result_access.NativeResultReadAdmission, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::authorize_read_request(Self, @run_publication_host.ClientRequestIdentity, @result_access.NativeResultAccessRequest, String, max_output_bytes? : Int64?) -> Result[Unit, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::authorize_selected_result_lookup(Self, @run_publication_host.ClientRequestIdentity, @result_access.NativeResultAccessRequest, String) -> Result[Unit, NativeLocalReadBindingIssue]
-pub fn NativeLocalReadPolicyBinding::authorize_table_output_at_start(Self, @run_publication_host.ClientRequestIdentity, @result_access.NativeResultAccessRequest, String) -> Result[Unit, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::close_file_output(Self) -> Result[Unit, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::describe_saved_result_in_original_read(Self, NativeClientOriginalRunSelection, @publication_store.Store, String, @run_publication_host.ClientSavedResultReadRequest, String, () -> String?, @actql/actql/run_publication.CommittedPublicationLimits) -> Result[String, String]
 pub fn NativeLocalReadPolicyBinding::disclosure_parameters(Self) -> Result[NativeLocalReadDisclosureParameters, NativeLocalReadBindingIssue]
-pub fn NativeLocalReadPolicyBinding::for_sdk_table(Self, NativeLocalRunPolicyBinding) -> Result[Self, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::installed_original_result_read_selected(Self) -> Bool
 pub fn[Cause] NativeLocalReadPolicyBinding::lookup_saved_delivery_wire_in_original_read(Self, NativeClientOriginalRunSelection, @publication_store.Store, String, @run_publication_host.ClientSavedResultReadRequest, String, (NativeSavedResultCause) -> Cause) -> Result[String, @run_publication_host.ClientSavedResultReadIssue[Cause]]
 pub fn NativeLocalReadPolicyBinding::lookup_submitted_result_delivery_in_original_read(Self, NativeClientOriginalRunSelection, @result_access.NativeResultAccessService, @result_access.NativeResultAccessRequest, String, Double) -> Result[@publication_store.NativeResultDeliveryLookup?, NativeLocalReadBindingIssue]
-pub fn NativeLocalReadPolicyBinding::prepare_material_receiver(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultAccessRequest, String, String, Int32, Int32, Int32, Int32) -> Result[@result_access.NativeResultMaterialReceiver, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::prepare_publication_read_admission(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[(@result_access.NativeResultReadAdmission, @publication_store.NativePublicationFirstDeliveryEvidence), NativeLocalReadBindingIssue]
 pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(Self, NativeClientOriginalRunSelection, @publication_store.Store, String, @run_publication_host.ClientSavedResultReadRequest, String, (NativeSavedResultCause) -> Cause, file? : (String, String, String)?) -> NativeSavedResultReadObservation[Cause]
 pub fn NativeLocalReadPolicyBinding::renew_configured_https_delivery_in_original_read(Self, Bytes) -> Result[Self, NativeLocalReadBindingIssue]
@@ -4052,7 +4049,6 @@ pub(all) enum NativeLocalReadSink {
   Stdout
   Material
   File
-  SDKRows
 }
 
 type NativeLocalReadTransfer

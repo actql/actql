@@ -1512,7 +1512,7 @@ pub fn recovered_content_issuer_kind(String, @value_admission.ReferenceLimits) -
 
 pub fn release_model_capture_bundle_read(ModelCaptureBundleRead) -> Bool
 
-pub fn render_result_material_table(ResultMaterialSchema, Array[ResultMaterialRow], Int32, Int32) -> Result[String, ResultMaterialIssue]
+pub fn render_result_material_table(ResultMaterialSchema, Array[ResultMaterialRow], Int32, Int32, reserve_output? : (Int64) -> Bool) -> Result[String, ResultMaterialIssue]
 
 pub fn resolve_run_local_result_context(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue) -> Result[(String, String, String), RunLocalResultEvidenceIssue]
 

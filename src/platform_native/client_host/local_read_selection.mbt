@@ -82,7 +82,6 @@ pub(all) enum NativeLocalReadSink {
   Stdout
   Material
   File
-  SDKRows
 }
 
 ///|

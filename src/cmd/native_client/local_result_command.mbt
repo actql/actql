@@ -110,14 +110,7 @@ fn LocalCommandResultOriginal::deliver(
       stop("LocalOriginalRunUnavailable")
     }),
   }
-  let binding = if table {
-    match self.binding.for_sdk_table(self.policy) {
-      Ok(value) => value
-      Err(issue) => stop(local_read_issue(issue))
-    }
-  } else {
-    self.binding
-  }
+  let binding = self.binding
   let parameters = match binding.disclosure_parameters() {
     Ok(value) => value
     Err(issue) => stop(local_read_issue(issue))
@@ -159,47 +152,6 @@ fn LocalCommandResultOriginal::deliver(
     stop("ResultAccessDenied")
   }
   let geometry = binding.saved_result_delivery_geometry(max_output)
-  let material = if table {
-    guard self.owner.business is Some(business) &&
-      business.result_binding is None &&
-      business.result_material is None else {
-      stop("LocalReadOriginalCustodyUnavailable")
-    }
-    // The original command owns both the bounded SDK row frame and the table.
-    business.result_binding = Some(binding)
-    let bytes = max_output
-    let quote = local_host_metadata_price(
-      local_host_metadata_units(
-        3L * bytes + 1000L,
-        4L * bytes + 1000L,
-        3L * bytes,
-        3L * bytes,
-      ),
-    )
-    command_preparation_result(
-      self.owner.prepare_host_metadata(quote, quote),
-      stage=Some("SDK table rows"),
-    )
-    let receiver = match
-      binding.prepare_material_receiver(
-        selected.request,
-        store,
-        request,
-        local_generation_cid(crypto),
-        local_utc_now(),
-        1000,
-        geometry.row_bytes,
-        128,
-        geometry.chunk_bytes.min(geometry.row_bytes),
-      ) {
-      Ok(value) => value
-      Err(issue) => stop(local_read_issue(issue))
-    }
-    business.result_material = Some(receiver)
-    Some(receiver)
-  } else {
-    None
-  }
   match
     binding.authorize_read_request(
       selected.request,
@@ -220,7 +172,11 @@ fn LocalCommandResultOriginal::deliver(
     retained=self.owner.business.unwrap(),
     captured_selection=original,
     geometry~,
-    material~,
+    table=if table {
+      Some(LocalTableDisplay::new(self.owner, geometry.row_bytes))
+    } else {
+      None
+    },
   )
 }
 

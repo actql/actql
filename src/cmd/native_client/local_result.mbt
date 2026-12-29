@@ -21,12 +21,26 @@ fn write_native_result_stdout(
 fn native_local_stdout_sink(
   session : @local_result.NativeResultAccessSession,
   max_output_bytes : Int64,
+  table~ : LocalTableDisplay? = None,
 ) -> Result[@local_result.NativeResultSink, @local_result.NativeResultSinkIssue] {
+  if table is Some(display) {
+    display.shape = session.presentation_schema()
+  }
   @local_result.install_native_result_sink(
     session,
     16384,
     max_output_bytes,
-    write_native_result_stdout,
-    () => flush_stdout_ffi(),
+    bytes => {
+      match table {
+        None => write_native_result_stdout(bytes)
+        Some(display) => display.accept(bytes)
+      }
+    },
+    () => {
+      match table {
+        None => flush_stdout_ffi()
+        Some(display) => display.finish()
+      }
+    },
   )
 }

@@ -447,7 +447,6 @@ fn NativeLocalHostConnection::validate_read_evidence(
     selection_cid: read_cid,
     material_receiver: None,
     material_original,
-    table_stdout: None,
     file_destination: None,
     file_original,
     upgrade_packet: upgrade.map(value => value.packet),

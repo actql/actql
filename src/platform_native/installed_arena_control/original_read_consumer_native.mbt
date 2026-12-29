@@ -424,7 +424,15 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
       other_execution + execution,
       placement,
     ) {
-    Err(Accounting(@resources.Resource(@resources.InvalidLimits)) as issue) if optional_limit =>
+    Err(
+      Accounting(
+        @resources.Resource(
+          @resources.InvalidLimits
+          | @resources.RetentionLimit
+          | @resources.ExecutionLimit,
+        ),
+      ) as issue,
+    ) if optional_limit =>
       // The existing backing check declines this limit before physical placement.
       return Err(Domain(issue))
     Err(issue) => {

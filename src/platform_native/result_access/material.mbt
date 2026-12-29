@@ -7,7 +7,7 @@ struct NativeResultMaterialReceiver {
   resolved : @store.NativeCommittedResult
   identity : NativeResultMaterialIdentity
   schema : @publication.ResultMaterialSchema
-  frames : NativeResultMaterialFrames
+  frames : @publication.DurableResultRowFrames
   rows : Array[@publication.ResultMaterialRow]
   max_bytes : Int32
   max_rows : Int32
@@ -19,20 +19,6 @@ struct NativeResultMaterialReceiver {
   mut completed : Bool
   mut table_attempted : Bool
   mut closed : Bool
-}
-
-///|
-priv enum NativeResultMaterialFrames {
-  MaterialJSON(@publication.DurableResultRowFrames)
-  SDKRows(NativeResultSDKRowFrames)
-}
-
-///|
-// SDK serialization emits one checked object and one LF per row. Retain only
-// the existing row limit while waiting for the delimiter of a split chunk.
-priv struct NativeResultSDKRowFrames {
-  incomplete : Array[Byte]
-  mut length : Int32
 }
 
 ///|
@@ -75,13 +61,11 @@ pub fn prepare_native_result_material_receiver(
   max_depth : Int32,
   allowed_policy_cids : Array[String],
 ) -> Result[NativeResultMaterialReceiver, NativeResultMaterialIssue] {
-  let sdk_rows = request.format == "jsonl" &&
-    request.purpose == "python-local-read"
   if !valid_request(request) ||
-    (request.format != "json" && !sdk_rows) ||
+    request.format != "json" ||
     !valid_cid(receiver_cid) ||
     max_bytes < 1 ||
-    max_bytes > (if sdk_rows { 65536 } else { 16777216 }) ||
+    max_bytes > 16777216 ||
     max_rows < 0 ||
     max_row_bytes < 1 ||
     max_row_bytes.to_int64() > max_bytes ||
@@ -134,20 +118,16 @@ pub fn prepare_native_result_material_receiver(
     Ok(value) => value
     Err(issue) => return Err(MaterialSchema(issue))
   }
-  let frames = if sdk_rows {
-    SDKRows({ incomplete: Array::make(max_row_bytes, 0x00), length: 0, })
-  } else {
-    match
-      @publication.prepare_durable_result_row_frames(
-        max_bytes,
-        max_rows.to_int64(),
-        max_row_bytes,
-        max_depth,
-        chunk_bytes,
-      ) {
-      Ok(value) => MaterialJSON(value)
-      Err(issue) => return Err(MaterialFrame(issue))
-    }
+  let frames = match
+    @publication.prepare_durable_result_row_frames(
+      max_bytes,
+      max_rows.to_int64(),
+      max_row_bytes,
+      max_depth,
+      chunk_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(MaterialFrame(issue))
   }
   Ok({
     store,
@@ -222,10 +202,7 @@ fn NativeResultMaterialReceiver::accept(
   if self.closed || self.finished || self.primary is Some(_) {
     return SinkChunkFailed(0, 0)
   }
-  let admitted = match self.frames {
-    MaterialJSON(frames) => self.accept_material_json(frames, bytes)
-    SDKRows(frames) => self.accept_sdk_rows(frames, bytes)
-  }
+  let admitted = self.accept_material_json(self.frames, bytes)
   match admitted {
     Ok(_) => SinkChunkConfirmed
     Err(issue) => {
@@ -255,56 +232,17 @@ fn NativeResultMaterialReceiver::accept_material_json(
 }
 
 ///|
-fn NativeResultMaterialReceiver::accept_sdk_rows(
-  self : NativeResultMaterialReceiver,
-  frames : NativeResultSDKRowFrames,
-  bytes : Bytes,
-) -> Result[Unit, NativeResultMaterialIssue] {
-  for byte in bytes {
-    if byte == 0x0a {
-      if self.rows.length() >= self.max_rows ||
-        self.rows.length().to_int64() >= self.resolved.read.row_count {
-        return Err(MaterialFrame(@publication.DurableRowFrameRowLimit))
-      }
-      let wire = @utf8.decode(
-        Bytes::from_array(
-          Array::makei(frames.length, index => frames.incomplete[index]),
-        ),
-      ) catch {
-        _ => return Err(MaterialFrame(@publication.DurableRowFrameInvalidUtf8))
-      }
-      match @publication.admit_result_material_row(self.schema, wire) {
-        Ok(row) => self.rows.push(row)
-        Err(issue) => return Err(MaterialSchema(issue))
-      }
-      frames.length = 0
-    } else {
-      if frames.length >= frames.incomplete.length() {
-        return Err(MaterialFrame(@publication.DurableRowFrameRowSizeLimit))
-      }
-      frames.incomplete[frames.length] = byte
-      frames.length += 1
-    }
-  }
-  Ok(())
-}
-
-///|
 fn NativeResultMaterialReceiver::finish(
   self : NativeResultMaterialReceiver,
 ) -> Bool {
   if self.closed || self.primary is Some(_) || self.finished {
     return false
   }
-  let frame_issue = match self.frames {
-    MaterialJSON(frames) =>
-      match @publication.finish_durable_result_row_frames(frames) {
-        Ok(summary) if summary.rows == self.rows.length().to_int64() => None
-        Ok(_) => Some(MaterialSchema(@publication.MaterialInvalidRow))
-        Err(issue) => Some(MaterialFrame(issue))
-      }
-    SDKRows(frames) if frames.length == 0 => None
-    SDKRows(_) => Some(MaterialFrame(@publication.DurableRowFrameIncomplete))
+  let frame_issue = match
+    @publication.finish_durable_result_row_frames(self.frames) {
+    Ok(summary) if summary.rows == self.rows.length().to_int64() => None
+    Ok(_) => Some(MaterialSchema(@publication.MaterialInvalidRow))
+    Err(issue) => Some(MaterialFrame(issue))
   }
   if frame_issue is Some(_) {
     self.primary = frame_issue
@@ -467,11 +405,7 @@ pub fn NativeResultMaterialReceiver::close(
     }
   }
   self.rows.clear()
-  match self.frames {
-    MaterialJSON(frames) =>
-      @publication.cancel_durable_result_row_frames(frames)
-    SDKRows(frames) => frames.incomplete.clear()
-  }
+  @publication.cancel_durable_result_row_frames(self.frames)
   self.sink = None
   self.session = None
   self.closed = true

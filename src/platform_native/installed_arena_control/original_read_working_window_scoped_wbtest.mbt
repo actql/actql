@@ -76,6 +76,31 @@ test "same original Native Read checks its fixed room before resize and construc
   let before = host
     .observe_domain_inventory(domain)
     .unwrap_or_else(() => abort("Native Read stage: observe-before"))
+  // A presentation refusal before any resize must preserve the Read for
+  // acknowledgement and cleanup of the same Store.
+  assert_true(
+    host.prepare_domain_original_read_construction(
+      read,
+      8L * mib,
+      0L,
+      1L,
+      optional_limit=true,
+    )
+    is Err(Domain(Accounting(@resources.Resource(@resources.RetentionLimit)))),
+  )
+  assert_true(
+    host.prepare_domain_original_read_construction(
+      read,
+      0L,
+      32L * mib,
+      1L,
+      optional_limit=true,
+    )
+    is Err(Domain(Accounting(@resources.Resource(@resources.ExecutionLimit)))),
+  )
+  host.require_domain_original_read_consumer_current(consumer).unwrap()
+  assert_eq(consumer.retained_bytes, 131072L)
+  assert_eq(consumer.execution_bytes, mib)
   let (header, _, _, _, _) = @resources.managed_allocator_geometry().unwrap()
   host
   .prepare_domain_original_read_construction(

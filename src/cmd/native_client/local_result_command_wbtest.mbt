@@ -353,3 +353,51 @@ fn local_result_store_close(
     stop("LocalReadStoreCleanupPending attempt-id=" + attempt_id)
   }
 }
+
+///|
+test "table output funds the exact displayed bytes and refuses one byte short before printing" {
+  let schema = @publication.prepare_result_material_schema(
+    "{\"n\":{\"type\":\"number\",\"nullable\":false}}",
+    ["n"],
+    1024,
+    128,
+    32,
+    1,
+  ).unwrap()
+  let row = @publication.admit_result_material_row(schema, "{\"n\":42}").unwrap()
+  let rows = Array::make(1001, row)
+  let expected = "n\n--\n" + "42\n".repeat(1001)
+  let charges : Array[Int64] = []
+  let reserve = bytes => {
+    charges.push(bytes)
+    true
+  }
+  assert_eq(
+    @publication.render_result_material_table(
+      schema,
+      rows,
+      rows.length(),
+      expected.length() - 1,
+      reserve_output=reserve,
+    ),
+    Err(MaterialOutputLimit),
+  )
+  assert_true(charges.is_empty())
+  assert_eq(
+    @publication.render_result_material_table(
+      schema,
+      rows,
+      rows.length(),
+      expected.length(),
+      reserve_output=reserve,
+    ),
+    Ok(expected),
+  )
+  assert_eq(charges, [expected.length().to_int64()])
+  assert_eq(
+    @publication.render_result_material_table(schema, [], 0, 4, reserve_output=_ => {
+      false
+    }),
+    Err(MaterialOutputLimit),
+  )
+}

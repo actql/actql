@@ -109,27 +109,3 @@ fn NativeLocalReadPolicyBinding::read_authorized_run(
       })
   }
 }
-
-///|
-/// Authorize the table's stdout selection before its material delivery starts.
-pub fn NativeLocalReadPolicyBinding::authorize_table_output_at_start(
-  self : NativeLocalReadPolicyBinding,
-  original : @host.ClientRequestIdentity,
-  request : @result_access.NativeResultAccessRequest,
-  observed_at : String,
-) -> Result[Unit, NativeLocalReadBindingIssue] {
-  guard self.material_receiver is Some(_) else {
-    return Err(AuthorizationDenied)
-  }
-  match (self.selection.sink, self.table_stdout) {
-    (Material, None) if self.selection.purpose == "cli-table" => Ok(())
-    (SDKRows, Some((stdout, _))) =>
-      stdout.authorize_read_request(
-        original,
-        { ..request, purpose: stdout.selection.purpose, },
-        observed_at,
-        max_output_bytes=Some(self.selection.max_bytes),
-      )
-    _ => Err(AuthorizationDenied)
-  }
-}

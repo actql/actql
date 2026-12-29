@@ -184,6 +184,7 @@ pub fn render_result_material_table(
   rows : Array[ResultMaterialRow],
   max_rows : Int32,
   max_output_bytes : Int32,
+  reserve_output~ : (Int64) -> Bool = _ => true,
 ) -> Result[String, ResultMaterialIssue] {
   if max_rows < 0 || max_output_bytes < 1 || rows.length() > max_rows {
     return Err(MaterialInvalidLimits)
@@ -217,7 +218,17 @@ pub fn render_result_material_table(
       total + width.to_int64()
     }) +
     2L * (widths.length() - 1).to_int64()
-  if line_bytes > max_output_bytes.to_int64() / (rows.length().to_int64() + 2L) {
+  // The last column has no trailing padding, including on the header.
+  let last = widths.length() - 1
+  let prefix = line_bytes - widths[last].to_int64()
+  let mut total = line_bytes + prefix + headers[last].length().to_int64()
+  for cells in rendered {
+    if total > max_output_bytes.to_int64() {
+      return Err(MaterialOutputLimit)
+    }
+    total += prefix + cells[last].length().to_int64()
+  }
+  if total > max_output_bytes.to_int64() || !reserve_output(total) {
     return Err(MaterialOutputLimit)
   }
   let out = StringBuilder()

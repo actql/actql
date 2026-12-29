@@ -5,6 +5,7 @@ fn LocalCommandPreparationOriginal::prepare_host_metadata(
   self : Self,
   retained : Int64,
   execution : Int64,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
     self.read is Some(read) &&
@@ -40,6 +41,7 @@ fn LocalCommandPreparationOriginal::prepare_host_metadata(
       total_retained,
       total_execution,
       Int64::max(retained, execution),
+      optional_limit~,
     )
     .map_err(issue => CommandRead(issue))
   if result is Ok(_) {
