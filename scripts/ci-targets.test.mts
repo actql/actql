@@ -1921,6 +1921,7 @@ test('Source distribution and external REST acceptance use the prepared packages
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
   const savedGeometry = '--saved-result-read-geometry';
   const orderedFileCli = '--ordered-file-model-effect-cli';
+  const fileEffectWithUnusedModel = '--file-effect-with-unused-model';
   const orderedFileModelReplyLoss = '--ordered-file-model-reply-loss';
   const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git', 'mkdir']);
   const interopCalls = interop.map(step => {
@@ -1933,7 +1934,8 @@ test('Source distribution and external REST acceptance use the prepared packages
     assert.deepEqual(commands[0]!.argv, ['rev-parse', 'HEAD']);
     const invocation = commands[1]!.argv;
     assert(invocation.includes(revision));
-    const ordinaryOnly = [savedGeometry, orderedFileCli, orderedFileModelReplyLoss].includes(invocation.at(-1)!);
+    const ordinaryOnly = [savedGeometry, orderedFileCli, fileEffectWithUnusedModel, orderedFileModelReplyLoss]
+      .includes(invocation.at(-1)!);
     assert.equal(step.if, ordinaryOnly
       ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}"
       : rest[0]!.if, step.name);
@@ -1950,6 +1952,7 @@ test('Source distribution and external REST acceptance use the prepared packages
     ['--joined-https-model-lease'],
     ['--ordered-file-model-effect'],
     [orderedFileCli],
+    [fileEffectWithUnusedModel],
     [orderedFileModelReplyLoss],
     ['--ordered-mock-model-effect'],
     ['--ordered-mock-model-effect-three-stage'],
@@ -1968,7 +1971,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(nativeStage >= 0 && composition.steps.indexOf(entryUnknown[0]!) > nativeStage);
   const unclassified = '--model-approval-cli-unclassified-site-only';
   const allRuns = Object.values(jobs).flatMap(job => (job.steps ?? []).map(step => step.run)).join('\n');
-  for (const selection of [savedGeometry, unclassified]) {
+  for (const selection of [savedGeometry, unclassified, fileEffectWithUnusedModel]) {
     assert.equal(allRuns.split(selection).length - 1, 1, selection);
   }
   const refused = composition.steps.filter(step => step.run?.includes(unclassified));

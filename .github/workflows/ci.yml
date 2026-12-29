@@ -1385,6 +1385,13 @@ jobs:
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --ordered-file-model-effect-cli
+      - name: Exercise File Effect with an unused registered Model through the installed CLI and SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        run: |
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --file-effect-with-unused-model
       - name: Exercise ordered File Model Effect after the second Model reply is lost
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
         run: |
