@@ -49,8 +49,6 @@ pub fn bind_dispatch_admission(Execution, @run_publication_host.ClientInferDispa
 
 pub fn bind_egress_admission(Execution, @run_publication_host.ClientInferEgressAdmission) -> Result[Unit, Issue]
 
-pub fn bind_issued_invocation(Execution, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, ObservationIssuance) -> Result[InvocationBinding, InvocationBindingIssue]
-
 pub fn bind_model_dispatch(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, (@model_execution.ModelCallEntry) -> Bool) -> Result[Unit, InvocationBindingIssue]
 
 pub fn bind_model_entry_persistence(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, (@model_execution.ModelCallEntry) -> @model_execution.ModelCallEntryPersistence?) -> Result[Unit, InvocationBindingIssue]
@@ -132,12 +130,6 @@ pub fn grow_original_infer_publication_capacity(Execution, @model_execution.Orig
 pub fn handoff_pending(Execution) -> Bool
 
 pub fn identity_pending(Execution) -> Bool
-
-pub fn invocation_binding_invocation(InvocationBinding) -> @run_publication.PublicationContract?
-
-pub fn invocation_binding_observation(InvocationBinding) -> @run_publication.RunEvidenceValue?
-
-pub fn invocation_binding_output(InvocationBinding) -> @execution_relation.CompletedOutput?
 
 pub fn invocation_evidence(Execution, Int32) -> @run_publication.RunEvidenceValue?
 
@@ -288,8 +280,6 @@ pub fn prepared_observation_issuance_metadata_bytes(ObservationIssuanceLimits, o
 pub fn project_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int32, Int64, Int64, Int32) -> Result[(String, Int64, Int64), Issue]
 
 pub fn read_saved_input_scope(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, Int32, @run_publication_host.ClientInferPlanGraph, String, String, () -> Bool) -> Result[@run_publication_host.ClientInferSavedCallScope, @run_publication_host.ClientInferCallScopeIssue]
-
-pub fn release_invocation_binding(InvocationBinding) -> Bool
 
 pub fn release_original_infer_publication_capacity(@model_execution.OriginalModelPublicationCapacity) -> Result[Bool, Issue]
 
@@ -449,18 +439,10 @@ pub(all) struct IdentityLimits {
   workspace : Int32
 }
 
-pub struct InvocationBinding {
-  output_use : OutputUse
-  observation : @run_publication.RunEvidenceValue
-  invocation : @run_publication.PublicationContract
-  issuance : ObservationIssuance
-}
-
 #derive(Eq, @debug.Debug)
 pub(all) enum InvocationBindingIssue {
   ForeignRun
   IncompleteExecution
-  UnverifiedSlots
   Evidence(@run_publication.RunEvidenceValueIssue)
 }
 
@@ -535,7 +517,6 @@ pub struct ObservationIssuance {
   mut token : @bounded_execution.Token
   mut accepted : Bool
   mut reclaimed : Bool
-  mut uses : Int32
 }
 
 pub(all) struct ObservationIssuanceLimits {

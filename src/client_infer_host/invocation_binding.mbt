@@ -9,19 +9,10 @@ struct ExecutionRunBinding {
 }
 
 ///|
-pub struct InvocationBinding {
-  output_use : OutputUse
-  observation : @publication.RunEvidenceValue
-  invocation : @publication.PublicationContract
-  issuance : ObservationIssuance
-}
-
-///|
 #derive(Eq, Debug)
 pub(all) enum InvocationBindingIssue {
   ForeignRun
   IncompleteExecution
-  UnverifiedSlots
   Evidence(@publication.RunEvidenceValueIssue)
 }
 
@@ -164,53 +155,4 @@ pub fn issued_attachment_admission(
 ) -> Result[@publication.RunEvidenceValue?, @model.ModelExecutionIssue] {
   guard active.model is Some(model) else { return Err(@model.OutputIdentity) }
   @model.model_execution_issued_attachment_admission(model, slot)
-}
-
-///|
-/// Independent publication custody does not revoke another output consumer.
-pub fn invocation_binding_output(
-  binding : InvocationBinding,
-) -> @relation.CompletedOutput? {
-  if !invocation_binding_available(binding) {
-    return None
-  }
-  output(binding.output_use)
-}
-
-///|
-fn invocation_binding_available(binding : InvocationBinding) -> Bool {
-  !binding.output_use.released &&
-  !binding.output_use.owner.reclaimed &&
-  observation_issuance_value(binding.issuance) is Some(_)
-}
-
-///|
-pub fn invocation_binding_observation(
-  binding : InvocationBinding,
-) -> @publication.RunEvidenceValue? {
-  if !invocation_binding_available(binding) {
-    None
-  } else {
-    Some(binding.observation)
-  }
-}
-
-///|
-pub fn invocation_binding_invocation(
-  binding : InvocationBinding,
-) -> @publication.PublicationContract? {
-  if !invocation_binding_available(binding) {
-    None
-  } else {
-    Some(binding.invocation)
-  }
-}
-
-///|
-pub fn release_invocation_binding(binding : InvocationBinding) -> Bool {
-  if !release_output(binding.output_use) {
-    return false
-  }
-  binding.issuance.uses -= 1
-  true
 }

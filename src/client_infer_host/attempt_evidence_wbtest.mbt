@@ -427,9 +427,7 @@ test "stored attempt leaves replay without a provider and reject proof substitut
       16384,
     ).unwrap()
     let replay = restored_slots_start(read)
-    let (replay_compiled, replay_definition) = invocation_fixture_compiled(
-      replay,
-    )
+    invocation_fixture_compiled(replay) |> ignore
     assert_true(@model.release_model_slot_replay(read))
     let terminal = fixture_finish(replay)
     if altered != "none" {
@@ -476,11 +474,14 @@ test "stored attempt leaves replay without a provider and reject proof substitut
         @publication.model_observation_slot_at(issued_observation, 0),
         Some(@publication.run_evidence_value_identity(slot)),
       )
-      let binding = bind_issued_invocation(
-        replay, replay_compiled, replay_definition, issued,
-      ).unwrap()
-      assert_true(!cleanup_observation_issuance(issued).unwrap())
-      assert_true(release_invocation_binding(binding))
+      assert_eq(observation_issuance_owner_slot_offset(issued, replay), Some(0))
+      let held = acquire_output(replay).unwrap()
+      assert_true(
+        @relation.completed_cell(output(held).unwrap(), 0, 1)
+        is Some(@relation.Text("failed:timeout")),
+      )
+      assert_false(cleanup(replay).unwrap())
+      assert_true(release_output(held))
       assert_true(cleanup_observation_issuance(issued).unwrap())
     }
     assert_true(cleanup(replay).unwrap())

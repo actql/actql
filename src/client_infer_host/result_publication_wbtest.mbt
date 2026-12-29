@@ -32,7 +32,7 @@ fn publication_result_limits() -> @publication_host.PublicationOutputExportLimit
 }
 
 ///|
-test "checked Infer Result exports keep independent Invocation and output custody" {
+test "checked Infer Result exports keep independent output custody" {
   let calls = Ref(0)
   let active = failed_outcome_start(@model.Timeout, calls)
   assert_eq(
@@ -43,19 +43,12 @@ test "checked Infer Result exports keep independent Invocation and output custod
   )
   evidence_authorize(active)
   assert_true(fixture_finish(active) is Complete(_, ..))
-  let bound = active.run_binding.unwrap()
   let issued = start_observation_issuance(
     active,
     issuance_ledger(65664L),
     issuance_limits(),
   ).unwrap()
   issuance_finish(issued)
-  let binding = bind_issued_invocation(
-    active,
-    bound.compiled,
-    bound.definition,
-    issued,
-  ).unwrap()
   let limits = publication_result_limits()
   let selection = @publication_host.prepare_client_result_transformation(
     active.prepared.unwrap(),
@@ -82,21 +75,20 @@ test "checked Infer Result exports keep independent Invocation and output custod
     ),
   )
   let consumers = [
-    bind_issued_invocation(active, bound.compiled, bound.definition, issued).unwrap(),
-    bind_issued_invocation(active, bound.compiled, bound.definition, issued).unwrap(),
+    acquire_output(active).unwrap(),
+    acquire_output(active).unwrap(),
   ]
   let exports = consumers.map(consumer => {
     let completed = @relation.restrict_completed_output(
-      invocation_binding_output(consumer).unwrap(),
-      () => invocation_binding_output(consumer) is Some(_),
+      output(consumer).unwrap(),
+      () => output(consumer) is Some(_),
     )
     @publication_host.start_client_result_transformation(
       selection, completed, limits,
     ).unwrap()
   })
-  assert_true(release_invocation_binding(binding))
   assert_false(cleanup(active).unwrap())
-  assert_false(cleanup_observation_issuance(issued).unwrap())
+  assert_true(observation_issuance_value(issued) is Some(_))
   for index, publication in exports {
     let mut complete = false
     for _ in 0..<1000 {
@@ -119,12 +111,12 @@ test "checked Infer Result exports keep independent Invocation and output custod
       wire, "[{\"id\":\"a\",\"outcome\":\"failed:timeout\",\"value\":null}]",
     )
     exported.cancel()
-    assert_true(release_invocation_binding(consumers[index]))
-    assert_false(release_invocation_binding(consumers[index]))
-    assert_true(invocation_binding_output(consumers[index]) is None)
+    assert_true(release_output(consumers[index]))
+    assert_false(release_output(consumers[index]))
+    assert_true(output(consumers[index]) is None)
     if index == 0 {
-      assert_true(invocation_binding_output(consumers[1]) is Some(_))
-      assert_false(cleanup_observation_issuance(issued).unwrap())
+      assert_true(output(consumers[1]) is Some(_))
+      assert_true(observation_issuance_value(issued) is Some(_))
       assert_false(cleanup(active).unwrap())
     }
   }
@@ -139,20 +131,14 @@ test "Infer Result selection and cancellation do not invent a task or release an
   let active = failed_outcome_start(@model.Timeout, calls)
   evidence_authorize(active)
   assert_true(fixture_finish(active) is Complete(_, ..))
-  let bound = active.run_binding.unwrap()
   let issued = start_observation_issuance(
     active,
     issuance_ledger(65664L),
     issuance_limits(),
   ).unwrap()
   issuance_finish(issued)
-  let binding = bind_issued_invocation(
-    active,
-    bound.compiled,
-    bound.definition,
-    issued,
-  ).unwrap()
-  let uses = issued.uses
+  let held = acquire_output(active).unwrap()
+  let uses = active.output_uses
   let limits = publication_result_limits()
   let prepared = active.prepared.unwrap()
   assert_true(
@@ -165,7 +151,7 @@ test "Infer Result selection and cancellation do not invent a task or release an
     )
     is Err(MissingResult),
   )
-  assert_eq(issued.uses, uses)
+  assert_eq(active.output_uses, uses)
   let selection = @publication_host.prepare_client_result_transformation(
     prepared,
     0,
@@ -173,10 +159,9 @@ test "Infer Result selection and cancellation do not invent a task or release an
     limits.schema.max_nodes,
     limits.schema.max_depth,
   ).unwrap()
-  let completed = @relation.restrict_completed_output(
-    invocation_binding_output(binding).unwrap(),
-    () => invocation_binding_output(binding) is Some(_),
-  )
+  let completed = @relation.restrict_completed_output(output(held).unwrap(), () => {
+    output(held) is Some(_)
+  })
   let limited = @publication_host.start_client_result_transformation(
     selection,
     completed,
@@ -184,7 +169,7 @@ test "Infer Result selection and cancellation do not invent a task or release an
   ).unwrap()
   assert_true(limited.advance(1) is Err(Output(ResultView(Limit))))
   assert_false(limited.cancel())
-  assert_eq(issued.uses, uses)
+  assert_eq(active.output_uses, uses)
   let surviving = @publication_host.start_client_result_transformation(
     selection, completed, limits,
   ).unwrap()
@@ -198,9 +183,9 @@ test "Infer Result selection and cancellation do not invent a task or release an
   assert_true(pending.advance(1) is Err(Output(Closed)))
   assert_true(surviving.advance(1) is Ok((false, 1)))
   assert_true(surviving.cancel())
-  assert_true(invocation_binding_output(binding) is Some(_))
+  assert_true(output(held) is Some(_))
   assert_false(cleanup(active).unwrap())
-  assert_true(release_invocation_binding(binding))
+  assert_true(release_output(held))
   assert_true(
     @publication_host.start_client_result_transformation(
       selection, completed, limits,

@@ -68,7 +68,6 @@ test "common observation issuer includes every adopted slot and retains custody"
     mixed=true,
   )
   evidence_authorize(active)
-  let bound = active.run_binding.unwrap()
   assert_true(fixture_finish(active) is Complete(_, ..))
   // Declared wire workspace: 16 * 4096 + 2 * 128, not an observed peak.
   let ledger = issuance_ledger(65792L)
@@ -98,31 +97,20 @@ test "common observation issuer includes every adopted slot and retains custody"
       "\"capture_started_at\":null",
     ),
   )
-  let first = bind_issued_invocation(
-    active,
-    bound.compiled,
-    bound.definition,
-    issued,
-  ).unwrap()
-  let second = bind_issued_invocation(
-    active,
-    bound.compiled,
-    bound.definition,
-    issued,
-  ).unwrap()
+  let first = acquire_output(active).unwrap()
+  let second = acquire_output(active).unwrap()
+  assert_eq(observation_issuance_owner_slot_offset(issued, active), Some(0))
+  assert_eq(@relation.completed_row_count(output(first).unwrap()), 2)
+  assert_false(cleanup(active).unwrap())
+  assert_true(release_output(first))
+  assert_false(release_output(first))
+  assert_true(output(first) is None)
+  assert_true(output(second) is Some(_))
   assert_true(
-    physical_equal(invocation_binding_invocation(first).unwrap(), invocation),
+    physical_equal(observation_issuance_value(issued).unwrap().1, invocation),
   )
-  assert_eq(
-    @relation.completed_row_count(invocation_binding_output(first).unwrap()),
-    2,
-  )
-  assert_true(!cleanup_observation_issuance(issued).unwrap())
-  assert_true(release_invocation_binding(first))
-  assert_true(!release_invocation_binding(first))
-  assert_true(!cleanup_observation_issuance(issued).unwrap())
-  assert_true(invocation_binding_output(second) is Some(_))
-  assert_true(release_invocation_binding(second))
+  assert_false(cleanup(active).unwrap())
+  assert_true(release_output(second))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(observation_issuance_value(issued) is None)
@@ -153,22 +141,14 @@ test "observation issuer refuses unproven captures and substituted owners" {
     issuance_ledger(65664L),
     issuance_limits(),
   ).unwrap()
-  let bound = active.run_binding.unwrap()
-  assert_true(
-    bind_issued_invocation(active, bound.compiled, bound.definition, issued)
-    is Err(UnverifiedSlots),
-  )
+  assert_true(observation_issuance_value(issued) is None)
+  assert_true(observation_issuance_owner_slot_offset(issued, active) is None)
   issuance_finish(issued)
   let foreign = failed_outcome_start(@model.Timeout, calls)
-  let (compiled, definition) = invocation_fixture_compiled(foreign)
-  assert_true(
-    bind_issued_invocation(active, compiled, definition, issued)
-    is Err(UnverifiedSlots),
-  )
-  assert_true(
-    bind_issued_invocation(foreign, bound.compiled, bound.definition, issued)
-    is Err(UnverifiedSlots),
-  )
+  invocation_fixture_compiled(foreign) |> ignore
+  assert_eq(observation_issuance_owner_slot_offset(issued, active), Some(0))
+  assert_true(observation_issuance_owner_slot_offset(issued, foreign) is None)
+  assert_true(acquire_output(foreign) is None)
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_true(cancel(foreign))
@@ -339,7 +319,7 @@ test "zero-key saved replay validates its original observation and actual input"
       16384,
     ).unwrap()
     let replay = restored_slots_start(read, rows="[]")
-    let (compiled, definition) = invocation_fixture_compiled(replay)
+    invocation_fixture_compiled(replay) |> ignore
     assert_true(@model.release_model_slot_replay(read))
     let terminal = fixture_finish(replay)
     if changed == "none" {
@@ -355,16 +335,13 @@ test "zero-key saved replay validates its original observation and actual input"
         @publication.run_evidence_value_identity(actual),
         @publication.run_evidence_value_identity(observation),
       )
-      let binding = bind_issued_invocation(
-        replay, compiled, definition, reconstructed,
-      ).unwrap()
       assert_eq(
-        @relation.completed_row_count(
-          invocation_binding_output(binding).unwrap(),
-        ),
-        0,
+        observation_issuance_owner_slot_offset(reconstructed, replay),
+        Some(0),
       )
-      assert_true(release_invocation_binding(binding))
+      let held = acquire_output(replay).unwrap()
+      assert_eq(@relation.completed_row_count(output(held).unwrap()), 0)
+      assert_true(release_output(held))
       assert_true(cleanup_observation_issuance(reconstructed).unwrap())
     } else {
       guard terminal

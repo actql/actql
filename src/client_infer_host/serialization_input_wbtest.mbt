@@ -234,21 +234,30 @@ test "generated Content and Infer share checked Plan components without syntheti
   let definition = @publication_host.issue_client_compiled_run_definition(
     compiled, "generated-scope", "generated-run", "2026-10-02T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let (output, candidate, live) = serialized_infer_fixture_output(prepared)
+  let (fixture_output, candidate, live) = serialized_infer_fixture_output(
+    prepared,
+  )
   let calls = Ref(0)
   let provider = @model.install_model_provider("models/fixture", _ => {
     calls.val += 1
     Err(@model.Timeout)
   }).unwrap()
   assert_true(
-    start_serialized(foreign, step, graph, output, provider, standard_limits())
+    start_serialized(
+      foreign,
+      step,
+      graph,
+      fixture_output,
+      provider,
+      standard_limits(),
+    )
     is Err(_),
   )
   let active = start_serialized(
     prepared,
     step,
     graph,
-    output,
+    fixture_output,
     provider,
     standard_limits(),
   ).unwrap()
@@ -277,7 +286,7 @@ test "generated Content and Infer share checked Plan components without syntheti
   assert_true(fixture_finish(active, initial_work=active.work) is Stopped(_))
   assert_true(cleanup(active).unwrap())
   assert_true(cleanup(active).unwrap())
-  assert_true(live.val && @relation.completed_output_available(output))
+  assert_true(live.val && @relation.completed_output_available(fixture_output))
   assert_eq(calls.val, 0)
 
   // Consume this same admitted mixed Plan through a real Model fixture call.
@@ -692,8 +701,8 @@ test "generated Content and Infer share checked Plan components without syntheti
       ),
     ),
   )
-  let binding = bind_issued_invocation(consumer, compiled, definition, issued).unwrap()
-  assert_true(invocation_binding_output(binding) is Some(_))
+  let held = acquire_output(consumer).unwrap()
+  assert_eq(observation_issuance_owner_slot_offset(issued, consumer), Some(0))
   let limits = publication_result_limits()
   let selection = @publication_host.prepare_client_result_transformation(
     prepared,
@@ -702,10 +711,9 @@ test "generated Content and Infer share checked Plan components without syntheti
     limits.schema.max_nodes,
     limits.schema.max_depth,
   ).unwrap()
-  let completed = @relation.restrict_completed_output(
-    invocation_binding_output(binding).unwrap(),
-    () => invocation_binding_output(binding) is Some(_),
-  )
+  let completed = @relation.restrict_completed_output(output(held).unwrap(), () => {
+    output(held) is Some(_) && observation_issuance_value(issued) is Some(_)
+  })
   let publishing = @publication_host.start_client_result_transformation(
     selection, completed, limits,
   ).unwrap()
@@ -722,7 +730,7 @@ test "generated Content and Infer share checked Plan components without syntheti
   }
   assert_true(ready_to_export)
   assert_true(!cleanup(consumer).unwrap())
-  assert_true(!cleanup_observation_issuance(issued).unwrap())
+  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65920L)
   let pending_ledger = issuance_ledger(65920L)
   let pending = start_observation_issuance(
     consumer,
@@ -748,15 +756,13 @@ test "generated Content and Infer share checked Plan components without syntheti
   assert_true(observation_issuance_value(pending) is None)
   assert_true(observation_issuance_value(issued) is None)
   assert_true(observation_issuance_value_with_content(issued) is None)
-  assert_true(invocation_binding_output(binding) is None)
-  assert_true(invocation_binding_observation(binding) is None)
-  assert_true(invocation_binding_invocation(binding) is None)
+  assert_false(@relation.completed_output_available(completed))
   assert_true(publishing.advance(1) is Err(Output(ResultView(Unavailable))))
   assert_true(ready.finish() is Err(Output(ResultView(Unavailable))))
   assert_false(publishing.cancel())
   assert_false(ready.cancel())
   assert_true(!cleanup(consumer).unwrap())
-  assert_true(!cleanup_observation_issuance(issued).unwrap())
+  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65920L)
   assert_eq(
     @resources.ledger_usage(pending_ledger).reserved_retention_bytes,
     65920L,
@@ -767,7 +773,7 @@ test "generated Content and Infer share checked Plan components without syntheti
     @resources.ledger_usage(pending_ledger).reserved_retention_bytes,
     0L,
   )
-  assert_true(release_invocation_binding(binding))
+  assert_true(release_output(held))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(issued.state.generations.is_empty())
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)

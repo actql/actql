@@ -362,7 +362,7 @@ fn original_observation_test_attempt(
 // extends its adopted preparation bootstrap through the same Resource resize.
 // This isolates that transition on an already issued original binding; it is
 // not execution of the complete Node caller or a physical cleanup ACK.
-test "original issued binding retains current after same bootstrap publication growth" {
+test "original issuer and output remain current after same bootstrap publication growth" {
   let preparation : Ref[
     (
       @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
@@ -383,13 +383,8 @@ test "original issued binding retains current after same bootstrap publication g
   ).unwrap()
   issuance_finish(issued)
   let bound = active.run_binding.unwrap()
-  let binding = bind_issued_invocation(
-    active,
-    bound.compiled,
-    bound.definition,
-    issued,
-  ).unwrap()
-  assert_true(invocation_binding_output(binding) is Some(_))
+  let held = acquire_output(active).unwrap()
+  assert_true(output(held) is Some(_))
   assert_true(observation_issuance_value(issued) is Some(_))
   let before = @resources.ledger_usage(ledger)
   let (holder, retirement, scope) = preparation.val.unwrap()
@@ -399,10 +394,7 @@ test "original issued binding retains current after same bootstrap publication g
   assert_eq(after.live_reservations, before.live_reservations)
   assert_eq(after.attempts, before.attempts)
   assert_eq(after.transferred_bytes, before.transferred_bytes)
-  assert_true(
-    !binding.output_use.released && !binding.output_use.owner.reclaimed,
-  )
-  assert_true(physical_equal(binding.issuance, issued))
+  assert_eq(observation_issuance_owner_slot_offset(issued, active), Some(0))
   let original_read_current = @publication_host.client_model_read_consumer_handed_off_current(
     consumer,
     bound.compiled,
@@ -414,10 +406,9 @@ test "original issued binding retains current after same bootstrap publication g
     active.model.unwrap(),
     active.call_scope.unwrap(),
   )
-  let raw_output_live = output(binding.output_use) is Some(_)
-  let issued_current = observation_issuance_value(issued) is Some(_)
-  let bound_output_live = invocation_binding_output(binding) is Some(_)
-  assert_true(bound_output_live)
+  assert_true(original_read_current)
+  assert_true(model_capacity_current)
+  assert_true(observation_issuance_value(issued) is Some(_))
   let limits = publication_result_limits()
   let selection = @publication_host.prepare_client_compiled_result_transformation(
     bound.compiled,
@@ -428,21 +419,12 @@ test "original issued binding retains current after same bootstrap publication g
   ).unwrap()
   let result_after = @publication_host.start_client_result_transformation(
     selection,
-    invocation_binding_output(binding).unwrap(),
+    output(held).unwrap(),
     limits,
   ).unwrap()
   assert_true(result_after.advance(1) is Ok(_))
   assert_true(result_after.cancel())
-  println(
-    "Same original bootstrap witness (read, model-capacity, raw-output, issuance, bound-output): " +
-    @debug.Repr(
-      (
-        original_read_current, model_capacity_current, raw_output_live, issued_current,
-        bound_output_live,
-      ),
-    ).to_string(),
-  )
-  assert_true(release_invocation_binding(binding))
+  assert_true(release_output(held))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(release_original_infer_publication_capacity(capacity).unwrap())
   assert_true(cleanup(active).unwrap())
@@ -496,7 +478,7 @@ test "original observation issuance retains same completed producer output and p
 }
 
 ///|
-test "original observation issuance keeps same funding through binding and caller retirement" {
+test "original observation issuance keeps same funding through issuer and caller retirement" {
   let (active, ledger, _) = original_observation_test_start()
   assert_true(fixture_finish(active) is Complete(_, ..))
   // The existing metadata component is 16 * 4096 + 1 * 128. The execution
@@ -511,6 +493,7 @@ test "original observation issuance keeps same funding through binding and calle
   ).unwrap()
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_eq(issued.state.count, 1)
+  assert_false(cleanup_observation_issuance(issued).unwrap())
   issuance_finish(issued)
   let after = @resources.ledger_usage(ledger)
   assert_eq(after.planning_work, before.planning_work + 3)
@@ -518,24 +501,13 @@ test "original observation issuance keeps same funding through binding and calle
   assert_eq(after.reserved_retention_bytes, before.reserved_retention_bytes)
   assert_eq(after.reserved_execution_bytes, before.reserved_execution_bytes)
   assert_eq(@resources.quantity_usage(ledger), quantities)
-  let bound = active.run_binding.unwrap()
-  let first = bind_issued_invocation(
-    active,
-    bound.compiled,
-    bound.definition,
-    issued,
-  ).unwrap()
-  let second = bind_issued_invocation(
-    active,
-    bound.compiled,
-    bound.definition,
-    issued,
-  ).unwrap()
-  assert_false(cleanup_observation_issuance(issued).unwrap())
-  assert_true(release_invocation_binding(first))
-  assert_false(cleanup_observation_issuance(issued).unwrap())
-  assert_true(invocation_binding_output(second) is Some(_))
-  assert_true(release_invocation_binding(second))
+  let first = acquire_output(active).unwrap()
+  let second = acquire_output(active).unwrap()
+  assert_false(cleanup(active).unwrap())
+  assert_true(release_output(first))
+  assert_true(output(second) is Some(_))
+  assert_false(cleanup(active).unwrap())
+  assert_true(release_output(second))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(issued.state.funding is None)
   assert_true(issued.state.owners.is_empty())
@@ -1031,6 +1003,34 @@ fn check_two_original_model_observations(deny_second~ : Bool) -> Unit raise {
     let (inputs, evidence) = original_model_publication_inputs(
       issued, compiled, definition,
     ).unwrap()
+    let copied_definition = @publication.admit_publication_contract(
+      "run_definition",
+      @publication.publication_contract_json(definition),
+      16384,
+      1024,
+      20,
+    ).unwrap()
+    let original_policy = @publication_host.client_compiled_run_source_free_result_policy_body(
+      compiled,
+    ).unwrap()
+    let copied_compiled = @publication_host.with_client_infer_result_policy(
+      compiled,
+      @publication.captured_effect_dependency_body_cid(original_policy),
+      @publication.captured_effect_dependency_body_json(original_policy),
+      16384,
+      1024,
+      20,
+    ).unwrap()
+    assert_false(physical_equal(compiled, copied_compiled))
+    assert_false(physical_equal(definition, copied_definition))
+    assert_true(
+      original_model_publication_inputs(issued, copied_compiled, definition)
+      is None,
+    )
+    assert_true(
+      original_model_publication_inputs(issued, compiled, copied_definition)
+      is None,
+    )
     let template = @publication_host.client_compiled_run_template(compiled)
     let policy = invocation_fixture_policy_cid()
     assert_true(

@@ -294,7 +294,6 @@ pub struct ObservationIssuance {
   mut token : @bounded.Token
   mut accepted : Bool
   mut reclaimed : Bool
-  mut uses : Int32
 }
 
 ///|
@@ -752,15 +751,7 @@ fn start_observation_issuance_owned(
     _ => true,
     _ => true,
   )
-  Ok({
-    state,
-    session,
-    control,
-    token,
-    accepted: false,
-    reclaimed: false,
-    uses: 0,
-  })
+  Ok({ state, session, control, token, accepted: false, reclaimed: false, })
 }
 
 ///|
@@ -1189,7 +1180,7 @@ pub fn cleanup_observation_issuance(
   if active.reclaimed {
     return Ok(true)
   }
-  if active.uses > 0 || !@bounded.session_stopped(active.session) {
+  if !@bounded.session_stopped(active.session) {
     return Ok(false)
   }
   if !observation_issuance_backing_current(active.state, returning=true) {
@@ -1246,30 +1237,4 @@ pub fn cleanup_observation_issuance(
   active.state.funding = None
   active.reclaimed = true
   Ok(true)
-}
-
-///|
-/// Only this issuer's exact checked Run and completed execution can adopt its
-/// observation. Independent output consumers keep their original custody.
-pub fn bind_issued_invocation(
-  execution : Execution,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  issued : ObservationIssuance,
-) -> Result[InvocationBinding, InvocationBindingIssue] {
-  guard !issued.reclaimed &&
-    issued.accepted &&
-    issued.state.owners.any(owner => physical_equal(owner, execution)) &&
-    physical_equal(issued.state.compiled, compiled) &&
-    @publication.publication_contract_identity(issued.state.definition) ==
-    @publication.publication_contract_identity(definition) &&
-    issued.uses < 2147483647 &&
-    observation_issuance_value(issued) is Some((observation, invocation)) else {
-    return Err(UnverifiedSlots)
-  }
-  guard acquire_output(execution) is Some(output_use) else {
-    return Err(IncompleteExecution)
-  }
-  issued.uses += 1
-  Ok({ output_use, observation, invocation, issuance: issued, })
 }
