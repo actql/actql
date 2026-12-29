@@ -149,8 +149,7 @@ fn NativeLocalJournalCapture::operator_effect_reviewer(
   connection : String,
 ) -> NativeLocalInstalledEffectReviewer? {
   guard self.original_host() is Some(host) &&
-    self.retained_operator_settings() is Some((settings, _, _)) &&
-    settings.reviewer_file is Some(file) &&
+    host.session.effect_reviewer_file() is Some(file) &&
     self.selected_configuration_in_original_read(file) is Ok(bytes) &&
     host.selected_checkpoint_reviewer(kind, file, bytes) is Ok(installed) &&
     (kind == @checkpoint.RunScope || installed.reviewer.principal == principal) &&

@@ -518,3 +518,10 @@ pub fn NativeLocalAdoptionSession::retain_operator_configuration(
   self.operator_settings = Some((settings, environment, evidence))
   Ok(())
 }
+
+///|
+/// Both explicit adoption and retained-product opening keep the selected
+/// operator settings on the original Session.
+fn NativeLocalAdoptionSession::effect_reviewer_file(self : Self) -> String? {
+  self.operator_settings.bind(selection => selection.0.reviewer_file)
+}

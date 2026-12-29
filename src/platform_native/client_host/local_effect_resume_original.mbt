@@ -414,9 +414,7 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     let scope = @host.client_request_authority_scope_cid(selected.request)
     let original = match
       host.install_effect_reviewer(
-        configuration_file=host.session.retained_product.bind(opening => {
-          opening.operator_settings.bind(value => value.0.reviewer_file)
-        }),
+        configuration_file=host.session.effect_reviewer_file(),
       ) {
       Ok(value) => value
       Err(issue) => return Err(SavedResolutionReviewer(issue))

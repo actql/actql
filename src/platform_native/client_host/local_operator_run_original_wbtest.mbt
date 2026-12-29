@@ -9,11 +9,25 @@ test "operator Run registration keeps only the selected original and expires wit
   let selected = name => {
     files.iter().find_first(pair => pair.0 == name).unwrap().1
   }
-  let body = selected("config.json")
+  let reviewer_file = "reviewer.json"
+  let reviewer_body = @utf8.encode(local_reviewer_selection_wire)
+  let body = @utf8.encode(
+    @utf8.decode(selected("config.json"))
+    .replace(
+      old="\"run_file\":\"run.json\"",
+      new="\"reviewer_file\":\"reviewer.json\",\"run_file\":\"run.json\"",
+    )
+    .replace(
+      old="\"installation_files\":[",
+      new="\"installation_files\":[\"reviewer.json\",",
+    ),
+  )
   let settings = admit_native_local_operator_settings(
     native_local_operator_settings_cursor(None, @utf8.decode(body)),
   )
-  for name in ["config.json", "run.json", "account.json"] {
+  local_adoption_write(root, "config.json", body).unwrap() |> ignore
+  local_adoption_write(root, reviewer_file, reviewer_body).unwrap() |> ignore
+  for name in ["run.json", "account.json"] {
     local_adoption_write(root, name, selected(name)).unwrap() |> ignore
   }
   let crypto = epoch_test_crypto()
@@ -28,7 +42,7 @@ test "operator Run registration keeps only the selected original and expires wit
       source_path: path,
       source_name: "account.json",
       account_id: settings.account_id,
-      configuration_files: ["config.json", "run.json"],
+      configuration_files: ["config.json", reviewer_file, "run.json"],
       managed_root_path: if scoped {
         Some(path + "/" + @host.client_local_publication_results_directory())
       } else {
@@ -49,6 +63,8 @@ test "operator Run registration keeps only the selected original and expires wit
   }
   assert_true(reply.issue() is None)
   let session = adoption.original_session().unwrap()
+  assert_true(session.retained_product is None)
+  assert_true(session.effect_reviewer_file() is None)
   let run = selected("run.json")
   let retain = original => {
     session.retain_operator_configuration(
@@ -68,6 +84,11 @@ test "operator Run registration keeps only the selected original and expires wit
   assert_true(session.operator_run is None)
   let original = admit("run.json", run)
   retain(Some(original)).unwrap()
+  assert_eq(session.effect_reviewer_file(), Some(reviewer_file))
+  assert_eq(
+    session.selected_configuration(reviewer_file).unwrap(),
+    reviewer_body,
+  )
   assert_true(
     physical_equal(
       session.operator_run.unwrap().installation,
