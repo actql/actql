@@ -52,8 +52,6 @@ pub fn kintone_rest_authentication() -> @connector_io.RestAuth
 
 pub fn kintone_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub async fn[Form, Target, Issue] observe_effect_http_targets(Int32, EffectHttpReadPorts[Form, Target, Issue]) -> Result[Array[Target], Issue]
-
 pub fn prepare_record_create_execution_proposal(RecordCreateMapping, Bytes, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue]
 
 pub fn prepare_record_create_execution_request(RecordCreateMapping, Bytes, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> Result[@catalog.RecordCreateRequest, RecordCreateExecutionIssue]
@@ -297,12 +295,6 @@ pub fn retire_record_read(RecordRead) -> Result[Unit, RecordReadIssue]
 // Errors
 
 // Types and methods
-pub(all) struct EffectHttpReadPorts[Form, Target, Issue] {
-  before : async (Int32) -> Result[Form, Issue]
-  target : async (Int32) -> Result[Target, Issue]
-  after : async (Int32, Form) -> Result[Unit, Issue]
-}
-
 pub struct FormHttpOccurrences {
   mut next : Int64
 }
