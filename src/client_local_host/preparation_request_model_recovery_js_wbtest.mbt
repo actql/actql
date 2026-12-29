@@ -1185,3 +1185,104 @@ fn check_recovered_query_before_snapshot(
   @resources.return_preparation_body_borrow(f.holder).unwrap() |> ignore
   abort_request_preparation_after_cleanup(f.parent).unwrap()
 }
+
+///|
+test "saved Query constructor checks both exact axes before admission without starting a reader" {
+  let f = request_serialized_model_fixture(single_capture=true, serialized=true)
+  let direct = installed_direct_occurrences_owned(Pure(f.prepared)).unwrap()
+  // Exactly funded invalid protocols reach the same parser as initial admission.
+  let (quote, _) = request_query_acquisition_constructor_capacity(
+    f.prepared,
+    direct,
+    "{}",
+    "{}",
+  ).unwrap()
+  for retention in [true, false] {
+    for shortage in [0L, 1L] {
+      let input = [190]
+      let owner = begin_request_preparation(
+        request_parent_fixture(input),
+        input,
+        client_local_resource_policy(),
+      ).unwrap()
+      reserve_request_model_recovery_materials(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        1,
+        _ => "{}",
+        1,
+      ).unwrap()
+      let ledger = owner.ledger
+      let limits = @resources.ledger_limits(ledger)
+      let usage = @resources.ledger_usage(ledger)
+      let (base, peak) = @resources.preparation_capacity_working_extents(
+        owner.capacity,
+        input,
+      ).unwrap()
+      let r = @execution.execution_capacity_retained_bytes(quote)
+      let e = base + @execution.execution_capacity_execution_bytes(quote) - peak
+      assert_true(r > 0L && e > 0L)
+      let block = @resources.reserve_capacity(
+        ledger,
+        if retention {
+          limits.retained_bytes -
+          usage.held_bytes -
+          usage.reserved_retention_bytes -
+          r +
+          shortage
+        } else {
+          0L
+        },
+        if retention {
+          0L
+        } else {
+          limits.execution_bytes - usage.reserved_execution_bytes - e + shortage
+        },
+      ).unwrap()
+      let prior = @resources.ledger_usage(ledger)
+      let entered = Ref(false)
+      let result : Result[
+        (Unit, ClientInstalledCapturePlanSources),
+        ClientRequestProgramPlanIssue,
+      ] = collect_recovered_request_native_query_inputs(
+        owner,
+        input,
+        f.request,
+        f.definition,
+        f.prepared,
+        direct,
+        "{}",
+        "{}",
+        _ => {
+          entered.val = true
+          Ok(((), { queries: [], whole: [], }))
+        },
+        issue => issue,
+      )
+      assert_false(entered.val)
+      if shortage == 0L {
+        assert_true(result is Err(ModelSource(InvalidContracts)))
+      } else {
+        if retention {
+          assert_true(
+            result is Err(Preparation(Capacity(Resource(RetentionLimit)))),
+          )
+        } else {
+          assert_true(
+            result is Err(Preparation(Capacity(Resource(ExecutionLimit)))),
+          )
+        }
+        assert_eq(@resources.ledger_usage(ledger), prior)
+      }
+      @resources.settle_capacity(ledger, block).unwrap()
+      abort_request_preparation_after_cleanup(owner).unwrap()
+      let closed = @resources.ledger_usage(ledger)
+      assert_eq(closed.held_bytes, 0L)
+      assert_eq(closed.live_reservations, 0)
+    }
+  }
+  @resources.return_preparation_body_borrow(f.holder).unwrap() |> ignore
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+}
