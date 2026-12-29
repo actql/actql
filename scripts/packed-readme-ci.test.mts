@@ -3063,18 +3063,15 @@ test('16MiB collection capture requires both original successful stopped termina
   }
 });
 
-test('16MiB collection routing uses SAME staged artifact and separate Saved PID within the existing timeout', {
-  skip: 'Known limit: the large-row phases are skipped until the shared operation layer derives journal codec extents'}, async t => {
+test('16MiB collection routing uses SAME staged artifact and separate Saved PID within the existing timeout', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions(), phases: string[] = [], cleanup: unknown[] = [];
   const runCollectionPhase = load('runCollectionPhase', {readFile,join,assert,process,nodeBenchmarkFailure}) as RunCollectionPhase;
   const completedCollectionCapture = load('completedCollectionCapture', {readFile,join,assert});
   const completedLargeRowCapture = load('completedLargeRowCapture', {readFile,join,assert});
   const invoke = load('runCollectionConsumer', {join,dirname,mkdir,copyFile,writeFile,symlink,unlink,readlink,assert,process,
     runCollectionPhase, completedCollectionCapture, completedLargeRowCapture, collectionStateDirectory,
-    async adoptNativeLocalForTest({directory}: {directory: string}) {
-      assert.equal(directory, join(root, 'collection/large-row-state'));
-      phases.push('adopt');
-    }});
+    ...collectionAdoptionPorts(root, consumer, phases, 'large-row-capture', 100000000),
+  });
   const cases = [{id:'one-row',ref:{run:'one'},resultName:'answer',rows:1,wireBytes:16834521,maxRowWireBytes:16834521,complete:true},
     {id:'many-rows',ref:{run:'many'},resultName:'answer',rows:272,wireBytes:17413654,maxRowWireBytes:64022,complete:true}];
   const report: {collection: RunPhase[]} = {collection: ['large-row-capture','large-row-saved'].map(phase => ({phase,completed:false,status:'unexecuted'}))};
