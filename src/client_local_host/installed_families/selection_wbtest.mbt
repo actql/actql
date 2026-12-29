@@ -184,3 +184,142 @@ test "Vectors share record admission for 101 distinct identities" {
   @record_storage.discard(stored)
   assert_eq(@record_storage.record_count(stored), 0)
 }
+
+///|
+test "Graph and Events use the original ledger for cumulative append and exact byte refusal" {
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 0,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let admitted = @resources.ledger_admission_limits(ledger)
+  let count = 10001
+  let number = @contract.primitive(@contract.NumberType, nullable=false)
+  let id = @schema.Unqualified("id")
+  let time = @schema.Unqualified("time")
+  let prop = @schema.Unqualified("p")
+  let rows = @carrier.rows(
+    [(id, Some(number)), (time, Some(number)), (prop, Some(number))],
+    field_set=@carrier.Closed,
+    max_fields=3,
+    max_name_bytes=20,
+  ).unwrap()
+  let events = @carrier.events(rows, id~, time~).unwrap()
+  let props = @carrier.rows(
+    [],
+    field_set=@carrier.Closed,
+    max_fields=1,
+    max_name_bytes=20,
+  ).unwrap()
+  let node = @carrier.graph_node_definition(
+    "N",
+    [number],
+    props,
+    ["Node"],
+    max_fields=1,
+    max_name_bytes=20,
+  ).unwrap()
+  let graph = @carrier.graph(
+    "sha256:" + "0".repeat(64),
+    [node],
+    [],
+    max_definitions=1,
+    max_contract_work=1000,
+  ).unwrap()
+  for nodes in [true, false] {
+    let mut measured = 0L
+    for pass in 0..<3 {
+      let bytes = match pass {
+        0 => admitted.retained_bytes
+        1 => measured
+        _ => measured - 1L
+      }
+      let held = @resources.reserve_capacity(
+        ledger,
+        bytes,
+        admitted.execution_bytes,
+      ).unwrap()
+      let budget = carrier_budget(
+        @execution.execution_capacity(bytes, admitted.execution_bytes).unwrap(),
+      )
+      if nodes {
+        let builder = @graph_storage.prepare(
+          graph,
+          DeclaredNodes,
+          selected_graph_limits(budget),
+        ).unwrap()
+        for i in 0..<count {
+          let key = @value.checked_number_value(i.to_double(), number).unwrap()
+          let result = @graph_storage.append_node(builder, 0, [key], [])
+          if pass == 2 && i == count - 1 {
+            assert_true(result is Err(ValueLimit))
+          } else {
+            result.unwrap()
+          }
+        }
+        if pass == 2 {
+          assert_true(@graph_storage.cancel(builder))
+          assert_eq(@graph_storage.builder_retained_value_bytes(builder), 0)
+        } else {
+          let stored = @graph_storage.finish(builder).unwrap()
+          assert_eq(@graph_storage.node_count(stored), count)
+          assert_true(@graph_storage.retained_workspace_slots(stored) > 10000)
+          let actual = @graph_storage.measured_input_value_bytes(stored).to_int64()
+          if pass == 1 {
+            assert_eq(actual, measured)
+          }
+          measured = actual
+          @graph_storage.discard(stored)
+          assert_false(@graph_storage.available(stored))
+        }
+      } else {
+        let builder = @record_storage.prepare(
+          events,
+          selected_record_limits(budget),
+        ).unwrap()
+        for i in 0..<count {
+          let value = @value.checked_number_value(i.to_double(), number).unwrap()
+          let result = @record_storage.append(builder, [
+            (id, value),
+            (time, value),
+            (prop, value),
+          ])
+          if pass == 2 && i == count - 1 {
+            assert_true(result is Err(ValueLimit))
+          } else {
+            result.unwrap()
+          }
+        }
+        if pass == 2 {
+          assert_true(@record_storage.cancel(builder))
+          assert_eq(@record_storage.builder_retained_value_bytes(builder), 0)
+        } else {
+          let stored = @record_storage.finish(builder).unwrap()
+          assert_eq(@record_storage.record_count(stored), count)
+          assert_eq(@record_storage.retained_workspace_slots(stored), count * 5)
+          assert_true(@record_storage.construction_work(stored) > 100000)
+          let actual = @record_storage.measured_input_value_bytes(stored).to_int64()
+          if pass == 1 {
+            assert_eq(actual, measured)
+          }
+          measured = actual
+          @record_storage.discard(stored)
+          assert_eq(@record_storage.record_count(stored), 0)
+        }
+      }
+      assert_true(
+        @resources.capacity_reservation_matches(
+          ledger,
+          held,
+          bytes,
+          admitted.execution_bytes,
+        ),
+      )
+      @resources.settle_capacity(ledger, held).unwrap()
+      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    }
+  }
+}

@@ -57,3 +57,37 @@ test "Events record quote keeps two storage generations and finite metadata" {
     is None,
   )
 }
+
+///|
+test "Events projection funds both received generations beyond ten thousand fields" {
+  let rows = 10001
+  let width = 3
+  let limits : @storage.Limits = {
+    max_input_records: rows,
+    max_records: rows,
+    max_fields_per_record: width,
+    max_value_bytes: 2000000,
+    max_total_value_bytes: 2000000,
+    max_retained_value_bytes: 2000000,
+    max_value_nodes: 20000,
+    max_value_depth: 100,
+    max_contract_work: 20000,
+    max_work: 2000000,
+    max_workspace_slots: 100000,
+  }
+  let quote = events_projection_record_workspace(limits, 2000000L).unwrap()
+  // Row index, fields, digest, flat nodes, and retained field/root slots.
+  // The single live append cursor has the same width in both quotes.
+  let previous = events_projection_record_workspace(
+    { ..limits, max_input_records: rows - 1, max_records: rows - 1, },
+    2000000L,
+  ).unwrap()
+  assert_eq(quote - previous, 2L * (256L * (1L + 3L + 3L + 5L) + 71L * 8L))
+  assert_eq(
+    events_projection_record_workspace(
+      { ..limits, max_workspace_slots: 200000, },
+      2000000L,
+    ),
+    Some(quote),
+  )
+}

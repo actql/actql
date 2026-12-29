@@ -5,16 +5,23 @@
 priv struct CarrierBudget {
   bytes : Int32
   slots : Int32
+  work : Int32
 }
 
 ///|
 fn carrier_budget(capacity : @execution.ExecutionCapacity) -> CarrierBudget {
+  let bytes = Int64::min(capacity.retained_bytes, 2147483647L)
+  let slots = Int64::min(
+    capacity.execution_bytes / @execution.execution_capacity_node_bytes(),
+    2147483647L,
+  )
+  // An encoded node consumes at least one canonical byte. The remaining
+  // construction visits are the fields, keys and record roots retained in
+  // the slot inventory. The execution's own work guard still applies.
   {
-    bytes: Int64::min(capacity.retained_bytes, 2147483647L).to_int(),
-    slots: Int64::min(
-      capacity.execution_bytes / @execution.execution_capacity_node_bytes(),
-      2147483647L,
-    ).to_int(),
+    bytes: bytes.to_int(),
+    slots: slots.to_int(),
+    work: Int64::min(bytes + slots, 2147483647L).to_int(),
   }
 }
 
@@ -27,11 +34,11 @@ fn selected_graph_limits(budget : CarrierBudget) -> @graph_storage.Limits {
     max_value_bytes: budget.bytes,
     max_total_value_bytes: budget.bytes,
     max_retained_value_bytes: budget.bytes,
-    max_value_nodes: 10000,
+    max_value_nodes: budget.slots,
     max_value_depth: 100,
-    max_contract_work: 10000,
-    max_work: 100000,
-    max_workspace_slots: 10000,
+    max_contract_work: budget.slots,
+    max_work: budget.work,
+    max_workspace_slots: budget.slots,
   }
 }
 
@@ -44,11 +51,11 @@ fn selected_record_limits(budget : CarrierBudget) -> @record_storage.Limits {
     max_value_bytes: budget.bytes,
     max_total_value_bytes: budget.bytes,
     max_retained_value_bytes: budget.bytes,
-    max_value_nodes: 10000,
+    max_value_nodes: budget.slots,
     max_value_depth: 100,
-    max_contract_work: 10000,
-    max_work: 100000,
-    max_workspace_slots: 10000,
+    max_contract_work: budget.slots,
+    max_work: budget.work,
+    max_workspace_slots: budget.slots,
   }
 }
 

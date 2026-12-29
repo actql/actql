@@ -1989,6 +1989,10 @@ pub fn provider(
     eligible,
     sequence => capacity_for(sequence),
     fn(sequence, inputs, max_rows, max_value_bytes, execution) {
+      let limits = {
+        ..limits,
+        max_work: Int32::min(limits.max_work, execution.max_work),
+      }
       if !eligible(sequence) ||
         storage_bytes < 0L ||
         (

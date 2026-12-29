@@ -1369,6 +1369,10 @@ pub fn provider(
       }
     },
     fn(sequence, inputs, max_rows, max_value_bytes, execution_limits) {
+      let limits = {
+        ..limits,
+        max_work: Int32::min(limits.max_work, execution_limits.max_work),
+      }
       if !accepts(sequence) || storage_bytes < 0L {
         return Err(@connector.InvalidLimits)
       }

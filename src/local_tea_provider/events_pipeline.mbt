@@ -959,7 +959,11 @@ pub fn provider(
         None
       }
     },
-    fn(sequence, inputs, max_rows, max_value_bytes, _execution) {
+    fn(sequence, inputs, max_rows, max_value_bytes, execution) {
+      let limits = {
+        ..limits,
+        max_work: Int32::min(limits.max_work, execution.max_work),
+      }
       if !accepts(sequence) || storage_bytes < 0L {
         return Err(@connector.InvalidLimits)
       }
@@ -1154,17 +1158,24 @@ fn events_projection_record_workspace(
     limits.max_total_value_bytes >= 0 &&
     limits.max_retained_value_bytes >= 0 &&
     limits.max_workspace_slots >= 0 &&
-    @execution.checked_preparation_add_product(
-      0L,
-      limits.max_records.to_int64(),
-      limits.max_fields_per_record.to_int64(),
-    )
-    is Some(cells) else {
+    limits.max_value_depth >= 0 else {
     return None
   }
-  // Both synchronous and incremental record append retain width + 2
-  // workspace slots per row. All fields together fit this same inventory.
-  let cells = Int64::min(cells, limits.max_workspace_slots.to_int64())
+  // Both generations retain width + 2 slots per accepted record. Only
+  // one append per generation can hold the borrowed fields, key comparison
+  // and emitter stacks. A caller may impose a tighter total slot ceiling.
+  let width = limits.max_fields_per_record
+  guard @storage.append_workspace_slots(width, 1, limits.max_value_depth)
+    is Some(append) &&
+    @storage.append_workspace_slots(0, 1, limits.max_value_depth)
+    is Some(compare) else {
+    return None
+  }
+  let slots = limits.max_workspace_slots.to_int64()
+  let rows = Int32::min(limits.max_records, limits.max_input_records).to_int64()
+  let cells = Int64::min(slots, rows * width.to_int64())
+  let scratch = append.to_int64() + compare.to_int64() + width.to_int64() + 2L
+  let workspace = Int64::min(slots, cells + 2L * rows + scratch)
   @execution.execution_capacity_inventory_bytes([
     { unit: QuotedBytes, count: storage_bytes, copies: 2, },
     {
@@ -1193,11 +1204,7 @@ fn events_projection_record_workspace(
       ).to_int64(),
       copies: 2,
     },
-    {
-      unit: CursorRootSlots,
-      count: limits.max_workspace_slots.to_int64(),
-      copies: 2,
-    },
+    { unit: CursorRootSlots, count: workspace, copies: 2, },
     { unit: CanonicalWireBytes, count: 512L, copies: 4, },
   ])
 }
