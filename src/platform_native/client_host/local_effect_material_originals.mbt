@@ -456,6 +456,9 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     run_observation_originals=Some(observation),
     run_plan_original=plan,
     current_fence=Some(current),
+    project_source_current=Some(cid => {
+      self.project_source_selection_is_current(cid, operations.reads)
+    }),
     operations~,
   )
   .map_err(issue => Journal(issue))
