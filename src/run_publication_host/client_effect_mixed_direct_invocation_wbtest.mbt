@@ -321,6 +321,7 @@ test "mixed three Source Effect invocation preserves ordered originals and rejec
       1000000,
       100000,
       100,
+      retained_source_metadata=0L,
     )
   }
   let (observations, invocation) = invoke(captures, originals, sources).unwrap()

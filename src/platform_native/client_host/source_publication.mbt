@@ -67,6 +67,13 @@ fn NativeClientSourceWork::read_publication_original(
     Err(issue) => return Err(Observation(issue))
     Ok(value) => value
   }
+  let retained_source_metadata = match
+    self.owner.retain_source_publication_metadata(
+      observations, max_wire_bytes, max_nodes,
+    ) {
+    Err(issue) => return Err(Work(issue))
+    Ok(bytes) => bytes
+  }
   let (
     source_evidence,
     input_relation_cids,
@@ -84,6 +91,7 @@ fn NativeClientSourceWork::read_publication_original(
       max_wire_bytes,
       max_nodes,
       max_depth,
+      retained_source_metadata~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))

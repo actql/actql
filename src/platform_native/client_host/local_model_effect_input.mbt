@@ -72,6 +72,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
           observations: [],
           retained: base_retained,
           execution: base_execution,
+          retained_source_metadata: 0L,
         })
       },
     )
@@ -304,6 +305,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   guard borrowed == catalog.length() else {
     refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
   }
+  held.retain_source_metadata(self)
   let keyed = self.lookup.map(lookup => {
     @host.issue_client_keyed_lookup_observation(lookup, authority, completed_at).unwrap_or_else(() => {
         refuse_model_effect_input(

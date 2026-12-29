@@ -27,6 +27,7 @@ pub fn issue_client_effect_direct_sources_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -60,7 +61,7 @@ pub fn issue_client_effect_direct_sources_invocation(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    retained_source_metadata=0L,
+    retained_source_metadata~,
   )
 }
 
@@ -181,6 +182,7 @@ pub fn prepare_client_effect_direct_sources_publication(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
   keyed~ : (ClientEffectKeyedOriginal, ClientKeyedLookupInput)? = None,
 ) -> Result[
   ClientEffectDirectSourcesPublication,
@@ -241,7 +243,7 @@ pub fn prepare_client_effect_direct_sources_publication(
         max_nodes,
         max_depth,
         preconsumer=true,
-        retained_source_metadata=0L,
+        retained_source_metadata~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -271,7 +273,7 @@ pub fn prepare_client_effect_direct_sources_publication(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    retained_source_metadata=0L,
+    retained_source_metadata~,
   ).map(value => {
     owner: prepared,
     source: value,
@@ -466,6 +468,7 @@ pub fn prepare_client_effect_source_unit_inputs(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[ClientEffectSourceUnitInputs, @publication.RunEvidenceValueIssue] {
   if !physical_equal(compilation.owner, prepared) ||
     !client_direct_acquisition_occurrences_match_effect_program(
@@ -488,7 +491,7 @@ pub fn prepare_client_effect_source_unit_inputs(
     max_nodes,
     max_depth,
     preconsumer=true,
-    retained_source_metadata=0L,
+    retained_source_metadata~,
   ).map(source => {
     owner: prepared,
     source,

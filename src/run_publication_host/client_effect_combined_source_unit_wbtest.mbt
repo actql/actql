@@ -274,6 +274,7 @@ fn combined_source_unit_completed_fixture(
   host_prefix_inputs~ : Bool = false,
   single_source~ : Bool = false,
   direct_source~ : Bool = false,
+  listing_extent~ : Bool = false,
 ) -> Unit raise {
   let single_source = single_source || direct_source
   let document =
@@ -464,12 +465,138 @@ fn combined_source_unit_completed_fixture(
   let authority = "sha256:" + "a".repeat(64)
   let policy = prepared_client_effect_publication_data_policy_cid(prepared).unwrap()
   let admission = client_effect_allowed_run_admission(allowed)
+  if listing_extent {
+    let limit = 16384
+    let nodes = 1024
+    let source = original_source_listing_fixture(sources[0], logical[0])
+    let selected = sources.copy()
+    selected[0] = source
+    let needed = client_invocation_source_metadata_growth(
+      selected, limit, nodes,
+    ).unwrap()
+    assert_true(needed > 0L)
+    let issue = (actual, retained) => {
+      let selected = selected.copy()
+      selected[0] = actual
+      if consumer_model {
+        prepare_client_effect_source_unit_inputs(
+          prepared,
+          compilation,
+          admission,
+          definition,
+          direct,
+          captures,
+          identities,
+          originals,
+          selected,
+          logical,
+          authority,
+          policy,
+          limit,
+          nodes,
+          20,
+          retained_source_metadata=retained,
+        ).map(value => value.source.sources[0])
+      } else {
+        prepare_client_effect_direct_sources_publication(
+          prepared,
+          compilation,
+          admission,
+          definition,
+          direct,
+          captures,
+          identities,
+          originals,
+          selected,
+          logical,
+          authority,
+          policy,
+          "2026-11-11T00:00:01.000Z",
+          "2026-11-11T00:00:02.000Z",
+          limit,
+          nodes,
+          20,
+          retained_source_metadata=retained,
+        ).map(value => value.source.original.sources[0])
+      }
+    }
+    // The first overrun must be determined from the original sealed wire.
+    // Compare the two adjacent inputs through the real invocation gate too.
+    let seal = count => {
+      original_source_listing_fixture(sources[0], logical[0], count~)
+    }
+    let mut low = 1
+    let mut high = 256
+    while high - low > 1 {
+      let middle = (low + high) / 2
+      let (bytes, _, _) = @publication.run_evidence_value_wire_usage(
+        seal(middle),
+      ).unwrap()
+      if bytes <= limit {
+        low = middle
+      } else {
+        high = middle
+      }
+    }
+    let fitting = seal(low)
+    let overflowing = seal(high)
+    let (fit_bytes, fit_nodes, _) = @publication.run_evidence_value_wire_usage(
+      fitting,
+    ).unwrap()
+    let (over_bytes, _, _) = @publication.run_evidence_value_wire_usage(
+      overflowing,
+    ).unwrap()
+    assert_true(fit_bytes <= limit && fit_nodes <= nodes && over_bytes > limit)
+    assert_true(issue(fitting, 0L) is Ok(_))
+    assert_true(
+      issue(overflowing, 0L) is Err(@publication.RunEvidenceInvalidWire),
+    )
+    println(
+      "16 KiB Source: " +
+      low.to_string() +
+      " rows " +
+      fit_bytes.to_string() +
+      " B; " +
+      high.to_string() +
+      " rows " +
+      over_bytes.to_string() +
+      " B",
+    )
+    assert_true(physical_equal(issue(source, needed).unwrap(), source))
+    assert_true(
+      issue(source, needed - 1L) is Err(@publication.RunEvidenceInvalidWire),
+    )
+    let foreign = original_source_listing_fixture(
+      sources[0],
+      logical[0],
+      authority_scope_cid="sha256:" + "c".repeat(64),
+    )
+    assert_true(
+      issue(foreign, needed)
+      is Err(@publication.RunEvidenceReferenceMismatch("source_evidence")),
+    )
+  }
   let publication = if consumer_model {
     assert_true(
       prepare_client_effect_direct_sources_publication(
-        prepared, compilation, admission, definition, direct, captures, identities,
-        originals, sources, logical, authority, policy, "2026-11-11T00:00:01.000Z",
-        "2026-11-11T00:00:02.000Z", 100000, 10000, 100,
+        prepared,
+        compilation,
+        admission,
+        definition,
+        direct,
+        captures,
+        identities,
+        originals,
+        sources,
+        logical,
+        authority,
+        policy,
+        "2026-11-11T00:00:01.000Z",
+        "2026-11-11T00:00:02.000Z",
+        100000,
+        10000,
+        100,
+        retained_source_metadata=0L,
       )
       is Err(@publication.RunEvidenceReferenceMismatch("model_capture")),
     )
@@ -477,9 +604,24 @@ fn combined_source_unit_completed_fixture(
   } else {
     Some(
       prepare_client_effect_direct_sources_publication(
-        prepared, compilation, admission, definition, direct, captures, identities,
-        originals, sources, logical, authority, policy, "2026-11-11T00:00:01.000Z",
-        "2026-11-11T00:00:02.000Z", 100000, 10000, 100,
+        prepared,
+        compilation,
+        admission,
+        definition,
+        direct,
+        captures,
+        identities,
+        originals,
+        sources,
+        logical,
+        authority,
+        policy,
+        "2026-11-11T00:00:01.000Z",
+        "2026-11-11T00:00:02.000Z",
+        100000,
+        10000,
+        100,
+        retained_source_metadata=0L,
       ).unwrap(),
     )
   }
@@ -508,8 +650,22 @@ fn combined_source_unit_completed_fixture(
   let mut construction = None
   let combined = if consumer_model || late_run_binding {
     let originals = prepare_client_effect_source_unit_inputs(
-      prepared, compilation, admission, definition, direct, captures, identities,
-      originals, sources, logical, authority, policy, 100000, 10000, 100,
+      prepared,
+      compilation,
+      admission,
+      definition,
+      direct,
+      captures,
+      identities,
+      originals,
+      sources,
+      logical,
+      authority,
+      policy,
+      100000,
+      10000,
+      100,
+      retained_source_metadata=0L,
     ).unwrap()
     if construction_geometry {
       let before = availability_checks.val
@@ -718,6 +874,7 @@ fn combined_source_unit_completed_fixture(
       100000,
       10000,
       100,
+      retained_source_metadata=0L,
     )
     is Err(_),
   )
@@ -739,6 +896,7 @@ fn combined_source_unit_completed_fixture(
         100000,
         10000,
         100,
+        retained_source_metadata=0L,
       )
       is Err(_),
     )
@@ -2896,6 +3054,7 @@ test "direct singleton Whole Source quotes and retains its original scope" {
     100000,
     10000,
     100,
+    retained_source_metadata=0L,
   ).unwrap()
   let retention = product_expiry_original_retention(product_test_originals())
   let geometry = client_effect_combined_source_unit_construction_geometry(
@@ -2952,5 +3111,16 @@ test "a directly acquired Result uses its exact receipt and receiving read for M
     early_unit=true,
     consumer_model=true,
     direct_source=true,
+  )
+}
+
+///|
+test "Effect and pre-Model Whole inputs reuse the sealed listing Source and its reservation" {
+  combined_source_unit_completed_fixture(listing_extent=true)
+  combined_source_unit_completed_fixture(
+    early_unit=true,
+    consumer_model=true,
+    single_source=true,
+    listing_extent=true,
   )
 }

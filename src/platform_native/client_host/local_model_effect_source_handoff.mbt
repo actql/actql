@@ -213,6 +213,7 @@ fn NativeLocalFileEffectWork::original_effect_model_source_unit_inputs(
     limits.max_bytes,
     limits.max_nodes,
     limits.max_depth,
+    retained_source_metadata=held.retained_source_metadata,
   )
   match originals {
     Ok(value) => value

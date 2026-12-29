@@ -346,6 +346,7 @@ fn dependency_boundary_execute_static(
     1000000,
     100000,
     64,
+    retained_source_metadata=0L,
   ).unwrap()
   let issued = (
     @publication_host.client_effect_direct_sources_publication_observation(

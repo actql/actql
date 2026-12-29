@@ -2368,6 +2368,7 @@ pub(all) struct NativeLocalEffectModelRead {
   observations : Array[@actql/actql/run_publication.RunEvidenceValue]
   mut retained : Int64
   mut execution : Int64
+  mut retained_source_metadata : Int64
 }
 
 pub(all) struct NativeLocalEffectModelSourceUnit {
@@ -2714,6 +2715,7 @@ pub struct NativeLocalFileEffectEvidence {
   mut _retained_values_publication : @run_publication_host.ClientEffectSourceFreeInvocationOriginal?
   mut keyed_publication : (@run_publication_host.ClientKeyedLookupInput, @actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract)?
   mut retained : Int64
+  mut retained_source_metadata : Int64
   mut reserved_r : Int64
   mut reserved_e : Int64
 }

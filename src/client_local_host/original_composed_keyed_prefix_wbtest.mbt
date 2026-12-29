@@ -1245,6 +1245,7 @@ fn original_composed_keyed_consumer(
       100000,
       10000,
       100,
+      retained_source_metadata=0L,
     ).unwrap()
     let retention = @publication.issue_result_retention_for_data_policy(
       original_composed_keyed_metadata_retention(),

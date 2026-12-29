@@ -1384,6 +1384,7 @@ test "two independent acquisitions retain the checked Effect graph owner" {
         1000000,
         100000,
         100,
+        retained_source_metadata=0L,
       )
       is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
     )
@@ -1415,6 +1416,7 @@ test "two independent acquisitions retain the checked Effect graph owner" {
         1000000,
         100000,
         100,
+        retained_source_metadata=0L,
       )
       is Err(@publication.RunEvidenceReferenceMismatch("effect_run")),
     )

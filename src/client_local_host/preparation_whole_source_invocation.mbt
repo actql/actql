@@ -50,6 +50,7 @@ pub fn issue_program_whole_source_publication_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -70,7 +71,7 @@ pub fn issue_program_whole_source_publication_invocation(
     max_wire_bytes,
     max_nodes,
     max_depth,
-    retained_source_metadata=0L,
+    retained_source_metadata~,
   )
 }
 

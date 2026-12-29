@@ -117,6 +117,7 @@ pub(all) struct NativeLocalEffectModelRead {
   observations : Array[@publication.RunEvidenceValue]
   mut retained : Int64
   mut execution : Int64
+  mut retained_source_metadata : Int64
 }
 
 ///|

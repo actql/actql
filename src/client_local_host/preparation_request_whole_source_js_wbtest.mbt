@@ -1542,8 +1542,22 @@ fn bind_file_named_result_invocation(
   ).unwrap()
   let issue = definition => {
     issue_program_whole_source_publication_invocation(
-      owner, prepared, compiled, definition, capture, identity, evidence, logical,
-      scope, policy, started, completed, 65536, 8192, 64,
+      owner,
+      prepared,
+      compiled,
+      definition,
+      capture,
+      identity,
+      evidence,
+      logical,
+      scope,
+      policy,
+      started,
+      completed,
+      65536,
+      8192,
+      64,
+      retained_source_metadata=0L,
     )
   }
   assert_true(issue(foreign_definition) is Err(ForeignOriginal))

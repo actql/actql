@@ -30,6 +30,7 @@ pub struct NativeLocalFileEffectEvidence {
     @publication.PublicationContract,
   )?
   mut retained : Int64
+  mut retained_source_metadata : Int64
   mut reserved_r : Int64
   mut reserved_e : Int64
 }
@@ -112,6 +113,7 @@ fn NativeLocalEffectCompilation::reserve_file_effect_evidence(
     _retained_values_publication: None,
     keyed_publication: None,
     retained: bytes,
+    retained_source_metadata: 0L,
     reserved_r: bytes,
     reserved_e: bytes,
   }
@@ -228,6 +230,35 @@ fn NativeLocalFileEffectEvidence::identify(
 }
 
 ///|
+const FILE_EFFECT_EVIDENCE_BYTES : Int32 = 16384
+
+///|
+const FILE_EFFECT_EVIDENCE_NODES : Int32 = 1024
+
+///|
+// Source evidence already passed the original RowRun seal. Retain any excess
+// over the Source evidence construction quote on the same Effect reservation.
+fn NativeLocalFileEffectEvidence::retain_source_metadata(
+  self : Self,
+) -> Unit raise LocalDirectSourceEvidenceStop {
+  guard @host.client_invocation_source_metadata_growth(
+      self.observations,
+      FILE_EFFECT_EVIDENCE_BYTES,
+      FILE_EFFECT_EVIDENCE_NODES,
+    )
+    is Some(additional) &&
+    @execution.checked_preparation_add_product(self.retained, additional, 1L)
+    is Some(retained) else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  if additional > 0L {
+    self.grow(@execution.execution_capacity(additional, additional).unwrap())
+    self.retained = retained
+  }
+  self.retained_source_metadata = additional
+}
+
+///|
 // The checked occurrence census determines multiplicity. The separate
 // protocol limits bound each evidence body and the final observation.
 fn file_effect_source_evidence_bytes(count : Int32) -> Int64? {
@@ -242,14 +273,14 @@ fn file_effect_source_evidence_bytes(count : Int32) -> Int64? {
     @execution.preparation_representation_cost({
       record_headers: 19L + arrays.record_headers + 4L * count.to_int64(),
       reference_slots: 44L + arrays.reference_slots + 8L * count.to_int64(),
-      scalar_words: 20L + arrays.scalar_words + 4L * count.to_int64(),
+      scalar_words: 21L + arrays.scalar_words + 4L * count.to_int64(),
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
     is Some(controls) &&
     @host.client_protocol_metadata_construction_bytes(
-      16384,
-      1024L,
+      FILE_EFFECT_EVIDENCE_BYTES,
+      FILE_EFFECT_EVIDENCE_NODES.to_int64(),
       copies=copies.to_int(),
       extra_controls=controls,
     )
@@ -432,6 +463,7 @@ fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
       )
       held.observations.push(evidence)
     }
+    held.retain_source_metadata()
     Ok(held)
   } catch {
     LocalDirectSourceEvidenceStop(issue) => Err(issue)
@@ -501,9 +533,10 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
         policy,
         started,
         completed,
-        16384,
-        1024,
+        FILE_EFFECT_EVIDENCE_BYTES,
+        FILE_EFFECT_EVIDENCE_NODES,
         20,
+        retained_source_metadata=held.retained_source_metadata,
       ).map_err(issue => Invocation(issue)),
     )
     held._retained_publication = Some(publication)

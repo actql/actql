@@ -533,9 +533,21 @@ test "resident joins two checked captures of one installed Source" {
     .source_publication_observations(authority, ended, small_result)
     .unwrap()
   assert_eq(originals.length(), 2)
+  let retained_source_metadata = owner
+    .retain_source_publication_metadata(originals, 1000000, 100000)
+    .unwrap()
   let issue = selected => {
     @resident.issue_resident_source_publication_invocation(
-      compiled, definition, selected, authority, began, ended, 1000000, 100000, 100,
+      compiled,
+      definition,
+      selected,
+      authority,
+      began,
+      ended,
+      1000000,
+      100000,
+      100,
+      retained_source_metadata~,
     )
   }
   let admitted = match issue(originals) {

@@ -552,6 +552,7 @@ fn exercise_effect_direct_source_publication(use_foreign : Bool) -> Unit raise {
       1000000,
       100000,
       64,
+      retained_source_metadata=0L,
     )
   }
   if use_foreign {

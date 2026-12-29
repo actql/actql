@@ -18,6 +18,7 @@ pub fn prepare_installed_effect_direct_sources_publication(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   @publication_host.ClientEffectDirectSourcesPublication,
   @publication.RunEvidenceValueIssue,
@@ -37,9 +38,24 @@ pub fn prepare_installed_effect_direct_sources_publication(
     Err(issue) => return Err(issue)
   }
   @publication_host.prepare_client_effect_direct_sources_publication(
-    prepared, compilation, admission, definition, direct, captures, identities, originals,
-    sources, inputs, authority_scope_cid, data_policy_cid, capture_started_at, capture_completed_at,
-    max_bytes, max_nodes, max_depth,
+    prepared,
+    compilation,
+    admission,
+    definition,
+    direct,
+    captures,
+    identities,
+    originals,
+    sources,
+    inputs,
+    authority_scope_cid,
+    data_policy_cid,
+    capture_started_at,
+    capture_completed_at,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata~,
   )
 }
 
@@ -112,6 +128,7 @@ pub fn prepare_installed_effect_source_unit_inputs(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
 ) -> Result[
   @publication_host.ClientEffectSourceUnitInputs,
   @publication.RunEvidenceValueIssue,
@@ -131,8 +148,21 @@ pub fn prepare_installed_effect_source_unit_inputs(
     Err(issue) => return Err(issue)
   }
   @publication_host.prepare_client_effect_source_unit_inputs(
-    prepared, compilation, admission, definition, direct, captures, identities, originals,
-    sources, inputs, authority_scope_cid, data_policy_cid, max_bytes, max_nodes,
+    prepared,
+    compilation,
+    admission,
+    definition,
+    direct,
+    captures,
+    identities,
+    originals,
+    sources,
+    inputs,
+    authority_scope_cid,
+    data_policy_cid,
+    max_bytes,
+    max_nodes,
     max_depth,
+    retained_source_metadata~,
   )
 }

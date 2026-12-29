@@ -252,6 +252,7 @@ pub fn issue_installed_effect_direct_sources_invocation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
   keyed~ : @publication_host.ClientKeyedLookupInput? = None,
 ) -> Result[
   @publication_host.ClientEffectDirectSourcesPublication,
@@ -366,6 +367,7 @@ pub fn issue_installed_effect_direct_sources_invocation(
       max_nodes,
       max_depth,
       keyed~,
+      retained_source_metadata~,
     ) {
     Err(issue) => Err(PublicationInvocation(issue))
     Ok(value) => {

@@ -174,6 +174,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
           bounds.max_admission_text_bytes,
           bounds.max_admission_nodes,
           bounds.max_admission_depth,
+          retained_source_metadata=held.retained_source_metadata,
           index~,
         ) {
         Ok(_) => ()
@@ -458,6 +459,7 @@ fn NativeLocalFileEffectWork::issue_keyed_file_source_evidence(
         bounds.max_admission_nodes,
         bounds.max_admission_depth,
         keyed=Some(lookup),
+        retained_source_metadata=held.retained_source_metadata,
       )
       .map(publication => {
         let observation = @host.client_effect_direct_sources_publication_observation(

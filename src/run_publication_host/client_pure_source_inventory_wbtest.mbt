@@ -430,6 +430,56 @@ test "Pure invocation inventory keeps original one and two Source coverage and r
 }
 
 ///|
+fn original_file_listing_reports(
+  count : Int32,
+) -> Array[@publication.CompletedFileListingReportRow] {
+  Array::makei(count, index => {
+    row_ordinal: index,
+    resource_ref_cid: "sha256:" + @sha.hex(@utf8.encode(index.to_string())),
+    version: Some("sha256:" + "9".repeat(64)),
+    reported_media_type: Some("text/csv"),
+    media_type: Some("text/csv"),
+  })
+}
+
+///|
+fn original_source_listing_fixture(
+  source : @publication.RunEvidenceValue,
+  input : @publication.RunEvidenceValue,
+  authority_scope_cid? : String,
+  count~ : Int32 = 256,
+) -> @publication.RunEvidenceValue {
+  let original = @publication.run_evidence_value_data(source)
+  let field = name => {
+    guard @canonical.object_field(original, name)
+      is Some(@canonical.String(value)) else {
+      abort("missing original Source field " + name)
+    }
+    value
+  }
+  @publication.seal_completed_file_listing_observation(
+    {
+      input,
+      source_ref: field("source_ref"),
+      source_contract_cid: field("source_contract_cid"),
+      schema_evidence_cid: field("schema_evidence_cid"),
+      capability_evidence_cid: field("capability_evidence_cid"),
+      authority_scope_cid: authority_scope_cid.unwrap_or(
+        field("authority_scope_cid"),
+      ),
+      source_data_policy_cid: field("source_data_policy_cid"),
+      data_classification: field("data_classification"),
+      source_view_contract_cid: field("source_view_contract_cid"),
+      observed_at: field("observed_at"),
+      snapshot_ref: field("snapshot_ref"),
+    },
+    count,
+    original_file_listing_reports(count),
+    max_bytes=1048576,
+  ).unwrap()
+}
+
+///|
 test "Query and Direct invocation retain the exact sealed Source under separate byte budgets" {
   let prepared = multi_source_prepared(retained_input_program)
   let compilation = issue_prepared_client_task_compilation(
@@ -466,16 +516,7 @@ test "Query and Direct invocation retain the exact sealed Source under separate 
     registered_rows=Some({ source_ref, max_rows: count, }),
   )
   let fields = pure_source_observation_fields(requirement, input, 0)
-  let reports : Array[@publication.CompletedFileListingReportRow] = Array::makei(
-    count + 1,
-    index => {
-      row_ordinal: index,
-      resource_ref_cid: "sha256:" + @sha.hex(@utf8.encode(index.to_string())),
-      version: Some("sha256:" + "9".repeat(64)),
-      reported_media_type: Some("text/csv"),
-      media_type: Some("text/csv"),
-    },
-  )
+  let reports = original_file_listing_reports(count + 1)
   let rows = reports[:count].to_owned()
   let measured = @publication.seal_completed_file_listing_observation(
     fields,

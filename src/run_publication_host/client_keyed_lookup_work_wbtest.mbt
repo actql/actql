@@ -263,6 +263,7 @@ fn keyed_work_original_fixture(
       1000000,
       100000,
       100,
+      retained_source_metadata=0L,
     ).unwrap()
     |> ignore
   }

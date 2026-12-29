@@ -29,7 +29,7 @@ fn model_effect_read_controls(count : Int32) -> Int64? {
   @execution.preparation_representation_cost({
     record_headers: 14L + 3L * count.to_int64() + 9L * array.record_headers,
     reference_slots: 53L + 7L * count.to_int64() + 9L * array.reference_slots,
-    scalar_words: 11L + 2L * count.to_int64() + 9L * array.scalar_words,
+    scalar_words: 12L + 2L * count.to_int64() + 9L * array.scalar_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })
@@ -270,4 +270,28 @@ fn NativeLocalFileEffectWork::prepare_model_effect_row_source(
     .map_err(issue => NativeLocalEffectSourceIdentityIssue::Observation(issue))
     .require_model_effect_source_identity()
   held.observations.push(observation)
+}
+
+///|
+// The Model's existing Read retains the sealed Source alongside its other
+// admitted evidence. It stays charged through the source-Unit handoff.
+fn NativeLocalEffectModelRead::retain_source_metadata(
+  self : Self,
+  work : NativeLocalFileEffectWork,
+) -> Unit raise NativeLocalFileEffectModelIssue {
+  let wire = work.first._retained_models[0]._retained_limits.identity.wire
+  guard @host.client_invocation_source_metadata_growth(
+      self.observations,
+      wire.max_bytes,
+      wire.max_nodes,
+    )
+    is Some(additional) &&
+    @execution.checked_preparation_add_product(self.retained, additional, 1L)
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(self.execution, additional, 1L)
+    is Some(execution) else {
+    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+  }
+  self.grow(work, retained, execution)
+  self.retained_source_metadata = additional
 }

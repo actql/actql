@@ -438,6 +438,7 @@ fn check_split_keyed_effect(
         100000,
         100,
         index~,
+        retained_source_metadata=0L,
       ) {
       Ok(_) => ()
       Err(Assembly(reason)) => fail("split Source metadata: " + reason)

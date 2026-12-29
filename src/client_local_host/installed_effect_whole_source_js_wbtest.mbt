@@ -470,6 +470,7 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
       1000000,
       100000,
       64,
+      retained_source_metadata=0L,
     )
   }
   let binding = installed_effect_publication_binding_capacity()

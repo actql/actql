@@ -80,6 +80,7 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  retained_source_metadata~ : Int64,
   index~ : Int32 = 0,
 ) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
   guard max_bytes > 0 &&
@@ -93,6 +94,16 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
     @query.captured_source_relation_dependency_bodies(identity, source)
     is Some(_) else {
     return Err(Assembly("foreign_generic_source_metadata"))
+  }
+  guard client_invocation_source_metadata_fits(
+    [source_evidence],
+    [logical],
+    max_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata,
+  ) else {
+    return Err(Assembly("generic_source_metadata_capacity"))
   }
   guard @publication.result_retention_intervals_valid(original_retention) else {
     return Err(Assembly("foreign_generic_retention"))

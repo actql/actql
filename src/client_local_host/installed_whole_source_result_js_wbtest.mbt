@@ -691,16 +691,41 @@ fn whole_source_result_publication_fixture(
       1
     assert_true(
       @publication_host.issue_client_compiled_whole_source_invocation(
-        compiled, definition, captured, identity, original, evidence, logical, authority,
-        policy, "2026-10-30T00:00:00.000Z", "2026-10-30T00:00:01.000Z", tight, 8192,
+        compiled,
+        definition,
+        captured,
+        identity,
+        original,
+        evidence,
+        logical,
+        authority,
+        policy,
+        "2026-10-30T00:00:00.000Z",
+        "2026-10-30T00:00:01.000Z",
+        tight,
+        8192,
         64,
+        retained_source_metadata=0L,
       )
       is Err(_),
     )
     let (observation, invocation) = issue_program_whole_source_publication_invocation(
-      owner, prepared, compiled, definition, capture, identity, evidence, logical,
-      authority, policy, "2026-10-30T00:00:00.000Z", "2026-10-30T00:00:01.000Z",
-      65536, 8192, 64,
+      owner,
+      prepared,
+      compiled,
+      definition,
+      capture,
+      identity,
+      evidence,
+      logical,
+      authority,
+      policy,
+      "2026-10-30T00:00:00.000Z",
+      "2026-10-30T00:00:01.000Z",
+      65536,
+      8192,
+      64,
+      retained_source_metadata=0L,
     ).unwrap()
     assert_true(
       physical_equal(owner.publication_definition.unwrap(), definition),
@@ -715,9 +740,22 @@ fn whole_source_result_publication_fixture(
     )
     assert_true(
       issue_program_whole_source_publication_invocation(
-        owner, prepared, compiled, definition, capture, identity, evidence, logical,
-        authority, policy, "2026-10-30T00:00:00.000Z", "2026-10-30T00:00:01.000Z",
-        65536, 8192, 64,
+        owner,
+        prepared,
+        compiled,
+        definition,
+        capture,
+        identity,
+        evidence,
+        logical,
+        authority,
+        policy,
+        "2026-10-30T00:00:00.000Z",
+        "2026-10-30T00:00:01.000Z",
+        65536,
+        8192,
+        64,
+        retained_source_metadata=0L,
       )
       is Err(WrongPhase),
     )

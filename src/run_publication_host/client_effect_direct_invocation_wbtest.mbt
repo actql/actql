@@ -99,6 +99,7 @@ test "Whole Effect invocation retains complete originals without Query evidence"
       16384,
       1024,
       20,
+      retained_source_metadata=0L,
     )
   }
   let (observations, invocation) = invoke(

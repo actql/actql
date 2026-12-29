@@ -35,6 +35,7 @@ fn generic_keyed_retention_fixture(
 // provider/Store IO and claims no Native transport or durable ACK.
 test "generic Whole lookup freezes its genuine empty response closure before holding and retires once" {
   run_original_source_completion(false)
+  run_original_source_completion(false, listing_extent=true)
 }
 
 ///|
@@ -64,6 +65,7 @@ fn run_original_source_completion(
   distinct_requests~ : Bool = false,
   audit_scan_retention~ : Bool = false,
   scan_whole_source~ : Bool = false,
+  listing_extent~ : Bool = false,
 ) -> Unit raise {
   // Installation-owned policy leaves are outside each lookup's cached bodies,
   // just as in ordinary publication. Use their real preimages and identities.
@@ -534,15 +536,77 @@ fn run_original_source_completion(
     retention
   } else {
     let original = generic_keyed_retention_fixture()
-    match
+    let source = if listing_extent {
+      original_source_listing_fixture(observation, logical)
+    } else {
+      observation
+    }
+    let bounds = if listing_extent { (16384, 1024) } else { (1000000, 100000) }
+    let needed = client_invocation_source_metadata_growth(
+      [source],
+      bounds.0,
+      bounds.1,
+    ).unwrap()
+    let issue = (evidence, retained) => {
       prepare_client_effect_keyed_generic_source_metadata(
-        parent, lookup, identity, logical, observation, original, 1000000, 100000,
+        parent,
+        lookup,
+        identity,
+        logical,
+        evidence,
+        original,
+        bounds.0,
+        bounds.1,
         100,
-      ) {
+        retained_source_metadata=retained,
+      )
+    }
+    if listing_extent {
+      let before = @resources.ledger_usage(ledger)
+      assert_true(needed > 0L)
+      assert_true(
+        issue(source, needed - 1L)
+        is Err(Assembly("generic_source_metadata_capacity")),
+      )
+      assert_eq(@resources.ledger_usage(ledger), before)
+      let foreign = original_source_listing_fixture(
+        observation,
+        logical,
+        authority_scope_cid="sha256:" + "d".repeat(64),
+      )
+      assert_true(
+        issue(foreign, needed)
+        is Err(Assembly("foreign_generic_source_observation")),
+      )
+    }
+    match issue(source, needed) {
       Ok(value) =>
         assert_true(@publication.result_retention_bounds_equal(value, original))
       Err(Assembly(reason)) => fail("generic metadata: " + reason)
       Err(_) => fail("generic metadata: typed refusal")
+    }
+    if listing_extent {
+      assert_true(
+        physical_equal(parent.generic.unwrap().sources[0].observation, source),
+      )
+      stop_client_keyed_lookup_input(lookup)
+      let mut cleaned = false
+      for _ in 0..<10000 {
+        if cleanup_client_keyed_lookup_input(lookup, 64).unwrap() {
+          cleaned = true
+          break
+        }
+      }
+      assert_true(cleaned)
+      assert_true(parent.generic is None)
+      stopped.val = true
+      @row_host.close_accounted_row_run(run).unwrap()
+      assert_true(
+        @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
+      )
+      assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+      assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+      return
     }
     original
   }
