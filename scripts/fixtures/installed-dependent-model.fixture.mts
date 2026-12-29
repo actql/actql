@@ -155,6 +155,7 @@ try {
       assert.equal(pending.status, 'resuming');
       const resumed = await run.reconcile({signal: signal()});
       assert.equal(resumed.run_id, pending.run_id);
+      console.error(JSON.stringify({phase, point: 'after-reconcile', ...observeRunState(resumed)}));
     }
     if (phase === 'approve-saved' || phase === 'approve-saved-lease') {
       const signer = createPrivateKey(await readFile(join(project, 'source/direct-model-reviewer-key.pem')));
@@ -278,14 +279,18 @@ export type JoinedModelPhase = 'submit' | 'saved' | 'submit-without-infer' | 'sa
   'submit-reply-loss' | 'saved-reply-loss' | 'read-reply-loss' | 'submit-for-approval' | 'approve-saved' |
   'approve-saved-lease' | 'probe-model-lease' | 'reconcile-model-lease';
 
+function readJoinedModelRun(database: DatabaseSync, ref: RunReference) {
+  return database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+    WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+    .get(ref.runDefinitionCid);
+}
+
 export function readJoinedModelLease(project: string, ref: RunReference) {
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
   const database = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    const saved = database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
-      WHERE namespace = 'client_runs'
-        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
-      .get(ref.runDefinitionCid);
+    const saved = readJoinedModelRun(database, ref);
     assert.equal(typeof saved?.body, 'string');
     const run = JSON.parse(String(saved?.body));
     const checkpoint = JSON.parse(run.checkpoint);
@@ -299,6 +304,20 @@ export function readJoinedModelLease(project: string, ref: RunReference) {
       ORDER BY record_key`).all(ref.runDefinitionCid).map(row => row.record_key);
     return {revision: saved?.revision, checkpoint: checkpoint.checkpoint,
       resolution: checkpoint.resolution_cid, lease, expires, settlements};
+  } finally {database.close();}
+}
+
+function describeJoinedModelResumeFailure(project: string, ref: RunReference) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const saved = readJoinedModelRun(database, ref);
+    if (typeof saved?.body !== 'string') return {found: false};
+    const {checkpoint} = JSON.parse(saved.body);
+    const {resume_intent: intent} = typeof checkpoint === 'string' ? JSON.parse(checkpoint) : {};
+    const lease = typeof intent === 'string' ? JSON.parse(intent) : undefined;
+    return {found: true, revision: saved.revision, hasCheckpoint: typeof checkpoint === 'string',
+      claimState: lease?.state, claimGeneration: lease?.generation};
   } finally {database.close();}
 }
 
@@ -379,7 +398,18 @@ export async function checkJoinedHttpsSecondLease(context: Parameters<typeof ins
         assert.deepEqual(readJoinedModelLease(project, waiting.original.ref), original);
         assert.equal(providerCalls(), 2);
 
-        const resumed = await invoke('reconcile-model-lease', handoff, original.expires + 1);
+        const resumed = await invoke('reconcile-model-lease', handoff, original.expires + 1).catch(error => {
+          let retained: unknown;
+          try {
+            retained = describeJoinedModelResumeFailure(project, waiting.original.ref);
+          } catch (inspectionFailure) {
+            retained = {inspectionFailure: inspectionFailure instanceof Error ? inspectionFailure.name : 'Unknown'};
+          }
+          console.error(JSON.stringify({phase: 'reconcile-model-lease', point: 'after-failed-phase',
+            originalRevision: original.revision, originalClaimGeneration: original.lease.generation,
+            providerCalls: providerCalls(), retained}));
+          throw error;
+        });
         assert.equal(resumed.original.status, 'succeeded');
         assert.deepEqual(resumed.original.ref, waiting.original.ref);
         assert.equal(resumed.original.runId, waiting.original.runId);
