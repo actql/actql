@@ -97,7 +97,7 @@ fn with_native_mock_capture_construction(
     Some(assets.fragment),
     None,
   ).unwrap()
-  let plan = @local_values.prepare_installed_effect_managed_plan(
+  let plan = @local_values.prepare_installed_effect_managed_source_plan(
     prepared,
     first.request,
     [],

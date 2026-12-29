@@ -209,7 +209,7 @@ test "Effect Content plan retains and quotes the same original family without ph
     ],
     [],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     content.prepared,
     request,
     [],
@@ -335,7 +335,7 @@ test "one checked serialized row quotes Local STORE without bypassing the parent
     [request_extent, physical],
     recipe.application_controls,
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     content.prepared,
     request,
     [],

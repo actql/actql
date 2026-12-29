@@ -147,7 +147,6 @@ fn dependency_boundary_original(
   let text = Ref("")
   let environment : Ref[@checked.CheckEnvironment?] = Ref(None)
   let plan = effect_operation_source_plan_fixture(
-    runtime_admission=true,
     document_for=Some(document => {
       dependency_boundary_document(document, count, program_id_width~)
     }),

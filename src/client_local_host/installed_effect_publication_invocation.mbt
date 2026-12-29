@@ -101,12 +101,12 @@ fn begin_installed_effect_publication_invocation(
     Err(issue) => return Err(Installed(issue))
     Ok(_) => ()
   }
-  guard installed_effect_dependency_fixed_capacity(source_slots, 0, 64)
+  guard installed_effect_dependency_construction_capacity(source_slots, 0, 64)
     is Some(fixed) else {
     return Err(Installed(InsufficientCapacity))
   }
   let binding = installed_effect_publication_binding_capacity()
-  let fixed = match standard_create_sequence_pair_capacity(fixed, binding) {
+  let fixed = match @execution.add_execution_capacity(fixed, binding) {
     Some(value) => value
     None => return Err(Installed(InsufficientCapacity))
   }

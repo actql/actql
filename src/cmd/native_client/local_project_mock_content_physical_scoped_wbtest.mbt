@@ -529,7 +529,6 @@ fn native_mock_readme_content_join(
     // This is the actual preparation-owned Run entrance: runtime children
     // reserve on its SAME finite Ledger, rather than requiring a legacy
     // whole-Run maximum quote before those original children exist.
-    runtime_admission=true,
     provider_factory=capacity => {
       [
         @local_compute.managed_provider(_ => true, _ => Some(capacity), (

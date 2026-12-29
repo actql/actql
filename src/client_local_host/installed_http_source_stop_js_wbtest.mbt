@@ -53,7 +53,6 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
     source_width=width,
     whole_policy=Some(limits),
     whole_transfer_bytes=Some(transfer_bytes),
-    runtime_admission=true,
   )
   let quote = prepared_installed_effect_managed_requirements(plan)
   let policy = client_local_resource_policy()

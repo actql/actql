@@ -710,7 +710,6 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
       assets.ordered,
       operations,
       model~,
-      runtime_admission=true,
       provider_factory~,
     ) {
     Ok(value) => value

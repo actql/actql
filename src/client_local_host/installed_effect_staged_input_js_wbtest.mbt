@@ -81,7 +81,7 @@ fn staged_effect_input_fixture(
     [capture],
     [send],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -342,7 +342,7 @@ test "recovered member input keeps all row outputs and one sequential request wo
     ],
     warm[4],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],

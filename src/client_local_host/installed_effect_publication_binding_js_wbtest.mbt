@@ -81,7 +81,6 @@ fn effect_publication_source_original() -> EffectPublicationSourceOriginal raise
   let parent : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let input : Ref[Array[Int32]?] = Ref(None)
   let plan = effect_operation_source_plan_fixture(
-    runtime_admission=true,
     document_for=Some(document => {
       effect_publication_source_document(document, 2)
     }),

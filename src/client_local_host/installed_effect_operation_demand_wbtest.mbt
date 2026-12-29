@@ -144,7 +144,7 @@ fn effect_operation_plan_fixture(
     [metadata],
     [send, send, capture],
   ).unwrap()
-  prepare_installed_effect_managed_plan(
+  prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -179,7 +179,7 @@ fn effect_operation_plan_with_control_fixture(
     before.row_extents,
     controls_per_row,
   ).unwrap()
-  prepare_installed_effect_managed_plan(
+  prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -287,7 +287,6 @@ fn effect_operation_source_plan_fixture(
   ) -> @publication_host.ClientQueryTimePreparation)? = None,
   document_for~ : ((String) -> String)? = None,
   prepare_original~ : ((String, @checked.CheckEnvironment) -> @publication_host.PreparedClientEffectComputation)? = None,
-  runtime_admission~ : Bool = false,
 ) -> ClientInstalledEffectManagedPlan raise {
   let fields : Array[@row_source_host.RowField] = [
     { name: "id", value_type: "number", nullable: false, },
@@ -596,7 +595,6 @@ fn effect_operation_source_plan_fixture(
       None,
       demands,
       provider_factory=_ => [],
-      runtime_admission~,
     )
     return match whole_plan {
       Ok(value) => value
@@ -608,14 +606,23 @@ fn effect_operation_source_plan_fixture(
     }
   }
   match
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       request,
-      if additional_source {
-        [declaration, declaration]
-      } else {
-        [declaration]
-      },
+      Array::make(
+        if additional_source {
+          2
+        } else {
+          1
+        },
+        prepare_installed_effect_row_source_input(
+          declaration,
+          match provider {
+            Some(capacity) => RowProviderCapacity(capacity)
+            None => NoRowCapacity
+          },
+        ).unwrap(),
+      ),
       original_row_query_contract_fixture,
       original_row_evidence_contract_fixture,
       if additional_source {
@@ -634,9 +641,7 @@ fn effect_operation_source_plan_fixture(
       None,
       demands,
       query_time=query_time_for.map(make => make(prepared, request)),
-      source_providers=provider.map(value => [value]),
       provider_factory=_ => [],
-      runtime_admission~,
     ) {
     Ok(value) => value
     Err(ForeignOriginal) => fail("SourceEffectPlan.ForeignOriginal")
@@ -811,7 +816,7 @@ test "Effect plan snapshots selected arrays and never treats returned quote DATA
   ).unwrap()
   extents.clear()
   let demands = [demand]
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -867,7 +872,7 @@ test "Effect operation demand preserves exact checked member and request binding
     [],
   ).unwrap()
   assert_true(
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],
@@ -922,7 +927,7 @@ test "Effect demand refuses invalid and overflowing extents without raising a bo
     [],
   ).unwrap()
   assert_true(
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],
@@ -1110,7 +1115,7 @@ test "operation demand follows checked zero or three rows and both ordered Effec
       [extent],
       [extent],
     ).unwrap()
-    let plan = prepare_installed_effect_managed_plan(
+    let plan = prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],
@@ -1139,7 +1144,7 @@ test "operation demand follows checked zero or three rows and both ordered Effec
       Some(2 + 2 * count),
     )
     assert_true(
-      prepare_installed_effect_managed_plan(
+      prepare_installed_effect_managed_source_plan(
         prepared,
         request,
         [],
@@ -1653,7 +1658,7 @@ fn effect_constructor_peak_fixture(
     [capture],
     [request_body, physical],
   ).unwrap()
-  prepare_installed_effect_managed_plan(
+  prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -1724,7 +1729,7 @@ test "sequential constructor workspace still refuses overflow against its same C
     [extent],
   ).unwrap()
   assert_true(
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],

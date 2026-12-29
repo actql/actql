@@ -308,10 +308,15 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
     "CHECKED_SOURCE_READER retained=\{@execution.execution_capacity_retained_bytes(reader)} execution=\{@execution.execution_capacity_execution_bytes(reader)}",
   )
   let plan = match
-    @client_host.prepare_installed_effect_managed_plan(
+    @client_host.prepare_installed_effect_managed_source_plan(
       prepared,
       request,
-      [declaration],
+      [
+        @client_host.prepare_installed_effect_row_source_input(
+          declaration,
+          RowProviderCapacity(reader),
+        ).unwrap(),
+      ],
       sheets_checked_plan_query,
       sheets_checked_plan_evidence,
       [2000000L],
@@ -321,7 +326,6 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
       Some(sheets_checked_plan_fragment),
       None,
       [demand],
-      source_providers=Some([reader]),
       provider_factory=_ => [],
     ) {
     Ok(value) => value
@@ -707,10 +711,15 @@ test "authored clear Program quotes original empty input Command and installed S
     "CHECKED_SOURCE_READER retained=\{@execution.execution_capacity_retained_bytes(reader)} execution=\{@execution.execution_capacity_execution_bytes(reader)}",
   )
   let plan = match
-    @client_host.prepare_installed_effect_managed_plan(
+    @client_host.prepare_installed_effect_managed_source_plan(
       prepared,
       request,
-      [declaration],
+      [
+        @client_host.prepare_installed_effect_row_source_input(
+          declaration,
+          RowProviderCapacity(reader),
+        ).unwrap(),
+      ],
       sheets_checked_plan_query,
       sheets_checked_plan_evidence,
       [2000000L],
@@ -720,7 +729,6 @@ test "authored clear Program quotes original empty input Command and installed S
       Some(sheets_checked_plan_fragment),
       None,
       [demand],
-      source_providers=Some([reader]),
       provider_factory=_ => [],
     ) {
     Ok(value) => value

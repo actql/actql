@@ -52,7 +52,7 @@ fn effect_host_preview_input_fixture(
       before.row_extents,
     ).unwrap()
   }
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],

@@ -59,50 +59,6 @@ pub fn prepare_installed_effect_registered_query_source_input(
 }
 
 ///|
-pub fn prepare_installed_effect_managed_source_plan(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  request : @publication_host.ClientRequestIdentity,
-  inputs : Array[ClientInstalledEffectSourceInput],
-  query_contract_body : String,
-  evidence_contract_body : String,
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  selected_operations : Array[ClientInstalledEffectOperationDemand],
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ],
-  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  model~ : ClientInstalledEffectModelDemand? = None,
-  content~ : ClientInstalledEffectContentPreparation? = None,
-  runtime_admission~ : Bool = false,
-) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
-  prepare_installed_effect_managed_plan_owned(
-    prepared,
-    request,
-    [],
-    query_contract_body,
-    evidence_contract_body,
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    selected_operations,
-    provider_factory~,
-    query_time~,
-    model~,
-    content~,
-    source_inputs=Some(inputs),
-    runtime_admission~,
-  )
-}
-
-///|
 // Whole inputs bind to the generated producer. Keep their checked route
 // until all Query guards are known and the common Sequence has been built.
 priv struct InstalledWholeBinding {

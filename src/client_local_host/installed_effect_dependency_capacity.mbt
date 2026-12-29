@@ -191,6 +191,24 @@ pub fn installed_effect_dependency_fixed_capacity(
   units : Int32,
   depth : Int32,
 ) -> @execution.ExecutionCapacity? {
+  // A two-pass dependency builder keeps its census alive when it starts
+  // the body pass. Charge the full simultaneous extent until retirement.
+  guard installed_effect_dependency_construction_capacity(entries, units, depth)
+    is Some(capacity) else {
+    return None
+  }
+  let live = @execution.execution_capacity_execution_bytes(capacity)
+  @execution.execution_capacity(live, live)
+}
+
+///|
+// Only entries escape a synchronous issuer. Its writer, preflight and
+// traversal frames still occupy the same reservation during construction.
+fn installed_effect_dependency_construction_capacity(
+  entries : Int32,
+  units : Int32,
+  depth : Int32,
+) -> @execution.ExecutionCapacity? {
   if depth < 0 {
     return None
   }
@@ -228,29 +246,23 @@ pub fn installed_effect_dependency_fixed_capacity(
     return None
   }
   @execution.preparation_execution_capacity({
-    // Keep one bounded Work/census-depth control slot on this original
-    // prefix. The owned second pass can then add its measured text/sort
-    // workspace without borrowing these still-coheld control cells.
     retained: {
-      record_headers: held.record_headers +
-      writer.record_headers +
-      controls.record_headers +
-      preflight.record_headers,
-      reference_slots: held.reference_slots +
-      writer.reference_slots +
-      controls.reference_slots +
-      preflight.reference_slots,
-      scalar_words: held.scalar_words +
-      writer.scalar_words +
-      controls.scalar_words +
-      preflight.scalar_words,
+      record_headers: held.record_headers,
+      reference_slots: held.reference_slots,
+      scalar_words: held.scalar_words,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     },
     workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
+      record_headers: writer.record_headers +
+      controls.record_headers +
+      preflight.record_headers,
+      reference_slots: writer.reference_slots +
+      controls.reference_slots +
+      preflight.reference_slots,
+      scalar_words: writer.scalar_words +
+      controls.scalar_words +
+      preflight.scalar_words,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     },

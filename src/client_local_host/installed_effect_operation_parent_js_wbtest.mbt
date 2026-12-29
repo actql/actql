@@ -643,7 +643,7 @@ test "mapped CREATE pins the selected Values Unit across a distinct earlier Resu
   let members = ["first", "second"].map(name => {
     prepare_installed_effect_operation_demand(owner, 1, name, [extent], [extent]).unwrap()
   })
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     owner,
     request,
     [],
@@ -1113,10 +1113,12 @@ test "Ledger codec uses the same grown original unknown-row controls instead of 
     before.row_extents,
     controls,
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     original.prepared,
     original.request,
-    original.declarations,
+    original.declarations.map(declaration => {
+      prepare_installed_effect_row_source_input(declaration, NoRowCapacity).unwrap()
+    }),
     original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
     original.transport_bytes,
@@ -1912,7 +1914,7 @@ test "temporal plan refuses an unbound context and copied request without a seco
     prepared, request, "2026-10-25T01:02:03.123Z",
   ).unwrap()
   assert_true(
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],
@@ -1939,7 +1941,7 @@ test "temporal plan refuses an unbound context and copied request without a seco
   assert_true(request == copied_request)
   assert_false(physical_equal(request, copied_request))
   assert_true(
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       copied_request,
       [],
@@ -2671,10 +2673,12 @@ test "cold inventory grows original symbolic member backing without opening or r
     [recovery_extent],
     original.operations[0].row_extents,
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     original.prepared,
     original.request,
-    original.declarations,
+    original.declarations.map(declaration => {
+      prepare_installed_effect_row_source_input(declaration, NoRowCapacity).unwrap()
+    }),
     original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
     original.transport_bytes,
@@ -2865,7 +2869,7 @@ test "managed row ceiling above a provider batch remains the same finite parent 
     ).unwrap()
   })
   let plan = match
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],
@@ -3151,7 +3155,7 @@ test "completed original request projection selects its constructor on the same 
     rows,
     standard_create_saved_control_capacity(1000000, 512, 16).unwrap(),
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -3425,7 +3429,7 @@ fn effect_opaque_footprint_plan(
     baseline.operations[0].row_extents,
     standard_create_saved_control_capacity(1000000, 512, 16).unwrap(),
   ).unwrap()
-  prepare_installed_effect_managed_plan(
+  prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],

@@ -203,7 +203,6 @@ test "Content family advances actual generation inside the original Relation cha
           [demand],
           provider_factory=_ => [],
           content=selection,
-          runtime_admission=true,
         )
       }
       let plan = prepare_plan(prepared, Some(content)).unwrap()

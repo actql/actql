@@ -430,27 +430,87 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     plan,
   ).unwrap()
   |> ignore
-  let publication = issue_installed_effect_direct_sources_invocation(
-    owner,
-    plan.prepared,
-    plan.request,
-    plan,
-    bound,
-    captured,
-    compilation,
-    @publication_host.client_effect_allowed_run_admission(allowed),
-    definition,
-    sources,
-    identities,
-    observations,
-    logicals,
-    authority,
-    policy,
-    started,
-    completed,
-    1000000,
-    100000,
+  let before = @resources.ledger_usage(ledger)
+  let census = installed_effect_dependency_fixed_capacity(
+    sources.length(),
+    0,
     64,
+  ).unwrap()
+  let construction = installed_effect_dependency_construction_capacity(
+    sources.length(),
+    0,
+    64,
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(construction),
+    @execution.execution_capacity_execution_bytes(census),
+  )
+  let available = @resources.ledger_limits(ledger).retained_bytes -
+    before.held_bytes -
+    before.reserved_retention_bytes
+  let issue = () => {
+    issue_installed_effect_direct_sources_invocation(
+      owner,
+      plan.prepared,
+      plan.request,
+      plan,
+      bound,
+      captured,
+      compilation,
+      @publication_host.client_effect_allowed_run_admission(allowed),
+      definition,
+      sources,
+      identities,
+      observations,
+      logicals,
+      authority,
+      policy,
+      started,
+      completed,
+      1000000,
+      100000,
+      64,
+    )
+  }
+  let binding = installed_effect_publication_binding_capacity()
+  let retained = @execution.execution_capacity_retained_bytes(construction) +
+    @execution.execution_capacity_retained_bytes(binding)
+  let execution = @execution.execution_capacity_execution_bytes(census) +
+    @execution.execution_capacity_execution_bytes(binding)
+  let available_execution = @resources.ledger_limits(ledger).execution_bytes -
+    before.reserved_execution_bytes
+  for
+    (r, e, rejection) in [
+      (available - retained + 1L, 0L, @resources.RetentionLimit),
+      (0L, available_execution - execution + 1L, @resources.ExecutionLimit),
+    ] {
+    let occupied = @resources.reserve_capacity(ledger, r, e).unwrap()
+    guard issue() is Err(Installed(Ledger(reason))) && reason == rejection else {
+      fail("publication must refuse before binding the original")
+    }
+    assert_true(owner.publication_definition is None)
+    assert_true(owner.publication_invocation is None)
+    @resources.settle_capacity(ledger, occupied).unwrap()
+    let restored = @resources.ledger_usage(ledger)
+    assert_eq(
+      restored.reserved_retention_bytes,
+      before.reserved_retention_bytes,
+    )
+    assert_eq(
+      restored.reserved_execution_bytes,
+      before.reserved_execution_bytes,
+    )
+    assert_eq(restored.live_reservations, before.live_reservations)
+  }
+  let publication = issue()
+  let after = @resources.ledger_usage(ledger)
+  assert_eq(
+    after.reserved_retention_bytes - before.reserved_retention_bytes,
+    retained,
+  )
+  assert_eq(
+    after.reserved_execution_bytes - before.reserved_execution_bytes,
+    execution,
   )
   assert_true(physical_equal(owner.publication_definition.unwrap(), definition))
   let issued = match publication {
@@ -1453,7 +1513,6 @@ fn effect_whole_selected_capture_bytes_fixture(
         ).unwrap()
       })
     },
-    runtime_admission=true,
   )
   let selected = prepared_installed_effect_managed_requirements(plan)
   if initial_only {
@@ -1690,7 +1749,6 @@ test "Effect Query and Whole use the original projected File page without prepay
       base.ordered_body,
       base.operations,
       provider_factory=_ => [],
-      runtime_admission=true,
     ).unwrap()
     if whole {
       assert_eq(plan.whole_sources.length(), 2)
@@ -1756,7 +1814,6 @@ test "Effect prices the Whole page but preserves the admitted transfer" {
   let plan = effect_operation_source_plan_fixture(
     whole_inputs=true,
     whole_policy=Some(installed_row_input_policy(100001, 2048, 1000, 20, page)),
-    runtime_admission=true,
   )
   let initial = Int32::max(
     client_local_owner_sequence_limits(Effect(plan.prepared)).max_rows,

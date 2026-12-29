@@ -468,7 +468,7 @@ test "member capture and row constructor retain distinct original same Request r
     [extent],
     [extent],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -701,7 +701,7 @@ test "standard capture extent resolves same checked zero and three rows before i
       [template],
       [],
     ).unwrap()
-    let plan = prepare_installed_effect_managed_plan(
+    let plan = prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],
@@ -899,7 +899,7 @@ test "actual response normalization completes scratch on the original Effect tok
     before_plan.operations[0].member_extents,
     rows,
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -1760,7 +1760,7 @@ test "capture and recovery constructors spend distinct original slots on the sam
     [extent, extent],
     [extent],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -2008,7 +2008,7 @@ fn effect_output_refinement_fixture(
     before.member_extents,
     rows,
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],

@@ -4752,10 +4752,19 @@ fn original_composed_keyed_installed_plan(
     [extent],
     [extent],
   ).unwrap()
-  prepare_installed_effect_managed_plan_owned(
+  let input = prepare_installed_effect_row_source_input(
+    declaration,
+    NoRowCapacity,
+    input_limits=if whole_roots {
+      Some(installed_row_input_policy(2, 4096, 10000, 32, 2))
+    } else {
+      None
+    },
+  ).unwrap()
+  prepare_installed_effect_managed_source_plan(
     prepared,
     request,
-    [declaration, declaration],
+    [input, input],
     original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
     [4096L, 4096L],
@@ -4766,22 +4775,6 @@ fn original_composed_keyed_installed_plan(
     None,
     [operation],
     model=Some(model),
-    source_inputs=if whole_roots {
-      Some([
-        prepare_installed_effect_row_source_input(
-          declaration,
-          NoRowCapacity,
-          input_limits=Some(installed_row_input_policy(2, 4096, 10000, 32, 2)),
-        ).unwrap(),
-        prepare_installed_effect_row_source_input(
-          declaration,
-          NoRowCapacity,
-          input_limits=Some(installed_row_input_policy(2, 4096, 10000, 32, 2)),
-        ).unwrap(),
-      ])
-    } else {
-      None
-    },
     provider_factory=capacity => {
       [
         @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {

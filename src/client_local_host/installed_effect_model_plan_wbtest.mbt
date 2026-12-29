@@ -447,7 +447,7 @@ fn effect_model_plan_fixture(
     members,
     [extent],
   ).unwrap()
-  prepare_installed_effect_managed_plan(
+  prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -759,7 +759,7 @@ test "plural Effect demand retains complete original members and funds one share
   ).unwrap()
   let partial_calls = Ref(0)
   assert_true(
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       prepared,
       request,
       [],

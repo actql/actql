@@ -16,7 +16,7 @@ fn effect_operation_lookup_work(count : Int32) -> Int64 raise {
     Array::make(count, extent),
     [],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],

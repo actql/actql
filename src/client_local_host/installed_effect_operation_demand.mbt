@@ -611,10 +611,10 @@ fn installed_effect_source_result_bound_scratch_bytes() -> Int64 {
 /// returns its original workspace before its next callback. Physical and
 /// implementation-control peaks remain fully simultaneous; neither a Promise
 /// nor a received response implies early physical retirement.
-pub fn prepare_installed_effect_managed_plan(
+pub fn prepare_installed_effect_managed_source_plan(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  declarations : Array[@row_source_host.RowDeclaration],
+  inputs : Array[ClientInstalledEffectSourceInput],
   query_contract_body : String,
   evidence_contract_body : String,
   transport_bytes : Array[Int64],
@@ -628,56 +628,8 @@ pub fn prepare_installed_effect_managed_plan(
     @local.ManagedProvider,
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  source_providers~ : Array[@execution.ExecutionCapacity]? = None,
   model~ : ClientInstalledEffectModelDemand? = None,
   content~ : ClientInstalledEffectContentPreparation? = None,
-  runtime_admission~ : Bool = false,
-) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
-  prepare_installed_effect_managed_plan_owned(
-    prepared,
-    request,
-    declarations,
-    query_contract_body,
-    evidence_contract_body,
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    selected_operations,
-    provider_factory~,
-    query_time~,
-    source_providers~,
-    model~,
-    content~,
-    runtime_admission~,
-  )
-}
-
-///|
-fn prepare_installed_effect_managed_plan_owned(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  request : @publication_host.ClientRequestIdentity,
-  declarations : Array[@row_source_host.RowDeclaration],
-  query_contract_body : String,
-  evidence_contract_body : String,
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  selected_operations : Array[ClientInstalledEffectOperationDemand],
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ],
-  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  source_providers~ : Array[@execution.ExecutionCapacity]? = None,
-  model~ : ClientInstalledEffectModelDemand? = None,
-  content~ : ClientInstalledEffectContentPreparation? = None,
-  source_inputs~ : Array[ClientInstalledEffectSourceInput]? = None,
-  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
   if !installed_effect_managed_request_matches(prepared, request) {
     return Err(ForeignOriginal)
@@ -736,36 +688,18 @@ fn prepare_installed_effect_managed_plan_owned(
   // This is the selected original installed reader declaration, not a grant,
   // capacity credit or a replacement acquisition. The Plan constructs each
   // original acquisition once and retains its complete provider overlap.
-  let provider_sources = match source_inputs {
-    Some(inputs) => {
-      if source_providers is Some(_) {
-        return Err(ForeignOriginal)
-      }
-      let mut providers = 0
-      for input in inputs {
-        if input
-          is InstalledEffectRowSource(
-            _,
-            RowProviderCapacity(_)
-            | SiteListingReportCapacity(_),
-            _,
-            _,
-          ) {
-          providers += 1
-        }
-      }
-      providers
+  let mut provider_sources = 0
+  for input in inputs {
+    if input
+      is InstalledEffectRowSource(
+        _,
+        RowProviderCapacity(_)
+        | SiteListingReportCapacity(_),
+        _,
+        _,
+      ) {
+      provider_sources += 1
     }
-    None =>
-      match source_providers {
-        None => 0
-        Some(providers) => {
-          if providers.is_empty() || providers.length() != declarations.length() {
-            return Err(ForeignOriginal)
-          }
-          providers.length()
-        }
-      }
   }
   let source_free = if @strategy.graph_captured_prefix(graph) == 0 {
     Some(
@@ -802,54 +736,14 @@ fn prepare_installed_effect_managed_plan_owned(
       },
     )
   }
-  let (declarations, acquisitions, captures, bindings) = match source_inputs {
-    Some(inputs) =>
-      match
-        prepare_installed_effect_source_inputs(
-          prepared, inputs, query_contract_body, evidence_contract_body, installed_contracts,
-          values_body, fragment_body, ordered_body, direct_occurrences, transport_execution_bytes,
-          invocation,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-    None => {
-      let acquisitions = match
-        prepare_installed_managed_acquisitions_owned(
-          Effect(prepared),
-          declarations,
-          query_contract_body,
-          evidence_contract_body,
-          installed_contracts,
-          values_body,
-          fragment_body,
-          ordered_body,
-          query_time=invocation,
-          direct_occurrences~,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(value) => value
-      }
-      let captures = []
-      for index, acquisition in acquisitions {
-        let selected = match source_providers {
-          None => installed_row_capture_capacity(acquisition)
-          Some(providers) =>
-            installed_provider_row_capture_capacity(
-              acquisition,
-              Some(providers[index]),
-            )
-        }
-        guard selected is Some(capacity) else { return Err(Unsupported) }
-        captures.push(capacity)
-      }
-      (
-        declarations,
-        acquisitions,
-        captures,
-        Array::make(captures.length(), None),
-      )
-    }
+  let (declarations, acquisitions, captures, bindings) = match
+    prepare_installed_effect_source_inputs(
+      prepared, inputs, query_contract_body, evidence_contract_body, installed_contracts,
+      values_body, fragment_body, ordered_body, direct_occurrences, transport_execution_bytes,
+      invocation,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let graph = match
     installed_source_inputs_graph(
@@ -868,7 +762,7 @@ fn prepare_installed_effect_managed_plan_owned(
     bindings
     .iter()
     .filter_map(value => value.map(binding => binding.input_limits)),
-    runtime_admission,
+    true,
   )
   let sequences = match source_free {
     Some(value) => value.sequences
@@ -936,7 +830,7 @@ fn prepare_installed_effect_managed_plan_owned(
           }
         }
       },
-      runtime_admission~,
+      runtime_admission=true,
       physical_graph=Some(graph),
       direct=direct_occurrences,
       whole_capacities~,

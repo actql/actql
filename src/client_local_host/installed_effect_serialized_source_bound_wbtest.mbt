@@ -27,7 +27,7 @@ test "serialized Effect endpoints do not multiply file operations by their input
     [],
     [extent],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     content.prepared,
     request,
     [],

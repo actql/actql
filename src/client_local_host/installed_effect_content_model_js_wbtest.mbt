@@ -324,7 +324,7 @@ test "Content Model Effect Plan rejects an equal but independently compiled Mode
     [extent],
   ).unwrap()
   assert_true(
-    prepare_installed_effect_managed_plan(
+    prepare_installed_effect_managed_source_plan(
       content.prepared,
       request,
       [],

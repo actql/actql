@@ -169,7 +169,7 @@ test "standard append keeps two equal occurrences within the existing Local prep
     [construct, ..reads, write],
     capacities[4],
   ).unwrap()
-  let plan = @client_host.prepare_installed_effect_managed_plan(
+  let plan = @client_host.prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],

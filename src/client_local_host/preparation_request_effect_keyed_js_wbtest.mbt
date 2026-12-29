@@ -355,10 +355,12 @@ fn request_generic_keyed_bound_parent_fixture(
     [extent],
     [extent],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
-    [declaration],
+    [
+      prepare_installed_effect_row_source_input(declaration, NoRowCapacity).unwrap(),
+    ],
     original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
     [65536L],

@@ -62,7 +62,7 @@ test "same Request CREATE Plan backs separate native Form and acknowledgement co
     [],
     extents,
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
@@ -198,7 +198,7 @@ fn installed_kintone_create_constructor_plan() -> (
     [],
     [extent],
   ).unwrap()
-  let plan = prepare_installed_effect_managed_plan(
+  let plan = prepare_installed_effect_managed_source_plan(
     prepared,
     request,
     [],
