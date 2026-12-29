@@ -2,6 +2,7 @@
 pub(all) enum HostHttpFailure {
   SubmissionUnknown(String)
   OwnedReadRefusal(String)
+  ReadAttemptRefusal(String)
   Refused(String)
 }
 
@@ -62,6 +63,9 @@ pub fn classify_host_http_failure(
   }
   if host_operation_is_submission(operation) {
     return SubmissionUnknown(code)
+  }
+  if operation == "read" && status == 403 && code == "ClientConnectionDenied" {
+    return ReadAttemptRefusal(code)
   }
   match (operation, code) {
     ("read", "ResultAccessDenied" | "ClientAuthenticationDenied") =>

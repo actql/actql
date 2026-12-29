@@ -58,6 +58,7 @@ pub(all) enum ClientTransportIssue[Cause] {
 pub(all) enum HostHttpFailure {
   SubmissionUnknown(String)
   OwnedReadRefusal(String)
+  ReadAttemptRefusal(String)
   Refused(String)
 }
 

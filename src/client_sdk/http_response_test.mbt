@@ -36,6 +36,25 @@ test "Host HTTP failure preserves only bounded codes and exact read refusals" {
     @client_sdk.classify_host_http_failure("read", 503, Some("Other_A9"))
     is Refused("Other_A9"),
   )
+  let denied = Some("ClientConnectionDenied")
+  assert_true(
+    @client_sdk.classify_host_http_failure("read", 403, denied)
+    is ReadAttemptRefusal("ClientConnectionDenied"),
+  )
+  for (route, status) in [("read", 503), ("attach", 403)] {
+    assert_true(
+      @client_sdk.classify_host_http_failure(route, status, denied)
+      is Refused("ClientConnectionDenied"),
+    )
+  }
+  assert_true(
+    @client_sdk.classify_host_http_failure("read", 403, None)
+    is Refused("HostHTTP403"),
+  )
+  assert_true(
+    @client_sdk.classify_host_http_failure("read", 403, Some("OtherDenied"))
+    is Refused("OtherDenied"),
+  )
   for code in ["", "_Invalid", "A\n", "Aé", "A".repeat(81)] {
     assert_true(
       @client_sdk.classify_host_http_failure("read", 503, Some(code))

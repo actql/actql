@@ -36,6 +36,8 @@ pub fn classify_host_http_failure(
     SubmissionUnknown(code) =>
       host_http_failure_reply("submissionUnknown", code)
     OwnedReadRefusal(code) => host_http_failure_reply("ownedReadRefusal", code)
-    Refused(code) => host_http_failure_reply("refused", code)
+    // An attempt refusal does not expand the SDK's DSN-safe error set.
+    ReadAttemptRefusal(code) | Refused(code) =>
+      host_http_failure_reply("refused", code)
   }
 }
