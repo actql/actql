@@ -1919,6 +1919,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
   assert.match(phase2.steps[installed]!.run!,
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
+  const savedGeometry = '--saved-result-read-geometry';
   const orderedFileCli = '--ordered-file-model-effect-cli';
   const orderedFileModelReplyLoss = '--ordered-file-model-reply-loss';
   const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git', 'mkdir']);
@@ -1932,7 +1933,8 @@ test('Source distribution and external REST acceptance use the prepared packages
     assert.deepEqual(commands[0]!.argv, ['rev-parse', 'HEAD']);
     const invocation = commands[1]!.argv;
     assert(invocation.includes(revision));
-    assert.equal(step.if, invocation.at(-1) === orderedFileCli || invocation.at(-1) === orderedFileModelReplyLoss
+    const ordinaryOnly = [savedGeometry, orderedFileCli, orderedFileModelReplyLoss].includes(invocation.at(-1)!);
+    assert.equal(step.if, ordinaryOnly
       ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}"
       : rest[0]!.if, step.name);
     return invocation;
@@ -1942,6 +1944,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(!interopCalls[0].includes(orderedFileModelReplyLoss));
   assert.deepEqual(interopCalls.slice(1), [
     ['--terminal-serialization-capacity'],
+    [savedGeometry],
     ['--project-file-store'],
     ['--project-file-store', 'listing-publication-capacity'],
     ['--joined-https-model-lease'],
@@ -1963,6 +1966,21 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.equal(entryUnknown[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI, pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
   const nativeStage = composition.steps.findIndex(step => step.id === 'composition-native');
   assert(nativeStage >= 0 && composition.steps.indexOf(entryUnknown[0]!) > nativeStage);
+  const unclassified = '--model-approval-cli-unclassified-site-only';
+  const allRuns = Object.values(jobs).flatMap(job => (job.steps ?? []).map(step => step.run)).join('\n');
+  for (const selection of [savedGeometry, unclassified]) {
+    assert.equal(allRuns.split(selection).length - 1, 1, selection);
+  }
+  const refused = composition.steps.filter(step => step.run?.includes(unclassified));
+  assert.equal(refused.length, 1);
+  assert(composition.steps.indexOf(refused[0]!) > nativeStage);
+  assert.equal(refused[0]!.if, pure[0]!.if);
+  assert.equal(refused[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI, pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+  const refusal = shell.run(refused[0]!.run!);
+  assert.equal(refusal.status, 0, refusal.stderr);
+  assert.deepEqual(refusal.calls.map(call => [call.command, ...call.argv]), [
+    ['node', 'scripts/test-packed-salesforce-source.mjs', unclassified, '--keep-artifacts'],
+  ]);
   const unknownRun = shell.run(entryUnknown[0]!.run!);
   assert.equal(unknownRun.status, 0, unknownRun.stderr);
   assert.equal(unknownRun.calls.length, 1);
