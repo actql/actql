@@ -631,6 +631,8 @@ test "EXISTS rejects a non-key projection at the visible outer range only" {
     (before, after) in [
       ("1 FROM t AS b WHERE b.n = ", "a.n)"),
       ("1 FROM t AS b WHERE ", "A.n = b.n)"),
+      ("1 FROM t AS b JOIN t AS c ON c.n = ", "a.n)"),
+      ("1 FROM t AS b JOIN t AS c ON ", "A.n = c.n JOIN t AS a ON b.n = a.n)"),
     ] {
     let start = prefix + before
     guard @query_syntax.parse_query(start + after, query_limits())
@@ -644,7 +646,8 @@ test "EXISTS rejects a non-key projection at the visible outer range only" {
   for
     suffix in [
       "b.n FROM t AS b WHERE b.n = a.n)", "b.n FROM t AS b WHERE a.n = b.n)", "1 FROM t AS a WHERE a.n = 1)",
-      "1 FROM t AS b WHERE b.n = 1)",
+      "1 FROM t AS b WHERE b.n = 1)", "1 FROM t AS b JOIN t AS a ON b.n = a.n)",
+      "1 FROM t AS b JOIN t AS a ON b.n = a.n JOIN t AS c ON a.n = c.n WHERE a.n = 1)",
     ] {
     assert_true(
       @query_syntax.parse_query(prefix + suffix, query_limits()) is Ok(_),

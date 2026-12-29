@@ -2760,7 +2760,7 @@ fn QueryParser::has_range(
   name : NamePart,
   relation : Array[NamePart],
   source_alias : NamePart?,
-  joins : Array[JoinPart],
+  joins : ArrayView[JoinPart],
 ) -> Bool raise QueryAbort {
   if exists_range(relation, source_alias) is Some(range) &&
     self.binding_name_matches(name, range) {
@@ -2786,24 +2786,32 @@ fn QueryParser::check_independent_exists(
   source_alias : NamePart?,
   joins : Array[JoinPart],
 ) -> Unit raise QueryAbort {
+  fn check(
+    predicate : Expression,
+    visible : ArrayView[JoinPart],
+  ) -> Unit raise QueryAbort {
+    for node in predicate.nodes {
+      self.spend(1)
+      if node.kind is Reference([range, _]) &&
+        !self.has_range(range, inner.relation, inner.source_alias, visible) &&
+        self.has_range(range, relation, source_alias, joins[:]) {
+        raise QueryAbort(
+          "Correlated EXISTS requires an inner key projection and key equality",
+          node.start,
+        )
+      }
+    }
+  }
+  // ON sees its right input and the preceding ranges. A later alias
+  // cannot shadow an outer reference in an earlier predicate.
+  for index, join in inner.joins {
+    if join.on is Some(predicate) {
+      check(predicate, inner.joins[:index + 1])
+    }
+  }
   for operation in inner.operations {
     if operation is Where(predicate) {
-      for node in predicate.nodes {
-        self.spend(1)
-        if node.kind is Reference([range, _]) &&
-          !self.has_range(
-            range,
-            inner.relation,
-            inner.source_alias,
-            inner.joins,
-          ) &&
-          self.has_range(range, relation, source_alias, joins) {
-          raise QueryAbort(
-            "Correlated EXISTS requires an inner key projection and key equality",
-            node.start,
-          )
-        }
-      }
+      check(predicate, inner.joins[:])
     }
   }
 }
