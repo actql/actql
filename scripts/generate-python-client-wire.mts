@@ -106,7 +106,7 @@ async function main() {
   const contract = pythonClientContract(registry,
     protocol, await read<Publication>('spec/contracts/actql-run-publication.json'),
     await read('spec/contracts/actql-check-reason-catalog.json'));
-  const outputs = {'_contract.json': JSON.stringify(contract, null, 2) + '\n', '_types.py': pythonTypes(contract.schemas),
+  const outputs = {'_contract.json': JSON.stringify(contract, null, 2) + '\n', '_types.pyi': pythonTypes(contract.schemas),
     '_wire_codec.py': pythonStructuralValidatorSource() + pythonResponseValidatorSource(contract.check_report_rules),
     '_checkpoint_answer_codec.py': checkpointAnswerPythonSource(checkpointAnswerContract(registry, protocol))};
   for (const [file, content] of Object.entries(outputs)) {

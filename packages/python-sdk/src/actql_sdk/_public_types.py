@@ -1,4 +1,4 @@
-"""Python call-site types; Host wire DTOs are generated in _types.py."""
+"""Python call-site types; Host wire DTOs are generated in _types.pyi."""
 from collections.abc import Awaitable, Callable
 from typing import Literal, TypeAlias, Union
 
