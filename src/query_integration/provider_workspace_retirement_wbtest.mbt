@@ -64,7 +64,7 @@ test "completed Query constructor return preserves Row debt and admits only exac
       calls.val += 1
       stopped.val
     },
-    provider=@execution.execution_capacity(97L, 97L),
+    provider=@execution.execution_capacity(33L, 97L),
     prepare_ledger=Some(acquisition => {
       let ledger = @resources.create_ledger({
         planning_work: 100,
@@ -72,7 +72,7 @@ test "completed Query constructor return preserves Row debt and admits only exac
         holdings: 1,
         transfer_bytes: 1024L,
         retained_bytes: @row_host.row_acquisition_retained_capacity(acquisition) +
-        97L +
+        33L +
         43L +
         17L,
         execution_bytes: @row_host.row_acquisition_execution_capacity(
@@ -92,24 +92,14 @@ test "completed Query constructor return preserves Row debt and admits only exac
   )
   let source = @row_host.row_capture_source(capture).unwrap()
   let before = @resources.ledger_usage(ledger)
-  let remaining = @execution.execution_capacity(33L, 33L).unwrap()
   assert_true(
-    @row_host.complete_row_run_response_construction_capacity(borrow, remaining)
+    @row_host.retire_row_run_response_workspace(borrow)
     is Err(Evidence(UnverifiedTransport)),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
+  assert_eq(calls.val, 1)
   stopped.val = true
-  let observed = calls.val
-  assert_true(
-    @row_host.complete_row_run_response_construction_capacity(
-      borrow,
-      @execution.execution_capacity(98L, 98L).unwrap(),
-    )
-    is Err(Physical(InvalidCharge)),
-  )
-  assert_eq(calls.val, observed)
-  assert_eq(@resources.ledger_usage(ledger), before)
-  @row_host.complete_row_run_response_construction_capacity(borrow, remaining).unwrap()
+  @row_host.retire_row_run_response_workspace(borrow).unwrap()
   let after = @resources.ledger_usage(ledger)
   assert_eq(after, {
     ..before,
@@ -127,17 +117,8 @@ test "completed Query constructor return preserves Row debt and admits only exac
     physical_equal(@row_host.row_capture_source(capture).unwrap(), source),
   )
   let observed = calls.val
-  @row_host.complete_row_run_response_construction_capacity(borrow, remaining).unwrap()
   @row_host.retire_row_run_response_workspace(borrow).unwrap()
   assert_eq(calls.val, observed)
-  assert_eq(@resources.ledger_usage(ledger), after)
-  assert_true(
-    @row_host.complete_row_run_response_construction_capacity(
-      borrow,
-      @execution.execution_capacity(32L, 32L).unwrap(),
-    )
-    is Err(Physical(InvalidCharge)),
-  )
   assert_eq(@resources.ledger_usage(ledger), after)
   // Same finite Ledger/entry/metadata/Row. One byte beyond the returned
   // construction workspace is still the genuine original ExecutionLimit.
@@ -177,10 +158,7 @@ test "completed Query constructor return refuses observer reentry and current lo
       () => {
         if armed.val {
           armed.val = false
-          if @row_host.complete_row_run_response_construction_capacity(
-              original.val.unwrap(),
-              @execution.execution_capacity(5L, 5L).unwrap(),
-            )
+          if @row_host.retire_row_run_response_workspace(original.val.unwrap())
             is Err(InvalidState) {
             reentries.val += 1
           }
@@ -190,14 +168,12 @@ test "completed Query constructor return refuses observer reentry and current lo
         }
         true
       },
+      provider=@execution.execution_capacity(5L, 9L),
     )
     original.val = Some(borrow)
     original_run.val = Some(run)
     let before = @resources.ledger_usage(ledger)
-    let result = @row_host.complete_row_run_response_construction_capacity(
-      borrow,
-      @execution.execution_capacity(5L, 5L).unwrap(),
-    )
+    let result = @row_host.retire_row_run_response_workspace(borrow)
     assert_eq(reentries.val, 1)
     if close {
       assert_true(result is Err(Evidence(UnverifiedTransport)))

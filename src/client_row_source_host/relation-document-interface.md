@@ -143,12 +143,14 @@ source mirror, not another schema, parser, compiler or authority issuer.
   discard after parent invalidation. Source callers must still demonstrate real
   original retained-execution closure; these references do not establish it.
 
-Whole-Source response admission uses the same original document/ticket path as
-Query-backed rows. `accept_charged_relation_input_document` matches the original
-`RowInputAcquisition` after consuming the response ticket, preserves its declared
-schema/view and page limits, and uses the existing whole-input value funding
-before append. It does not turn a Query requirement into a whole Source, issue a
-read grant, refund physical attempts/bytes or acknowledge transport cleanup.
+Whole-Source and Query-backed File reads enter through
+`accept_charged_projected_relation_input` using the original response borrow
+and charged page ticket. The parser admits one selected row at a time under
+the declared schema, key and projection limits. Acceptance preserves the
+original acquisition and its accounting. After the page is sealed, the same
+bound reader confirms retirement before `retire_row_run_response_workspace`
+returns construction capacity. The retained rows and their original cleanup
+authority stay with the RowRun.
 
 The installing caller may retain a `RelationDocumentPreparedContract` constructed
 by `prepare_relation_document_contract` from the original declaration. It keeps

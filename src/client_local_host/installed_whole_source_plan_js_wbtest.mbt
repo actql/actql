@@ -228,24 +228,12 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     during_reply.reserved_execution_bytes,
     before_reply.reserved_execution_bytes + 203L,
   )
-  @row_source_host.complete_row_run_response_construction_capacity(
-    responses, provider,
-  ).unwrap()
-  assert_eq(@resources.ledger_usage(parent.ledger), {
-    ..before_reply,
-    peak_retention_bytes: during_reply.peak_retention_bytes,
-  })
   assert_false(stopped.val)
   assert_true(
-    @row_source_host.complete_row_run_response_construction_capacity(
-      responses, expanded,
-    )
-    is Err(@row_source_host.Physical(@resources.InvalidCharge)),
+    @row_source_host.retire_row_run_response_workspace(responses)
+    is Err(InvalidState),
   )
-  assert_eq(@resources.ledger_usage(parent.ledger), {
-    ..before_reply,
-    peak_retention_bytes: during_reply.peak_retention_bytes,
-  })
+  assert_eq(@resources.ledger_usage(parent.ledger), during_reply)
   let body = @utf8.encode("[{\"id\":2},{\"id\":1}]")
   let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
   @row_source_host.accept_charged_row_run_page(run, charge, body).unwrap()
@@ -269,17 +257,35 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
   assert_false(stopped.val)
   assert_eq(
     held.reserved_retention_bytes - before.reserved_retention_bytes,
-    @execution.execution_capacity_retained_bytes(provider),
+    @execution.execution_capacity_retained_bytes(expanded),
   )
   // Provider and the physical page still coexist before their ORIGINAL ACK;
   // returned receiver arrays stay funded independently in BOTH dimensions.
   assert_eq(
     held.reserved_execution_bytes -
     before.reserved_execution_bytes -
-    @execution.execution_capacity_execution_bytes(provider) -
+    @execution.execution_capacity_execution_bytes(expanded) -
     4096L,
     held.held_bytes - before.held_bytes,
   )
+  assert_true(
+    @row_source_host.retire_row_run_response_workspace(responses)
+    is Err(Evidence(UnverifiedTransport)),
+  )
+  assert_eq(@resources.ledger_usage(parent.ledger), held)
+  stopped.val = true
+  @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+  let returned = @resources.ledger_usage(parent.ledger)
+  assert_eq(returned, {
+    ..held,
+    reserved_retention_bytes: held.reserved_retention_bytes -
+    @execution.execution_capacity_retained_bytes(expanded),
+    reserved_execution_bytes: held.reserved_execution_bytes -
+    @execution.execution_capacity_execution_bytes(expanded) -
+    4096L,
+  })
+  @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger), returned)
   let (_, dag, _) = open_installed_managed_capture_host(
     owner,
     prepared,
@@ -292,9 +298,7 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
   assert_true(
     installed_managed_publication_limits(owner, prepared, 100000) is Some(_),
   )
-  assert_true(retire_installed_source_read(read) is Err(_))
   assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
-  stopped.val = true
   let mut retired = false
   for _ in 0..<10000 {
     if retire_installed_source_read(read) is Ok(_) {

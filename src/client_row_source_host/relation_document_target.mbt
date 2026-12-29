@@ -91,7 +91,6 @@ pub struct RelationTargetDocument {
   priv mut original : RelationTargetDocument?
   priv backing : RelationDocument
   priv declaration : RowDeclaration
-  priv view : RowDeclaredView
   priv bytes : Bytes
   priv schema : @schema.Schema
   priv columns : Array[String]
@@ -102,7 +101,6 @@ pub struct RelationTargetDocument {
   priv rows : Array[Array[@admitted.CheckedValue]]
   priv identities : Map[RelationTargetIdentity, Int32]
   priv limits : RowPageLimits
-  priv usage : @decode.AdmissionUsage
 }
 
 ///|
@@ -696,12 +694,8 @@ fn project_relation_target_document_selected(
       }
       writable.push(name)
     }
-    let view = declaration.views[declaration.views
-      .search_by(view => view.resource == resource)
-      .unwrap()]
     let original = backing.bytes
     let root = backing.root
-    let usage = backing.usage
     if key_path is Some(path) {
       let keys = @decode.elements(relation_document_path(root, path)).unwrap_or_else(() => {
           raise RelationDocumentStop(InvalidPage)
@@ -750,7 +744,6 @@ fn project_relation_target_document_selected(
       original: None,
       backing,
       declaration,
-      view,
       bytes: original,
       schema,
       columns,
@@ -765,7 +758,6 @@ fn project_relation_target_document_selected(
       rows,
       identities,
       limits,
-      usage,
     }
     document.original = Some(document)
     backing.projections += 1
@@ -1711,89 +1703,6 @@ fn relation_target_separator(
     }
   }
   raise RelationDocumentStop(InvalidPage)
-}
-
-///|
-/// The complete checked Source input uses the SAME response ticket/document
-/// owner. No Query requirement is fabricated and no physical byte is refunded.
-pub fn accept_charged_relation_input_document(
-  run : RowRun,
-  charge : RowPageCharge,
-  acquisition : RowInputAcquisition,
-  document : RelationTargetDocument,
-  max_work : Int32,
-) -> Result[Int32, RowHostIssue] {
-  guard !run.closed && run.attempt.state is Reading(read) else {
-    return Err(InvalidState)
-  }
-  match consume_row_page_charge(run, charge) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let result = try {
-    let original_matches = run.attempt.preparation
-      is InputPreparation(preparation) &&
-      physical_equal(preparation, acquisition.preparation) &&
-      physical_equal(read.schema, preparation.schema) &&
-      physical_equal(preparation.view, document.view)
-    guard relation_target_original(document) &&
-      original_matches &&
-      charge.received_bytes == document.bytes.length().to_int64() &&
-      document.bytes.length() <= read.page_limits.max_bytes &&
-      document.usage.nodes <= read.page_limits.max_nodes &&
-      document.usage.depth <= read.page_limits.max_depth &&
-      document.rows.length() <= read.page_limits.max_rows &&
-      read.pages == 0L &&
-      read.listing is None &&
-      read.keyed is None else {
-      raise RelationDocumentStop(ForeignSource)
-    }
-    // Charge actual bounded type and Value transitions before advancing.
-    let work = Ref(max_work)
-    let (indices, contracts) = relation_document_columns(
-      read,
-      document.columns,
-      document.schema,
-      work,
-    )
-    let rows = document.rows.map(row => {
-      indices.mapi((column, index) => {
-        relation_document_recheck(
-          row[index].value,
-          contracts[column],
-          read.values,
-          work,
-        ).unwrap_or_else(() => {
-          raise RelationDocumentStop(Value(read.columns[column]))
-        })
-      })
-    })
-    if run.physical is Some(_) {
-      let selected = match row_source_value_indices(read, read.columns, rows) {
-        Ok(value) => value
-        Err(issue) => raise RelationDocumentStop(issue)
-      }
-      match fund_row_input_values(run, read, rows, charge.received_bytes) {
-        Ok(_) => ()
-        Err(issue) => {
-          abort_row_run(run)
-          return Err(issue)
-        }
-      }
-      append_row_source_values(read, read.columns, rows, selected)
-    } else {
-      accept_row_source_values(read, read.columns, rows)
-    }
-  } catch {
-    RelationDocumentStop(issue) => Err(issue)
-  }
-  match result {
-    Ok(count) => Ok(count)
-    Err(issue) => {
-      abort_row_run(run)
-      Err(Source(issue))
-    }
-  }
 }
 
 ///|

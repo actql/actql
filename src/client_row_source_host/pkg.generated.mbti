@@ -33,8 +33,6 @@ pub fn abort_row_run(RowRun) -> Unit
 
 pub fn accept_charged_projected_relation_input(RowRunResponseBorrow, RowPageCharge, Int32, RelationDocumentPreparedContract, Bytes, Array[String], Array[String]?, RowPageLimits, ordered_key? : RelationDocumentPreparedKey?) -> Result[Int32, RowHostIssue]
 
-pub fn accept_charged_relation_input_document(RowRun, RowPageCharge, RowInputAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
-
 pub fn accept_charged_row_run_page(RowRun, RowPageCharge, Bytes) -> Result[Int32, RowHostIssue]
 
 pub fn accept_charged_row_run_projected_page(RowRun, RowPageCharge, RowSourceProjectedJsonPage) -> Result[Int32, RowHostIssue]
@@ -176,8 +174,6 @@ pub fn close_row_run(RowRun) -> Unit
 pub fn complete_keyed_row_read(RowSourceRead) -> Result[@execution_relation.CapturedRows, RowSourceIssue]
 
 pub fn complete_row_capture_task(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int32) -> Result[Unit, RowHostIssue]
-
-pub fn complete_row_run_response_construction_capacity(RowRunResponseBorrow, @execution_relation.ExecutionCapacity) -> Result[Unit, RowHostIssue]
 
 pub fn consume_row_run_observation_charge(RowRun, RowPageCharge) -> Result[Unit, RowHostIssue]
 

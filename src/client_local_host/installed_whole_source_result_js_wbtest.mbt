@@ -223,7 +223,7 @@ fn whole_source_result_publication_fixture(
       }
     },
     Some(provider),
-    projected_document=projected_file,
+    projected_document=numeric_case,
   ).unwrap()
   let input_limits = @row_source_host.row_input_acquisition_limits(
     installed_whole_source_acquisition(source),
@@ -466,66 +466,51 @@ fn whole_source_result_publication_fixture(
     },
   )
   let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
-  if projected_file {
-    // The ordinary decoder cannot hold all the document's nodes in this
-    // window. The selected rows still enter the exact same typed input.
-    assert_true(
-      @row_source_host.admit_relation_document(
-        body, projection_window, 10000000,
+  if numeric_case {
+    let window = if projected_file {
+      // The full decoder cannot hold all document nodes in this window.
+      assert_true(
+        @row_source_host.admit_relation_document(
+          body, projection_window, 10000000,
+        )
+        is Err(_),
       )
-      is Err(_),
-    )
+      projection_window
+    } else {
+      { max_bytes: 4096, max_nodes: 1000, max_depth: 20, max_rows: 128, }
+    }
     let prepared_contract = @row_source_host.prepare_relation_document_contract(
       declaration,
       "usage_30d",
       "account_id",
-      { ..projection_window, max_nodes: 4096, },
+      { ..window, max_nodes: 4096, },
     ).unwrap()
     assert_eq(
       @row_source_host.accept_charged_projected_relation_input(
         responses,
         charge,
-        @row_source_host.row_input_acquisition_limits(acquisition).retention.max_work,
+        input_limits.retention.max_work,
         prepared_contract,
         body,
         ["warehouse", "usage_30d", "rows"],
         Some(["warehouse", "usage_30d", "key"]),
-        projection_window,
+        window,
       ).unwrap(),
       2,
     )
     @row_source_host.finish_row_run(run).unwrap()
+    let ledger = owner.ledger.unwrap()
+    let before_return = @resources.ledger_usage(ledger)
     assert_true(
-      @row_source_host.retire_row_run_response_workspace(responses) is Err(_),
+      @row_source_host.retire_row_run_response_workspace(responses)
+      is Err(Evidence(UnverifiedTransport)),
     )
+    assert_eq(@resources.ledger_usage(ledger), before_return)
     stopped.val = true
     @row_source_host.retire_row_run_response_workspace(responses).unwrap()
-  } else if numeric_case {
-    // Same original complete-file projection/typed int64 conversion as the
-    // Native file reader, before the charged whole-input Row acceptance.
-    let document = @row_source_host.admit_relation_document(
-      body,
-      { max_bytes: 4096, max_nodes: 1000, max_depth: 20, max_rows: 128, },
-      10000000,
-    ).unwrap()
-    let target = @row_source_host.project_relation_target_document(
-      document,
-      declaration,
-      "usage_30d",
-      ["warehouse", "usage_30d", "rows"],
-      Some(["warehouse", "usage_30d", "key"]),
-      "account_id",
-      [],
-    ).unwrap()
-    @row_source_host.accept_charged_relation_input_document(
-      run, charge, acquisition, target, 10000000,
-    ).unwrap()
-    |> ignore
-    @row_source_host.finish_row_run(run).unwrap()
-    assert_true(
-      @row_source_host.discard_relation_target_document_original(target),
-    )
-    assert_true(@row_source_host.discard_relation_document_original(document))
+    let returned = @resources.ledger_usage(ledger)
+    @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+    assert_eq(@resources.ledger_usage(ledger), returned)
   } else {
     @row_source_host.accept_charged_row_run_page(run, charge, body).unwrap()
     |> ignore
@@ -1297,7 +1282,7 @@ fn whole_source_result_publication_fixture(
   assert_true(
     installed_managed_publication_limits(owner, prepared, 100000) is Some(_),
   )
-  if !projected_file {
+  if !numeric_case {
     assert_true(retire_installed_source_read(read) is Err(_))
     assert_true(@resources.ledger_usage(parent.ledger).live_reservations > 0)
     stopped.val = true

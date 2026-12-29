@@ -391,46 +391,43 @@ test "Project File Request preserves two named Results over one original acquisi
     definition,
     retain: material => dispatch.val = Some(material),
   }
-  let construction = prepare_request_whole_file_module(
-    parent,
-    input,
-    request,
-    selected,
+  let provider = installed_json_source_reader_capacity(
+    source_reader_test_limits(),
+    3,
+    3,
+  ).unwrap()
+  let capacity = prepare_installed_whole_source_capacity(
+    prepared,
+    source,
     declaration,
     contracts,
     limits,
-    None,
+    Some(provider),
+    projected_document=true,
+  ).unwrap()
+  let plan = prepare_installed_managed_whole_source_plan(
+    prepared,
+    request,
+    capacity,
     1048576L,
     1048576L,
-    manifests~,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
     retained_output=false,
+    provider_factory~,
+    runtime_admission=true,
+  ).unwrap()
+  prepare_request_capture_module_body(
+    parent,
+    input,
+    plan,
+    manifests~,
+    compilation_limits~,
     provider_factory~,
     dispatch_materials=Some(dispatch_materials),
   )
-  let capacity = match construction {
-    Ok(value) => value
-    Err(WholeFileCapacity(Unsupported)) =>
-      fail(
-        "the original Whole input does not match the sequence or declared row policy",
-      )
-    Err(WholeFileCapacity(_)) =>
-      fail("the original Whole input capacity must admit")
-    Err(WholeFilePlan(_)) =>
-      fail("the original Whole capacity must construct the Run Plan")
-    Err(WholeFileCompilerLimits(_)) =>
-      fail("the original Request compiler limits must be live")
-    Err(WholeFileModule(Preparation(_))) =>
-      fail("the original Whole module must retain the Request preparation")
-    Err(WholeFileModule(Installed(_))) =>
-      fail("the original Whole module must retain the installed inputs")
-    Err(WholeFileModule(CapacityExceeded(_))) =>
-      fail("the original Whole module must fit the fixture Request reservation")
-    Err(WholeFileModule(Construction(_))) =>
-      fail("the original Whole module must construct execution material")
-    Err(WholeFileModule(TaskCompilation(_))) =>
-      fail("the original Whole module must compile its exact task graph")
-    Err(WholeFileModule(_)) => fail("the original Whole module must compile")
-  }
   let funded = @resources.ledger_usage(parent.ledger)
   assert_eq(funded.live_reservations, usage.live_reservations)
   assert_true(funded.reserved_retention_bytes > usage.reserved_retention_bytes)
@@ -550,12 +547,13 @@ test "Project File Request preserves two named Results over one original acquisi
     limits.max_rows,
   ).unwrap()
   let confirmations = Ref(0)
+  let stopped = Ref(false)
   let responses = @row_source_host.borrow_row_input_run_responses(
     rows, acquisition,
   ).unwrap()
   @row_source_host.bind_row_run_response_borrow_cleanup(responses, () => {
     confirmations.val += 1
-    true
+    stopped.val
   }).unwrap()
   let bytes = @utf8.encode(request_file_named_result_document)
   assert_eq(
@@ -564,29 +562,38 @@ test "Project File Request preserves two named Results over one original acquisi
   )
   let charge = @row_source_host.charge_row_run_page(rows, bytes).unwrap()
   assert_eq(@resources.ledger_usage(ledger).attempts, before_read.attempts + 1)
-  let document = @row_source_host.admit_relation_document(
-    bytes,
-    limits.page,
-    16777216,
-  ).unwrap()
-  let target = @row_source_host.project_relation_target_document(
-    document,
+  let projection = @row_source_host.prepare_relation_document_contract(
     declaration,
     "Account",
-    ["salesforce", "Account", "rows"],
-    Some(["salesforce", "Account", "key"]),
     "id",
-    [],
+    limits.page,
   ).unwrap()
-  @row_source_host.accept_charged_relation_input_document(
-    rows, charge, acquisition, target, 16777216,
-  ).unwrap()
-  |> ignore
-  @row_source_host.finish_row_run(rows).unwrap()
-  assert_true(
-    @row_source_host.discard_relation_target_document_original(target),
+  assert_eq(
+    @row_source_host.accept_charged_projected_relation_input(
+      responses,
+      charge,
+      limits.retention.max_work,
+      projection,
+      bytes,
+      ["salesforce", "Account", "rows"],
+      Some(["salesforce", "Account", "key"]),
+      limits.page,
+    ).unwrap(),
+    3,
   )
-  assert_true(@row_source_host.discard_relation_document_original(document))
+  @row_source_host.finish_row_run(rows).unwrap()
+  let before_return = @resources.ledger_usage(ledger)
+  assert_true(
+    @row_source_host.retire_row_run_response_workspace(responses)
+    is Err(Evidence(UnverifiedTransport)),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before_return)
+  stopped.val = true
+  @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+  let returned = @resources.ledger_usage(ledger)
+  @row_source_host.retire_row_run_response_workspace(responses).unwrap()
+  assert_eq(@resources.ledger_usage(ledger), returned)
+  assert_eq(confirmations.val, 2)
   @row_source_host.begin_row_capture(rows).unwrap()
   let mut complete = false
   for _ in 0..<1000 {
@@ -613,9 +620,9 @@ test "Project File Request preserves two named Results over one original acquisi
       @row_source_host.row_run_attempt(rows),
     ),
   )
-  assert_eq(confirmations.val, 0)
+  assert_eq(confirmations.val, 2)
   retire_installed_source_read(read).unwrap()
-  assert_eq(confirmations.val, 1)
+  assert_eq(confirmations.val, 3)
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

@@ -382,76 +382,6 @@ fn grow_row_run_memory(
 }
 
 ///|
-/// Drop only a completed physical reply constructor's workspace. The SAME
-/// reader has returned from its original process close and keeps all measured
-/// reply snapshots in capacity. Preserve every nonprovider receiver remainder,
-/// current fence, original page ticket and physical cleanup duty unchanged.
-pub fn complete_row_run_response_construction_capacity(
-  value : RowRunResponseBorrow,
-  capacity : @execution.ExecutionCapacity,
-) -> Result[Unit, RowHostIssue] {
-  // A completed direct Query keeps its admitted Values and original Row
-  // backing. Its trusted physical implementation may return only retired
-  // provider construction E through the SAME bound cleanup observer. Do not
-  // reuse the Reading/page-ticket cut or reduce any retained holding here.
-  if value.selection is QueryResponse(_) &&
-    row_response_workspace_capture_current(value) {
-    return retire_row_run_response_workspace_selected(value, Some(capacity))
-  }
-  match check_row_run_response_borrow_current(value) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  guard value.cleanup_state is Bound &&
-    value.run.physical is Some(physical) &&
-    physical.provider_capacity is Some(previous) else {
-    return Err(InvalidState)
-  }
-  let expected_charge = value.run.page_charge
-  if expected_charge is Some(charge) && charge.consumed {
-    return Err(InvalidState)
-  }
-  let previous_r = @execution.execution_capacity_retained_bytes(previous)
-  let previous_e = @execution.execution_capacity_execution_bytes(previous)
-  let next_r = @execution.execution_capacity_retained_bytes(capacity)
-  let next_e = @execution.execution_capacity_execution_bytes(capacity)
-  let (retained, execution) = match
-    @resources.reservation_capacity_amounts(
-      physical.ledger,
-      physical.reservation,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Physical(issue))
-  }
-  if next_r > previous_r ||
-    next_e > previous_e ||
-    retained < previous_r ||
-    execution < previous_e {
-    return Err(Physical(InvalidCharge))
-  }
-  value.cleanup_state = GrowingWorkspace
-  let result = @resources.reduce_execution_reservation_capacity(
-    physical.ledger,
-    physical.reservation,
-    retained - previous_r + next_r,
-    execution - previous_e + next_e,
-  )
-  value.cleanup_state = Bound
-  match result {
-    Err(issue) => return Err(Physical(issue))
-    Ok(_) => physical.provider_capacity = Some(capacity)
-  }
-  // A successful return is monotonic even if its current callback cancelled.
-  match (expected_charge, value.run.page_charge) {
-    (None, None) => ()
-    (Some(original), Some(current)) if physical_equal(original, current) &&
-      !original.consumed => ()
-    _ => return Err(InvalidState)
-  }
-  check_row_run_response_borrow_current(value)
-}
-
-///|
 // Completed nonlisting captures keep their Source, evidence and original
 // cleanup observer. Keyed and listing lifetimes do not use this cut.
 fn row_response_workspace_capture_current(value : RowRunResponseBorrow) -> Bool {
@@ -505,27 +435,13 @@ fn row_response_workspace_capture_current(value : RowRunResponseBorrow) -> Bool 
 pub fn retire_row_run_response_workspace(
   value : RowRunResponseBorrow,
 ) -> Result[Unit, RowHostIssue] {
-  retire_row_run_response_workspace_selected(value, None)
-}
-
-///|
-// A selected completed-Query remainder comes from the SAME physical
-// implementation's admitted constructor/projection recipe, never a Program
-// allowance. Preserve the complete nonprovider Row frame and every R/holding
-// obligation. The default path retains its existing provider-R remainder.
-fn retire_row_run_response_workspace_selected(
-  value : RowRunResponseBorrow,
-  provider_remainder : @execution.ExecutionCapacity?,
-) -> Result[Unit, RowHostIssue] {
   guard row_response_workspace_capture_current(value) else {
     return Err(InvalidState)
   }
-  if value.cleanup_state is WorkspaceReturned && provider_remainder is None {
+  if value.cleanup_state is WorkspaceReturned {
     return Ok(())
   }
-  guard (
-      value.cleanup_state is Bound || value.cleanup_state is WorkspaceReturned
-    ) &&
+  guard value.cleanup_state is Bound &&
     value.run.physical is Some(physical) &&
     physical.provider_capacity is Some(provider) &&
     physical.cleanup_confirmed is Some(confirm) else {
@@ -537,8 +453,7 @@ fn retire_row_run_response_workspace_selected(
     QueryResponse(acquisition) if value.run.input_progress is Some(progress) &&
       progress.materialized_rows is Some((rows, _)) => {
       // Only the admitted prefix and its borrowed text survive parser retirement.
-      guard provider_remainder is None &&
-        value.run.attempt.state is Captured(observation) &&
+      guard value.run.attempt.state is Captured(observation) &&
         row_capture_holding_bytes(observation) is Some(held) &&
         physical.holding is Some(_) &&
         value.run.page_charge is None &&
@@ -571,35 +486,15 @@ fn retire_row_run_response_workspace_selected(
       let provider_retained = @execution.execution_capacity_retained_bytes(
         provider,
       )
-      let provider_execution = match provider_remainder {
-        None => provider_retained
-        Some(remaining) => {
-          guard physical.holding is Some(_) && value.run.page_charge is None else {
-            return Err(InvalidState)
-          }
-          let retained = @execution.execution_capacity_retained_bytes(remaining)
-          let execution = @execution.execution_capacity_execution_bytes(
-            remaining,
-          )
-          if retained > provider_retained ||
-            execution > @execution.execution_capacity_execution_bytes(provider) {
-            return Err(Physical(InvalidCharge))
-          }
-          execution
-        }
-      }
       let base = row_acquisition_execution_capacity(acquisition)
-      if provider_execution > 9223372036854775807L - base ||
+      if provider_retained > 9223372036854775807L - base ||
         physical.execution_scratch >
-        9223372036854775807L - base - provider_execution {
+        9223372036854775807L - base - provider_retained {
         return Err(Physical(InvalidLimits))
       }
-      (None, base + provider_execution + physical.execution_scratch)
+      (None, base + provider_retained + physical.execution_scratch)
     }
-    InputResponse(_) => {
-      if provider_remainder is Some(_) {
-        return Err(InvalidState)
-      }
+    InputResponse(_) =>
       // The SAME token funded provider construction beside the receiver.
       // Its immutable transferred values now have their own input holding;
       // no provider document/cursor is stored in the receiver's Value graph.
@@ -643,18 +538,6 @@ fn retire_row_run_response_workspace_selected(
           execution - provider_execution - physical.execution_scratch,
         )
       }
-    }
-  }
-  if value.cleanup_state is WorkspaceReturned {
-    return match
-      @resources.reservation_capacity_amounts(
-        physical.ledger,
-        physical.reservation,
-      ) {
-      Ok((_, execution)) if execution == remaining => Ok(())
-      Ok(_) => Err(Physical(InvalidCharge))
-      Err(issue) => Err(Physical(issue))
-    }
   }
   // Synchronous external observers may reenter. A throwing observer leaves
   // this cut fenced, while the unchanged final Row cleanup remains usable.
