@@ -46,13 +46,6 @@ actql_native_command_platform_initial_current(void) {
   return actql_native_command_platform_current();
 }
 
-bool actql_native_command_platform_managed_selection(
-    actql_native_command_platform_original *entry, size_t out[4]) {
-  (void)entry;
-  (void)out;
-  return false;
-}
-
 const char *actql_native_command_platform_scratch_directory(
     actql_native_command_platform_original *entry) {
   return entry && entry == actql_native_command_platform_current()

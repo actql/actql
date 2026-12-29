@@ -87,9 +87,6 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "capture") == 0) {
     actql_native_client_capture_command_entry();
     assert(actql_native_command_platform_current() == entry);
-    size_t unchanged[4] = {11,22,33,44};
-    assert(!actql_native_command_platform_managed_selection(entry, unchanged));
-    for (size_t i = 0; i < 4; i++) assert(unchanged[i] == 11 * (i + 1));
     puts("original entry record passed");
     return 0;
   }

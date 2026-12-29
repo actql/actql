@@ -3089,76 +3089,6 @@ does not acknowledge shared module or interpreter-pool retirement. This orders
 the initial-input-to-Host-assembly edge, not the whole public SDK import prelude
 or the separate Native/worker supplier.
 
-### Python initial Native managed entrance
-
-The selected Python Runtime initializer checks the same entrance's actual
-managed original before invoking its emitted Moon initializer. Missing,
-partial or restored supply refuses without consuming the Runtime attempt.
-Runtime current also retains that physical-current condition; a successful
-initializer cannot detach from its original allocator lifetime. This private
-check issues neither an initial platform original nor Worker capacity. The
-unselected Runtime initializer retains its existing behavior.
-
-The Python purpose uses a distinct opaque initial-platform original in the
-existing Bootstrap Owner. It cannot consume or reinterpret the Native command
-original. Its typed entrance reuses the same pinned MI217 physical mapping,
-metadata registration, exclusive payload, default selection and partial-return
-implementation. The selection reader must confirm the same actual interpreter,
-process, original thread, component/recipe and initial generation before the
-physical entrance observes allocator state. A later Host adopts that lifetime;
-it does not issue another baseline or reservation.
-
-Automatic allocator or Moon initialization must not precede this entrance. The
-private Python runtime derivation changes only the exact pinned object's one MI
-constructor registration into ordinary private data, preserving its instructions,
-symbols, relocations and TLS. Its selected link must reject remaining static
-initializers. The physical entrance also refuses an already initialized MI
-object before mapping; an empty arena inventory alone cannot make it fresh.
-The original command/toolchain object and explicit diagnostic interfaces retain
-their existing initialization meaning.
-
-The mapping and its metadata, alignment, options, default and partial state
-remain with that original. Restoring the previous default does not retire the
-mapping, registration, escaped allocations or process lifetime, and cannot fund
-another Host. This mechanism supplies no loader/prelude coverage by itself.
-Actual outside-arena initial services and their complete simultaneous envelope
-must precede load; the interpreter input service, worker, VM and business
-admissions remain separate. A type declaration or diagnostic finite selection
-does not supply a missing ordinary operational original.
-
-The private Python component's explicit entry captures its actual interpreter
-and Python thread identities, original process/thread, and all three allocator
-callback sets. It retains one static attempted/partial carrier before MI
-mapping and registration. Its finite supplied initial-control facility has no
-caller capacity arguments; exhaustion is not permission to grow or reissue it.
-Normal current rechecks that same interpreter/thread generation, callbacks,
-loader conditions and physical managed original. Foreign/copy/fork observations
-cannot acquire or restore the original. Cleanup of the original partial attempt
-does not depend on its failed normal-current view.
-
-Only the explicitly selected Python producer variant compiles this entrance
-and fences the Runtime initializer. It derives the exact pinned MI object,
-requires a constructor-free link, and permits only its closed CPython imports
-to resolve from the selected interpreter. Other unresolved imports remain link
-errors. The source/recipe identities and original compiler inputs stay bound
-to that component. Loading or compiling this variant does not cover the
-preceding loader/prelude, complete outside-arena startup, or Worker/VM demand;
-the ordinary factory still needs those separate actual suppliers.
-
-Python binds this selected entrance through a separately generated closed ABI,
-without requiring its symbols on the older diagnostic component. Its startup
-caller retains the same interpreter preparation, library and persistent output
-slot. All error/slot storage precedes acquisition. Reply loss never repeats
-begin; only restoration of the published same original can be attempted.
-Duplicate refusal grants no custody of the first receiver's original. A new
-reentrant refusal cannot be masked by an outer success, including during
-cleanup, while cleanup after an earlier failure remains available.
-
-Retiring bounded startup-input DATA does not retire or recreate its interpreter
-service. The Native caller retains that same service and its callbacks until
-its own separate lifetime ends. Default restoration, input retirement and
-mapping/module/process retirement have distinct meanings and carriers.
-
 ### Bounded private worker selections
 
 The installed worker preparation ports accept exact path text, rather than
@@ -3320,12 +3250,9 @@ every valid Program fits. Actual allocation failure and an insufficient Root
 still refuse through their existing Owners, without replacing the Root,
 discarding retained users or retrying an uncertain operation.
 
-Normal initialization does not consume the private CPython initial-preparation
-carrier or require an exact patch build, allocator callback census, prior
-imports or a one-shot process history. That explicit private mechanism retains
-its original lifetime for callers that selected it. The normal factory copies
-the documented trusted state-directory option, including PathLike, once before
-component acquisition and preserves its spelling and encoded path bound.
+The normal factory copies the documented trusted state-directory option,
+including PathLike, once before component acquisition and preserves its
+spelling and encoded path bound.
 Reopen uses the existing durable installation validation, locks and saved Run
 originals; it neither recreates missing authority nor retries uncertain work.
 
