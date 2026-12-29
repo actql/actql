@@ -1,5 +1,5 @@
 ///|
-test "Model Raw selection keeps the supplied policy bytes across Unicode and newline differences" {
+test "Model Raw selection binds the exact policy bytes across Unicode and newline differences" {
   // Independent Node SHA-256 values over the literal canonical UTF-8 inputs.
   let wire = name => {
     "{\"name\":\"" +
@@ -34,13 +34,10 @@ test "Model Raw selection keeps the supplied policy bytes across Unicode and new
       originals[3],
     )
   }
-  let retained = model_raw_capture_policy_originals(bind(originals[0]).unwrap())
-  assert_eq(captured_effect_dependency_body_bytes(retained[0]), 73)
-  assert_eq(captured_effect_dependency_body_json(retained[0]), selected)
-  assert_eq(retained.length(), originals.length())
-  for i, original in originals {
-    assert_true(physical_equal(retained[i], original))
-  }
+  let bound = bind(originals[0]).unwrap()
+  assert_eq(captured_effect_dependency_body_bytes(originals[0]), 73)
+  assert_eq(captured_effect_dependency_body_json(originals[0]), selected)
+  assert_true(physical_equal(model_raw_capture_policy_value(bound), policy))
   for
     (name, changed_cid) in [
       (

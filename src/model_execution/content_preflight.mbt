@@ -314,19 +314,6 @@ pub fn model_content_admission_current(value : ModelContentAdmission) -> Bool {
 }
 
 ///|
-pub fn model_content_input_description(
-  input : ModelContentInput,
-) -> (String, String, String, Int64, String) {
-  (
-    @admitted.reference_wire(input.reference),
-    input.media_type,
-    input.content_cid,
-    input.size_bytes,
-    input.policy_cid,
-  )
-}
-
-///|
 // Each non-null original occurrence needs its own role/index binding. Equal
 // envelopes and byte CIDs cannot substitute another request or issuer token.
 fn model_content_admissions_match(

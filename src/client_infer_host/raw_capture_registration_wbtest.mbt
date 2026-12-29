@@ -9,41 +9,8 @@ fn raw_registration_policy(
   selected_at~ : String = "2026-10-02T00:00:00.000Z",
   response_profile~ : @environment.ModelResponseProfile = async_response_profile(),
 ) -> @publication.BoundModelRawCapturePolicy raise {
-  let originals = [
-    (
-      "retention_contract", "raw-retention-fixture", "sha256:52b5203f74728093e67d207b2a3c33d0b4b9bc7c10753df1d052eca825cdbc32",
-    ),
-    (
-      "metadata_retention_policy", "raw-metadata-fixture", "sha256:7a8f73a0a50704a2826e26b5a2d7179dcf9d29acb6d354abbc1885f558c7e895",
-    ),
-    (
-      "clock_contract", "raw-clock-fixture", "sha256:d67d8062754216896c89195ae0552d2f80a725455e6d5da88e3211dff0c06479",
-    ),
-  ].map(entry => {
-    let (kind, name, cid) = entry
-    @publication.admit_hashed_effect_dependency_body(
-      kind,
-      cid,
-      "{\"name\":\"" +
-      name +
-      "\",\"version\":\"actql-installed-local-policy/0.1\"}",
-      8192,
-      128,
-      8,
-    ).unwrap()
-  })
-  let compiled = active.run_binding.unwrap().compiled
-  let (_, data_cid, data_wire) = @publication_host.client_compiled_run_evaluation_policy_body(
-    compiled,
-  ).unwrap()
-  let data = @publication.admit_captured_effect_dependency_body(
-    "data_policy",
-    Some(data_cid),
-    data_wire,
-    8192,
-    128,
-    8,
-  ).unwrap()
+  let originals = raw_registration_policy_bodies(active)
+  let data_cid = @publication.captured_effect_dependency_body_cid(originals[3])
   let (_, definition, _) = @publication.model_invocation_scope_run(
     @model.prepared_model_scope(prepared).unwrap(),
   )
@@ -94,8 +61,51 @@ fn raw_registration_policy(
     originals[0],
     originals[1],
     originals[2],
-    data,
+    originals[3],
   ).unwrap()
+}
+
+///|
+fn raw_registration_policy_bodies(
+  active : Execution,
+) -> Array[@publication.CapturedEffectDependencyBody] {
+  let originals = [
+    (
+      "retention_contract", "raw-retention-fixture", "sha256:52b5203f74728093e67d207b2a3c33d0b4b9bc7c10753df1d052eca825cdbc32",
+    ),
+    (
+      "metadata_retention_policy", "raw-metadata-fixture", "sha256:7a8f73a0a50704a2826e26b5a2d7179dcf9d29acb6d354abbc1885f558c7e895",
+    ),
+    (
+      "clock_contract", "raw-clock-fixture", "sha256:d67d8062754216896c89195ae0552d2f80a725455e6d5da88e3211dff0c06479",
+    ),
+  ].map(entry => {
+    let (kind, name, cid) = entry
+    @publication.admit_hashed_effect_dependency_body(
+      kind,
+      cid,
+      "{\"name\":\"" +
+      name +
+      "\",\"version\":\"actql-installed-local-policy/0.1\"}",
+      8192,
+      128,
+      8,
+    ).unwrap()
+  })
+  let compiled = active.run_binding.unwrap().compiled
+  let (_, data_cid, data_wire) = @publication_host.client_compiled_run_evaluation_policy_body(
+    compiled,
+  ).unwrap()
+  let data = @publication.admit_captured_effect_dependency_body(
+    "data_policy",
+    Some(data_cid),
+    data_wire,
+    8192,
+    128,
+    8,
+  ).unwrap()
+  originals.push(data)
+  originals
 }
 
 ///|
@@ -425,7 +435,7 @@ test "raw capture registration policy issuer preserves the registered body witho
   // Existing independently assembled fixture fields/preimage remain unchanged.
   // Its originals only double installed applicability and physical Store custody.
   let expected = raw_registration_policy(active, prepared)
-  let originals = @publication.model_raw_capture_policy_originals(expected)
+  let originals = raw_registration_policy_bodies(active)
   let issued = @publication_host.issue_client_model_raw_capture_policy(
     dispatch,
     scope,
@@ -493,9 +503,7 @@ test "raw capture registration policy issuer refuses mismatched originals and fi
     Ref(Some(egress_fixture_observation())),
   )
   let scope = @model.prepared_model_scope(prepared).unwrap()
-  let originals = @publication.model_raw_capture_policy_originals(
-    raw_registration_policy(active, prepared),
-  )
+  let originals = raw_registration_policy_bodies(active)
   let issue = (installation, retention, data, available) => {
     @publication_host.issue_client_model_raw_capture_policy(
       dispatch,

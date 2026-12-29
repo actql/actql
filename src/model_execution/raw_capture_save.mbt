@@ -327,16 +327,6 @@ pub fn model_raw_capture_save_matches_run(
 }
 
 ///|
-/// Exact original dependency bodies for the trusted installed Store port.
-pub fn model_raw_capture_save_originals(
-  value : ModelRawCaptureSave,
-) -> Array[@publication.CapturedEffectDependencyBody] {
-  @publication.model_raw_capture_policy_originals(
-    @publication_host.client_model_raw_capture_policy(value.registration),
-  )
-}
-
-///|
 fn check_model_raw_capture_call_current(
   call : ModelPhysicalCall,
 ) -> Result[Unit, ModelRawCaptureSaveIssue] {

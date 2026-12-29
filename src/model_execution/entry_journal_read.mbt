@@ -76,7 +76,7 @@ fn quote_model_entry_leaf(wire : String) -> (Int64, Int64)? {
 }
 
 ///|
-pub fn quote_model_journal_evidence(
+fn quote_model_journal_evidence(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,

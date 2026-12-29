@@ -12,11 +12,11 @@ fn capture_export_limits() -> @model.ModelCaptureExportLimits {
 ///|
 test "formal capture export retains checked raw response and owner through cleanup" {
   let (original, saved, calls) = replay_fixture_original()
-  let stream = @model.start_model_capture_export(saved, capture_export_limits()).unwrap()
+  let limits = capture_export_limits()
+  let stream = @model.start_model_capture_export(saved, limits).unwrap()
   assert_true(@model.release_verified_model_capture(saved))
   assert_true(!cleanup(original).unwrap())
   assert_true(@model.model_capture_export_identity(stream) is None)
-  assert_true(@model.model_capture_export_wire_usage(stream) is None)
   let wire = StringBuilder()
   let mut last = 0L
   let mut done = false
@@ -33,29 +33,30 @@ test "formal capture export retains checked raw response and owner through clean
   }
   assert_true(done)
   let body = wire.to_string()
-  let (bytes, nodes, depth) = @model.model_capture_export_wire_usage(stream).unwrap()
+  let admitted = @publication.admit_run_evidence_value(
+    "model_capture_bundle",
+    body,
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let (bytes, nodes, depth) = @publication.run_evidence_value_wire_usage(
+    admitted,
+  ).unwrap()
+  let identity = @model.model_capture_export_identity(stream).unwrap()
   assert_eq(bytes, @utf8.encode(body).length())
   assert_true(nodes > 0 && depth > 0)
-  assert_eq(
-    @model.model_capture_export_wire_usage(stream),
-    Some((bytes, nodes, depth)),
-  )
+  assert_eq(@publication.run_evidence_value_json(admitted), body)
+  assert_eq(@publication.run_evidence_value_identity(admitted), identity)
   assert_true(body.contains("\"version\":\"actql-model-capture-bundle/0.1\""))
   assert_true(
     body.contains("\"structured_response\":{\"reason\":null,\"risk\":\"high\"}"),
   )
-  assert_true(
-    body.contains(
-      "\"bundle_cid\":\"" +
-      @model.model_capture_export_identity(stream).unwrap() +
-      "\"",
-    ),
-  )
+  assert_true(body.contains("\"bundle_cid\":\"" + identity + "\""))
   assert_true(!cleanup(original).unwrap())
   assert_true(@model.cleanup_model_capture_export(stream).unwrap())
   assert_true(@model.cleanup_model_capture_export(stream).unwrap())
   assert_true(@model.model_capture_export_identity(stream) is None)
-  assert_true(@model.model_capture_export_wire_usage(stream) is None)
   assert_true(cleanup(original).unwrap())
   assert_eq(calls.val, 1)
 }

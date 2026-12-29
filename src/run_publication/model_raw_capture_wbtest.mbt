@@ -64,12 +64,7 @@ test "raw selection resolves four actual originals without granting capture" {
     model_raw_capture_policy_value(bound).identity,
     "sha256:8c05837fcdaa1233dd221da49e351ab244d929b219a75ff5ed2dc5f1d4f0408c",
   )
-  // The typed view retains originals; these names are integrity fixtures,
-  // not a Host installation, actual permission or tariff/capture inference.
-  assert_eq(bound.retention.node.identity, originals[0].node.identity)
-  assert_eq(bound.metadata.node.identity, originals[1].node.identity)
-  assert_eq(bound.clock.node.identity, originals[2].node.identity)
-  assert_eq(bound.data.node.identity, originals[3].node.identity)
+  assert_true(physical_equal(model_raw_capture_policy_value(bound), policy))
   for changed in 0..<4 {
     let replaced = originals.copy()
     replaced[changed] = originals[(changed + 1) % 4]

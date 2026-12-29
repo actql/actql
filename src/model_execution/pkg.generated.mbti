@@ -47,8 +47,6 @@ pub fn acquire_model_outcomes(ModelExecution) -> ModelOutcomeRead?
 
 pub fn acquire_verified_model_capture(ModelExecution) -> VerifiedModelCapture?
 
-pub fn admit_model_call_settlement_bundle(ModelCaptureExport, ModelCallSettlement, String, (Int64) -> Bool) -> Result[(@run_publication.RunEvidenceValue, Int64), ModelCallEntryJournalIssue]
-
 pub fn admit_model_provider(ModelProvider, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, (@check_environment.ModelTaskContract, @check_environment.ModelDependency) -> Bool) -> Result[AdmittedModelProvider, ModelProviderAdmissionIssue]
 
 pub fn admit_original_model_http_provider(ModelProvider, @run_publication.RunEvidenceValue, String, ResolvedStructuredModel, @check_environment.ModelResponseProfile, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, @check_environment.ModelResponseProfileInstallation) -> AdmittedStructuredModelProvider?
@@ -225,15 +223,11 @@ pub fn model_capture_bundle_json(ModelCaptureBundle, Int32, Int32, Int32) -> Str
 
 pub fn model_capture_export_identity(ModelCaptureExport) -> String?
 
-pub fn model_capture_export_wire_usage(ModelCaptureExport) -> (Int32, Int32, Int32)?
-
 pub fn model_cleanup_progress(ModelExecution) -> Int32
 
 pub fn model_content_admission_current(ModelContentAdmission) -> Bool
 
 pub fn model_content_input(AdmittedModelProvider, ModelRequest, String, Int32) -> Result[ModelContentInput?, ModelContentIssue]
-
-pub fn model_content_input_description(ModelContentInput) -> (String, String, String, Int64, String)
 
 pub fn model_evaluation_request(ModelExecution, Int32) -> (ModelRequest, ModelPhysicalRequestEvidence)?
 
@@ -316,8 +310,6 @@ pub fn model_raw_capture_save_binding(ModelRawCaptureSave) -> @run_publication.B
 pub fn model_raw_capture_save_current(ModelRawCaptureSave) -> Result[Unit, ModelRawCaptureSaveIssue]
 
 pub fn model_raw_capture_save_matches_run(ModelRawCaptureSave, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
-
-pub fn model_raw_capture_save_originals(ModelRawCaptureSave) -> Array[@run_publication.CapturedEffectDependencyBody]
 
 pub fn model_raw_capture_save_portable_input(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(Bytes, Bytes), ModelRawCaptureSaveIssue]
 
@@ -474,8 +466,6 @@ pub fn project_native_decision_answers(NativeDecisionRequest, AdmittedModelProvi
 pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int32, Int64, Int64, Int32) -> Result[(String, Int64, Int64), ModelExecutionIssue]
 
 pub fn project_saved_sdk_response(@check_environment.ModelResponseProfile, (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)) -> ModelSavedStructuredDecoded
-
-pub fn quote_model_journal_evidence(Int32, Int32, Int32) -> (Int64, Int64)?
 
 pub fn read_model_call_entry_wire_fields(@decode_core.Cursor) -> Result[ModelCallEntryWireOriginal, ModelCallEntryJournalIssue]
 

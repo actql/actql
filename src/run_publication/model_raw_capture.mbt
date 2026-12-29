@@ -1,12 +1,8 @@
 ///|
-/// Integrity-bound Host selection originals. This is not a capture grant,
-/// disclosure grant, Store receipt, or a permit to extend retention.
+/// Host selection checked against the four original dependencies. Capture,
+/// disclosure, Store custody and retention extensions need separate authority.
 pub struct BoundModelRawCapturePolicy {
   priv policy : RunEvidenceValue
-  priv retention : CapturedEffectDependencyBody
-  priv metadata : CapturedEffectDependencyBody
-  priv clock : CapturedEffectDependencyBody
-  priv data : CapturedEffectDependencyBody
 }
 
 ///|
@@ -54,7 +50,7 @@ pub fn bind_model_raw_capture_policy(
     deletion > metadata_deletion {
     return Err(model_raw_policy_error("intervals"))
   }
-  Ok({ policy, retention, metadata, clock, data, })
+  Ok({ policy, })
 }
 
 ///|
@@ -62,15 +58,6 @@ pub fn model_raw_capture_policy_value(
   value : BoundModelRawCapturePolicy,
 ) -> RunEvidenceValue {
   value.policy
-}
-
-///|
-/// The installed Store port rechecks availability of these exact originals.
-/// Returning their admitted bodies does not confer capture or read authority.
-pub fn model_raw_capture_policy_originals(
-  value : BoundModelRawCapturePolicy,
-) -> Array[CapturedEffectDependencyBody] {
-  [value.retention, value.metadata, value.clock, value.data]
 }
 
 ///|

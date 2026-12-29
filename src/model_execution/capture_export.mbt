@@ -36,7 +36,6 @@ struct CaptureExportState {
   mut chunk : String
   mut work : Int32
   mut current_observations : Bool
-  mut wire_usage : (Int32, Int32, Int32)?
 }
 
 ///|
@@ -147,7 +146,6 @@ fn start_capture_export(
     chunk: "",
     work: 0,
     current_observations: false,
-    wire_usage: None,
   }
   let control = @bounded.control()
   let (session, token) = @bounded.start(
@@ -289,10 +287,9 @@ fn advance_capture_export(
   if state.phase is Done {
     // The transported document includes its self field; its hash is not the
     // semantic bundle CID, which was established by the first pass.
-    let (_, bytes, nodes, depth) = @encode.finish_hash_metrics(state.writer) catch {
+    (@encode.finish_hash(state.writer) |> ignore) catch {
       _ => return @bounded.Failed(OutputValue, 1, 1)
     }
-    state.wire_usage = Some((bytes, nodes, depth))
     @bounded.Complete(state.identity.unwrap(), 1, 1)
   } else {
     @bounded.Continue(1, 1)
@@ -332,55 +329,6 @@ pub fn model_capture_export_identity(active : ModelCaptureExport) -> String? {
   } else {
     None
   }
-}
-
-///|
-/// Cached usage of the SAME completed second-pass transport. No response is
-/// traversed, re-encoded or admitted to quote the following bounded copy.
-pub fn model_capture_export_wire_usage(
-  active : ModelCaptureExport,
-) -> (Int32, Int32, Int32)? {
-  if active.accepted && !active.reclaimed {
-    active.state.wire_usage
-  } else {
-    None
-  }
-}
-
-///|
-/// Admit the wire of this completed export while its settlement is still
-/// held. The existing caller funds the parse and retains the admitted bytes
-/// until the same settlement Write and its confirmation have returned.
-pub fn admit_model_call_settlement_bundle(
-  exporter : ModelCaptureExport,
-  settlement : ModelCallSettlement,
-  wire : String,
-  fund : (Int64) -> Bool,
-) -> Result[(@publication.RunEvidenceValue, Int64), ModelCallEntryJournalIssue] {
-  guard exporter.state.settlement is Some(original) &&
-    physical_equal(original.owner, settlement.owner) &&
-    physical_equal(original.progress, settlement.progress) &&
-    original.slot == settlement.slot &&
-    model_call_settlement_slot(settlement) is Some(_) &&
-    model_capture_export_identity(exporter) is Some(cid) &&
-    model_capture_export_wire_usage(exporter) is Some((bytes, nodes, depth)) else {
-    return Err(ForeignOriginal)
-  }
-  let input = 2L * bytes.to_int64()
-  guard quote_model_journal_evidence(bytes, nodes, depth)
-    is Some((retained, working)) &&
-    fund(working + input) else {
-    return Err(Limit)
-  }
-  guard @publication.admit_run_evidence_value(
-      "model_capture_bundle", wire, bytes, nodes, depth,
-    )
-    is Ok(bundle) &&
-    @publication.run_evidence_value_identity(bundle) == cid &&
-    @publication.run_evidence_value_json(bundle) == wire else {
-    return Err(ForeignOriginal)
-  }
-  Ok((bundle, retained + input))
 }
 
 ///|
