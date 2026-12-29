@@ -573,8 +573,12 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
   .bind(_ => {
     // Time and Account can change during the Store call. The same Work stays
     // guarded while the original observer refreshes both before delivery.
+    // A settled predecessor can only observe its response. The active
+    // Task owns the physical authorization, never this restored producer.
+    let replay = approval is Some((resumed, _)) &&
+      resumed.mode is SettledPredecessor(_)
     self
-    .observe_model_step_in_original_read(physical=true, under_advance=true)
+    .observe_model_step_in_original_read(physical=!replay, under_advance=true)
     .bind(_ => self.completed_dependency_current(held, registration, input))
     .bind(_ => {
       if approval is Some((original, _)) {

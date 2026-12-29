@@ -471,7 +471,9 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           (None, _) if self.owns_initial_model_run(record) => None
           _ => return Err(Journal(ForeignRun))
         }
-        if physical {
+        // Returning from the dependency Store also requires a fresh Run
+        // cut when the original producer only observes recorded responses.
+        if physical || under_advance {
           host.journal
           .recheck_model_run_cut(self.request, operations.reads)
           .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
