@@ -28,6 +28,18 @@ priv struct NativePreparedEffectModelInput {
 }
 
 ///|
+// The scheduled turn may start after the Source capture has closed. Its
+// clock bounds that capture, but only a later keyed lookup extends it.
+fn effect_model_capture_completion(
+  captured : String,
+  entered : String,
+  keyed~ : Bool,
+) -> String? {
+  guard entered >= captured else { return None }
+  Some(if keyed { entered } else { captured })
+}
+
+///|
 fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   self : Self,
   run : @local.ClientInstalledManagedRun,
@@ -35,14 +47,19 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   work : NativeClientMockModelWork,
   started_at : String,
   source_completed_at : String,
-  completed_at : String,
+  entered_at : String,
 ) -> NativePreparedEffectModelInput raise Error {
   let first = self.first
   let limits = work._retained_limits
   let compiled = first.model_compiled.unwrap_or_else(() => {
     refuse_model_effect_input("LocalOriginalModelInvocationUnavailable")
   })
-  if completed_at < source_completed_at {
+  guard effect_model_capture_completion(
+      source_completed_at,
+      entered_at,
+      keyed=self.lookup is Some(_),
+    )
+    is Some(completed_at) else {
     refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
   }
   let (base_retained, base_execution) = model_effect_initial_read_extent(
@@ -89,19 +106,12 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   })
   let authority = @host.client_request_authority_scope_cid(first.request)
   let occurrence = graph.occurrence
-  let (started_at, completed_at) = match
-    self.acquisition.restored_queries.get(0) {
-    None => (started_at, completed_at)
-    Some(original) => {
-      guard self.acquisition.restored_queries.all(query => {
-          query.started == original.started &&
-          query.completed == original.completed
-        }) &&
-        original.completed <= completed_at else {
-        refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
-      }
-      (original.started, original.completed)
-    }
+  // The resume driver lends the interval of the first holding. Every
+  // remaining holding must attest that same interval before any dispatch.
+  guard self.acquisition.restored_queries.all(query => {
+    query.started == started_at && query.completed == completed_at
+  }) else {
+    refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
   }
   let sources = self.prepare_model_effect_sources(
     held, run, plan, authority, occurrence, started_at, completed_at,

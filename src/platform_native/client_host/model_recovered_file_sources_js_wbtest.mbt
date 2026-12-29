@@ -52,6 +52,29 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
   assert_eq(right.evidence, "original Source evidence")
   assert_eq(right.started, "2026-12-28T00:00:00.000Z")
   assert_eq(right.completed, "2026-12-28T00:00:01.000Z")
+  let later = "2026-12-28T00:00:01.001Z"
+  for source in [left, right] {
+    for entered in [source.completed, later] {
+      assert_eq(
+        effect_model_capture_completion(source.completed, entered, keyed=false),
+        Some(source.completed),
+      )
+    }
+    assert_eq(
+      effect_model_capture_completion(source.completed, later, keyed=true),
+      Some(later),
+    )
+    for keyed in [false, true] {
+      assert_true(
+        effect_model_capture_completion(
+          source.completed,
+          source.started,
+          keyed~,
+        )
+        is None,
+      )
+    }
+  }
   assert_true(
     read_waiting_model_query_source(second, definition + "/0", 1, fund)
     is Err(CustodyLost),
