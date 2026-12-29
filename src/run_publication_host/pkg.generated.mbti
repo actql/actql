@@ -3431,8 +3431,6 @@ pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSe
 
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
 
-pub fn[E] prepare_client_local_node_effect_first_write(ClientLocalNodeValuesSubmission, ClientEffectRunJournalAppend, String, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, durability~ : ClientJournalDurability) -> Result[(ClientLocalNodeValuesPendingStart, String, ClientJournalPhysicalWritePlan), ClientRunJournalAppendIssue[E]]
-
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 
 pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation?, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, terminal_content? : ClientSerializationPlanGraph?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
@@ -5696,7 +5694,6 @@ pub struct ClientEffectRunJournalAppend {
   locator : (String, Bytes)
   material_chunks : Array[(String, String)]
   explanation : ClientJournalPhysicalMutation?
-  node_original : (ClientLocalNodeValuesPublicationBinding, ClientEffectRunMaterials)?
 }
 pub fn ClientEffectRunJournalAppend::write_plan(Self, ClientSavedRunLocatorsPlan) -> ClientJournalPhysicalWritePlan?
 
@@ -5897,7 +5894,6 @@ pub struct ClientEffectWaitingStep {
   prepared : Array[@effect_application.EffectLedgerEntry]
   record : ClientCheckpointJournalRecord
 }
-pub fn ClientEffectWaitingStep::receipt(Self) -> (String, String, @checkpoint_runtime.RunStateView)
 pub fn ClientEffectWaitingStep::write_plan(Self) -> ClientJournalPhysicalWritePlan
 
 pub(all) enum ClientEffectWaitingStepIssue {
@@ -7114,10 +7110,6 @@ pub(all) enum ClientLocalNodeValuesStartIssue[E] {
 }
 
 type ClientLocalNodeValuesStartStep
-pub fn ClientLocalNodeValuesStartStep::effect_source_capture_original(Self, ClientRequestIdentity, @run_publication.PublicationContract) -> ClientJournalPhysicalRow?
-pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(Self, @run_publication.EffectPreviewIdentity, String, FixedArray[ClientEffectDispatchClaim], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue]
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_read_waiting(Self, @checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumeBinding, String, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], review? : String) -> Result[(ClientJournalPhysicalWritePlan, ClientCheckpointJournalRecord), ClientEffectWaitingStepIssue]
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, claims? : FixedArray[ClientEffectDispatchClaim], before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 pub fn ClientLocalNodeValuesStartStep::retained_reservation(Self) -> Bool
 
 type ClientLocalNodeValuesSubmission

@@ -1,10 +1,4 @@
 ///|
-priv enum ClientLocalNodeRunCompanion {
-  Compiled
-  Effect(ClientEffectRunMaterials)
-}
-
-///|
 /// The same live pending caller's first accepted Local Run. This observation
 /// precedes the existing async authorization and supplies no dispatch grant.
 struct ClientLocalNodeValuesPendingStart {
@@ -18,7 +12,6 @@ struct ClientLocalNodeValuesPendingStart {
   source_original : ClientJournalPhysicalExactRow?
   submission : ClientJournalPhysicalRow
   preparing_revision : Int64?
-  companion : ClientLocalNodeRunCompanion
 }
 
 ///|
@@ -79,7 +72,6 @@ pub fn[E] read_client_local_node_values_pending_start(
     }),
     submission: original.preparing,
     preparing_revision: Some(original.preparing.revision),
-    companion: Compiled,
   }
   read_node_values_start_submission(
     pending,
@@ -160,7 +152,7 @@ fn[E] confirm_no_saved_source_original(
 
 ///|
 fn ClientLocalNodeValuesPendingStart::is_restored_values(self : Self) -> Bool {
-  self.preparing_revision is None && self.companion is Compiled
+  self.preparing_revision is None
 }
 
 ///|
@@ -250,7 +242,6 @@ pub fn[E] restore_client_local_node_values_start(
     source_original: original_source,
     submission: snapshot.submission,
     preparing_revision: None,
-    companion: Compiled,
   })
 }
 

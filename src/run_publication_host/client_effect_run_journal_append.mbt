@@ -12,10 +12,6 @@ pub struct ClientEffectRunJournalAppend {
   locator : (String, Bytes)
   material_chunks : Array[(String, String)]
   explanation : ClientJournalPhysicalMutation?
-  node_original : (
-    ClientLocalNodeValuesPublicationBinding,
-    ClientEffectRunMaterials,
-  )?
 }
 
 ///|
@@ -461,6 +457,5 @@ pub fn[E] prepare_client_effect_run_journal_append(
     locator,
     material_chunks,
     explanation: material.explanation,
-    node_original: publication_store.map(binding => (binding, materials)),
   })
 }

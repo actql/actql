@@ -33,41 +33,6 @@ pub fn ClientDirectEffectLedgerPlan::matches_continuation(
 }
 
 ///|
-/// Plan the Prepared ledger for the exact physical Run admitted by the Host.
-/// The caller owns live authorization, private evidence staging, and COMMIT.
-pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(
-  self : Self,
-  preview : @publication.EffectPreviewIdentity,
-  continuation_cid : String,
-  claims : FixedArray[ClientEffectDispatchClaim],
-  before_decode : (ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ],
-  before_encode : (Int32, Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
-  let { request, publication, .. } = self.pending
-  guard self.pending.companion is Effect(materials) &&
-    self.claimed_effect_row() is Some(before) else {
-    return Err(InvalidEffectDispatch)
-  }
-  ClientDirectEffectLedgerPlan::prepare_original_start(
-    request,
-    materials.run_definition,
-    before,
-    publication.body,
-    preview,
-    continuation_cid,
-    claims,
-    before_decode,
-    before_encode,
-  )
-}
-
-///|
 /// Build the journal plan against the Host's exact claimed Run row.
 /// The plan reserves Prepared entries and carries no permission to dispatch.
 pub fn ClientDirectEffectLedgerPlan::prepare_original_start(

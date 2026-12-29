@@ -60,28 +60,100 @@ fn target_read_test_original(name : String) -> TargetReadTestOriginal raise {
     prepared, allowed, definition, observation,
   ).unwrap()
   let operations = standalone_journal_access(database)
-  journal
-  .accept_original_submitted_run(
-    authority,
-    reference,
-    preparation.intent_cid,
+  let accepted = journal
+    .accept_original_submitted_run(
+      authority,
+      reference,
+      preparation.intent_cid,
+      request,
+      definition,
+      scope,
+      true,
+      request_observed_at=Some(1002.0),
+      run_observation_originals=Some(observation),
+      run_plan_original=Some(plan),
+      effect_material_originals=Some(packet),
+      effect_material_chunks=chunks,
+      operations~,
+    )
+    .unwrap()
+  let unclaimed = journal.retained(request).unwrap().unwrap()
+  assert_false(unclaimed.dispatch_reserved)
+  assert_false(unclaimed.physical_start_claimed)
+  let admission = accepted.run_admission.unwrap()
+  assert_eq(admission.revision, unclaimed.revision)
+  let definition_cid = @publication.publication_contract_identity(definition)
+  assert_eq(admission.run_definition_cid, definition_cid)
+  let deadline = @host.prepare_client_request_lookup_deadline(
+    reference.original,
     request,
-    definition,
-    scope,
-    true,
-    request_observed_at=Some(1002.0),
-    run_observation_originals=Some(observation),
-    run_plan_original=Some(plan),
-    effect_material_originals=Some(packet),
-    effect_material_chunks=chunks,
-    operations~,
+    definition_cid,
+    @values.epoch_milliseconds_timestamp(1002L).unwrap(),
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  let retained = database
+    .read(deadline.target.namespace_name, deadline.target.key)
+    .unwrap()
+  assert_eq((retained.revision, retained.body), (0L, deadline.body))
+  let authority_checks = Ref(0)
+  assert_true(
+    claim_native_client_retained_work_first_start_with_operations(
+      journal,
+      request,
+      () => {
+        authority_checks.val += 1
+        if authority_checks.val == 1 {
+          Ok(())
+        } else {
+          Err(AuthorizationDenied)
+        }
+      },
+      operations~,
+    )
+    is Err(AuthorizationDenied),
   )
-  .unwrap()
-  |> ignore
-  journal.reserve_dispatch_with_operations(request, true, operations~).unwrap()
-  |> ignore
-  assert_true(journal.claim_physical_start(request, true).unwrap())
-  let before = journal.retained(request).unwrap().unwrap()
+  let reserved = journal.retained(request).unwrap().unwrap()
+  assert_eq(reserved.revision, unclaimed.revision + 1L)
+  assert_true(reserved.dispatch_reserved)
+  assert_false(reserved.physical_start_claimed)
+  let start = claim_native_client_retained_work_first_start_with_operations(
+    journal,
+    request,
+    () => Ok(()),
+    operations~,
+  ).unwrap()
+  let before = start
+    .observe_original_claim(
+      journal,
+      request,
+      () => Ok(()),
+      reads=Some(operations.reads),
+    )
+    .unwrap()
+  assert_eq(
+    start.first_physical_start_revision(),
+    Some(unclaimed.revision + 2L),
+  )
+  assert_eq(start.first_physical_start_revision(), Some(before.revision))
+  let physical = database
+    .read("client_runs", @host.client_request_scope_cid(request))
+    .unwrap()
+  assert_eq(physical.revision, before.revision)
+  assert_eq(
+    read_run_record(physical).unwrap().effect_material_originals,
+    Some(packet),
+  )
+  let foreign = @host.prepare_client_original_effect_request_identity(
+    prepared, scope, "another-request",
+  ).unwrap()
+  assert_true(
+    start.observe_original_claim(journal, foreign, () => Ok(()))
+    is Err(Journal(ForeignRun)),
+  )
+  assert_true(
+    start.require_current(journal, request, () => false)
+    is Err(AuthorizationDenied),
+  )
   let wire =
     #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"review","outcome":"delegate","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["metadata","row"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
   let account = @authorization.admit_account_configuration_json(wire).unwrap()

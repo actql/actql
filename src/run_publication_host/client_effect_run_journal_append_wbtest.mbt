@@ -256,177 +256,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       is Err(InvalidOriginal),
     )
   }
-  let authority = inventory_row(
-    "authority",
-    epoch_authority_fixture_body("1200"),
-    revision=5L,
-  )
-  let clock = select_client_node_submission_epoch_clock(
-    admit_client_submission_epoch_custody(authority.body).unwrap(),
-    reference.epoch,
-    now.to_int64(),
-    None,
-  ).unwrap()
-  let observed = { snapshot, locator: None, authority, clock, }
-  let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
-    observed,
-    candidate,
-    at,
-    point => read(point.key.namespace_name, point.key.key),
-    (_, _, _) => Ok(()),
-    "custody",
-    durability=Durable,
-  ).unwrap()
-  assert_eq(offer.guards[1].namespace_name, "client_submission_epoch")
-  assert_eq(offer.guards[1].row.body, authority.body)
-  assert_eq(offer.mutations[6].expected_revision, Some(authority.revision))
-  assert_eq(offer.mutations[6].body, epoch_authority_fixture_body("1500"))
-  assert_eq(
-    offer.mutations[7].target.namespace_name,
-    CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
-  )
-  assert_eq(offer.mutations[7].target.key, client_request_scope_cid(request))
-  let successor = Array::from_fixed_array(offer.mutations).map(mutation => {
-    let revision = mutation.successor_revision()
-    (
-      mutation.target.namespace_name,
-      inventory_row(mutation.target.key, mutation.body, revision~),
-    )
-  })
-  let committed = read_client_saved_run_reference(
-    "local",
-    client_request_authority_scope_cid(request),
-    locators.by_id.definition_cid,
-    (namespace_name, key) => inventory_read(successor, namespace_name, key),
-    row => {
-      let (retained, _, _) = decode_client_run_journal_row_with_observation_originals(
-        row.body,
-      ).unwrap()
-      Ok({
-        request: retained.request,
-        definition: retained.definition,
-        checkpoint: None,
-        cancellation_head: retained.cancellation_head,
-        task_materials_cid: None,
-      })
-    },
-    "custody",
-  ).unwrap()
-  assert_eq(
-    admission_wire,
-    client_saved_submission_admission_wire(committed, durability=Durable).unwrap(),
-  )
-  let matches = (namespace_name, key, revision, body) => {
-    inventory_read(successor, namespace_name, key) is Ok(Some(row)) &&
-    row.revision == revision &&
-    row.body == body
-  }
-  assert_true(offer.matches_successor(matches))
-  assert_false(
-    offer.matches_successor((namespace_name, key, revision, body) => {
-      if namespace_name == "client_submitted_intents" {
-        matches(namespace_name, key, revision - 1L, body)
-      } else {
-        matches(namespace_name, key, revision, body)
-      }
-    }),
-  )
-  let read_committed = (table, key, _) => inventory_read(successor, table, key)
-  fn start(read, current, publisher, dispatch) {
-    prepare_client_local_node_values_start_step(
-      pending,
-      request,
-      current,
-      publisher,
-      read,
-      _ => Ok(()),
-      _ => Ok(()),
-      (_, _, _) => Ok(()),
-      "custody",
-      dispatch~,
-    )
-  }
-  assert_true(
-    start((table, key, _) => read(table, key), true, binding, None)
-    is Err(Observation("custody")),
-  )
-  assert_true(
-    start(read_committed, false, binding, None)
-    is Err(Start(AuthorizationDenied)),
-  )
-  assert_true(
-    start(read_committed, true, foreign_binding, None) is Err(ChangedOriginal),
-  )
-  let node_dispatch = start(read_committed, true, binding, None).unwrap()
-  let (guards, before_dispatch, dispatch_body) = client_local_node_values_start_step_rows(
-    node_dispatch,
-  )
-  assert_eq(guards[0].row.body, ready)
-  assert_eq(before_dispatch.body, body)
-  let dispatched = { ..before_dispatch, revision: 1L, body: dispatch_body, }
-  let read_dispatched = (table, target, limit) => {
-    if table == "client_runs" && target == dispatched.key {
-      Ok(Some(dispatched))
-    } else {
-      read_committed(table, target, limit)
-    }
-  }
-  assert_true(
-    start(read_dispatched, true, binding, None) is Err(Observation("custody")),
-  )
-  let dispatch = observe_client_local_node_values_start_step(
-    node_dispatch,
-    reference,
-    read_dispatched,
-    _ => Ok(()),
-    "custody",
-  ).unwrap()
-  let node_claim = start(read_dispatched, true, binding, Some(dispatch)).unwrap()
-  let (_, predecessor, claim_body) = client_local_node_values_start_step_rows(
-    node_claim,
-  )
-  assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
-  let source_capture_run = node_claim
-    .effect_source_capture_original(request, definition)
-    .unwrap()
-  assert_eq(
-    (
-      source_capture_run.key,
-      source_capture_run.revision,
-      source_capture_run.body,
-    ),
-    (predecessor.key, predecessor.revision + 1L, claim_body),
-  )
-  assert_true(
-    node_dispatch.effect_source_capture_original(request, definition) is None,
-  )
-  assert_true(
-    node_claim.effect_source_capture_original(
-      { ..request, caller_request_id: "another-request", },
-      definition,
-    )
-    is None,
-  )
-  let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
-    claim_body,
-  ).unwrap()
-  assert_true(claimed.dispatch_reserved && claimed.physical_start_claimed)
-  assert_true(
-    prepare_client_local_node_effect_first_write(
-      observed,
-      candidate,
-      at,
-      point => read(point.key.namespace_name, point.key.key),
-      (_, _, _) => Err(CapacityExceeded),
-      "custody",
-      durability=Durable,
-    )
-    is Err(Encoding(CapacityExceeded)),
-  )
   let (row, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     body,
   ).unwrap()
-  assert_eq(claimed.effect_material_originals, row.effect_material_originals)
   assert_true(policy is Some(_) && observation is Some(_))
   assert_eq(
     row.publication_binding,
@@ -605,7 +437,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     claim,
   )
   assert_eq((claimed_before.revision, claimed_before.body), (1L, dispatch_body))
-  let (legacy_claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
+  let (legacy_claimed, run_policy, run_observation) = decode_client_run_journal_row_with_observation_originals(
     legacy_claim_body,
   ).unwrap()
   assert_true(
@@ -624,7 +456,6 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(legacy_start(reserved, true, Some(claim)) is Err(InvalidOriginal))
 
   assert_eq(legacy_claimed.publication_binding, None)
-  assert_eq(claimed.publication_binding, row.publication_binding)
   let publication = binding
   let binding = client_publication_store_binding_body(
     "local", store_authority, 11UL, 22UL,
@@ -678,10 +509,33 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       prepared,
     ),
   }
-  assert_true(
-    node_dispatch.prepare_effect_waiting(artifact, resume_binding, at)
-    is Err(ForeignOriginal),
-  )
+  let claimed = { ..legacy_claimed, publication_binding: Some(binding), }
+  let claimed_start = {
+    ..claimed_row,
+    body: client_run_journal_row_body(
+      claimed,
+      local_run_policy_originals=run_policy,
+      run_observation_originals=run_observation,
+    ).unwrap(),
+  }
+  fn stage_review(checkpoint, selected_binding, authorization) {
+    stage_claimed_effect_waiting(
+      request,
+      materials,
+      claimed_start,
+      claimed,
+      run_policy,
+      run_observation,
+      checkpoint,
+      binding,
+      selected_binding,
+      at,
+      authorization,
+      [],
+      None,
+      None,
+    )
+  }
   let target = @checkpoint.seal_checkpoint(
     {
       ..artifact.checkpoint,
@@ -698,29 +552,24 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     requested_claims: [],
     configuration_cid: Some("sha256:" + "5".repeat(64)),
   }
-  let (target_plan, target_waiting) = node_claim
-    .prepare_effect_read_waiting(
-      target,
-      target_approval,
-      resume_binding,
-      at,
-      _ => Ok(()),
-      (_, _, _, _) => Ok(()),
-    )
-    .unwrap()
+  let (target_waiting, target_wire) = stage_client_waiting_checkpoint_record(
+    definition,
+    target,
+    client_effect_allowed_run_result_names(allowed),
+    [],
+    resume_binding,
+    at,
+    client_effect_ledger_wire_limits(),
+    effect_authorization=Some(target_approval),
+  ).unwrap()
   assert_eq(target_waiting.artifact, target)
   assert_eq(target_waiting.effect_authorization, Some(target_approval))
   assert_true(target_waiting.effect_ledger.is_empty())
-  assert_eq(target_plan.guards.length(), 1)
-  assert_eq(target_plan.guards[0].row.body, claim_body)
-  let namespaces = Array::from_iter(
-    target_plan.mutations.iter().map(mutation => mutation.target.namespace_name),
-  )
-  assert_eq(namespaces, [
-    "client_runs",
-    "client_checkpoint_id_index",
-    client_checkpoint_pending_namespace(scope),
-  ])
+  let target_body = client_run_journal_row_body(
+    { ..claimed, checkpoint: Some(target_wire), },
+    local_run_policy_originals=run_policy,
+    run_observation_originals=run_observation,
+  ).unwrap()
   let second_target = @checkpoint.seal_checkpoint(
     {
       ..target.checkpoint,
@@ -735,11 +584,13 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     claimant: "target-restart",
     generation: 1L,
   }
-  let target_locator : ClientJournalPhysicalRow = {
-    key: target_plan.mutations[1].target.key,
-    revision: 0L,
-    body: target_plan.mutations[1].body,
-  }
+  let (target_locator, _) = client_waiting_checkpoint_indexes(
+    request,
+    definition,
+    target,
+    claimed_start.revision + 1L,
+    at,
+  ).unwrap()
   let model_rows = material_rows.copy()
   model_rows.push(
     ("client_run_reference_index", inventory_row(locator.0, locator.1)),
@@ -759,11 +610,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     (namespace_name, key) => inventory_read(model_rows, namespace_name, key),
   )
   let unauthorized_replacement = prepare_client_checkpoint_replacement(
-    inventory_row(
-      key,
-      target_plan.mutations[0].body,
-      revision=target_plan.guards[0].row.revision + 2L,
-    ),
+    inventory_row(key, target_body, revision=claimed_start.revision + 2L),
     target_locator,
     target_claim,
     resume_binding,
@@ -778,24 +625,13 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   )
   assert_true(unauthorized_replacement is Err(ReplacementOriginalChanged))
   assert_true(
-    node_claim.prepare_effect_waiting(target, resume_binding, at)
+    stage_review(target, resume_binding, None)
     is Err(Checkpoint(UnsupportedReview)),
   )
-  assert_true(
-    node_dispatch.prepare_effect_read_waiting(
-      target,
-      target_approval,
-      resume_binding,
-      at,
-      _ => Ok(()),
-      (_, _, _, _) => Ok(()),
-    )
-    is Err(ForeignOriginal),
+  let staged = stage_review(artifact, resume_binding, None).unwrap()
+  let (checkpoint_cid, checkpoint_id, state) = client_checkpoint_waiting_projection(
+    staged.record,
   )
-  let node_waiting = node_claim
-    .prepare_effect_waiting(artifact, resume_binding, at)
-    .unwrap()
-  let (checkpoint_cid, checkpoint_id, state) = node_waiting.receipt()
   assert_eq(checkpoint_cid, artifact.checkpoint_cid)
   assert_eq(checkpoint_id, artifact.checkpoint.checkpoint_id)
   assert_eq(
@@ -809,37 +645,35 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     ).unwrap(),
   )
   assert_eq(
-    (node_waiting.before.key, node_waiting.before.revision),
+    (staged.before.key, staged.before.revision),
     (waiting_step.before.key, waiting_step.before.revision),
   )
-  assert_eq(node_waiting.before.body, claim_body)
+  assert_eq(staged.before.body, claimed_start.body)
   assert_eq(waiting_step.before.body, legacy_claim_body)
-  assert_eq(node_waiting.body, waiting_step.body)
+  assert_eq(staged.body, waiting_step.body)
   assert_eq(
-    (node_waiting.witness.key, node_waiting.witness.body),
+    (staged.witness.key, staged.witness.body),
     (waiting_step.witness.key, waiting_step.witness.body),
   )
   assert_eq(
-    (node_waiting.locator.key, node_waiting.locator.body),
+    (staged.locator.key, staged.locator.body),
     (waiting_step.locator.key, waiting_step.locator.body),
   )
-  assert_true(node_waiting.pending.target == waiting_step.pending.target)
-  assert_eq(node_waiting.pending.body, waiting_step.pending.body)
+  assert_true(staged.pending.target == waiting_step.pending.target)
+  assert_eq(staged.pending.body, waiting_step.pending.body)
   let configured : @checkpoint.ResumeBinding = {
     ..resume_binding,
     environment_binding_cid: "sha256:" + "6".repeat(64),
   }
   assert_true(
-    node_claim.prepare_effect_waiting(
+    stage_review(
       artifact,
       { ..configured, authorization_context_cid: "sha256:" + "5".repeat(64), },
-      at,
+      None,
     )
     is Err(Waiting(InvalidMaterial)),
   )
-  let bound = node_claim
-    .prepare_effect_waiting(artifact, configured, at)
-    .unwrap()
+  let bound = stage_review(artifact, configured, None).unwrap()
   let (bound_run, _, _) = decode_client_run_journal_row_with_observation_originals(
     bound.body,
   ).unwrap()
@@ -858,7 +692,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     cp_limits,
   ).unwrap()
   assert_true(
-    node_claim.prepare_effect_waiting(partial_review, configured, at)
+    stage_review(partial_review, configured, None)
     is Err(Checkpoint(UnsupportedReview)),
   )
   let gate : ClientEffectCheckpointAuthorization = {
@@ -868,22 +702,10 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     configuration_cid: Some("sha256:" + "5".repeat(64)),
   }
   assert_true(
-    node_claim.prepare_effect_waiting(
-      artifact,
-      configured,
-      at,
-      effect_authorization=Some(gate),
-    )
+    stage_review(artifact, configured, Some(gate))
     is Err(Checkpoint(UnsupportedReview)),
   )
-  let hosted = node_claim
-    .prepare_effect_waiting(
-      partial_review,
-      configured,
-      at,
-      effect_authorization=Some(gate),
-    )
-    .unwrap()
+  let hosted = stage_review(partial_review, configured, Some(gate)).unwrap()
   let (hosted_run, _, _) = decode_client_run_journal_row_with_observation_originals(
     hosted.body,
   ).unwrap()
@@ -965,10 +787,8 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       [(pending.target.namespace_name, { ..pending_row, revision: 1L, })],
     ),
   )
-  for entry in successor {
-    if entry.0 == CLIENT_TASK_MATERIAL_NAMESPACE {
-      actual_rows.push(entry)
-    }
+  for entry in material_rows {
+    actual_rows.push(entry)
   }
   let early_rows = actual_rows.copy()
   early_rows[2] = ("client_runs", inventory_row(key, body))
@@ -1003,7 +823,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(before_waiting.support() is Some(SavedEffectOwnerRequired))
   assert_false(before_waiting.can_attach())
   assert_true(before_waiting.checkpoint_status() is Ok(None))
-  early_rows[2] = ("client_runs", inventory_row(key, claim_body, revision=2L))
+  early_rows[2] = ("client_runs", claimed_start)
   let started = observe_unsupported(early_rows).unwrap()
   assert_true(started.claimed_effect_without_checkpoint())
   assert_true(started.can_attach())
