@@ -36,6 +36,7 @@ async fn LocalCommandPreparationOriginal::continue_registered_effect_in_original
       ),
     )
     .map_err(local_saved_effect_answer_issue),
+    stage=Some("saved-effect-application"),
   )
 }
 

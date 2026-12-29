@@ -171,6 +171,25 @@ fn observed_installed_local_wait_issue(
       Callback(SavedState(_)) => "saved_state"
       Callback(SavedRead(_)) => "saved_read"
       Callback(Submission(_)) => "submission"
+      Callback(
+        EffectCheckpointAnswer(
+          SavedEffectAnswerResume(HostAttestationUnavailable),
+        ),
+      ) => "effect_resume_unavailable"
+      Callback(
+        EffectCheckpointAnswer(
+          SavedEffectAnswerResume(HostAttestationOriginal(_)),
+        ),
+      ) => "effect_resume_original"
+      Callback(
+        EffectCheckpointAnswer(
+          SavedEffectAnswerResume(HostAttestationJournal(_)),
+        ),
+      ) => "effect_resume_journal"
+      Callback(EffectCheckpointAnswer(SavedEffectAnswerResume(_))) =>
+        "effect_resume"
+      Callback(EffectCheckpointAnswer(SavedEffectAnswerApplication(_))) =>
+        "effect_application"
       Callback(_) => "callback"
       ClockUnavailable => "clock"
       ProgressFailed => "progress"

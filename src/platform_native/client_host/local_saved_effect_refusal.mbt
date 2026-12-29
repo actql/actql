@@ -4,7 +4,8 @@ fn saved_effect_application_journal_refusal(
 ) -> @wire_policy.SavedEffectApplicationRefusal? {
   match issue {
     Checkpoint(StaleRevision) => Some(EffectResumeClaimStale)
-    CapacityExceeded => Some(EffectApplicationJournalCapacity)
+    CapacityExceeded | Physical(CapacityExceeded) =>
+      Some(EffectApplicationJournalCapacity)
     CustodyLost => Some(EffectApplicationJournalCustodyLost)
     ChangedIntent => Some(EffectApplicationJournalChangedIntent)
     _ => None
@@ -31,7 +32,31 @@ fn saved_effect_application_original_refusal(
   match issue {
     OriginalResources(issue) => saved_effect_application_read_refusal(issue)
     Journal(issue) => saved_effect_application_journal_refusal(issue)
+    Physical(CapacityExceeded)
+    | PublicationBootstrap(Database(CapacityExceeded)) =>
+      Some(EffectApplicationJournalCapacity)
     _ => None
+  }
+}
+
+///|
+// This is the cause only. The same current claim, independent witness and
+// physical return still have to prove that the Run can close as unsent.
+fn NativeLocalSavedEffectAnswerIssue::application_capacity_refusal(
+  self : Self,
+) -> Bool {
+  match self.public_application_refusal() {
+    Some(
+      EffectApplicationJournalCapacity
+      | EffectApplicationReadExecutionLimit
+      | EffectApplicationReadRetentionLimit
+      | EffectApplicationExecutionLimit
+      | EffectApplicationRetentionLimit
+      | EffectApplicationPublicationCapacity,
+    ) => true
+    _ =>
+      self
+      is SavedEffectAnswerApplication(Resource(AttemptLimit | TransferLimit))
   }
 }
 
@@ -76,6 +101,10 @@ pub fn NativeLocalSavedEffectAnswerIssue::public_application_refusal(
     SavedEffectAnswerStoreOperation(StoreOperationResources(issue))
     | SavedEffectAnswerApplication(Journal(StoreOperationResources(issue))) =>
       saved_effect_application_read_refusal(issue)
+    SavedEffectAnswerStoreOperation(StoreOperationSqlite(CapacityExceeded))
+    | SavedEffectAnswerApplication(
+      Journal(StoreOperationSqlite(CapacityExceeded)),
+    ) => Some(EffectApplicationJournalCapacity)
     SavedEffectAnswerStoreOperation(StoreOperationExecution(issue))
     | SavedEffectAnswerApplication(Journal(StoreOperationExecution(issue)))
     | SavedEffectAnswerRequestScope(Execution(issue)) =>

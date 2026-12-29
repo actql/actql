@@ -1,4 +1,46 @@
 ///|
+test "registered effect keeps the original capacity reason separate from dispatch proof" {
+  let progress : NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerResume(
+    HostAttestationJournal(CapacityExceeded),
+  )
+  assert_true(progress.application_capacity_refusal())
+  assert_true(
+    progress.public_application_refusal()
+    is Some(EffectApplicationJournalCapacity),
+  )
+  let content : NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerResume(
+    HostAttestationOriginal(
+      OriginalResources(Read(Read(Resource(ExecutionLimit)))),
+    ),
+  )
+  assert_true(content.application_capacity_refusal())
+  assert_true(
+    content.public_application_refusal()
+    is Some(EffectApplicationReadExecutionLimit),
+  )
+  let store : NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerResume(
+    HostAttestationOriginal(PublicationBootstrap(Database(CapacityExceeded))),
+  )
+  assert_true(store.application_capacity_refusal())
+  assert_true(
+    store.public_application_refusal() is Some(EffectApplicationJournalCapacity),
+  )
+  let ledger : NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerApplication(
+    Resource(RetentionLimit),
+  )
+  assert_true(ledger.application_capacity_refusal())
+  let unproved : Array[NativeLocalSavedEffectAnswerIssue] = [
+    SavedEffectAnswerAdoption(TransactionUnknown),
+    SavedEffectAnswerResume(HostAttestationJournal(AuthorizationDenied)),
+    SavedEffectAnswerResume(HostAttestationJournal(Checkpoint(StaleRevision))),
+    SavedEffectAnswerPublication(Construction),
+  ]
+  for issue in unproved {
+    assert_false(issue.application_capacity_refusal())
+  }
+}
+
+///|
 test "saved file application holds completed ACK bytes not future page maxima" {
   let physical = @execution.execution_capacity(1024L, 2048L).unwrap()
   let first = saved_effect_file_application_capacity(2, physical, 0L).unwrap()

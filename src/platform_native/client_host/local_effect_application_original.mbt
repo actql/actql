@@ -716,7 +716,10 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
   input_wire : String,
   current : () -> Bool,
   retain_cleanup : (() -> Bool) -> Unit,
-) -> NativeLocalSavedEffectCommandContent? {
+) -> Result[
+  NativeLocalSavedEffectCommandContent,
+  NativeLocalInitialHostAttestationIssue,
+] {
   let approved = self.with_approved_effect_read(
     () => {
       guard self.authority_current() &&
@@ -739,11 +742,12 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
     },
     controlled=operation,
   )
-  guard approved
-    is Ok((original, expected_reference, expected_content, expected_bytes)) &&
-    current() else {
-    return None
+  let (original, expected_reference, expected_content, expected_bytes) = match
+    approved {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
+  guard current() else { return Err(HostAttestationUnavailable) }
   let definition = original.materials.run_definition
   guard @publication.run_definition_namespace(definition) is Some(namespace_id) &&
     store.custody_location() is Ok((store_authority, device, inode)) &&
@@ -751,7 +755,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
     installed_publication_binding(namespace_id, store_authority, device, inode)
     is Ok(current_store) &&
     current_store == original_store else {
-    return None
+    return Err(HostAttestationUnavailable)
   }
   let wire = original.wire_limits
   let limits : @values.ReferenceLimits = {
@@ -777,7 +781,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
         expected_reference &&
         digest == expected_content &&
         size.to_double() == expected_bytes else {
-        return None
+        return Err(HostAttestationUnavailable)
       }
       (Captured(captured), saved_holding)
     }
@@ -818,11 +822,11 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
         digest == saved_digest &&
         size.to_double() == expected_bytes &&
         size.to_int64() == saved_size else {
-        return None
+        return Err(HostAttestationUnavailable)
       }
       (SavedGenerated(saved), saved_holding)
     }
-    Err(_) => return None
+    Err(_) => return Err(HostAttestationUnavailable)
   }
   let (candidate, holding) = restored
   let layout = match candidate {
@@ -835,28 +839,44 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
       store.saved_generated_content_custody_construction_inventory(
         terminal_content_read_bytes, saved,
       )
-    Generated(_) => return None
+    Generated(_) => return Err(HostAttestationUnavailable)
   }
   guard layout is Some(layout) &&
-    @execution.preparation_representation_cost(layout) is Some(bytes) &&
-    @resources.reserve_capacity(ledger, bytes, bytes) is Ok(reservation) else {
-    return None
+    @execution.preparation_representation_cost(layout) is Some(bytes) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let reservation = match @resources.reserve_capacity(ledger, bytes, bytes) {
+    Ok(value) => value
+    Err(issue) =>
+      return Err(
+        HostAttestationOriginal(OriginalResources(Read(Read(Resource(issue))))),
+      )
   }
   retain_cleanup(() => @resources.settle_capacity(ledger, reservation) is Ok(_))
   let prepared = match candidate {
     Captured(saved) => store.prepare_captured_content_custody(saved, holding)
     SavedGenerated(saved) =>
       store.prepare_saved_generated_content_custody(saved, holding)
-    Generated(_) => return None
+    Generated(_) => return Err(HostAttestationUnavailable)
   }
-  guard prepared is Ok(custody) else { return None }
+  let store_issue = issue => {
+    HostAttestationOriginal(PublicationBootstrap(issue))
+  }
+  let custody = match prepared {
+    Ok(value) => value
+    Err(issue) => return Err(store_issue(issue))
+  }
   retain_cleanup(() => custody.retry_cleanup() is Ok(true))
-  guard custody.restore() is Ok(_) &&
-    current() &&
-    custody.confirm(terminal_content_read_bytes) is Ok(_) &&
-    current() else {
-    return None
+  match custody.restore() {
+    Ok(_) => ()
+    Err(issue) => return Err(store_issue(issue))
   }
+  guard current() else { return Err(HostAttestationUnavailable) }
+  match custody.confirm(terminal_content_read_bytes) {
+    Ok(_) => ()
+    Err(issue) => return Err(store_issue(issue))
+  }
+  guard current() else { return Err(HostAttestationUnavailable) }
   let available = () => {
     current() &&
     (match candidate {
@@ -876,12 +896,12 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
       @publication.issue_stored_generated_content_reference(
         saved, issuer, limits,
       )
-    Generated(_) => return None
+    Generated(_) => return Err(HostAttestationUnavailable)
   }
   guard issued is Ok({ value: @values.Reference(reference), .. }) else {
-    return None
+    return Err(HostAttestationUnavailable)
   }
-  Some({ reference, custody, original: candidate, })
+  Ok({ reference, custody, original: candidate, })
 }
 
 ///|

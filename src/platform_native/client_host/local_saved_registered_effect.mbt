@@ -866,6 +866,12 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
           return Err(HostAttestationJournal(AuthorizationDenied))
         Err(issue) => return Err(issue)
       }
+      if checkpoint.effect_ledger.is_empty() &&
+        checkpoint.unknown_effects.is_empty() {
+        // A fresh claim returns no restored row array. Its Work already
+        // covers the frontier built after returning this Read.
+        return Ok(None)
+      }
       let capture = controlled.receiver.capture
       let count = rows.length().to_int64()
       // Only a previously dispatched row can retain a pending response.
@@ -893,10 +899,6 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
         ) {
         Ok(_) => ()
         Err(issue) => return Err(HostAttestationOriginal(issue))
-      }
-      if checkpoint.effect_ledger.is_empty() &&
-        checkpoint.unknown_effects.is_empty() {
-        return Ok(None)
       }
       capture
       .with_original_journal_queries((host, queries) => {
@@ -1243,9 +1245,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
           progress.effect_ids(),
         ) {
         Ok(_) => ()
-        Err(HostAttestationJournal(CapacityExceeded)) =>
+        Err(HostAttestationJournal(CapacityExceeded)) if !untouched =>
           return self.finish_registered_preflight_refusal(
-            continuation, operation, rows, untouched,
+            continuation, operation, rows, false,
           )
         Err(issue) => return Err(SavedEffectAnswerResume(issue))
       }
@@ -1335,17 +1337,14 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
               return Err(issue)
             }
           }
+          Err(issue) if issue is SavedEffectAnswerApplication(Resource(_)) &&
+            issue.application_capacity_refusal() &&
+            saved is RegisteredUnsent &&
+            !(untouched && self.receipts.is_empty() && ordinal == 0) =>
+            return self.finish_registered_preflight_refusal(
+              continuation, operation, rows, false,
+            )
           Err(
-            SavedEffectAnswerApplication(
-              Resource(
-                AttemptLimit
-                | TransferLimit
-                | RetentionLimit
-                | ExecutionLimit,
-              ),
-            ),
-          )
-          | Err(
             SavedEffectAnswerResume(
               HostAttestationJournal(Checkpoint(CurrentEffectWriteDenied)),
             ),
