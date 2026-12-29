@@ -1,6 +1,6 @@
 // Read-only static compiler projection through the existing wire validator.
 import type {Client} from '../index.mjs';
-import type {WireConnection, WirePlanView, WireEffectfulStaticPlanView, WireStaticExplanationView} from '@actql/client-wire';
+import type {WireConnection, WireStaticExplanationView} from '@actql/client-wire';
 
 interface StaticProducer {
   readonly receipt: unknown;

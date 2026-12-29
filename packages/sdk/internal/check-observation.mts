@@ -8,7 +8,7 @@ import type {WireClientBodyByOperation, WireConnection, WireCheckLocation} from 
 import type {Client, CheckOutcome, CheckInput, CheckFix, CheckFailureInput,
   CheckRequirementFrontier, CheckContextRequirement, CheckSupplementationDecision,
   CheckSupplementationSession, CheckDocumentSession, CheckDocumentObservation,
-  CheckTextOptions, TextCheckOptions, ProgramCheckOptions, CheckPositionEncoding,
+  TextCheckOptions, ProgramCheckOptions, CheckPositionEncoding,
   CheckTextRange, CheckFormatOptions, CheckExplanationOptions} from '../index.mjs';
 
 type CompleteOutcome = Extract<CheckOutcome, {outcome: 'completed'}>;
