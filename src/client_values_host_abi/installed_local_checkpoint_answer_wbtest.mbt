@@ -356,3 +356,51 @@ test "missing and cancelled Model targets have no unconfirmed answer acknowledge
   )
   assert_true(acknowledged.val)
 }
+
+///|
+test "configured Model denial cannot override an earlier or unconfirmed answer" {
+  let later : InstalledLocalRuntimeIssue = CheckpointAnswer(
+    @installed_host.RegisteredModelAnswerOriginal(Journal(AuthorizationDenied)),
+  )
+  for issue in [Adoption(Journal(AuthorizationDenied)), later] {
+    assert_eq(
+      configured_checkpoint_batch_failure(
+        installed_checkpoint_answer_failure(issue, false),
+      ),
+      "CheckpointAnswerDenied",
+    )
+    assert_eq(
+      configured_checkpoint_batch_failure(
+        installed_checkpoint_answer_failure(issue, true),
+      ),
+      "ClientTransportUnknown",
+    )
+  }
+  let acknowledged = Ref(false)
+  guard installed_model_checkpoint_answer_read_reply(
+      Err(
+        @installed_host.RegisteredModelAnswerCommitUnconfirmed(
+          Journal(AuthorizationDenied),
+        ),
+      ),
+      acknowledged,
+    )
+    is Err(issue) else {
+    fail("expected an unconfirmed answer")
+  }
+  assert_true(acknowledged.val)
+  assert_eq(
+    configured_checkpoint_batch_failure(
+      installed_checkpoint_answer_failure(issue, acknowledged.val),
+    ),
+    "ClientTransportUnknown",
+  )
+  assert_eq(
+    configured_checkpoint_batch_failure(
+      CheckpointAnswer(
+        @installed_host.RegisteredModelAnswerOriginal(CustodyLost),
+      ),
+    ),
+    "ClientHostFailure",
+  )
+}

@@ -12,18 +12,20 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
     host.journal.invalidate_operation_record()
   }
   self.read_transfer = None
+  self.read_configured_account = None
   self.clear_read_operation_observations()
 }
 
 ///|
-// Clear selections and decisions without changing which Read owns the loan.
+// A turn invalidates selections and permission decisions. Only the parsed
+// Account belongs to the Read: each authorization fetches current bytes and
+// compares them to its private copy before reusing that parsing.
 fn NativeLocalJournalCapture::clear_read_operation_observations(
   self : Self,
 ) -> Unit {
   self.read_material = None
   self.read_accounts = None
   self.configured_decisions = None
-  self.read_configured_account = None
   // Native Array.clear keeps removed elements in its backing buffer. Drop
   // those slots too: a read binding retains this capture and its original DB.
   // This cuts our references, never acknowledges any child or Library close.

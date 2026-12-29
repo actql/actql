@@ -67,6 +67,8 @@ type FixtureArguments = {
   observeHost?: boolean;
   modelMetadataPeer?: boolean;
   accountlessAnswer?: 'approved' | 'rejected';
+  withdrawOnAnswerRead?: number;
+  replaceAccount?: boolean;
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
 type Run = Awaited<ReturnType<Client['attach']>>;
@@ -312,6 +314,7 @@ let provider: ReturnType<typeof packedInferHttpPeer> | undefined;
 let metadataAccount: Buffer | undefined;
 let deniedModelAccount: Buffer | undefined;
 let deniedModelAccountReads = 0;
+let answerAccountReads: number | undefined;
 const observations: Observation[] = [];
 let projectSourceReport: {ref: ResultReference; inventory: unknown} | undefined;
 const output = (value: object) => {
@@ -757,6 +760,24 @@ const execute = async () => { try {
         currentAccount(principal) {
           if (principal === modelMetadataOnlyPrincipal) return metadataAccount;
           if (principal !== owner || (!opening && phase === 'refuse-accountless-answer')) return;
+          if (answerAccountReads !== undefined &&
+              ++answerAccountReads === (options.withdrawOnAnswerRead ?? 1)) {
+            if (options.replaceAccount) {
+              const wire = readFileSync(path('host/source/account.json'));
+              const account = JSON.parse(wire.toString('utf8')) as {
+                entries: {entry_id: string; connection: {any_of: string[]}}[];
+              };
+              const grant = account.entries.find(entry => entry.entry_id === 'model-resolve');
+              assert.ok(grant);
+              assert.deepEqual(grant.connection.any_of, ['cli']);
+              grant.connection.any_of = ['sdk'];
+              const replacement = Buffer.from(JSON.stringify(account));
+              assert.equal(replacement.length, wire.length);
+              assert.notDeepEqual(replacement, wire);
+              return replacement;
+            }
+            stopAccount = 'withdrawn';
+          }
           if (stopAccount === 'withdrawn' || stopAccount === 'denied') {
             stopAccount = 'denied';
             return;
@@ -1137,10 +1158,12 @@ const execute = async () => { try {
     const before = await run.status();
     assert.equal(before.status, 'waiting_checkpoint');
     const signed = await signCheckpointAnswer(original, 'approved', signer);
-    stopAccount = 'withdrawn';
+    answerAccountReads = 0;
     try {
       await assert.rejects(client!.resolveCheckpoints([signed]), {code: 'CheckpointAnswerDenied', status: 403});
+      assert.equal(answerAccountReads, options.withdrawOnAnswerRead ?? 1);
     } finally {
+      answerAccountReads = undefined;
       stopAccount = 'restored';
     }
     const restored = await run.status();
@@ -2253,7 +2276,8 @@ const execute = async () => { try {
   contenderStage('closing');
   const closeHost = await closeConnection();
   await directObserver?.finish();
-  if (options.withdrawAccountAfterSave) assert.deepEqual(closeHost, {pending: false});
+  if (options.withdrawAccountAfterSave || phase === 'withdraw-account-after-model-review')
+    assert.deepEqual(closeHost, {pending: false});
   if (provider !== undefined) {
     const peer = provider.server;
     peer.closeAllConnections();

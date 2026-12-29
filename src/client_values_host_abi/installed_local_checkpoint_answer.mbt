@@ -148,10 +148,13 @@ fn resolve_installed_local_checkpoint_batch(
 fn configured_checkpoint_batch_failure(
   issue : InstalledLocalRuntimeIssue,
 ) -> String {
-  if issue is Adoption(Journal(AuthorizationDenied)) {
-    "CheckpointAnswerDenied"
-  } else {
-    installed_checkpoint_resolution_failure_code(issue)
+  // Only definite pre-commit refusals. An earlier answer or an unknown
+  // commit has already wrapped the issue in CheckpointAnswerUnconfirmed.
+  match issue {
+    Adoption(Journal(AuthorizationDenied))
+    | CheckpointAnswer(@installed_host.RegisteredModelAnswerOriginal(Journal(AuthorizationDenied))) =>
+      "CheckpointAnswerDenied"
+    _ => installed_checkpoint_resolution_failure_code(issue)
   }
 }
 

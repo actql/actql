@@ -138,18 +138,26 @@ test('public Source and Model https: an adopted metadata peer cannot look up a f
   assertSends(f, []);
 });
 
-test('public Model https: rejects a signed approval when the Account is withdrawn after review', async t => {
-  const f = await fixture(t, {transport: 'https', accountlessAnswer: 'approved'});
-  const waiting = f.phase('wait');
-  const retained = combinedWaitingClosure(f, waiting.ref);
-  const reopened = f.phase('withdraw-account-after-model-review');
-  assertSameRun(waiting, reopened);
-  assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
-  assert.ok(reopened.reviewBytes > 0);
-  assert.equal(reopened.status, 'waiting_checkpoint');
-  assert.deepEqual(combinedWaitingClosure(f, waiting.ref), retained);
-  assertSends(f, []);
-});
+// The original selection reads the Account once. The reviewer and grant
+// continuations each borrow its current bytes again on that same Read.
+for (const [withdrawOnAnswerRead, when, replaceAccount] of [
+  [1, 'after review', false],
+  [3, 'before the Host grant', false],
+  [3, 'by a same-length replacement before the Host grant', true],
+]) {
+  test(`public Model https: rejects a signed approval when the Account is withdrawn ${when}`, async t => {
+    const f = await fixture(t, {transport: 'https', accountlessAnswer: 'approved'});
+    const waiting = f.phase('wait');
+    const retained = combinedWaitingClosure(f, waiting.ref);
+    const reopened = f.phase('withdraw-account-after-model-review', {withdrawOnAnswerRead, replaceAccount});
+    assertSameRun(waiting, reopened);
+    assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
+    assert.ok(reopened.reviewBytes > 0);
+    assert.equal(reopened.status, 'waiting_checkpoint');
+    assert.deepEqual(combinedWaitingClosure(f, waiting.ref), retained);
+    assertSends(f, []);
+  });
+}
 
 test('public Model https: a signed rejected answer requires a current Account after reopening', async t => {
   const f = await fixture(t, {transport: 'https', accountlessAnswer: 'rejected'});
