@@ -277,6 +277,28 @@ Every failure is a `ClientError` with a stable `code`. The ones worth handling:
 The rule behind them: a lost reply never means nothing happened. Look the
 request or Run up by its identity; never retry a write by resubmitting it.
 
+### Saved Effect application refusals
+
+The CLI and the Local and HTTPS clients can report these reasons while
+continuing an Effect for an existing Run. Use `actql status` or attach to the
+original Run and call `status()` to read its saved state. The reason alone
+does not establish that the Run failed or that a write was never sent. If the
+Run calls for [reconciliation](run-lifecycle.md#unknown-outcomes-and-reconciliation),
+reconcile that same Run. A refusal does not authorize resending a write.
+
+| Code | HTTPS status | What the Host could not do |
+| --- | --- | --- |
+| `ResumeClaimStale` | 409 | Continue under a resume claim whose Checkpoint revision no longer matched the current revision. |
+| `EffectApplicationJournalCapacity` | 503 | Fit the records needed to continue the saved Effect in the Run journal. |
+| `EffectApplicationJournalCustodyLost` | 503 | Verify control of the journal records needed to continue the saved Effect. |
+| `EffectApplicationJournalChangedIntent` | 503 | Match the continuation's intent to the intent already recorded for the Run. |
+| `EffectApplicationReadExecutionLimit` | 503 | Reopen the saved state within its working-memory limit. |
+| `EffectApplicationReadRetentionLimit` | 503 | Reopen the saved state within its limit for data kept in memory. |
+| `EffectApplicationExecutionLimit` | 503 | Continue applying the saved Effect within the execution memory limit. |
+| `EffectApplicationRetentionLimit` | 503 | Continue applying the saved Effect within the limit for data kept in memory. |
+| `EffectApplicationPublicationConstructionUnavailable` | 503 | Construct the Result for publication. |
+| `EffectApplicationPublicationCapacity` | 503 | Fit the publication records for the Result in the Run journal. |
+
 ## Next
 
 - [Quickstart](../getting-started/quickstart.md): the churn-risk Program end

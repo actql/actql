@@ -98,8 +98,10 @@ Read it by state:
 | `cancelled` | Someone cancelled it, or rejected its Checkpoint before anything was sent | Nothing was written; adjust and run again |
 
 Runs are never silently cut short: a limit that was hit is named in the
-failure, and a partial result is never presented as complete. Every error has
-a stable `ACTQL_E_*` code; `status --json` carries it with the full Run state.
+failure, and a partial result is never presented as complete. Read the
+terminal diagnostic with the saved Run state in `status --json`. For errors
+from a command or client continuing an Effect, see
+[Saved Effect application refusals](node.md#saved-effect-application-refusals).
 
 Local CLI row execution reports `ACTQL_E_EXECUTION_LIMIT` when its admitted
 row or workspace limit is exceeded. This differs from a static Program check

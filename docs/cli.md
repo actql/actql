@@ -557,7 +557,7 @@ On HTTPS, `--json` keeps the Run reference alongside the state. If HTTPS
 returns a `refused` or `conflict` submission response to `run`, the CLI
 keeps the response on stdout and exits 1. A held submission still exits 0.
 
-Errors carry a stable `ACTQL_E_*` code in both the human output and the JSON.
+Errors carry a stable code in both the human output and the JSON.
 For a command error before a Run exists, `--json` writes one diagnostic
 object such as `{"code":"ACTQL_E_PARAMETER_MISSING","message":"A required declared parameter has no supplied value or default."}`
 to stderr and leaves stdout empty. Human diagnostics expose the same code and
@@ -567,6 +567,10 @@ Diagnostics omit parameter values and authored Program text. A separate cleanup
 failure remains a separate `ACTQL_E_CLEANUP_PENDING` diagnostic; it does not
 erase the primary failure or establish cleanup completion. A real Run retains
 its existing Run state, terminal outcome and delivery reports.
+
+See [Saved Effect application refusals](guides/node.md#saved-effect-application-refusals)
+for reasons a command may return while continuing an existing Effect.
+
 Unknown commands, unknown options and extra arguments are errors; options may
 come before or after the Program path.
 
