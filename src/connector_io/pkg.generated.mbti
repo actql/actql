@@ -30,8 +30,6 @@ pub fn classify_credential_http_outcome(Method, CredentialHttpEvidence) -> Crede
 
 pub fn classify_http_completion(HttpCompletion, Bool) -> Result[Unit, HttpResponseIssue]
 
-pub fn[Response, Issue] classify_write_http_projection(Bool, Result[Response, Issue]) -> WriteHttpObservation[Response, Issue]
-
 pub fn client_credential_http_admission(String, String, Bool, Double, Double, (Double, String)?, () -> (Array[(String, String)], Array[String])) -> Result[CredentialRequestTarget, CredentialHttpAdmissionIssue]
 
 pub fn credential_exchange_headers(Array[(String, String)], Method) -> Array[(String, String)]
@@ -532,12 +530,6 @@ pub(all) enum RestPagination {
   Offset(parameter~ : String, start~ : Int64, end~ : RestOffsetEnd)
   NextUrl(at~ : Array[String])
   LinkNext
-}
-
-pub(all) enum WriteHttpObservation[Response, Issue] {
-  Classified(Response)
-  Unclassified(Issue)
-  UntypedProviderResponse(Issue)
 }
 
 // Type aliases

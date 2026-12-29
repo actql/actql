@@ -28,8 +28,6 @@ pub fn bind_record_read_cleanup(RecordRead, () -> Bool) -> Result[Unit, RecordRe
 
 pub fn borrow_record_read(PreparedRecordRead, @client_row_source_host.RowRun, @catalog.RecordPageLimits, @catalog.RecordValueLimits, Int32) -> Result[RecordRead, RecordReadIssue]
 
-pub fn[Response, Issue] classify_kintone_http_write(Double, Result[Response, Issue]) -> @connector_io.WriteHttpObservation[Response, Issue]
-
 pub fn declare_kintone_installed_mutation(@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn declare_records(@catalog.FormFieldCatalog, @catalog.AppNumberSettings?, Array[String], String, String, String, @catalog.RecordValueLimits, @client_row_source_host.RowDeclarationLimits) -> Result[RecordDeclaration, RecordReadIssue]
