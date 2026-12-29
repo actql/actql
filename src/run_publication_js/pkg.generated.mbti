@@ -9,8 +9,6 @@ import {
 // Values
 pub fn bind_journal_read_funding_js((Bool, String, Int32, Int64, Int32, Int32) -> Bool, (Double) -> Unit, (Int32, Int32, Int32) -> Bool, (Double) -> Unit) -> JsJournalReadFunding
 
-pub fn complete_effect_run_publication_js(JsEffectRunCompletionValue, () -> @js_async.Promise[JsEffectRunCompletionValue], (JsEffectRunCompletionValue) -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]) -> @js_async.Promise[JsEffectRunCompletionValue]
-
 pub fn drive_authorized_result_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
 
 pub fn drive_result_delivery_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
@@ -25,19 +23,9 @@ pub fn observe_result_delivery_sink_js(Int32, JsResultDeliverySinkReport) -> JsR
 
 pub fn open_js_host_cleanup() -> JsHostCleanup
 
-pub fn publish_completed_effect_js(JsCompletedEffectPublicationPorts) -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]
-
-pub fn publish_effect_outcome_js(@run_publication.EffectRunPublicationDisposition, () -> @js_async.Promise[JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]
-
-pub fn reconcile_recorded_effect_js(JsRecordedEffectExecution) -> @js_async.Promise[JsEffectExecutionValue]
-
 pub fn relation_sample_journal_scope_js(JsRelationSampleJournalPorts) -> JsRelationSampleJournalScope
 
-pub fn report_refused_effect_publication_js(@run_publication.EffectRunPublicationDisposition, JsEffectRunCompletionValue) -> JsEffectRunCompletionValue
-
 pub fn result_delivery_sink_refusal_js(Int32, JsResultDeliverySinkReport) -> @run_publication.DeliverySinkWriteRefusal?
-
-pub fn run_approved_effect_js(JsApprovedEffectExecution) -> @js_async.Promise[JsEffectExecutionValue]
 
 pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsResultDeliverySinkProgress
 
@@ -45,30 +33,15 @@ pub fn sink_write_progress_js(@run_publication.DeliverySinkWriteRefusal) -> JsRe
 
 // Types and methods
 #external
-pub type JsApprovedEffectExecution
-
-#external
-pub type JsCompletedEffectPublicationPorts
-
-#external
 pub type JsDeliveryValue
 
 type JsDurableResultRows
-
-#external
-pub type JsEffectExecutionValue
-
-#external
-pub type JsEffectRunCompletionValue
 
 #external
 pub type JsHostCleanup
 
 #external
 pub type JsJournalReadFunding
-
-#external
-pub type JsRecordedEffectExecution
 
 #external
 pub type JsRelationSampleJournalPorts
@@ -92,10 +65,6 @@ pub type JsResultDeliverySinkProgress
 pub type JsResultDeliverySinkReport
 
 // Type aliases
-pub type JsEffectPublicationOutcome = @run_publication.ClientEffectPublication[JsEffectRunCompletionValue]
-
 pub type JsJournalReserveDecode = (Bool, String, Int32, Int64, Int32, Int32) -> Bool
-
-pub type JsPublishEffectOutcome = () -> @js_async.Promise[@run_publication.ClientEffectPublication[JsEffectRunCompletionValue]]
 
 // Traits
