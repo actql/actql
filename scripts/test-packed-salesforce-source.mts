@@ -41,7 +41,7 @@ import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
 import {adoptNativeLocalForTest, nativeSourceResultStore} from './fixtures/native-local-adoption.mjs';
 import {nativeFileModelEffect} from './fixtures/native-file-model-effect.mjs';
 import {nativeFileModelEffectPolicy} from './fixtures/native-file-model-effect-policy.mjs';
-import {observePackedCliModelApproval, mixedApprovalProgram, singleApprovalProgram,
+import {assertSalesforceSourceRead, observePackedCliModelApproval, mixedApprovalProgram, singleApprovalProgram,
   fileHttpPureApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
@@ -696,10 +696,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
   assert.equal(coinstalledRead[0], 'discovered');
   assert.deepEqual(JSON.parse(coinstalledRead[1]),
     [['key-1', 'record-1'], ['key-3', 'record-3']]);
-  assert.deepEqual(server.seen.slice(beforeCoinstalled).map(item => [item.method, item.path]), [
-    ['GET', '/services/data/v62.0/sobjects/Test_Record__c/describe'],
-    ['GET', '/services/data/v62.0/query'],
-  ]);
+  assertSalesforceSourceRead(server.seen.slice(beforeCoinstalled));
   console.log('packed Local Host coinstalled Source and Effect read passed');
   await readRetainedSource(coinstalledEnvironment, coinstalledRun, 'run-read', 'attach denied by current Account');
   await readRetainedSource(coinstalledEnvironment, coinstalledRun, 'result-0-read', 'Result denied by current Account');
@@ -788,9 +785,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
           data.splice(unused, 1);
           responses.splice(unused, 1);
         }
-        return canonicalJson({version: 'actql-effective-data-policy/0.1',
-          classification: 'unknown', unknown_provenance: true,
-          source_data_policy_cids: data.sort(), source_response_policy_cids: responses.sort()});
+        return modelPublicationPolicy(data, responses);
       },
     };
     const duckdb = createRequire(join(root,
@@ -2322,11 +2317,28 @@ try {
     passed = true;
     break acceptance;
   }
+  function observeCliProvider() {
+    const start = server.seen.length;
+    const providerCalls = () => server.seen.slice(start);
+    return {providerCalls, modelRequests: server.modelRequests,
+      writes: () => providerCalls().filter(item => item.method === 'PATCH').map(item => ({
+        id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
+      }))};
+  }
+
   function modelSiteView() {
     const view = published.declared.evidence_schemas.map(wire => JSON.parse(wire))
       .find(view => view.source_ref === 'connector://crm-main/Test_Record__c#records');
     assert(view);
     return view;
+  }
+
+  // INFER publishes an external response. Keep the source's classification
+  // on its input evidence without attributing it to the response.
+  function modelPublicationPolicy(data: string[], responses: string[]) {
+    return canonicalJson({version: 'actql-effective-data-policy/0.1',
+      classification: 'unknown', unknown_provenance: true,
+      source_data_policy_cids: data.sort(), source_response_policy_cids: responses.sort()});
   }
 
   function siteModelPolicy(includesFile = false) {
@@ -2336,11 +2348,9 @@ try {
       classification: view.data_classification, minimum_classification: null,
       source_data_policy_cid: view.source_data_policy_cid, source_ref: view.source_ref,
       source_view_contract_cid: view.source_view_contract_cid});
-    return canonicalJson({version: 'actql-effective-data-policy/0.1',
-      classification: file?.classification ?? view.data_classification,
-      unknown_provenance: file?.unknown_provenance ?? view.data_classification === 'unknown',
-      source_data_policy_cids: [view.source_data_policy_cid, ...(file?.source_data_policy_cids ?? [])].sort(),
-      source_response_policy_cids: [siteResponse, ...(file?.source_response_policy_cids ?? [])].sort()});
+    return modelPublicationPolicy(
+      [view.source_data_policy_cid, ...(file?.source_data_policy_cids ?? [])],
+      [siteResponse, ...(file?.source_response_policy_cids ?? [])]);
   }
 
   function modelApprovalSourceKeys(directory: string, checkpointCid: string, original?: DatabaseSync) {
@@ -3158,8 +3168,7 @@ try {
           undefined, site ? siteModelPolicy(fileHttp) : undefined, undefined,
           {input: testCase.input, resultNames: results.map(result => result.name)});
         assert(cliModelAdoption);
-        const providerStart = server.seen.length;
-        const queries = () => server.seen.slice(providerStart).filter(item => item.path.endsWith('/query')).length;
+        const provider = observeCliProvider();
         const caseWrites = pure ? [] : site ? expectedWrites : modelEffectWrites.map(write => ({
           id: write.path.split('/').at(-1)!, body: write.body,
         }));
@@ -3169,11 +3178,8 @@ try {
           expectedWrites: caseWrites,
           scenario: {name, completion: testCase.completion, sourceCount: fileHttp ? 2 : site ? 1 : 0, results,
             ...(fileHttp ? {fileInput: join(environment.ACTQL_LOCAL_STATE_DIR, 'rows.json')} : {})},
-          siteOnlyQueries: site ? queries : undefined,
-          requests: () => server.seen.length, modelRequests: server.modelRequests,
-          writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
-            id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
-          }))});
+          siteInput: testCase.input === 'literal' ? undefined : testCase.input,
+          ...provider});
       };
       const failures = [];
       for (const testCase of cases) {
@@ -3239,10 +3245,8 @@ try {
             ACTQL_LOCAL_STATE_DIR: rceEnvironment.ACTQL_LOCAL_STATE_DIR + '-' + (name ?? input)}, {model: true, mixed: input, selected});
         }
         assert(cliModelAdoption);
-        const providerStart = server.seen.length;
-        const queries = () => server.seen.slice(providerStart).filter(item => item.path.endsWith('/query')).length;
-        const mixed = input && {input, selected, database: JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8')).right,
-          queries};
+        const provider = observeCliProvider();
+        const mixed = input && {input, selected, database: JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8')).right};
         await observePackedCliModelApproval({root, adoption: cliModelAdoption, environment,
           artifactDirectory: sourceAdoption.artifactDirectory,
           scenario: name ? {name, completion: 'pure', sourceCount: 1,
@@ -3252,12 +3256,9 @@ try {
             : input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
           initialOnly: modelApprovalCliInitialOnly, mixed,
           expectUnclassifiedSite: unclassifiedSiteModelApproval,
-          siteOnlyQueries: siteModelApprovalCliOnly ? queries : undefined,
+          siteInput: siteModelApprovalCliOnly ? 'site' : undefined,
           expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites: selected ? [] : expectedWrites,
-          requests: () => server.seen.length, modelRequests: server.modelRequests,
-          writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
-            id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
-          }))});
+          ...provider});
       };
       const failures = [];
       for (const testCase of cases) {

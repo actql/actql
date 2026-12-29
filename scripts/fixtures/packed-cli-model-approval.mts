@@ -130,18 +130,26 @@ export function singleApprovalProgram(mapping: string, selected: 'file' | 'resid
   }], results: {classified: {from: {stage: classify.id, result: 'rows'}}}};
 }
 
+export function assertSalesforceSourceRead(calls: readonly {method: string | undefined; path: string}[]) {
+  assert.deepEqual(calls.map(({method, path}) => [method, path]), [
+    ['GET', '/services/data/v62.0/sobjects/Test_Record__c/describe'],
+    ['GET', '/services/data/v62.0/query'],
+  ]);
+}
+
 export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
-  expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, requests, modelRequests, writes,
-  initialOnly = false, expectUnclassifiedSite = false, mixed, siteOnlyQueries, scenario}: {
+  expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, providerCalls, modelRequests, writes,
+  initialOnly = false, expectUnclassifiedSite = false, mixed, siteInput, scenario}: {
   root: string; adoption: PackedCliAdoption; environment: NodeJS.ProcessEnv; artifactDirectory: string; document: object;
   initialOnly?: boolean;
   expectUnclassifiedSite?: boolean;
   scenario?: PackedCliApprovalScenario;
-  siteOnlyQueries?: () => number;
-  mixed?: {input: MixedInput; selected?: 'file' | 'resident'; database: string; queries: () => number};
+  siteInput?: 'site' | 'file-http';
+  mixed?: {input: MixedInput; selected?: 'file' | 'resident'; database: string};
   expectedModelInputs: readonly number[]; expectedClassified: readonly object[];
   expectedUpdates: readonly object[]; expectedWrites: readonly object[];
-  requests: () => number; modelRequests: () => number; writes: () => readonly object[];
+  providerCalls: () => readonly {method: string | undefined; path: string}[];
+  modelRequests: () => number; writes: () => readonly object[];
 }) {
   const {directory, configurationDirectory, adoptionCid, accountConfigurationCid} = adoption;
   const command = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
@@ -149,16 +157,22 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const runtime = await nativeLocalAdoptionRuntimeForTest(artifactDirectory);
   const {stateDirectory, journalDatabaseFile} = layout.storeLocation;
   const databasePath = join(directory, stateDirectory, journalDatabaseFile);
-  const modelBefore = modelRequests(), requestsBefore = requests();
+  const requests = () => providerCalls().length;
+  const modelBefore = modelRequests();
   const trace = process.env.ACTQL_TEST_CLI_APPROVAL_TRACE ?? join(root, 'cli-085-observations.jsonl');
   const originalDatabase = await stat(databasePath, {bigint: true});
   await appendFile(trace, JSON.stringify({phase: 'adopted-cli-location', adoptionCid, accountConfigurationCid,
     device: String(originalDatabase.dev), inode: String(originalDatabase.ino)}) + '\n');
-  const prefix = scenario?.name ?? (siteOnlyQueries ? 'cli-site-model-approval' : mixed ? 'cli-085-' + mixed.input : 'cli-085');
+  const prefix = scenario?.name ?? (siteInput ? 'cli-site-model-approval' : mixed ? 'cli-085-' + mixed.input : 'cli-085');
   const completion = scenario?.completion ?? 'review';
   const results = scenario?.results ??
     [{name: 'classified', rows: expectedClassified}, {name: 'updates', rows: expectedUpdates}];
-  const sourceQueries = siteOnlyQueries ?? mixed?.queries ?? (() => 0);
+  const sourceQueries = () => providerCalls().filter(call => call.path.endsWith('/query')).length;
+  const expectedQueries = siteInput || mixed?.input === 'http' ? 1 : 0;
+  function checkAcquisition() {
+    if (expectedQueries) assertSalesforceSourceRead(providerCalls());
+    else assert.equal(requests(), 0);
+  }
   const reference = prefix + '-submission.json', program = prefix + '-program.json';
   const nonce = scenario?.name ?? 'packed-cli-independent-model-approval';
   assert.match(adoptionCid, cids);
@@ -265,7 +279,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
       stderr: response.stderr, runCount: saved.runCount,
       runId: saved.definition?.run_id, runDefinitionCid: saved.definition?.run_definition_cid,
       resolutions: saved.resolutions, workCounts, modelRequests: modelRequests() - modelBefore,
-      providerRequests: requests() - requestsBefore, writes: writes().length}) + '\n');
+      providerRequests: requests(), writes: writes().length}) + '\n');
     return {...response, pid, startedAt, finishedAt};
   }
   const reveal = (reply: Awaited<ReturnType<typeof cli>>) => JSON.parse(reply.stdout) as State;
@@ -300,7 +314,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.equal(submitted.stderr.trim(),
       'actql-native-client: LocalModelHttpInstallationRefused:Installation:ModelHttpEgressUnknownClassification');
     assert.deepEqual(journal(), {runCount: 0, definition: undefined, resolutions: [], work: []});
-    assert.equal(requests(), requestsBefore);
+    assert.equal(requests(), 0);
     assert.equal(modelRequests(), modelBefore);
     assert.deepEqual(writes(), []);
     return;
@@ -317,9 +331,8 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(model?.kind, 'model_invocation');
   assert.match(model!.checkpoint_cid, cids);
   assert.equal(modelRequests(), modelBefore);
-  const expectedQueries = siteOnlyQueries || mixed?.input === 'http' ? 1 : 0;
   assert.equal(sourceQueries(), expectedQueries);
-  const sourceCount = scenario?.sourceCount ?? (siteOnlyQueries ? 1 : undefined);
+  const sourceCount = scenario?.sourceCount ?? (siteInput ? 1 : undefined);
   if (sourceCount !== undefined) {
     const db = new DatabaseSync(databasePath, {readOnly: true});
     try {
@@ -329,7 +342,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
         Array.from({length: sourceCount}, (_, index) => model!.checkpoint_cid + '/source/' + index));
     } finally {db.close();}
   }
-  assert.equal(requests() - requestsBefore, expectedQueries);
+  checkAcquisition();
   assert.equal(writes().length, 0);
   if (initialOnly) return;
   const lookup = await cli('lookup-original', ['lookup-submission', '--submission-ref-file', reference]);
@@ -339,10 +352,10 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(original.ref.runDefinitionCid, journal().definition.run_definition_cid);
 
   const approve = (phase: string, checkpoint: string) => cli(phase, ['approve', checkpoint, '--wait', '--json']);
-  if (mixed || siteOnlyQueries || scenario && completion !== 'pure') {
+  if (mixed || siteInput || scenario && completion !== 'pure') {
     // Restore the exact adoption before signing the original waiting checkpoint.
     const denial = scenario && completion !== 'pure' ? 'effect-commit'
-      : siteOnlyQueries ? 'target-read' : (mixed?.selected ?? mixed?.input) === 'file' ? 'read-drive-files' : undefined;
+      : siteInput ? 'target-read' : (mixed?.selected ?? mixed?.input) === 'file' ? 'read-drive-files' : undefined;
     const path = join(configurationDirectory, denial ? 'account.json' : 'source-installation.json');
     const originalBytes = await readFile(path);
     const replacement = JSON.parse(originalBytes.toString());
@@ -371,7 +384,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
         assert.match(denied.stderr, /LocalConfigurationChanged|SourceChanged/u);
       }
       assert.deepEqual(journal(), before);
-      assert.equal(requests(), requestsBefore + expectedQueries);
+      checkAcquisition();
       assert.equal(modelRequests(), modelBefore);
       assert.deepEqual(writes(), []);
     } finally {
@@ -442,6 +455,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert(effectSignature && effectSignature.resolutionCid !== modelSignature.resolutionCid);
   }
   await unlink(join(root, program));
+  if (completion === 'pure') checkAcquisition();
   const provider = requests(), models = modelRequests();
   assert.equal(sourceQueries(), expectedQueries);
   const beforeColdStatus = sqliteSnapshot();
