@@ -221,7 +221,7 @@ test "Model Source selection borrows the same classified Site View" {
   let binding : NativeLocalResidentSourceBinding = {
     source_ref: view.source_ref,
     source_contract_cid: view.view_cid,
-    database_file: "records.duckdb",
+    database_file: "records.db",
     memory_bytes: 16777216L,
     database_schema: "main",
     table: "records",
