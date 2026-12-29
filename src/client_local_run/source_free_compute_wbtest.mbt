@@ -300,9 +300,7 @@ test "Wasm compute and publication retain the same requirements owner without an
   )
   let root = source_free_root()
   let host = source_free_shared_host(original, root).unwrap()
-  guard host.publication is SourceFree(requirements) else {
-    fail("source-free original missing")
-  }
+  let requirements = host.publication
   let before = @resources.ledger_usage(root)
   let output = local_compute_wasm_publication_limits(host).unwrap()
   let repeated = requirements

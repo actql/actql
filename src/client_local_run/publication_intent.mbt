@@ -202,21 +202,7 @@ pub fn check_local_publication_preflight(
   }
   let host = invocation.host
   let run = local_compute_run(host)
-  if invocation.origin
-    is (SourceFreeModel(_, _) | WholeSourceModel(_, _, _, _, _)) {
-    // Model evidence follows Model computation. Before issuing a publishing
-    // attempt, the same checked DAG has to own every completed task.
-    let first = @strategy.captured_compute_first_task(run)
-    let end = @strategy.graph_task_count(@strategy.captured_dag_graph(run))
-    if end <= first || @strategy.next_captured_task(run) is Some(_) {
-      return Err(UnavailableSource)
-    }
-    for index in first..<end {
-      if !@strategy.captured_task_completed(run, index) {
-        return Err(UnavailableSource)
-      }
-    }
-  } else if !local_publication_compute_unstarted(run) {
+  if !local_publication_compute_unstarted(run) {
     return Err(ComputeAlreadyStarted)
   }
   let plan = intent.plan
@@ -230,7 +216,6 @@ pub fn check_local_publication_preflight(
       plan.definition,
       invocation.invocation,
       computation,
-      local_run_invocation_source_cids(invocation),
       invocation.data_policy_cid,
       intent.definitions,
       retentions,
@@ -250,7 +235,6 @@ fn local_publication_preflight_contracts_match(
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   computation : String,
-  sources : Array[String],
   data_policy_cid : String,
   definitions : Array[@publication.PublicationContract],
   retentions : Array[@publication.PublicationContract],
@@ -270,7 +254,7 @@ fn local_publication_preflight_contracts_match(
     definitions,
     retentions,
     Array::make(count, computation),
-    Array::makei(count, _ => sources.copy()),
+    Array::makei(count, _ => []),
     Array::make(count, scope),
     Array::make(count, data_policy_cid),
     Array::make(count, authority),

@@ -940,8 +940,6 @@ pub fn installed_model_captures_match_run(ClientInstalledManagedCapturePlan, @ph
 
 pub fn installed_model_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, Int32) -> ClientInstalledPendingSourceSlot?
 
-pub fn installed_model_wasm_publication_limits(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram) -> @run_publication_host.PublicationOutputExportLimits?
-
 pub fn installed_node_model_async_control_inventory(Int32) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn installed_node_model_caller_control_inventory(@model_execution.ModelProvider, Int32) -> @execution_relation.PreparationRepresentationUnits?
@@ -1171,10 +1169,6 @@ pub fn open_installed_managed_keyed_capture_host(ClientInstalledManagedRun, @run
 pub fn open_installed_managed_pending_capture_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, keyed? : @run_publication_host.ClientKeyedAcquisition?, bind_compute? : ((ClientInstalledManagedCapturePlan, @physical_strategy_host.CapturedDAG) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Error])?) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
 pub fn open_installed_managed_source_free_host(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, Bool, backing? : @physical_resources.Ledger?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, ClientInstalledManagedRunIssue]
-
-pub fn open_installed_model_source_free_compute(ClientInstalledManagedRun, ClientInstalledManagedModelPlan, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?, ClientInstalledManagedRunIssue]
-
-pub fn open_installed_model_whole_source_compute(ClientInstalledManagedRun, ClientInstalledManagedModelPlan, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_query.CapturedInputSource) -> (@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedDAG, Array[@execution_relation.GeneratedSequence]) raise ClientInstalledCaptureHostIssue
 
 pub fn[Output] open_local_cooperative_task_scope(@physical_strategy_host.CapturedDAG, () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, () -> Output, () -> Bool, execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue], prepare_advance? : (Int32) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue]) -> LocalValuesTaskExecutionScope[Output]
 

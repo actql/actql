@@ -45,11 +45,7 @@ fn check_installed_carrier_capacity(
     ordered_body=assets.ordered,
     provider_factory=@installed_families.providers,
   ).unwrap()
-  let host : LocalComputeHost = {
-    plan,
-    setup,
-    publication: SourceFree(requirements),
-  }
+  let host : LocalComputeHost = { plan, setup, publication: requirements, }
   let run = local_compute_run(host)
   @strategy.require_captured_task_activation(run)
   let ledger = @strategy.captured_dag_ledger(run)

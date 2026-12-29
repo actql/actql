@@ -219,10 +219,6 @@ pub fn original_infer_usage_item_attempt(OriginalInferUsagePublication, Int32) -
 
 pub fn original_infer_usage_item_count(OriginalInferUsagePublication) -> Int32
 
-pub fn original_issued_invocation_matches_run(InvocationBinding, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
-
-pub fn original_issued_whole_source_invocation_matches_run(InvocationBinding, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Bool
-
 pub fn original_local_model_observation_body(LocalModelObservation) -> @run_publication.CapturedEffectDependencyBody?
 
 pub fn original_local_model_observation_coordinates(LocalModelObservation) -> (Int32, Int32, Int32)?

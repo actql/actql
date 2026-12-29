@@ -2,7 +2,6 @@
 package "actql/actql/client_local_run"
 
 import {
-  "actql/actql/client_infer_host",
   "actql/actql/client_local_host",
   "actql/actql/client_local_preparation",
   "actql/actql/connectors/local/driver",
@@ -38,10 +37,6 @@ pub fn configure_captured_source_local_compute(LocalRunPlan, @execution_query.Ca
 
 pub fn configure_captured_source_local_compute_on_ledger(LocalRunPlan, @execution_query.CapturedInputSource, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
 
-pub fn configure_local_source_free_model_compute(LocalRunPlan, LocalRunPhysicalStart, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedModelPlan) -> Result[LocalComputeHost, LocalComputeIssue]
-
-pub fn configure_local_whole_source_model_compute(LocalRunPlan, LocalRunPhysicalStart, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledManagedModelPlan, @execution_query.CapturedInputSource) -> Result[LocalComputeHost, LocalComputeIssue]
-
 pub fn configure_source_free_local_compute(LocalRunPlan, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
 
 pub fn configure_source_free_local_compute_on_ledger(LocalRunPlan, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
@@ -74,19 +69,11 @@ pub fn[E] issue_local_sdk_read_grant_from_store(LocalPublicationPreflight, @exec
 
 pub fn issue_local_source_free_invocation(LocalComputeHost, LocalComputeStart, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
 
-pub fn issue_local_source_free_model_invocation(LocalComputeHost, LocalComputeStart, @client_infer_host.InvocationBinding, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
-
-pub fn issue_local_whole_source_model_invocation(LocalComputeHost, LocalComputeStart, @client_infer_host.InvocationBinding, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @execution_query.CapturedSourceRelationIdentity, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
-
 pub fn issue_source_free_local_run_invocation(LocalRunPlan) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
-
-pub fn local_compute_model_run(LocalComputeHost) -> @client_local_host.ClientInstalledManagedRun?
 
 pub fn local_compute_producers(LocalComputeHost) -> Array[Int32]
 
 pub fn local_compute_run(LocalComputeHost) -> @physical_strategy_host.CapturedDAG
-
-pub fn local_compute_uses_whole_model_source(LocalComputeHost) -> Bool
 
 pub fn local_compute_wasm_publication_limits(LocalComputeHost) -> @run_publication_host.PublicationOutputExportLimits?
 
@@ -270,7 +257,7 @@ pub fn validate_local_sdk_saved_payload_record(LocalSDKReadSource, @execution_au
 pub struct LocalComputeHost {
   plan : LocalRunPlan
   setup : @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
-  publication : LocalComputePublication
+  publication : @client_local_host.ClientLocalRequirements
 }
 
 pub(all) enum LocalComputeIssue {
@@ -286,16 +273,8 @@ pub(all) enum LocalComputeIssue {
   StartNotPermitted
 }
 
-type LocalComputePublication
-
 pub struct LocalComputeStart {
   host : LocalComputeHost
-}
-
-pub enum LocalInvocationOrigin {
-  SourceFree(LocalComputeStart)
-  SourceFreeModel(LocalComputeStart, @client_infer_host.InvocationBinding)
-  WholeSourceModel(LocalComputeStart, @client_infer_host.InvocationBinding, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @execution_query.CapturedSourceRelationIdentity)
 }
 
 #derive(Eq, @debug.Debug)
@@ -381,7 +360,7 @@ pub(all) enum LocalResultSchemaIssue {
 
 pub struct LocalRunInvocation {
   host : LocalComputeHost
-  origin : LocalInvocationOrigin
+  start : LocalComputeStart
   observation : @run_publication.RunEvidenceValue
   invocation : @run_publication.PublicationContract
   data_policy_cid : String

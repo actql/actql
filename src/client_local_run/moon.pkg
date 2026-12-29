@@ -1,7 +1,6 @@
 supported_targets = "+js+wasm+native"
 
 import {
-  "actql/actql/client_infer_host" @infer,
   "actql/actql/client_local_preparation" @input,
   "actql/actql/run_publication_host" @host,
   "actql/actql/sha256" @sha,

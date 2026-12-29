@@ -28,8 +28,16 @@ test "source-free formal invocation enters original preflight without Source or 
     compute_start(host),
     current,
   ).unwrap()
-  assert_eq(local_run_invocation_source_cids(invocation), [])
-  assert_true(local_run_invocation_source_evidence(invocation).is_empty())
+  let observed = @json.parse(
+    @publication.run_evidence_value_json(invocation.observation),
+  )
+  assert_true(
+    observed is Object(fields) &&
+    fields.get("source_evidence_cids") is Some(Array(sources)) &&
+    sources.is_empty() &&
+    fields.get("captured_input_artifact_cids") is Some(Array(inputs)) &&
+    inputs.is_empty(),
+  )
   let intent = publication_intent_fixture(plan).unwrap()
   let preflight = check_local_publication_preflight(
     intent,
@@ -241,11 +249,7 @@ fn exercise_source_free_named_publication(
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   @strategy.require_captured_task_activation(run)
   let root = @strategy.captured_dag_ledger(run)
-  let host : LocalComputeHost = {
-    plan,
-    setup,
-    publication: SourceFree(requirements),
-  }
+  let host : LocalComputeHost = { plan, setup, publication: requirements, }
   let start = compute_start(host, current~)
   let invocation = issue_local_source_free_invocation(host, start, current).unwrap()
   let intent = if prepare_original is Some(_) {

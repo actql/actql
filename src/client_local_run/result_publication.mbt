@@ -14,24 +14,9 @@ pub(all) enum LocalResultPublicationIssue {
 }
 
 ///|
-/// Original source-free or Whole Source Model invocation. Each retains the same
-/// configured Compute Host and uses the existing publication/Receipt Owners.
-pub enum LocalInvocationOrigin {
-  SourceFree(LocalComputeStart)
-  SourceFreeModel(LocalComputeStart, @infer.InvocationBinding)
-  WholeSourceModel(
-    LocalComputeStart,
-    @infer.InvocationBinding,
-    @publication.RunEvidenceValue,
-    @publication.RunEvidenceValue,
-    @query.CapturedSourceRelationIdentity,
-  )
-}
-
-///|
 pub struct LocalRunInvocation {
   host : LocalComputeHost
-  origin : LocalInvocationOrigin
+  start : LocalComputeStart
   observation : @publication.RunEvidenceValue
   invocation : @publication.PublicationContract
   data_policy_cid : String
@@ -107,7 +92,7 @@ pub fn issue_local_result_publication(
     @publication.publication_contract_identity(
       @host.client_task_compilation_compiled_plan(plan.compilation),
     ),
-    local_run_invocation_source_cids(invocation),
+    [],
     @publication.publication_contract_identity(plan.definition),
     invocation.data_policy_cid,
     @host.client_request_authority_scope_cid(plan.request),
@@ -432,7 +417,7 @@ pub fn issue_local_run_receipt(
     journal,
     [],
     [],
-    local_run_invocation_source_evidence(value.invocation),
+    [],
     [],
     [],
     max_wire_bytes,
