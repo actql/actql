@@ -491,6 +491,42 @@ fn local_command_failure_text(
         message + ":" + cause
       }
     }
+  } else if message == "LocalOriginalEffectReviewPersistenceUnavailable" &&
+    primary is Some(CommandBusinessModel(issue) as original) {
+    let cause = match issue {
+      Original(
+        Closed
+        | ConfigurationLimit
+        | Fenced
+        | OriginalResourceScopePending as adoption,
+      ) => "Original:" + local_publisher_adoption_issue_code(adoption, 0)
+      Original(OriginalResources(resources)) =>
+        "Original:OriginalResources:" +
+        local_publisher_resources_issue_code(resources, 0)
+      Original(OriginalResourceLeave(_, resources)) =>
+        "Original:OriginalResourceLeave:" +
+        local_publisher_resources_issue_code(resources, 0)
+      Original(Journal(journal)) =>
+        "Original:Journal:" + local_publisher_journal_issue_code(journal, 0)
+      Review(Binding(_)) => "Review:Binding"
+      Review(Checkpoint(_)) => "Review:Checkpoint"
+      Review(Journal(PublicationObservation(store))) =>
+        "Review:Journal:PublicationObservation:" +
+        (match store {
+          Database(sqlite) =>
+            "Database:" + local_publisher_sqlite_issue_code(sqlite, 0)
+          _ => command_preparation_cleanup_cause(CommandBusinessStore(store))
+        })
+      Review(Journal(journal)) =>
+        "Review:Journal:" + local_publisher_journal_issue_code(journal, 0)
+      Store(Database(sqlite)) =>
+        "Store:Database:" + local_publisher_sqlite_issue_code(sqlite, 0)
+      Store(store) =>
+        "Store:" +
+        command_preparation_cleanup_cause(CommandBusinessStore(store))
+      _ => command_preparation_cleanup_cause(original)
+    }
+    message + ":" + cause
   } else {
     local_effect_proposal_failure_message(message, primary)
   }
