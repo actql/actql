@@ -21,9 +21,9 @@ export type PackedCliAdoption = {
 };
 type Checkpoint = {kind: string; checkpoint_id: string; checkpoint_cid: string};
 type State = {run_id: string; status: string; result_available: boolean; checkpoint?: Checkpoint;
-  revision: number; updated_at: string;
+  revision?: number; updated_at: string;
   result_availability: Record<string, {observed_at: string; state: string; reason: string}>;
-  control?: {physical_stop: string}};
+  control?: {physical_stop: string; revision: number}};
 type SqliteRow = Record<string, SQLOutputValue>;
 type SqliteTable = {name: string; sql: SQLOutputValue; rows: SqliteRow[]};
 
@@ -369,7 +369,16 @@ export async function observePackedCliModelApproval({root, adoption, environment
       assert.equal(replacement.native.source.table, 'records');
       replacement.native.source.table = 'renamed';
     }
-    const before = journal();
+    // A submitted checkpoint need not include the stored status projection.
+    const priorStatus = await observeColdBoundary('before-denial', waiting.run_id, submitted.pid);
+    assert.equal(priorStatus.status, waiting.status);
+    assert.deepEqual(priorStatus.checkpoint, model);
+    assert.equal(priorStatus.updated_at, waiting.updated_at);
+    assert(Number.isSafeInteger(priorStatus.revision));
+    assert.equal(priorStatus.control?.revision, priorStatus.revision);
+    assert.equal(priorStatus.control?.physical_stop, 'confirmed');
+    if ('revision' in waiting) assert.equal(waiting.revision, priorStatus.revision);
+    const before = journal(), providerBefore = requests();
     try {
       // Match the installation writer. Only the chosen grant or table changes.
       await writeFile(path, denial ? canonicalJson(replacement) : JSON.stringify(replacement));
@@ -385,6 +394,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
         assert.match(denied.stderr, /LocalConfigurationChanged|SourceChanged/u);
       }
       assert.deepEqual(journal(), before);
+      assert.equal(requests(), providerBefore);
       checkAcquisition();
       assert.equal(modelRequests(), modelBefore);
       assert.deepEqual(writes(), []);
@@ -392,9 +402,11 @@ export async function observePackedCliModelApproval({root, adoption, environment
       await writeFile(path, originalBytes);
     }
     const unchanged = await observeColdBoundary('original-waiting', waiting.run_id, submitted.pid);
-    assert.equal(unchanged.status, waiting.status);
-    assert.equal(unchanged.revision, waiting.revision);
-    assert.deepEqual(unchanged.checkpoint, model);
+    assert.equal(unchanged.status, priorStatus.status);
+    assert.equal(unchanged.revision, priorStatus.revision);
+    assert.equal(unchanged.updated_at, priorStatus.updated_at);
+    assert.deepEqual(unchanged.control, priorStatus.control);
+    assert.deepEqual(unchanged.checkpoint, priorStatus.checkpoint);
   }
   let prior: ReturnType<typeof journal> | undefined;
   let next = model!;
