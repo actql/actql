@@ -84,11 +84,114 @@ concurrency:
 # Public repository validation uses only read permissions. Private/unknown
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
+  focused-cohort-store-consumer:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    name: Verify Project File STORE with the fixed 435cc artifacts
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 435cc5245dddb9fedceebcef423e403eaa30fd0e
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Install the existing Linux descriptor observer if needed
+        run: |
+          if ! test -x /usr/bin/lsof; then
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf update
+            sudo apt-get -c scripts/ci-ubuntu-apt.conf install --yes lsof
+          fi
+          test -x /usr/bin/lsof
+      - name: Download and verify the completed producer artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source=435cc5245dddb9fedceebcef423e403eaa30fd0e
+          test "$(git rev-parse HEAD)" = "$source"
+          gh api repos/actql/actql/actions/runs/52488194800 \
+            | jq -e --arg source "$source" '.head_sha == $source and .run_attempt == 1 and .conclusion == "success"' > /dev/null
+          artifacts="$RUNNER_TEMP/fixed-cohort"
+          mkdir "$artifacts"
+          for item in \
+            'native:18129909100:ab1991721a4201dd23f92ba0580eda0b2f934607fa78563cbcd18ad3907ff989' \
+            'runtime:18131236471:2d8c3f23b24229d0f80277ec4f01041980d4330a9897de7af044f18cb679e31b' \
+            'node:18130688340:0b90a39c746debda14e34de3b8dc3ab401488dc2b59293b491b51a62e4c1794a'; do
+            IFS=: read -r kind id digest <<< "$item"
+            gh api "repos/actql/actql/actions/artifacts/$id" \
+              | jq -e --arg source "$source" --arg digest "sha256:$digest" \
+                '.workflow_run.id == 52488194800 and .workflow_run.head_sha == $source and .digest == $digest' > /dev/null
+            gh api "repos/actql/actql/actions/artifacts/$id/zip" > "$artifacts/$kind.zip"
+            printf '%s  %s\n' "$digest" "$artifacts/$kind.zip" | sha256sum --check
+            unzip -q "$artifacts/$kind.zip" -d "$artifacts/$kind"
+          done
+          jq -e --arg source "$source" '.sourceSha == $source' "$artifacts/native/release/release.json" > /dev/null
+          jq -e --arg source "$source" '.revision == $source' "$artifacts/node/packed-client-packages.json" > /dev/null
+      - name: Install the fixed Linux CLI and Node packages
+        run: |
+          set -euo pipefail
+          artifacts="$RUNNER_TEMP/fixed-cohort"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir "$consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$artifacts/node"/*.tgz "$artifacts/native/release"/*.tgz "@duckdb/node-api@$version"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+          local_root="$consumer/node_modules/@actql/local-node/_build"
+          cli_root="$consumer/node_modules/@actql/cli-linux-x64-gnu"
+          printf '%s  %s\n' \
+            58161adb2312368e57e6c8637781f79b2fd1949502907b4c1e43e8aa44470e8c "$cli_root/bin/actql-native-client" \
+            fc3970bb502ec2278e84c486854c7ab9f7958e38d1f3401189999e15c56c2614 "$local_root/local-runtime/local-runtime.json" \
+            513ed27eafdd14974b793d88216ae050b4c0a3e70da608fad42c7152fb3b03f0 "$local_root/js/release/build/client_values_host_abi/client_values_host_abi.js" | sha256sum --check
+      - name: Run the four independent original Project File STORE selections
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-cohort-evidence"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir "$evidence"
+          failed=0
+          for selection in keyed-1 cli-82 cli-101 split-51-50; do
+            work="$RUNNER_TEMP/store-$selection"
+            mkdir "$work" "$evidence/$selection"
+            if TMPDIR="$work" node scripts/test-installed-local-source-interop.mjs "$consumer" \
+              "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+              "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-file-store "$selection" \
+              2>&1 | tee "$evidence/$selection/test.log"; then
+              printf '%s success\n' "$selection" >> "$evidence/outcomes.txt"
+            else
+              printf '%s failure\n' "$selection" >> "$evidence/outcomes.txt"
+              failed=1
+            fi
+            for report in "$work"/actql-installed-source-interop-*/report.json; do
+              if test -f "$report"; then cp "$report" "$evidence/$selection/report.json"; fi
+            done
+          done
+          cat "$evidence/outcomes.txt"
+          exit "$failed"
+      - name: Preserve the original test reports and selection outcomes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43637fa02 # v4.6.2
+        with:
+          name: store-cohort-435cc-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/store-cohort-evidence
+          if-no-files-found: warn
+          retention-days: 7
+
   # Admit inexpensive Source invariants before publishing the fan-out plan.
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'focused-cohort-store-consumer' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
