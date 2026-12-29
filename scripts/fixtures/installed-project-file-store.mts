@@ -466,6 +466,11 @@ export async function checkInstalledProjectFileStore(
   assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
     authored.inputs.map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
   const beforeApproval = await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+  if (capacityBoundary === 'exact') {
+    const [privateBytes, ...otherPayloads] = observeProjectFileStoreSealedPayloadBytes(directory);
+    assert.equal(otherPayloads.length, 0);
+    assert(Number.isSafeInteger(privateBytes) && privateBytes > 0);
+  }
   if (listingCapacityRefusal) {
     assert(resultBytes !== undefined);
     const [sealedBytes, ...otherPayloads] = observeProjectFileStoreSealedPayloadBytes(directory);
@@ -666,7 +671,13 @@ export async function checkInstalledProjectFileStore(
     return;
   }
   assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
-  if (splitListing || recovery) assert.equal(terminal.control?.physical_stop, 'confirmed');
+  if (splitListing || recovery || capacityBoundary === 'exact') {
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+  }
+  if (capacityBoundary === 'exact') {
+    assert.deepEqual(observeProjectFileStoreSealedPayloadBytes(directory), [resultBytes],
+      'The acknowledged terminal approval returns its private payload allocation before delivery');
+  }
   const ledger = await observeProjectFileStoreLedger(directory, expected, {conflict});
   assert.equal(ledger.successfulStores, conflict ? 0 : authored.expectedWrites);
   assert.equal(ledger.memberPreviews, authored.expectedDefinitions);
@@ -755,8 +766,9 @@ export async function checkInstalledProjectFileStore(
   const additionalAttempts = observeColdAttempts(coldObservedStarts);
   assert.deepEqual(await Promise.all(expected.map(file => observeFile(destination, file.path))), applied);
   assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-  if (resultBytes !== undefined) {
-    assert(observeProjectFileStoreSealedPayloadBytes(directory).includes(resultBytes));
+  if (capacityBoundary === 'exact') {
+    assert.deepEqual(observeProjectFileStoreSealedPayloadBytes(directory), [resultBytes],
+      'A cold delivery keeps the original published payload and creates no private replacement');
   }
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
     ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),

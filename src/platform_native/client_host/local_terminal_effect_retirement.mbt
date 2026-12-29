@@ -614,9 +614,10 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     ) {
     Ok(Some(RetireUnsentReview(run))) => (run, false, true)
     Ok(Some(RetireFailedCapture(run))) => (run, true, false)
-    // Successful publication owns its Result generations. This pass only
-    // retires the authenticated Review and Capture ciphertext.
-    Ok(Some(RetirePublishedReview(run))) => (run, false, false)
+    // Private capture generations and published Result generations have
+    // different owners. Release the private ones before retiring the proof
+    // that identifies them.
+    Ok(Some(RetirePublishedReview(run))) => (run, false, true)
     Ok(None) => return Ok(())
     Err(issue) => return Err(issue)
   }

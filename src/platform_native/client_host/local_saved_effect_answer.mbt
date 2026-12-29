@@ -13,7 +13,7 @@ struct NativeLocalSavedEffectAnswer {
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
   mut registered_terminal : RegisteredEffectTerminalObservation?
   mut registered_unsent_stop : NativeRegisteredUnsentEffectStop?
-  mut rejected_review : (NativeLocalCheckpointSelection, String)?
+  mut terminal_review : (NativeLocalCheckpointSelection, String)?
   mut failed : Bool
 }
 
@@ -90,7 +90,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     _retained_publication_service: None,
     registered_terminal: None,
     registered_unsent_stop: None,
-    rejected_review: None,
+    terminal_review: None,
     failed: false,
   }
 }
@@ -387,7 +387,7 @@ fn NativeLocalSavedEffectAnswer::finish(
       issue => raise issue
     }
   }
-  continuation.publish_completed_file_effect_in_original_read(
+  let state = continuation.publish_completed_file_effect_in_original_read(
     operation,
     store,
     work,
@@ -427,6 +427,7 @@ fn NativeLocalSavedEffectAnswer::finish(
       raise NativeLocalSavedEffectAnswerStop(SavedEffectAnswerCompletion(issue))
     issue => raise issue
   }
+  self.retain_published_review_for_return(state)
 }
 
 ///|
@@ -809,6 +810,18 @@ fn NativeLocalSavedEffectAnswer::finish_saved_effect_settlement(
     operation, store, self, original, at,
   )
   .map_err(issue => SavedEffectAnswerPublication(issue))
+  .map(state => self.retain_published_review_for_return(state))
+}
+
+///|
+fn NativeLocalSavedEffectAnswer::retain_published_review_for_return(
+  self : Self,
+  state : NativeClientSavedRunState,
+) -> NativeClientSavedRunState {
+  if state.has_published_manifest() && self.review is Some(review) {
+    self.terminal_review = Some((review.selected, review.namespace_id))
+  }
+  state
 }
 
 ///|
@@ -914,7 +927,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
             checkpoint.state.status == @publication.Cancelled &&
             checkpoint.resume_intent is None &&
             checkpoint.resolution_cid is Some(_) {
-            self.rejected_review = Some(
+            self.terminal_review = Some(
               (selected, original.installation.namespace_id),
             )
           }
@@ -1304,7 +1317,7 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
   if !application_children &&
     self.recovered_publication is None &&
     self.registered_store_cleanup is None &&
-    self.rejected_review is None {
+    self.terminal_review is None {
     // A failed restoration may leave only aliases and a Store-owned reader.
     // Retire the aliases before returning the Store through its cleanup route.
     self.retire_effect_read_aliases()
@@ -1353,10 +1366,10 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
         }
       }
       self.retire_effect_read_aliases()
-      if self.rejected_review is Some((selected, namespace_id)) {
-        self.rejected_review = None
-        // The rejection already committed. Maintenance revisits the exact
-        // review if retirement cannot finish on this Store.
+      if self.terminal_review is Some((selected, namespace_id)) {
+        self.terminal_review = None
+        // The original outcome is already committed. Maintenance can revisit
+        // the exact review if retirement cannot finish on this Store.
         if store is Some(owner) {
           let _ = journal.retire_selected_terminal_effect_in_original_read(
             owner, namespace_id, selected,
