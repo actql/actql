@@ -415,18 +415,22 @@ pub fn[I] prepare_request_recovered_model_managed_run(
 }
 
 ///|
-/// The File locators and receiving sizes come from the original checked
-/// occurrence and authenticated snapshot of each complete input.
-pub(all) struct ClientRecoveredWholeModelInputs {
+/// The checked receiver and authenticated snapshot at one original occurrence.
+pub(all) enum ClientRecoveredModelInput {
+  Whole(ClientInstalledWholeSourceCapacity, ClientWholeSourceSnapshot)
+  Query(ClientInstalledCaptureCapacity, String, Array[String])
+}
+
+///|
+pub(all) struct ClientRecoveredModelInputs {
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences
-  sources : Array[ClientInstalledWholeSourceCapacity]
-  snapshots : Array[ClientWholeSourceSnapshot]
+  sources : Array[ClientRecoveredModelInput]
 }
 
 ///|
 /// Use the same recovered Model names, read ownership and provider setup.
 /// The caller retains File source custody and opens the resulting captured DAG.
-pub fn[I] prepare_request_recovered_whole_model_managed_run(
+pub fn[I] prepare_request_recovered_file_model_managed_run(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
@@ -445,7 +449,7 @@ pub fn[I] prepare_request_recovered_whole_model_managed_run(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider,
-  whole : ClientRecoveredWholeModelInputs,
+  whole : ClientRecoveredModelInputs,
   terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue {
   let (managed, _) = prepare_request_recovered_model_plan(
@@ -492,7 +496,7 @@ fn[I] prepare_request_recovered_model_plan(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider,
-  whole : ClientRecoveredWholeModelInputs?,
+  whole : ClientRecoveredModelInputs?,
   terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> (ClientInstalledManagedRun, ClientRecoveredModelPlan) raise ClientRequestProgramPlanIssue {
   let prepared = materials.prepared
@@ -506,7 +510,6 @@ fn[I] prepare_request_recovered_model_plan(
       @strategy.graph_source_free_inputs_complete(dag)
     Some(inputs) =>
       captures > 0 &&
-      inputs.snapshots.length() == captures &&
       @publication_host.client_direct_acquisition_occurrence_count(
         inputs.occurrences,
       ) ==
@@ -739,11 +742,20 @@ fn[I] prepare_request_recovered_model_plan(
     Some(inputs) => {
       let retained = Array(capacity=captures)
       let execution = Array(capacity=captures)
-      for index, snapshot in inputs.snapshots {
-        guard snapshot.restoration_capacity(inputs.sources[index])
-          is Some(capacity) else {
-          raise Preparation(Policy)
+      let whole_sources = []
+      let queries = []
+      for source in inputs.sources {
+        let amount = match source {
+          Whole(capacity, snapshot) => {
+            whole_sources.push(capacity)
+            snapshot.restoration_capacity(capacity)
+          }
+          Query(capacity, descriptor, rows) => {
+            queries.push(capacity)
+            source_capture_restoration_capacity(descriptor, rows, None)
+          }
         }
+        guard amount is Some(capacity) else { raise Preparation(Policy) }
         retained.push(@execution.execution_capacity_retained_bytes(capacity))
         execution.push(@execution.execution_capacity_execution_bytes(capacity))
       }
@@ -752,7 +764,7 @@ fn[I] prepare_request_recovered_model_plan(
           prepared,
           request,
           compilation,
-          [],
+          queries,
           retained,
           execution,
           contracts,
@@ -763,7 +775,7 @@ fn[I] prepare_request_recovered_model_plan(
           provider_factory=installed,
           direct_occurrences=Some(inputs.occurrences),
           runtime_admission=true,
-          whole_sources=inputs.sources,
+          whole_sources~,
           terminal_content~,
         ) {
         Err(issue) => raise Installed(issue)

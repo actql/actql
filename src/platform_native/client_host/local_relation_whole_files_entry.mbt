@@ -56,6 +56,17 @@ fn NativeRelationFileWholeSource::matches_original(
 }
 
 ///|
+fn NativeLocalWorkSourceOriginal::managed_file_owner(
+  self : Self,
+) -> @local.ClientInstalledManagedRun? {
+  match self {
+    ManagedRelationFiles(owner, _) | ManagedWholeRelationFiles(owner, _) =>
+      Some(owner)
+    _ => None
+  }
+}
+
+///|
 fn managed_relation_file_originals_match(
   original : NativeLocalWorkSourceOriginal,
   prepared : @host.PreparedClientProgram,

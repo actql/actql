@@ -60,8 +60,8 @@ fn begin_program_publication_invocation(
 ///|
 /// Captured Whole File evidence from the same adopted Run. The caller must
 /// retain the original publication issuer for the duration of this binding.
-pub(all) struct ClientWholeModelPublicationSources {
-  captures : Array[@row_source_host.RowCapturedInput]
+pub(all) struct ClientModelPublicationSources {
+  captures : Array[@query.CapturedInputSource]
   evidence : Array[@publication.RunEvidenceValue]
   started_at : String
   completed_at : String
@@ -80,7 +80,7 @@ pub fn bind_program_model_publication_invocation(
   invocation : @publication.PublicationContract,
   inputs : Array[String],
   policy_cid : String,
-  whole_sources~ : ClientWholeModelPublicationSources? = None,
+  source_inputs~ : ClientModelPublicationSources? = None,
   terminal_content~ : @publication_host.ClientSerializationGeneration? = None,
 ) -> Result[Unit, ClientClosedValuesPreparationIssue] {
   guard owner.source_free_captured is Some(original) &&
@@ -98,7 +98,7 @@ pub fn bind_program_model_publication_invocation(
   }
   let content = match (compilation.serialization, terminal_content) {
     (None, None) => []
-    (Some(_), Some(generation)) if whole_sources is Some(_) &&
+    (Some(_), Some(generation)) if source_inputs is Some(_) &&
       @publication_host.client_task_compilation_terminal_model_content(
         compilation,
       )
@@ -114,7 +114,7 @@ pub fn bind_program_model_publication_invocation(
     _ => return Err(ForeignOriginal)
   }
   let template = @publication_host.client_compiled_run_template(compiled)
-  let matches = match (owner.captured_preparation, whole_sources) {
+  let matches = match (owner.captured_preparation, source_inputs) {
     (None, None) =>
       !@publication_host.prepared_client_has_checked_sources(prepared) &&
       @publication.model_invocation_matches(
@@ -123,38 +123,14 @@ pub fn bind_program_model_publication_invocation(
     (Some(plan), Some(sources)) => {
       guard physical_equal(plan.prepared, prepared) &&
         physical_equal(plan.request, owner.request) &&
-        !plan.whole_sources.is_empty() &&
-        sources.captures.length() == plan.whole_sources.length() &&
-        sources.evidence.length() == sources.captures.length() else {
+        sources.evidence.length() == sources.captures.length() &&
+        installed_model_captures_match_run(
+          plan,
+          captured,
+          sources.captures,
+          after_completion=true,
+        ) else {
         return Err(ForeignOriginal)
-      }
-      guard plan.direct_occurrences is Some(direct) else {
-        return Err(ForeignOriginal)
-      }
-      for index, capture in sources.captures {
-        guard @row_source_host.row_captured_input_source(capture)
-          is Some(source) &&
-          @query.captured_source_matches_input_acquisition(
-            source,
-            plan.whole_sources[index].original,
-          ) &&
-          @publication_host.client_direct_acquisition_occurrence_at(
-            direct, index,
-          )
-          is Some((_, input, task)) else {
-          return Err(ForeignOriginal)
-        }
-        // A downstream task can retire the Model's output once it consumes it.
-        // Publication uses the held Source and its exact completed input slot.
-        if !@strategy.captured_source_input_original_matches(
-            captured,
-            task,
-            input,
-            source,
-            after_completion=true,
-          ) {
-          return Err(ForeignOriginal)
-        }
       }
       @publication.model_invocation_matches(
         template,

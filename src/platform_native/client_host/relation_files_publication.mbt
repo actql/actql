@@ -64,6 +64,109 @@ fn issue_original_query_capture_evidence(
 }
 
 ///|
+fn query_file_row_evidence_limits(
+  input : @execution_query.CapturedInputSource,
+  acquisition : @rows.RowAcquisition,
+) -> Result[
+  @host.PublicationOutputExportLimits,
+  @local.ClientSourceCaptureIssue,
+] {
+  let bounds = @rows.row_query_acquisition_completion_limits(acquisition)
+  @local.client_adopted_source_transfer_export_limits(
+    input,
+    acquisition,
+    bounds.retention.retained_wire_bytes,
+    @execution_query.CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES,
+  )
+}
+
+///|
+/// Use the original Query receipt for both Local result publication and
+/// Model input evidence. Borrowed rows retain the receipt of their provider.
+fn NativeClientRelationFileWork::query_file_source_evidence(
+  self : Self,
+  plan : @local.ClientInstalledManagedCapturePlan,
+  run : @strategy.CapturedDAG,
+  index : Int32,
+  task : Int32,
+  captured : NativeRelationSourceCapture,
+  input : @execution_query.CapturedInputSource,
+  metadata : Int64,
+  scope : String,
+  completed : String,
+  result_limits : @host.PublicationOutputExportLimits,
+) -> Result[
+  (
+    @execution_query.CapturedSourceRelationIdentity,
+    @planning.QueryRequirement,
+    @publication.RunEvidenceValue,
+    @publication.RunEvidenceValue,
+  ),
+  NativeClientSourceWorkIssue,
+] {
+  let (requirement, bounds, evidence_for) = match captured {
+    RowCapture(row) => {
+      guard @local.prepared_installed_managed_capture_acquisition(plan, index)
+        is Some(acquisition) else {
+        return Err(Configuration)
+      }
+      guard query_file_row_evidence_limits(input, acquisition)
+        is Ok(export_limits) else {
+        return Err(Configuration)
+      }
+      (
+        @rows.row_acquisition_requirement(acquisition),
+        export_limits,
+        (identity, logical, policy) => {
+          @rows.issue_row_source_evidence(
+            acquisition, row, identity, logical, scope, policy, completed,
+          ).map_err(issue => SourceEvidence(issue))
+        },
+      )
+    }
+    BorrowedCapture(original) => {
+      guard self.access.source is ManagedRelationFiles(_, sources) &&
+        sources.get(index) is Some({ input: BorrowInput(source), }) else {
+        return Err(Configuration)
+      }
+      (
+        source.original.requirement(),
+        original.query_publication_limits(result_limits),
+        (identity, logical, policy) => {
+          original
+          .query_publication_evidence(
+            identity, logical, scope, policy, completed,
+          )
+          .map_err(issue => Observation(issue))
+        },
+      )
+    }
+  }
+  let identity = match
+    self.scan_file_identity(
+      input,
+      metadata,
+      bounds.max_rows,
+      bounds.values,
+      bounds.payload_wire,
+      bounds.logical_wire,
+      bounds.schema,
+      bounds.max_batch_bytes,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  issue_original_query_capture_evidence(
+    @strategy.captured_dag_graph(run),
+    task,
+    requirement,
+    input,
+    identity,
+    evidence_for,
+  ).map(pair => (identity, requirement, pair.0, pair.1))
+}
+
+///|
 // Exact Query originals for EVERY capture, never a selected primary source.
 // One synchronous identity scan is retained before each fallible advance;
 // already-completed evidence coexists in the same quoted metadata frontier.
@@ -211,75 +314,12 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       logicals.push(logical)
       continue
     }
-    let (requirement, bounds, evidence_for) = match captured {
-      RowCapture(row) => {
-        guard @local.prepared_installed_managed_capture_acquisition(plan, index)
-          is Some(acquisition) else {
-          return Err(Configuration)
-        }
-        let bounds = @rows.row_query_acquisition_completion_limits(acquisition)
-        guard @local.client_adopted_source_transfer_export_limits(
-            input,
-            acquisition,
-            bounds.retention.retained_wire_bytes,
-            @execution_query.CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES,
-          )
-          is Ok(export_limits) else {
-          return Err(Configuration)
-        }
-        (
-          @rows.row_acquisition_requirement(acquisition),
-          export_limits,
-          (identity, logical, policy) => {
-            @rows.issue_row_source_evidence(
-              acquisition, row, identity, logical, scope, policy, completed,
-            ).map_err(issue => SourceEvidence(issue))
-          },
-        )
-      }
-      BorrowedCapture(original) => {
-        guard self.access.source is ManagedRelationFiles(_, sources) &&
-          sources[index].input is BorrowInput(source) else {
-          return Err(Configuration)
-        }
-        (
-          source.original.requirement(),
-          original.query_publication_limits(result_limits),
-          (identity, logical, policy) => {
-            original
-            .query_publication_evidence(
-              identity, logical, scope, policy, completed,
-            )
-            .map_err(issue => Observation(issue))
-          },
-        )
-      }
-    }
-    let identity = match
-      self.scan_file_identity(
-        input,
-        metadata,
-        bounds.max_rows,
-        bounds.values,
-        bounds.payload_wire,
-        bounds.logical_wire,
-        bounds.schema,
-        bounds.max_batch_bytes,
+    let (identity, requirement, logical, evidence) = match
+      self.query_file_source_evidence(
+        plan, run, index, task, captured, input, metadata, scope, completed, result_limits,
       ) {
       Err(issue) => return Err(issue)
       Ok(value) => value
-    }
-    let (logical, evidence) = match
-      issue_original_query_capture_evidence(
-        @strategy.captured_dag_graph(run),
-        task,
-        requirement,
-        input,
-        identity,
-        evidence_for,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
     }
     captures.push(input)
     identities.push(identity)

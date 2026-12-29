@@ -3925,8 +3925,8 @@ fn request_captured_models_original_case(
   assert_true(physical_equal(run.ledger.unwrap(), parent.ledger))
   let snapshots : Array[ClientWholeSourceSnapshot] = []
   if whole {
-    let first_slot = installed_whole_source_slot(run, request, prepared, 0).unwrap()
-    let second_slot = installed_whole_source_slot(run, request, prepared, 1).unwrap()
+    let first_slot = installed_model_source_slot(run, request, prepared, 0).unwrap()
+    let second_slot = installed_model_source_slot(run, request, prepared, 1).unwrap()
     assert_eq(first_slot.task, second_slot.task)
     assert_true(first_slot.subject.input != second_slot.subject.input)
     let coordinates = (slot : ClientInstalledPendingSourceSlot) => {
@@ -4185,7 +4185,7 @@ fn request_captured_models_original_case(
         ).unwrap(),
       )
     }
-    let adopted = prepare_request_recovered_whole_model_managed_run(
+    let adopted = prepare_request_recovered_file_model_managed_run(
       owner,
       input,
       request,
@@ -4201,7 +4201,12 @@ fn request_captured_models_original_case(
           Err(@connector.ComputeUnsupported)
         })
       },
-      { occurrences, sources, snapshots, },
+      {
+        occurrences,
+        sources: snapshots.mapi((index, snapshot) => {
+          Whole(sources[index], snapshot)
+        }),
+      },
     ) catch {
       Preparation(issue) => fail("saved File plan: " + @debug.to_string(issue))
       Installed(ForeignOriginal) =>

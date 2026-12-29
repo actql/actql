@@ -972,7 +972,7 @@ fn NativeClientRelationFileWork::prepare_terminal_source_publication(
   let evidence = match
     self.prepare_managed_whole_source_evidence(
       owner,
-      sources,
+      sources.length(),
       65536,
       8192,
       controls,

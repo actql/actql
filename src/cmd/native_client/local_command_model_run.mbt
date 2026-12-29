@@ -33,6 +33,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   readers : @local_host.NativeLocalRequestSourceReaders?,
+  query_contracts : (String, String)?,
 ) -> @local_host.NativeLocalModelModule raise ClientStop {
   let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
     () => business.model_work,
@@ -57,6 +58,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         component_factory,
         components_factory,
         readers~,
+        query_contracts~,
       )
       FileModelModule(selected)
     }
@@ -114,10 +116,17 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
       self.capture,
     ),
   )
+  let query_contracts = if readers is Some(_) {
+    self.original.runtime.bind(runtime => {
+      runtime.query_contract_assets().to_option().bind(value => value)
+    })
+  } else {
+    None
+  }
   self.original.with_business_request(self.capture, () => {
     let count = model.plan.graphs.length()
     let selected = self.prepare_model_module(
-      business, parent, input, model, request, compiled, definition, readers,
+      business, parent, input, model, request, compiled, definition, readers, query_contracts,
     )
     let requirements = match selected {
       SourceFreeModelModule(original) =>

@@ -820,6 +820,7 @@ fn collect_native_query_capture_inputs(
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
+  model_routes~ : Array[@sourceviews.SourceAcquisitionRoute]? = None,
 ) -> (
   Array[NativeRelationFileQuerySource],
   @local.ClientInstalledCapturePlanSources,
@@ -841,10 +842,26 @@ fn collect_native_query_capture_inputs(
       is Some(binding) else {
       raise FilePreparationStop(Selection)
     }
-    if binding is @host.SupplyPort(_, _) {
-      guard supplied.get(capacities.whole.length()) is Some(source) else {
-        raise FilePreparationStop(Selection)
+    let whole = match (model_routes, binding) {
+      (Some(routes), @host.SupplyPort(_, _)) =>
+        match routes.get(index) {
+          Some(@sourceviews.WholeInputRoute(source)) => Some(source)
+          _ => raise FilePreparationStop(Selection)
+        }
+      (Some(routes), @host.CaptureTask(_)) =>
+        match routes.get(index) {
+          Some(@sourceviews.QueryRoute(_)) => None
+          _ => raise FilePreparationStop(Selection)
+        }
+      (None, @host.SupplyPort(_, _)) => {
+        guard supplied.get(capacities.whole.length()) is Some(source) else {
+          raise FilePreparationStop(Selection)
+        }
+        Some(source)
       }
+      (None, @host.CaptureTask(_)) => None
+    }
+    if whole is Some(source) {
       let (input, transfer, scratch, demand) = native_local_whole_file_input(
         prepared,
         readers,
@@ -853,7 +870,7 @@ fn collect_native_query_capture_inputs(
         index,
         source,
         None,
-        false,
+        model_routes is Some(_),
       )
       if demand is Some(original) {
         resident_demands.push(original)
@@ -895,7 +912,7 @@ fn collect_native_query_capture_inputs(
     transport.push(transfer)
     executing.push(scratch)
   }
-  if supplied.length() != capacities.whole.length() {
+  if model_routes is None && supplied.length() != capacities.whole.length() {
     raise FilePreparationStop(Selection)
   }
   if !resident_demands.is_empty() {
@@ -1186,7 +1203,7 @@ pub(all) enum NativeLocalFileModelPreparationIssue {
 }
 
 ///|
-/// Bind the selected Whole inputs and Model to the original capture module.
+/// Bind the selected inputs and Model to the original capture module.
 pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   self : Self,
   parent : @local.ClientRequestPreparation[I],
@@ -1211,6 +1228,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     @execution.GeneratedSequence?,
   ) -> @compute_local.ManagedProvider)?,
   readers~ : NativeLocalRequestSourceReaders?,
+  query_contracts~ : (String, String)?,
 ) -> Result[
   @local.ClientInstalledManagedCapturePlan,
   NativeLocalFileModelPreparationIssue,
@@ -1225,7 +1243,6 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     select_whole=Some((reference, cid) => {
       source.requires_whole_input(reference, cid)
     }),
-    allow_query=false,
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))
   }
@@ -1235,16 +1252,56 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     return Err(ModelFileSourceMissing)
   }
   guard readers is Some(readers) else { return Err(ModelFileSourceMissing) }
-  let material = collect_native_local_whole_model_inputs(
-    prepared, readers, contracts, occurrences, originals,
-  ).map_err(issue => {
+  let material = if originals.any(route => route is @sourceviews.QueryRoute(_)) {
+    guard query_contracts is Some((query, evidence)) else {
+      return Err(ModelFileSource(MissingQueryContracts))
+    }
+    @local.collect_request_native_query_capture_inputs(
+      parent,
+      input,
+      prepared,
+      occurrences,
+      query,
+      evidence,
+      protocols => {
+        let (sources, capacities, transport, executing) = collect_native_query_capture_inputs(
+          prepared,
+          readers,
+          occurrences,
+          [],
+          protocols,
+          (query, evidence),
+          contracts,
+          model_routes=Some(originals),
+        ) catch {
+          FilePreparationStop(issue) => return Err(issue)
+        }
+        Ok(
+          (
+            (Query(sources), capacities, transport, executing),
+            capacities.queries,
+          ),
+        )
+      },
+      issue => FileInputs(issue),
+    )
+  } else {
+    collect_native_local_whole_model_inputs(
+      prepared, readers, contracts, occurrences, originals,
+    ).map(value => {
+      let (sources, whole, transport, executing) = value
+      (WholeSet(sources), { queries: [], whole, }, transport, executing)
+    })
+  }
+  material
+  .map_err(issue => {
     match issue {
       ResidentInstallationCapacity(cause) =>
         ModelFileInstallationCapacity(cause)
       _ => ModelFileSource(issue)
     }
   })
-  material.bind(material => {
+  .bind(material => {
     let (sources, capacities, transport, executing) = material
     let content = native_file_model_content(compilation)
     try {
@@ -1264,12 +1321,12 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
         true,
         providers,
         native_local_request_provider_factory(),
-        whole_sources=capacities,
+        native_sources=Some(capacities),
         component_factory~,
         components_factory~,
         terminal_content=content.map(run => run.ports()),
       )
-      self.sources = Some(WholeSet(sources))
+      self.sources = Some(sources)
       self.model_content = content
       Ok(captured_module)
     } catch {

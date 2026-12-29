@@ -156,8 +156,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     (None, None, None) if !@host.client_compiled_run_has_infers(compiled) =>
       None
     (Some(_), Some(_), Some(_)) => {
-      guard access.source is ManagedWholeRelationFiles(_, _) &&
-        @local.installed_managed_run_compilation_original(managed, prepared)
+      guard @local.installed_managed_run_compilation_original(managed, prepared)
         is Some(@host.Tasks(compilation)) &&
         @host.client_compiled_run_matches_tasks(compiled, prepared, compilation) &&
         !compilation.infers.is_empty() else {
@@ -329,7 +328,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   }
   let started = match resumed {
     None => current_time()
-    Some((recovery, _)) => recovery.snapshots[0].started
+    Some((recovery, _)) => recovery.snapshots[0].wires().2
   }
   if current(false) is Err(issue) {
     return refuse_after_start(OriginalOperation(issue), None, false)
@@ -451,27 +450,26 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     Ok(@local.OriginalRows(capture))
   }
   let captured_inputs : Array[@execution_query.CapturedInputSource] = []
-  let pre_captured_rows : Array[@rows.RowSourceCapture] = []
+  let pre_captured_rows : Array[NativeRelationSourceCapture] = []
   let pre_captured = if resumed is Some((recovery, _)) {
-    guard access.source is ManagedWholeRelationFiles(_, inputs) else {
-      return refuse(FileWorkSourceBinding)
-    }
     let binding = @publication.publication_contract_identity(definition)
     // This closure is deliberately I/O-free. External currentness is
     // enforced at the resumed Work and scheduled task boundaries.
     let capture_current = () => access.base.primary is None
     for index, snapshot in recovery.snapshots {
-      let input = inputs[index]
-      let reference_issuer = recovery.project_listings.bind(project => {
-        project.reference_issuer(input, request, capture_current)
-      })
+      let reference_issuer = match snapshot {
+        WholeModelFileSnapshot(_, input) =>
+          recovery.project_listings.bind(project => {
+            project.reference_issuer(input, request, capture_current)
+          })
+        QueryModelFileSnapshot(_) => None
+      }
       match
         snapshot.restore(
-          input.capacity,
           binding + "/" + index.to_string(),
           ledger,
           capture_current,
-          reference_issuer?,
+          reference_issuer,
         ) {
         Err(_) => return refuse(FileWorkSourceBinding)
         Ok(capture) => {
@@ -484,7 +482,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         }
       }
     }
-    Some((@resources.ledger_usage(ledger), recovery.snapshots[0].completed))
+    Some((@resources.ledger_usage(ledger), recovery.snapshots[0].wires().3))
   } else if terminal {
     for index in 0..<count {
       guard @local.installed_terminal_source_slot(
@@ -494,7 +492,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         return refuse(FileWorkSourceBinding)
       }
       match acquire_task(slot, managed, ledger) {
-        Ok(OriginalRows(capture)) => pre_captured_rows.push(capture)
+        Ok(OriginalRows(capture)) => pre_captured_rows.push(RowCapture(capture))
         Ok(BorrowedInput(_, _, _)) => return refuse(FileWorkSourceBinding)
         Err(_) => {
           let (issue, diagnostic) = acquisition_failure.unwrap_or(
@@ -509,31 +507,35 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       Ok(value) => Some(value)
     }
   } else if model_graphs is Some(_) {
-    guard access.source is ManagedWholeRelationFiles(_, _) else {
-      return refuse(Configuration)
-    }
     for index in 0..<count {
-      guard @local.installed_whole_source_slot(
+      guard @local.installed_model_source_slot(
           managed, request, prepared, index,
         )
         is Some(slot) else {
         return refuse(FileWorkSourceBinding)
       }
-      let capture = match acquire_task(slot, managed, ledger) {
-        Ok(OriginalRows(capture)) => capture
-        Ok(BorrowedInput(_, _, _)) => return refuse(FileWorkSourceBinding)
+      match acquire_task(slot, managed, ledger) {
+        Ok(OriginalRows(capture)) =>
+          match @rows.row_capture_source(capture) {
+            Err(issue) => return refuse(CaptureIdentity(issue))
+            Ok(original) => {
+              captured_inputs.push(original)
+              pre_captured_rows.push(RowCapture(capture))
+            }
+          }
+        Ok(BorrowedInput(_, original, _)) => {
+          guard borrowed_reads is Some(received) &&
+            received[index] is Some(opened) else {
+            return refuse(FileWorkSourceBinding)
+          }
+          captured_inputs.push(original)
+          pre_captured_rows.push(BorrowedCapture(opened))
+        }
         Err(_) => {
           let (issue, diagnostic) = acquisition_failure.unwrap_or(
             (NeedsOriginalReconciliation, None),
           )
           return refuse_after_start(issue, diagnostic, true)
-        }
-      }
-      match @rows.row_capture_source(capture) {
-        Err(issue) => return refuse(CaptureIdentity(issue))
-        Ok(original) => {
-          captured_inputs.push(original)
-          pre_captured_rows.push(capture)
         }
       }
     }
@@ -605,7 +607,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       guard pre_captured_rows.get(index) is Some(capture) else {
         return Err(FileWorkSourceBinding)
       }
-      return Ok(RowCapture(capture))
+      return Ok(capture)
     }
     if borrowed_reads is Some(received) && received[index] is Some(capture) {
       return Ok(BorrowedCapture(capture))
@@ -659,15 +661,30 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     plan is ManagedSourceFileExecution(_, entries, _) else {
     return Ok(owner)
   }
-  if resumed is Some(_) && access.source is ManagedWholeRelationFiles(_, inputs) {
+  if resumed is Some((recovery, _)) {
     for index, capture in restored {
-      let task = native_whole_source_publication_task(
-        prepared,
-        @local.installed_whole_source_original(inputs[index].capacity),
+      let slot = @local.installed_model_source_slot(
+        managed, request, prepared, index,
       )
-      if !(task is Some(task) &&
-        @local.retain_accounted_client_source_capture_input(capture, run, task)
-        is Ok(_)) {
+      let snapshot = recovery.snapshots[index]
+      let bound = match (slot, snapshot) {
+        (Some(slot), WholeModelFileSnapshot(_)) =>
+          @local.retain_accounted_client_source_capture_input(
+            capture,
+            run,
+            slot.task,
+          )
+          is Ok(_)
+        (Some(slot), QueryModelFileSnapshot(_)) =>
+          @local.retain_accounted_client_source_capture_task(
+            capture,
+            run,
+            slot.task,
+          )
+          is Ok(_)
+        _ => false
+      }
+      if !bound {
         return Err(
           relation_file_work_failure(
             FileWorkSourceBinding,
@@ -707,8 +724,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
 
   if model_graphs is Some(graphs) &&
     retain_model_sources is Some(retain) &&
-    model_results is Some(configuration) &&
-    access.source is ManagedWholeRelationFiles(_, originals) {
+    model_results is Some(configuration) {
     guard relation_file_result_publication_control_bytes(result_count)
       is Some(result_controls) else {
       return Err(
@@ -723,7 +739,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let admission = owner
       .prepare_managed_whole_source_evidence(
         managed,
-        originals,
+        count,
         65536,
         8192,
         result_controls,
@@ -732,7 +748,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       .bind(evidence => {
         owner.whole_evidence = Some(evidence)
         owner.admit_managed_whole_model_sources(
-          graphs, captured_inputs, originals, evidence,
+          graphs, captured_inputs, evidence,
         )
       })
     let model_failure = Ref(None)
@@ -755,7 +771,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           imports <= entries.to_int64() &&
           native_whole_result_controls(
             @strategy.graph_task_count(@strategy.captured_dag_graph(run)),
-            originals.length(),
+            count,
             units,
             imports,
           )

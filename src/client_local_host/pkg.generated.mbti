@@ -298,7 +298,7 @@ pub fn bind_installed_source_read_program(ClientInstalledSourceRead, @run_public
 
 pub fn bind_local_compute_host(@physical_strategy_host.CapturedDAG, @driver.LocalDispatchPreparation, @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, LocalComputeRates, @physical_strategy_host.SearchLimits?, (@driver.LocalDispatchIssue) -> @physical_strategy_host.RunIssue, (@driver.LocalEstimateIssue) -> @physical_strategy_host.RunIssue, captured_effect? : @physical_strategy_host.CapturedEffectRunDAG?) -> Result[@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], LocalComputeHostIssue]
 
-pub fn bind_program_model_publication_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Array[String], String, whole_sources? : ClientWholeModelPublicationSources?, terminal_content? : @run_publication_host.ClientSerializationGeneration?) -> Result[Unit, ClientClosedValuesPreparationIssue]
+pub fn bind_program_model_publication_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Array[String], String, source_inputs? : ClientModelPublicationSources?, terminal_content? : @run_publication_host.ClientSerializationGeneration?) -> Result[Unit, ClientClosedValuesPreparationIssue]
 
 pub fn[I] bind_request_computation_policy_subject(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Int32, String?) -> Unit raise ClientRequestTerminalIssue
 
@@ -575,6 +575,8 @@ pub fn close_retained_effect_task_scope(LocalValuesTaskExecutionScope[LocalValue
 pub fn closed_values_preparation_capacity_refusal(ClientClosedValuesPreparationIssue) -> (String, String, Int64, Int64, Int64, Int64)?
 
 pub fn[T, E] collect_client_capture_inputs(ClientCaptureInputInventory[T], () -> Bool, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
+
+pub fn[I, T, E] collect_recovered_request_native_query_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, String, String, (@query_planning.QueryEvidenceContracts) -> Result[T, E], (ClientRequestProgramPlanIssue) -> E) -> Result[T, E]
 
 pub fn[I, T, E] collect_request_native_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
@@ -1012,6 +1014,10 @@ pub fn installed_materialized_row_input_policy(@client_row_source_host.RowPageLi
 
 pub fn installed_mock_model_run_requirements(@run_publication_host.PreparedClientProgram, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
+pub fn installed_model_captures_match_run(ClientInstalledManagedCapturePlan, @physical_strategy_host.CapturedDAG, Array[@execution_query.CapturedInputSource], after_completion? : Bool) -> Bool
+
+pub fn installed_model_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, Int32) -> ClientInstalledPendingSourceSlot?
+
 pub fn installed_model_wasm_publication_limits(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram) -> @run_publication_host.PublicationOutputExportLimits?
 
 pub fn installed_node_model_async_control_inventory(Int32) -> @execution_relation.PreparationRepresentationUnits?
@@ -1183,8 +1189,6 @@ pub fn installed_whole_source_dependency_body_limit(ClientInstalledWholeSourceCa
 pub fn installed_whole_source_original(ClientInstalledWholeSourceCapacity) -> @sourceview_resolution.SourceAcquisition
 
 pub fn installed_whole_source_read_capacity_matches(ClientInstalledSourceRead, ClientInstalledWholeSourceCapacity, @client_row_source_host.RowInputAcquisition, @execution_relation.ExecutionCapacity) -> Bool
-
-pub fn installed_whole_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, Int32) -> ClientInstalledPendingSourceSlot?
 
 pub fn issue_funded_capture_authoring_context(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32, (Int64, Int64) -> Bool) -> Result[@run_publication.RunEvidenceValue, @run_publication_host.ClientAuthoringContextIssue]?
 
@@ -1596,7 +1600,7 @@ pub fn[I] prepare_request_keyed_content_plan(ClientRequestPreparation[I], I, @ru
 
 pub fn[I] prepare_request_keyed_serialization_compilation(ClientRequestPreparation[I], I, ClientInstalledManagedKeyedPreparation, @run_publication_host.ClientSerializationPlanGraph, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
 
-pub fn[I] prepare_request_model_capture_module(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, Bool, Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, providers? : Array[@execution_relation.ExecutionCapacity?]?, whole_sources? : Array[ClientInstalledWholeSourceCapacity], registered_source? : ClientRegisteredQuerySource?, require_keyed_row? : Bool, component_factory? : ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, components_factory? : ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, terminal_content? : ClientTerminalModelContentPorts?) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue
+pub fn[I] prepare_request_model_capture_module(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientTaskCompilation, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, Bool, Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, providers? : Array[@execution_relation.ExecutionCapacity?]?, whole_sources? : Array[ClientInstalledWholeSourceCapacity], registered_source? : ClientRegisteredQuerySource?, native_sources? : ClientInstalledCapturePlanSources?, require_keyed_row? : Bool, component_factory? : ((@execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, components_factory? : ((Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider)?, terminal_content? : ClientTerminalModelContentPorts?) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_model_capture_plan(ClientRequestPreparation[I], I, ClientInstalledManagedCapturePlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @physical_resources.LedgerLimits, Int64, Int64, Int32, Int32, Int32, bootstrap? : (Int64, Int64)?) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue]
 
@@ -1672,9 +1676,9 @@ pub fn[I] prepare_request_program_module_body(ClientRequestPreparation[I], I, Cl
 
 pub fn[I] prepare_request_program_normalization(ClientRequestPreparation[I], I) -> @run_publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue
 
-pub fn[I] prepare_request_recovered_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue
+pub fn[I] prepare_request_recovered_file_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, ClientRecoveredModelInputs, terminal_content? : ClientTerminalModelContentPorts?) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue
 
-pub fn[I] prepare_request_recovered_whole_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider, ClientRecoveredWholeModelInputs, terminal_content? : ClientTerminalModelContentPorts?) -> ClientInstalledManagedRun raise ClientRequestProgramPlanIssue
+pub fn[I] prepare_request_recovered_model_managed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientCompiledRun, ClientInstalledSequenceContracts, Array[@run_publication_host.ClientModelReadScope], Int32, (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], (Int32, @execution_relation.ExecutionCapacity, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?) -> @local.ManagedProvider) -> (ClientInstalledManagedRun, ClientLocalRequirements) raise ClientRequestProgramPlanIssue
 
 pub fn[I] prepare_request_serialization_compilation(ClientRequestPreparation[I], I, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> @run_publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue
 
@@ -1998,7 +2002,7 @@ pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I
 
 pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, select_whole? : ((String, String) -> Bool)?, allow_query? : Bool) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute]) raise ClientRequestProgramPlanIssue
+pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, select_whole? : ((String, String) -> Bool)?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute]) raise ClientRequestProgramPlanIssue
 
 pub fn[I] reserve_request_model_recovery_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, () -> @execution_relation.ExecutionCapacity?) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -2875,6 +2879,13 @@ pub(all) enum ClientLogicalObservationIssue {
 
 type ClientLogicalObservationRecord
 
+pub(all) struct ClientModelPublicationSources {
+  captures : Array[@execution_query.CapturedInputSource]
+  evidence : Array[@run_publication.RunEvidenceValue]
+  started_at : String
+  completed_at : String
+}
+
 type ClientOriginalComposedKeyedPrefix
 
 type ClientOriginalExplanationCapture
@@ -2971,10 +2982,14 @@ pub(all) struct ClientQueryRowBound {
   max_rows : Int32
 }
 
-pub(all) struct ClientRecoveredWholeModelInputs {
+pub(all) enum ClientRecoveredModelInput {
+  Whole(ClientInstalledWholeSourceCapacity, ClientWholeSourceSnapshot)
+  Query(ClientInstalledCaptureCapacity, String, Array[String])
+}
+
+pub(all) struct ClientRecoveredModelInputs {
   occurrences : @run_publication_host.ClientDirectAcquisitionOccurrences
-  sources : Array[ClientInstalledWholeSourceCapacity]
-  snapshots : Array[ClientWholeSourceSnapshot]
+  sources : Array[ClientRecoveredModelInput]
 }
 
 pub(all) struct ClientRegisteredQuerySource {
@@ -3198,13 +3213,6 @@ pub(all) struct ClientStaticPlanProjectionLayout {
 pub(all) struct ClientTerminalModelContentPorts {
   physical : ClientLocalContentPhysicalPort
   retain : (ClientLocalContentStep, ClientSerializationOutputDemand) -> Bool
-}
-
-pub(all) struct ClientWholeModelPublicationSources {
-  captures : Array[@client_row_source_host.RowCapturedInput]
-  evidence : Array[@run_publication.RunEvidenceValue]
-  started_at : String
-  completed_at : String
 }
 
 pub struct ClientWholeSourceSnapshot {

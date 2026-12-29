@@ -354,6 +354,10 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       retain_reads,
       retain_managed,
       site=selected_site.val,
+      query_contracts=runtime
+        .query_contract_assets()
+        .to_option()
+        .bind(value => value),
       project_files=if configuration.sources.allows_project_directory() {
         Some(open_native_project_directory)
       } else {

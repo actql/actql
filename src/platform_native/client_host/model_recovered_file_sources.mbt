@@ -3,8 +3,78 @@
 /// No path is opened during this selection.
 pub struct NativeRecoveredWholeModelFiles {
   owner : NativeModelCompletionOwner
-  snapshots : Array[@local.ClientWholeSourceSnapshot]
+  priv snapshots : Array[NativeRecoveredModelFileSnapshot]
   priv project_listings : NativeRecoveredProjectListings?
+}
+
+///|
+priv enum NativeRecoveredModelFileSnapshot {
+  WholeModelFileSnapshot(
+    @local.ClientWholeSourceSnapshot,
+    NativeRelationFileWholeSource,
+  )
+  QueryModelFileSnapshot(
+    NativeWaitingModelQuerySource,
+    @planning.QueryRequirement,
+    @local.ClientInstalledCaptureCapacity,
+  )
+}
+
+///|
+fn NativeRecoveredModelFileSnapshot::wires(
+  self : Self,
+) -> (String, String, String, String) {
+  match self {
+    WholeModelFileSnapshot(snapshot, _) =>
+      (
+        snapshot.source_evidence,
+        snapshot.input_logical,
+        snapshot.started,
+        snapshot.completed,
+      )
+    QueryModelFileSnapshot(snapshot, _, _) =>
+      (
+        snapshot.evidence,
+        snapshot.logical,
+        snapshot.started,
+        snapshot.completed,
+      )
+  }
+}
+
+///|
+fn NativeRecoveredModelFileSnapshot::restore(
+  self : Self,
+  binding : String,
+  ledger : @resources.Ledger,
+  current : () -> Bool,
+  reference_issuer : @values.ReferenceIssuer?,
+) -> Result[
+  @local.ClientAccountedSourceCapture,
+  @local.ClientSourceCaptureIssue,
+] {
+  match self {
+    WholeModelFileSnapshot(snapshot, input) =>
+      snapshot.restore(
+        input.capacity,
+        binding,
+        ledger,
+        current,
+        reference_issuer?,
+      )
+    QueryModelFileSnapshot(snapshot, requirement, capacity) =>
+      @local.restore_accounted_client_source_capture(
+        requirement,
+        snapshot.requirement_cid,
+        binding,
+        snapshot.binding,
+        snapshot.descriptor,
+        snapshot.rows,
+        ledger,
+        capacity,
+        current,
+      )
+  }
 }
 
 ///|
@@ -116,8 +186,7 @@ fn NativeLocalJournalCapture::adopted_model_source_in_original_read(
 ) -> Result[NativeLocalInstalledSources?, NativeLocalAdoptionIssue] {
   if self.opening is JournalAcquired(host) &&
     !(host.session.retained_product is Some({ sdk_adoption_started: true, .. })) &&
-    host.session.source_originals is Some(selected) &&
-    selected.originals is [{ profile: SiteProfile(_), }] {
+    host.session.source_originals is Some(selected) {
     return self
       .authorize_source_access(RequireSourceOriginal)
       .bind(_ => self.read_adopted_source_material(selected, principal, false))
@@ -146,6 +215,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   site~ : NativeLocalSiteSources? = None,
   project_files~ : NativeLocalProjectFiles? = None,
   project_workspace~ : Int64 = 0L,
+  query_contracts~ : (String, String)?,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeInstalledWholeModelResumeIssue,
@@ -254,7 +324,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
     .bind(_ => {
       let admitted = self
         .admit_recovered_whole_model(
-          request, recovery, source, provider, retain_reads,
+          request, recovery, source, provider, retain_reads, query_contracts,
         )
         .map_err(issue => WholeModelFile(issue))
         .map(managed => {
@@ -282,6 +352,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     @execution.GeneratedSequence?,
   ) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
+  query_contracts : (String, String)?,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeRecoveredWholeModelFileIssue,
@@ -341,44 +412,139 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     ) catch {
       _ => return Err(RecoveredFileSelection)
     }
-    guard route is @sourceviews.WholeInputRoute(_) else {
-      return Err(RecoveredFileSelection)
-    }
     originals.push(route)
   }
-  let selected = collect_native_local_whole_model_inputs(
-    program,
-    source.1,
-    contracts,
-    occurrences,
-    originals,
-  ).map_err(issue => {
-    match issue {
-      ResidentInstallationCapacity(_) => RecoveredFileSelection
-      _ => RecoveredFilePreparation(issue)
+  let selected : Result[
+    (NativeLocalManagedFileSources, @local.ClientInstalledCapturePlanSources),
+    NativeRecoveredWholeModelFileIssue,
+  ] = if originals.any(route => route is @sourceviews.QueryRoute(_)) {
+    guard query_contracts is Some((query, evidence)) else {
+      return Err(RecoveredFilePreparation(MissingQueryContracts))
     }
-  })
-  let (sources, capacities, _, _) = match selected {
+    @local.collect_recovered_request_native_query_inputs(
+      parent,
+      input,
+      request,
+      definition,
+      program,
+      occurrences,
+      query,
+      evidence,
+      protocols => {
+        let (sources, capacities, _, _) = collect_native_query_capture_inputs(
+          program,
+          source.1,
+          occurrences,
+          [],
+          protocols,
+          (query, evidence),
+          contracts,
+          model_routes=Some(originals),
+        ) catch {
+          FilePreparationStop(issue) =>
+            return Err(RecoveredFilePreparation(issue))
+        }
+        Ok((Query(sources), capacities))
+      },
+      issue => RecoveredFileModel(RecoveredModelModule(issue)),
+    )
+  } else {
+    collect_native_local_whole_model_inputs(
+      program,
+      source.1,
+      contracts,
+      occurrences,
+      originals,
+    )
+    .map(value => {
+      let (sources, whole, _, _) = value
+      (
+        WholeSet(sources),
+        @local.ClientInstalledCapturePlanSources::{ queries: [], whole, },
+      )
+    })
+    .map_err(issue => {
+      match issue {
+        ResidentInstallationCapacity(_) => RecoveredFileSelection
+        _ => RecoveredFilePreparation(issue)
+      }
+    })
+  }
+  let (sources, capacities) = match selected {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let domain = @publication.publication_contract_identity(definition)
-  let snapshots = Array(capacity=bodies.length())
-  for index in 0..<bodies.length() {
-    let recovered = @local.read_client_whole_source_snapshot(
-      bodies[index],
-      capacities[index],
-      domain + "/" + index.to_string(),
-      (bytes, nodes, depth) => {
-        @local.reserve_request_model_recovery_snapshot(
-          parent, input, request, definition, bytes, nodes, depth,
-        )
-        is Ok(_)
-      },
-    )
-    match recovered {
-      Err(issue) => return Err(RecoveredFileCapture(issue))
-      Ok(value) => snapshots.push(value)
+  let snapshots = Array(capacity=count)
+  let receiving : Array[@local.ClientRecoveredModelInput] = Array(
+    capacity=count,
+  )
+  let mut query_index = 0
+  for index in 0..<count {
+    let binding = domain + "/" + index.to_string()
+    let fund = (bytes, nodes, depth) => {
+      @local.reserve_request_model_recovery_snapshot(
+        parent, input, request, definition, bytes, nodes, depth,
+      )
+      is Ok(_)
+    }
+    match originals[index] {
+      @sourceviews.WholeInputRoute(_) => {
+        let port = match sources {
+          WholeSet(inputs) => inputs.get(index)
+          Query(inputs) =>
+            match inputs.get(index) {
+              Some({ input: SupplyRows(input), }) => Some(input)
+              _ => None
+            }
+        }
+        guard port is Some(port) else { return Err(RecoveredFileSelection) }
+        match
+          @local.read_client_whole_source_snapshot(
+            bodies[index],
+            port.capacity,
+            binding,
+            fund,
+          ) {
+          Err(issue) => return Err(RecoveredFileCapture(issue))
+          Ok(value) => {
+            snapshots.push(WholeModelFileSnapshot(value, port))
+            receiving.push(Whole(port.capacity, value))
+          }
+        }
+      }
+      @sourceviews.QueryRoute(_) => {
+        guard sources is Query(inputs) &&
+          inputs.get(index) is Some(port) &&
+          capacities.queries.get(query_index) is Some(capacity) else {
+          return Err(RecoveredFileSelection)
+        }
+        let requirement = match port.input {
+          ReadRows(input) =>
+            @rows.row_acquisition_requirement(input.acquisition)
+          BorrowInput(input) => input.original.requirement()
+          SupplyRows(_) => return Err(RecoveredFileSelection)
+        }
+        let snapshot = match
+          read_waiting_model_query_source(
+            bodies[index],
+            binding,
+            @planning.query_requirement_guards(requirement).max_rows,
+            fund,
+          ) {
+          Err(CapacityExceeded) =>
+            return Err(RecoveredFileCapture(CustodyUnavailable))
+          Err(_) => return Err(RecoveredFileCapture(BindingMismatch))
+          Ok(value) => value
+        }
+        guard snapshot.requirement_cid ==
+          @planning.query_requirement_cid(requirement) else {
+          return Err(RecoveredFileCapture(BindingMismatch))
+        }
+        snapshots.push(QueryModelFileSnapshot(snapshot, requirement, capacity))
+        receiving.push(Query(capacity, snapshot.descriptor, snapshot.rows))
+        query_index += 1
+      }
     }
   }
   let scopes = match
@@ -403,7 +569,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
       scopes,
     ),
   )
-  let managed = @local.prepare_request_recovered_whole_model_managed_run(
+  let managed = @local.prepare_request_recovered_file_model_managed_run(
     parent,
     input,
     request,
@@ -415,12 +581,12 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     1,
     native_local_request_provider_factory(),
     (index, _, prefix, suffix) => component(index, prefix, suffix),
-    { occurrences, sources: capacities, snapshots, },
+    { occurrences, sources: receiving, },
     terminal_content=content.map(original => original.ports()),
   ) catch {
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
-  self.sources = Some(WholeSet(sources))
+  self.sources = Some(sources)
   self.model_recovery = Some({ owner, snapshots, project_listings, })
   self.recovered_project_listings = None
   self.model_content = content

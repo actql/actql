@@ -86,7 +86,7 @@ pub fn NativeLocalModelReadOwnership::retain_whole_sources(
     return false
   }
   for index, source in sources {
-    if !@host.client_infer_composed_whole_sources_original(
+    if !@host.client_infer_composed_sources_matches(
         source,
         self.graphs[index].occurrence,
       ) {

@@ -4,6 +4,7 @@ priv struct InstalledLocalModelRequest {
   approval : @installed_host.NativeLocalModelApproval?
   source : @installed_host.NativeLocalModelSource?
   readers : @installed_host.NativeLocalRequestSourceReaders?
+  query_contracts : (String, String)?
 }
 
 ///|
@@ -23,6 +24,11 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   readers : @installed_host.NativeLocalRequestSourceReaders?,
 ) -> Result[InstalledLocalModelRequest, InstalledLocalSubmissionIssue] {
   self.model.evaluation = owner.evaluation
+  let query_contracts = if readers is Some(_) {
+    runtime.query_contract_assets().to_option().bind(value => value)
+  } else {
+    None
+  }
   guard self.parent is Some(parent) && self.body is Some(body) else {
     return Err(UnsupportedProfile)
   }
@@ -140,7 +146,7 @@ fn InstalledLocalSubmission::prepare_original_model_request(
         issue => ModelWork(Transport(issue)),
         issue => Compilation(issue),
       )
-      .map(plan => { plan, approval, source, readers, })
+      .map(plan => { plan, approval, source, readers, query_contracts, })
     })
   })
 }

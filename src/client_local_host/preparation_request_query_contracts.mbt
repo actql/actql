@@ -52,6 +52,7 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
     is Some((quote, protocol_quote)) else {
     raise Preparation(Policy)
   }
+  let phase = owner.phase
   owner.phase = Selecting
   let admitted : Result[
     @planning.QueryEvidenceContracts,
@@ -97,7 +98,7 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
   // A current callback may retire the original parent. Never revive it by
   // restoring a former phase after the checked grow refused that transition.
   if owner.phase == Selecting {
-    owner.phase = ProgramPlanReserved
+    owner.phase = phase
   }
   match admitted {
     Err(issue) => raise issue
@@ -254,9 +255,10 @@ pub fn[I, T, E] collect_request_native_query_capture_inputs(
   refuse_file : (ClientRequestNativeFileSourceIssue) -> E,
 ) -> Result[T, E] {
   let refuse = issue => refuse_file(NativeFileQueryContracts(issue))
+  let phase = owner.phase
   preparation_module_call(
     () => {
-      guard owner.phase == ProgramPlanReserved &&
+      guard (phase == ProgramPlanReserved || phase == ModelPlanReserved) &&
         owner.input is Some(original) &&
         physical_equal(original, input) &&
         owner.compiled_program is Some(body) &&
@@ -296,11 +298,47 @@ pub fn[I, T, E] collect_request_native_query_capture_inputs(
       ) catch {
         issue => return Err(refuse(issue))
       }
-      owner.phase = ProgramPlanReserved
+      owner.phase = phase
       Ok(inputs)
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+}
+
+///|
+/// Lend the same Query constructor to recovery with its original Request's
+/// custody. The returned provider data carries no physical acquisition.
+pub fn[I, T, E] collect_recovered_request_native_query_inputs(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  prepared : @publication_host.PreparedClientProgram,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  query : String,
+  evidence : String,
+  collect : (@planning.QueryEvidenceContracts) -> Result[T, E],
+  refuse : (ClientRequestProgramPlanIssue) -> E,
+) -> Result[T, E] {
+  match
+    reserve_request_model_recovery_construction(
+      owner,
+      input,
+      request,
+      definition,
+      () => {
+        request_query_acquisition_constructor_capacity(
+          prepared, direct, query, evidence,
+        ).map(value => value.0)
+      },
+    ) {
+    Err(issue) => return Err(refuse(Preparation(issue)))
+    Ok(_) => ()
+  }
+  match @row_source_host.admit_row_acquisition_contracts(query, evidence) {
+    Err(issue) => Err(refuse(ModelSource(issue)))
+    Ok(protocols) => collect(protocols)
+  }
 }
 
 ///|

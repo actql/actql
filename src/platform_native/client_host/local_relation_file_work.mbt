@@ -8,7 +8,7 @@ priv enum NativeRelationSourceCapture {
 priv enum NativeRelationFileSources {
   RestoredWhole(
     Array[@local.ClientAccountedSourceCapture],
-    Array[@local.ClientWholeSourceSnapshot],
+    Array[NativeRecoveredModelFileSnapshot],
   )
   Managed(
     () -> Int32,

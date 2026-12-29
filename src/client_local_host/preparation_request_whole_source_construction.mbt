@@ -902,7 +902,6 @@ pub fn[I] reserve_request_model_file_source_inputs(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   select_whole~ : ((String, String) -> Bool)? = None,
-  allow_query~ : Bool = true,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisitionRoute],
@@ -930,13 +929,8 @@ pub fn[I] reserve_request_model_file_source_inputs(
         select_whole is None,
         select_whole,
         ModelPlanReserved,
-        query_if_unforced=allow_query,
-        retain=route => {
-          if !allow_query && route is @sourceviews.QueryRoute(_) {
-            raise Installed(Unsupported)
-          }
-          Some(route)
-        },
+        query_if_unforced=true,
+        retain=route => Some(route),
       ) catch {
         issue => return Err(issue)
       }

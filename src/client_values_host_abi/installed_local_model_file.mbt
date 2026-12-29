@@ -34,6 +34,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       component_factory,
       components_factory,
       readers=original.readers,
+      query_contracts=original.query_contracts,
     )
     .map_err(issue => {
       match issue {

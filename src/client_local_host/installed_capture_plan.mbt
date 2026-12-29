@@ -623,6 +623,53 @@ pub fn installed_plan_source_count(
 }
 
 ///|
+/// Compare retained captures with their original receiving slots. A completed
+/// Whole read keeps its Source binding without lending the closed task input.
+pub fn installed_model_captures_match_run(
+  plan : ClientInstalledManagedCapturePlan,
+  run : @strategy.CapturedDAG,
+  captures : Array[@query.CapturedInputSource],
+  after_completion~ : Bool = false,
+) -> Bool {
+  guard plan.direct_occurrences is Some(direct) &&
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
+    !captures.is_empty() &&
+    captures.length() == installed_plan_source_count(plan) else {
+    return false
+  }
+  for index, source in captures {
+    guard @publication_host.client_direct_acquisition_occurrence_at(
+        direct, index,
+      )
+      is Some((_, input, task)) else {
+      return false
+    }
+    match prepared_installed_managed_whole_source_capacity(plan, index) {
+      Some(capacity) =>
+        if !@query.captured_source_matches_input_acquisition(
+            source,
+            capacity.original,
+          ) ||
+          !@strategy.captured_source_input_original_matches(
+            run,
+            task,
+            input,
+            source,
+            after_completion~,
+          ) {
+          return false
+        }
+      None =>
+        if installed_plan_query_capacity(plan, index) is None ||
+          !@strategy.captured_task_source_matches(run, task, source) {
+          return false
+        }
+    }
+  }
+  true
+}
+
+///|
 /// The original Row acquisition, when this occurrence is a RowSource rather
 /// than Native capture. No declaration, query or read token is reconstructed.
 pub fn prepared_installed_managed_capture_acquisition(

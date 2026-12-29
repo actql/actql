@@ -243,16 +243,23 @@ pub fn prepare_installed_whole_source_values_scope(
     owner.captured_preparation is Some(plan) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) &&
-    !plan.whole_sources.is_empty() &&
+    installed_plan_source_count(plan) > 0 &&
     owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
     physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
-    @strategy.source_inputs_dag_matches_original(
-      plan.graph,
-      @publication_host.prepared_client_graph(prepared),
+    (
+      physical_equal(
+        plan.graph,
+        @publication_host.prepared_client_graph(prepared),
+      ) ||
+      @strategy.source_inputs_dag_matches_original(
+        plan.graph,
+        @publication_host.prepared_client_graph(prepared),
+      )
     ) else {
     return Err(failed_local_values_execution(UnsupportedGraph))
   }
+  let whole = !plan.whole_sources.is_empty()
   prepare_local_tasks_guarded(
     setup,
     finalization_quantum,
@@ -263,11 +270,12 @@ pub fn prepare_installed_whole_source_values_scope(
     } else {
       finish_local_values_execution
     },
-    first=0,
+    first=@strategy.graph_captured_prefix(plan.graph),
     scheduled_model~,
     drive_task~,
     cleanup_ready~,
-    whole_source=Some(plan),
+    whole_source=if whole { Some(plan) } else { None },
+    captured_source=if whole { None } else { Some(plan) },
     on_first_compute_yield~,
     prepare_whole_task=prepare_task,
     carrier_storage~,
@@ -624,16 +632,15 @@ pub struct ClientInstalledPendingSourceSlot {
 }
 
 ///|
-/// Lend a Whole input's checked coordinates to its existing physical Read.
+/// Lend a Model input's checked coordinates to its existing physical Read.
 /// This borrows the backed Plan before a Model starts, without opening a task.
-pub fn installed_whole_source_slot(
+pub fn installed_model_source_slot(
   owner : ClientInstalledManagedRun,
   request : @publication_host.ClientRequestIdentity,
   prepared : @publication_host.PreparedClientProgram,
   occurrence : Int32,
 ) -> ClientInstalledPendingSourceSlot? {
   guard owner.captured_preparation is Some(plan) &&
-    !plan.whole_sources.is_empty() &&
     plan.direct_occurrences is Some(direct) &&
     installed_managed_source_occurrence(owner, prepared, request, occurrence)
     is Ok((_, _, task)) &&

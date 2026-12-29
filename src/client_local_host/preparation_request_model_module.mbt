@@ -740,6 +740,7 @@ pub fn[I] prepare_request_model_capture_module(
   providers~ : Array[@execution.ExecutionCapacity?]? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
   registered_source~ : ClientRegisteredQuerySource? = None,
+  native_sources~ : ClientInstalledCapturePlanSources? = None,
   require_keyed_row~ : Bool = false,
   component_factory~ : ((
     @execution.ExecutionCapacity,
@@ -755,17 +756,25 @@ pub fn[I] prepare_request_model_capture_module(
   terminal_content~ : ClientTerminalModelContentPorts? = None,
 ) -> ClientInstalledManagedCapturePlan raise ClientRequestProgramPlanIssue {
   let registered = registered_source is Some(_)
+  let native = native_sources is Some(_)
+  let whole_sources = match native_sources {
+    Some(sources) if whole_sources.is_empty() => sources.whole
+    Some(_) => raise Installed(Unsupported)
+    None => whole_sources
+  }
   let whole = !whole_sources.is_empty()
-  let count = if whole {
+  let count = if native_sources is Some(sources) {
+    sources.whole.length() + sources.queries.length()
+  } else if whole {
     whole_sources.length()
   } else if registered {
     1
   } else {
     declarations.length()
   }
-  if (whole && registered) ||
+  if ((whole || native) && registered) ||
     (
-      (whole || registered) &&
+      (whole || registered || native) &&
       (!declarations.is_empty() || providers is Some(_))
     ) {
     raise Installed(Unsupported)
@@ -862,7 +871,7 @@ pub fn[I] prepare_request_model_capture_module(
         is Ok(Some(_))) {
         return Err(Installed(Unsupported))
       }
-      let protocol_bytes = if whole {
+      let protocol_bytes = if whole || native {
         0L
       } else if registered {
         request_native_model_protocol_construction_bytes(
@@ -891,7 +900,7 @@ pub fn[I] prepare_request_model_capture_module(
         count {
         return Err(Installed(ForeignOriginal))
       }
-      let bytes = if whole {
+      let bytes = if whole || native {
         // Complete inputs construct no Query; their same Request keeps the
         // original Source capacities. Query paths retain measured demand.
         protocol_bytes
@@ -1053,7 +1062,7 @@ pub fn[I] prepare_request_model_capture_module(
       // are backed before the first parse/Query call on this SAME Request.
       // Every acquisition borrows these SAME admitted protocol originals. Do
       // not parse/check the identical installation bodies for a second Source.
-      let protocols = if registered || whole {
+      let protocols = if registered || whole || native {
         None
       } else {
         match
@@ -1064,8 +1073,12 @@ pub fn[I] prepare_request_model_capture_module(
           Ok(value) => Some(value)
         }
       }
-      let captures = []
-      for index in 0..<count {
+      let captures = native_sources
+        .map(sources => sources.queries)
+        .unwrap_or([])
+      // Native providers already issued these captures from the original checked
+      // inventory. The shared Plan constructor below checks that same binding.
+      for index in 0..<(if native { 0 } else { count }) {
         guard @publication_host.client_direct_acquisition_occurrence_at(
             direct, index,
           )

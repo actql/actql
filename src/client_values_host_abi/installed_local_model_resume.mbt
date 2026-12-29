@@ -375,6 +375,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
             file_admission=Some(
               submission.whole_model_admission(
                 journal,
+                runtime,
                 self.original.site_source_ports(),
                 self.original.project_files,
               ),
@@ -759,6 +760,7 @@ fn installed_model_resume_issue(
 fn InstalledLocalSubmission::whole_model_admission(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
   site : @installed_host.NativeLocalSiteSources?,
   project_files : @installed_host.NativeLocalProjectFiles?,
 ) -> (
@@ -769,6 +771,10 @@ fn InstalledLocalSubmission::whole_model_admission(
   (@installed_host.NativeLocalModelReadOwnership) -> Unit,
   (@client.ClientInstalledManagedRun) -> Unit,
 ) -> Result[@client.ClientInstalledManagedRun, InstalledLocalSubmissionIssue] {
+  let query_contracts = runtime
+    .query_contract_assets()
+    .to_option()
+    .bind(value => value)
   (request, recovery, retain_reads, retain_managed) => {
     self.file
     .admit_installed_whole_model_resume(
@@ -788,6 +794,7 @@ fn InstalledLocalSubmission::whole_model_admission(
       retain_managed,
       site~,
       project_files~,
+      query_contracts~,
     )
     .map_err(installed_whole_model_resume_issue)
   }
@@ -1002,6 +1009,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
     file_admission=Some(
       submission.whole_model_admission(
         journal,
+        runtime,
         owner.site_source_ports(),
         owner.project_files,
       ),

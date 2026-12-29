@@ -1,6 +1,5 @@
 ///|
-// The Model path uses the original admitted Whole inputs. Reject an
-// unsupported Query before installing a module.
+// Lend the same Runtime's contracts to its original Model source module.
 fn[I] prepare_local_native_model_file_request_module(
   control : LocalCommandPreparationOriginal,
   file : @local_host.NativeLocalFileRun,
@@ -26,6 +25,7 @@ fn[I] prepare_local_native_model_file_request_module(
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
   readers~ : @local_host.NativeLocalRequestSourceReaders?,
+  query_contracts~ : (String, String)?,
 ) -> @local_values.ClientInstalledManagedCapturePlan raise ClientStop {
   match
     file.prepare_original_local_file_model_module(
@@ -42,6 +42,7 @@ fn[I] prepare_local_native_model_file_request_module(
       component_factory,
       components_factory,
       readers~,
+      query_contracts~,
     ) {
     Ok(selected) => selected
     Err(ModelFileSourceSelection(issue)) => {

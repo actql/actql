@@ -85,28 +85,30 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   Array[@publication_store.NativeModelWaitingSourceCapture],
   NativeClientMockModelIssue,
 ] {
-  guard self.access.source is ManagedWholeRelationFiles(managed, sources) &&
+  guard self.access.source.managed_file_owner() is Some(managed) &&
+    self.run is Some(run) &&
+    @local.installed_managed_capture_plan(
+      managed,
+      self.prepared,
+      self.start.request(),
+    )
+    is Ok(plan) &&
     physical_equal(self.compiled, model.compiled) &&
     physical_equal(self.definition, model.definition) else {
     return Err(ForeignOriginal)
   }
-  guard @local.installed_managed_preparation_admission_original(
+  let ledger = @strategy.captured_dag_ledger(run)
+  let count = @local.installed_plan_source_count(plan)
+  guard count > 0 &&
+    @local.installed_managed_preparation_admission_original(
       managed,
       self.prepared,
       self.start.request(),
     )
     is Some(admission) &&
-    @resources.prepared_run_native_capacity(
-      admission,
-      self.prepared,
-      @strategy.captured_dag_ledger(self.run.unwrap()),
-    )
+    @resources.prepared_run_native_capacity(admission, self.prepared, ledger)
     is Ok(basis) &&
-    @execution.preparation_array_representation(
-      1L,
-      sources.length().to_int64(),
-      true,
-    )
+    @execution.preparation_array_representation(1L, count.to_int64(), true)
     is Some(array) &&
     @execution.preparation_representation_cost(array) is Some(controls) else {
     return Err(ForeignOriginal)
@@ -121,11 +123,13 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
   if !fund(0L, 0L) {
     return Err(Start(FileWorkControlQuote))
   }
-  let captures = Array(capacity=sources.length())
+  let captures = Array(capacity=count)
   // A following Model slot in a restored Run keeps its authenticated File
   // snapshots. The claiming Read already owns those bytes.
   if self.source is RestoredWhole(_) {
-    guard previous is Some(claim) else { return Err(ForeignOriginal) }
+    guard previous is Some(claim) && claim.source_captures().length() == count else {
+      return Err(ForeignOriginal)
+    }
     for body in claim.source_captures() {
       match
         @publication_store.prepare_native_model_waiting_source_capture(body) {
@@ -135,37 +139,74 @@ fn NativeClientRelationFileWork::capture_model_waiting_sources(
     }
     return Ok(captures)
   }
-  guard self.whole_evidence is Some(evidence) else {
+  guard self.whole_evidence is Some(evidence) &&
+    self.source is Managed(_, capture_at, _) &&
+    evidence.originals.length() == count else {
     return Err(ForeignOriginal)
   }
   let domain = @publication.publication_contract_identity(self.definition)
   let mut retained = 0L
-  for index, source in sources {
-    guard evidence.captures.get(index) is Some(capture) &&
-      evidence.evidences.get(index) is Some(observation) &&
+  for index, original in evidence.originals {
+    guard evidence.evidences.get(index) is Some(observation) &&
       evidence.logicals.get(index) is Some(logical) else {
       return Err(ForeignOriginal)
     }
-    let input = match @rows.row_capture_source(capture) {
+    let input = match
+      capture_at(index).bind(value => value.original_input(ledger)) {
       Ok(input) => input
-      Err(issue) => return Err(Start(CaptureIdentity(issue)))
+      Err(issue) => return Err(Start(issue))
     }
-    match
-      prepare_whole_model_waiting_source_capture(
-        input,
-        source.capacity,
-        domain + "/" + index.to_string(),
-        observation,
-        logical,
-        evidence.started,
-        evidence.completed,
-        bytes => fund(retained, retained + bytes),
-        bytes => {
-          retained += bytes
-          fund(retained, retained)
-        },
-      ) {
-      Ok(saved) => captures.push(saved)
+    let binding = domain + "/" + index.to_string()
+    let keep = (additional, working) => {
+      guard @execution.checked_preparation_add_product(retained, additional, 1L)
+        is Some(total) &&
+        @execution.checked_preparation_add_product(retained, working, 1L)
+        is Some(peak) &&
+        fund(total, peak) else {
+        return false
+      }
+      retained = total
+      true
+    }
+    let saved = match original {
+      @host.Whole(expected) => {
+        guard @local.prepared_installed_managed_whole_source_capacity(
+            plan, index,
+          )
+          is Some(capacity) &&
+          physical_equal(
+            @local.installed_whole_source_original(capacity),
+            expected,
+          ) else {
+          return Err(ForeignOriginal)
+        }
+        prepare_whole_model_waiting_source_capture(
+          input,
+          capacity,
+          binding,
+          observation,
+          logical,
+          evidence.started,
+          evidence.completed,
+          bytes => keep(0L, bytes),
+          bytes => keep(bytes, bytes),
+        )
+      }
+      @host.Query(requirement) =>
+        prepare_query_model_waiting_source_capture(
+          input,
+          requirement,
+          binding,
+          observation,
+          logical,
+          evidence.started,
+          evidence.completed,
+          fund_export=keep,
+          fund_wire=keep,
+        )
+    }
+    match saved {
+      Ok(value) => captures.push(value)
       Err(issue) => return Err(issue)
     }
   }
