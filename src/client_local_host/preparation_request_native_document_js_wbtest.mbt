@@ -61,6 +61,61 @@ test "static native Request checks raw large JSON once and compiles only for exp
 }
 
 ///|
+test "completed static native Check discloses an omitted Source View only for the original visible selection" {
+  let (environment, visible, publication) = resident_source_regression_publication()
+  let document =
+    #|{"version":"actql/0.1","id":"static-default-source-view","stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","select":["id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"capture","result":"rows"}}}}
+  let (owner, input) = native_driver_parent(document)
+  prepare_request_native_document_check(
+    owner,
+    input,
+    document,
+    @frontend.Json,
+    None,
+    None,
+    environment,
+    publication,
+  )
+  let project = fn(wire) {
+    project_request_completed_check_outcome(
+      owner,
+      input,
+      wire,
+      "ctx:" + "a".repeat(64),
+      "program",
+      "rev:" + "b".repeat(64),
+      document.length(),
+      None,
+      0,
+      None,
+      0,
+      "corr:" + "c".repeat(32),
+      None,
+      original_document=Some(document),
+    )
+    .unwrap()
+    .unwrap()
+  }
+  let report = project(visible)
+  assert_true(report.contains("\"verdict\":\"verified\""), msg=report)
+  assert_false(report.contains("unresolved_protected"), msg=report)
+  let hidden = "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[]}"
+  let foreign = visible.replace(
+    old="sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+    new="sha256:" + "0".repeat(64),
+  )
+  for wire in [hidden, foreign] {
+    let report = project(wire)
+    assert_true(report.contains("\"verdict\":\"undetermined\""), msg=report)
+    assert_true(report.contains("unresolved_protected"), msg=report)
+  }
+  abort_request_preparation_after_cleanup(owner).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+}
+
+///|
 test "static native Request preserves Parameters-first malformed input and same typed refusal" {
   let (environment, publication) = request_query_publication_fixture()
   let (owner, input) = native_driver_parent("{ malformed input")

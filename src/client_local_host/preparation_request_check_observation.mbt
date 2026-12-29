@@ -720,8 +720,11 @@ fn[I] project_request_semantic_check_observation(
             parameters_bytes,
             correlation_ref,
             selector_namespace,
-            resolution=if outcome is @checked.Rejected(diagnostic) &&
-              @checked.diagnostic_category(diagnostic) is InvalidInput {
+            resolution=if outcome is @checked.Checked(_) ||
+              (
+                outcome is @checked.Rejected(diagnostic) &&
+                @checked.diagnostic_category(diagnostic) is InvalidInput
+              ) {
               registry.bind(@checked.parsed_check_source_resolution)
             } else {
               None
