@@ -1221,7 +1221,9 @@ export async function observeNativeInlineValuesJournalCapacity({project, cli, as
     }}], results: {rows: {from: 'v', fields: ['x']}}}],
     results: {answer0: {from: {stage: 'main', result: 'rows'}}}});
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-  type ObservedState = NativeRunState & {revision: number; result_available: boolean; next_action: unknown};
+  type ObservedState = NativeRunState & {
+    revision: number; updated_at: string; result_available: boolean; next_action: unknown;
+  };
   const digest = (wire: string) => createHash('sha256').update(wire).digest('hex');
   const observe = () => {
     const journal = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
@@ -1237,8 +1239,9 @@ export async function observeNativeInlineValuesJournalCapacity({project, cli, as
       const {state, ...original} = JSON.parse(stateOriginal) as {state: string; manifest: string; run_definition_cid: string};
       assert(typeof original.manifest === 'string' && typeof original.run_definition_cid === 'string');
       const savedRows = journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
-        WHERE namespace IN ('client_runs', 'public_index') ORDER BY namespace, record_key`).all();
-      assert.deepEqual(savedRows.map(value => value.namespace), ['client_runs', 'public_index']);
+        WHERE namespace IN ('client_run_execution_decisions', 'client_runs', 'public_index')
+        ORDER BY namespace, record_key`).all();
+      assert.deepEqual(savedRows.map(value => value.namespace), ['client_run_execution_decisions', 'client_runs', 'public_index']);
       return {
         submission: {key: row.record_key, identity: digest(JSON.stringify(submission)),
           binding: digest(JSON.stringify(original))},
@@ -1287,6 +1290,16 @@ export async function observeNativeInlineValuesJournalCapacity({project, cli, as
   assert.equal(observed.observed.stateRevision, saved.observed.stateRevision + 1);
   assert.equal(observed.observed.stateRevision, cold.revision);
   assert.notEqual(observed.observed.stateKey, saved.observed.stateKey);
+  // Availability has its own observation revision. Keep every other saved
+  // Run state field, including the physical stop, exactly as it was.
+  assert.deepEqual(observed.observed.state, {
+    ...saved.observed.state,
+    revision: cold.revision,
+    updated_at: cold.updated_at,
+    next_action: cold.next_action,
+    result_available: cold.result_available,
+    result_availability: cold.result_availability,
+  });
   assert.deepEqual(observed.observed.state, cold);
 
   const result = await command(['result', valuesRun.run_id, '--format', 'jsonl']);
