@@ -389,6 +389,7 @@ fn start_settled_whole_serialization_for_test(
   selected : ClientInstalledManagedSerializationPreparation,
   captured : @local.ManagedProviderInput,
   expected_rows : Int32,
+  check_growth~ : Bool = false,
 ) -> (ClientSerializationPrefix, @resources.Ledger) raise {
   let (provider, execution, measurement, capacity) = price_settled_whole_serialization_prefix(
     selected,
@@ -399,27 +400,71 @@ fn start_settled_whole_serialization_for_test(
     capacity.retained_bytes > selected.capacity.retained_bytes ||
     capacity.execution_bytes > selected.capacity.execution_bytes,
   )
-  let ledger = @resources.create_ledger({
-    planning_work: 10000,
-    attempts: 1,
-    holdings: 0,
-    transfer_bytes: 0L,
-    retained_bytes: 536870912L,
-    execution_bytes: 536870912L,
-  }).unwrap()
-  let reservation = @resources.reserve_attempt(
-    ledger,
-    0L,
+  let retained = Int64::max(
+    capacity.retained_bytes,
     selected.capacity.retained_bytes,
+  )
+  let working = Int64::max(
+    capacity.execution_bytes,
     selected.capacity.execution_bytes,
-    quantities=@resources.quantity_neutral_amounts(ledger),
-  ).unwrap()
+  )
+  let budget = 536870912L
+  assert_true(retained <= budget && working <= budget)
+  let reserve = fn(limit : Int64) {
+    let ledger = @resources.create_ledger({
+      planning_work: 10000,
+      attempts: 1,
+      holdings: 0,
+      transfer_bytes: 0L,
+      retained_bytes: budget,
+      execution_bytes: limit,
+    }).unwrap()
+    let reservation = @resources.reserve_attempt(
+      ledger,
+      0L,
+      selected.capacity.retained_bytes,
+      selected.capacity.execution_bytes,
+      quantities=@resources.quantity_neutral_amounts(ledger),
+    ).unwrap()
+    (ledger, reservation)
+  }
+  if check_growth {
+    assert_true(working > selected.capacity.execution_bytes)
+    let (short, original) = reserve(working - 1L)
+    let refusal = Ref(None)
+    assert_true(
+      @resources.grow_execution_reservation_capacity(
+        short,
+        original,
+        retained,
+        working,
+        refusal~,
+      )
+      is Err(ExecutionLimit),
+    )
+    let rejected = refusal.val.unwrap()
+    assert_eq(rejected.requested, rejected.available + 1L)
+    assert_eq(
+      @resources.reservation_capacity_amounts(short, original).unwrap(),
+      (selected.capacity.retained_bytes, selected.capacity.execution_bytes),
+    )
+    @resources.settle_reservation(short, original).unwrap()
+    assert_eq(@resources.ledger_usage(short).live_reservations, 0)
+  }
+  let (ledger, reservation) = reserve(
+    if check_growth {
+      working
+    } else {
+      budget
+    },
+  )
   @resources.grow_execution_reservation_capacity(
-    ledger,
-    reservation,
-    Int64::max(capacity.retained_bytes, selected.capacity.retained_bytes),
-    Int64::max(capacity.execution_bytes, selected.capacity.execution_bytes),
+    ledger, reservation, retained, working,
   ).unwrap()
+  assert_eq(
+    @resources.reservation_capacity_amounts(ledger, reservation).unwrap(),
+    (retained, working),
+  )
   let prefix = serialization_prefix_reservation(ledger, reservation)
   start_retained_serialization_prefix_provider(
     prefix,
@@ -478,7 +523,6 @@ async fn assert_whole_lag_serialization(
   adopted_rows~ : Int32,
   captured_rows~ : Int32,
   proven_peak~ : Int32,
-  priced_rows~ : Int32,
 ) -> Unit {
   let original = @json.parse(source_query_original_environment)
   let window = @json.parse(before_limit_standard_environment)
@@ -510,10 +554,13 @@ async fn assert_whole_lag_serialization(
   assert_eq(selected.execution.rows.max_rows, 100)
   assert_eq(
     settled_whole_serialization_row_bound(selected.sequence, [], [captured]),
-    Some((proven_peak, false)),
+    Some((proven_peak, true)),
   )
   let (prefix, ledger) = start_settled_whole_serialization_for_test(
-    selected, captured, priced_rows,
+    selected,
+    captured,
+    proven_peak,
+    check_growth=true,
   )
   let completed = finish_whole_serialization_prefix_for_test(prefix)
   assert_eq(@execution.completed_row_count(completed), proven_peak)
@@ -559,7 +606,7 @@ async fn assert_whole_lag_serialization(
 }
 
 ///|
-async test "Whole Serialization keeps a proven peak before an unproved Lag" {
+async test "Whole Serialization prices the proven Lag peak and refuses one byte less" {
   let text =
     #|{"version":"actql/0.1","id":"whole-window","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","assert_rows":{"unique_by":["id"]},"as":"keyed"},{"from":"keyed","analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"id"}}}},"as":"shifted"},{"serialize":{"format":"jsonl","fields":["id","previous"],"name":"lag.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":102,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
   let expected = StringBuilder()
@@ -573,7 +620,6 @@ async test "Whole Serialization keeps a proven peak before an unproved Lag" {
     adopted_rows=128,
     captured_rows=101,
     proven_peak=101,
-    priced_rows=128,
   )
   let lag =
     #|{"analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"last"},{"field":"metric","dir":"asc","nulls":"last"}],"functions":{"previous":{"fn":"lag","expr":{"field":"value"}}}}}
@@ -600,7 +646,6 @@ async test "Whole Serialization keeps a proven peak before an unproved Lag" {
     adopted_rows=100,
     captured_rows=51,
     proven_peak=102,
-    priced_rows=102,
   )
 }
 
