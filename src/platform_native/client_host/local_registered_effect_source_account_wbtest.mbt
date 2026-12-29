@@ -178,14 +178,22 @@ async test "registered Effect Source grants apply to the exact resource of one a
     Some(provider),
   ).unwrap()
   let scratch = 1024L
+  let initial = @execution.execution_capacity_execution_bytes(capacity) +
+    scratch
+  // Both received rows need roots even though only one survives the filter.
+  let roots = @execution.execution_capacity_inventory_add(
+    0L,
+    CursorRootSlots,
+    2L,
+    1,
+  ).unwrap()
   let ledger = @resources.create_ledger({
     planning_work: 0,
     attempts: 1,
     holdings: 1,
     transfer_bytes: 128L,
     retained_bytes: @execution.execution_capacity_retained_bytes(capacity),
-    execution_bytes: @execution.execution_capacity_execution_bytes(capacity) +
-    scratch,
+    execution_bytes: initial + roots,
   }).unwrap()
   let sends = Ref(0)
   let read = () => {
@@ -212,7 +220,15 @@ async test "registered Effect Source grants apply to the exact resource of one a
     let charge = @rows.charge_row_run_response_body(run, body).unwrap()
     @rows.accept_charged_row_run_page(run, charge, body).unwrap() |> ignore
     @rows.finish_row_run(run).unwrap()
+    // Reproduce the original fully committed ledger without a second read.
+    let occupied = @resources.reserve_capacity(ledger, 0L, roots).unwrap()
+    let full = @resources.ledger_usage(ledger)
+    let refusal = @rows.begin_row_capture(run)
+    let refused = @resources.ledger_usage(ledger)
+    @resources.settle_capacity(ledger, occupied).unwrap()
+    let before = @resources.ledger_usage(ledger)
     @rows.begin_row_capture(run).unwrap()
+    let funded = @resources.ledger_usage(ledger)
     let mut done = false
     for _ in 0..<100 {
       let (ready, _) = @rows.advance_row_capture(run, 64).unwrap()
@@ -221,7 +237,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
         break
       }
     }
-    (run, original, done)
+    (run, original, done, (full, refusal, refused, before, funded))
   }
   let current = fn(
     source : NativeLocalEffectSiteSource,
@@ -240,10 +256,24 @@ async test "registered Effect Source grants apply to the exact resource of one a
   assert_true(denied is Err(Authority(AuthorizationDenied)))
   assert_eq(sends.val, 0)
   assert_eq(@resources.ledger_usage(ledger).attempts, 0)
-  let (run, original, done) = read_current_registered_effect_source(
+  let (run, original, done, accounting) = read_current_registered_effect_source(
     () => current(authorized),
     () => read(),
   )
+  let (full, refusal, refused, before, funded) = accounting
+  assert_true(
+    refusal
+    is Err(
+      PhysicalCapacity(
+        { dimension: ExecutionLimit, requested, available: 0L, .. },
+      ),
+    ) &&
+    requested == roots,
+  )
+  assert_eq(refused, full)
+  assert_eq(before.reserved_execution_bytes, initial)
+  assert_eq(before.live_reservations, 1)
+  assert_eq(funded, { ..before, reserved_execution_bytes: initial + roots, })
   assert_true(done)
   assert_true(physical_equal(original, run))
   assert_eq(sends.val, 1)
@@ -260,5 +290,8 @@ async test "registered Effect Source grants apply to the exact resource of one a
   )
   assert_eq(@resources.ledger_usage(ledger).attempts, 1)
   @rows.close_accounted_row_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  let closed = @resources.ledger_usage(ledger)
+  assert_eq(closed.live_reservations, 0)
+  assert_eq(closed.reserved_execution_bytes, 0L)
+  assert_eq(closed.held_bytes, 0L)
 }
