@@ -24,7 +24,7 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 });
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
-  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest' | 'file-store' | 'declared' | 'declared-file-store' | 'csv' | 'csv-file-store',
+  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest' | 'file-store' | 'declared' | 'declared-file-store' | 'csv' | 'csv-file-store' | 'lookup-file-store' | 'declared-lookup-file-store',
   runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', omitExecutionSelection = false) {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
@@ -114,7 +114,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   if (sources !== undefined) {
     assert.equal(caseId, 'direct-project');
     const withStore = sources.endsWith('file-store');
-    if (sources === 'declared' || sources === 'declared-file-store') {
+    if (sources === 'lookup-file-store') account.entries.push(permit('ph1-content', 'contents', ['read'], 'local'));
+    if (sources === 'declared' || sources === 'declared-file-store' || sources === 'declared-lookup-file-store') {
       const {projectTemplateFiles} = await import('../../packages/native-cli/lib/project-template.mjs');
       const template = projectTemplateFiles('deal-review-mock');
       const driveOnly = (name: 'connectors.json' | 'mock/catalog.json') => {
@@ -123,7 +124,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       };
       const {drive} = JSON.parse(template['mock/data.json']);
       const [row] = drive.files.rows;
-      drive.files.rows = Array.from({length: 256}, (_, i) =>
+      if (sources === 'declared-lookup-file-store') account.entries.push(permit('ph1-lookup', 'contents', ['read'], 'drive'));
+      drive.files.rows = sources === 'declared-lookup-file-store' ? [{...row, name: 'first'}] : Array.from({length: 256}, (_, i) =>
         ({...row, id: 'item-' + i, name: i === 0 ? 'first' : 'other-' + i}));
       const data = join(project, 'drive.json');
       await write(data, {drive});
@@ -188,7 +190,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
 const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources, runtimeDirectory, selection] = process.argv.slice(2);
 assert(isAdoptedDirectModelCase(caseId));
 assert(sources === undefined || sources === 'file' || sources === 'file-rest' || sources === 'file-store' ||
-  sources === 'csv' || sources === 'csv-file-store' || sources === 'declared' || sources === 'declared-file-store');
+  sources === 'csv' || sources === 'csv-file-store' || sources === 'declared' || sources === 'declared-file-store' ||
+  sources === 'lookup-file-store' || sources === 'declared-lookup-file-store');
 assert(selection === undefined || selection === '--omit-execution-selection');
 await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory,
   selection === '--omit-execution-selection');

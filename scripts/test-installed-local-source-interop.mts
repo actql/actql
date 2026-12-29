@@ -4879,9 +4879,10 @@ async function checkProjectModelApproval() {
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       for (const variant of ['file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
-        'declared', 'declared-file-store', 'csv', 'csv-file-store'] as const) {
+        'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'declared-lookup-file-store'] as const) {
         const large = variant === 'large-file-store' || variant === 'large-file';
-        const declared = variant === 'declared' || variant === 'declared-file-store';
+        const lookup = variant.endsWith('lookup-file-store');
+        const declared = variant.startsWith('declared');
         const csv = variant === 'csv' || variant === 'csv-file-store';
         const sources = large ? 'file-store' : variant;
         const before = modelSends;
@@ -4905,7 +4906,12 @@ async function checkProjectModelApproval() {
           for (let i = 0; i < 254; i++) await writeFile(join(data, 'empty-' + i), '', {flag: 'wx'});
           assert.equal((await readdir(data)).length, 256);
         }
-        const select = declared ? "SELECT name AS id, name AS text FROM drive.files WHERE name = 'first'"
+        const select = lookup
+          ? declared
+            ? 'SELECT f.name AS id, f.name AS text FROM drive.files AS f JOIN drive.contents AS c USING (resource, version)'
+            : "SELECT f.path AS id, c.path AS text FROM LIST_FILES(local, paths => ['first']) AS f " +
+              'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version'
+          : declared ? "SELECT name AS id, name AS text FROM drive.files WHERE name = 'first'"
           : csv ? 'SELECT name AS id, name AS text FROM local.events WHERE id = 1'
           : large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
           : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])";
@@ -4916,9 +4922,23 @@ async function checkProjectModelApproval() {
               ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)'
             : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram));
+        const lookupOriginals = () => {
+          const db = new DatabaseSync(journal, {readOnly: true});
+          try {
+            const rows = db.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+              WHERE namespace IN ('client_lookup_activation_originals','client_lookup_page_originals')
+              ORDER BY namespace, record_key`).all();
+            assert.deepEqual(rows.map(row => row.namespace), ['client_lookup_activation_originals', 'client_lookup_page_originals']);
+            assert.equal(rows[0].record_key, rows[1].record_key);
+            return rows.map(row => [row.namespace, row.record_key, row.revision,
+              createHash('sha256').update(row.body as Uint8Array).digest('hex')]);
+          } finally {db.close();}
+        };
+        let originals: ReturnType<typeof lookupOriginals> | undefined;
         // The signing and cold processes cannot obtain the selected row again.
         const withdrawInput = async () => {
-          if (large || declared || csv) {
+          if (lookup) originals = lookupOriginals();
+          if (lookup || large || declared || csv) {
             const input = declared ? 'drive.json' : csv ? 'data/events.csv' : 'data/first';
             await rename(join(project, input), join(project, 'held-first'));
           }
@@ -5004,6 +5024,7 @@ async function checkProjectModelApproval() {
           assert.deepEqual(approved.value.ref, submitted.value.ref);
         }
         if (failure) throw failure;
+        if (lookup) assert.deepEqual(lookupOriginals(), originals);
         assert.equal(modelSends - before, 1);
         assert.equal(restGets, 0);
         const committed = store ? await stored() : undefined;
@@ -5021,6 +5042,7 @@ async function checkProjectModelApproval() {
         else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
+        if (lookup) assert.deepEqual(lookupOriginals(), originals);
         assert.equal(modelSends - before, 1);
         assert.equal(restGets, 0);
         report.push({projectModelApproval: name, runId, modelSends: modelSends - before, restGets, coldPid: cold.pid});
