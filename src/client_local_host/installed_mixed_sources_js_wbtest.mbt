@@ -145,7 +145,7 @@ test "Effect mixed Read owners retain the supplied port and packed Query on the 
 
 ///|
 #cfg(target="js")
-test "Effect DuckDB capture borrows only its own checked task alongside a Whole row port" {
+test "Effect registered query capture borrows only its own checked task alongside a Whole row port" {
   let loader = publication_test_loader(publication_test_url())
   for slot in 0..<2 {
     let row = 1 - slot
