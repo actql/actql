@@ -415,10 +415,23 @@ test "Native sink can pause on an offer and close without certifying delivery" {
   sink.close().unwrap()
   assert_true(sink.poll() is Err(Access(InvalidProgress)))
   assert_eq(offers.val, 1)
-  let status = store
-    .inspect_result_delivery(session.request.attempt_id)
+  let request = session.request
+  let saved = store
+    .with_publication_read(read => {
+      read.lookup_result_delivery({
+        namespace_id: request.namespace_id,
+        authority_scope_cid: request.authority_scope_cid,
+        run_definition_cid: request.run_definition_cid,
+        principal_id: request.principal_id,
+        purpose: request.purpose,
+        result_name: request.result_name,
+        attempt_id: request.attempt_id,
+      })
+    })
     .unwrap()
-  assert_eq(status.confirmed_bytes, 0L)
+    .unwrap()
+  let status = @publication.project_delivery_record(saved.record.unwrap()).unwrap()
+  assert_eq(status.confirmed_byte_count, 0L)
   assert_eq(status.result_delivery_receipt_cid, None)
   assert_true(store.close().unwrap())
 }

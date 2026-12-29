@@ -2731,19 +2731,37 @@ test "native formal delivery durably binds attempt receipt and success" {
     .unwrap()
   assert_eq(failure.state, "cancelled")
   assert_eq(failure.confirmed_bytes, 1L)
-  let durable_success = store
-    .inspect_result_delivery(success_attempt_id)
-    .unwrap()
+  let context = @publication.project_publication_request_context(
+    fixture.request,
+  ).unwrap()
+  let lookup = (selected_store : Store, attempt_id : String) => {
+    selected_store.with_publication_read(read => {
+      read.lookup_result_delivery({
+        namespace_id: context.namespace_id,
+        authority_scope_cid: context.authority_scope_cid,
+        run_definition_cid: context.run_definition_cid,
+        principal_id: "principal",
+        purpose: "download",
+        result_name: "answer",
+        attempt_id,
+      })
+    })
+  }
+  let saved_success = lookup(store, success_attempt_id).unwrap().unwrap()
+  let durable_success = @publication.project_delivery_record(
+    saved_success.record.unwrap(),
+  ).unwrap()
   assert_eq(durable_success.state, "succeeded")
   assert_eq(
     durable_success.result_delivery_receipt_cid,
     Some(success.result_delivery_receipt_cid),
   )
-  let durable_failure = store
-    .inspect_result_delivery(cancelled_attempt_id)
-    .unwrap()
+  let saved_failure = lookup(store, cancelled_attempt_id).unwrap().unwrap()
+  let durable_failure = @publication.project_delivery_record(
+    saved_failure.record.unwrap(),
+  ).unwrap()
   assert_eq(durable_failure.state, "cancelled")
-  assert_eq(durable_failure.confirmed_bytes, 1L)
+  assert_eq(durable_failure.confirmed_byte_count, 1L)
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 256L, 8L, 65536L).unwrap()
   let durable_schema_wire = reopened
@@ -2772,8 +2790,9 @@ test "native formal delivery durably binds attempt receipt and success" {
     )
     is Err(DeliveryGrantUsage(@publication.DeliveryGrantUsageExhausted)),
   )
+  let reopened_success = lookup(reopened, success_attempt_id).unwrap().unwrap()
   assert_eq(
-    reopened.inspect_result_delivery(success_attempt_id).unwrap().state,
+    @publication.project_delivery_record(reopened_success.record.unwrap()).unwrap().state,
     "succeeded",
   )
   reopened.reclaim_payload(info.material_generation_cid).unwrap()
@@ -2879,9 +2898,6 @@ test "native lookup keeps retained admission without a streaming record unresolv
   let after = store.database.read("result_read_grant_usage", grant_cid).unwrap()
   assert_eq(after.body, before.body)
   assert_eq(after.revision, before.revision)
-  assert_true(
-    store.inspect_result_delivery(attempt_id) is Err(Database(@sqlite.NotFound)),
-  )
   assert_true(store.close().unwrap())
 }
 

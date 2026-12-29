@@ -639,9 +639,22 @@ async fn local_client_source_publication_case(
   assert_eq(consumers, 1)
   assert_eq(cleanups, 1)
   if delivery_handoff {
-    let status = initial_store.inspect_result_delivery(
-      "native-cli-sink-after-reopen",
-    )
+    let lookup = (selected_store : @store.Store, attempt_id : String) => {
+      selected_store.with_publication_read(read => {
+        read.lookup_result_delivery({
+          namespace_id: "native-client-fixture",
+          authority_scope_cid: scope,
+          run_definition_cid: @publication.publication_contract_identity(
+            definition,
+          ),
+          principal_id: "fixture-principal",
+          purpose: "inspect",
+          result_name: "answer",
+          attempt_id,
+        })
+      })
+    }
+    let status = lookup(initial_store, "native-cli-sink-after-reopen")
     // The original Store was closed. Reopen its exact adopted file only to
     // collect already-issued reference facts; never create replacement data.
     assert_true(status is Err(@store.Closed))
@@ -653,8 +666,8 @@ async fn local_client_source_publication_case(
       8L,
       1000000L,
     ).unwrap()
-    let status = retained_store
-      .inspect_result_delivery("native-cli-sink-after-reopen")
+    let status = lookup(retained_store, "native-cli-sink-after-reopen")
+      .unwrap()
       .unwrap()
     for
       (key, value) in [
@@ -664,9 +677,17 @@ async fn local_client_source_publication_case(
         ),
         ("scope", scope),
         ("run", @publication.publication_contract_identity(definition)),
-        ("attempt", status.delivery_attempt_cid),
-        ("record", status.delivery_record_cid),
-        ("receipt", status.result_delivery_receipt_cid.unwrap()),
+        ("attempt", @publication.publication_contract_identity(status.attempt)),
+        (
+          "record",
+          @publication.publication_contract_identity(status.record.unwrap()),
+        ),
+        (
+          "receipt",
+          @publication.publication_contract_identity(
+            status.host_release_receipt.unwrap(),
+          ),
+        ),
         ("acquisitions", acquisitions.to_string()),
         ("consumers", consumers.to_string()),
         ("cleanups", cleanups.to_string()),
@@ -730,16 +751,21 @@ async fn local_client_source_publication_case(
       .unwrap()
     assert_eq(lost_admissions.val, 1)
     lost.close().unwrap()
-    let lost_status = retained_store
-      .inspect_result_delivery("native-cli-open-response-lost")
+    let lost_status = lookup(retained_store, "native-cli-open-response-lost")
       .unwrap()
-    assert_eq(lost_status.state, "streaming")
-    assert_eq(lost_status.confirmed_bytes, 0L)
-    assert_true(lost_status.result_delivery_receipt_cid is None)
+      .unwrap()
+    let lost_record = lost_status.record.unwrap()
+    let lost_projection = @publication.project_delivery_record(lost_record).unwrap()
+    assert_eq(lost_projection.state, "streaming")
+    assert_eq(lost_projection.confirmed_byte_count, 0L)
+    assert_true(lost_status.host_release_receipt is None)
     for
       (key, value) in [
-        ("lost_attempt", lost_status.delivery_attempt_cid),
-        ("lost_record", lost_status.delivery_record_cid),
+        (
+          "lost_attempt",
+          @publication.publication_contract_identity(lost_status.attempt),
+        ),
+        ("lost_record", @publication.publication_contract_identity(lost_record)),
       ] {
       database
       .insert("test_source_delivery_reference", key, @utf8.encode(value))

@@ -6799,64 +6799,6 @@ pub fn Store::read_saved_result_attempt_in_original(
 }
 
 ///|
-/// Reconcile the latest durable terminal or unresolved fact for one delivery
-/// occurrence after a process restart. This does not authorize a new delivery
-/// or imply that its source material remains available.
-pub fn Store::inspect_result_delivery(
-  self : Store,
-  attempt_id : String,
-) -> Result[NativeResultDeliveryStatus, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
-    if self.canonical_publication {
-      self.with_canonical_publication_snapshot(() => {
-        self.inspect_result_delivery_in_scope(store_read, attempt_id)
-      })
-    } else {
-      self.inspect_result_delivery_in_scope(store_read, attempt_id)
-    }
-  })
-}
-
-///|
-fn Store::inspect_result_delivery_in_scope(
-  self : Store,
-  store_read : @sqlite.NativeStoreRead,
-  attempt_id : String,
-) -> Result[NativeResultDeliveryStatus, NativePublicationStoreIssue] {
-  if self.closed {
-    return Err(Closed)
-  }
-  if self.retiring {
-    return Err(CleanupPending)
-  }
-  let attempt = match
-    read_result_delivery_attempt(store_read, self, attempt_id) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(Database(@sqlite.NotFound))
-    Err(issue) => return Err(issue)
-  }
-  let (record, _) = match
-    read_result_delivery_records(store_read, self, attempt) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard record is Some(record) else { return Err(Database(@sqlite.NotFound)) }
-  let projection = match
-    delivery_issuance(@publication.project_delivery_record(record)) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok({
-    delivery_attempt_cid: @publication.publication_contract_identity(attempt),
-    delivery_record_cid: @publication.publication_contract_identity(record),
-    state: projection.state,
-    confirmed_bytes: projection.confirmed_byte_count,
-    delivered_sha256: projection.delivered_sha256,
-    result_delivery_receipt_cid: projection.result_delivery_receipt_cid,
-  })
-}
-
-///|
 pub fn Store::reclaim_payload(
   self : Store,
   material_generation_cid : String,

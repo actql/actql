@@ -123,16 +123,6 @@ pub(all) struct NativeResultDeliveryFailure {
 }
 
 ///|
-pub(all) struct NativeResultDeliveryStatus {
-  delivery_attempt_cid : String
-  delivery_record_cid : String
-  state : String
-  confirmed_bytes : Int64
-  delivered_sha256 : String?
-  result_delivery_receipt_cid : String?
-}
-
-///|
 /// Retained immutable attempt plus optional latest facts. No record means
 /// unresolved delivery, not permission to reopen or resend. The Store does
 /// not grant disclosure authority; the Result access service supplies it.

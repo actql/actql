@@ -104,6 +104,17 @@ fn native_source_delivery_reader() -> Unit raise {
     result_name: "answer",
     attempt_id: "native-cli-sink-after-reopen",
   }
+  let lookup_original = (selected_attempt : String) => {
+    journal.lookup_submitted_result_delivery(
+      authority,
+      reference,
+      scope,
+      () => true,
+      1200.0,
+      service,
+      { ..selection, attempt_id: selected_attempt, },
+    )
+  }
   let lost_attempt = store
     .read_publication_contract("delivery_attempt", saved("lost_attempt"))
     .unwrap()
@@ -115,16 +126,7 @@ fn native_source_delivery_reader() -> Unit raise {
     .read("result_read_grant_usage", lost_grant)
     .unwrap()
   for _ in 0..<2 {
-    guard journal.lookup_submitted_result_delivery(
-        authority,
-        reference,
-        scope,
-        () => true,
-        1200.0,
-        service,
-        { ..selection, attempt_id: "native-cli-open-response-lost", },
-      )
-      is Ok(Some(lost)) &&
+    guard lookup_original("native-cli-open-response-lost") is Ok(Some(lost)) &&
       lost.record is Some(record) else {
       fail("lost opening was not reconciled to its original attempt")
     }
@@ -142,16 +144,7 @@ fn native_source_delivery_reader() -> Unit raise {
     assert_true(lost.host_release_receipt is None)
   }
   for _ in 0..<2 {
-    guard journal.lookup_submitted_result_delivery(
-        authority,
-        reference,
-        scope,
-        () => true,
-        1200.0,
-        service,
-        selection,
-      )
-      is Ok(Some(value)) &&
+    guard lookup_original(selection.attempt_id) is Ok(Some(value)) &&
       value.record is Some(record) &&
       value.host_release_receipt is Some(receipt) else {
       fail("original completed delivery was not restored")
@@ -174,30 +167,11 @@ fn native_source_delivery_reader() -> Unit raise {
   }
   allowed.val = false
   assert_true(
-    journal.lookup_submitted_result_delivery(
-      authority,
-      reference,
-      scope,
-      () => true,
-      1200.0,
-      service,
-      selection,
-    )
+    lookup_original(selection.attempt_id)
     is Err(@client.ResultAccess(@access.AccessDenied)),
   )
   allowed.val = true
-  assert_true(
-    journal.lookup_submitted_result_delivery(
-      authority,
-      reference,
-      scope,
-      () => true,
-      1200.0,
-      service,
-      { ..selection, attempt_id: "absent-original-attempt", },
-    )
-    is Ok(None),
-  )
+  assert_true(lookup_original("absent-original-attempt") is Ok(None))
   assert_eq(read_calls.val, 0)
   // Explicit reread creates a new read/grant, never a new Submission/Run.
   let new_attempt = @env.get_env_var(
@@ -284,8 +258,9 @@ fn native_source_delivery_reader() -> Unit raise {
   assert_eq(@utf8.decode(Bytes::from_array(output)), "{\"id\":3}\n")
   assert_eq(admissions.val, 1)
   sink.close().unwrap()
+  let original = lookup_original(selection.attempt_id).unwrap().unwrap()
   assert_eq(
-    store.inspect_result_delivery(selection.attempt_id).unwrap().delivery_record_cid,
+    @publication.publication_contract_identity(original.record.unwrap()),
     saved("record"),
   )
   guard journal.lookup(request, true) is Ok(@client.Retained(after)) else {
@@ -300,10 +275,12 @@ fn native_source_delivery_reader() -> Unit raise {
     .unwrap()
   assert_eq(lost_usage_after.body, lost_usage_before.body)
   assert_eq(lost_usage_after.revision, lost_usage_before.revision)
+  let lost = lookup_original("native-cli-open-response-lost").unwrap().unwrap()
   assert_eq(
-    store.inspect_result_delivery("native-cli-open-response-lost").unwrap().delivery_record_cid,
+    @publication.publication_contract_identity(lost.record.unwrap()),
     saved("lost_record"),
   )
+  assert_eq(read_calls.val, 0)
   audit.close_checked().unwrap()
   assert_true(store.close().unwrap())
   database.close_checked().unwrap()

@@ -588,14 +588,6 @@ pub fn ResultDelivery::close(
 }
 
 ///|
-pub fn Store::inspect_result_delivery(
-  _self : Store,
-  _attempt_id : String,
-) -> Result[NativeResultDeliveryStatus, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn Store::observe_saved_result_commit(
   _self : Store,
   _database : @sqlite.Database,

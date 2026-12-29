@@ -577,13 +577,40 @@ fn local_client_read_committed_result(
   assert_eq(complete.delivered_sha256, @sha.text_hex(expected).unwrap())
   // The physical lookup key is the original caller attempt ID. The formal
   // attempt CID is its contract identity, not a replacement lookup operation.
-  assert_true(
-    store.inspect_result_delivery(delivery.attempt_cid())
-    is Err(@store.Database(@sqlite.NotFound)),
-  )
+  let scope : @publication.DeliveryAttemptLookupScope = {
+    namespace_id: "native-client-fixture",
+    authority_scope_cid: @host.client_request_authority_scope_cid(request),
+    run_definition_cid: @publication.publication_contract_identity(definition),
+    principal_id: "fixture-principal",
+    purpose: "inspect",
+    result_name: name,
+    attempt_id: attempt,
+  }
+  let (by_cid, other_principal, saved) = store
+    .with_publication_read(read => {
+      Ok(
+        (
+          read.lookup_result_delivery({
+            ..scope,
+            attempt_id: delivery.attempt_cid(),
+          }),
+          read.lookup_result_delivery({
+            ..scope,
+            principal_id: "other-principal",
+          }),
+          read.lookup_result_delivery(scope),
+        ),
+      )
+    })
+    .unwrap()
+  assert_true(by_cid is Ok(None))
+  assert_true(other_principal is Ok(None))
+  let saved = saved.unwrap().unwrap()
   assert_eq(
-    store.inspect_result_delivery(attempt).unwrap().result_delivery_receipt_cid,
-    Some(complete.result_delivery_receipt_cid),
+    @publication.publication_contract_identity(
+      saved.host_release_receipt.unwrap(),
+    ),
+    complete.result_delivery_receipt_cid,
   )
   delivery.close().unwrap()
 }
