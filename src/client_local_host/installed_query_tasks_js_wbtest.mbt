@@ -87,6 +87,7 @@ fn installed_query_tasks_fixture(
   retained_provider~ : Bool = false,
   compiled_body~ : Bool = false,
   pending~ : Bool = false,
+  query_rows~ : Array[String]? = None,
   installed_input~ : @row_source_host.RowInputLimits? = None,
   file_query_page~ : @row_source_host.RowPageLimits? = None,
 ) -> InstalledQueryTasksFixture raise {
@@ -252,6 +253,9 @@ fn installed_query_tasks_fixture(
   } else {
     None
   }
+  let supplied = query_rows.map(rows => @utf8.encode("[" + rows.join(",") + "]"))
+  let page_bytes = supplied.map(bytes => bytes.length()).unwrap_or(4096)
+  let page_rows = query_rows.map(rows => rows.length()).unwrap_or(3)
   let factory = _ => []
   let plan = prepare_installed_managed_capture_plan(
     prepared,
@@ -263,8 +267,8 @@ fn installed_query_tasks_fixture(
         None => installed_row_capture_capacity(acquisition).unwrap()
       }
     }),
-    Array::make(count, 4096L),
-    Array::make(count, 4096L),
+    Array::make(count, page_bytes.to_int64()),
+    Array::make(count, page_bytes.to_int64()),
     contracts,
     values,
     fragment,
@@ -338,8 +342,8 @@ fn installed_query_tasks_fixture(
           Some(original),
           "query-original-" + index.to_string(),
           verify,
-          4096L,
-          4096L,
+          page_bytes.to_int64(),
+          page_bytes.to_int64(),
         )
       None =>
         start_installed_source_read_rows(
@@ -347,11 +351,11 @@ fn installed_query_tasks_fixture(
           acquisition,
           "query-original-" + index.to_string(),
           verify,
-          4096L,
-          4096L,
+          page_bytes.to_int64(),
+          page_bytes.to_int64(),
         )
     }).unwrap()
-    @row_source_host.begin_row_run(source, 4096, 3, 3).unwrap()
+    @row_source_host.begin_row_run(source, page_bytes, page_rows, page_rows).unwrap()
     (source, acquisition)
   }
   let retain_page = fn(source, acquisition, page) {
@@ -383,17 +387,19 @@ fn installed_query_tasks_fixture(
   }
   let acquire = fn(index, slot) raise {
     let (source, acquisition) = open_read(index, slot)
-    let page = @utf8.encode(
-      if original_filter {
-        // Schema-directed int64 wire after Native's document projection.
-        // This page is scan DATA, not a fabricated filtered output.
-        "[{\"account_id\":\"001Acme\",\"active_users\":\"4\",\"trend\":\"down\"},{\"account_id\":\"001Globex\",\"active_users\":\"12\",\"trend\":\"flat\"}]"
-      } else if index == 0 {
-        "[{\"id\":1},{\"id\":2}]"
-      } else {
-        "[{\"id\":2},{\"id\":3}]"
-      },
-    )
+    let page = supplied.unwrap_or_else(() => {
+      @utf8.encode(
+        if original_filter {
+          // Schema-directed int64 wire after Native's document projection.
+          // This page is scan DATA, not a fabricated filtered output.
+          "[{\"account_id\":\"001Acme\",\"active_users\":\"4\",\"trend\":\"down\"},{\"account_id\":\"001Globex\",\"active_users\":\"12\",\"trend\":\"flat\"}]"
+        } else if index == 0 {
+          "[{\"id\":1},{\"id\":2}]"
+        } else {
+          "[{\"id\":2},{\"id\":3}]"
+        },
+      )
+    })
     if retained_provider {
       retain_page(source, acquisition, page) |> ignore
     }
@@ -402,8 +408,9 @@ fn installed_query_tasks_fixture(
     let before_capture = @resources.ledger_usage(parent.ledger)
     @row_source_host.begin_row_capture(source).unwrap()
     let mut complete = false
+    let quantum = if supplied is Some(_) { 1024 } else { 1 }
     for _ in 0..<1000 {
-      if @row_source_host.advance_row_capture(source, 1).unwrap().0 {
+      if @row_source_host.advance_row_capture(source, quantum).unwrap().0 {
         complete = true
         break
       }
@@ -3331,5 +3338,45 @@ test "the common Query collector returns workspace for the selected catalog slot
     is None,
   )
   assert_true(prepared_installed_catalog_query_capacity(plan, 1) is None)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
+test "Query Compute grows its original workspace for 5005 ordered rows and releases the same Ledger" {
+  let count = 5005
+  let rows = Array::makei(count, i => "{\"id\":" + (count - i).to_string() + "}")
+  let document = checked_file_placement_document.replace(
+    old="\"filter\":\"id > 1\"",
+    new="\"from\":\"rows\",\"sort\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"first\"}]",
+  )
+  let value = installed_query_tasks_fixture(
+    document~,
+    request_protocols=true,
+    installed_input=Some(
+      installed_row_input_policy(10001, 1048576, 400000, 32, 10001),
+    ),
+    query_rows=Some(rows),
+  )
+  assert_true(value.plan.whole_sources.is_empty())
+  let initial = value.plan.capacity_plan.execution.rows.operation_entries
+  assert_true(initial < 2 * count)
+  let before = @resources.ledger_usage(value.ledger)
+  let execution = execute_installed_captured_local_tasks_guarded(
+    value.owner,
+    value.plan.prepared,
+    value.plan.request,
+    value.setup,
+    value.captures,
+    1024,
+    10000,
+    () => true,
+  ).unwrap()
+  let actual = execution.rows().unwrap()
+  assert_eq(actual.length(), count)
+  for i, row in actual {
+    assert_eq(row, rows[count - i - 1])
+  }
+  assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts + 1)
+  assert_true(execution.close())
   close_installed_query_tasks_fixture(value)
 }
