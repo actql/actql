@@ -80,8 +80,8 @@ cover signed approval, cancellation, settlement and Result reread.
 - [The conformance build](build.mts) checks resolved inputs and reports raw
   and gzip sizes for the test bundle. The [Core probes](core-conformance.test.mts)
   exercise control history, a lost Journal COMMIT reply, acknowledged Result
-  bytes and authorized Catalog aliases. The [phase audit](phase-audit.test.mts)
-  checks that pure phases cannot start external work.
+  bytes and authorized Catalog aliases. The [Workerd tests](runtime.test.mts)
+  check that planning starts no work or outbound requests.
 
 The loader verifies the pinned MoonBit entropy declaration before replacing
 it with the Host's signed 32-bit seed. That seed controls physical hash layout.
