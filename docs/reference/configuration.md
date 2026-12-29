@@ -198,6 +198,10 @@ A valid local candidate always runs locally. The Host considers a matching
 estimate only when local preparation has no candidate, and still applies the
 existing Site authorization, capacity, and Transfer checks.
 
+In v0.0.3, File Compute selected for Local runs within the Local memory
+budget and returns a capacity refusal if it exceeds that budget. Selecting
+a separate Site based on insufficient Local memory is planned for v0.0.4.
+
 Set `receiver_limits` independently on `input_transfer` and
 `output_transfer` from the corresponding receiver's existing settings.
 The decimal strings `max_bytes` and `max_objects` name the receiver's
