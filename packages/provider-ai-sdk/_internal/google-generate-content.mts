@@ -1,6 +1,6 @@
 import {createGoogle} from '@ai-sdk/google';
 import {isDeepStrictEqual} from 'node:util';
-import type {RegisteredRequestOptions, RegisteredRequestRoute, RegisteredSdk} from './model-port.mjs';
+import type {RegisteredRequestOptions, RegisteredRequestRoute, SdkLanguageModel} from './intercepted-request.mjs';
 
 const supportedModel = 'gemini-2.5-flash';
 export const sdkProvider = 'google.generative-ai';
@@ -11,7 +11,7 @@ export const credentialBinding = Object.freeze({reference: 'GOOGLE_GENERATIVE_AI
   prefix: '', placeholder: 'actql-unbound-google-key'});
 
 export function createLanguageModel(factory: typeof createGoogle, modelId: string,
-  fetch: typeof globalThis.fetch, route: RegisteredRequestRoute): ReturnType<RegisteredSdk['createLanguageModel']> {
+  fetch: typeof globalThis.fetch, route: RegisteredRequestRoute): SdkLanguageModel {
   if (factory !== createGoogle || route.endpoint !== credentialBinding.endpoint ||
       route.apiMode !== 'generate_content' || modelId !== supportedModel) {
     throw new TypeError('InvalidRegisteredGoogleGenerateContent');

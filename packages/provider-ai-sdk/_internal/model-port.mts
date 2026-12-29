@@ -16,15 +16,8 @@ type ReadDecoded = (original: unknown, receipt: unknown, bytes: Uint8Array) => u
 type ProjectionBounds = Readonly<{maxBytes: number; maxDepth: number; maxFrames: number; maxNodes: number; maxWork: number}>;
 type SdkPreparation = Parameters<typeof prepareRegisteredSdkLanguageModel>[0];
 type SdkOptions = LanguageModelV4CallOptions;
-export type RegisteredRequestOptions = Readonly<{
-  prompt: readonly [{role: 'system'; content: string},
-    {role: 'user'; content: readonly [{type: 'text'; text: string}]}];
-  responseFormat: Readonly<{name?: string; schema?: unknown}>;
-  temperature?: number; topP?: number; maxOutputTokens?: number; seed?: number;
-}>;
-export type RegisteredRequestRoute = Readonly<{modelId: string; apiMode: string; endpoint: string}>;
 type SdkCapabilitySupport = 'supported' | 'experimental' | 'unsupported' | 'unavailable';
-export type RegisteredSdk = Readonly<{
+type RegisteredSdk = Readonly<{
   route: Readonly<{providerId: string; selector: string; modelId: string; apiMode: string; endpoint: string}>;
   structuredCapability: Readonly<{operation:'structured_generate'; adapter: SdkCapabilitySupport; model: SdkCapabilitySupport}>;
   sdkPackage: string; sdkVersion: string; lockArtifactCid: string; adapterArtifactCid: string; sdkArtifactCid: string;
@@ -123,7 +116,7 @@ export function createSdkStructuredModelPreflight(options: StructuredInput, admi
       profile, installation, start, readDecoded), readReportedUsage, readReportedResponse);
 }
 
-export function sdkProjectionBounds(limits: ProjectionBounds, invalid: string) {
+function sdkProjectionBounds(limits: ProjectionBounds, invalid: string) {
   const fields = ['maxBytes', 'maxDepth', 'maxFrames', 'maxNodes', 'maxWork'] as const;
   if (limits === null || typeof limits !== 'object' || Array.isArray(limits) ||
       Object.keys(limits).sort().join(',') !== fields.join(',') ||

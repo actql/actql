@@ -1,7 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import type {createOpenAI} from '@ai-sdk/openai';
 import type {RegisteredRequestOptions, RegisteredRequestRoute}
-  from '../../../packages/provider-ai-sdk/_internal/model-port.mjs';
+  from '../../../packages/provider-ai-sdk/_internal/intercepted-request.mjs';
 
 const baseURL = 'https://api.openai.com/v1';
 export const sdkProvider = 'openai.chat';

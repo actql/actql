@@ -1,6 +1,6 @@
 import {createOpenAI} from '@ai-sdk/openai';
 import {isDeepStrictEqual} from 'node:util';
-import type {RegisteredRequestOptions, RegisteredRequestRoute} from './model-port.mjs';
+import type {RegisteredRequestOptions, RegisteredRequestRoute} from './intercepted-request.mjs';
 
 export const sdkProvider = 'openai.responses';
 export const optionNamespace = 'openai';

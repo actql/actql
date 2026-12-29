@@ -14,6 +14,14 @@ export type ReportedResponse = (body: unknown) => Readonly<{
   metadataName?: unknown; metadataValue?: unknown;
 }> | undefined;
 
+export type RegisteredRequestOptions = Readonly<{
+  prompt: readonly [{role: 'system'; content: string},
+    {role: 'user'; content: readonly [{type: 'text'; text: string}]}];
+  responseFormat: Readonly<{name?: string; schema?: unknown}>;
+  temperature?: number; topP?: number; maxOutputTokens?: number; seed?: number;
+}>;
+export type RegisteredRequestRoute = Readonly<{modelId: string; apiMode: string; endpoint: string}>;
+
 type ResponseLimits = Parameters<typeof fixedInferResponseLimits>[0];
 type FixedResponseLimits = ReturnType<typeof fixedInferResponseLimits>;
 type PhysicalResponse = Parameters<typeof readBoundedInferResponse>[0];
@@ -21,7 +29,7 @@ type RawResponse = Awaited<ReturnType<typeof readBoundedInferResponse>>;
 type SavedSdkResponse = Readonly<{receipt?: unknown; bytes?: Uint8Array}>;
 // Each selected SDK has its own V4 result surface. The transport retains
 // that original as opaque until the separately checked decoder consumes it.
-type SdkLanguageModel = Pick<LanguageModelV4, 'specificationVersion' | 'provider' | 'modelId'> & {
+export type SdkLanguageModel = Pick<LanguageModelV4, 'specificationVersion' | 'provider' | 'modelId'> & {
   doGenerate(options: LanguageModelV4CallOptions): PromiseLike<unknown>;
 };
 type RegisteredSdkInput = Readonly<{

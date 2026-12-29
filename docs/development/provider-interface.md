@@ -14,14 +14,14 @@ and Unit Option are not generalized to diagnostic enum tags.
 
 | Attribute | Existing authority and executable reference |
 | --- | --- |
-| Responsibility | `src/model_execution/physical_call_request.mbt`; Provider `_internal/model-port.mjs`: `start`, `poll`, `cleanup` |
-| Inputs/outputs | `adapters/host-common/model-original-materials.mts.in`: `admitHTTPOriginalMaterials`; HTTP `original-chat-request.mjs`: `prepareOriginalHttpChatRequest`; registered SDK `model-port.mts`: `createAdmittedRegisteredSdkPreflight` |
-| Identity | `packages/provider-http/original-materials.test.mjs`: `actual HTTP Common readers`; `packages/provider-ai-sdk/projection-preflight.test.mjs`: nominal profile checks |
-| Ownership | `src/model_execution/raw_capture_save.mbt`; `adapters/host-node/infer-evaluation-public.test.mjs`: two fixed calls and cold settlement; Provider `_internal/model-port.mjs`: `rawCaptureBinder`, `cleanupRaw` |
-| Synchronization | `packages/provider-http/model-port.test.mjs`; `packages/provider-ai-sdk/model-port.test.mjs`; SDK `_internal/shared-registered-call.mts`: `poll`, `retireUnentered` |
-| Failure | Provider `_internal/model-port.mjs`: `failure`, `reconcileRaw`; `packages/provider-ai-sdk/model-port-retirement.test.mjs`: `failed save` |
-| Cancellation | Provider `_internal/model-port.mjs`: `abort`, `cleanup`; `packages/provider-http/model-port.test.mjs`: `cancellation` |
-| Resources | Provider `_internal/model-port.mjs`: `requestLimits`, `responseLimits`; SDK `_internal/model-port.mts`: `projectionLimits`; SDK `model-port-retirement.test.mjs` |
+| Responsibility | `src/model_execution/physical_call_request.mbt`; HTTP `_internal/model-port.mjs`: `start`, `poll`, `cleanup`; SDK `_internal/shared-registered-call.mts`: `prepareSharedRegisteredSdkCall` |
+| Inputs/outputs | `adapters/host-common/model-original-materials.mts.in`: `admitHTTPOriginalMaterials`; HTTP `original-chat-request.mjs`: `prepareOriginalHttpChatRequest`; registered SDK `shared-registered-call.mts`: `prepareSharedRegisteredSdkCall` |
+| Identity | `packages/provider-http/original-materials.test.mjs`: `actual HTTP Common readers`; `packages/provider-ai-sdk/request-preparation.test.mjs`: registered route and installed credential checks |
+| Ownership | `src/model_execution/raw_capture_save.mbt`; `adapters/host-node/infer-evaluation-public.test.mjs`: two fixed calls and cold settlement; SDK `shared-registered-call.mts`: `confirmSaved`, `readDecoded` |
+| Synchronization | `packages/provider-http/model-port.test.mjs`; `packages/provider-ai-sdk/request-preparation.test.mjs`; SDK `_internal/shared-registered-call.mts`: `poll`, `retireUnentered` |
+| Failure | HTTP `_internal/model-port.mjs`: `failure`, `reconcileRaw`; SDK `saved-raw-ownership.test.mjs`: foreign and unconfirmed Raw refusal |
+| Cancellation | HTTP `_internal/model-port.mjs`: `abort`, `cleanup`; SDK `shared-registered-call.mts`: `cancel`, `retireUnentered` |
+| Resources | HTTP `_internal/model-port.mjs`: `requestLimits`, `responseLimits`; SDK `shared-registered-call.mts`: `request` and `response` limits |
 | Extension | `scripts/generate-js-compiler-bindings.mjs`: `generateCompilerBindings`; `scripts/generate-model-original-materials.mjs`; `scripts/provider-entrypoints.test.mjs` |
 | Verification | `scripts/js-compiler-binding-runtime.test.mjs`; `scripts/model-original-materials.test.mjs`; HTTP `original-materials.test.mts`, `model-port.test.mts`; SDK `model-port.test.mjs`, `saved-raw-ownership.test.mjs`, `shared-registration.test.mjs` |
 

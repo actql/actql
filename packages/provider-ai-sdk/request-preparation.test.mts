@@ -8,7 +8,7 @@ import {once} from 'node:events';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import tls from 'node:tls';
-import type {RegisteredRequestOptions} from './_internal/model-port.mjs';
+import type {RegisteredRequestOptions} from './_internal/intercepted-request.mjs';
 import type {LanguageModelV4, LanguageModelV4CallOptions} from '@ai-sdk/provider';
 import type {JSONSchema7} from 'json-schema';
 import {isDeepStrictEqual} from 'node:util';

@@ -1,6 +1,6 @@
 import {createAnthropic} from '@ai-sdk/anthropic';
 import {isDeepStrictEqual} from 'node:util';
-import type {RegisteredRequestOptions, RegisteredRequestRoute, RegisteredSdk} from './model-port.mjs';
+import type {RegisteredRequestOptions, RegisteredRequestRoute, SdkLanguageModel} from './intercepted-request.mjs';
 
 export const sdkProvider = 'anthropic.messages';
 export const optionNamespace = 'anthropic';
@@ -9,7 +9,7 @@ export const credentialBinding = Object.freeze({reference: 'ANTHROPIC_API_KEY', 
   endpoint: 'https://api.anthropic.com/v1/messages', prefix: '', placeholder: 'actql-unbound-anthropic-key'});
 
 export function createLanguageModel(factory: typeof createAnthropic, modelId: string,
-  fetch: typeof globalThis.fetch, route: RegisteredRequestRoute): ReturnType<RegisteredSdk['createLanguageModel']> {
+  fetch: typeof globalThis.fetch, route: RegisteredRequestRoute): SdkLanguageModel {
   if (factory !== createAnthropic || route.endpoint !== credentialBinding.endpoint ||
       route.apiMode !== 'messages' || modelId !== 'claude-sonnet-4-6') {
     throw new TypeError('InvalidRegisteredAnthropicMessages');

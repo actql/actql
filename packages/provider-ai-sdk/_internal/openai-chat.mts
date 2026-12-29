@@ -1,7 +1,7 @@
 import * as openai from '@ai-sdk/openai';
 import * as providerUtils from '@ai-sdk/provider-utils';
 import {isDeepStrictEqual} from 'node:util';
-import type {RegisteredRequestOptions, RegisteredRequestRoute} from './model-port.mjs';
+import type {RegisteredRequestOptions, RegisteredRequestRoute} from './intercepted-request.mjs';
 
 const createOpenAI=openai.createOpenAI;
 // The actual builder's module originals, never caller DATA, a source hash or

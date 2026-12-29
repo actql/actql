@@ -31,7 +31,6 @@
     "_internal/local-model-http-transport.mjs",
     "_internal/mistral-chat.d.mts",
     "_internal/mistral-chat.mjs",
-    "_internal/model-port.d.mts",
     "_internal/normal-openai-chat.d.mts",
     "_internal/normal-openai-chat.mjs",
     "_internal/openai-chat.d.mts",
