@@ -2367,10 +2367,21 @@ async function checkCsvCliRecovery(project: string, directory: string, env: Node
   assert.deepEqual(result(next.run_id, 'answer'), [{n: 42}]);
 }
 
+// Run each check in order on its adopted Host, even after a sibling fails.
+async function collectCsvCheck<T>(failures: Error[], label: string, check: () => T | Promise<T>) {
+  try {
+    return await check();
+  } catch (cause) {
+    failures.push(new Error('Project CSV ' + label, {cause}));
+    return undefined;
+  }
+}
+
 async function checkProjectCsvRecovery() {
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
-  for (const count of [4097, 5000, 10001]) {
+  const failures: Error[] = [];
+  const check = async (count: number) => {
     const project = join(scratch.path, 'csv-return-' + count);
     const directory = join(project, '.actql');
     const configuration = join(project, 'actql.config.json');
@@ -2398,12 +2409,17 @@ async function checkProjectCsvRecovery() {
     ]);
     child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: directory})],
       project, env, 'csv-return-adopt-' + count);
-    await checkCsvCliRecovery(project, directory, env, String(count), expected,
-      count === 10001 ? /row execution limit/u : undefined);
-    child(['--input-type=module', '-e', localProjectCsvExtent, directory, program, expectedFile,
-      count === 10001 ? 'row-limit' : 'recover', join(project, 'sdk.json')], consumer, env, 'csv-return-sdk-' + count);
+    await collectCsvCheck(failures, count + ' CLI', () => checkCsvCliRecovery(project, directory, env,
+      String(count), expected, count === 10001 ? /row execution limit/u : undefined));
+    await collectCsvCheck(failures, count + ' SDK', () => child(['--input-type=module', '-e',
+      localProjectCsvExtent, directory, program, expectedFile, count === 10001 ? 'row-limit' : 'recover',
+      join(project, 'sdk.json')], consumer, env, 'csv-return-sdk-' + count));
     assert.deepEqual(countSourceCredentialJournalEntries(directory), {grants: 0, uses: 0, claims: 0});
+  };
+  for (const count of [4097, 5000, 10001]) {
+    await collectCsvCheck(failures, count + ' fixture', () => check(count));
   }
+  if (failures.length) throw new AggregateError(failures, 'Installed CSV recovery failed');
 }
 
 async function checkLocalProjectCsvExtent() {
@@ -2449,26 +2465,30 @@ async function checkLocalProjectCsvExtent() {
   const sdkCall = (action: string, handoff: string, state = directory) => child(['--input-type=module', '-e', localProjectCsvExtent,
     state, program, expectedFile, action, handoff, ...(state === directory ? [] : [source])], consumer, env, 'csv-extent-sdk-' + action + (state === directory ? '' : '-limited'));
 
-  const checked = cliCall('check', ['check', '--format', 'sql', '--program-file', basename(program), '--json']);
-  assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
-  const submission = 'cli-submission.json';
-  const epoch = cliCall('new-submission', ['new-submission', '--request-id', 'large-project-csv']);
-  await writeFile(join(project, submission), epoch.stdout, {flag: 'wx'});
-  const native = cliCall('run', ['run', '--format', 'sql', '--program-file', basename(program), '--json',
-    '--submission-ref-file', submission, '--operation-attempt-id', 'large-project-csv']);
-  const nativeState = JSON.parse(native.stdout);
-  assert.equal(nativeState.status, 'succeeded');
-  assert.equal(nativeState.control.physical_stop, 'confirmed');
-  assert.deepEqual(countSourceCredentialJournalEntries(directory), noSourceCredentials);
-  const status = cliCall('status', ['status', nativeState.run_id, '--json']);
-  assert.notEqual(status.pid, native.pid);
-  assertSourceAvailability(nativeState, JSON.parse(status.stdout), ['main'], true);
-  const lookup = JSON.parse(cliCall('lookup', ['lookup-submission', '--submission-ref-file', submission]).stdout);
-  assert.equal(lookup.phase, 'ready');
+  const failures: Error[] = [];
+  const initial = await collectCsvCheck(failures, 'original extent', async () => {
+    const checked = cliCall('check', ['check', '--format', 'sql', '--program-file', basename(program), '--json']);
+    assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
+    const submission = 'cli-submission.json';
+    const epoch = cliCall('new-submission', ['new-submission', '--request-id', 'large-project-csv']);
+    await writeFile(join(project, submission), epoch.stdout, {flag: 'wx'});
+    const native = cliCall('run', ['run', '--format', 'sql', '--program-file', basename(program), '--json',
+      '--submission-ref-file', submission, '--operation-attempt-id', 'large-project-csv']);
+    const nativeState = JSON.parse(native.stdout);
+    assert.equal(nativeState.status, 'succeeded');
+    assert.equal(nativeState.control.physical_stop, 'confirmed');
+    assert.deepEqual(countSourceCredentialJournalEntries(directory), noSourceCredentials);
+    const status = cliCall('status', ['status', nativeState.run_id, '--json']);
+    assert.notEqual(status.pid, native.pid);
+    assertSourceAvailability(nativeState, JSON.parse(status.stdout), ['main'], true);
+    const lookup = JSON.parse(cliCall('lookup', ['lookup-submission', '--submission-ref-file', submission]).stdout);
+    assert.equal(lookup.phase, 'ready');
 
-  const sdkFile = join(project, 'sdk-run.json');
-  const sdk = sdkCall('submit', sdkFile);
-  assert.deepEqual(countSourceCredentialJournalEntries(directory), noSourceCredentials);
+    const sdkFile = join(project, 'sdk-run.json');
+    const sdk = sdkCall('submit', sdkFile);
+    assert.deepEqual(countSourceCredentialJournalEntries(directory), noSourceCredentials);
+    return {epoch, native, nativeState, lookup, sdkFile, sdk};
+  });
   // The smaller budget belongs to its own adopted Run. Keep the Project,
   // connectors, source bytes and program identical across the two admissions.
   const limited = join(project, 'limited');
@@ -2496,9 +2516,13 @@ async function checkLocalProjectCsvExtent() {
   await adoptNativeLocalForTest({runtime: platformPackage, directory: limited, configurationDirectory: source,
     environment: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')}});
   const smallFile = join(project, 'sdk-small.json');
-  const small = sdkCall('small', smallFile, limited);
-  await writeFile(join(source, 'csv-return.sql'), await readFile(program), {flag: 'wx'});
-  await checkCsvCliRecovery(source, limited, env, 'limited', [], /execution_bytes/u);
+  const small = await collectCsvCheck(failures, 'limited SDK', () => sdkCall('small', smallFile, limited));
+  await collectCsvCheck(failures, 'limited CLI', async () => {
+    await writeFile(join(source, 'csv-return.sql'), await readFile(program), {flag: 'wx'});
+    await checkCsvCliRecovery(source, limited, env, 'limited', [], /execution_bytes/u);
+  });
+  if (!initial || !small || failures.length) throw new AggregateError(failures, 'Installed CSV extent failed');
+  const {epoch, native, nativeState, lookup, sdkFile, sdk} = initial;
   const originals = [
     {ref: lookup.ref, submissionRef: JSON.parse(epoch.stdout), runId: nativeState.run_id, refused: false},
     JSON.parse(await readFile(sdkFile, 'utf8')),
