@@ -14,6 +14,7 @@ fn finish_ended_holder_physical_fixture(holder : RunningHolder) -> Unit raise {
 fn ended_holder_physical_fixture(
   label : String,
   script : String,
+  wait_for_exit~ : Bool = true,
 ) -> (RunningHolder, @slot.NativeExecutorSlot, String) raise {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_EXECUTOR_SLOT_ROOT") is Some(root) else {
     fail("selected ended-holder cases require an owned isolated slot Root")
@@ -40,7 +41,9 @@ fn ended_holder_physical_fixture(
   .unwrap()
   let child = original.child().unwrap()
   let channel = original.channel().unwrap()
-  assert_true(child.wait(true).unwrap() is Some(_))
+  if wait_for_exit {
+    assert_true(child.wait(true).unwrap() is Some(_))
+  }
   let request = holder_custody_test_request("original-task", label)
   let holder : RunningHolder = {
     spawn_custody: original,
@@ -242,6 +245,46 @@ test "ended holder failed Journal open retains original cleanup before status ob
   assert_true(retry_control_replay_journal_cleanup(original.journal))
   assert_true(original.journal.val is None)
   assert_true(failure.issue() is @journal.Physical(@sqlite.DatabaseOpen(_)))
+  assert_true(probe.close())
+  finish_ended_holder_physical_fixture(holder)
+}
+
+///|
+test "terminal controller ends holder input before waiting for exit without inferring report ACK" {
+  let (holder, probe, _) = ended_holder_physical_fixture(
+    "terminal-holder-eof",
+    "if read token; then exit 1; fi; exit 0",
+    wait_for_exit=false,
+  )
+  assert_true(holder.child.wait(false) is Ok(None))
+  assert_true(probe.try_acquire() == Ok(false))
+  let mut observed = None
+  for _ in 0..<100 {
+    observed = poll_terminal_holder(holder)
+    if observed is Some(_) {
+      break
+    }
+    @slot.native_wait_milliseconds(50)
+  }
+  let ended = observed.unwrap()
+  assert_true(holder.child.wait(false) is Ok(Some(Exited(0))))
+  assert_true(physical_equal(ended.original.channel, holder.channel))
+  assert_true(ended.channel is ChannelDescriptorsRetired)
+  assert_true(ended.process_retirement is HolderStopPending)
+  assert_true(ended.report_evidence is OriginalStatusPending)
+  assert_false(
+    ended_holder_can_leave_window(ended, probe, Ref(ControlSlotPending)),
+  )
+  assert_true(retire_ended_holder_process(ended))
+  assert_true(probe.try_acquire() == Ok(true))
+  // Retrying retirement must preserve the independent owner's slot hold, and
+  // the original unacknowledged report must still block controller completion.
+  let progress = Ref(ControlSlotPending)
+  assert_true(retire_ended_holder_process(ended))
+  assert_false(ended_holder_can_leave_window(ended, probe, progress))
+  assert_true(ended.report_evidence is OriginalStatusPending)
+  assert_true(progress.val is ControlSlotPending)
+  assert_eq(probe.verify_current_hold(), Ok(()))
   assert_true(probe.close())
   finish_ended_holder_physical_fixture(holder)
 }

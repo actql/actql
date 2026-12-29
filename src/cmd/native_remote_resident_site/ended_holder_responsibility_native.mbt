@@ -259,6 +259,19 @@ priv struct ControlEndedHolderLifetime {
 }
 
 ///|
+// The shutdown grace period has ended and the controller cannot relay
+// another frame. A holder serving completed output may still await EOF.
+// Channel close remembers a lost ACK. Only an observed child exit can
+// transfer this same owner to the existing stop and report checks.
+fn poll_terminal_holder(holder : RunningHolder) -> EndedHolderResponsibility? {
+  ignore(holder.channel.close())
+  match holder.child.wait(false) {
+    Ok(Some(_)) => Some(retain_ended_holder(holder))
+    Ok(None) | Err(_) => None
+  }
+}
+
+///|
 fn retry_control_ended_holder_lifetime(
   original : ControlEndedHolderLifetime,
 ) -> Bool {
@@ -278,13 +291,9 @@ fn retry_control_ended_holder_lifetime(
     return false
   }
   if original.live.val is Some(holder) {
-    match holder.child.wait(false) {
-      Ok(Some(_)) => {
-        original.ended.push(retain_ended_holder(holder))
-        original.live.val = None
-      }
-      Ok(None) | Err(_) => return false
-    }
+    guard poll_terminal_holder(holder) is Some(ended) else { return false }
+    original.ended.push(ended)
+    original.live.val = None
   }
   if original.orphan_store is Some(store) {
     // Retires this original handle only. Output intents and reservations are
