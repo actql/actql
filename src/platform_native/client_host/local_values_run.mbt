@@ -1035,8 +1035,24 @@ pub enum NativeLocalInstalledPureInputsIssue {
   ModelUnavailable
   ModelSourceUnavailable
   ValuesProfile
+  InitialRefusal(
+    @local.ClientLocalRequirementsIssue,
+    @local.ClientLocalInitialRequirementsRefusal,
+  )
   Capacity(@local.ClientLocalRequirementsIssue)
   Unavailable
+}
+
+///|
+// Only initial admission may record the public problem. A reopened request
+// needs the original requirements failure, including its step and work.
+fn NativeLocalInstalledPureInputsIssue::requirements(
+  cause : @local.ClientLocalRequirementsIssue,
+) -> Self {
+  match cause.initial_input_refusal() {
+    Some(refusal) => InitialRefusal(cause, refusal)
+    None => Capacity(cause)
+  }
 }
 
 ///|
@@ -1253,7 +1269,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     ) {
     Ok(Some(requirements)) => Ok(Values(requirements))
     Ok(None) => Err(Unavailable)
-    Err(issue) => Err(Capacity(issue))
+    Err(issue) => Err(NativeLocalInstalledPureInputsIssue::requirements(issue))
   }
 }
 

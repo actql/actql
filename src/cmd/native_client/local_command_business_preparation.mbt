@@ -302,11 +302,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
               Err(CommandBusinessCapacity),
               stage=Some("business-program"),
             )
-          Err(Capacity(issue)) =>
-            match issue.initial_input_refusal() {
-              Some(refusal) if resumed_input is None => (None, Some(refusal))
-              _ => local_stop_runtime_requirements(issue)
-            }
+          Err(InitialRefusal(_, refusal)) if resumed_input is None =>
+            (None, Some(refusal))
+          Err(InitialRefusal(issue, _) | Capacity(issue)) =>
+            local_stop_runtime_requirements(issue)
         }
       })
       if selected is Some(Values(requirements)) {

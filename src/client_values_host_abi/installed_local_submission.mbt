@@ -580,7 +580,10 @@ async fn InstalledLocalSubmission::prepare(
     @installed_host.NativeClientSubmittedPreparation,
     @host.ClientAuthoringContextPreparation?,
     @installed_host.NativeLocalInstalledPureInputs?,
-    (String, String)?,
+    (
+      @client.ClientLocalRequirementsIssue,
+      @client.ClientLocalInitialRequirementsRefusal,
+    )?,
   ),
   InstalledLocalSubmissionIssue,
 ] noraise {
@@ -719,12 +722,8 @@ async fn InstalledLocalSubmission::prepare(
         | ValuesProfile,
       ) => return Err(UnsupportedProfile)
       Err(Unavailable) => return Err(PublicationUnavailable)
-      Err(Capacity(issue)) => {
-        guard issue.initial_input_refusal() is Some(refusal) else {
-          return Err(Capacity(issue))
-        }
-        (None, Some(refusal.problem()))
-      }
+      Err(InitialRefusal(issue, refusal)) => (None, Some((issue, refusal)))
+      Err(Capacity(issue)) => return Err(Capacity(issue))
     }
     require_installed_local_submission(
       self.scope.leave().map_err(issue => RequestScope(issue)),
@@ -1266,7 +1265,7 @@ async fn InstalledLocalSubmission::run_computation(
   yield_turn : async () -> Bool noraise,
   scope : String,
   now : Double,
-  input_problem~ : (String, String)? = None,
+  input_refusal~ : @client.ClientLocalInitialRequirementsRefusal? = None,
   approved_preparation~ : @installed_host.NativeLocalApprovedPreparation? = None,
   adopted_sources~ : @installed_host.NativeLocalInstalledSources? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
@@ -1323,8 +1322,8 @@ async fn InstalledLocalSubmission::run_computation(
         save_error: issue => Journal(issue),
       },
       approved_preparation~,
-      preparation_refusal=input_problem.map(problem => {
-        @installed_host.InitialInput(policy, problem)
+      preparation_refusal=input_refusal.map(refusal => {
+        @installed_host.InitialInput(policy, refusal.problem())
       }),
     )
     let name_reply = selected => {
@@ -2663,7 +2662,7 @@ async fn run_installed_local_submission(
             yield_turn,
             scope,
             now,
-            input_problem~,
+            input_refusal=input_problem.map(pair => pair.1),
             adopted_sources=context.source,
           ) {
           Err(Journal(Journal(RequestCancelled))) =>

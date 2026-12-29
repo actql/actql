@@ -3321,6 +3321,7 @@ pub enum NativeLocalInstalledPureInputsIssue {
   ModelUnavailable
   ModelSourceUnavailable
   ValuesProfile
+  InitialRefusal(@client_local_host.ClientLocalRequirementsIssue, @client_local_host.ClientLocalInitialRequirementsRefusal)
   Capacity(@client_local_host.ClientLocalRequirementsIssue)
   Unavailable
 }

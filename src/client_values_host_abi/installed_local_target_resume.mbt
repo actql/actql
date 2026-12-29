@@ -138,7 +138,9 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
         .map(_ => value)
       }),
     )
-    guard problem is None else { return Err(PublicationUnavailable) }
+    if problem is Some((cause, _)) {
+      return Err(Capacity(cause))
+    }
     let configured = owner.retained.bind(original => {
       original.operator_model_http_installations()
     })

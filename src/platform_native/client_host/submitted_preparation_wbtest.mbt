@@ -179,3 +179,30 @@ test "Native original query rejects wrong form extra fields and unsupported decl
     assert_true(submitted_prepare(intent) is Err(InvalidSubmittedInput))
   }
 }
+
+///|
+test "Submission requirements keep the original cause when only initial admission may reject" {
+  let classify = NativeLocalInstalledPureInputsIssue::requirements
+  assert_true(
+    classify(SequencePreparation(RuntimeFragmentWorkLimit(2, 31)))
+    is InitialRefusal(
+      SequencePreparation(RuntimeFragmentWorkLimit(2, 31)),
+      RuntimeFragmentWork,
+    ),
+  )
+  assert_true(
+    classify(SequencePreparation(Sequence(ValuesFailure(3, ValuesLimit))))
+    is InitialRefusal(
+      SequencePreparation(Sequence(ValuesFailure(3, ValuesLimit))),
+      ValuesLimit,
+    ),
+  )
+  assert_true(
+    classify(SequencePreparation(RuntimeFragmentWorkLimit(2, 0)))
+    is Capacity(SequencePreparation(RuntimeFragmentWorkLimit(2, 0))),
+  )
+  assert_true(
+    classify(SequencePreparation(CleanupPending))
+    is Capacity(SequencePreparation(CleanupPending)),
+  )
+}
