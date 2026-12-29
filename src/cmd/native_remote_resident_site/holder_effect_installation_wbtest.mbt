@@ -34,6 +34,7 @@ test "Resume Provider installation preserves Provider principal separately from 
     "sha256:" + "b".repeat(64),
     "salesforce",
     "salesforce/0.1",
+    @effect_catalog.write_grant_operation(WriteCreate),
   ).unwrap()
   assert_eq(scope.principal, "provider-principal-not-reviewer")
   assert_eq(scope.run_invocation_cid, fields[12])
@@ -49,6 +50,7 @@ test "Resume Provider installation preserves Provider principal separately from 
       "sha256:" + "b".repeat(64),
       "salesforce",
       "salesforce/0.1",
+      @effect_catalog.write_grant_operation(WriteCreate),
     ).unwrap().task_attempt,
     0,
   )
@@ -72,6 +74,7 @@ test "Resume Provider installation refuses each foreign workspace Site generatio
         "sha256:" + "b".repeat(64),
         "salesforce",
         "salesforce/0.1",
+        @effect_catalog.write_grant_operation(WriteCreate),
       )
       is None,
     )
@@ -92,6 +95,7 @@ test "Resume Provider installation refuses incomplete and invalid attempts witho
         "sha256:" + "b".repeat(64),
         "salesforce",
         "salesforce/0.1",
+        @effect_catalog.write_grant_operation(WriteCreate),
       )
       is None,
     )
@@ -105,6 +109,7 @@ test "Resume Provider installation refuses incomplete and invalid attempts witho
       "sha256:" + "b".repeat(64),
       "salesforce",
       "salesforce/0.1",
+      @effect_catalog.write_grant_operation(WriteCreate),
     )
     is None,
   )
@@ -121,6 +126,7 @@ test "Resume Provider installation matches only its actual selected dispatch bef
     "sha256:" + "b".repeat(64),
     "salesforce",
     "salesforce/0.1",
+    @effect_catalog.write_grant_operation(WriteCreate),
   ).unwrap()
   let execution = [
     "selected-site",

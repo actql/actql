@@ -62,7 +62,11 @@ test "Remote use retention does not reinterpret Local or preparation custody" {
   let preparation = prepare_owned_credential_use(
     PreparationGrant(
       @credential.prepare_local_preparation_credential_grant(
-        "local-authority-a", scope, 2000000000000L, 2,
+        "local-authority-a",
+        scope,
+        2000000000000L,
+        2,
+        registered_operation=native_preparation_test_operation,
       ).unwrap(),
     ),
     "original-preparation-use",

@@ -58,16 +58,6 @@ pub fn Journal::claim_initial_catalog_use(
 }
 
 ///|
-pub fn Journal::retain_initial_catalog_use(
-  _self : Journal,
-  _claim : NativeInitialCatalogUseClaim,
-  _original_grant : @credential.RemoteCredentialGrant,
-  _original_use : @credential.RemoteCredentialUse,
-) -> Result[Unit, NativeRemoteJournalIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn Journal::cleanup_initial_catalog_use(
   _self : Journal,
   _custody : NativeInitialCatalogUseCustody,

@@ -110,6 +110,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
     None
   }
   let members = Array(capacity=count)
+  let documents = NativeRegisteredEffectDocumentLoan::open()
   for index in 0..<count {
     guard @syntax.effect_header_at(headers, index) is Some(header) &&
       @syntax.effect_header_stage(header) == stage else {
@@ -147,25 +148,34 @@ pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
       }
     }
     guard sizing is Some(sizing) else { return Ok(None) }
-    if descriptor.kind == "create" {
-      match
-        self.prepare_registered_create_in_original_read(
-          prepared, sizing, descriptor,
-        ) {
-        Ok(Some(create)) => {
-          members.push(Create(create))
-          continue
-        }
-        Ok(None) => ()
-        Err(issue) => return Err(issue)
-      }
-    }
-    match
-      self.prepare_registered_mutation_in_original_read(
-        prepared, sizing, descriptor,
+    let selected = match
+      self.select_registered_http_effect_in_original_read(
+        documents,
+        prepared,
+        descriptor.kind,
+        descriptor.target,
+        descriptor.mapping_ref,
+        descriptor.mapping_cid,
       ) {
-      Ok(Some(mutation)) => members.push(Mutation(mutation))
+      Ok(Some(selected)) => selected
       Ok(None) => return Ok(None)
+      Err(issue) => return Err(issue)
+    }
+    let plan = match selected {
+      RowWriteOriginal(original) =>
+        prepare_registered_row_write(prepared, sizing, descriptor, original).map(plan => {
+            NativeRegisteredMemberPlan::Create(plan)
+          },
+        )
+      MutationWriteOriginal(original) =>
+        self
+        .prepare_registered_mutation_in_original_read(
+          prepared, sizing, descriptor, original,
+        )
+        .map(plan => NativeRegisteredMemberPlan::Mutation(plan))
+    }
+    match plan {
+      Ok(value) => members.push(value)
       Err(issue) => return Err(issue)
     }
   }
@@ -190,172 +200,131 @@ fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
   prepared : @host.PreparedClientEffectComputation,
   sizing : NativeSavedCreateTransportSizing,
   descriptor : NativeRegisteredEffectDescriptor,
-) -> Result[NativeRegisteredMutationPlan?, NativeLocalAdoptionIssue] {
-  let { stage, id, kind, target, mapping_ref, mapping_cid, } = descriptor
+  original : NativeRegisteredMutationOriginal,
+) -> Result[NativeRegisteredMutationPlan, NativeLocalAdoptionIssue] {
+  let { stage, id, kind, .. } = descriptor
   let max_work = @host.client_standard_effect_computation_limits().effects.max_work
-  self
-  .select_registered_mutation_in_original_read(
-    prepared, kind, target, mapping_ref, mapping_cid,
-  )
-  .bind(selected => {
-    guard selected is Some(original) else { return Ok(None) }
-    guard self.managed_root_path_in_original_read() is Ok(Some(root)) &&
-      @installed_effect.installed_http_effect_site_context_cid(
-        root,
-        original.installation.principal,
-        original.installation.registration,
-      )
-      is Some(context_cid) else {
-      return Err(CustodyLost)
-    }
-    let environment_cid = @environment.cid(
-      @checked.effect_program_static_environment(
-        @host.prepared_client_effect_computation_candidate(prepared),
-      ),
+  guard self.managed_root_path_in_original_read() is Ok(Some(root)) &&
+    @installed_effect.installed_http_effect_site_context_cid(
+      root,
+      original.installation.principal,
+      original.installation.registration,
     )
-    let permissions = match original.command_permissions {
-      Some(permissions) => permissions
-      None =>
-        match
-          @host.client_effect_member_mapping_policy(
-            prepared, stage, id, max_work,
-          ) {
-          Ok(policy) => @environment.mapping_permission_names(policy)
-          Err(WorkLimit) => return Err(ConfigurationLimit)
-          Err(_) => return Err(CustodyLost)
-        }
-    }
-    guard native_effect_mutation_extents(
-        original.codec,
-        original.binding_units,
-        sizing.may_use_credential_command &&
-        original.site.credential_command is Some(_),
-        native_checkpoint_limits(),
-        sizing,
-      )
-      is Some(extents) else {
-      return Err(ConfigurationLimit)
-    }
-    extents
-    .operation_demand(prepared, stage, id, original.codec)
-    .map(demand => {
-      Some({
-        original,
-        extents,
-        demand,
-        permissions,
-        effect_id: id,
-        kind,
-        context_cid,
-        environment_cid,
-      })
-    })
-    .map_err(_ => ConfigurationLimit)
+    is Some(context_cid) else {
+    return Err(CustodyLost)
+  }
+  let environment_cid = @environment.cid(
+    @checked.effect_program_static_environment(
+      @host.prepared_client_effect_computation_candidate(prepared),
+    ),
+  )
+  let permissions = match original.command_permissions {
+    Some(permissions) => permissions
+    None =>
+      match
+        @host.client_effect_member_mapping_policy(prepared, stage, id, max_work) {
+        Ok(policy) => @environment.mapping_permission_names(policy)
+        Err(WorkLimit) => return Err(ConfigurationLimit)
+        Err(_) => return Err(CustodyLost)
+      }
+  }
+  guard native_effect_mutation_extents(
+      original.codec,
+      original.binding_units,
+      sizing.may_use_credential_command &&
+      original.site.credential_command is Some(_),
+      native_checkpoint_limits(),
+      sizing,
+    )
+    is Some(extents) else {
+    return Err(ConfigurationLimit)
+  }
+  extents
+  .operation_demand(prepared, stage, id, original.codec)
+  .map(demand => {
+    original,
+    extents,
+    demand,
+    permissions,
+    effect_id: id,
+    kind,
+    context_cid,
+    environment_cid,
   })
+  .map_err(_ => ConfigurationLimit)
 }
 
 ///|
-fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
+/// A registered HTTP writer returns the same selection to planning, target
+/// inventory and recovery. The saved wire determines its output representation.
+priv enum NativeRegisteredHttpEffectOriginal {
+  RowWriteOriginal(NativeRegisteredCreateOriginal)
+  MutationWriteOriginal(NativeRegisteredMutationOriginal)
+}
+
+///|
+fn NativeLocalJournalCapture::select_registered_http_effect_in_original_read(
   self : Self,
+  documents : NativeRegisteredEffectDocumentLoan,
   prepared : @host.PreparedClientEffectComputation,
   kind : String,
   target : String,
   mapping_ref : String,
   mapping_cid : String,
-) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
-  self
-  .adopted_sdk_https_effects_in_original_read()
-  .bind(documents => {
-    if documents.is_empty() {
-      return Ok(None)
-    }
-    self.with_current_adoption_material_in_original_read((host, _, operations) => {
-      guard operations.reads.http_effect_original_funding() is Some(fund) else {
-        return Err(ConfigurationLimit)
-      }
+  saved_row~ : (String, String)? = None,
+) -> Result[NativeRegisteredHttpEffectOriginal?, NativeLocalAdoptionIssue] {
+  self.with_registered_effect_documents_in_original_read(
+    documents,
+    () => None,
+    (host, _, operations, fund, documents) => {
       let environment = @checked.effect_program_static_environment(
         @host.prepared_client_effect_computation_candidate(prepared),
       )
       let mut selected = None
-      for document in documents {
+      for original in documents {
+        let document = original.document
+        if saved_row is Some((registration, _)) &&
+          document.registration != registration {
+          continue
+        }
         guard @http_effects.select_installed_http_effect_mapping(
             document.registration,
             kind,
             target,
           )
-          is Some((_, handler)) &&
-          (
-            handler is LinkedMutation(_) ||
-            handler is PublishedMutation(_) ||
-            handler is SavedMutation(_)
-          ) else {
+          is Some((_, handler)) else {
           continue
         }
-        guard physical_equal(
-            document.settings_original,
-            host.session.settings.original,
-          ) &&
-          document.selected.select_originals(host.session.settings)
-          is Some((profile, site, publication)) else {
-          return Err(CustodyLost)
+        // Ignore another installed connection before opening its publication.
+        // The selected registration still verifies the exact Mapping and target.
+        let scheme = "connector://"
+        if kind != "command" &&
+          document.connector_id is Some(connector_id) &&
+          target.rev_find("/") is Some(end) &&
+          end >= scheme.length() &&
+          target[scheme.length():end] != connector_id[:] {
+          continue
         }
-        let material = match handler {
-          LinkedMutation(registration) => {
-            guard document.linked_source is Some(linked) &&
-              host.session.linked_effect_sources.any(original => {
-                physical_equal(original, linked)
-              }) else {
-              return Err(CustodyLost)
-            }
-            if !target.has_prefix("connector://" + linked.connector_id + "/") {
-              continue
-            }
-            registered_linked_effect_material(
-              document, linked, registration, environment, profile, site, publication,
-              kind, target, mapping_ref, mapping_cid, fund,
-            )
-          }
-          PublishedMutation(registration) => {
-            guard operations.reads.published_effect_environment_funding()
-              is Some(fund_publication) else {
-              return Err(ConfigurationLimit)
-            }
-            registered_published_effect_material(
-              self,
-              document,
-              registration,
-              environment,
-              profile,
-              site,
-              publication,
-              host.session.source_body,
-              host.session.managed_root_path(),
-              kind,
-              target,
-              mapping_ref,
-              mapping_cid,
-              fund,
-              fund_publication,
-            )
-          }
-          SavedMutation(registration) =>
-            registered_saved_mutation_material(
-              document,
-              registration,
-              environment,
-              profile,
-              site,
-              publication,
-              host.session.source_body,
-              target,
-              mapping_ref,
-              mapping_cid,
-              fund,
-            )
-          _ => continue
+        let input : NativeRegisteredEffectMappingRead = {
+          capture: self,
+          original,
+          host,
+          reads: operations.reads,
+          environment,
+          kind,
+          target,
+          mapping_ref,
+          mapping_cid,
+          fund,
         }
-        match material {
+        match input.select_material(handler) {
           Ok(Some(value)) => {
+            if saved_row is Some((_, binding_cid)) {
+              guard value is RowWriteOriginal(original) &&
+                original.binding_cid == binding_cid else {
+                continue
+              }
+            }
             guard selected is None else { return Err(CustodyLost) }
             selected = Some(value)
           }
@@ -364,34 +333,49 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
         }
       }
       Ok(selected)
-    })
-  })
+    },
+  )
 }
 
 ///|
 fn registered_linked_effect_material(
-  installation : NativeLocalAdoptedHttpsEffectDocuments,
+  documents : NativeRegisteredEffectDocumentsRead,
   linked : NativeLocalLinkedEffectSource,
   registration : @http_effects.InstalledLinkedMutationRegistration,
   environment : @environment.WireEnvironment,
-  profile_file : NativeLocalSelectedFile,
-  site_file : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
   kind : String,
   target : String,
   mapping_ref : String,
   mapping_cid : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
-  if registration.original is Source(original) {
-    return registered_source_mutation_material(
-      installation, linked, original, environment, profile_file, site_file, publication,
-      kind, target, mapping_ref, mapping_cid, fund,
-    )
-  }
-  guard registration.original is Publication(registration) else {
-    return Err(CustodyLost)
-  }
+  registration.original.adapt(
+    source=original => {
+      registered_source_mutation_material(
+        documents, linked, original, environment, kind, target, mapping_ref, mapping_cid,
+        fund,
+      )
+    },
+    published=original => {
+      registered_linked_publication_material(
+        documents, linked, original, environment, target, mapping_ref, mapping_cid,
+        fund,
+      )
+    },
+  )
+}
+
+///|
+fn registered_linked_publication_material(
+  documents : NativeRegisteredEffectDocumentsRead,
+  linked : NativeLocalLinkedEffectSource,
+  registration : @http_effects.InstalledLinkedPublicationMutation,
+  environment : @environment.WireEnvironment,
+  target : String,
+  mapping_ref : String,
+  mapping_cid : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   let prefix = "connector://" + linked.connector_id + "/"
   let resource = target.unsafe_substring(
     start=prefix.length(),
@@ -402,11 +386,15 @@ fn registered_linked_effect_material(
     mapping_ref,
     mapping_cid,
     target,
-    profile_file.body.length(),
+    documents.files.0.body.length(),
     fund,
   ).bind(mapping => {
-    local_operator_http_effect_cursor(profile_file.body, fund).bind(profile => {
-      local_operator_http_effect_cursor(linked.profile, fund).bind(source => {
+    documents
+    .profile_in_read(fund)
+    .bind(profile => {
+      documents
+      .linked_profile_in_read(linked, fund)
+      .bind(source => {
         guard (registration.mapping)(
             profile,
             source,
@@ -417,31 +405,10 @@ fn registered_linked_effect_material(
           is Some(shape) else {
           return Ok(None)
         }
-        guard @decode.lookup_original_field(source, "version")
-          .bind(value => @decode.text(value).to_option())
-          .bind(@http_sources.installed_http_source_registration)
-          is Some(registered) &&
-          registered.name == linked.registration else {
-          return Err(CustodyLost)
-        }
-        let admitted = local_operator_http_effect_cursor(site_file.body, fund).bind(site => {
-            admit_local_registered_effect_site(
-              registered,
-              linked.connector_id,
-              source,
-              site,
-            )
-          },
-        )
-        admitted.bind(site => {
-          guard site.site.secret is Environment(credential_environment) &&
-            credential_environment ==
-            linked.original_site.credential_environment &&
-            site.connection == linked.original_site.connection &&
-            site.site.origin == linked.original_site.origin &&
-            site.site.credential.issuer == linked.original_site.authority else {
-            return Err(CustodyLost)
-          }
+        read_linked_registered_effect_site(linked, source, () => {
+          documents.site_in_read(fund)
+        }).bind(binding => {
+          let (site, credential_environment) = binding
           let selection : @installed_effect.InstalledEffectMappingSelection = {
             resource,
             mapping_ref,
@@ -456,7 +423,8 @@ fn registered_linked_effect_material(
             is Some(binding_units) else {
             return Err(ConfigurationLimit)
           }
-          local_operator_http_effect_cursor(publication.body, fund)
+          documents
+          .publication_in_read(fund)
           .bind(metadata => {
             (registration.delivery)(
               profile,
@@ -470,7 +438,7 @@ fn registered_linked_effect_material(
           })
           .map(codec => {
             Some({
-              installation,
+              installation: documents.document,
               connector_id: linked.connector_id,
               binding_units: binding_units.to_int64(),
               publication_cid: None,
@@ -497,12 +465,9 @@ fn registered_linked_effect_material(
 ///|
 fn registered_published_effect_material(
   capture : NativeLocalJournalCapture,
-  installation : NativeLocalAdoptedHttpsEffectDocuments,
+  documents : NativeRegisteredEffectDocumentsRead,
   registration : @http_effects.InstalledPublishedMutationRegistration,
   environment : @environment.WireEnvironment,
-  profile : NativeLocalSelectedFile,
-  site : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
   account : Bytes,
   managed_root : String?,
   kind : String,
@@ -512,13 +477,11 @@ fn registered_published_effect_material(
   fund : (Int64, Int64) -> Bool,
   fund_publication : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
+  let { document: installation, files: (profile, _, publication), .. } = documents
   adopted_published_effect_original(
     capture.published_effect_environment_in_original_read(fund_publication),
-    installation,
+    documents,
     registration,
-    profile,
-    site,
-    publication,
     account,
     managed_root,
     fund,

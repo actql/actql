@@ -36,6 +36,31 @@ pub struct InstalledSalesforceSite {
 }
 
 ///|
+/// Use the same admitted Site for every read, publication and restoration.
+fn installed_salesforce_site_from_original(
+  original : @local.InstalledHttpSourceSite,
+  principal : String,
+  field : (String) -> String?,
+) -> Result[InstalledSalesforceSite, InstalledSalesforceIssue] {
+  guard field("orgId") is Some(org) &&
+    field("connectionRevision") is Some(revision) else {
+    return Err(InvalidInput)
+  }
+  let credential = original.credential
+  installed_salesforce_site(
+    credential.namespace_id,
+    principal,
+    credential.environment,
+    revision,
+    org,
+    credential.site_key,
+    credential.site_generation,
+    original.origin,
+    classify=resource => original.resource_classification(resource),
+  )
+}
+
+///|
 pub fn installed_salesforce_site(
   namespace_id : String,
   principal : String,

@@ -357,6 +357,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
     None
   }
   let members = Array(capacity=size)
+  let documents = NativeRegisteredEffectDocumentLoan::open()
   let rows = Array(capacity=total)
   for member_index in 0..<size {
     let saved = evidence.connector_recovery[member_index]
@@ -382,7 +383,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
     }
     let (physical, count) = match
       journal.prepare_registered_effect_member(
-        evidence, member_index, current, transport,
+        documents, evidence, member_index, current, transport,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -426,6 +427,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
 ///|
 fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
   journal : Self,
+  documents : NativeRegisteredEffectDocumentLoan,
   evidence : NativeEffectApplicationEvidence,
   member_index : Int32,
   current : () -> Bool,
@@ -590,8 +592,8 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
     reserve,
   }
   let material = match
-    journal.select_saved_create_in_original_read(
-      selected_effect, evidence, recovery,
+    journal.select_registered_saved_row_in_original_read(
+      documents, selected_effect, evidence, recovery,
     ) {
     Ok(material) => material
     Err(issue) =>
@@ -605,14 +607,16 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
       }
     None => {
       let mutation = match
-        journal.select_registered_mutation_in_original_read(
+        journal.select_registered_http_effect_in_original_read(
+          documents,
           evidence.materials.prepared,
           kind,
           target,
           mapping,
           mapping_cid,
         ) {
-        Ok(value) => value
+        Ok(Some(MutationWriteOriginal(value))) => Some(value)
+        Ok(None | Some(RowWriteOriginal(_))) => None
         Err(issue) =>
           return Err(SavedEffectAnswerResume(HostAttestationOriginal(issue)))
       }

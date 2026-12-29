@@ -87,10 +87,11 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
         new Set(writeFields).size !== writeFields.length)) throw invalid();
     const command = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'credential_command');
     const kindSelector = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'supports_kind');
+    const observesPreparation = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'preparation_observation');
     const admitsTarget = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'admit_target');
     const fields = [...handlerFields[mode], ...(original === undefined ? [] : linkedOriginalFields[original]),
       ...(admitsTarget ? ['admit_target'] : []), ...(command ? ['credential_command'] : []),
-      ...(kindSelector ? ['supports_kind'] : [])];
+      ...(kindSelector ? ['supports_kind'] : []), ...(observesPreparation ? ['preparation_observation'] : [])];
     const defaultPackage = handler.package;
     if (!only(bindings, fields) || !fields.every(field => {
       const reference = httpEffectBindingReference(bindings[field], defaultPackage);
@@ -176,6 +177,8 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
         else renderBinding('supports_kind', '  ', true);
         if (handler.bindings.credential_command === undefined) declarations.push('  credential_command: None,');
         else renderBinding('credential_command', '  ', true);
+        if (handler.bindings.preparation_observation === undefined) declarations.push('  preparation_observation: None,');
+        else renderBinding('preparation_observation', '  ', true);
         if (handler.bindings.admit_target === undefined) declarations.push('  admit_target: None,');
         else renderBinding('admit_target', '  ', true);
       }

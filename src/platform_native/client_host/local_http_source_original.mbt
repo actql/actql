@@ -1216,10 +1216,7 @@ fn NativeLocalJournalCapture::adopted_relation_catalog_in_original_read(
 /// no prior Check and supplies the original co-installed documents instead.
 pub(all) enum NativeLocalHttpSourceEffects {
   Checked(NativeLocalRegisteredEffectCheck)
-  Installing(
-    Array[NativeLocalAdoptedHttpsEffectDocuments],
-    NativeLocalPackagedRuntime,
-  )
+  Installing(NativeLocalAdoptedHttpEffectRead, NativeLocalPackagedRuntime)
 }
 
 ///|

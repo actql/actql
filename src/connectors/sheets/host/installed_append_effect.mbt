@@ -268,7 +268,7 @@ pub fn restore_installed_sheets_append(
     read_installed_sheets_effect_publication(
       wire,
       connector_id,
-      site.origin,
+      site.original.origin,
       site.fields,
       fund,
     ) {
@@ -397,7 +397,7 @@ pub fn installed_sheets_append_delivery(
     }
     installed_sheets_append_codec(
       original.publication,
-      input.site.origin,
+      input.site.original.origin,
       input.connector_id,
       selection,
       delivery.max_saved_response_bytes,

@@ -63,19 +63,22 @@ fn test_restore_effect_publication(
 
 ///|
 fn test_published_effect_site() -> @installed_effect.InstalledHttpEffectPublishedSite {
-  let site = test_publication_site(1)
   let fields = test_effect_publication_cursor(
     (
       #|{"orgId":"00D000000000001EAA","connectionRevision":"connection-revision-a","apiVersion":"v61.0"}
     ),
   )
+  let original = @local.admit_installed_http_source_site(
+    test_effect_publication_cursor(
+      (
+        #|{"version":"fixture-site/0.1","apiOrigin":"https://127.0.0.1:62618","namespaceId":"namespace-a","environment":"test","siteKey":"salesforce-site","siteGeneration":1,"credentialAuthorityId":"fixture","credentialKeyId":"fixture","credentialPrivateKeyPath":"/fixture/key","journalRoot":"/fixture/state"}
+      ),
+    ),
+    "fixture-site/0.1",
+  ).unwrap()
   {
-    namespace_id: site.namespace_id,
-    principal: site.principal,
-    environment: site.environment,
-    site_key: site.site_key,
-    site_generation: site.site_generation,
-    origin: site.resource_origin,
+    principal: "principal-a",
+    original,
     fields: Map(
       ["orgId", "connectionRevision", "apiVersion"].map(name => {
         (name, @decode.lookup_original_field(fields, name).unwrap())

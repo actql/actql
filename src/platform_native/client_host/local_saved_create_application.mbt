@@ -631,7 +631,11 @@ fn NativeRegisteredCreateCapture::seal_recovery(
     @sha.text_hex(wire) is Ok(hash) else {
     raise RequestUnavailable
   }
-  { kind: "standard_row_write", observation_cid: "sha256:" + hash, wire, }
+  {
+    kind: @http_effects.installed_http_effect_saved_row_wire_kind,
+    observation_cid: "sha256:" + hash,
+    wire,
+  }
 }
 
 ///|

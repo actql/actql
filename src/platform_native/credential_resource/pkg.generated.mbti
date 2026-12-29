@@ -19,7 +19,7 @@ pub fn admit_native_local_signing_key_selection(String) -> Result[NativeLocalSig
 
 pub fn admit_signed_native_credential_grant(@signature.Library, @remote_credential.RemoteCredentialSignatureEnvelope, Array[NativeCredentialAuthority]) -> Result[@remote_credential.RemoteCredentialGrant, NativeCredentialResourceIssue]
 
-pub fn bind_native_local_preparation_raw_lookup(@sqlite.Database, NativeLocalPreparationRawStore, @remote_credential.LocalPreparationCredentialGrant, @remote_credential.LocalPreparationCredentialScope, (NativeLocalPreparationCredentialAuthorization) -> Bool, () -> Bool, access? : @trusted_clock.NativeTrustedClockJournalAccess?) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue]
+pub fn bind_native_local_preparation_raw_lookup(@sqlite.Database, NativeLocalPreparationRawStore, @remote_credential.LocalPreparationCredentialGrant, @remote_credential.LocalPreparationCredentialScope, (NativeLocalPreparationCredentialAuthorization) -> Bool, () -> Bool, registered_operation~ : (String) -> String?, access? : @trusted_clock.NativeTrustedClockJournalAccess?) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue]
 
 pub fn bind_native_local_preparation_raw_store(@publication_store.Store, @signature.Library, Bytes) -> Result[NativeLocalPreparationRawStore, NativeCredentialResourceIssue]
 
@@ -55,7 +55,7 @@ pub fn install_native_local_credential_exchange_service(@sqlite.Database, Array[
 
 pub fn install_native_local_credential_resource_service(@sqlite.Database, @http_client.Client, Array[NativeCredentialOperation], (NativeLocalCredentialAuthorization) -> Bool) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
-pub fn install_native_local_preparation_credential_resource_service(@sqlite.Database, @http_client.Client, Array[NativeLocalPreparationCredentialInstallation], (NativeLocalPreparationCredentialAuthorization) -> Bool, raw_store? : NativeLocalPreparationRawStore?) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
+pub fn install_native_local_preparation_credential_resource_service(@sqlite.Database, @http_client.Client, Array[NativeLocalPreparationCredentialInstallation], (NativeLocalPreparationCredentialAuthorization) -> Bool, registered_operation~ : (String) -> String?, raw_store? : NativeLocalPreparationRawStore?) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
 pub fn install_native_remote_credential_exchange_service(@sqlite.Database, Array[NativeCredentialOperation], (NativeCredentialAuthorization) -> Bool, (@remote_credential.RemoteCredentialGrant, String, NativeCredentialScope) -> Result[Unit, NativeCredentialResourceIssue], (@remote_credential.RemoteCredentialUse) -> Result[Unit, NativeCredentialResourceIssue], client? : @http_client.Client?) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
@@ -229,6 +229,7 @@ pub(all) struct NativeLocalPreparationCredentialAuthorization {
 }
 
 pub(all) struct NativeLocalPreparationCredentialInstallation {
+  registration : String
   operation : NativeCredentialOperation
   file : @filesystem.PrivateFileProjection
 }

@@ -107,6 +107,7 @@ struct NativeCredentialResourceService {
   authorize : (NativeCredentialAuthorization) -> Bool
   authorize_local : ((NativeLocalCredentialAuthorization) -> Bool)?
   authorize_preparation : ((NativeLocalPreparationCredentialAuthorization) -> Bool)?
+  preparation_operation : ((String) -> String?)?
   preparation_installations : Array[
     NativeLocalPreparationCredentialInstallation,
   ]
@@ -436,6 +437,7 @@ fn install_native_credential_resource_service_with_clock(
   signed_patch~ : Bool = false,
   authorize_local~ : ((NativeLocalCredentialAuthorization) -> Bool)? = None,
   authorize_preparation~ : ((NativeLocalPreparationCredentialAuthorization) -> Bool)? = None,
+  preparation_operation~ : ((String) -> String?)? = None,
   preparation_installations~ : Array[
     NativeLocalPreparationCredentialInstallation,
   ] = [],
@@ -478,6 +480,7 @@ fn install_native_credential_resource_service_with_clock(
     authorize,
     authorize_local,
     authorize_preparation,
+    preparation_operation,
     preparation_installations: preparation_installations.map(value => value),
     preparation_raw_store,
     retain_remote_use,
@@ -813,7 +816,13 @@ fn prepare_native_credential_resource_owned_scope(
     ExactLocalRead(original) => original.path()
     _ => operation.path
   }
-  if !owned_request_matches_scope(scope, verb, scope_path, saved_body) {
+  if !owned_request_matches_scope(
+      scope,
+      verb,
+      scope_path,
+      saved_body,
+      preparation_operation=service.preparation_operation,
+    ) {
     return Err(AccessDenied)
   }
   let request : NativeCredentialRequest = {

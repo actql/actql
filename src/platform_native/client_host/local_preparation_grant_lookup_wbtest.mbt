@@ -133,6 +133,7 @@ test "Native preparation original lookup survives reopen without grant renewal o
     },
     @values.timestamp_epoch_milliseconds("2099-01-01T00:00:00.000Z").unwrap(),
     2,
+    registered_operation=@http_effects.installed_effect_preparation_observation,
   ).unwrap()
   let changed = local_preparation_grant_original(
     crypto,

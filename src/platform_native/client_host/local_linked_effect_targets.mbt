@@ -25,6 +25,35 @@ fn native_linked_target_inventory_cost(count : Int32) -> Int64? {
 }
 
 ///|
+fn NativeLocalSourceQueryAlias::original_view(
+  self : Self,
+  site : NativeLocalHttpsSiteSelection,
+  site_file : String,
+  declaration : @rows.RowDeclaration,
+) -> @rows.RowDeclaredView? {
+  guard site.site_file == site_file &&
+    site.connector_id == Some(declaration.connector_id) else {
+    return None
+  }
+  @rows.row_declaration_view(declaration, self.source_ref).filter(view => {
+    view.view_cid == self.view_cid && view.carrier_schema_cid == self.schema_cid
+  })
+}
+
+///|
+fn NativeLocalHttpsSiteSelection::has_original_write_view(
+  self : Self,
+  site_file : String,
+  source_profile : String,
+  declaration : @rows.RowDeclaration,
+) -> Bool {
+  self.profile_version == Some(source_profile) &&
+  self.query_aliases.any(query => {
+    query.original_view(self, site_file, declaration) is Some(_)
+  })
+}
+
+///|
 fn NativeLocalSourceQueryAlias::linked_target(
   self : Self,
   site : NativeLocalHttpsSiteSelection,
@@ -32,11 +61,7 @@ fn NativeLocalSourceQueryAlias::linked_target(
   declaration : @rows.RowDeclaration,
   targets : Map[String, Bool],
 ) -> String? {
-  guard site.site_file == site_file &&
-    site.connector_id == Some(declaration.connector_id) &&
-    @rows.row_declaration_view(declaration, self.source_ref) is Some(view) &&
-    view.view_cid == self.view_cid &&
-    view.carrier_schema_cid == self.schema_cid else {
+  guard self.original_view(site, site_file, declaration) is Some(view) else {
     return None
   }
   let target = "connector://" + declaration.connector_id + "/" + view.resource

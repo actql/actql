@@ -132,9 +132,10 @@ export function singleApprovalProgram(mapping: string, selected: 'file' | 'resid
 
 export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
   expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, requests, modelRequests, writes,
-  initialOnly = false, mixed, siteOnlyQueries, scenario}: {
+  initialOnly = false, expectUnclassifiedSite = false, mixed, siteOnlyQueries, scenario}: {
   root: string; adoption: PackedCliAdoption; environment: NodeJS.ProcessEnv; artifactDirectory: string; document: object;
   initialOnly?: boolean;
+  expectUnclassifiedSite?: boolean;
   scenario?: PackedCliApprovalScenario;
   siteOnlyQueries?: () => number;
   mixed?: {input: MixedInput; selected?: 'file' | 'resident'; database: string; queries: () => number};
@@ -293,6 +294,17 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const submitted = await cli('model-waiting', ['run', ...input,
     ...(completion === 'review' ? ['--stop-before', 'commit'] : []),
     '--submission-ref-file', reference, '--request-id', nonce, '--operation-attempt-id', nonce, '--json']);
+  if (expectUnclassifiedSite) {
+    assert.equal(submitted.code, 1);
+    assert.equal(submitted.stdout, '');
+    assert.equal(submitted.stderr.trim(),
+      'actql-native-client: LocalModelHttpInstallationRefused:Installation:ModelHttpEgressUnknownClassification');
+    assert.deepEqual(journal(), {runCount: 0, definition: undefined, resolutions: [], work: []});
+    assert.equal(requests(), requestsBefore);
+    assert.equal(modelRequests(), modelBefore);
+    assert.deepEqual(writes(), []);
+    return;
+  }
   const waiting = submitted.stdout ? reveal(submitted) : undefined;
   const savedSubmissionRun = journal().definition?.run_id;
   if (savedSubmissionRun && (initialOnly || submitted.code !== 0 || waiting?.status !== 'waiting_checkpoint')) {

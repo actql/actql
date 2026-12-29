@@ -1,7 +1,6 @@
 supported_targets = "+js+wasm+native"
 
 import {
-  "actql/actql/remote_credential" @credential,
   "actql/actql/effect_application" @effect,
   "actql/actql/physical_resources" @resources,
   "actql/actql/run_publication" @publication,
@@ -34,10 +33,6 @@ import {
 options(
   "native-stub": [ "inspection_stub.c" ],
   targets: {
-    "effect_catalog_use_native.mbt": [ "native" ],
-    "effect_catalog_use_wbtest.mbt": [ "native" ],
-    "effect_catalog_use_native_wbtest.mbt": [ "native" ],
-    "effect_catalog_use_unsupported.mbt": [ "not", "native" ],
     "effect_ledger_native.mbt": [ "native" ],
     "effect_ledger_custody_native.mbt": [ "native" ],
     "effect_ledger_native_wbtest.mbt": [ "native" ],

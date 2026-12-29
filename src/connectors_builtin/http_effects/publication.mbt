@@ -10,9 +10,13 @@ pub fn publish_installed_http_create_mappings(
   registration : String,
   profile : @decode.Cursor,
   declaration : @rows.RowDeclaration,
+  site_version : String,
+  site_fields : Array[String],
 ) -> Result[Array[@rows.RowMapping], InstalledCreatePublicationIssue] {
   guard declaration.connector_registration == registration &&
-    installed_create_registration(registration) is Some(handler) else {
+    installed_create_registration(registration) is Some(handler) &&
+    handler.site_version == site_version &&
+    handler.site_fields == site_fields else {
     return Err(InvalidSpecification)
   }
   (handler.publish_mappings)(profile, declaration)

@@ -20,29 +20,9 @@ pub fn publish_installed_salesforce_profile(
     "InvalidInstalledSourceProfile"
   }
   let field = name => @decode.nonempty_text_field(input.site_fields, name)
-  let credential = input.site.credential
-  let classify = resource => {
-    if input.effect {
-      @environment.Unknown
-    } else {
-      input.site.resource_classification(resource)
-    }
-  }
-  guard field("orgId") is Some(org_id) &&
-    field("connectionRevision") is Some(revision) &&
-    field("apiVersion").bind(@catalog.prepare_catalog_http_endpoint)
+  guard field("apiVersion").bind(@catalog.prepare_catalog_http_endpoint)
     is Some(endpoint) &&
-    installed_salesforce_site(
-      credential.namespace_id,
-      input.principal,
-      credential.environment,
-      revision,
-      org_id,
-      credential.site_key,
-      credential.site_generation,
-      input.site.origin,
-      classify~,
-    )
+    installed_salesforce_site_from_original(input.site, input.principal, field)
     is Ok(site) else {
     return Err("InvalidInstalledPublicationSite")
   }
@@ -131,7 +111,7 @@ pub fn publish_installed_salesforce_profile(
     })
   }
   Ok({
-    connection: "salesforce:" + org_id,
+    connection: "salesforce:" + site.org_id,
     revision: connector_revision,
     command,
     reads: FixedArray::from_array(reads),

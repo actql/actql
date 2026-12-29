@@ -2,7 +2,7 @@
 // Project existing typed refusals without exposing the grant packet, issuer
 // configuration, credential or private journal. Absence remains unresolved.
 fn local_preparation_grant_lookup_issue(
-  issue : @local_host.NativeLocalSalesforcePreparationIssue,
+  issue : @local_host.NativeLocalPreparationIssue,
 ) -> String {
   match issue {
     AuthorizationDenied | Issuer(Authorization(_)) =>

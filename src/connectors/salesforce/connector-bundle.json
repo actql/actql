@@ -36,7 +36,8 @@
           "declaration": "installed_salesforce_effect_declaration",
           "delivery": "installed_salesforce_effect_mutation",
           "credential_command": "installed_salesforce_effect_command",
-          "admit_target": "admit_installed_salesforce_effect_target"
+          "admit_target": "admit_installed_salesforce_effect_target",
+          "preparation_observation": "catalog.target_observation_grant_operation"
         }
       },
       "record.update": {

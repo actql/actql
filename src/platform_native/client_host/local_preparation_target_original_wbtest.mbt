@@ -282,6 +282,7 @@ test "Native target authentication refuses altered body and foreign grant Run or
     @credential.local_preparation_credential_grant_scope(saved_grant),
     @values.timestamp_epoch_milliseconds("2098-01-01T00:00:00.000Z").unwrap(),
     2,
+    registered_operation=@http_effects.installed_effect_preparation_observation,
   ).unwrap()
   let different_grant = local_preparation_grant_original(
     epoch_test_crypto(),

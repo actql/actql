@@ -12,20 +12,22 @@ struct NativeLocalPreparationRawLookup {
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool
   current : () -> Bool
   clock : () -> Int64
+  registered_operation : (String) -> String?
 }
 
 ///|
 fn local_preparation_raw_lookup_scope_matches(
   grant : @credential.LocalPreparationCredentialGrant,
   scope : @credential.LocalPreparationCredentialScope,
+  registered_operation : (String) -> String?,
 ) -> Bool {
   @credential.local_preparation_credential_grant_scope(grant) == scope &&
-  scope.operation == "salesforce:record:observe" &&
   owned_request_matches_scope(
     PreparationScope(scope),
     @http.Get,
     scope.request_path,
     b"",
+    preparation_operation=Some(registered_operation),
   )
 }
 
@@ -42,6 +44,7 @@ pub fn bind_native_local_preparation_raw_lookup(
   scope : @credential.LocalPreparationCredentialScope,
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
   current : () -> Bool,
+  registered_operation~ : (String) -> String?,
   access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue] {
   bind_native_local_preparation_raw_lookup_with_clock(
@@ -52,6 +55,7 @@ pub fn bind_native_local_preparation_raw_lookup(
     authorize,
     current,
     () => @env.now().reinterpret_as_int64(),
+    registered_operation~,
     access~,
   )
 }
@@ -65,15 +69,28 @@ fn bind_native_local_preparation_raw_lookup_with_clock(
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
   current : () -> Bool,
   clock : () -> Int64,
+  registered_operation~ : (String) -> String?,
   access~ : @trusted_clock.NativeTrustedClockJournalAccess? = None,
 ) -> Result[NativeLocalPreparationRawLookup, NativeCredentialResourceIssue] {
-  if !local_preparation_raw_lookup_scope_matches(grant, scope) {
+  if !local_preparation_raw_lookup_scope_matches(
+      grant, scope, registered_operation,
+    ) {
     return Err(Credential(@credential.CredentialGrantInactive))
   }
   if access is Some(original) && !physical_equal(database, original.database) {
     return Err(Journal(@sqlite.Collision))
   }
-  Ok({ database, access, raw, grant, scope, authorize, current, clock, })
+  Ok({
+    database,
+    access,
+    raw,
+    grant,
+    scope,
+    authorize,
+    current,
+    clock,
+    registered_operation,
+  })
 }
 
 ///|
@@ -82,7 +99,11 @@ fn NativeLocalPreparationRawLookup::require_current_read(
   stage : String,
   original_use : @credential.LocalPreparationCredentialUse?,
 ) -> Result[Unit, NativeCredentialResourceIssue] {
-  if !local_preparation_raw_lookup_scope_matches(self.grant, self.scope) {
+  if !local_preparation_raw_lookup_scope_matches(
+      self.grant,
+      self.scope,
+      self.registered_operation,
+    ) {
     return Err(Credential(@credential.CredentialGrantInactive))
   }
   let grant_cid = @credential.local_preparation_credential_grant_cid(self.grant)

@@ -58,30 +58,35 @@ let salesforce_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
   credential_command: Some(
     @effect_binding_5.installed_salesforce_effect_command,
   ),
+  preparation_observation: Some(
+    @effect_binding_6.target_observation_grant_operation,
+  ),
   admit_target: Some(@effect_binding_5.admit_installed_salesforce_effect_target),
 })
 
 ///|
 let sheets_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
   source_profile: @http_sources.installed_http_source_profile_version("sheets"),
-  admits_writes: @effect_binding_6.admits_installed_sheets_effect,
-  declaration: @effect_binding_6.installed_sheets_effect_declaration,
-  delivery: @effect_binding_6.installed_sheets_range_delivery,
+  admits_writes: @effect_binding_7.admits_installed_sheets_effect,
+  declaration: @effect_binding_7.installed_sheets_effect_declaration,
+  delivery: @effect_binding_7.installed_sheets_range_delivery,
   write_fields: ["sources", "rangeCommand"],
-  supports_kind: Some(@effect_binding_6.installed_sheets_effect_supports_kind),
+  supports_kind: Some(@effect_binding_7.installed_sheets_effect_supports_kind),
   credential_command: None,
+  preparation_observation: None,
   admit_target: None,
 })
 
 ///|
 let sheets_effect_1 : InstalledHttpEffectRegistration = PublishedMutation({
   source_profile: @http_sources.installed_http_source_profile_version("sheets"),
-  admits_writes: @effect_binding_6.admits_installed_sheets_effect,
-  declaration: @effect_binding_6.installed_sheets_effect_declaration,
-  delivery: @effect_binding_6.installed_sheets_append_delivery,
+  admits_writes: @effect_binding_7.admits_installed_sheets_effect,
+  declaration: @effect_binding_7.installed_sheets_effect_declaration,
+  delivery: @effect_binding_7.installed_sheets_append_delivery,
   write_fields: ["sources", "rangeCommand"],
-  supports_kind: Some(@effect_binding_6.installed_sheets_effect_supports_kind),
+  supports_kind: Some(@effect_binding_7.installed_sheets_effect_supports_kind),
   credential_command: None,
+  preparation_observation: None,
   admit_target: None,
 })
 

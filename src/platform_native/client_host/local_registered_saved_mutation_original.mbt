@@ -1,55 +1,52 @@
 ///|
 fn read_registered_saved_mutation_site(
-  installation : NativeLocalAdoptedHttpsEffectDocuments,
+  original : NativeRegisteredEffectDocumentsRead,
   registration : @http_effects.InstalledSavedMutationRegistration,
-  profile_file : NativeLocalSelectedFile,
-  site_file : NativeLocalSelectedFile,
   account : Bytes,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   (@decode.ObjectView, String, NativeLocalRegisteredEffectSite),
   NativeLocalAdoptionIssue,
 ] {
-  local_operator_http_effect_cursor(profile_file.body, fund).bind(cursor => {
-    guard @decode.closed_object_without(cursor, registration.profile_fields, [
-        "version", "accountConfigurationWire", "siteProfilePath", "publicationPath",
-      ])
-      is Ok(profile) &&
-      @decode.nonempty_text_field(profile, "connectorId") is Some(connector_id) &&
-      registered_effect_profile_account_matches(cursor, account) &&
-      @http_sources.installed_http_source_registration(
-        registration.source_profile,
-      )
-      is Some(registered) &&
-      registered.name == installation.registration else {
-      return Err(CustodyLost)
-    }
-    local_operator_http_effect_cursor(site_file.body, fund)
-    .bind(site => {
-      admit_local_registered_effect_site(registered, connector_id, cursor, site)
-    })
-    .map(binding => (profile, connector_id, binding))
+  guard original.account_profile(account) is Some(cursor) &&
+    @decode.closed_object_without(cursor, registration.profile_fields, [
+      "version", "accountConfigurationWire", "siteProfilePath", "publicationPath",
+    ])
+    is Ok(profile) &&
+    @decode.nonempty_text_field(profile, "connectorId") is Some(connector_id) &&
+    @http_sources.installed_http_source_registration(
+      registration.source_profile,
+    )
+    is Some(registered) &&
+    registered.name == original.document.registration else {
+    return Err(CustodyLost)
+  }
+  original
+  .site_in_read(fund)
+  .bind(site => {
+    admit_local_registered_effect_site(registered, connector_id, cursor, site)
   })
+  .map(binding => (profile, connector_id, binding))
 }
 
 ///|
 fn registered_saved_mutation_material(
-  installation : NativeLocalAdoptedHttpsEffectDocuments,
+  original : NativeRegisteredEffectDocumentsRead,
   registration : @http_effects.InstalledSavedMutationRegistration,
   environment : @environment.WireEnvironment,
-  profile_file : NativeLocalSelectedFile,
-  site_file : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
   account : Bytes,
   target : String,
   mapping_ref : String,
   mapping_cid : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
+  let {
+    document: installation,
+    files: (profile_file, site_file, publication),
+    ..
+  } = original
   let (profile, connector_id, binding) = match
-    read_registered_saved_mutation_site(
-      installation, registration, profile_file, site_file, account, fund,
-    ) {
+    read_registered_saved_mutation_site(original, registration, account, fund) {
     Ok(original) => original
     Err(issue) => return Err(issue)
   }

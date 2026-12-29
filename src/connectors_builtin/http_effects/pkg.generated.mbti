@@ -12,17 +12,17 @@ import {
 }
 
 // Values
-pub fn installed_create_registration(String) -> InstalledCreateRegistration?
+pub fn installed_effect_preparation_observation(String) -> String?
 
-pub fn installed_http_effect_operation(String, String) -> InstalledHttpEffectRegistration?
+pub fn installed_http_effect_accepts_saved_row_wire(String, String) -> Bool
 
-pub fn installed_linked_effect_mutation(String) -> InstalledLinkedMutationRegistration?
+pub fn installed_http_effect_owns_saved_row_wire(String, String, String) -> Bool
 
-pub fn installed_published_effect_mutation(String) -> InstalledPublishedMutationRegistration?
+pub fn installed_http_effect_profile_handler(String) -> InstalledHttpEffectRegistration?
 
-pub fn installed_saved_effect_original(String) -> InstalledSavedMutationRegistration?
+pub let installed_http_effect_saved_row_wire_kind : String
 
-pub fn publish_installed_http_create_mappings(String, @decode_core.Cursor, @client_row_source_host.RowDeclaration) -> Result[Array[@client_row_source_host.RowMapping], InstalledCreatePublicationIssue]
+pub fn publish_installed_http_create_mappings(String, @decode_core.Cursor, @client_row_source_host.RowDeclaration, String, Array[String]) -> Result[Array[@client_row_source_host.RowMapping], InstalledCreatePublicationIssue]
 
 pub fn published_http_create_mappings(String, Array[@client_row_source_host.RowMapping]) -> @json.Json
 
@@ -50,17 +50,36 @@ pub struct InstalledCreateRegistration {
   publish_mappings : (@decode_core.Cursor, @client_row_source_host.RowDeclaration) -> Result[Array[@client_row_source_host.RowMapping], @client_row_source_host.RowMappingIssue]
 }
 
-pub(all) enum InstalledHttpEffectRegistration {
+pub enum InstalledHttpEffectProfileOriginal {
+  ProfileDocuments
+  PublishedProfile(InstalledHttpEffectPublishedProfile)
+  LinkedProfile
+}
+
+pub struct InstalledHttpEffectPublishedProfile {
+  connector_id : String
+  site_path : String
+  publication_path : String
+  writes : @decode_core.Cursor
+}
+
+pub enum InstalledHttpEffectRegistration {
   Create(InstalledCreateRegistration)
   SavedMutation(InstalledSavedMutationRegistration)
   PublishedMutation(InstalledPublishedMutationRegistration)
   LinkedMutation(InstalledLinkedMutationRegistration)
 }
+pub fn[T] InstalledHttpEffectRegistration::adapt(Self, static_rows~ : (InstalledCreateRegistration) -> T, saved_body~ : (InstalledSavedMutationRegistration) -> T, published_rows~ : (InstalledPublishedMutationRegistration) -> T, linked_input~ : (InstalledLinkedMutationRegistration) -> T) -> T
+pub fn InstalledHttpEffectRegistration::has_linked_input(Self) -> Bool
+pub fn InstalledHttpEffectRegistration::publication_fields(Self) -> Array[String]
+pub fn InstalledHttpEffectRegistration::restores_source_catalog(Self) -> Bool
+pub fn InstalledHttpEffectRegistration::select_profile_original(Self, @decode_core.Cursor) -> InstalledHttpEffectProfileOriginal?
 
 pub(all) enum InstalledLinkedMutationOriginal {
   Publication(InstalledLinkedPublicationMutation)
   Source(InstalledLinkedSourceMutation)
 }
+pub fn[T] InstalledLinkedMutationOriginal::adapt(Self, published~ : (InstalledLinkedPublicationMutation) -> T, source~ : (InstalledLinkedSourceMutation) -> T) -> T
 
 pub struct InstalledLinkedMutationRegistration {
   select_source : (@decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
@@ -89,8 +108,10 @@ pub struct InstalledPublishedMutationRegistration {
   declaration : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[@installed_effect.InstalledHttpEffectPublishedDeclaration, @installed_effect.InstalledHttpEffectDeclarationIssue]
   delivery : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, @installed_effect.InstalledEffectMutationDeliveryLimits) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
   credential_command : ((@installed_effect.InstalledHttpEffectPublishedSite) -> @client_local_host.InstalledHttpSourceCommandCredential?)?
+  preparation_observation : String?
   admit_target : ((@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[@installed_effect.InstalledHttpEffectMissingTarget?, @installed_effect.InstalledHttpEffectDeclarationIssue])?
 }
+pub fn InstalledPublishedMutationRegistration::admit_profile(Self, @decode_core.Cursor) -> InstalledHttpEffectPublishedProfile?
 
 pub struct InstalledSavedMutationRegistration {
   source_profile : String

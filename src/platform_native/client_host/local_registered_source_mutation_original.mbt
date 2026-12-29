@@ -6,39 +6,56 @@ priv struct NativeRegisteredSourceMutationOriginal {
 }
 
 ///|
-fn read_registered_source_mutation(
+fn read_linked_registered_effect_site(
   linked : NativeLocalLinkedEffectSource,
-  profile : NativeLocalSelectedFile,
-  site : NativeLocalSelectedFile,
-  metadata : NativeLocalSelectedFile,
+  source : @decode.Cursor,
+  read_site : () -> Result[@decode.Cursor, NativeLocalAdoptionIssue],
+) -> Result[(NativeLocalRegisteredEffectSite, String), NativeLocalAdoptionIssue] {
+  guard @decode.lookup_original_field(source, "version")
+    .bind(value => @decode.text(value).to_option())
+    .bind(@http_sources.installed_http_source_registration)
+    is Some(registered) &&
+    registered.name == linked.registration else {
+    return Err(CustodyLost)
+  }
+  read_site()
+  .bind(site => {
+    admit_local_registered_effect_site(
+      registered,
+      linked.connector_id,
+      source,
+      site,
+    )
+  })
+  .bind(site => {
+    guard site.site.secret is Environment(secret) &&
+      secret == linked.original_site.credential_environment &&
+      site.connection == linked.original_site.connection &&
+      site.site.origin == linked.original_site.origin &&
+      site.site.credential.issuer == linked.original_site.authority else {
+      return Err(CustodyLost)
+    }
+    Ok((site, secret))
+  })
+}
+
+///|
+fn read_registered_source_mutation(
+  documents : NativeRegisteredEffectDocumentsRead,
+  linked : NativeLocalLinkedEffectSource,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredSourceMutationOriginal, NativeLocalAdoptionIssue] {
-  local_operator_http_effect_cursor(profile.body, fund).bind(effect => {
-    local_operator_http_effect_cursor(linked.profile, fund).bind(source => {
-      guard @decode.lookup_original_field(source, "version")
-        .bind(value => @decode.text(value).to_option())
-        .bind(@http_sources.installed_http_source_registration)
-        is Some(registered) &&
-        registered.name == linked.registration else {
-        return Err(CustodyLost)
-      }
-      local_operator_http_effect_cursor(site.body, fund)
-      .bind(site => {
-        admit_local_registered_effect_site(
-          registered,
-          linked.connector_id,
-          source,
-          site,
-        )
-      })
-      .bind(site => {
-        guard site.site.secret is Environment(secret) &&
-          secret == linked.original_site.credential_environment &&
-          site.connection == linked.original_site.connection &&
-          site.site.origin == linked.original_site.origin &&
-          site.site.credential.issuer == linked.original_site.authority else {
-          return Err(CustodyLost)
-        }
+  let metadata = documents.files.2
+  documents
+  .profile_in_read(fund)
+  .bind(effect => {
+    documents
+    .linked_profile_in_read(linked, fund)
+    .bind(source => {
+      read_linked_registered_effect_site(linked, source, () => {
+        documents.site_in_read(fund)
+      }).bind(binding => {
+        let (site, _) = binding
         guard local_account_construction_cost(
             local_account_file_read_construction(
               metadata.body.length().to_int64(),
@@ -49,7 +66,9 @@ fn read_registered_source_mutation(
           fund(bytes, bytes) else {
           return Err(ConfigurationLimit)
         }
-        local_operator_http_effect_cursor(metadata.body, fund).bind(cursor => {
+        documents
+        .publication_in_read(fund)
+        .bind(cursor => {
           let wire = @utf8.decode(metadata.body) catch {
             _ => return Err(Encoding)
           }
@@ -73,13 +92,10 @@ fn read_registered_source_mutation(
 
 ///|
 fn registered_source_mutation_material(
-  installation : NativeLocalAdoptedHttpsEffectDocuments,
+  documents : NativeRegisteredEffectDocumentsRead,
   linked : NativeLocalLinkedEffectSource,
   registration : @http_effects.InstalledLinkedSourceMutation,
   environment : @environment.WireEnvironment,
-  profile : NativeLocalSelectedFile,
-  site : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
   kind : String,
   target : String,
   mapping_ref : String,
@@ -104,57 +120,56 @@ fn registered_source_mutation_material(
     mapping_ref,
     mapping_cid,
     target,
-    profile.body.length(),
+    documents.files.0.body.length(),
     fund,
   ).bind(mapping => {
-    read_registered_source_mutation(linked, profile, site, publication, fund).bind(original => {
-        let site = original.site.site
-        guard effect_mutation_binding_units(mapping, selection, [
-            linked.connector_id,
-            linked.site_scope,
-            original.site.connection,
-            site.origin,
-          ])
-          is Some(binding_units) else {
-          return Err(ConfigurationLimit)
+    read_registered_source_mutation(documents, linked, fund).bind(original => {
+      let site = original.site.site
+      guard effect_mutation_binding_units(mapping, selection, [
+          linked.connector_id,
+          linked.site_scope,
+          original.site.connection,
+          site.origin,
+        ])
+        is Some(binding_units) else {
+        return Err(ConfigurationLimit)
+      }
+      (registration.delivery)(
+        original.effect,
+        linked.path,
+        original.source,
+        linked.read_resources.0,
+        kind,
+        selection,
+      )
+      .map_err(local_effect_declaration_issue)
+      .bind(codec => {
+        guard codec.site_scope == linked.site_scope else {
+          return Err(CustodyLost)
         }
-        (registration.delivery)(
-          original.effect,
-          linked.path,
-          original.source,
-          linked.read_resources.0,
-          kind,
-          selection,
+        Ok(
+          Some({
+            installation: documents.document,
+            connector_id: linked.connector_id,
+            selection,
+            binding_units: binding_units.to_int64(),
+            publication_cid: Some(documents.files.2.content_cid),
+            command_permissions: None,
+            codec,
+            authentication: (registration.authentication)(),
+            site: {
+              origin: site.origin,
+              connection: original.site.connection,
+              credential: site.credential,
+              certificate_authority_path: site.ca_path,
+              credential_environment: Some(
+                linked.original_site.credential_environment,
+              ),
+              credential_command: None,
+            },
+          }),
         )
-        .map_err(local_effect_declaration_issue)
-        .bind(codec => {
-          guard codec.site_scope == linked.site_scope else {
-            return Err(CustodyLost)
-          }
-          Ok(
-            Some({
-              installation,
-              connector_id: linked.connector_id,
-              selection,
-              binding_units: binding_units.to_int64(),
-              publication_cid: Some(publication.content_cid),
-              command_permissions: None,
-              codec,
-              authentication: (registration.authentication)(),
-              site: {
-                origin: site.origin,
-                connection: original.site.connection,
-                credential: site.credential,
-                certificate_authority_path: site.ca_path,
-                credential_environment: Some(
-                  linked.original_site.credential_environment,
-                ),
-                credential_command: None,
-              },
-            }),
-          )
-        })
-      },
-    )
+      })
+    })
   })
 }

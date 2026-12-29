@@ -36,7 +36,7 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
   let site =
     #|{"version":"actql-installed-gcs-site/0.1","credentialAuthorityId":"fixture-issuer","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/test/absent.key","environment":"test","journalRoot":"/test/credential-journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"fixture-site","tokenEnvironment":"ACTQL_TEST_UNUSED_PROVIDER_TOKEN"}
   let crypto = epoch_test_crypto()
-  let selected = fn(name : String, body : Bytes, inode : UInt64) {
+  let selected_file = fn(name : String, body : Bytes, inode : UInt64) {
     select_native_local_configuration_file(
       name,
       body,
@@ -44,50 +44,166 @@ test "GCS selected-original reader refuses its actual Read funding and changed p
       crypto,
     ).unwrap()
   }
-  let site = selected("site.json", @utf8.encode(site), 1UL)
-  let publication = selected("published.json", b"[]", 2UL)
+  let site = selected_file("site.json", @utf8.encode(site), 1UL)
+  let publication = selected_file("published.json", b"[]", 2UL)
   let cursor = local_operator_http_effect_cursor(
     @utf8.encode(profile.stringify()),
     (_, _) => true,
   ).unwrap()
-  assert_eq(local_sdk_https_effect_registration(cursor), Some("gcs"))
-  let mutation = @http_effects.installed_saved_effect_original("gcs").unwrap()
+  assert_true(
+    selected_sdk_http_effect_profile(cursor) is RegisteredProfile("gcs", None),
+  )
+  let handler = @http_effects.installed_http_effect_profile_handler("gcs").unwrap()
+  let selected = native_registered_http_effect_contract(handler)
+  let effect : NativeLocalHttpEffectFiles = {
+    profile: "effect.json",
+    site: "site.json",
+    publication: "published.json",
+    issuer: None,
+  }
+  let original : NativeLocalOperatorHttpEffectSelection = {
+    profile: selected_file(
+      "effect.json",
+      @utf8.encode(profile.stringify()),
+      3UL,
+    ),
+    site,
+    publication,
+    custody: ProfileDocuments,
+  }
+  let files = [original.profile, publication, site]
+  let settings_original = @host.prepare_client_local_journal_settings_original(
+    files.map(file => file.original),
+    None,
+  ).unwrap()
+  let manifest = settings_original.manifest()
+  let read : NativeRegisteredEffectInstallationRead = {
+    original,
+    effect,
+    settings: {
+      files,
+      managed: None,
+      manifest,
+      manifest_cid: local_adoption_digest(crypto, manifest).unwrap(),
+      original: settings_original,
+      operator_host: None,
+      execution_site_host: Ok(None),
+      model_providers: None,
+      selected_calendar: false,
+    },
+    cursor,
+    registration: "gcs",
+    source_path: source,
+    account: @utf8.encode(account),
+    fund: (_, _) => true,
+    issuer_subject: None,
+  }
+  let extra : NativeLocalHttpEffectFiles = {
+    profile: "unused-effect.json",
+    site: "unused-site.json",
+    publication: "unused-publication.json",
+    issuer: None,
+  }
+  let extra_profile = profile
+    .stringify()
+    .replace(old=source + "/site.json", new=source + "/" + extra.site)
+    .replace(
+      old=source + "/published.json",
+      new=source + "/" + extra.publication,
+    )
+    .replace(old="exports", new="unused-exports")
+  let extra_files = [
+    selected_file(extra.profile, @utf8.encode(extra_profile), 4UL),
+    selected_file(extra.publication, publication.body, 5UL),
+    selected_file(extra.site, site.body, 6UL),
+  ]
+  let plural_files = files.copy()
+  plural_files.append(extra_files)
+  let plural_original = @host.prepare_client_local_journal_settings_original(
+    plural_files.map(file => file.original),
+    None,
+  ).unwrap()
+  let plural_manifest = plural_original.manifest()
+  let plural_settings = {
+    ..read.settings,
+    files: plural_files,
+    manifest: plural_manifest,
+    manifest_cid: local_adoption_digest(crypto, plural_manifest).unwrap(),
+    original: plural_original,
+  }
+  for
+    (effects, settings) in [
+      ([effect], read.settings),
+      ([effect, extra], plural_settings),
+    ] {
+    let settings_original = settings.original
+    let owner : NativeLocalReadMetadata = { retained: 0L, }
+    let loan = NativeRegisteredEffectDocumentLoan::open()
+    let constructions = Ref(0)
+    let tracked_fund = (retained, execution) => {
+      constructions.val += 1
+      retained >= 0L && execution >= retained
+    }
+    let load_documents = () => {
+      loan_local_sdk_https_effects(effects, settings, "operator", tracked_fund)
+    }
+    let first = loan
+      .documents(OperationOwner(owner), settings_original, load_documents)
+      .unwrap()
+    assert_eq(first.length(), effects.length())
+    let documents = first[0]
+    let first_profile = documents.account_profile(read.account).unwrap()
+    let first_site = documents.site_in_read(tracked_fund).unwrap()
+    let first_publication = documents.publication_in_read(tracked_fund).unwrap()
+    let funded = constructions.val
+    assert_true(funded > 0)
+    let second = loan
+      .documents(OperationOwner(owner), settings_original, load_documents)
+      .unwrap()
+    assert_true(physical_equal(first, second))
+    assert_true(
+      physical_equal(
+        first_profile,
+        second[0].account_profile(read.account).unwrap(),
+      ),
+    )
+    assert_true(
+      physical_equal(first_site, second[0].site_in_read(tracked_fund).unwrap()),
+    )
+    assert_true(
+      physical_equal(
+        first_publication,
+        second[0].publication_in_read(tracked_fund).unwrap(),
+      ),
+    )
+    assert_eq(constructions.val, funded)
+    assert_true(second[0].account_profile(b"{}") is None)
+    let other : NativeLocalReadMetadata = { retained: 0L, }
+    assert_true(
+      loan.documents(OperationOwner(other), settings_original, load_documents)
+      is Err(CustodyLost),
+    )
+    let foreign = if effects.length() == 1 {
+      plural_original
+    } else {
+      read.settings.original
+    }
+    assert_true(
+      loan.documents(OperationOwner(owner), foreign, load_documents)
+      is Err(CustodyLost),
+    )
+    assert_eq(constructions.val, funded)
+  }
   let attempts = Ref(0)
   let refuse = (retained, peak) => {
     attempts.val += 1
     retained >= 0L && peak > 0L && attempts.val < 4
   }
   assert_true(
-    read_local_saved_effect_originals(
-      "gcs",
-      mutation,
-      cursor,
-      source,
-      @utf8.encode(account),
-      site,
-      publication,
-      None,
-      refuse,
-      None,
-    )
-    is Err(ConfigurationLimit),
+    (selected.admit)({ ..read, fund: refuse, }) is Err(ConfigurationLimit),
   )
   assert_eq(attempts.val, 4)
-  assert_true(
-    read_local_saved_effect_originals(
-      "gcs",
-      mutation,
-      cursor,
-      source,
-      @utf8.encode(account),
-      site,
-      publication,
-      None,
-      (_, _) => true,
-      None,
-    )
-    is Err(CustodyLost),
-  )
+  assert_true((selected.admit)(read) is Err(CustodyLost))
 }
 
 ///|
@@ -95,9 +211,8 @@ test "saved HTTP Effect borrows its original Site issuer and connection from the
   let decode = wire => {
     local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true).unwrap()
   }
-  let registration = @http_effects.installed_saved_effect_original("gcs").unwrap()
   let source = @http_sources.installed_http_source_registration(
-    registration.source_profile,
+    @http_sources.installed_http_source_profile_version("gcs"),
   ).unwrap()
   let profile = decode("{\"project\":\"project\",\"bucket\":\"bucket\"}")
   let site =
@@ -579,31 +694,38 @@ test "adopted SDK lends named Salesforce record write profiles" {
   let registration = wire => {
     local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true)
     .to_option()
-    .bind(local_sdk_https_effect_registration)
+    .map(selected_sdk_http_effect_profile)
   }
-  assert_eq(registration(profile), Some("salesforce"))
+  assert_true(
+    registration(profile) is Some(RegisteredProfile("salesforce", Some(_))),
+  )
   let create = profile.replace(
     old="\"kind\":\"update\",\"fields\":[\"Name\"]",
     new="\"kind\":\"createFromResult\",\"sources\":[{\"target\":\"Name\",\"field\":\"id\",\"nullBehavior\":\"reject\"}]",
   )
-  assert_eq(registration(create), Some("salesforce"))
+  assert_true(
+    registration(create) is Some(RegisteredProfile("salesforce", Some(_))),
+  )
   let upsert = profile.replace(
     old="\"kind\":\"update\",\"fields\":[\"Name\"]",
     new="\"kind\":\"upsert\",\"fields\":[\"Name\"],\"key\":\"External_Key__c\"",
   )
-  assert_eq(registration(upsert), Some("salesforce"))
+  assert_true(
+    registration(upsert) is Some(RegisteredProfile("salesforce", Some(_))),
+  )
   for
     wire in [
       profile.replace(old="\"fields\":[\"Name\"]", new="\"fields\":[]"),
       profile.replace(old="\"update\"", new="\"upsert\""),
       upsert.replace(old="\"External_Key__c\"", new="\"\""),
-      profile.replace(
-        old="actql-installed-salesforce-effect/0.1",
-        new="actql-installed-hubspot-effect/0.1",
-      ),
     ] {
-    assert_eq(registration(wire), None)
+    assert_true(registration(wire) is Some(NoRegisteredProfile))
   }
+  let unbound_source = profile.replace(
+    old="actql-installed-salesforce-effect/0.1",
+    new="actql-installed-hubspot-effect/0.1",
+  )
+  assert_true(registration(unbound_source) is Some(MissingLinkedSource))
 }
 
 ///|
@@ -769,9 +891,6 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
       #|{"version":"fixture-effect/0.1","connectorId":"crm","siteProfilePath":"/install/site.json","publicationPath":"/install/publication.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[{"resource":"Account","kind":"update","fields":["Name"]}]}
     ),
   )
-  let original = local_published_effect_profile(profile, ["writes"]).unwrap()
-  assert_eq(original.site_path, "/install/site.json")
-  assert_eq(original.publication_path, "/install/publication.json")
   assert_true(
     registered_effect_profile_account_matches(
       profile, b"{\"account\":\"original\"}",
@@ -800,10 +919,10 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
     publication: None,
   }
   let site =
-    #|{"version":"fixture-site/0.1","apiOrigin":"https://example.invalid","revision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"namespace-a","tenant":"tenant-a","siteGeneration":1,"siteKey":"service-site"}
+    #|{"version":"fixture-site/0.1","apiOrigin":"https://example.invalid","revision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"namespace-a","tenant":"tenant-a","siteGeneration":1,"siteKey":"service-site","resourceClassifications":{"Account":"internal"}}
   let admitted = admit_local_registered_effect_site(
     source,
-    original.connector_id,
+    "crm",
     profile,
     decode(site),
   ).unwrap()
@@ -814,10 +933,24 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
   assert_eq(admitted.fields.length(), 2)
   assert_false(admitted.fields.contains("credentialPrivateKeyPath"))
   assert_false(admitted.fields.contains("credentialAuthorityId"))
+  let publication = admitted.publication_site("operator")
+  assert_eq(publication.principal, "operator")
+  assert_eq(
+    publication.original.resource_classification("Account"),
+    admitted.site.resource_classification("Account"),
+  )
+  assert_true(
+    publication.original.resource_classification("Account")
+    is @environment.Internal,
+  )
+  assert_true(
+    publication.original.resource_classification("Other")
+    is @environment.Unknown,
+  )
   let matches = wire => {
     let other = admit_local_registered_effect_site(
       source,
-      original.connector_id,
+      "crm",
       profile,
       decode(wire),
     ).unwrap()
@@ -840,12 +973,7 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
     site[1:].to_owned()
   for wire in [legacy, both] {
     assert_true(
-      admit_local_registered_effect_site(
-        source,
-        original.connector_id,
-        profile,
-        decode(wire),
-      )
+      admit_local_registered_effect_site(source, "crm", profile, decode(wire))
       is Err(HttpSourceConfiguration(_)),
     )
   }

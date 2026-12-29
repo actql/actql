@@ -319,36 +319,6 @@ pub fn Journal::claim_initial_catalog_use(
 }
 
 ///|
-/// The Resource Owner passes its actual nominal use after durable selection.
-/// A candidate grant/use cannot replace the exact original claim and dispatch.
-/// Journal confirmation still grants no send or Host permission.
-pub fn Journal::retain_initial_catalog_use(
-  self : Journal,
-  claim : NativeInitialCatalogUseClaim,
-  original_grant : @credential.RemoteCredentialGrant,
-  original_use : @credential.RemoteCredentialUse,
-) -> Result[Unit, NativeRemoteJournalIssue] {
-  if self.closed {
-    return Err(Closed)
-  }
-  if self.retiring {
-    return Err(CleanupPending)
-  }
-  if self.database.transaction_fenced() {
-    return Err(TransactionFenced)
-  }
-  if !physical_equal(claim.journal, self) ||
-    !catalog_use_matches_dispatch(claim.request, original_grant, original_use) {
-    return Err(StateCollision)
-  }
-  match self.require_initial_catalog_use(claim.request, 1L) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  self.retain_effect_catalog_use(claim.request, original_grant, original_use)
-}
-
-///|
 fn Journal::observe_fenced_catalog_removal(
   self : Journal,
   custody : NativeInitialCatalogUseCustody,

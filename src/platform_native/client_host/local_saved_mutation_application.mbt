@@ -58,19 +58,7 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
     let binding = self.approved_binding()
     for ordinal, row in input.rows {
       guard (input.current)() &&
-        (
-          row.guard_version_cid is Some(_) ||
-          input.selected_effect.kind == "create" ||
-          input.selected_effect.kind == "upsert" ||
-          (
-            input.selected_effect.kind == "command" &&
-            @publication.effect_preview_row_states_not_applicable(
-              preview,
-              0,
-              row.source_index,
-            )
-          )
-        ) &&
+        input.selected_effect.accepts_saved_row_guard(preview, row) &&
         @publication.effect_preview_ordered_row_identity(
           preview,
           input.selected_effect.member_index,
@@ -151,6 +139,25 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
     Ok(rows)
   })
   .map_err(issue => HostAttestationOriginal(issue))
+}
+
+///|
+fn NativeRegisteredEffectRecoveryMember::accepts_saved_row_guard(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  row : NativeRegisteredEffectRecoveryRow,
+) -> Bool {
+  row.guard_version_cid is Some(_) ||
+  self.kind == "create" ||
+  self.kind == "upsert" ||
+  (
+    self.kind == "command" &&
+    @publication.effect_preview_row_states_not_applicable(
+      preview,
+      self.member_index,
+      row.source_index,
+    )
+  )
 }
 
 ///|

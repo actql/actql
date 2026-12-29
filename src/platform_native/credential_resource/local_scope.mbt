@@ -120,11 +120,18 @@ fn owned_operation_for(
       found
     }
     PreparationScope(preparation) => {
+      guard service.preparation_operation is Some(expected) &&
+        @credential.local_preparation_operation_matches(
+          preparation.connector_registration,
+          preparation.operation,
+          expected,
+        ) else {
+        return None
+      }
       let mut found = None
       for operation in service.operations {
         if operation.resource_origin == preparation.resource_origin &&
           operation.operation == preparation.operation &&
-          operation.operation == "salesforce:record:observe" &&
           operation.verb == @http.Get &&
           operation.max_request_bytes == 0 {
           if found is Some(_) {
@@ -188,6 +195,7 @@ fn owned_request_matches_scope(
   verb : @http.NativeHttpMethod,
   path : String,
   body : Bytes,
+  preparation_operation~ : ((String) -> String?)? = None,
 ) -> Bool {
   match scope {
     // A signing purpose has no HTTP request. Even matching dummy fields must
@@ -202,7 +210,13 @@ fn owned_request_matches_scope(
     PreparationScope(preparation) =>
       verb == @http.Get &&
       preparation.request_method == "GET" &&
-      preparation.operation == "salesforce:record:observe" &&
+      preparation_operation.map_or(false, expected => {
+        @credential.local_preparation_operation_matches(
+          preparation.connector_registration,
+          preparation.operation,
+          expected,
+        )
+      }) &&
       path == preparation.request_path &&
       body.length() == 0 &&
       @credential.local_credential_request_body_cid(body) ==

@@ -3,6 +3,7 @@
 /// Local Preparation supplies credential bytes through the installed original; the
 /// physical hook opens only the retained projection below its original root.
 pub(all) struct NativeLocalPreparationCredentialInstallation {
+  registration : String
   operation : NativeCredentialOperation
   file : @filesystem.PrivateFileProjection
 }
@@ -16,11 +17,17 @@ pub fn install_native_local_preparation_credential_resource_service(
   client : @http.Client,
   installations : Array[NativeLocalPreparationCredentialInstallation],
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
+  registered_operation~ : (String) -> String?,
   raw_store~ : NativeLocalPreparationRawStore? = None,
 ) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
   let operations = installations.map(value => value.operation)
-  if operations.any(operation => {
-      operation.operation != "salesforce:record:observe" ||
+  if installations.any(installation => {
+      let operation = installation.operation
+      !@credential.local_preparation_operation_matches(
+        installation.registration,
+        operation.operation,
+        registered_operation,
+      ) ||
       operation.verb != @http.Get ||
       operation.max_request_bytes != 0
     }) {
@@ -34,6 +41,7 @@ pub fn install_native_local_preparation_credential_resource_service(
     () => @env.now().reinterpret_as_int64(),
     authorize_preparation=Some(authorize),
     preparation_installations=installations,
+    preparation_operation=Some(registered_operation),
     preparation_raw_store=raw_store,
   )
 }
@@ -46,7 +54,8 @@ fn preparation_installation_for(
   guard scope is PreparationScope(original) else { return None }
   let mut found = None
   for installation in service.preparation_installations {
-    if installation.operation.resource_origin == original.resource_origin &&
+    if installation.registration == original.connector_registration &&
+      installation.operation.resource_origin == original.resource_origin &&
       installation.operation.operation == original.operation {
       if found is Some(_) {
         return None

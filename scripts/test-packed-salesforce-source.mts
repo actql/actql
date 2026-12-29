@@ -101,7 +101,9 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalCliInitialOnly = process.argv.includes('--model-approval-cli-initial-only');
-const siteModelApprovalCliOnly = process.argv.includes('--model-approval-cli-site-only');
+const unclassifiedSiteModelApproval = process.argv.includes('--model-approval-cli-unclassified-site-only');
+const classifiedSiteModelApproval = process.argv.includes('--model-approval-cli-site-only');
+const siteModelApprovalCliOnly = classifiedSiteModelApproval || unclassifiedSiteModelApproval;
 const fileHttpQueryWholeCliOnly = process.argv.includes('--model-approval-cli-file-http-query-whole');
 const fileHttpPureCliOnly = fileHttpQueryWholeCliOnly || process.argv.includes('--model-approval-cli-file-http-pure');
 const modelRouteMatrixCliOnly = fileHttpPureCliOnly || process.argv.includes('--model-approval-cli-route-matrix');
@@ -109,6 +111,8 @@ const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-sit
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
 const siteImmediateModelApproval = siteModelApprovalSdkOnly && immediateAfterApprovalOnly;
 const siteModelWriteRevoked = process.argv.includes('--model-approval-sdk-site-write-revoked');
+assert(!(unclassifiedSiteModelApproval &&
+  (classifiedSiteModelApproval || modelApprovalCliInitialOnly || modelRouteMatrixCliOnly)));
 assert(!siteModelWriteRevoked || siteModelApprovalSdkOnly);
 assert(!(siteModelApprovalCliOnly && siteModelApprovalSdkOnly));
 const modelApprovalCliOnly = modelApprovalCliInitialOnly || siteModelApprovalCliOnly || modelRouteMatrixCliOnly ||
@@ -356,6 +360,7 @@ acceptance: try {
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}), {mode: 0o600});
+  const classifiesModelSource = !unclassifiedSiteModelApproval && (siteModelApprovalOnly || modelRouteMatrixCliOnly);
   await writeFile(join(root, 'site.json'), JSON.stringify({
     version: 'actql-installed-salesforce-site/0.1', apiVersion: 'v62.0',
     cliAlias: 'actql-packed', cliUsername: 'packed@example.test',
@@ -365,6 +370,7 @@ acceptance: try {
     environment: 'packed', apiOrigin: server.origin,
     journalRoot: join(root, 'credential-journal'), orgId, siteGeneration: 1,
     siteKey: 'packed-site', namespaceId: 'packed-namespace',
+    ...(classifiesModelSource ? {resourceClassifications: {Test_Record__c: 'internal'}} : {}),
     caPath: join(root, 'org.crt')}));
   await writeFile(join(root, 'source.json'), JSON.stringify({
     version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile,
@@ -617,6 +623,10 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     'effect-publication.json'), 'utf8'));
   assert.deepEqual(Object.keys(generation),
     ['environment_cid', 'mappings', 'source', 'version']);
+  assert.equal(generation.source.catalog_cid, published.declared.catalog_cid);
+  if (classifiesModelSource || unclassifiedSiteModelApproval) {
+    assert.equal(modelSiteView().data_classification, classifiesModelSource ? 'internal' : 'unknown');
+  }
   assert.deepEqual(server.seen.slice(4).map(item => item.path), [
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/sobjects/Other_Record__c/describe']);
@@ -3240,6 +3250,7 @@ try {
             : siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref)
             : input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
           initialOnly: modelApprovalCliInitialOnly, mixed,
+          expectUnclassifiedSite: unclassifiedSiteModelApproval,
           siteOnlyQueries: siteModelApprovalCliOnly ? queries : undefined,
           expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites: selected ? [] : expectedWrites,
           requests: () => server.seen.length, modelRequests: server.modelRequests,

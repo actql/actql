@@ -1,4 +1,14 @@
 ///|
+fn native_preparation_test_operation(registration : String) -> String? {
+  let original = native_preparation_identity_scope()
+  if registration == original.connector_registration {
+    Some(original.operation)
+  } else {
+    None
+  }
+}
+
+///|
 // Matching Native API consumer diagnostics. These pure identities do not provide
 // an operational Work witness, installed credential, current permission or I/O.
 fn native_preparation_identity_scope() -> @credential.LocalPreparationCredentialScope {
@@ -36,7 +46,11 @@ fn native_preparation_identity_scope() -> @credential.LocalPreparationCredential
 test "Native preparation grant consumer admits the exact original and rejects mutation or foreign Work identity" {
   let scope = native_preparation_identity_scope()
   let grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", scope, 2000000000000L, 2,
+    "local-authority-a",
+    scope,
+    2000000000000L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   assert_eq(
     @credential.local_preparation_credential_grant_cid(grant),
@@ -46,6 +60,7 @@ test "Native preparation grant consumer admits the exact original and rejects mu
     @credential.local_preparation_credential_grant_json(grant).unwrap(),
     @credential.local_preparation_credential_grant_cid(grant),
     scope.preparation_fence,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   assert_eq(
     @credential.local_preparation_credential_grant_scope(restored),
@@ -60,7 +75,11 @@ test "Native preparation grant consumer admits the exact original and rejects mu
     ] {
     assert_true(
       @credential.prepare_local_preparation_credential_grant(
-        "local-authority-a", changed, 2000000000000L, 2,
+        "local-authority-a",
+        changed,
+        2000000000000L,
+        2,
+        registered_operation=native_preparation_test_operation,
       )
       is Err(@credential.InvalidCredentialGrant),
     )
@@ -78,7 +97,11 @@ test "Native preparation grant consumer admits the exact original and rejects mu
 test "Native preparation use consumer restores one exact use without renewal or resume substitution" {
   let scope = native_preparation_identity_scope()
   let grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", scope, 2000000000000L, 2,
+    "local-authority-a",
+    scope,
+    2000000000000L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   let original_use = @credential.prepare_local_preparation_credential_use(
     grant, "observe-use", 1999999999999L, 0, false, scope,

@@ -1,5 +1,5 @@
 ///|
-pub(all) enum NativeLocalSalesforcePreparationIssue {
+pub(all) enum NativeLocalPreparationIssue {
   InvalidSelection
   ForeignInstallation
   AuthorizationDenied

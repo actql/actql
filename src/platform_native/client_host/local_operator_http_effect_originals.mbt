@@ -8,53 +8,27 @@ fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
 }
 
 ///|
-priv struct NativeLocalPublishedEffectProfile {
-  connector_id : String
-  site_path : String
-  publication_path : String
-  writes : @decode.Cursor
+priv enum NativeSdkHttpEffectProfileSelection {
+  NoRegisteredProfile
+  MissingLinkedSource
+  RegisteredProfile(String, @http_effects.InstalledHttpEffectPublishedProfile?)
 }
 
 ///|
-fn local_published_effect_profile(
+fn selected_sdk_http_effect_profile(
   cursor : @decode.Cursor,
-  write_fields : Array[String],
-) -> NativeLocalPublishedEffectProfile? {
-  let names = [
-    "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
-  ]
-  names.append(write_fields)
-  guard @decode.closed_object(cursor, names) is Ok(fields) &&
-    @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
-    @decode.nonempty_text_field(fields, "siteProfilePath") is Some(site_path) &&
-    @decode.nonempty_text_field(fields, "publicationPath")
-    is Some(publication_path) else {
-    return None
+) -> NativeSdkHttpEffectProfileSelection {
+  guard local_operator_http_effect_registration(cursor) is Some(registration) &&
+    @http_effects.installed_http_effect_profile_handler(registration)
+    is Some(handler) else {
+    return NoRegisteredProfile
   }
-  let selected = write_fields.filter_map(name => @decode.lookup(fields, name))
-  guard selected is [writes] else { return None }
-  Some({ connector_id, site_path, publication_path, writes, })
-}
-
-///|
-fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
-  match local_operator_http_effect_registration(cursor) {
-    Some(registration) if @http_effects.installed_create_registration(
-        registration,
-      )
-      is Some(_) => Some(registration)
-    Some(registration) if @http_effects.installed_saved_effect_original(
-        registration,
-      )
-      is Some(_) => Some(registration)
-    Some(registration) if @http_effects.installed_published_effect_mutation(
-        registration,
-      )
-      is Some(mutation) &&
-      local_published_effect_profile(cursor, mutation.write_fields)
-      is Some(profile) &&
-      (mutation.admits_writes)(profile.writes) => Some(registration)
-    _ => None
+  match handler.select_profile_original(cursor) {
+    Some(ProfileDocuments) => RegisteredProfile(registration, None)
+    Some(PublishedProfile(profile)) =>
+      RegisteredProfile(registration, Some(profile))
+    Some(LinkedProfile) => MissingLinkedSource
+    None => NoRegisteredProfile
   }
 }
 
@@ -321,6 +295,14 @@ priv struct NativeLocalRegisteredEffectSite {
 }
 
 ///|
+fn NativeLocalRegisteredEffectSite::publication_site(
+  self : Self,
+  principal : String,
+) -> @installed_effect.InstalledHttpEffectPublishedSite {
+  { principal, original: self.site, fields: self.fields, }
+}
+
+///|
 fn admit_local_registered_effect_site(
   registered : @http_sources.InstalledHttpSourceRegistration,
   connector_id : String,
@@ -529,6 +511,17 @@ priv struct NativeLocalOperatorHttpEffectSelection {
 ///|
 priv enum NativeLocalOperatorHttpEffectCustody {
   ProfileDocuments
+  AdmittedRowsEffect(
+    String,
+    @decode.Cursor,
+    NativeRegisteredCreateSite,
+    Map[String, @decode.Cursor],
+  )
+  AdmittedPublishedEffect(
+    String,
+    @decode.Cursor,
+    @http_effects.InstalledHttpEffectPublishedProfile,
+  )
   SavedTargetEffect(String, NativeLocalHttpEffectSavedTarget)
   LinkedSourceEffect(NativeLocalLinkedEffectSource)
 }
@@ -572,98 +565,23 @@ fn select_local_operator_http_effect_originals(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let registration = local_operator_http_effect_registration(cursor)
-  if registration is Some(name) &&
-    @http_effects.installed_linked_effect_mutation(name) is Some(mutation) {
-    return (mutation.select_source)(cursor)
-      .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
-      .bind(selected => {
-        read_local_linked_effect_source(
-          effect, name, selected, mutation, settings, source_path, account, site,
-          publication, fund, issuer_subject,
-        ).map(linked => { ..original, custody: LinkedSourceEffect(linked), })
-      })
+  guard local_operator_http_effect_registration(cursor) is Some(registration) &&
+    @http_effects.installed_http_effect_profile_handler(registration)
+    is Some(handler) else {
+    return Err(CustodyLost)
   }
-  if registration is Some(registration) &&
-    @http_effects.installed_create_registration(registration) is Some(create) {
-    guard registered_effect_profile_account_matches(cursor, account) &&
-      (create.originals)(cursor) is Some(admitted) &&
-      admitted.site_path == source_path + "/" + effect.site &&
-      admitted.publication_path == source_path + "/" + effect.publication else {
-      return Err(CustodyLost)
-    }
-    let issuer = match effect.issuer {
-      None => None
-      Some(name) => {
-        guard settings.http_effect_file(name) is Some(file) else {
-          return Err(CustodyLost)
-        }
-        Some(file)
-      }
-    }
-    return local_operator_http_effect_cursor(site.body, fund).bind(site => {
-      select_native_registered_create_site(create, registration, cursor, site).bind(selected => {
-          let (site, fields) = selected
-          local_operator_http_effect_cursor(
-            publication.body,
-            fund,
-            max_nodes=1024,
-          ).bind(published => {
-            guard (admitted.publication_matches)(
-              { origin: site.origin, fields, },
-              published,
-            ) else {
-              return Err(CustodyLost)
-            }
-            check_local_http_effect_issuer(
-              issuer,
-              site.credential.issuer,
-              fund,
-              issuer_subject,
-            ).map(_ => original)
-          })
-        },
-      )
-    })
+  let input : NativeRegisteredEffectInstallationRead = {
+    original,
+    effect,
+    settings,
+    cursor,
+    registration,
+    source_path,
+    account,
+    fund,
+    issuer_subject,
   }
-  match registration {
-    Some(registration) if @http_effects.installed_published_effect_mutation(
-        registration,
-      )
-      is Some(mutation) => {
-      guard registered_effect_profile_account_matches(cursor, account) &&
-        local_published_effect_profile(cursor, mutation.write_fields)
-        is Some(profile) &&
-        (mutation.admits_writes)(profile.writes) &&
-        profile.site_path == source_path + "/" + effect.site &&
-        profile.publication_path == source_path + "/" + effect.publication else {
-        return Err(CustodyLost)
-      }
-    }
-    Some(registration) if @http_effects.installed_saved_effect_original(
-        registration,
-      )
-      is Some(mutation) => {
-      let issuer = match effect.issuer {
-        None => None
-        Some(name) => {
-          guard settings.http_effect_file(name) is Some(file) else {
-            return Err(CustodyLost)
-          }
-          Some(file)
-        }
-      }
-      return read_local_saved_effect_originals(
-        registration, mutation, cursor, source_path, account, site, publication,
-        issuer, fund, issuer_subject,
-      ).map(saved => {
-        ..original,
-        custody: SavedTargetEffect(registration, saved),
-      })
-    }
-    _ => return Err(CustodyLost)
-  }
-  Ok(original)
+  (native_registered_http_effect_contract(handler).admit)(input)
 }
 
 ///|
@@ -680,40 +598,251 @@ pub struct NativeLocalAdoptedHttpsEffectDocuments {
   linked_source : NativeLocalLinkedEffectSource?
   principal : String
   registration : String
+  priv connector_id : String?
   priv selected : NativeLocalHttpEffectFiles
   priv settings_original : @host.ClientLocalJournalSettingsOriginal
 }
 
 ///|
-/// Lend the exact constructor documents in the adopted selection's order.
+pub struct NativeLocalAdoptedHttpEffectRead {
+  priv owner : NativeLocalAsyncRead?
+  priv documents : Array[NativeRegisteredEffectDocumentsRead]
+}
+
+///|
+pub fn NativeLocalAdoptedHttpEffectRead::has_effects(self : Self) -> Bool {
+  self.documents.any(document => {
+    document.document.registered_profile() is Some(_)
+  })
+}
+
+///|
 pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(
   self : Self,
+) -> Result[NativeLocalAdoptedHttpEffectRead, NativeLocalAdoptionIssue] {
+  let owner = self.async_read
+  self.with_registered_effect_documents_in_original_read(
+    NativeRegisteredEffectDocumentLoan::open(),
+    () => { owner, documents: [], },
+    (_, _, _, _, documents) => Ok({ owner, documents, }),
+  )
+}
+
+///|
+/// The decoded profile is lent only inside the current journal Read.
+priv struct NativeRegisteredEffectDocumentsRead {
+  document : NativeLocalAdoptedHttpsEffectDocuments
+  files : (
+    NativeLocalSelectedFile,
+    NativeLocalSelectedFile,
+    NativeLocalSelectedFile,
+  )
+  mut cursor : @decode.Cursor?
+  published : @http_effects.InstalledHttpEffectPublishedProfile?
+  mut site_cursor : @decode.Cursor?
+  mut publication_cursor : @decode.Cursor?
+  mut linked_cursor : @decode.Cursor?
+  mut profile_account : (Bytes, Bool)?
+}
+
+///|
+fn NativeRegisteredEffectDocumentsRead::account_profile(
+  self : Self,
+  account : Bytes,
+) -> @decode.Cursor? {
+  guard self.cursor is Some(cursor) else { return None }
+  if self.profile_account is Some((original, matches)) &&
+    physical_equal(original, account) {
+    return if matches { Some(cursor) } else { None }
+  }
+  let matches = registered_effect_profile_account_matches(cursor, account)
+  self.profile_account = Some((account, matches))
+  if matches {
+    Some(cursor)
+  } else {
+    None
+  }
+}
+
+///|
+fn NativeRegisteredEffectDocumentsRead::profile_in_read(
+  self : Self,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  if self.cursor is Some(cursor) {
+    return Ok(cursor)
+  }
+  local_operator_http_effect_cursor(self.files.0.body, fund).map(cursor => {
+    self.cursor = Some(cursor)
+    cursor
+  })
+}
+
+///|
+fn NativeRegisteredEffectDocumentsRead::site_in_read(
+  self : Self,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  if self.site_cursor is Some(cursor) {
+    return Ok(cursor)
+  }
+  local_operator_http_effect_cursor(self.files.1.body, fund).map(cursor => {
+    self.site_cursor = Some(cursor)
+    cursor
+  })
+}
+
+///|
+fn NativeRegisteredEffectDocumentsRead::publication_in_read(
+  self : Self,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  if self.publication_cursor is Some(cursor) {
+    return Ok(cursor)
+  }
+  local_operator_http_effect_cursor(self.files.2.body, fund).map(cursor => {
+    self.publication_cursor = Some(cursor)
+    cursor
+  })
+}
+
+///|
+fn NativeRegisteredEffectDocumentsRead::linked_profile_in_read(
+  self : Self,
+  linked : NativeLocalLinkedEffectSource,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  guard self.document.linked_source is Some(original) &&
+    physical_equal(original, linked) else {
+    return Err(CustodyLost)
+  }
+  if self.linked_cursor is Some(cursor) {
+    return Ok(cursor)
+  }
+  local_operator_http_effect_cursor(linked.profile, fund).map(cursor => {
+    self.linked_cursor = Some(cursor)
+    cursor
+  })
+}
+
+///|
+priv enum NativeRegisteredEffectDocumentOwner {
+  OperationOwner(NativeLocalReadMetadata)
+  OriginalReadOwner(NativeLocalJournalOriginalResources)
+}
+
+///|
+fn NativeRegisteredEffectDocumentOwner::matches(
+  self : Self,
+  other : Self,
+) -> Bool {
+  match (self, other) {
+    (OperationOwner(left), OperationOwner(right)) => physical_equal(left, right)
+    (OriginalReadOwner(left), OriginalReadOwner(right)) =>
+      physical_equal(left, right)
+    _ => false
+  }
+}
+
+///|
+/// An inventory borrowed for one walk of the checked members. The copy of the
+/// original scope identifies this Read, even if a later Read uses the same files.
+priv struct NativeRegisteredEffectDocumentLoan {
+  mut inventory : (
+    NativeRegisteredEffectDocumentOwner,
+    @host.ClientLocalJournalSettingsOriginal,
+    Array[NativeRegisteredEffectDocumentsRead],
+  )?
+}
+
+///|
+fn NativeRegisteredEffectDocumentLoan::open() -> Self {
+  { inventory: None, }
+}
+
+///|
+fn NativeRegisteredEffectDocumentLoan::documents(
+  self : Self,
+  owner : NativeRegisteredEffectDocumentOwner,
+  original : @host.ClientLocalJournalSettingsOriginal,
+  read : () -> Result[
+    Array[NativeRegisteredEffectDocumentsRead],
+    NativeLocalAdoptionIssue,
+  ],
 ) -> Result[
-  Array[NativeLocalAdoptedHttpsEffectDocuments],
+  Array[NativeRegisteredEffectDocumentsRead],
   NativeLocalAdoptionIssue,
 ] {
-  guard self.retained_operator_settings() is Some((settings, _, _)) &&
-    settings.effect_http_installation is Some(effects) else {
-    return Ok([])
-  }
-  self.with_current_adoption_material_in_original_read((host, _, operations) => {
-    guard local_http_effect_installations_selected(
-      settings.installation_files,
-      effects,
-    ) else {
+  if self.inventory is Some((selected_read, selected_original, documents)) {
+    guard owner.matches(selected_read) &&
+      physical_equal(selected_original, original) else {
       return Err(CustodyLost)
     }
+    return Ok(documents)
+  }
+  read().map(documents => {
+    self.inventory = Some((owner, original, documents))
+    documents
+  })
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_registered_effect_documents_in_original_read(
+  self : Self,
+  loan : NativeRegisteredEffectDocumentLoan,
+  empty : () -> T,
+  project : (
+    NativeLocalHostConnection,
+    NativeLocalAdoptionMaterial,
+    NativeClientJournalOperationAccess,
+    (Int64, Int64) -> Bool,
+    Array[NativeRegisteredEffectDocumentsRead],
+  ) -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
+  guard self.retained_operator_settings() is Some((settings, _, _)) &&
+    settings.effect_http_installation is Some(effects) else {
+    return Ok(empty())
+  }
+  self.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    operations,
+  ) => {
     guard operations.reads.http_effect_original_funding() is Some(fund) else {
       return Err(ConfigurationLimit)
     }
-    loan_local_sdk_https_effects(
-      effects,
-      host.session.settings,
-      settings.principal,
-      fund,
-      linked_sources=host.session.linked_effect_sources,
-      connection=Some(settings.connection),
-    )
+    guard self.original_resources is Some(original_read) else {
+      return Err(OriginalResourceScopePending)
+    }
+    let owner = match original_read.metadata_read {
+      Some(operation) =>
+        NativeRegisteredEffectDocumentOwner::OperationOwner(operation)
+      None => OriginalReadOwner(original_read)
+    }
+    loan
+    .documents(owner, host.session.settings.original, () => {
+      guard local_http_effect_installations_selected(
+        settings.installation_files,
+        effects,
+      ) else {
+        return Err(CustodyLost)
+      }
+      loan_local_sdk_https_effects(
+        effects,
+        host.session.settings,
+        settings.principal,
+        fund,
+        linked_sources=host.session.linked_effect_sources,
+        connection=Some(settings.connection),
+      )
+    })
+    .bind(documents => {
+      if documents.is_empty() {
+        Ok(empty())
+      } else {
+        project(host, material, operations, fund, documents)
+      }
+    })
   })
 }
 
@@ -726,12 +855,14 @@ fn loan_local_sdk_https_effects(
   linked_sources~ : Array[NativeLocalLinkedEffectSource] = [],
   connection~ : String? = None,
 ) -> Result[
-  Array[NativeLocalAdoptedHttpsEffectDocuments],
+  Array[NativeRegisteredEffectDocumentsRead],
   NativeLocalAdoptionIssue,
 ] {
   let count = effects.length().to_int64()
+  // Each inventory entry includes the three original file references and
+  // its borrowed profile. The document headers are retained only by the Read.
   let metadata = operator_metadata_price(
-    operator_metadata_units(2L * count + 1L, 16L * count, 0L, 0L),
+    operator_metadata_units(5L * count + 2L, 29L * count + 3L, count, 0L),
   ) catch {
     _ => return Err(ConfigurationLimit)
   }
@@ -745,13 +876,14 @@ fn loan_local_sdk_https_effects(
     let linked_source = linked_sources
       .iter()
       .find_first(linked => linked.matches(effect))
-    let registration = if linked_source is Some(linked) {
+    let (registration, connector_id, cursor, published) = if linked_source
+      is Some(linked) {
       guard connection is Some(selected_connection) else {
         return Err(CustodyLost)
       }
       match
         linked.check_issuer_subject(Some((principal, selected_connection))) {
-        Ok(_) => linked.registration
+        Ok(_) => (linked.registration, Some(linked.connector_id), None, None)
         Err(issue) => return Err(issue)
       }
     } else {
@@ -759,16 +891,15 @@ fn loan_local_sdk_https_effects(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      if local_operator_http_effect_registration(cursor).bind(
-          @http_effects.installed_linked_effect_mutation,
-        )
-        is Some(_) {
-        return Err(CustodyLost)
-      }
-      match local_sdk_https_effect_registration(cursor) {
-        Some(registration) => registration
-        None if count == 1L => return Ok([])
-        None => return Err(CustodyLost)
+      match selected_sdk_http_effect_profile(cursor) {
+        RegisteredProfile(registration, published) => {
+          let connector_id = @decode.lookup_original_field(
+            cursor, "connectorId",
+          ).bind(value => @decode.text(value).to_option())
+          (registration, connector_id, Some(cursor), published)
+        }
+        NoRegisteredProfile if count == 1L => return Ok([])
+        MissingLinkedSource | NoRegisteredProfile => return Err(CustodyLost)
       }
     }
     let size = profile.body.length().to_int64()
@@ -787,7 +918,7 @@ fn loan_local_sdk_https_effects(
       }
     }
     let wire = @utf8.decode(profile.body) catch { _ => return Err(Encoding) }
-    documents.push({
+    let document : NativeLocalAdoptedHttpsEffectDocuments = {
       profile_file: profile.name,
       profile: wire,
       site_file: site.name,
@@ -798,8 +929,19 @@ fn loan_local_sdk_https_effects(
       linked_source,
       principal,
       registration,
+      connector_id,
       selected: effect,
       settings_original: settings.original,
+    }
+    documents.push({
+      document,
+      files: (profile, site, publication),
+      cursor,
+      published,
+      site_cursor: None,
+      publication_cursor: None,
+      linked_cursor: None,
+      profile_account: None,
     })
   }
   Ok(documents)

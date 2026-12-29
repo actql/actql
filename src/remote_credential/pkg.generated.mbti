@@ -29,7 +29,7 @@ pub fn admit_local_credential_grant_json(String, String) -> Result[LocalCredenti
 
 pub fn admit_local_credential_use_json(LocalCredentialGrant, String, String) -> Result[LocalCredentialUse, RemoteCredentialIssue]
 
-pub fn admit_local_preparation_credential_grant_json(String, String, LocalPreparationFenceIdentity) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue]
+pub fn admit_local_preparation_credential_grant_json(String, String, LocalPreparationFenceIdentity, registered_operation~ : (String) -> String?) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue]
 
 pub fn admit_local_preparation_credential_use_json(LocalPreparationCredentialGrant, String, String) -> Result[LocalPreparationCredentialUse, RemoteCredentialIssue]
 
@@ -115,6 +115,8 @@ pub fn local_preparation_fence_fields(LocalPreparationFenceIdentity) -> LocalPre
 
 pub fn local_preparation_fence_json(LocalPreparationFenceIdentity) -> String
 
+pub fn local_preparation_operation_matches(String, String, (String) -> String?) -> Bool
+
 pub fn local_signing_credential_grant_cid(LocalSigningCredentialGrant) -> String
 
 pub fn local_signing_credential_grant_json(LocalSigningCredentialGrant) -> Result[String, RemoteCredentialIssue]
@@ -149,7 +151,7 @@ pub fn prepare_local_credential_grant(String, LocalCredentialScope, Int64, Int32
 
 pub fn prepare_local_credential_use(LocalCredentialGrant, String, Int64, Int32, Bool, LocalCredentialScope) -> Result[LocalCredentialUse, RemoteCredentialIssue]
 
-pub fn prepare_local_preparation_credential_grant(String, LocalPreparationCredentialScope, Int64, Int32) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue]
+pub fn prepare_local_preparation_credential_grant(String, LocalPreparationCredentialScope, Int64, Int32, registered_operation~ : (String) -> String?) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue]
 
 pub fn prepare_local_preparation_credential_use(LocalPreparationCredentialGrant, String, Int64, Int32, Bool, LocalPreparationCredentialScope) -> Result[LocalPreparationCredentialUse, RemoteCredentialIssue]
 
@@ -160,6 +162,8 @@ pub fn prepare_local_signing_credential_grant(String, LocalSigningCredentialScop
 pub fn prepare_local_signing_credential_use(LocalSigningCredentialGrant, String, Int64, Int32, Bool, LocalSigningCredentialScope) -> Result[LocalSigningCredentialUse, RemoteCredentialIssue]
 
 pub fn prepare_local_signing_public_key(Bytes) -> Result[LocalSigningPublicKey, LocalSigningPublicKeyIssue]
+
+pub fn registered_credential_operation_matches(String, String) -> Bool
 
 pub fn valid_origin(String) -> Bool
 

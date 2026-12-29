@@ -29,6 +29,7 @@ fn holder_effect_provider_scope(
   runtime : String,
   registration : String,
   revision : String,
+  operation : String,
 ) -> @effect_resource.NativeCredentialScope? {
   guard fields.length() == 17 &&
     fields[3] == workspace &&
@@ -37,7 +38,10 @@ fn holder_effect_provider_scope(
     fields[7] == runtime &&
     fields[8] == registration &&
     fields[9] == revision &&
-    fields[11] == "salesforce:record:create" else {
+    @effect_credential.registered_credential_operation_matches(
+      fields[11],
+      operation,
+    ) else {
     return None
   }
   let attempt : Int32 = @string.from_str(fields[13]) catch { _ => return None }
@@ -123,6 +127,7 @@ fn open_holder_effect_resume_installation(
     Ok(value) => value
     Err(_) => stop("Effect Resume credential signature refused")
   }
+  let operation = @effect_catalog.write_grant_operation(WriteCreate)
   let scope = match
     holder_effect_provider_scope(
       @effect_credential.credential_grant_projection(grant),
@@ -134,6 +139,7 @@ fn open_holder_effect_resume_installation(
       // Source Connector's delegation must not become an Effect permission.
       read(16),
       read(17),
+      operation,
     ) {
     Some(value) => value
     None => stop("Effect Resume credential scope refused")
@@ -240,7 +246,7 @@ fn open_holder_effect_resume_installation(
       [
         {
           resource_origin: scope.resource_origin,
-          operation: "salesforce:record:create",
+          operation: scope.operation,
           path: read(10),
           credential: SecretFile(read(13)),
           verb: @http.Post,

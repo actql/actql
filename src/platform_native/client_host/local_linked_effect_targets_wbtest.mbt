@@ -44,13 +44,36 @@ test "only a visible Mapping from the same Site and exact row view supplies a SQ
     view_cid: view.view_cid,
     schema_cid: view.carrier_schema_cid,
   }
+  let source_profile = "actql-fixture-source-profile/0.1"
   let site : NativeLocalHttpsSiteSelection = {
     profile_wire: "{}",
-    profile_version: None,
+    profile_version: Some(source_profile),
     query_aliases: [entry],
     connector_id: Some(declaration.connector_id),
     site_file: "site.json",
   }
+  assert_true(
+    site.has_original_write_view("site.json", source_profile, declaration),
+  )
+  assert_false(
+    site.has_original_write_view("other.json", source_profile, declaration),
+  )
+  assert_false(
+    site.has_original_write_view("site.json", "other-profile", declaration),
+  )
+  let different_view = {
+    ..site,
+    query_aliases: [{ ..entry, view_cid: evidence, }],
+  }
+  assert_false(
+    different_view.has_original_write_view(
+      "site.json", source_profile, declaration,
+    ),
+  )
+  let absent = { ..site, query_aliases: [], }
+  assert_false(
+    absent.has_original_write_view("site.json", source_profile, declaration),
+  )
   let resolve = (
     query : NativeLocalSourceQueryAlias,
     original : NativeLocalHttpsSiteSelection,

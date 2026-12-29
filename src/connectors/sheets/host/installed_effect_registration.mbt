@@ -35,7 +35,7 @@ fn read_published_sheets_range(
     read_installed_sheets_effect_publication(
       wire,
       input.connector_id,
-      input.site.origin,
+      input.site.original.origin,
       input.site.fields,
       input.fund,
     )
@@ -44,7 +44,7 @@ fn read_published_sheets_range(
     sheets_range_effect_declaration(
       publication,
       input.connector_id,
-      input.site.origin,
+      input.site.original.origin,
       clear,
       sheets_range_original_limits(),
       input.fund,
@@ -113,13 +113,13 @@ pub fn installed_sheets_range_delivery(
       selection.mapping_cid == command.mapping_cid &&
       sheets_range_binding_cid(
         publication,
-        input.site.origin,
+        input.site.original.origin,
         scope.managed_root,
         input.site.principal,
-        input.site.site_key,
-        input.site.site_generation,
-        input.site.namespace_id,
-        input.site.environment,
+        input.site.original.credential.site_key,
+        input.site.original.credential.site_generation,
+        input.site.original.credential.namespace_id,
+        input.site.original.credential.environment,
         scope.issuer,
         scope.signing_key,
         sheets_range_original_limits(),
@@ -129,7 +129,7 @@ pub fn installed_sheets_range_delivery(
     }
     installed_sheets_range_codec(
       publication,
-      input.site.origin,
+      input.site.original.origin,
       input.connector_id,
       command,
       binding_cid,

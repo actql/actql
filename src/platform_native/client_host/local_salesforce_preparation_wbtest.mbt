@@ -6,7 +6,7 @@
 fn NativeLocalHostConnection::selected_preparation_provider_original(
   self : NativeLocalHostConnection,
   file_name : String,
-) -> Result[NativeLocalSelectedFile, NativeLocalSalesforcePreparationIssue] {
+) -> Result[NativeLocalSelectedFile, NativeLocalPreparationIssue] {
   guard self.session.settings.files
     .iter()
     .find_first(file => file.name == file_name)

@@ -15,5 +15,6 @@ import {
   "actql/actql/connectors/hubspot/host" @effect_binding_3,
   "actql/actql/connectors/kintone/host" @effect_binding_4,
   "actql/actql/connectors/salesforce/host" @effect_binding_5,
-  "actql/actql/connectors/sheets/host" @effect_binding_6,
+  "actql/actql/connectors/salesforce/catalog" @effect_binding_6,
+  "actql/actql/connectors/sheets/host" @effect_binding_7,
 }

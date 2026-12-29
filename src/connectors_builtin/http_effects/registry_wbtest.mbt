@@ -127,3 +127,25 @@ test "Sheets restores one profile and selects append and range by their own targ
     is None,
   )
 }
+
+///|
+test "only the registered row writer owns the standard saved row format" {
+  let wire = installed_http_effect_saved_row_wire_kind
+  assert_true(installed_http_effect_accepts_saved_row_wire("create", wire))
+  assert_true(
+    installed_http_effect_owns_saved_row_wire("github", "create", wire),
+  )
+  assert_false(
+    installed_http_effect_accepts_saved_row_wire("create", "unregistered"),
+  )
+  assert_false(installed_http_effect_accepts_saved_row_wire("delete", wire))
+  assert_false(
+    installed_http_effect_owns_saved_row_wire("github", "update", wire),
+  )
+  assert_false(
+    installed_http_effect_owns_saved_row_wire("salesforce", "create", wire),
+  )
+  assert_false(
+    installed_http_effect_owns_saved_row_wire("unregistered", "create", wire),
+  )
+}

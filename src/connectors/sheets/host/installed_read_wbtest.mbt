@@ -149,12 +149,8 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     limits,
   ).unwrap()
   let effect_site : @installed_effect.InstalledHttpEffectPublishedSite = {
-    namespace_id: "fixture",
     principal: "owner",
-    environment: "test",
-    site_key: "sheet-site",
-    site_generation: 1,
-    origin: adoption.origin,
+    original: site.site,
     fields: adoption.site_fields,
   }
   let append_sources =

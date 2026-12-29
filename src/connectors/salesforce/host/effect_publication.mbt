@@ -718,20 +718,7 @@ fn installed_salesforce_published_effect_site(
   let field = name => {
     site.fields.get(name).bind(value => @decode.text(value).to_option())
   }
-  guard field("orgId") is Some(org) &&
-    field("connectionRevision") is Some(revision) else {
-    return None
-  }
-  installed_salesforce_site(
-    site.namespace_id,
-    site.principal,
-    site.environment,
-    revision,
-    org,
-    site.site_key,
-    site.site_generation,
-    site.origin,
-  ).to_option()
+  installed_salesforce_site_from_original(site.original, site.principal, field).to_option()
 }
 
 ///|
@@ -761,16 +748,7 @@ pub fn admit_installed_salesforce_effect_target(
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   let (restored, _) = match
-    verified_salesforce_effect_publication({
-      connector_id: input.connector_id,
-      writes: input.writes,
-      site: input.site,
-      publication: input.publication,
-      publication_bytes: input.publication_bytes,
-      publication_environment: input.publication_environment,
-      project_scope: None,
-      fund: input.fund,
-    }) {
+    verified_salesforce_effect_publication(input.original) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

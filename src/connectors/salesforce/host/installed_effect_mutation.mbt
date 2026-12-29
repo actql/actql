@@ -192,7 +192,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
   Ok({
     revision: connector_revision,
     site_scope: binding.org_id,
-    binding: { connector_id, origin: site.origin, selection, },
+    binding: { connector_id, origin: site.original.origin, selection, },
     describe: [describe],
     commit_policy: AccountDecision,
     target_read_recipes: checks,
@@ -229,7 +229,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
       envelope_version: "actql-installed-salesforce-record-recovery/0.1",
       binding_fields: {
         "connectorId": Json(connector_id),
-        "origin": Json(site.origin),
+        "origin": Json(site.original.origin),
         "orgId": Json(binding.org_id),
         "apiVersion": Json(api_version),
       },

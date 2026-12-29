@@ -61,12 +61,12 @@ pub fn read_native_local_connector_publication_profile(
     return Err(unsupported)
   }
   if effect {
-    if @http_effects.installed_published_effect_mutation(registration)
-      is Some(handler) {
-      fields.append(handler.write_fields)
-    } else {
-      fields.push("writes")
-    }
+    fields.append(
+      @http_effects.installed_http_effect_profile_handler(registration).map_or(
+        ["writes"],
+        registered => registered.publication_fields(),
+      ),
+    )
   } else {
     fields.push("limits")
     fields.push("queryAliases")
@@ -240,17 +240,13 @@ pub fn NativeLocalConnectorPublicationProfile::prepare(
       return Err("InstalledSourcePublicationUnavailable")
     }
     let mappings = if self.effect {
-      guard @http_effects.installed_create_registration(self.registration)
-        is Some(effect) &&
-        effect.site_version == source.site_version &&
-        effect.site_fields == source.site_fields else {
-        return Err("RowSourceMappingInvalidSpecification")
-      }
       match
         @http_effects.publish_installed_http_create_mappings(
           self.registration,
           self.original,
           declaration,
+          source.site_version,
+          source.site_fields,
         ) {
         Ok(mappings) => Some(mappings)
         Err(NotWritable) => return Err("RowSourceMappingNotWritable")

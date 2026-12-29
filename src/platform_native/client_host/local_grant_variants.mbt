@@ -102,6 +102,7 @@ fn local_original_grant_matches_issuer(
         @credential.local_preparation_credential_grant_scope(value),
         expiry,
         selection.max_uses,
+        registered_operation=@http_effects.installed_effect_preparation_observation,
       ).map(value => @credential.local_preparation_credential_grant_cid(value))
     SigningGrant(value) =>
       @credential.prepare_local_signing_credential_grant(
@@ -205,7 +206,10 @@ fn local_original_grant_from_packet(
         Err(_) => return Err(CustodyLost)
       }
       @credential.admit_local_preparation_credential_grant_json(
-        wire, cid, fence,
+        wire,
+        cid,
+        fence,
+        registered_operation=@http_effects.installed_effect_preparation_observation,
       )
       .map(value => PreparationGrant(value))
       .map_err(_ => CustodyLost)

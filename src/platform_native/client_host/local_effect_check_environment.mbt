@@ -104,31 +104,6 @@ fn NativeLocalJournalCapture::project_effect_check_wire_in_original_read(
 }
 
 ///|
-pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_installed_create(
-  self : Self,
-) -> Bool {
-  self.linked_source is None &&
-  @http_effects.installed_create_registration(self.registration) is Some(_)
-}
-
-///|
-pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect(
-  self : Self,
-) -> Bool {
-  match self.linked_source {
-    Some(source) =>
-      @http_effects.installed_linked_effect_mutation(source.registration)
-      is Some(_)
-    None =>
-      self.uses_installed_create() ||
-      @http_effects.installed_published_effect_mutation(self.registration)
-      is Some(_) ||
-      @http_effects.installed_saved_effect_original(self.registration)
-      is Some(_)
-  }
-}
-
-///|
 pub struct NativeLocalRegisteredEffectCheck {
   environment : @checked.CheckEnvironment
   registered_mappings : @local_input.RegisteredEffectCheckMappings
@@ -170,47 +145,47 @@ fn local_effect_declaration_issue(
 
 ///|
 fn adopted_linked_effect_declaration(
+  documents : NativeRegisteredEffectDocumentsRead,
   linked : NativeLocalLinkedEffectSource,
-  profile : NativeLocalSelectedFile,
-  site : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
+  registration : @http_effects.InstalledLinkedMutationRegistration,
   visible : (String, String) -> Bool,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[(@rows.RowDeclaration, Array[String])?, NativeLocalAdoptionIssue] {
-  guard @http_effects.installed_linked_effect_mutation(linked.registration)
-    is Some(registration) else {
-    return Err(CustodyLost)
-  }
-  if registration.original is Source(original) {
-    return read_registered_source_mutation(
-      linked, profile, site, publication, fund,
-    ).bind(material => {
-      (original.declaration)(
-        material.effect,
-        linked.path,
-        material.source,
-        linked.read_resources.0,
-        resource => visible(material.site.connection, resource),
-      ).map_err(local_effect_declaration_issue)
-    })
-  }
-  guard registration.original is Publication(registration) else {
-    return Err(CustodyLost)
-  }
-  local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
-    local_operator_http_effect_cursor(linked.profile, fund).bind(source => {
-      local_operator_http_effect_cursor(publication.body, fund).bind(metadata => {
-        (registration.declaration)(
-          profile,
-          source,
-          metadata,
-          linked.original_site.origin,
-          resource => visible(linked.original_site.connection, resource),
-          fund,
+  registration.original.adapt(
+    source=original => {
+      read_registered_source_mutation(documents, linked, fund).bind(material => {
+        (original.declaration)(
+          material.effect,
+          linked.path,
+          material.source,
+          linked.read_resources.0,
+          resource => visible(material.site.connection, resource),
         ).map_err(local_effect_declaration_issue)
       })
-    })
-  })
+    },
+    published=original => {
+      documents
+      .profile_in_read(fund)
+      .bind(profile => {
+        documents
+        .linked_profile_in_read(linked, fund)
+        .bind(source => {
+          documents
+          .publication_in_read(fund)
+          .bind(metadata => {
+            (original.declaration)(
+              profile,
+              source,
+              metadata,
+              linked.original_site.origin,
+              resource => visible(linked.original_site.connection, resource),
+              fund,
+            ).map_err(local_effect_declaration_issue)
+          })
+        })
+      })
+    },
+  )
 }
 
 ///|
@@ -222,65 +197,25 @@ priv struct NativeRegisteredPublishedOriginal {
 ///|
 fn adopted_published_effect_original(
   publication_environment : @installed_effect.InstalledHttpEffectPublicationEnvironment,
-  documents : NativeLocalAdoptedHttpsEffectDocuments,
+  documents : NativeRegisteredEffectDocumentsRead,
   registration : @http_effects.InstalledPublishedMutationRegistration,
-  profile : NativeLocalSelectedFile,
-  site : NativeLocalSelectedFile,
-  publication : NativeLocalSelectedFile,
   account : Bytes,
   managed_root : String?,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredPublishedOriginal, NativeLocalAdoptionIssue] {
-  local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
-    guard registered_effect_profile_account_matches(cursor, account) &&
-      local_published_effect_profile(cursor, registration.write_fields)
-      is Some(profile) &&
-      (registration.admits_writes)(profile.writes) &&
-      @http_sources.installed_http_source_registration(
-        registration.source_profile,
+  read_adopted_published_effect_site(documents, registration, account, fund).bind(original => {
+      original
+      .publication_input(
+        documents.files.2,
+        () => documents.publication_in_read(fund),
+        documents.document.principal,
+        publication_environment,
+        managed_root,
+        fund,
       )
-      is Some(source) &&
-      source.name == documents.registration else {
-      return Err(CustodyLost)
-    }
-    local_operator_http_effect_cursor(site.body, fund)
-    .bind(site => {
-      admit_local_registered_effect_site(
-        source,
-        profile.connector_id,
-        cursor,
-        site,
-      )
-    })
-    .bind(site => {
-      let credential = site.site.credential
-      local_operator_http_effect_cursor(publication.body, fund).map(published => {
-        site,
-        input: {
-          connector_id: profile.connector_id,
-          writes: profile.writes,
-          site: {
-            namespace_id: credential.namespace_id,
-            principal: documents.principal,
-            environment: credential.environment,
-            site_key: credential.site_key,
-            site_generation: credential.site_generation,
-            origin: site.site.origin,
-            fields: site.fields,
-          },
-          publication: published,
-          publication_bytes: publication.body,
-          publication_environment,
-          project_scope: managed_root.map(root => {
-            managed_root: root,
-            issuer: credential.issuer,
-            signing_key: credential.signing_key,
-          }),
-          fund,
-        },
-      })
-    })
-  })
+      .map(input => { site: original.site, input, })
+    },
+  )
 }
 
 ///|
@@ -294,27 +229,25 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   source_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalRegisteredEffectCheck, NativeLocalAdoptionIssue] {
   let read = source_runtime.bind(_ => self.effect_site_read_owner())
-  self
-  .adopted_sdk_https_effects_in_original_read()
-  .bind(documents => {
-    let documents = documents.filter(
-      NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect,
-    )
-    if documents.is_empty() {
-      return Ok(
-        empty_registered_effect_check(
-          environment,
-          read.map(owner => (owner, NoPublishedSites)),
-        ),
+  self.with_registered_effect_documents_in_original_read(
+    NativeRegisteredEffectDocumentLoan::open(),
+    () => {
+      empty_registered_effect_check(
+        environment,
+        read.map(owner => (owner, NoPublishedSites)),
       )
-    }
-    self.with_current_adoption_material_in_original_read((
-      host,
-      material,
-      operations,
-    ) => {
-      guard operations.reads.http_effect_original_funding() is Some(fund) else {
-        return Err(ConfigurationLimit)
+    },
+    (host, material, operations, fund, documents) => {
+      let documents = documents.filter(document => {
+        document.document.registered_profile() is Some(_)
+      })
+      if documents.is_empty() {
+        return Ok(
+          empty_registered_effect_check(
+            environment,
+            read.map(owner => (owner, NoPublishedSites)),
+          ),
+        )
       }
       let (sites, publication_environment) = match
         self.prepare_published_effect_sites(
@@ -333,28 +266,21 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       let mutation_declarations = Array(capacity=documents.length())
       let linked_targets : Map[Int32, NativeLocalLinkedTargets] = Map([])
       let mut adopted_environment = environment
-      for document in documents {
-        guard physical_equal(
-            document.settings_original,
-            host.session.settings.original,
-          ) &&
-          document.selected.select_originals(host.session.settings)
-          is Some((profile, site, publication)) else {
-          return Err(CustodyLost)
+      for original in documents {
+        let document = original.document
+        let input : NativeRegisteredEffectDeclarationRead = {
+          host,
+          original,
+          sites,
+          publication_environment,
+          visible,
+          fund,
         }
-        if document.linked_source is Some(linked) {
-          guard linked.matches(document.selected) &&
-            host.session.linked_effect_sources.any(original => {
-              physical_equal(original, linked)
-            }) else {
-            return Err(CustodyLost)
-          }
-          match
-            adopted_linked_effect_declaration(
-              linked, profile, site, publication, visible, fund,
-            ) {
-            Ok(Some(declaration)) => {
-              let (rows, mappings) = declaration
+        match input.project_declaration() {
+          Ok(Some(DeclaredRows(rows, mappings))) =>
+            declarations.push((rows, mappings))
+          Ok(Some(MappedRows(rows, mappings, source_connection))) => {
+            if source_connection is Some(connection) {
               guard native_linked_target_inventory_cost(mappings.length())
                 is Some(cost) &&
                 fund(cost, cost) else {
@@ -364,147 +290,29 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
                 capture: self,
                 manifest_cid: host.session.settings.manifest_cid,
                 principal: document.principal,
-                connection: linked.original_site.connection,
+                connection,
                 site_file: document.site_file,
                 declaration: rows,
                 mappings: Array(capacity=mappings.length()),
                 targets: Map([]),
               }
-              mutation_declarations.push(declaration)
             }
-            Ok(None) => ()
-            Err(issue) => return Err(issue)
+            mutation_declarations.push((rows, mappings))
           }
-          continue
-        }
-        if @http_effects.installed_saved_effect_original(document.registration)
-          is Some(registration) {
-          let declared = read_registered_saved_mutation_site(
-            document,
-            registration,
-            profile,
-            site,
-            host.session.source_body,
-            fund,
-          ).bind(original => {
-            let (profile, _, site) = original
-            (registration.declaration)(
-              profile,
-              publication.body,
-              resource => visible(site.connection, resource),
-              fund,
-            ).map_err(local_effect_declaration_issue)
-          })
-          match declared {
-            Ok(Some(saved)) => {
-              let original = @checked.checking_environment_wire(
-                adopted_environment,
-              )
-              let projected = if @environment.cid(original) ==
-                @environment.cid(saved) {
-                Ok(adopted_environment)
-              } else {
+          Ok(Some(DeclaredEnvironment(saved))) => {
+            let original = @checked.checking_environment_wire(
+              adopted_environment,
+            )
+            if @environment.cid(original) != @environment.cid(saved) {
+              match
                 self.extend_effect_check_environment_in_original_read(
                   adopted_environment, saved,
-                )
-              }
-              match projected {
+                ) {
                 Ok(projected) => adopted_environment = projected
                 Err(issue) => return Err(issue)
               }
             }
-            Ok(None) => ()
-            Err(issue) => return Err(issue)
           }
-          continue
-        }
-        if @http_effects.installed_published_effect_mutation(
-            document.registration,
-          )
-          is Some(registration) {
-          let declared = sites.declaration(
-            host,
-            document,
-            registration,
-            (profile, site, publication),
-            publication_environment,
-            visible,
-            fund,
-          )
-          match declared {
-            Ok(Some((rows, mappings, connection))) => {
-              // An existing adopted Source alias may name this exact Site's
-              // visible target. The ordinary publication binds the Mapping
-              // only after matching the alias's checked view and schema.
-              if host.session.source_originals is Some(sources) &&
-                sources.unique_input_position(original => {
-                  original.profile is SiteProfile(source) &&
-                  source.sites.any(selected => {
-                    selected.site_file == document.site_file &&
-                    selected.connector_id == Some(rows.connector_id) &&
-                    selected.profile_version ==
-                    Some(registration.source_profile) &&
-                    !selected.query_aliases.is_empty()
-                  })
-                })
-                is Selected(_, _) {
-                guard native_linked_target_inventory_cost(mappings.length())
-                  is Some(cost) &&
-                  fund(cost, cost) else {
-                  return Err(ConfigurationLimit)
-                }
-                linked_targets[mutation_declarations.length()] = {
-                  capture: self,
-                  manifest_cid: host.session.settings.manifest_cid,
-                  principal: document.principal,
-                  connection,
-                  site_file: document.site_file,
-                  declaration: rows,
-                  mappings: Array(capacity=mappings.length()),
-                  targets: Map([]),
-                }
-              }
-              mutation_declarations.push((rows, mappings))
-            }
-            Ok(None) => ()
-            Err(issue) => return Err(issue)
-          }
-          continue
-        }
-        guard @http_effects.installed_create_registration(document.registration)
-          is Some(registration) else {
-          return Err(CustodyLost)
-        }
-        let declared = local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
-            guard registered_effect_profile_account_matches(
-              profile,
-              host.session.source_body,
-            ) else {
-              return Err(CustodyLost)
-            }
-            local_operator_http_effect_cursor(site.body, fund).bind(site => {
-              select_native_registered_create_site(
-                registration,
-                document.registration,
-                profile,
-                site,
-              ).bind(selected => {
-                let (site, fields) = selected
-                local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
-                  (registration.declaration)(
-                    profile,
-                    { origin: site.origin, fields, },
-                    publication,
-                    resource => visible(site.connection, resource),
-                    fund,
-                  ).map_err(local_effect_declaration_issue)
-                })
-              })
-            })
-          },
-        )
-        match declared {
-          Ok(Some(declaration)) => declarations.push(declaration)
           Ok(None) => ()
           Err(issue) => return Err(issue)
         }
@@ -607,8 +415,8 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           _ => CustodyLost
         }
       })
-    })
-  })
+    },
+  )
 }
 
 ///|

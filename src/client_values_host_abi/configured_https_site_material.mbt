@@ -96,9 +96,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
     guard journal.adopted_sdk_https_effects_in_original_read() is Ok(effects) else {
       return site_refused("InstalledEffectInitializationUnavailable")
     }
-    let has_registered_effect = effects.any(document => {
-      document.uses_shared_effect()
-    })
+    let has_registered_effect = effects.has_effects()
     let authored = if project_selection is Some(selection) {
       guard journal.bind_adopted_sdk_run_policy_in_original_read() is Ok(policy) &&
         journal.bind_adopted_sdk_runtime_in_original_read(

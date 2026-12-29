@@ -1836,6 +1836,11 @@ pub(all) struct NativeLocalAcceptedRunPolicy {
   unstarted : (@actql/actql/run_publication.PublicationContract, NativeClientSubmittedIntentRecord)?
 }
 
+pub struct NativeLocalAdoptedHttpEffectRead {
+  // private fields
+}
+pub fn NativeLocalAdoptedHttpEffectRead::has_effects(Self) -> Bool
+
 pub struct NativeLocalAdoptedHttpsEffectDocuments {
   profile_file : String
   profile : String
@@ -1849,8 +1854,6 @@ pub struct NativeLocalAdoptedHttpsEffectDocuments {
   registration : String
   // private fields
 }
-pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_installed_create(Self) -> Bool
-pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect(Self) -> Bool
 
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
   profile : String
@@ -3030,7 +3033,7 @@ pub fn NativeLocalHostConnection::install_initial_effect_reviewer(Self, NativeLo
 pub fn NativeLocalHostConnection::issue_worker_provisioning(Self, @installed_arena_control.InstalledArenaWorkerSelection, String, String) -> Result[NativeLocalWorkerProvisioningAttempt, NativeLocalWorkerProvisioningIssue]
 pub fn NativeLocalHostConnection::journal_durability(Self) -> @run_publication_host.ClientJournalDurability?
 pub fn NativeLocalHostConnection::lookup_original_checkpoint_by_id(Self, @signature.Library, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue]
-pub fn NativeLocalHostConnection::lookup_preparation_grant_operation(Self, @signature.Library, String, String, String, NativeLocalPreparationGrantReference) -> Result[NativeLocalPreparationGrantLookup, NativeLocalSalesforcePreparationIssue]
+pub fn NativeLocalHostConnection::lookup_preparation_grant_operation(Self, @signature.Library, String, String, String, NativeLocalPreparationGrantReference) -> Result[NativeLocalPreparationGrantLookup, NativeLocalPreparationIssue]
 pub fn NativeLocalHostConnection::lookup_publication_policy_original(Self, @signature.Library, String, String, @run_publication_host.ClientRequestIdentity, String, String) -> Result[@actql/actql/run_publication.CapturedEffectDependencyBody, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::lookup_run_policy_upgrade(Self, @signature.Library, String, String, String) -> Result[NativeLocalPolicyUpgradeReceipt?, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::lookup_submission_reference_by_request_id(Self, @signature.Library, String, String, String, Double) -> Result[NativeClientSubmissionReference?, NativeClientRunJournalIssue]
@@ -3117,7 +3120,7 @@ pub fn NativeLocalHttpSourceCleanup::returned(Self) -> Bool
 
 pub(all) enum NativeLocalHttpSourceEffects {
   Checked(NativeLocalRegisteredEffectCheck)
-  Installing(Array[NativeLocalAdoptedHttpsEffectDocuments], NativeLocalPackagedRuntime)
+  Installing(NativeLocalAdoptedHttpEffectRead, NativeLocalPackagedRuntime)
 }
 
 pub(all) enum NativeLocalHttpSourceExchangeIssue[PhysicalIssue] {
@@ -3328,7 +3331,7 @@ pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_origina
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(Self, String, @run_publication_host.ClientProjectConnections, String, standard_account? : String?, read_definition? : (String) -> String?, decode_page? : (String) -> ((String) -> String?)?, preserve_original? : Bool) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read(Self, NativeLocalInstalledSources, String, @program_check.CheckEnvironment) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(Self) -> Result[Array[NativeLocalAdoptedHttpsEffectDocuments], NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(Self) -> Result[NativeLocalAdoptedHttpEffectRead, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_original_read(Self, NativeLocalRunPolicyBinding, @run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.PreparedClientProgram, NativeLocalFileRun, NativeLocalSiteInventory?) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(Self, NativeLocalFileRun, NativeLocalModelSource?, @program_check.CheckEnvironment) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
@@ -3407,7 +3410,7 @@ pub fn NativeLocalJournalCapture::lookup_installed_request_in_original_read(Self
 pub fn NativeLocalJournalCapture::lookup_original_checkpoint_by_id_in_original_read(Self, String, String, String, Double) -> Result[Result[NativeLocalCheckpointSelection?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_original_result_names_json_in_original_read(Self, String, String, NativeClientOriginalRunSelection, @publication_store.Store, String) -> Result[Result[String?, NativeClientRunJournalIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_preparation_by_id_in_original_read(Self, String, String, String, String) -> Result[NativeLocalPreparationSelection?, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::lookup_preparation_grant_operation_in_original_read(Self, String, String, String, NativeLocalPreparationGrantReference) -> Result[NativeLocalPreparationGrantLookup, NativeLocalSalesforcePreparationIssue]
+pub fn NativeLocalJournalCapture::lookup_preparation_grant_operation_in_original_read(Self, String, String, String, NativeLocalPreparationGrantReference) -> Result[NativeLocalPreparationGrantLookup, NativeLocalPreparationIssue]
 pub fn NativeLocalJournalCapture::lookup_resuming_checkpoint_for_run_in_original_read(Self, String, String, String, String, Double) -> Result[NativeLocalCheckpointSelection?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_retained_local_run_in_original_read(Self, NativeLocalPolicyAuthority, String, String, String) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::lookup_retained_run_id_in_original_read(Self, String, String, String) -> Result[(NativeLocalPolicyAuthority, NativeClientOriginalRunSelection), NativeLocalAdoptionIssue]
@@ -3875,10 +3878,20 @@ type NativeLocalPreparationGrantReference
 pub fn NativeLocalPreparationGrantReference::matches_original_request(Self, @run_publication_host.ClientRequestIdentity) -> Bool
 pub fn NativeLocalPreparationGrantReference::operation_cid(Self) -> String
 
+pub(all) enum NativeLocalPreparationIssue {
+  InvalidSelection
+  ForeignInstallation
+  AuthorizationDenied
+  Adoption(NativeLocalAdoptionIssue)
+  Credential(@remote_credential.RemoteCredentialIssue)
+  Issuer(NativeLocalCredentialIssuerIssue)
+  Journal(NativeClientRunJournalIssue)
+}
+
 pub(all) enum NativeLocalPreparationRawReadIssue {
   UnavailableOriginalGrant
   UnavailableOriginalTarget
-  Preparation(NativeLocalSalesforcePreparationIssue)
+  Preparation(NativeLocalPreparationIssue)
   Journal(NativeClientRunJournalIssue)
   Resource(@credential_resource.NativeCredentialResourceIssue)
 }
@@ -4326,16 +4339,6 @@ pub(all) struct NativeLocalRuntimeSourceOriginal {
 pub(all) enum NativeLocalRuntimeSubmission {
   Accepted
   Pending((@run_publication_host.ClientLocalProductAssets, @client_local_host.ClientInstalledSequenceContracts)?)
-}
-
-pub(all) enum NativeLocalSalesforcePreparationIssue {
-  InvalidSelection
-  ForeignInstallation
-  AuthorizationDenied
-  Adoption(NativeLocalAdoptionIssue)
-  Credential(@remote_credential.RemoteCredentialIssue)
-  Issuer(NativeLocalCredentialIssuerIssue)
-  Journal(NativeClientRunJournalIssue)
 }
 
 type NativeLocalSavedEffectAnswer

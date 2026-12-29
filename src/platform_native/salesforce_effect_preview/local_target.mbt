@@ -37,7 +37,7 @@ fn local_target_read_matches_preparation_scope(
   binding.resource_origin == scope.resource_origin &&
   binding.run_invocation_cid == scope.run_invocation_cid &&
   binding.run_invocation_cid == fence.run_invocation_cid &&
-  scope.operation == "salesforce:record:observe" &&
+  scope.operation == @catalog.target_observation_grant_operation &&
   scope.operation_occurrence_cid == fence.operation_occurrence_cid &&
   scope.unit_definition_cid == fence.unit_definition_cid &&
   scope.request_method == "GET" &&

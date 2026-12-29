@@ -46,6 +46,7 @@ pub struct InstalledPublishedMutationRegistration {
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
   credential_command : ((@installed_effect.InstalledHttpEffectPublishedSite) -> @local.InstalledHttpSourceCommandCredential?)?
+  preparation_observation : String?
   admit_target : ((@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
@@ -78,6 +79,18 @@ pub struct InstalledLinkedMutationRegistration {
 pub(all) enum InstalledLinkedMutationOriginal {
   Publication(InstalledLinkedPublicationMutation)
   Source(InstalledLinkedSourceMutation)
+}
+
+///|
+pub fn[T] InstalledLinkedMutationOriginal::adapt(
+  self : Self,
+  published~ : (InstalledLinkedPublicationMutation) -> T,
+  source~ : (InstalledLinkedSourceMutation) -> T,
+) -> T {
+  match self {
+    Publication(registered) => published(registered)
+    Source(registered) => source(registered)
+  }
 }
 
 ///|
@@ -162,7 +175,7 @@ pub struct InstalledSavedMutationRegistration {
 }
 
 ///|
-pub(all) enum InstalledHttpEffectRegistration {
+pub enum InstalledHttpEffectRegistration {
   Create(InstalledCreateRegistration)
   SavedMutation(InstalledSavedMutationRegistration)
   PublishedMutation(InstalledPublishedMutationRegistration)
@@ -175,21 +188,6 @@ priv struct InstalledHttpEffectOperation {
   mapping_kind : String
   resource : String?
   handler : InstalledHttpEffectRegistration
-}
-
-///|
-pub fn installed_http_effect_operation(
-  registration : String,
-  operation : String,
-) -> InstalledHttpEffectRegistration? {
-  installed_http_effect_operations
-  .get(registration)
-  .bind(operations => {
-    operations
-    .iter()
-    .find_first(candidate => candidate.name == operation)
-    .map(candidate => candidate.handler)
-  })
 }
 
 ///|
@@ -216,7 +214,7 @@ pub fn select_installed_http_effect_operation(
 ///|
 /// Generation verifies identical profile bindings across operations. This
 /// projection is for restoration only. Dispatch uses the checked Mapping.
-fn installed_http_effect_profile_handler(
+pub fn installed_http_effect_profile_handler(
   registration : String,
 ) -> InstalledHttpEffectRegistration? {
   guard installed_http_effect_operations.get(registration) is Some(operations) &&
@@ -249,7 +247,55 @@ pub fn select_installed_http_effect_mapping(
 }
 
 ///|
-pub fn installed_create_registration(
+pub let installed_http_effect_saved_row_wire_kind : String = "standard_row_write"
+
+///|
+fn InstalledHttpEffectOperation::matches_saved_row_wire(
+  self : Self,
+  mapping_kind : String,
+  wire_kind : String,
+) -> Bool {
+  self.mapping_kind == mapping_kind &&
+  wire_kind == installed_http_effect_saved_row_wire_kind &&
+  self.handler is Create(_)
+}
+
+///|
+/// Determine whether the registered operations use this row format before
+/// opening the recovery envelope. Other recovery formats have their own reader.
+pub fn installed_http_effect_accepts_saved_row_wire(
+  mapping_kind : String,
+  wire_kind : String,
+) -> Bool {
+  for _, operations in installed_http_effect_operations {
+    if operations.any(operation => {
+        operation.matches_saved_row_wire(mapping_kind, wire_kind)
+      }) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Check the registration named by the envelope. The checked Mapping and
+/// original binding still have to match before the recovered row can be used.
+pub fn installed_http_effect_owns_saved_row_wire(
+  registration : String,
+  mapping_kind : String,
+  wire_kind : String,
+) -> Bool {
+  installed_http_effect_operations
+  .get(registration)
+  .map_or(false, operations => {
+    operations.any(operation => {
+      operation.matches_saved_row_wire(mapping_kind, wire_kind)
+    })
+  })
+}
+
+///|
+fn installed_create_registration(
   registration : String,
 ) -> InstalledCreateRegistration? {
   match installed_http_effect_profile_handler(registration) {
@@ -259,17 +305,7 @@ pub fn installed_create_registration(
 }
 
 ///|
-pub fn installed_saved_effect_original(
-  registration : String,
-) -> InstalledSavedMutationRegistration? {
-  match installed_http_effect_profile_handler(registration) {
-    Some(SavedMutation(admit)) => Some(admit)
-    _ => None
-  }
-}
-
-///|
-pub fn installed_published_effect_mutation(
+fn installed_published_effect_mutation(
   registration : String,
 ) -> InstalledPublishedMutationRegistration? {
   match installed_http_effect_profile_handler(registration) {
@@ -279,11 +315,70 @@ pub fn installed_published_effect_mutation(
 }
 
 ///|
-pub fn installed_linked_effect_mutation(
-  registration : String,
-) -> InstalledLinkedMutationRegistration? {
-  match installed_http_effect_profile_handler(registration) {
-    Some(LinkedMutation(mutation)) => Some(mutation)
-    _ => None
+/// Adapt a registration to the Host's custody ports. The operation selector
+/// still comes from the exact checked Mapping or Command.
+pub fn[T] InstalledHttpEffectRegistration::adapt(
+  self : Self,
+  static_rows~ : (InstalledCreateRegistration) -> T,
+  saved_body~ : (InstalledSavedMutationRegistration) -> T,
+  published_rows~ : (InstalledPublishedMutationRegistration) -> T,
+  linked_input~ : (InstalledLinkedMutationRegistration) -> T,
+) -> T {
+  match self {
+    Create(registration) => static_rows(registration)
+    SavedMutation(registration) => saved_body(registration)
+    PublishedMutation(registration) => published_rows(registration)
+    LinkedMutation(registration) => linked_input(registration)
   }
+}
+
+///|
+pub enum InstalledHttpEffectProfileOriginal {
+  ProfileDocuments
+  PublishedProfile(InstalledHttpEffectPublishedProfile)
+  LinkedProfile
+}
+
+///|
+pub fn InstalledHttpEffectRegistration::select_profile_original(
+  self : Self,
+  cursor : @decode.Cursor,
+) -> InstalledHttpEffectProfileOriginal? {
+  match self {
+    Create(_) | SavedMutation(_) => Some(ProfileDocuments)
+    PublishedMutation(handler) =>
+      handler.admit_profile(cursor).map(profile => PublishedProfile(profile))
+    LinkedMutation(_) => Some(LinkedProfile)
+  }
+}
+
+///|
+pub fn InstalledHttpEffectRegistration::has_linked_input(self : Self) -> Bool {
+  self is LinkedMutation(_)
+}
+
+///|
+pub fn InstalledHttpEffectRegistration::restores_source_catalog(
+  self : Self,
+) -> Bool {
+  self is PublishedMutation(_)
+}
+
+///|
+pub fn InstalledHttpEffectRegistration::publication_fields(
+  self : Self,
+) -> Array[String] {
+  match self {
+    PublishedMutation(handler) => handler.write_fields
+    _ => ["writes"]
+  }
+}
+
+///|
+pub fn installed_effect_preparation_observation(
+  registration : String,
+) -> String? {
+  installed_published_effect_mutation(registration).bind(handler => {
+    handler.preparation_observation
+  })
 }

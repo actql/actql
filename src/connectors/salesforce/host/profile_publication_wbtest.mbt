@@ -175,6 +175,41 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
   assert_eq(classified_view.classification, "internal")
   assert_true(classified_view.data_policy_cid != original_view.data_policy_cid)
   assert_true(classified_view.view_cid != original_view.view_cid)
+  let classified_effect = publish_installed_salesforce_profile(classified_site).unwrap()
+  let effect_generation = (classified_effect.observe)(occurrence, receipts).unwrap()
+  assert_eq(
+    effect_generation.declaration.catalog_cid,
+    adopted.definition.declaration.catalog_cid,
+  )
+  let effect_bytes = (effect_generation.seal)(Some(environment)).unwrap().original
+  let publication_input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
+    connector_id: "salesforce",
+    writes: test_effect_publication_writes(test_effect_publication_profile),
+    site: { ..test_published_effect_site(), original: classified_site.site, },
+    publication: test_effect_publication_cursor(@utf8.decode(effect_bytes)),
+    publication_bytes: effect_bytes,
+    publication_environment: (declaration, mappings) => {
+      if declaration.catalog_cid == adopted.definition.declaration.catalog_cid &&
+        mappings.length() == 1 {
+        Ok(environment)
+      } else {
+        Err(InvalidConfiguration)
+      }
+    },
+    project_scope: None,
+    fund: (_, _) => true,
+  }
+  let (restored_effect, _) = verified_salesforce_effect_publication(
+    publication_input,
+  ).unwrap()
+  assert_eq(restored_effect.observation.cid, restored.observation.cid)
+  assert_true(
+    verified_salesforce_effect_publication({
+      ..publication_input,
+      site: test_published_effect_site(),
+    })
+    is Err(InvalidConfiguration),
+  )
   assert_eq(
     adopted.discovery.unwrap().catalog.observation_cid,
     initial.observation_cid,

@@ -105,6 +105,7 @@ fn NativeLocalJournalCapture::effect_read_members(
       )
     _ => None
   }
+  let documents = NativeRegisteredEffectDocumentLoan::open()
   for index in 0..<count {
     if selection is LiveReadPlan(plan) {
       guard plan.members[index].read_member() is Some(item) else {
@@ -147,7 +148,7 @@ fn NativeLocalJournalCapture::effect_read_members(
     guard environment_cid is Some(environment) else { return Err(CustodyLost) }
     match
       self.saved_registered_read_member(
-        prepared, kind, target, mapping_ref, cid, environment,
+        documents, prepared, kind, target, mapping_ref, cid, environment,
       ) {
       Ok(item) => selected.push(item)
       Err(issue) => return Err(issue)
@@ -159,6 +160,7 @@ fn NativeLocalJournalCapture::effect_read_members(
 ///|
 fn NativeLocalJournalCapture::saved_registered_read_member(
   self : Self,
+  documents : NativeRegisteredEffectDocumentLoan,
   prepared : @host.PreparedClientEffectComputation,
   kind : String,
   target : String,
@@ -166,32 +168,19 @@ fn NativeLocalJournalCapture::saved_registered_read_member(
   cid : String,
   environment_cid : String,
 ) -> Result[@host.ClientEffectTargetReadMember, NativeLocalAdoptionIssue] {
-  if kind == "create" {
-    return match
-      self.select_registered_create_in_original_read(
-        prepared,
-        target,
-        mapping_ref,
-        cid,
-        PlannedCreate,
-      ) {
-      Ok(Some(original)) =>
-        Ok(
-          native_create_read_member(
-            original.codec,
-            original.site.connection,
-            original.binding_cid,
-          ),
-        )
-      Ok(None) => Err(CustodyLost)
-      Err(issue) => Err(issue)
-    }
-  }
   let original = match
-    self.select_registered_mutation_in_original_read(
-      prepared, kind, target, mapping_ref, cid,
+    self.select_registered_http_effect_in_original_read(
+      documents, prepared, kind, target, mapping_ref, cid,
     ) {
-    Ok(Some(original)) => original
+    Ok(Some(RowWriteOriginal(original))) =>
+      return Ok(
+        native_create_read_member(
+          original.codec,
+          original.site.connection,
+          original.binding_cid,
+        ),
+      )
+    Ok(Some(MutationWriteOriginal(original))) => original
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }

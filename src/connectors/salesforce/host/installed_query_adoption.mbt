@@ -111,21 +111,8 @@ pub fn admit_installed_salesforce_http_source(
     })
   }
   let site = original.site
-  let credential = site.credential
   guard field("apiVersion") is Some(api_version) &&
-    field("orgId") is Some(org_id) &&
-    field("connectionRevision") is Some(revision) &&
-    installed_salesforce_site(
-      credential.namespace_id,
-      original.principal,
-      credential.environment,
-      revision,
-      org_id,
-      credential.site_key,
-      credential.site_generation,
-      site.origin,
-      classify=resource => site.resource_classification(resource),
-    )
+    installed_salesforce_site_from_original(site, original.principal, field)
     is Ok(binding) else {
     return Err(Site)
   }

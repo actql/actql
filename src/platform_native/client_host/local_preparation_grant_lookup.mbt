@@ -72,7 +72,7 @@ fn NativeLocalHostConnection::preparation_grant_lookup_current(
   connection : String,
   reference : NativeLocalPreparationGrantReference,
   capture~ : NativeLocalJournalCapture? = None,
-) -> Result[Unit, NativeLocalSalesforcePreparationIssue] {
+) -> Result[Unit, NativeLocalPreparationIssue] {
   guard reference.original.grant is PreparationGrant(grant) else {
     return Err(ForeignInstallation)
   }
@@ -168,10 +168,7 @@ pub fn NativeLocalHostConnection::lookup_preparation_grant_operation(
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
-) -> Result[
-  NativeLocalPreparationGrantLookup,
-  NativeLocalSalesforcePreparationIssue,
-] {
+) -> Result[NativeLocalPreparationGrantLookup, NativeLocalPreparationIssue] {
   self.lookup_preparation_grant_operation_with_read(
     crypto,
     issuer_file_name,
@@ -192,10 +189,7 @@ pub fn NativeLocalJournalCapture::lookup_preparation_grant_operation_in_original
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
-) -> Result[
-  NativeLocalPreparationGrantLookup,
-  NativeLocalSalesforcePreparationIssue,
-] {
+) -> Result[NativeLocalPreparationGrantLookup, NativeLocalPreparationIssue] {
   self
   .with_current_adoption_material_in_original_read((host, _, operations) => {
     Ok(
@@ -210,7 +204,7 @@ pub fn NativeLocalJournalCapture::lookup_preparation_grant_operation_in_original
       ),
     )
   })
-  .map_err(issue => NativeLocalSalesforcePreparationIssue::Adoption(issue))
+  .map_err(issue => NativeLocalPreparationIssue::Adoption(issue))
   .bind(value => value)
 }
 
@@ -224,10 +218,7 @@ fn NativeLocalHostConnection::lookup_preparation_grant_operation_with_read(
   reference : NativeLocalPreparationGrantReference,
   capture~ : NativeLocalJournalCapture? = None,
   operations~ : NativeClientJournalOperationAccess,
-) -> Result[
-  NativeLocalPreparationGrantLookup,
-  NativeLocalSalesforcePreparationIssue,
-] {
+) -> Result[NativeLocalPreparationGrantLookup, NativeLocalPreparationIssue] {
   match
     self.preparation_grant_lookup_current(
       crypto,

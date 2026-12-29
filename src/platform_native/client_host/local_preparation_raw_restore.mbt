@@ -2,7 +2,7 @@
 pub(all) enum NativeLocalPreparationRawReadIssue {
   UnavailableOriginalGrant
   UnavailableOriginalTarget
-  Preparation(NativeLocalSalesforcePreparationIssue)
+  Preparation(NativeLocalPreparationIssue)
   Journal(NativeClientRunJournalIssue)
   Resource(@credential_resource.NativeCredentialResourceIssue)
 }
@@ -372,6 +372,7 @@ fn NativeLocalHostConnection::restore_preparation_raw_reader_with_journal(
       @credential.local_preparation_credential_grant_scope(grant),
       facts => binding.authorize(facts),
       () => binding.require_current() is Ok(_),
+      registered_operation=@http_effects.installed_effect_preparation_observation,
       access~,
     ) {
     Ok(value) => value

@@ -1,4 +1,14 @@
 ///|
+fn preparation_credential_fixture_operation(registration : String) -> String? {
+  let original = preparation_credential_fixture_scope()
+  if registration == original.connector_registration {
+    Some(original.operation)
+  } else {
+    None
+  }
+}
+
+///|
 fn preparation_credential_fixture_scope() -> LocalPreparationCredentialScope {
   {
     account_configuration_cid: credential_cid("1"),
@@ -32,6 +42,7 @@ fn preparation_credential_fixture_grant() -> LocalPreparationCredentialGrant {
     preparation_credential_fixture_scope(),
     2000000000000L,
     2,
+    registered_operation=preparation_credential_fixture_operation,
   ).unwrap()
 }
 
@@ -67,6 +78,7 @@ test "Local preparation credential independent grant and use vectors retain the 
     preparation_grant_body,
     preparation_grant_cid,
     scope.preparation_fence,
+    registered_operation=preparation_credential_fixture_operation,
   ).unwrap()
   assert_eq(local_preparation_credential_grant_scope(restored), scope)
   let first = prepare_local_preparation_credential_use(
@@ -112,7 +124,22 @@ test "Local preparation credential refuses mutation body and every mismatched or
     ] {
     assert_true(
       prepare_local_preparation_credential_grant(
-        "local-authority-a", changed, 2000000000000L, 2,
+        "local-authority-a",
+        changed,
+        2000000000000L,
+        2,
+        registered_operation=preparation_credential_fixture_operation,
+      )
+      is Err(InvalidCredentialGrant),
+    )
+  }
+  for op in [None, Some("not-the-registered-observation")] {
+    assert_true(
+      admit_local_preparation_credential_grant_json(
+        preparation_grant_body,
+        preparation_grant_cid,
+        scope.preparation_fence,
+        registered_operation=_ => op,
       )
       is Err(InvalidCredentialGrant),
     )
@@ -129,7 +156,10 @@ test "Local preparation credential refuses mutation body and every mismatched or
     let other = prepare_local_preparation_fence_identity(changed).unwrap()
     assert_true(
       admit_local_preparation_credential_grant_json(
-        preparation_grant_body, preparation_grant_cid, other,
+        preparation_grant_body,
+        preparation_grant_cid,
+        other,
+        registered_operation=preparation_credential_fixture_operation,
       )
       is Err(CredentialGrantIdentityMismatch),
     )
@@ -209,6 +239,7 @@ test "Local preparation credential rejects missing malformed noncanonical and mi
           wire,
           preparation_grant_cid,
           scope.preparation_fence,
+          registered_operation=preparation_credential_fixture_operation,
         )
         is Err(_),
       )
@@ -241,6 +272,7 @@ test "Local preparation credential rejects missing malformed noncanonical and mi
         wire,
         preparation_grant_cid,
         scope.preparation_fence,
+        registered_operation=preparation_credential_fixture_operation,
       )
       is Err(_),
     )
@@ -260,6 +292,7 @@ test "Local preparation credential rejects missing malformed noncanonical and mi
       preparation_grant_body,
       credential_cid("a"),
       scope.preparation_fence,
+      registered_operation=preparation_credential_fixture_operation,
     )
     is Err(CredentialGrantIdentityMismatch),
   )
@@ -378,11 +411,13 @@ test "Local preparation credential preserves original Unicode and each line endi
     { ..scope, principal: original, },
     2000000000000L,
     2,
+    registered_operation=preparation_credential_fixture_operation,
   ).unwrap()
   let restored = admit_local_preparation_credential_grant_json(
     local_preparation_credential_grant_json(grant).unwrap(),
     local_preparation_credential_grant_cid(grant),
     scope.preparation_fence,
+    registered_operation=preparation_credential_fixture_operation,
   ).unwrap()
   assert_eq(
     local_preparation_credential_grant_scope(restored).principal,
@@ -394,6 +429,7 @@ test "Local preparation credential preserves original Unicode and each line endi
       { ..scope, principal: changed, },
       2000000000000L,
       2,
+      registered_operation=preparation_credential_fixture_operation,
     ).unwrap()
     assert_false(
       local_preparation_credential_grant_cid(other) ==
@@ -408,7 +444,11 @@ test "Local preparation credential keeps finite issuer expiry use and transport 
   for issuer in ["", "i".repeat(513)] {
     assert_true(
       prepare_local_preparation_credential_grant(
-        issuer, scope, 2000000000000L, 2,
+        issuer,
+        scope,
+        2000000000000L,
+        2,
+        registered_operation=preparation_credential_fixture_operation,
       )
       is Err(InvalidCredentialGrant),
     )
@@ -416,7 +456,11 @@ test "Local preparation credential keeps finite issuer expiry use and transport 
   for uses in [0, 1025] {
     assert_true(
       prepare_local_preparation_credential_grant(
-        "local-authority-a", scope, 2000000000000L, uses,
+        "local-authority-a",
+        scope,
+        2000000000000L,
+        uses,
+        registered_operation=preparation_credential_fixture_operation,
       )
       is Err(InvalidCredentialGrant),
     )
@@ -424,7 +468,11 @@ test "Local preparation credential keeps finite issuer expiry use and transport 
   for expiry in [-1L, 0L] {
     assert_true(
       prepare_local_preparation_credential_grant(
-        "local-authority-a", scope, expiry, 2,
+        "local-authority-a",
+        scope,
+        expiry,
+        2,
+        registered_operation=preparation_credential_fixture_operation,
       )
       is Err(InvalidCredentialGrant),
     )
@@ -437,7 +485,11 @@ test "Local preparation credential keeps finite issuer expiry use and transport 
     ] {
     assert_true(
       prepare_local_preparation_credential_grant(
-        "local-authority-a", changed, 2000000000000L, 2,
+        "local-authority-a",
+        changed,
+        2000000000000L,
+        2,
+        registered_operation=preparation_credential_fixture_operation,
       )
       is Err(InvalidCredentialGrant),
     )

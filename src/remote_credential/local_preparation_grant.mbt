@@ -44,8 +44,32 @@ struct LocalPreparationCredentialUse {
 }
 
 ///|
+/// Match an operation already selected by the installed credential role.
+pub fn registered_credential_operation_matches(
+  operation : String,
+  registered_operation : String,
+) -> Bool {
+  bounded_text(operation, 512) && operation == registered_operation
+}
+
+///|
+/// The selected installed role supplies this lookup independently of the
+/// grant body. A match binds the operation name, without conferring use rights.
+pub fn local_preparation_operation_matches(
+  registration : String,
+  operation : String,
+  registered_operation : (String) -> String?,
+) -> Bool {
+  bounded_text(registration, 512) &&
+  registered_operation(registration).map_or(false, selected => {
+    registered_credential_operation_matches(operation, selected)
+  })
+}
+
+///|
 fn valid_local_preparation_credential_scope(
   scope : LocalPreparationCredentialScope,
+  registered_operation : (String) -> String?,
 ) -> Bool {
   valid_cid(scope.account_configuration_cid) &&
   valid_cid(scope.authority_scope_cid) &&
@@ -66,9 +90,12 @@ fn valid_local_preparation_credential_scope(
   scope.unit_definition_cid &&
   bounded_text(scope.account_id, 512) &&
   bounded_text(scope.attempt_id, 256) &&
-  bounded_text(scope.connector_registration, 512) &&
   bounded_text(scope.connector_revision, 512) &&
-  scope.operation == "salesforce:record:observe" &&
+  local_preparation_operation_matches(
+    scope.connector_registration,
+    scope.operation,
+    registered_operation,
+  ) &&
   bounded_text(scope.principal, 512) &&
   scope.request_method == "GET" &&
   bounded_text(scope.request_path, 2048) &&
@@ -174,9 +201,10 @@ pub fn prepare_local_preparation_credential_grant(
   scope : LocalPreparationCredentialScope,
   expires_unix_ms : Int64,
   max_uses : Int32,
+  registered_operation~ : (String) -> String?,
 ) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue] {
   if !bounded_text(issuer_authority, 512) ||
-    !valid_local_preparation_credential_scope(scope) ||
+    !valid_local_preparation_credential_scope(scope, registered_operation) ||
     expires_unix_ms <= 0L ||
     max_uses < 1 ||
     max_uses > 1024 {
@@ -235,6 +263,7 @@ pub fn admit_local_preparation_credential_grant_json(
   body : String,
   claimed_grant_cid : String,
   preparation_fence : LocalPreparationFenceIdentity,
+  registered_operation~ : (String) -> String?,
 ) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue] {
   try {
     let source = match
@@ -303,6 +332,7 @@ pub fn admit_local_preparation_credential_grant_json(
         scope,
         credential_int64_text(credential_text(object, "expires_unix_ms")),
         credential_int(object, "max_uses"),
+        registered_operation~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)

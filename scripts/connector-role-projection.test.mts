@@ -130,7 +130,7 @@ test('named HTTP Effect operations preserve the installed profile and reject amb
   assert.throws(() => readHostBundles(root, {names: ['writer']}), /Invalid shared HTTP Effect operations/);
 });
 
-test('two published Effect connectors generate their own target admission without a shared Catalog import', t => {
+test('two published Effect connectors generate their own target and observation bindings without a shared Catalog import', t => {
   const root = fixture(t);
   const names = ['first', 'second'];
   for (const name of names) {
@@ -141,7 +141,8 @@ test('two published Effect connectors generate their own target admission withou
     const operation = {
       mappingKind: 'update', mode: 'PublishedMutation', package: 'write',
       bindings: {admits_writes: 'admit_writes', declaration: 'declare_write',
-        delivery: 'deliver_write', admit_target: 'target.admit_target'},
+        delivery: 'deliver_write', admit_target: 'target.admit_target',
+        ...(name === 'first' ? {preparation_observation: 'target.observe_record'} : {})},
     };
     put(root, `src/connectors/${name}/connector-bundle.json`,
       JSON.stringify({...manifest, effect: {...manifest.effect, operations: {'record.update': operation}}}));
@@ -156,6 +157,8 @@ test('two published Effect connectors generate their own target admission withou
   assert.equal(new Set([...writeAliases, ...targetAliases]).size, 4);
   assert.deepEqual(declarations, writeAliases.map(alias => `@${alias}.declare_write`));
   assert.deepEqual(references, targetAliases.map(alias => `@${alias}.admit_target`));
+  const observations = [...registry.matchAll(/preparation_observation: (None|Some\(@\w+\.observe_record\)),/g)];
+  assert.deepEqual(observations.map(entry => entry[1]), [`Some(@${targetAliases[0]}.observe_record)`, 'None']);
   assert.doesNotMatch(manifest, /\/catalog"/u);
 });
 

@@ -1,4 +1,27 @@
 ///|
+fn raw_test_preparation_operation(registration : String) -> String? {
+  let original = @source.parse_json_bytes_preserving(
+    @utf8.encode(raw_test_grant_wire),
+    { max_input_bytes: 4096, max_nodes: 64, max_depth: 2, },
+  ).unwrap()
+  let admitted = @decode.admit(original, {
+    max_nodes: 64,
+    max_depth: 2,
+    max_string_bytes: 4096,
+    max_total_string_bytes: 4096,
+  }).unwrap()
+  guard @decode.lookup_original_field(admitted, "connector_registration").bind(value => {
+      @decode.text(value).to_option()
+    }) ==
+    Some(registration) else {
+    return None
+  }
+  @decode.lookup_original_field(admitted, "operation").bind(value => {
+    @decode.text(value).to_option()
+  })
+}
+
+///|
 // Authored existing grant/use literals and independent standard-library
 // JSON/UTF-8/SHA-256 expectations. No Store or Provider permission is issued.
 let raw_test_grant_wire : String =
@@ -22,8 +45,10 @@ fn raw_test_credentials() -> (
     unit_definition_cid: cid("5"),
   }).unwrap()
   let grant = @credential.admit_local_preparation_credential_grant_json(
-    raw_test_grant_wire, "sha256:f94a8a51a980cc764a6bc45f2e10805537effe1dc89e73991d119d8986ae41d2",
+    raw_test_grant_wire,
+    "sha256:f94a8a51a980cc764a6bc45f2e10805537effe1dc89e73991d119d8986ae41d2",
     fence,
+    registered_operation=raw_test_preparation_operation,
   ).unwrap()
   let original_use = @credential.admit_local_preparation_credential_use_json(
     grant, raw_test_use_wire, "sha256:17f393ef1ac8c8fd7d86ddb27ae3f62869b6d3391bf1a1c040b10df8169443f8",
@@ -154,6 +179,7 @@ test "raw binding rejects a valid use from another admitted grant" {
     @credential.local_preparation_credential_grant_scope(grant),
     2000000000000L,
     2,
+    registered_operation=raw_test_preparation_operation,
   ).unwrap()
   assert_true(
     local_preparation_raw_binding(

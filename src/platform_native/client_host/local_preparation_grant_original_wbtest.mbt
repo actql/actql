@@ -64,6 +64,7 @@ fn local_preparation_storage_original(
     preparation,
     @values.timestamp_epoch_milliseconds("2099-01-01T00:00:00.000Z").unwrap(),
     2,
+    registered_operation=@http_effects.installed_effect_preparation_observation,
   ).unwrap()
   local_preparation_grant_original(
     epoch_test_crypto(),

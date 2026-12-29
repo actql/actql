@@ -48,7 +48,7 @@ fn NativeLocalRegisteredEffectCheck::sites_for_source_read(
 /// is a Run binding. Neither path below creates a physical port or a grant.
 fn NativeLocalJournalCapture::prepare_published_effect_sites(
   self : Self,
-  documents : Array[NativeLocalAdoptedHttpsEffectDocuments],
+  documents : Array[NativeRegisteredEffectDocumentsRead],
   host : NativeLocalHostConnection,
   material : NativeLocalAdoptionMaterial,
   selected : NativeLocalPackagedRuntime?,
@@ -73,9 +73,7 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
     )
   }
   let count = documents.fold(init=0L, (n, document) => {
-    if document.linked_source is None &&
-      @http_effects.installed_published_effect_mutation(document.registration)
-      is Some(_) {
+    if document.document.restores_source_catalog() {
       n + 1L
     } else {
       n
@@ -122,13 +120,8 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
 fn NativeLocalPublishedEffectSites::declaration(
   self : Self,
   host : NativeLocalHostConnection,
-  document : NativeLocalAdoptedHttpsEffectDocuments,
+  document : NativeRegisteredEffectDocumentsRead,
   registration : @http_effects.InstalledPublishedMutationRegistration,
-  files : (
-    NativeLocalSelectedFile,
-    NativeLocalSelectedFile,
-    NativeLocalSelectedFile,
-  ),
   environment : @installed_effect.InstalledHttpEffectPublicationEnvironment,
   visible : (String, String) -> Bool,
   fund : (Int64, Int64) -> Bool,
@@ -141,9 +134,6 @@ fn NativeLocalPublishedEffectSites::declaration(
       environment,
       document,
       registration,
-      files.0,
-      files.1,
-      files.2,
       host.session.source_body,
       host.session.managed_root_path(),
       fund,
@@ -164,8 +154,8 @@ fn NativeLocalPublishedEffectSites::declaration(
   }
   if self is PublishedSites(_, sites) {
     let entry : NativeLocalPublishedEffectSite = {
-      principal: document.principal,
-      registration: document.registration,
+      principal: document.document.principal,
+      registration: document.document.registration,
       site: original.site,
       catalog_cid: result.catalog_cid,
     }
@@ -186,11 +176,18 @@ fn NativeLocalPublishedEffectSites::declaration(
 /// reader once per document while exposing no Mapping and issuing no grant.
 fn NativeLocalJournalCapture::installation_published_effect_sites(
   self : Self,
-  documents : Array[NativeLocalAdoptedHttpsEffectDocuments],
+  read : NativeLocalAdoptedHttpEffectRead,
   runtime : NativeLocalPackagedRuntime,
 ) -> Result[NativeLocalPublishedEffectSites, NativeLocalAdoptionIssue] {
+  let documents = read.documents
   if documents.is_empty() {
     return Ok(NoPublishedSites)
+  }
+  guard read.owner is Some(owner) &&
+    self.async_read is Some(current) &&
+    physical_equal(owner, current) &&
+    !current.returned else {
+    return Err(CustodyLost)
   }
   self.with_current_adoption_material_in_original_read((
     host,
@@ -213,29 +210,23 @@ fn NativeLocalJournalCapture::installation_published_effect_sites(
       Ok((NoPublishedSites, _)) => return Ok(NoPublishedSites)
       Ok(prepared) => prepared
     }
-    for document in documents {
-      guard document.linked_source is None &&
-        @http_effects.installed_published_effect_mutation(document.registration)
-        is Some(registration) else {
-        continue
-      }
+    for original in documents {
+      guard original.document.restores_source_catalog() else { continue }
       guard physical_equal(
-          document.settings_original,
-          host.session.settings.original,
-        ) &&
-        document.selected.select_originals(host.session.settings) is Some(files) else {
+        original.document.settings_original,
+        host.session.settings.original,
+      ) else {
         return Err(CustodyLost)
       }
-      if sites.declaration(
-          host,
-          document,
-          registration,
-          files,
-          environment,
-          (_, _) => false,
-          fund,
-        )
-        is Err(issue) {
+      let input : NativeRegisteredEffectDeclarationRead = {
+        host,
+        original,
+        sites,
+        publication_environment: environment,
+        visible: (_, _) => false,
+        fund,
+      }
+      if input.project_declaration() is Err(issue) {
         return Err(issue)
       }
     }

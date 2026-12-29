@@ -1283,28 +1283,53 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
                   file.1,
                 )
               }
-              let loan = loan_local_sdk_https_effects(
-                selected,
-                session.settings,
-                "operator",
-                (retained, execution) => {
-                  fixture.original.prepare_account_construction({
-                    retained: {
-                      ..local_account_construction_zero,
-                      owned_wire_bytes: retained,
-                    },
-                    execution: {
-                      ..local_account_construction_zero,
-                      owned_wire_bytes: execution,
-                    },
-                  })
-                },
-              ).unwrap()
+              let loan = NativeRegisteredEffectDocumentLoan::open()
+              let owner : NativeLocalReadMetadata = { retained: 0L, }
+              let preparations = Ref(0)
+              let fund = (retained, execution) => {
+                preparations.val += 1
+                fixture.original.prepare_account_construction({
+                  retained: {
+                    ..local_account_construction_zero,
+                    owned_wire_bytes: retained,
+                  },
+                  execution: {
+                    ..local_account_construction_zero,
+                    owned_wire_bytes: execution,
+                  },
+                })
+              }
+              let load = () => {
+                loan_local_sdk_https_effects(
+                  selected,
+                  session.settings,
+                  "operator",
+                  fund,
+                )
+              }
+              let original = session.settings.original
+              let documents = loan
+                .documents(OperationOwner(owner), original, load)
+                .unwrap()
+              let prepared = preparations.val
+              assert_true(prepared > 0)
               assert_eq(
-                loan.map(document => document.profile_file),
+                documents.map(original => original.document.profile_file),
                 selected.map(item => item.profile),
               )
-              for index, document in loan {
+              let reused = loan
+                .documents(OperationOwner(owner), original, load)
+                .unwrap()
+              assert_true(physical_equal(reused, documents))
+              assert_eq(preparations.val, prepared)
+              let other : NativeLocalReadMetadata = { retained: 0L, }
+              assert_true(
+                loan.documents(OperationOwner(other), original, load)
+                is Err(CustodyLost),
+              )
+              assert_eq(preparations.val, prepared)
+              for index, original in documents {
+                let document = original.document
                 let effect = selected[index]
                 assert_eq(
                   @utf8.encode(document.profile),
@@ -1318,6 +1343,11 @@ test "Native canonical adoption binds the installed GitHub Effect originals" {
                   document.publication,
                   session.selected_configuration(effect.publication).unwrap(),
                 )
+                let profile = original
+                  .account_profile(session.source_body)
+                  .unwrap()
+                assert_true(physical_equal(profile, original.cursor.unwrap()))
+                assert_true(original.account_profile(b"{}") is None)
                 let issuer = effect.issuer.unwrap()
                 assert_eq(
                   document.issuer,

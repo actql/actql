@@ -3,9 +3,17 @@
 test "Raw journal lookup refuses another preparation target attempt or mutation scope" {
   let scope = native_preparation_identity_scope()
   let grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", scope, 2000000000000L, 2,
+    "local-authority-a",
+    scope,
+    2000000000000L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
-  assert_true(local_preparation_raw_lookup_scope_matches(grant, scope))
+  assert_true(
+    local_preparation_raw_lookup_scope_matches(
+      grant, scope, native_preparation_test_operation,
+    ),
+  )
   for
     changed in [
       { ..scope, attempt_id: "foreign-attempt", },
@@ -16,7 +24,11 @@ test "Raw journal lookup refuses another preparation target attempt or mutation 
       { ..scope, host_adoption_cid: credential_test_cid("a"), },
       { ..scope, operation_occurrence_cid: credential_test_cid("b"), },
     ] {
-    assert_false(local_preparation_raw_lookup_scope_matches(grant, changed))
+    assert_false(
+      local_preparation_raw_lookup_scope_matches(
+        grant, changed, native_preparation_test_operation,
+      ),
+    )
   }
 }
 
@@ -76,7 +88,11 @@ fn raw_lookup_native_fixture(
     .unwrap()
   let scope = native_preparation_identity_scope()
   let grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", scope, 2000000000000L, 2,
+    "local-authority-a",
+    scope,
+    2000000000000L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   let original_use = @credential.prepare_local_preparation_credential_use(
     grant, "observe-use", 1999999999999L, 0, false, scope,
@@ -158,6 +174,7 @@ test "Raw journal lookup reopens original unknown use without transport or outco
       () => true,
       () => 1999999999999L,
       access=Some({ ..access, database, }),
+      registered_operation=native_preparation_test_operation,
     )
     is Err(Journal(@sqlite.Collision)),
   )
@@ -174,6 +191,7 @@ test "Raw journal lookup reopens original unknown use without transport or outco
     () => true,
     () => 1999999999999L,
     access=Some(access),
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   for _ in 0..<2 {
     let result = view.lookup("observe-use").unwrap()
@@ -257,6 +275,7 @@ test "Raw journal lookup refuses current denial expiry and revocation after call
     },
     () => true,
     () => 1999999999999L,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   assert_true(denied.lookup("observe-use") is Err(AccessDenied))
   assert_eq(stages, ["query"])
@@ -269,11 +288,16 @@ test "Raw journal lookup refuses current denial expiry and revocation after call
     _ => true,
     () => false,
     () => 1999999999999L,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   assert_true(stopped.lookup("observe-use") is Err(AccessDenied))
   assert_true(stopped.authorize_return("observe-use") is Err(AccessDenied))
   let expired_grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", scope, 1999999999999L, 2,
+    "local-authority-a",
+    scope,
+    1999999999999L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   let expired = bind_native_local_preparation_raw_lookup_with_clock(
     database,
@@ -283,6 +307,7 @@ test "Raw journal lookup refuses current denial expiry and revocation after call
     _ => true,
     () => true,
     () => 1999999999999L,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   // Expiry is refused before reading a use or raw slot for this grant. This
   // case is independent of the subsequent revocation of the original grant.
@@ -310,6 +335,7 @@ test "Raw journal lookup refuses current denial expiry and revocation after call
     },
     () => true,
     () => 1999999999999L,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   assert_true(
     revoked.lookup("observe-use")

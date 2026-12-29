@@ -6,7 +6,11 @@ test "Native Preparation adapter keeps Remote Resume and Preparation domains dis
   let local_scope = local_resource_test_scope()
   let remote_scope = credential_test_scope("https://resource.example")
   let preparation_grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", preparation, 2000000000000L, 2,
+    "local-authority-a",
+    preparation,
+    2000000000000L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   let grants : Array[NativeOwnedCredentialGrant] = [
     RemoteGrant(local_resource_test_remote_grant(remote_scope)),
@@ -47,11 +51,23 @@ test "Native Preparation adapter refuses another target mutation or nonempty GET
   let preparation = native_preparation_identity_scope()
   let scope = PreparationScope(preparation)
   assert_true(
-    owned_request_matches_scope(scope, @http.Get, preparation.request_path, b""),
+    owned_request_matches_scope(
+      scope,
+      @http.Get,
+      preparation.request_path,
+      b"",
+      preparation_operation=Some(native_preparation_test_operation),
+    ),
   )
   for verb in [@http.Post, Put, Patch] {
     assert_false(
-      owned_request_matches_scope(scope, verb, preparation.request_path, b""),
+      owned_request_matches_scope(
+        scope,
+        verb,
+        preparation.request_path,
+        b"",
+        preparation_operation=Some(native_preparation_test_operation),
+      ),
     )
   }
   assert_false(
@@ -60,6 +76,7 @@ test "Native Preparation adapter refuses another target mutation or nonempty GET
       @http.Get,
       preparation.request_path + "-foreign",
       b"",
+      preparation_operation=Some(native_preparation_test_operation),
     ),
   )
   for bytes in [b" ", b"null", b"{}", b"\r\n"] {
@@ -69,6 +86,7 @@ test "Native Preparation adapter refuses another target mutation or nonempty GET
         @http.Get,
         preparation.request_path,
         bytes,
+        preparation_operation=Some(native_preparation_test_operation),
       ),
     )
   }
@@ -78,6 +96,7 @@ test "Native Preparation adapter refuses another target mutation or nonempty GET
       @http.Get,
       preparation.request_path,
       b"",
+      preparation_operation=Some(native_preparation_test_operation),
     ),
   )
 }
@@ -87,7 +106,11 @@ test "Native Preparation adapter restores the exact original use without another
   let preparation = native_preparation_identity_scope()
   let grant = PreparationGrant(
     @credential.prepare_local_preparation_credential_grant(
-      "local-authority-a", preparation, 2000000000000L, 2,
+      "local-authority-a",
+      preparation,
+      2000000000000L,
+      2,
+      registered_operation=native_preparation_test_operation,
     ).unwrap(),
   )
   let scope = PreparationScope(preparation)
@@ -215,8 +238,15 @@ test "Native Preparation installation never borrows Remote or Resume authorizati
   let prep_only = install_native_local_preparation_credential_resource_service(
     database,
     client,
-    [{ operation, file: original_installation, }],
+    [
+      {
+        registration: preparation.connector_registration,
+        operation,
+        file: original_installation,
+      },
+    ],
     _ => true,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   let facts : NativeOwnedCredentialAuthorizationFacts = {
     stage: "claim",
@@ -258,14 +288,25 @@ test "Native Preparation installation never borrows Remote or Resume authorizati
       install_native_local_preparation_credential_resource_service(
         database,
         client,
-        [{ operation: changed, file: original_installation, }],
+        [
+          {
+            registration: preparation.connector_registration,
+            operation: changed,
+            file: original_installation,
+          },
+        ],
         _ => true,
+        registered_operation=native_preparation_test_operation,
       )
       is Err(InvalidConfiguration),
     )
   }
   let grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", preparation, 2000000000000L, 2,
+    "local-authority-a",
+    preparation,
+    2000000000000L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   // Even an installed read callback cannot bypass the mandatory current Work
   // guard. Refusal occurs before ordinal claim or any Provider call.
@@ -371,7 +412,11 @@ test "Native Preparation records HTTP success before refusing a revoked response
     resource_origin: origin,
   }
   let grant = @credential.prepare_local_preparation_credential_grant(
-    "local-authority-a", scope, 2000000000000L, 2,
+    "local-authority-a",
+    scope,
+    2000000000000L,
+    2,
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   let grant_cid = @credential.local_preparation_credential_grant_cid(grant)
   let operation : NativeCredentialOperation = {
@@ -389,7 +434,7 @@ test "Native Preparation records HTTP success before refusing a revoked response
   let service = install_native_local_preparation_credential_resource_service(
     database,
     client,
-    [{ operation, file, }],
+    [{ registration: scope.connector_registration, operation, file, }],
     facts => {
       if facts.stage == "raw-return" {
         recorded_before_return.push(
@@ -405,6 +450,7 @@ test "Native Preparation records HTTP success before refusing a revoked response
       true
     },
     raw_store=Some(raw),
+    registered_operation=native_preparation_test_operation,
   ).unwrap()
   let admitted = call_native_local_preparation_credential_resource_guarded_request_at_path(
     service,
