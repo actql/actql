@@ -207,19 +207,6 @@ fn effect_preview_dispatch_correlation_matches(
 }
 
 ///|
-/// New text owned by each multirow Command key. The original key parser/hash
-/// keeps its existing bounded envelope; only this new retained correlation and
-/// concatenation overlap are additional. These constants are geometry DATA.
-pub fn effect_command_dispatch_correlation_retained_units() -> Int64 {
-  73L
-}
-
-///|
-pub fn effect_command_dispatch_correlation_workspace_units() -> Int64 {
-  72L
-}
-
-///|
 #derive(Debug)
 pub(all) enum EffectPreviewRecoveryKeysIssue {
   InvalidLimits
