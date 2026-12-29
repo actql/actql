@@ -316,9 +316,8 @@ test "original response lookup retains Unknown without another invocation budget
     quantities=Some(quantities.per_attempt),
   ).unwrap()
   state.reservations[1] = unsent
-  let (authority, _, _, _) = restored_attachment_test_originals()
   restore_model_unknown_quantities(state, 0).unwrap()
-  state.unknown_calls[0] = { attempt: authority, authority, }
+  state.unknown_calls.insert(0)
   let lookup = state.reservations[0]
   let before = @resources.ledger_usage(state.ledger)
   let quantities_before = @resources.quantity_usage(state.ledger)

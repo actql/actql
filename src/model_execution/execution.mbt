@@ -245,10 +245,8 @@ struct ModelState {
   attempts : Map[Int32, ModelAttemptTrace]
   attempt_slots : Array[Int32]
   restored_calls : Map[Int32, RestoredModelCall]
-  unknown_calls : Map[Int32, UnknownModelAttempt]
+  unknown_calls : Set[Int32]
   mut restored_entry_prefix : ModelRestoredEntryPrefix?
-  reconciled_responses : Map[Int32, ModelResponse]
-  response_reconciliations : Map[Int32, ModelResponseReconciliation]
   ledger : @resources.Ledger
   mut prepared_capacity : @resources.CapacityReservation?
   // Private proposal; this extra reference has no adopted physical coefficient.
@@ -628,14 +626,6 @@ fn advance_model_step(
   if state.durable_calls &&
     state.restored_calls.get(state.progress.slot) is Some(saved) {
     return advance_partial_model_restore(state, saved, prepared)
-  }
-  if state.durable_calls &&
-    state.reconciled_responses.get(state.progress.slot) is Some(response) &&
-    state.reservations.get(state.progress.slot) is Some(reservation) {
-    state.progress.observing_response = true
-    return begin_observed_model_response(
-      state, prepared, response, reservation, reader,
-    )
   }
   if state.durable_calls && state.unknown_calls.contains(state.progress.slot) {
     adopt_model_outcome(state, UnresolvedUnknown)
@@ -1235,10 +1225,8 @@ fn start_model_owned(
     attempts: Map([]),
     attempt_slots: [],
     restored_calls: Map([]),
-    unknown_calls: Map([]),
+    unknown_calls: Set([]),
     restored_entry_prefix: None,
-    reconciled_responses: Map([]),
-    response_reconciliations: Map([]),
     ledger,
     prepared_capacity: capacity,
     original_startup,
@@ -1585,8 +1573,6 @@ fn cleanup_model_execution_owned(
         }
       }
       execution.state.restored_calls.clear()
-      execution.state.reconciled_responses.clear()
-      execution.state.response_reconciliations.clear()
       if execution.state.source is Replay(capture) {
         capture.owner.state.output_uses -= 1
       }

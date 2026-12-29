@@ -65,8 +65,6 @@ pub fn admitted_structured_model_provider_for(AdmittedStructuredModelProvider, S
 
 pub fn admitted_structured_model_route_matches(AdmittedStructuredModelProvider, ResolvedStructuredModel) -> Bool
 
-pub fn adopt_reconciled_model_response(ModelResponseReconciliation, ModelResponse) -> Result[Unit, ModelExecutionIssue]
-
 pub fn advance_chat_projection(ChatProjection) -> Result[(String, String, String, String, String, String, String)?, ChatProjectionIssue]
 
 pub fn advance_model_capture_export(ModelCaptureExport, Int32) -> Result[(Bool, String, Int64), ModelExecutionIssue]
@@ -427,8 +425,6 @@ pub fn prepare_model_original_registered_sdk_dispatch(ModelPhysicalCall, @run_pu
 
 pub fn prepare_model_raw_capture_save(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, @run_publication.RunEvidenceValue) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
 
-pub fn prepare_model_response_reconciliation(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[ModelResponseReconciliation, ModelExecutionIssue]
-
 pub fn prepare_model_scope_index_append((Int64, Bytes)?, ModelScopeIndexLocation, (Int64) -> Bool) -> Result[Bytes?, ModelCallEntryJournalIssue]
 
 pub fn prepare_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), ModelExecutionIssue]
@@ -440,8 +436,6 @@ pub fn prepare_original_model_mock(@check_environment.ModelMockProfile, @check_e
 pub fn prepare_original_model_provider_consumer_startup(@run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferCallScope, @execution_relation.PreparedInferRows, ModelProvider, ModelExecutionLimits, Int64, Int64) -> Result[OriginalModelStartup, @run_publication_host.ClientModelInputCapacityIssue]
 
 pub fn prepare_original_model_startup(@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferCallScope, @execution_relation.PreparedInferRows, Int64, Int64) -> Result[OriginalModelStartup, @run_publication_host.ClientModelInputCapacityIssue]
-
-pub fn prepare_reconciled_model_call_entry_journal_original(ModelPreparedCallSet, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, Int32, (Int64) -> Bool) -> Result[ModelCallEntryJournalWrite, ModelCallEntryJournalIssue]
 
 pub fn prepared_model_awaits_portable_http(ModelPreparedCallSet) -> Bool
 
@@ -1157,14 +1151,6 @@ pub(all) struct ModelResponse {
   input_tokens : Int64
   output_tokens : Int64
   observed_at : String
-}
-
-pub struct ModelResponseReconciliation {
-  prepared : ModelPreparedCallSet
-  slot : Int32
-  attempt : @run_publication.RunEvidenceValue
-  authority : @run_publication.RunEvidenceValue
-  mut adopted : Bool
 }
 
 pub(all) enum ModelRestoredCallSettlement {

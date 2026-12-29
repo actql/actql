@@ -12,12 +12,6 @@ priv struct RestoredModelCall {
 }
 
 ///|
-priv struct UnknownModelAttempt {
-  attempt : @publication.RunEvidenceValue
-  authority : @publication.RunEvidenceValue
-}
-
-///|
 pub(all) enum ModelRestoredCallSettlement {
   ObserveSettlement
   ConfirmedSettlement
@@ -159,7 +153,7 @@ pub fn restore_prepared_model_unknown(
   if restore_model_unknown_quantities(state, slot) is Err(issue) {
     return Err(issue)
   }
-  state.unknown_calls[slot] = { attempt, authority, }
+  state.unknown_calls.insert(slot)
   if state.restored_entry_prefix is None {
     state.restored_entry_prefix = Some({ next: 0, rows: 0L, })
   }
@@ -216,162 +210,6 @@ fn advance_restored_model_entry_prefix(state : ModelState) -> Unit {
     prefix.rows += rows
     prefix.next += 1
   }
-}
-
-///|
-/// Read custody for one already-entered attempt, never permission to send.
-/// The common owner reserves its finite envelope before provider retrieval.
-pub struct ModelResponseReconciliation {
-  prepared : ModelPreparedCallSet
-  slot : Int32
-  attempt : @publication.RunEvidenceValue
-  authority : @publication.RunEvidenceValue
-  mut adopted : Bool
-}
-
-///|
-pub fn prepare_model_response_reconciliation(
-  prepared : ModelPreparedCallSet,
-  slot : Int32,
-  attempt : @publication.RunEvidenceValue,
-  authority : @publication.RunEvidenceValue,
-) -> Result[ModelResponseReconciliation, ModelExecutionIssue] {
-  let state = prepared.owner.state
-  guard prepared_model_current(prepared) &&
-    state.progress.phase is DispatchSlot &&
-    state.progress.slot == 0 &&
-    state.enter_call is Some(_) &&
-    prepared.scope is Some(scope) &&
-    state.dispatch_admission is Some(admission) &&
-    state.unknown_calls.get(slot) is Some(unknown) &&
-    @publication.run_evidence_value_json(unknown.attempt) ==
-    @publication.run_evidence_value_json(attempt) &&
-    @publication.run_evidence_value_json(unknown.authority) ==
-    @publication.run_evidence_value_json(authority) &&
-    !state.response_reconciliations.contains(slot) else {
-    return Err(RequestIdentity)
-  }
-  match @publication_host.check_client_infer_dispatch_current(admission) {
-    Err(issue) => return Err(Authorization(issue))
-    Ok(_) => ()
-  }
-  if state.egress_admission is Some(egress) {
-    match @publication_host.check_client_infer_egress_current(egress) {
-      Err(issue) => return Err(Egress(issue))
-      Ok(_) => ()
-    }
-  }
-  match
-    @publication.check_model_invocation_attempt(
-      scope, slot, attempt, authority, 1L,
-    ) {
-    Err(issue) => return Err(InvocationEvidence(issue))
-    Ok(_) => ()
-  }
-  // This lookup observes the SAME already-entered Unknown attempt. Its
-  // actual read/quantity custody is funded below on the same Run, but it
-  // cannot require or grant another Model dispatch/retry attempt.
-  let transfer = state.limits.max_request_bytes +
-    state.limits.max_response_bytes
-  let retention = transfer + 81920L
-  if check_original_mock_capacity(state, retention, 0L) is Err(issue) {
-    return Err(issue)
-  }
-  let reservation = match
-    (state.quantity_capacity, state.reservations.get(slot)) {
-    (Some(_), Some(original)) => {
-      if @resources.ensure_transfer_reservation_capacity(
-          state.ledger,
-          original,
-          transfer,
-        )
-        is Err(issue) {
-        return Err(Ledger(issue))
-      }
-      if @resources.grow_execution_reservation_capacity(
-          state.ledger,
-          original,
-          retention,
-          0L,
-        )
-        is Err(issue) {
-        return Err(Ledger(issue))
-      }
-      original
-    }
-    (None, None) =>
-      match @resources.reserve_attempt(state.ledger, transfer, retention, 0L) {
-        Ok(value) => value
-        Err(issue) => return Err(Ledger(issue))
-      }
-    _ => return Err(RequestIdentity)
-  }
-  // Even missing or invalid original responses leave their sent usage unknown.
-  // Cleanup owns this reservation, including any failed retrieval/adoption.
-  state.reservations[slot] = reservation
-  match mark_model_attempt_entered(state, reservation) {
-    Err(issue) => return Err(Ledger(issue))
-    Ok(_) => ()
-  }
-  let token = { prepared, slot, attempt, authority, adopted: false, }
-  state.response_reconciliations[slot] = token
-  Ok(token)
-}
-
-///|
-pub fn adopt_reconciled_model_response(
-  token : ModelResponseReconciliation,
-  response : ModelResponse,
-) -> Result[Unit, ModelExecutionIssue] {
-  let prepared = token.prepared
-  let state = prepared.owner.state
-  guard !token.adopted &&
-    prepared_model_current(prepared) &&
-    state.progress.phase is DispatchSlot &&
-    state.progress.slot == 0 &&
-    state.dispatch_admission is Some(admission) &&
-    state.response_reconciliations.get(token.slot) is Some(original) &&
-    physical_equal(original, token) &&
-    state.unknown_calls.contains(token.slot) &&
-    prepared_model_call_at(prepared, token.slot) is Some(call) else {
-    return Err(RequestIdentity)
-  }
-  match @publication_host.check_client_infer_dispatch_current(admission) {
-    Err(issue) => return Err(Authorization(issue))
-    Ok(_) => ()
-  }
-  if state.egress_admission is Some(egress) {
-    match @publication_host.check_client_infer_egress_current(egress) {
-      Err(issue) => return Err(Egress(issue))
-      Ok(_) => ()
-    }
-  }
-  state.attempts[token.slot] = {
-    attempt: token.attempt,
-    call,
-    authority: token.authority,
-    reservation: state.quantity_capacity.map(value => value.per_attempt),
-    input_tokens: None,
-    output_tokens: None,
-    category: "result_unknown",
-    failure: Some("result_unknown"),
-    work: 0,
-    response_cid: None,
-    output_cid: None,
-    response_issuer: None,
-    evidence: None,
-  }
-  state.attempt_slots.push(token.slot)
-  state.reconciled_responses[token.slot] = response
-  state.unknown_calls.remove(token.slot)
-  // A response observation can later settle one historical Entry. Recheck
-  // the original prefix once before a later Write can use that changed count.
-  if state.restored_entry_prefix is Some(prefix) {
-    prefix.next = 0
-    prefix.rows = 0L
-  }
-  token.adopted = true
-  Ok(())
 }
 
 ///|

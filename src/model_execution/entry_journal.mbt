@@ -299,12 +299,6 @@ pub fn encode_model_call_settlement_index(
 ///|
 /// The current Run row, owned Entry projection and existing Store key selected
 /// for a first write. No state here acknowledges the write or permits send.
-priv enum ModelCallEntryJournalOriginal {
-  LiveEntry(ModelCallEntryJournalProjection)
-  ReconciledEntry(ModelResponseReconciliation)
-}
-
-///|
 struct ModelCallEntryJournalWrite {
   original_run : @publication_host.ClientJournalPhysicalRow
   target : @publication_host.ClientJournalPhysicalKey
@@ -314,7 +308,7 @@ struct ModelCallEntryJournalWrite {
   count : Int32
   restored_prefix : ModelRestoredEntryPrefix?
   body : Bytes
-  original : ModelCallEntryJournalOriginal
+  projection : ModelCallEntryJournalProjection
 }
 
 ///|
@@ -482,61 +476,8 @@ pub fn prepare_model_call_entry_journal_write(
       count,
       restored_prefix: prepared.owner.state.restored_entry_prefix,
       body: projection.body,
-      original: LiveEntry(projection),
+      projection,
     })
-  })
-}
-
-///|
-/// A provider response may settle its saved Entry after restart. The original
-/// ordinal, attempt and authority are still required, and this proof cannot
-/// serve as the acknowledgement of a first Entry Write.
-pub fn prepare_reconciled_model_call_entry_journal_original(
-  prepared : ModelPreparedCallSet,
-  request : @publication_host.ClientRequestIdentity,
-  run : @publication_host.ClientJournalPhysicalRow,
-  saved_entry : @publication_host.ClientJournalPhysicalRow,
-  slot : Int32,
-  fund : (Int64) -> Bool,
-) -> Result[ModelCallEntryJournalWrite, ModelCallEntryJournalIssue] {
-  let state = prepared.owner.state
-  guard prepared_model_current(prepared) &&
-    prepared.scope is Some(scope) &&
-    prepared_model_call_count(prepared) is Some(count) &&
-    state.response_reconciliations.get(slot) is Some(token) &&
-    token.adopted &&
-    physical_equal(token.prepared, prepared) &&
-    run.key == @publication_host.client_request_scope_cid(request) else {
-    return Err(ForeignOriginal)
-  }
-  let saved = match
-    read_saved_model_call_entry(scope, slot, request, saved_entry, fund) {
-    Ok(saved) => saved
-    Err(issue) => return Err(issue)
-  }
-  guard @publication.run_evidence_value_json(saved.attempt) ==
-    @publication.run_evidence_value_json(token.attempt) &&
-    @publication.run_evidence_value_json(saved.authority) ==
-    @publication.run_evidence_value_json(token.authority) else {
-    return Err(ForeignOriginal)
-  }
-  Ok({
-    original_run: run,
-    target: {
-      namespace_name: "client_model_call_originals",
-      key: saved_entry.key,
-    },
-    ordinal: {
-      target: model_call_entry_journal_ordinal_key(scope, slot),
-      expected_revision: None,
-      body: @utf8.encode(saved_entry.key),
-    },
-    meter_scope: @publication.model_invocation_scope_cid(scope),
-    slot,
-    count,
-    restored_prefix: state.restored_entry_prefix,
-    body: saved_entry.body,
-    original: ReconciledEntry(token),
   })
 }
 
@@ -565,10 +506,9 @@ pub fn model_call_entry_journal_write_matches_saved(
   prepared : ModelPreparedCallSet,
   row : @publication_host.ClientJournalPhysicalRow,
 ) -> Bool {
-  guard selected.original is LiveEntry(projection) else { return false }
   model_call_entry_journal_matches_saved(
-    projection,
-    projection.entry,
+    selected.projection,
+    selected.projection.entry,
     prepared,
     row,
   )
@@ -591,23 +531,12 @@ pub fn model_call_entry_journal_matches_settlement(
   guard model_call_settlement_slot(settlement) == Some(selected.slot) else {
     return false
   }
-  match selected.original {
-    LiveEntry(_) =>
-      matches_issued_model_call_entry(
-        selected,
-        settlement.owner,
-        scope_cid,
-        attempt_cid,
-      )
-    ReconciledEntry(token) =>
-      physical_equal(settlement.owner, token.prepared.owner) &&
-      settlement.owner.state.response_reconciliations.get(selected.slot)
-      is Some(current) &&
-      physical_equal(token, current) &&
-      token.adopted &&
-      selected.meter_scope == scope_cid &&
-      selected.target.key == attempt_cid
-  }
+  matches_issued_model_call_entry(
+    selected,
+    settlement.owner,
+    scope_cid,
+    attempt_cid,
+  )
 }
 
 ///|
@@ -662,8 +591,7 @@ fn matches_issued_model_call_entry(
   scope_cid : String,
   attempt_cid : String,
 ) -> Bool {
-  guard selected.original is LiveEntry({ entry, .. }) else { return false }
-  issued_entry_matches_execution(entry, execution) &&
+  issued_entry_matches_execution(selected.projection.entry, execution) &&
   selected.meter_scope == scope_cid &&
   selected.target.key == attempt_cid
 }
