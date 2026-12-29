@@ -394,7 +394,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         start.effect_work_start() is Some(work_start) else {
         raise failure
       }
-      let _ = self.finish_failed_file_effect_in_original_read(
+      let saved = self.finish_failed_file_effect_in_original_read(
         journal,
         policy,
         submission.reference,
@@ -407,7 +407,16 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
         registered,
         failure,
       )
-      { accepted, failure: Some(failure), evaluation_issuer: None, }
+      // Reuse the accepted submission's authorized lookup for a confirmed
+      // refusal. Preserve the original diagnostic for unconfirmed failures.
+      let pending = if failure
+        is NativeLocalDirectFileEffectIssue::Execution(issue) &&
+        confirmed_model_dispatch_refusal(issue, saved) is Some(_) {
+        None
+      } else {
+        Some(failure)
+      }
+      { accepted, failure: pending, evaluation_issuer: None, }
     }
   }
 }

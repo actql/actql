@@ -791,14 +791,44 @@ test "original Source response refusal gives the command the saved diagnostic" {
     Some(("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its duration limit")),
   )
   let run_id = "original-source-duration-refusal"
-  check_saved_source_diagnostic(run_id, Some((code, message)))
+  check_saved_work_diagnostic(run_id, Some((code, message))) |> ignore
 }
 
 ///|
-fn check_saved_source_diagnostic(
+test "only a confirmed saved Model dispatch refusal supplies the failed Run reply" {
+  let reason = @local.CredentialUnavailable
+  let issue = @local.ModelDispatchRefused(reason)
+  let (code, message) = ModelDispatchFailure(reason).diagnostic()
+  let saved = check_saved_work_diagnostic(
+    "original-model-credential-refusal",
+    Some((code.unwrap(), message.unwrap())),
+  )
+  let reply = confirmed_model_dispatch_refusal(issue, Some(saved)).unwrap()
+  assert_eq(reply.wire(), saved.wire())
+  assert_true(confirmed_model_dispatch_refusal(Fenced, Some(saved)) is None)
+  assert_true(confirmed_model_dispatch_refusal(issue, None) is None)
+  let original = saved.owner_observation().unwrap()
+  for
+    other in [
+      { ..original, physical_stop_confirmed: false, },
+      { ..original, status: NeedsReconciliation, },
+      { ..original, status: Cancelled, },
+    ] {
+    assert_true(
+      confirmed_model_dispatch_refusal(
+        issue,
+        Some({ ..saved, owner_observation: Some(other), }),
+      )
+      is None,
+    )
+  }
+}
+
+///|
+fn check_saved_work_diagnostic(
   run_id : String,
   diagnostic : (String, String)?,
-) -> Unit raise {
+) -> NativeClientSavedRunState raise {
   let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
     run_id,
   )
@@ -876,6 +906,7 @@ fn check_saved_source_diagnostic(
   let unchanged = database.read("client_runs", key).unwrap()
   assert_eq(unchanged.body, persisted.body)
   assert_eq(unchanged.revision, persisted.revision)
+  saved
 }
 
 ///|
@@ -1039,9 +1070,10 @@ test "Whole and registered acquisition agree on declined transport and confirmed
       NativeClientSourceWorkIssue::Work(cause).response_diagnostic(),
       saved,
     )
-    check_saved_source_diagnostic(
+    check_saved_work_diagnostic(
       "original-whole-refusal-" + index.to_string(),
       saved,
     )
+    |> ignore
   }
 }

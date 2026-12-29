@@ -41,7 +41,8 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   physical_stop_confirmed~ : Bool = true,
 ) -> T? {
   guard publisher is Some(publisher) else { return None }
-  match self.terminal_evidence() {
+  let evidence = self.terminal_evidence()
+  match evidence {
     Some(UnknownResponse) =>
       retain_issue(Model(@infer.Model(@model.UnknownCalls)))
     Some(SettledFailure(_) | DispatchRefusal(_)) if physical_stop_confirmed =>
@@ -53,8 +54,7 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
       let at = clock()
       let observed = match @values.timestamp_epoch_milliseconds(at) {
         Some(now) =>
-          self
-          .retain_http_terminal_in_original_read(
+          self.retain_http_terminal_in_original_read(
             publisher,
             reference,
             connection,
@@ -64,10 +64,18 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
             effect=None,
             returned_source_credentials=[],
           )
-          .map(pair => pair.0)
         None => Err(Encoding)
       }
-      observed.map_err(issue => {
+      // The original terminal transaction has already been attempted. Keep
+      // its acknowledgement (or refusal) rather than issuing another Write.
+      if evidence is Some(DispatchRefusal(_)) && self.resumption is None {
+        self.dispatch_terminal = Some(
+          (reference.wire, observed.map(pair => pair.1)),
+        )
+      }
+      observed
+      .map(pair => pair.0)
+      .map_err(issue => {
         retain_issue(Original(issue))
         issue
       })

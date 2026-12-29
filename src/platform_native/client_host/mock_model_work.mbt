@@ -52,6 +52,10 @@ struct NativeClientMockModelWork {
   mut entry_attempt : (Int32, String)?
   mut file_stop_notice : NativeFileModelStopNotice?
   mut entry_refusal : ModelEntryRefusal?
+  mut dispatch_terminal : (
+    String,
+    Result[NativeClientSavedRunState, NativeLocalAdoptionIssue],
+  )?
   mut entry_issue : NativeLocalAdoptionIssue?
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
@@ -202,6 +206,7 @@ fn prepare_native_client_model_work(
     entry_attempt: None,
     file_stop_notice: None,
     entry_refusal: None,
+    dispatch_terminal: None,
     entry_issue: None,
     settlement_raw_funding: None,
     settlement: None,
