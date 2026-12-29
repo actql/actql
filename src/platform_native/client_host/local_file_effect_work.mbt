@@ -298,7 +298,7 @@ fn NativeLocalFileEffectWork::original_effect_materials(
     codec_cids: computation.codec_cids,
     manifest,
     receipt,
-    captured: @publication.prepared_captured_effect_run_contract(captured),
+    captured,
     preview_identity: @strategy.captured_effect_preview_ledger_identity(
       preview.inputs,
     ),

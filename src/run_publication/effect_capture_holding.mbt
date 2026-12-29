@@ -23,22 +23,27 @@ pub fn prepare_effect_capture_holding_binding(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  prepared~ : PreparedCapturedEffectRun? = None,
 ) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue] {
   guard effect_computation_record_holding_cid(run, store_authority)
     is Some(holding) else {
     return Err(EvidenceReferenceMismatch("store_authority_cid"))
   }
-  match
-    validate_effectful_computation_evidence_chain(
-      run, invocation, definitions, artifacts, manifest, receipt, captured, preview,
-      max_bytes, max_nodes, max_depth,
-    ) {
-    Ok(_) =>
-      Ok(
-        effect_capture_holding_binding(run, captured, store_authority, holding),
+  let checked = match prepared {
+    Some(original) =>
+      validate_prepared_effectful_computation_evidence_chain(
+        run, invocation, definitions, artifacts, manifest, receipt, captured, original,
+        preview, max_bytes, max_nodes, max_depth,
       )
-    Err(issue) => Err(issue)
+    None =>
+      validate_effectful_computation_evidence_chain(
+        run, invocation, definitions, artifacts, manifest, receipt, captured, preview,
+        max_bytes, max_nodes, max_depth,
+      )
   }
+  checked.map(_ => {
+    effect_capture_holding_binding(run, captured, store_authority, holding)
+  })
 }
 
 ///|

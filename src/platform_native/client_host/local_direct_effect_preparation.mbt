@@ -222,7 +222,9 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
     return Err(DirectPreparationOriginal(OriginalResourceScopePending))
   }
   let retained = resources.metadata_retained()
-  let capture_wire = @publication.publication_contract_json(original.captured)
+  let capture_wire = @publication.publication_contract_json(
+    original.captured_contract(),
+  )
   let count = original.snapshots.length()
   let continuation = match
     store.prepare_direct_effect_continuation(continuation_wire, layout => {
@@ -939,7 +941,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
     guard @publication.effect_preview_member_effect_id(preview, member_index)
       is Some(effect_id) &&
       @publication.captured_run_effect_source_retention_cid(
-        original.captured,
+        original.captured_contract(),
         effect_id,
       )
       is Some(retention_cid) else {
@@ -1047,8 +1049,6 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
 ) -> Result[NativeDirectEffectPrepared, NativeDirectEffectPreparationIssue] {
   guard self.source_start is Some(first) &&
     self._retained_direct_holdings is None &&
-    self.computation is Some(computation) &&
-    computation._retained_prepared_capture is Some(prepared_capture) &&
     current() &&
     self.original_effect_materials(
       installation.store_authority_cid,
@@ -1064,9 +1064,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
   let original = borrow_materials()
   let limits = native_checkpoint_limits()
   let material = match
-    journal.prepare_direct_effect_final_materials(
-      original, prepared_capture, limits,
-    ) {
+    journal.prepare_direct_effect_final_materials(original, limits) {
     Ok(value) => value
     Err(issue) => return Err(DirectPreparationOriginal(issue))
   }

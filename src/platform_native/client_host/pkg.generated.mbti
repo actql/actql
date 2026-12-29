@@ -2557,7 +2557,7 @@ pub(all) struct NativeLocalEffectReviewMaterials {
   codec_cids : Array[String]
   manifest : @actql/actql/run_publication.PublicationContract
   receipt : @actql/actql/run_publication.PublicationContract
-  captured : @actql/actql/run_publication.PublicationContract
+  captured : @actql/actql/run_publication.PreparedCapturedEffectRun
   preview_identity : @actql/actql/run_publication.EffectPreviewIdentity
   review_wire : String
   authoring_cid : String

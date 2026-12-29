@@ -1184,7 +1184,7 @@ pub fn prepare_durable_payload_failure_step(Bool, Bool, Bool, Bool, Bool, Bool, 
 
 pub fn prepare_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue]
 
-pub fn prepare_effect_capture_holding_binding(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Int32, Int32, Int32) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue]
+pub fn prepare_effect_capture_holding_binding(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Int32, Int32, Int32, prepared? : PreparedCapturedEffectRun?) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue]
 
 pub fn prepare_effect_file_operation(EffectPreviewIdentity, Int32, Int32, String, String, String, String, String, EffectFileAuthority, String) -> Result[EffectFileOperation, EffectRowOutcomeIssue]
 

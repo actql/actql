@@ -158,7 +158,6 @@ fn NativeLocalSavedEffectApprovalOriginal::final_materials(
 fn NativeLocalJournalCapture::prepare_direct_effect_final_materials(
   self : Self,
   original : NativeLocalEffectReviewMaterials,
-  prepared : @publication.PreparedCapturedEffectRun,
   limits : @checkpoint.WireLimits,
 ) -> Result[NativeFileEffectFinalMaterials, NativeLocalAdoptionIssue] {
   let hold = self.prepare_model_entry_construction(
@@ -185,12 +184,12 @@ fn NativeLocalJournalCapture::prepare_direct_effect_final_materials(
     original.artifacts,
     original.manifest,
     original.receipt,
-    original.captured,
+    original.captured_contract(),
     original.preview_identity,
     limits.max_wire_bytes,
     limits.max_nodes,
     limits.max_depth,
-    prepared=Some(prepared),
+    prepared=Some(original.captured),
   ).bind(value => value.with_result_payloads(original.snapshots))
   match computation {
     Ok(value) =>
@@ -204,7 +203,7 @@ fn NativeLocalJournalCapture::prepare_direct_effect_final_materials(
         retentions,
         manifest: original.manifest,
         computation_receipt: original.receipt,
-        captured: original.captured,
+        captured: original.captured_contract(),
         preview: original.preview_identity,
         computation: value,
         limits,

@@ -11,13 +11,20 @@ pub(all) struct NativeLocalEffectReviewMaterials {
   codec_cids : Array[String]
   manifest : @publication.PublicationContract
   receipt : @publication.PublicationContract
-  captured : @publication.PublicationContract
+  captured : @publication.PreparedCapturedEffectRun
   preview_identity : @publication.EffectPreviewIdentity
   review_wire : String
   authoring_cid : String
   store_authority : String
   snapshots : Array[@publication.CapturedResultSnapshot]
   connector_recovery : Array[@host.EffectConnectorRecovery]
+}
+
+///|
+fn NativeLocalEffectReviewMaterials::captured_contract(
+  self : Self,
+) -> @publication.PublicationContract {
+  @publication.prepared_captured_effect_run_contract(self.captured)
 }
 
 ///|
@@ -42,7 +49,7 @@ fn NativeLocalEffectReviewMaterials::emit_continuation(
     self.codec_cids,
     self.manifest,
     self.receipt,
-    self.captured,
+    self.captured_contract(),
     self.authoring_cid,
     preview_wire_cid,
     connector_recovery=self.connector_recovery,
@@ -383,8 +390,19 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     }
     let binding = mock_model_require(
       @publication.prepare_effect_capture_holding_binding(
-        definition, invocation, definitions, artifacts, manifest, receipt, captured,
-        preview_identity, store_authority, max_bytes, max_nodes, max_depth,
+        definition,
+        invocation,
+        definitions,
+        artifacts,
+        manifest,
+        receipt,
+        original.captured_contract(),
+        preview_identity,
+        store_authority,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        prepared=Some(captured),
       ).map_err(issue => Review(Binding(issue))),
     )
     let review = mock_model_require(

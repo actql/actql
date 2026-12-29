@@ -35,6 +35,42 @@ test "saved Capture hands the exact admitted dependency evidence to Effect resto
     )
   }
   assert_true(restore(captured) is Ok(_))
+  let store_authority = @run_publication.publication_contract_identity(
+    chain.run,
+  )
+  let bind = (capture, proof) => {
+    @run_publication.prepare_effect_capture_holding_binding(
+      chain.run,
+      chain.invocation,
+      [chain.definition],
+      [chain.artifact],
+      chain.manifest,
+      chain.receipt,
+      capture,
+      preview,
+      store_authority,
+      65536,
+      4096,
+      32,
+      prepared=proof,
+    )
+  }
+  let admitted_holding = bind(captured, Some(prepared)).unwrap()
+  let wire_holding = bind(captured, None).unwrap()
+  assert_eq(
+    @run_publication.effect_capture_holding_identity(admitted_holding),
+    @run_publication.effect_capture_holding_identity(wire_holding),
+  )
+  assert_true(
+    physical_equal(
+      @run_publication.effect_capture_holding_contract(admitted_holding),
+      captured,
+    ),
+  )
+  assert_true(
+    bind(final_test_captured(chain), Some(prepared))
+    is Err(EvidenceInventoryMismatch(_)),
+  )
   assert_true(
     restore(final_test_captured(chain)) is Err(EvidenceInventoryMismatch(_)),
   )
