@@ -4462,7 +4462,20 @@ async function runPhase() {
     const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
     requireAdoptedModelCheck(checked, journal, false);
     assert.equal(physicalStarts, 0);
-    console.log(JSON.stringify({runnable: checked.report.runnable, physicalStarts}));
+    const submissionRef = client.newSubmission({nonce: 'unselected-sdk'});
+    let refusal;
+    await assert.rejects(client.start(original, {submissionRef}), error => {
+      assert.equal(error.code, 'SubmissionPreparationFailed');
+      refusal = error.outcome;
+      assert.equal(refusal.kind, 'preparation_failed');
+      assert.deepEqual(refusal.submissionRef, submissionRef);
+      assert.deepEqual(refusal.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
+      assert.equal(refusal.admission, undefined);
+      return true;
+    });
+    assert.deepEqual(await client.lookupSubmission(submissionRef), refusal);
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({runnable: checked.report.runnable, physicalStarts, problem: refusal.problem}));
     return;
   }
   const submissionRef = phase === 'submit' ? client.newSubmission({nonce: 'project-model-approval'}) : original;
@@ -4648,9 +4661,11 @@ async function checkProjectModelApproval() {
     const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
       localSqliteFormat.storeLocation.journalDatabaseFile);
     await writeFile(program, canonicalText(adoptedDirectModelProgram));
-    const cliCheck = await execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root', join(project, 'source'),
-      '--config-file', 'config.json', '--input-root', project, 'check', '--format', 'json', '--program-file', basename(program), '--json'],
+    const native = (...args: string[]) => execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
+      join(project, 'source'), '--config-file', 'config.json', '--input-root', project, ...args],
     {cwd: project, env, timeout: 90000});
+    const input = ['--format', 'json', '--program-file', basename(program), '--json'];
+    const cliCheck = await native('check', ...input);
     const checked = JSON.parse(cliCheck.stdout);
     requireAdoptedModelCheck(checked, journal, false);
     const sdkCheck = await execFileAsync(process.execPath, ['--input-type=module', '-e', projectModelApprovalClient,
@@ -4658,6 +4673,22 @@ async function checkProjectModelApproval() {
     const sdkStatic = JSON.parse(sdkCheck.stdout);
     assert.deepEqual(sdkStatic.runnable, checked.report.runnable);
     assert.equal(sdkStatic.physicalStarts, 0);
+    const issued = await native('new-submission', '--request-id', 'unselected-cli');
+    await writeFile(join(project, 'submission.json'), issued.stdout);
+    const selector = ['--submission-ref-file', 'submission.json'];
+    await assert.rejects(native('run', ...input, ...selector, '--operation-attempt-id', 'unselected-cli'),
+      (error: {code: number; stdout: string; stderr: string}) => {
+        assert.equal(error.code, 1);
+        assert.equal(error.stdout, '');
+        assert.match(error.stderr, /ClientProgramUnsupported/);
+        return true;
+      });
+    const lookup = JSON.parse((await native('lookup-submission', ...selector)).stdout);
+    assert.equal(lookup.phase, 'preparation_failed');
+    assert.deepEqual(lookup.submissionRef, JSON.parse(issued.stdout));
+    assert.deepEqual(lookup.problem, sdkStatic.problem);
+    assert.equal(lookup.ref, undefined);
+    requireAdoptedModelCheck(checked, journal, false);
     assert.deepEqual({modelSends, restGets}, providerBefore);
     assert.ifError(failure);
     report.push({projectModelApproval: 'unselected-execution', cli: checked.report.runnable, sdk: sdkStatic,
