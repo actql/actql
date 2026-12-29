@@ -193,25 +193,21 @@ pub fn NativeLocalModelReadOwnership::open(
   } else {
     None
   }
-  let restored = work.resumption.bind(saved => saved.input()) is Some(_)
-  // The restored Work owns its authenticated Model input. Its File DAG still
-  // checks the producer Reads and runs the original prefix for the other ports.
+  let (task_sources, task_inputs) = work.original_model_task_ports(
+    sources, inputs,
+  )
   work
   .open_with_original_model_scope(
     scope,
     prefix,
     suffix,
-    if restored {
-      []
-    } else {
-      inputs
-    },
+    task_inputs,
     read => self.reads[index] = Some(read),
-    sources=if restored { None } else { sources },
+    sources=task_sources,
   )
   .bind(active => {
     if bindings is Some((original, bindings)) {
-      if !restored {
+      if active.saved_call_scope is None {
         for (slot, artifact, manifest, _, _) in bindings {
           match
             @infer.bind_whole_result_artifact_input(

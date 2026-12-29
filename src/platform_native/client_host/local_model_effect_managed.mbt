@@ -27,10 +27,9 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
   let { sequence, sources, consumer, held, .. } = prepared
   let limits = work._retained_limits
   let (body, retained, execution) = funding
-  // The resumed DAG still owns the restored Query evidence. The claimed
-  // Model opens its authenticated input without borrowing the live ports.
-  let restored = self.resumed_model is Some(_) &&
-    work.claimed_model_resume() is Some(_)
+  let (task_sources, task_inputs) = work.original_model_task_ports(
+    sources, inputs,
+  )
   require_model_effect_step(
     work.open(
       sequence,
@@ -39,9 +38,9 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
       execution,
       limits.mapping.logical.max_live_value_bytes,
       limits.identity.wire.max_bytes.to_int64(),
-      sources=if restored { None } else { sources },
+      sources=task_sources,
       input_body_read=Some(body),
-      inputs=if restored { [] } else { inputs },
+      inputs=task_inputs,
       prior_input_work=0L,
     ),
   )

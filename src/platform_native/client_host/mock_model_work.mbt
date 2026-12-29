@@ -608,6 +608,24 @@ pub fn NativeClientMockModelWork::open_with_original_model_scope(
 }
 
 ///|
+// The checked DAG still holds its producer reads. Only a Work without an
+// authenticated input consumes them again. A settled predecessor has its
+// own original input even when the next Model owns the dispatch claim.
+fn NativeClientMockModelWork::original_model_task_ports(
+  self : Self,
+  sources : @host.ClientInferComposedSources?,
+  inputs : Array[@compute_local.ManagedProviderInput],
+) -> (
+  @host.ClientInferComposedSources?,
+  Array[@compute_local.ManagedProviderInput],
+) {
+  match self.resumption.bind(resumed => resumed.input()) {
+    Some(_) => (None, [])
+    None => (sources, inputs)
+  }
+}
+
+///|
 /// Open the Model using the consumer retained by its owning scope.
 pub fn NativeClientMockModelWork::open(
   self : Self,
