@@ -1237,8 +1237,6 @@ pub fn client_first_captured_task_saved_rows(ClientSavedSubmissionSnapshot, Clie
 
 pub fn client_first_effect_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientJournalPhysicalRow, durability~ : ClientJournalDurability) -> Result[String, ClientSavedSubmissionViewIssue]
 
-pub fn client_first_file_effect_compilation_measurement(PreparedClientEffectComputation, ClientEffectNormalization) -> ClientEffectCompilationConstructionInput?
-
 pub fn client_fresh_effect_ledger_fits(Int64) -> Bool
 
 pub fn client_infer_call_scope_artifact(ClientInferCallScope) -> @run_publication.RunEvidenceValue
@@ -2974,8 +2972,6 @@ pub fn issue_client_whole_native_effect_source_unit(PreparedClientEffectComputat
 pub fn issue_combined_source_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectCombinedSourceUnit, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
 pub fn issue_combined_source_client_effect_unit_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectCombinedSourceUnit, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
-
-pub fn issue_first_local_effect_compilation(PreparedClientEffectComputation, ClientCompilationManifests, Array[ClientInferPlanGraph], allow_file_mutation? : Bool, before_compilation? : ((ClientEffectNormalization) -> Bool)?) -> Result[(ClientEffectCompilation, ClientEffectNormalization), ClientFirstLocalEffectCompilationIssue]
 
 pub fn issue_imported_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectImportedEvidence, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.PublicationContract, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
@@ -6073,13 +6069,6 @@ pub struct ClientExplanationSummaryClause {
   text : String
   context_items : Array[Int32]
   step_ids : Array[String]
-}
-
-pub(all) enum ClientFirstLocalEffectCompilationIssue {
-  ProfileUnavailable
-  ConstructionRefused
-  NormalizationRefused(ClientEffectNormalizationIssue)
-  CompilationRefused(ClientEffectCompilationIssue)
 }
 
 pub(all) enum ClientFirstRunReadyObservation {

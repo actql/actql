@@ -716,11 +716,15 @@ test "installed Effect measurement and issuance honor both original compiler pro
       max_nodes: 12500,
       max_depth: 80,
     })
-    let issued = issue_first_local_effect_compilation(owner, manifests, [])
+    let proof = issue_prepared_client_effect_selected_normalization(
+      owner,
+      allow_source_completion=true,
+    ).unwrap()
+    let issued = compile_selected_client_effect(owner, manifests, proof, [])
     if bytes == 1 {
-      assert_true(issued is Err(CompilationRefused(_)))
+      assert_true(issued is Err(_))
     } else {
-      let (compiled, _) = issued.unwrap()
+      let compiled = issued.unwrap()
       assert_true(
         physical_equal(client_effect_compilation_owner(compiled), owner),
       )

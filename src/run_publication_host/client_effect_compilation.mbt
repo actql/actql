@@ -143,14 +143,6 @@ pub fn issue_prepared_client_effect_compilation(
 }
 
 ///|
-pub(all) enum ClientFirstLocalEffectCompilationIssue {
-  ProfileUnavailable
-  ConstructionRefused
-  NormalizationRefused(ClientEffectNormalizationIssue)
-  CompilationRefused(ClientEffectCompilationIssue)
-}
-
-///|
 /// Keep the same fact and witness bounds as reconstruction. The static
 /// candidate can have been checked before this lowering request, so neither
 /// the lowering profile nor the checked artifact profile may widen the other.
@@ -195,49 +187,6 @@ pub fn compile_selected_client_effect(
     infers=if infers.length() == 1 { [] } else { infers },
     source_free_policy~,
   )
-}
-
-///|
-/// The first installed Local compiler consumes the checked Effect original.
-/// The caller supplies the installed manifests and original Model graphs from
-/// the same funded Request. The resulting proof is the one the compiler used.
-pub fn issue_first_local_effect_compilation(
-  owner : PreparedClientEffectComputation,
-  manifests : ClientCompilationManifests,
-  infers : Array[ClientInferPlanGraph],
-  allow_file_mutation~ : Bool = false,
-  before_compilation~ : ((ClientEffectNormalization) -> Bool)? = None,
-) -> Result[
-  (ClientEffectCompilation, ClientEffectNormalization),
-  ClientFirstLocalEffectCompilationIssue,
-] {
-  let headers = @checked.effect_program_static_headers(owner.candidate)
-  guard @syntax.effect_header_at(headers, 0) is Some(header) else {
-    return Err(ProfileUnavailable)
-  }
-  let first_kind = @syntax.effect_header_kind(header)
-  let result = match first_kind {
-    "create" if @syntax.effect_header_count(headers) == 1 =>
-      issue_prepared_client_effect_normalization(owner)
-    "create" | "update" | "delete" if first_kind != "delete" ||
-      allow_file_mutation =>
-      issue_prepared_client_effect_selected_normalization(
-        owner,
-        allow_source_completion=true,
-        allow_file_mutation~,
-      )
-    _ => return Err(ProfileUnavailable)
-  }
-  let normalization = match result {
-    Ok(value) => value
-    Err(issue) => return Err(NormalizationRefused(issue))
-  }
-  if before_compilation is Some(fund) && !fund(normalization) {
-    return Err(ConstructionRefused)
-  }
-  compile_selected_client_effect(owner, manifests, normalization, infers)
-  .map(value => (value, normalization))
-  .map_err(issue => CompilationRefused(issue))
 }
 
 ///|

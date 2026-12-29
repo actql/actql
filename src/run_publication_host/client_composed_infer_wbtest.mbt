@@ -1573,7 +1573,6 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     owner,
     components: [component],
     normalization: None,
-    first_file: false,
     sequence: run_materials_limits().sequence,
   }
   let codec = {
@@ -1814,7 +1813,6 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
         owner: foreign,
         components: [component],
         normalization: None,
-        first_file: false,
         sequence: run_materials_limits().sequence,
       },
       manifests,

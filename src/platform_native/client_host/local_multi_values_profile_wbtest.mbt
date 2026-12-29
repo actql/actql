@@ -111,9 +111,14 @@ test "installed CREATE policy accepts both original Values tasks only for one se
   }
   let prepare = document => {
     let prepared = checked(document).unwrap()
-    let (compiled, _) = @host.issue_first_local_effect_compilation(
+    let normalization = @host.issue_prepared_client_effect_selected_normalization(
+      prepared,
+      allow_source_completion=true,
+    ).unwrap()
+    let compiled = @host.compile_selected_client_effect(
       prepared,
       manifests,
+      normalization,
       [],
     ).unwrap()
     let allowed = @host.issue_client_effect_allowed_run(

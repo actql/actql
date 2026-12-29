@@ -309,9 +309,14 @@ test "ordered mapped CREATE uses its own original catalog and journal across com
     issue_prepared_client_effect_normalization(owner)
     is Err(Inventory(ProfileNotInstalled)),
   )
-  let (compiled, proof) = issue_first_local_effect_compilation(
+  let proof = issue_prepared_client_effect_selected_normalization(
+    owner,
+    allow_source_completion=true,
+  ).unwrap()
+  let compiled = compile_selected_client_effect(
     owner,
     run_materials_manifests(),
+    proof,
     [],
   ).unwrap()
   guard proof.inventory is CommonMappedCreate(candidate, _) else {

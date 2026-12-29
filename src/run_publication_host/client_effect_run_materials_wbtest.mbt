@@ -313,9 +313,14 @@ test "Local Effect compiles and cold restores the checked 200-row Values origina
   ).unwrap()
   assert_eq(prepared_client_effect_sequence_limits(prepared).max_rows, 200)
   let manifests = run_materials_manifests()
-  let (compiled, normalization) = issue_first_local_effect_compilation(
+  let normalization = issue_prepared_client_effect_selected_normalization(
+    prepared,
+    allow_source_completion=true,
+  ).unwrap()
+  let compiled = compile_selected_client_effect(
     prepared,
     manifests,
+    normalization,
     [],
   ).unwrap()
   let scope = "sha256:" + "a".repeat(64)

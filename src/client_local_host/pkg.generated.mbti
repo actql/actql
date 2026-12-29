@@ -604,8 +604,6 @@ pub fn[I, P] construct_program_json_preparation(ClientProgramJsonPreparation[I, 
 
 pub fn[I, A] construct_request_effect_materials(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientEffectComputation, codec_owner? : @run_publication_host.PreparedClientEffectComputation?, ((String, Int32, Int32, Int32) -> Bool) -> Result[A, @run_publication_host.ClientEffectRunMaterialsIssue]) -> A raise ClientRequestProgramPlanIssue
 
-pub fn[I] construct_request_first_effect_compilation(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan) -> Result[(@run_publication_host.ClientEffectCompilation, @run_publication_host.ClientEffectNormalization), ClientRequestPreparationIssue]
-
 pub fn[I] construct_request_static_effect_context(ClientRequestPreparation[I], I, @run_publication_host.ClientStaticEffectExplanationOriginal, @run_publication_host.ClientEffectCompilation, Int32, Int32, Int32, Int32) -> Result[String, ClientRequestStaticContextIssue]
 
 pub fn[I] construct_request_static_effect_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientStaticEffectExplanationOriginal, @run_publication_host.ClientEffectCompilation, Int32, Int32, Int32, Int32) -> Result[(String, String), ClientRequestStaticContextIssue]
