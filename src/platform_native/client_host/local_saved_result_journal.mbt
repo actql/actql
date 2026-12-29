@@ -329,7 +329,12 @@ pub fn[Cause] bind_native_saved_result_ports(
             })
           },
           release: () => {
-            evidence.with_material_read(store, cause, lease.release)
+            evidence.with_material_read(
+              store,
+              cause,
+              lease.release,
+              returning=true,
+            )
           },
         })
       },
@@ -346,10 +351,12 @@ fn[T, Cause] NativeSavedResultEvidence::with_material_read(
   store : @publication_store.Store,
   cause : (NativeSavedResultCause) -> Cause,
   reading_chunk~ : Bool = false,
+  returning~ : Bool = false,
   material : () -> Result[T, @publication_store.NativePublicationStoreIssue],
 ) -> Result[T, Cause] {
   let capture = self.capture
   let adoption = issue => cause(SavedResultNativeBinding(Adoption(issue)))
+  let storage = issue => cause(SavedResultNativeStore(issue))
   guard !capture.closing &&
     capture.read_operation_issue is None &&
     capture.opening is JournalAcquired(host) &&
@@ -361,6 +368,14 @@ fn[T, Cause] NativeSavedResultEvidence::with_material_read(
     capture.read_operation.try_enter() is Some(entered) else {
     return Err(adoption(OriginalResourceScopePending))
   }
+  if returning && route.receiver.primary is Some(_) {
+    // The failed Read can only return its outstanding Store flight and Reader.
+    // The Store owns both cleanup acknowledgements on this exact route.
+    return store
+      .reconcile_original_return()
+      .bind(_ => material())
+      .map_err(storage)
+  }
   capture.read_operation = entered
   let result = original.stage(@arena.HostRead, () => {
     route.receiver.reading_saved_result_chunk = reading_chunk
@@ -370,7 +385,5 @@ fn[T, Cause] NativeSavedResultEvidence::with_material_read(
     Ok(material())
   })
   capture.read_operation = @host.client_journal_read_operation_idle()
-  result
-  .map_err(adoption)
-  .bind(result => result.map_err(issue => cause(SavedResultNativeStore(issue))))
+  result.map_err(adoption).bind(result => result.map_err(storage))
 }

@@ -2240,6 +2240,49 @@ async test "Native saved Result failed chunk returns its flag before the next St
 }
 
 ///|
+async test "Native saved Result returns its Reader after the original Read refuses delivery workspace" {
+  run_saved_result_chunk_case("saved-result-funding-return", async fn(fixture) {
+    let (_, material) = saved_result_chunk_ports(
+      fixture.store,
+      fixture.evidence,
+      fixture.request,
+    )
+    let lease = (material.open)(
+      fixture.evidence.selected,
+      "jsonl",
+      fixture.evidence,
+    ).unwrap()
+    let bridge = fixture.operation.sqlite_original().unwrap()
+    let refusal = fixture.evidence.with_material_read(
+      fixture.store,
+      cause => cause,
+      reading_chunk=true,
+      () => {
+        fixture.store.with_publication_read(_ => {
+          bridge
+          .prepare_delivery_workspace(2097152, 16384, 0, 1048577)
+          .map_err(issue => @publication_store.Database(issue))
+        })
+      },
+    )
+    assert_true(refusal is Err(SavedResultNativeStore(OperationRouting(_, _))))
+    assert_true(
+      fixture.operation.receiver.primary
+      is Some(
+        StoreOperationResources(
+          @arena.Read(Domain(Accounting(Resource(RetentionLimit)))),
+        ),
+      ),
+    )
+    assert_true(fixture.operation.pending_scope().unwrap())
+    (lease.release)().unwrap()
+    assert_false(fixture.operation.pending_scope().unwrap())
+    let returned_again = (lease.release)()
+    assert_true(returned_again is Ok(_))
+  })
+}
+
+///|
 async test "Native combined Store refuses independent publication without a Journal Write loan" {
   run_saved_result_chunk_case("publication-combined-missing-loan", fixture => {
     assert_true(fixture.store.uses_combined_publication())
