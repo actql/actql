@@ -181,11 +181,9 @@ fn prepare_installed_managed_capture_plan_owned(
     count {
     return Err(ForeignOriginal)
   }
-  let physical_graph = match
-    installed_source_inputs_graph(graph, Some(direct), captures, whole_sources) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
+  // Check the issuing requests before the physical DAG folds invalid
+  // incoming edges into Unsupported. An all-Whole plan can supply even
+  // a task that originally offered a Query capture.
   let mut query_index = 0
   for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
@@ -194,7 +192,11 @@ fn prepare_installed_managed_capture_plan_owned(
       is Some((stage, input, task)) else {
       return Err(ForeignOriginal)
     }
-    if !physical_graph.is_capture_task(task) {
+    let binding = @publication_host.client_direct_acquisition_binding_at(
+      direct, index,
+    )
+    if captures.is_empty() ||
+      binding is Some(@publication_host.SupplyPort(_, _)) {
       guard whole_sources.get(index - query_index) is Some(source) &&
         source.serialization is None &&
         @publication_host.client_source_acquisition_matches_program(
@@ -212,8 +214,7 @@ fn prepare_installed_managed_capture_plan_owned(
       continue
     }
     guard captures.get(query_index) is Some(original) &&
-      @publication_host.client_direct_acquisition_binding_at(direct, index)
-      is Some(@publication_host.CaptureTask(selected)) &&
+      binding is Some(@publication_host.CaptureTask(selected)) &&
       selected == task else {
       return Err(ForeignOriginal)
     }
@@ -246,6 +247,11 @@ fn prepare_installed_managed_capture_plan_owned(
   }
   if query_index != captures.length() {
     return Err(ForeignOriginal)
+  }
+  let physical_graph = match
+    installed_source_inputs_graph(graph, Some(direct), captures, whole_sources) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   let sequences = match
     prepare_client_local_sequences_owned(
