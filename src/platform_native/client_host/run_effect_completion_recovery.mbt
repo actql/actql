@@ -202,7 +202,7 @@ fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original_rea
     NativeLocalSavedEffectPublicationIssue,
   ],
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
-  guard self.settlement_only &&
+  guard self.settlement_only() &&
     !self.attempted &&
     !self.retired &&
     self.subject is Some(SavedSigningSubject(read)) &&

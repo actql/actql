@@ -914,7 +914,6 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
   project_file_store_only~ : Bool,
   retain_record? : (NativeClientRunRecord) -> Unit,
   resume_pending~ : Bool = false,
-  registered_application~ : Bool = false,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[String?, NativeLocalEffectCheckpointActionIssue] {
@@ -950,7 +949,6 @@ pub fn NativeLocalSavedEffectReview::resolve_configured_effect_in_original_read(
           self.restore_effect_resume_in_original_read(
             host_configuration_file,
             settlement_only=if resume_pending { None } else { Some(true) },
-            registered_application~,
             configured_reviewer~,
             effect_current_account~,
           ) {

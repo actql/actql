@@ -31,6 +31,24 @@ fn NativeLocalEffectResumeOriginal::prepare_effect_journal_route(
 }
 
 ///|
+priv enum NativeLocalEffectResumeMode {
+  SettleSavedEffect
+  ApplyInlineEffect
+  ApplyRegisteredEffect
+}
+
+///|
+fn NativeLocalSavedEffectApprovalOriginal::resume_application_mode(
+  self : Self,
+) -> NativeLocalEffectResumeMode {
+  if self.connector_recovery.is_empty() {
+    ApplyInlineEffect
+  } else {
+    ApplyRegisteredEffect
+  }
+}
+
+///|
 // Original acknowledged Resolution material in the existing Local Host.
 // This is not another signer, Run, grant, Resource or cleanup Owner. The
 // existing Journal alone issues/fences the durable continuation lease.
@@ -47,7 +65,7 @@ struct NativeLocalEffectResumeOriginal {
   record : NativeClientRunRecord
   invocation_cid : String
   unit_definition_cid : String
-  settlement_only : Bool
+  mode : NativeLocalEffectResumeMode
   store_publication_over_capacity : Bool
   mut subject : NativeLocalOriginalEffectSigningSubjectRead?
   mut configured_effect_account : (String, () -> Bytes?)?
@@ -57,6 +75,11 @@ struct NativeLocalEffectResumeOriginal {
   mut retired : Bool
   mut action : NativeClientEffectResumeAction?
   mut registered_grant_accounting_open : Bool
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::settlement_only(self : Self) -> Bool {
+  self.mode is SettleSavedEffect
 }
 
 ///|
@@ -154,7 +177,10 @@ pub fn NativeLocalInitialHostAttestationSigning::prepare_effect_resume_original(
     record,
     invocation_cid: run_invocation_cid,
     unit_definition_cid,
-    settlement_only: false,
+    mode: match preparation.reviewer_current.subject {
+      SavedSigningSubject(read) => read.original.resume_application_mode()
+      _ => ApplyInlineEffect
+    },
     store_publication_over_capacity,
     registered_grant_accounting_open: false,
     configured_effect_account: None,
@@ -245,7 +271,6 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
   self : Self,
   host_configuration_file : String,
   settlement_only~ : Bool?,
-  registered_application~ : Bool = false,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[
@@ -293,10 +318,11 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
   let store_publication_over_capacity = self.registered_store_exceeds_public_result_capacity(
     approval,
   )
-  // Expiry only enables acquiring the next claim. An oversized STORE with no
-  // entered rows may reclaim solely to record its original capacity refusal.
-  // An incomplete Set otherwise keeps its existing settlement/dispatch rule.
-  let resume_registered = settlement_only is None &&
+  // The current claim is still required for dispatch. Expiry enables a new
+  // claim only for the original incomplete Set or an unsent capacity refusal.
+  let application_mode = approval.resume_application_mode()
+  let resume_registered = application_mode is ApplyRegisteredEffect &&
+    settlement_only is None &&
     intent.state == @checkpoint.ResumeClaimed &&
     intent.lease_expires_ms <= @env.now().reinterpret_as_int64() &&
     (
@@ -305,7 +331,6 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
         checkpoint.has_only_unsent_effect_rows()
       ) ||
       (
-        registered_application &&
         checkpoint.unknown_effects.is_empty() &&
         registered_effect_set_row_count(
           approval.preview,
@@ -458,7 +483,11 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
       approval.invocation,
     ),
     unit_definition_cid: approval.unit_definition_cid,
-    settlement_only: settling,
+    mode: if settling {
+      SettleSavedEffect
+    } else {
+      application_mode
+    },
     store_publication_over_capacity,
     registered_grant_accounting_open: false,
     configured_effect_account: None,
@@ -484,7 +513,7 @@ fn NativeLocalEffectResumeOriginal::needs_unsent_store_publication_capacity_refu
   self : Self,
 ) -> Bool {
   self.store_publication_over_capacity &&
-  !self.settlement_only &&
+  !self.settlement_only() &&
   self.record.checkpoint is Some(checkpoint) &&
   checkpoint.has_only_unsent_effect_rows()
 }
@@ -732,7 +761,7 @@ pub fn NativeLocalEffectResumeOriginal::claim(
   NativeClientEffectResumeAction,
   NativeLocalInitialHostAttestationIssue,
 ] {
-  if self.settlement_only {
+  if self.settlement_only() {
     return Err(HostAttestationUnavailable)
   }
   self.claim_original_resume(
@@ -859,7 +888,7 @@ fn NativeLocalEffectResumeOriginal::dispatch_row_with_resume_grant(
   NativeLocalInitialHostAttestationIssue,
 ] {
   guard !self.retired &&
-    !self.settlement_only &&
+    !self.settlement_only() &&
     self.refused_saved_result_payload() is None &&
     self.prepared &&
     self.action is Some(Claimed(claim)) &&

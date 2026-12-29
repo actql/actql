@@ -265,7 +265,7 @@ fn claim_saved_effect_application(
   in_saved_effect_application_journal(
     operation,
     () => {
-      let claimed = if registered_grants && !continuation.settlement_only {
+      let claimed = if registered_grants && !continuation.settlement_only() {
         continuation.claim_original_resume(
           30000L,
           expected_revision=Some(continuation.record.revision),

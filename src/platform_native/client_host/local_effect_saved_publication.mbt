@@ -155,7 +155,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
       publisher.authorize_request(context, facts)
     }),
     bind_original=Some(binding => {
-      if self.settlement_only && !restore_unstaged {
+      if self.settlement_only() && !restore_unstaged {
         // A prepared recovery observes the existing binding on the original Run.
         if self.record.publication_binding == Some(binding) &&
           publisher.current() {
@@ -175,7 +175,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
       .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
     }),
     fence_original=Some((binding, _, borrowed) => {
-      guard (!self.settlement_only || recover_prepared) &&
+      guard (!self.settlement_only() || recover_prepared) &&
         self.action is Some(Claimed(claim)) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }

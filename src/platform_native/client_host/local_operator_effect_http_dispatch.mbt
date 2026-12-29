@@ -198,7 +198,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     self.record.checkpoint is Some(checkpoint) &&
     self.request == claim.request &&
     self.request == selected.run.request &&
-    !self.settlement_only &&
+    !self.settlement_only() &&
     self.authority_current(resume_write=true) &&
     selected.issuer is Some(issuer_name) else {
     return Err(AuthorizationDenied)

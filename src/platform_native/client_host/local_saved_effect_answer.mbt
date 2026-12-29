@@ -300,8 +300,7 @@ fn NativeLocalSavedEffectAnswer::finish(
     )
   }
   let rows = []
-  let physical = if self.review.unwrap().approval_original is Some(approval) &&
-    !approval.connector_recovery.is_empty() {
+  let physical = if continuation.mode is ApplyRegisteredEffect {
     None
   } else {
     match original.file_writes {
@@ -501,7 +500,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   if continuation.refused_saved_result_payload() is Some(_) {
     return self.finish_unsent_result_payload_refusal(operation, continuation)
   }
-  if continuation.settlement_only {
+  if continuation.settlement_only() {
     return self.finish_saved_effect_settlement(
       operation,
       store,
@@ -536,7 +535,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
         continuation.decide_saved_target_reads(operation, answer),
       )
     }
-    if approval.connector_recovery.is_empty() {
+    if continuation.mode is ApplyInlineEffect {
       return Ok(self.finish(journal, operation, store, original, now()))
     }
     require_saved_effect_answer(
@@ -923,7 +922,6 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         },
         project_file_store_only~,
         resume_pending=true,
-        registered_application=answer is ResumeApplication(_),
         configured_reviewer~,
         effect_current_account~,
       ) {
@@ -945,9 +943,6 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
       Err(JournalReturn | Resolution(_) | StateUnavailable) =>
         return Err(SavedEffectAnswerAdoption(TransactionUnknown))
     }
-    let registered = self.review.unwrap().approval_original
-      .map(approval => !approval.connector_recovery.is_empty())
-      .unwrap_or(false)
     match answer {
       ResumeApplication(emit) => {
         guard self.continuation is Some(continuation) else {
@@ -965,17 +960,17 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
             .finish_unsent_result_payload_refusal(operation, continuation)
             .map(emit)
         }
-        if continuation.needs_unsent_store_publication_capacity_refusal() {
-          return Ok(continue_registered(selected))
+        match continuation.mode {
+          ApplyRegisteredEffect => Ok(continue_registered(selected))
+          ApplyInlineEffect =>
+            Ok(emit(self.finish(journal, operation, store, original, now)))
+          SettleSavedEffect =>
+            self
+            .finish_saved_effect_settlement(
+              operation, store, original, continuation, now,
+            )
+            .map(emit)
         }
-        if !continuation.settlement_only {
-          return Ok(emit(self.finish(journal, operation, store, original, now)))
-        }
-        self
-        .finish_saved_effect_settlement(
-          operation, store, original, continuation, now,
-        )
-        .map(emit)
       }
       SignedAnswer(_, _, _, emit) => {
         guard signed.val is Some(wire) else {
@@ -995,17 +990,19 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         if read_resume.val {
           return Ok(emit(SavedEffectApprovedForDispatch(state, selected)))
         }
-        if self.continuation is Some(_) {
-          if registered {
-            return Ok(emit(SavedEffectApprovedForDispatch(state, selected)))
+        if self.continuation is Some(continuation) {
+          return match continuation.mode {
+            ApplyInlineEffect =>
+              Ok(
+                emit(
+                  SavedEffectAnswered(
+                    self.finish(journal, operation, store, original, now).wire(),
+                  ),
+                ),
+              )
+            ApplyRegisteredEffect | SettleSavedEffect =>
+              Ok(emit(SavedEffectApprovedForDispatch(state, selected)))
           }
-          return Ok(
-            emit(
-              SavedEffectAnswered(
-                self.finish(journal, operation, store, original, now).wire(),
-              ),
-            ),
-          )
         }
         Ok(emit(SavedEffectAnswered(state)))
       }
