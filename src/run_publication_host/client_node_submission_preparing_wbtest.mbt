@@ -519,39 +519,35 @@ test "an initial checker refusal keeps the same reference, attempt and row codec
     body,
   )
   assert_true(prepare([staged[4]]) is Err(Observation("foreign")))
-  let (stored, _) = client_local_node_values_submission_originals(
-    read_client_local_node_values_submission(
-      "local",
+  let stored = read_client_saved_submission(
       reference,
-      clock,
-      authority,
-      read,
-      _ => Ok(()),
-      _ => Ok(()),
+      (namespace_name, key) => inventory_read(staged, namespace_name, key),
+      _ => abort("an initial refusal has no Run"),
       "foreign",
     )
     .unwrap()
-    .unwrap(),
-  )
+    .unwrap()
   assert_eq(client_saved_submission_public_phase(stored), "not_accepted")
   assert_eq(
     client_saved_submission_record(stored).preparation_problem,
     Some(problem),
   )
-  assert_true(
-    read_client_local_node_values_submission(
+  assert_eq(
+    confirm_client_saved_initial_problem_attempt(
+      stored, "local", read, "foreign",
+    ),
+    Ok(()),
+  )
+  assert_eq(
+    confirm_client_saved_initial_problem_attempt(
+      stored,
       "local",
-      reference,
-      clock,
-      authority,
       (namespace_name, key, _) => {
         inventory_read([staged[3]], namespace_name, key)
       },
-      _ => Ok(()),
-      _ => Ok(()),
       "foreign",
-    )
-    is Err("foreign"),
+    ),
+    Err("foreign"),
   )
   let already_preparing = inventory_row(
     append_request_id,

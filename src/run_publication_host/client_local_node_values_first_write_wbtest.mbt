@@ -223,7 +223,6 @@ fn verify_node_values_first_write(
   })
   original_rows.insert(3, ("client_submitted_intents", preparing))
   verify_local_saved_run_original(first, installed, original_rows)
-  verify_node_values_submission_completion(first, installed, original_rows)
   let before_failure = caps.val
   assert_true(
     select(

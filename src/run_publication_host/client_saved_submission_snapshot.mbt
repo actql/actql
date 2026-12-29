@@ -313,7 +313,6 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
   expected_reference~ : ClientSubmissionReferenceRecord? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
-  internally_accepted~ : (ClientJournalPhysicalRow, ClientRunJournalInspection)? = None,
   before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -337,11 +336,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
     }
   }
   let (run, inspection) = match record.run_admission {
-    None =>
-      match internally_accepted {
-        Some((retained, selected)) => (Some(retained), Some(selected))
-        None => (None, None)
-      }
+    None => (None, None)
     Some(admission) => {
       if before_run is Some(admit) {
         match admit() {

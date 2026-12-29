@@ -583,6 +583,13 @@ test "Native original Run acceptance separates commit loss and reply loss withou
     .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
     .unwrap()
     |> ignore
+    let deadline = @host.prepare_client_request_lookup_deadline(
+      reference.original,
+      request,
+      @publication.publication_contract_identity(definition),
+      "1970-01-01T00:00:01.002Z",
+      (_, _, _) => Ok(()),
+    ).unwrap()
     submitted_test_fail_commit_after(database, 1, reply_lost)
     assert_true(
       journal.accept_submitted_run(
@@ -611,7 +618,18 @@ test "Native original Run acceptance separates commit loss and reply loss withou
       is Ok(Submitted(original)) else {
       fail("original Submission disappeared at atomic Run acceptance")
     }
+    let retained_deadline = database.read(
+      deadline.target.namespace_name,
+      deadline.target.key,
+    )
     if reply_lost {
+      let original_deadline = retained_deadline.unwrap()
+      assert_eq(
+        (original_deadline.revision, original_deadline.body),
+        (0L, deadline.body),
+      )
+      assert_eq(original.run_state_observation, Some((0L, None)))
+      assert_eq(original.run_state_original, None)
       guard original.run_admission is Some(admission) else {
         fail("committed Run admission missing after lost reply")
       }
@@ -626,6 +644,8 @@ test "Native original Run acceptance separates commit loss and reply loss withou
       assert_false(run.physical_start_claimed)
       assert_eq(run_journal_custody(database, 8).unwrap().0, 1)
     } else {
+      assert_true(retained_deadline is Err(@sqlite.NotFound))
+      assert_eq(original.run_state_observation, None)
       assert_true(original.run_admission is None)
       assert_true(journal.lookup(request, true) is Ok(UnresolvedHistory))
       assert_eq(run_journal_custody(database, 8).unwrap().0, 0)

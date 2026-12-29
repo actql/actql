@@ -161,6 +161,9 @@ fn verify_local_saved_run_original(
     ),
   )
   verify_saved_request_cancellation_transfer(first, reserved_rows)
+  verify_original_request_lookup_deadline(
+    reference, request, definition, intent, reserved_rows,
+  )
   assert_true(observed.support() is None)
   assert_true(observed.model_original_retirement_preimage() is None)
   assert_true(task_funding.is_empty())
@@ -884,4 +887,129 @@ fn verify_funded_saved_policy_evidence(
     is Err("cold"),
   )
   assert_false(cold_constructed.val)
+}
+
+///|
+fn verify_original_request_lookup_deadline(
+  reference : ClientSubmissionReferenceRecord,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  intent : ClientSubmittedIntent,
+  rows : Array[(String, ClientJournalPhysicalRow)],
+) -> Unit raise {
+  let namespace_id = @publication.run_definition_namespace(definition).unwrap()
+  let scope = client_request_authority_scope_cid(request)
+  let caller = client_request_caller_id(request)
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let intent_cid = client_submitted_intent_cid(intent)
+  let observed_at = "2026-11-30T07:05:30.559Z"
+  let expiry = "2026-12-07T07:05:30.559Z"
+  let requested = []
+  let deadline = prepare_client_request_lookup_deadline(
+    reference,
+    request,
+    definition_cid,
+    observed_at,
+    (bytes, nodes, depth) => {
+      requested.push((bytes, nodes, depth))
+      Ok(())
+    },
+  ).unwrap()
+  assert_eq(requested, [(168, 1, 0)])
+  assert_eq(deadline.target.key, client_request_scope_cid(request))
+  assert_eq(deadline.expected_revision, None)
+  assert_eq(deadline.body.length(), 168)
+  assert_true(
+    prepare_client_request_lookup_deadline(
+      reference,
+      request,
+      definition_cid,
+      observed_at,
+      (_, _, _) => Err(CapacityExceeded),
+    )
+    is Err(CapacityExceeded),
+  )
+  let points : Array[(String, String, Int64)] = []
+  fn lookup(data, selected_namespace, selected_intent) {
+    points.clear()
+    read_client_request_lookup_deadline(
+      selected_namespace,
+      scope,
+      caller,
+      (table, key, bound) => {
+        points.push((table, key, bound))
+        inventory_read(data, table, key)
+      },
+      _ => Ok(()),
+      _ => Ok(()),
+      "custody",
+      expected_intent=Some(selected_intent),
+    )
+  }
+  assert_eq(lookup([], namespace_id, intent_cid), Ok(None))
+  assert_eq(
+    read_client_request_lookup_deadline(
+      namespace_id,
+      scope,
+      "界".repeat(100),
+      (_, _, _) => abort("invalid caller ID must not read"),
+      _ => Ok(()),
+      _ => Ok(()),
+      "custody",
+    ),
+    Ok(None),
+  )
+  assert_eq(lookup(rows, namespace_id, intent_cid), Err("custody"))
+  let found = rows.copy()
+  let original = inventory_row(deadline.target.key, deadline.body)
+  let table = deadline.target.namespace_name
+  found.push((table, original))
+  assert_eq(
+    lookup(found, namespace_id, intent_cid),
+    Ok(Some((definition_cid, expiry))),
+  )
+  assert_eq(points, [
+    (table, original.key, 168L),
+    ("client_runs", original.key, CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()),
+    (
+      "client_submitted_intents",
+      caller,
+      CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+    ),
+  ])
+  assert_eq(
+    read_client_request_lookup_deadline(
+      namespace_id,
+      scope,
+      caller,
+      (table, key, _) => {
+        if table == "client_runs" {
+          Err("physical")
+        } else {
+          inventory_read(found, table, key)
+        }
+      },
+      _ => Ok(()),
+      _ => Ok(()),
+      "custody",
+    ),
+    Err("physical"),
+  )
+  assert_eq(lookup(found, "other", intent_cid), Ok(None))
+  assert_eq(
+    lookup(found, namespace_id, "sha256:" + "f".repeat(64)),
+    Err("custody"),
+  )
+  found[found.length() - 1] = (table, { ..original, revision: 1L, })
+  assert_eq(lookup(found, namespace_id, intent_cid), Err("custody"))
+  let foreign = prepare_client_submission_reference_record(
+    client_submission_reference_record_epoch(reference),
+    "foreign-ready",
+  ).unwrap()
+  let foreign_body = client_request_lookup_deadline_body(
+    foreign, definition_cid, expiry,
+  )
+  assert_eq(foreign_body.length(), original.body.length())
+  found[found.length() - 1] = (table, { ..original, body: foreign_body, })
+  assert_eq(lookup(found, namespace_id, intent_cid), Err("custody"))
 }

@@ -1587,15 +1587,7 @@ pub fn client_local_node_values_preparing_point(ClientSubmissionReferenceRecord)
 
 pub fn client_local_node_values_publication_binding_originals(ClientLocalNodeValuesPublicationBinding, @run_publication.PublicationContract) -> (String, String)?
 
-pub fn client_local_node_values_ready_write_guards(ClientLocalNodeValuesReadyWrite) -> Array[ClientJournalPhysicalExactRow]
-
-pub fn client_local_node_values_ready_write_matches_reference(ClientLocalNodeValuesReadyWrite, ClientSubmissionReferenceRecord) -> Bool
-
-pub fn client_local_node_values_ready_write_successor(ClientLocalNodeValuesReadyWrite) -> ClientSavedSubmissionSnapshot
-
 pub fn client_local_node_values_submission_decision(ClientLocalNodeValuesInstalledPolicy, @execution_authorization.AdmittedAccountConfiguration, String) -> @execution_authorization.AccountOutcome?
-
-pub fn client_local_node_values_submission_originals(ClientLocalNodeValuesSubmission) -> (ClientSavedSubmissionSnapshot, (String, Int64)?)
 
 pub fn client_local_normalization_preparation_work(ClientLocalNormalizationPreparation) -> Int32
 
@@ -2583,8 +2575,6 @@ pub fn[E] confirm_client_direct_effect_ledger_custody(ClientRunJournalEncoding, 
 
 pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?) -> Bool
 
-pub fn confirm_client_local_node_values_ready_write(ClientLocalNodeValuesReadyWrite, ClientLocalNodeValuesSubmission, read_deadline? : ((String, String, Int64) -> ClientJournalPhysicalRow?)?) -> ClientSavedSubmissionSnapshot?
-
 pub fn[E] confirm_client_model_waiting_checkpoint_write(ClientModelWaitingCheckpointWrite, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientCheckpointJournalRecord, E]
 
 pub fn[E] confirm_client_node_submission_preparing(ClientNodeSubmissionPreparing, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientJournalPhysicalRow?, E]
@@ -3407,8 +3397,6 @@ pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientC
 
 pub fn[E] prepare_client_local_node_values_first_write(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract, ClientLocalNodeValuesPublicationBinding, Int32, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalHeader?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, infer_materials? : ClientLocalNodeInferFirstWriteMaterials?, captured_task_materials? : ClientLocalNodeCapturedTaskFirstWriteMaterials?, explanation_facts? : String?, source_originals? : ClientSourceAcquisitionOriginals?, legacy_source_inventory? : String?) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]]
 
-pub fn prepare_client_local_node_values_ready_write(ClientLocalNodeValuesSubmission, ClientJournalPhysicalRow, String, String, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], request_observed_at? : String?, read_deadline? : ((String, String, Int64) -> Result[ClientJournalPhysicalRow?, Unit])?) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue]
-
 pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
 
 pub fn prepare_client_model_provider_originals(String, String, String, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
@@ -3821,8 +3809,6 @@ pub fn[E] read_client_legacy_cancellation_heads(Int32, (String, String) -> Resul
 
 pub fn read_client_local_initial_signing_payload(Bytes) -> Result[ClientLocalInitialSigningPayloadFields, ClientLocalOriginalCodecIssue]
 
-pub fn[E] read_client_local_node_values_submission(String, ClientSubmissionReferenceRecord, ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, lookup_only? : Bool, retained? : (ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E])?) -> Result[ClientLocalNodeValuesSubmission?, E]
-
 pub fn read_client_local_runtime_successor_metadata(Bytes) -> Result[ClientLocalRuntimeSuccessorMetadata, ClientLocalRuntimeSuccessorIssue]
 
 pub fn read_client_logical_task_boundary(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @physical_strategy_host.CapturedDAG, @physical_strategy_host.CapturedTaskBoundaryPhase, Int32) -> Result[ClientLogicalTaskBoundaryProjection, ClientLogicalTaskBoundaryIssue]
@@ -4192,8 +4178,6 @@ pub fn verify_client_whole_model_egress_original(ClientInferEgressAdmission, Cli
 pub fn visit_client_effect_captured_plan_wires(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectPreviewInputs, Array[@physical_strategy_host.CapturedEffectPlanProof], @run_publication.PublicationContract, Int32, Int32, Int32, Int32, Int32, (String, String) -> Unit, before_wire? : ((Int32, Int32, Int32) -> Bool)?) -> Result[Unit, ClientEffectCapturedRunIssue]
 
 pub fn visit_client_local_node_values_first_writes(ClientLocalNodeValuesFirstWrite, (String, String, Int64?, Bytes) -> Bool) -> Bool
-
-pub fn visit_client_local_node_values_ready_writes(ClientLocalNodeValuesReadyWrite, (String, String, Int64?, Bytes) -> Bool) -> Bool
 
 pub fn visit_client_node_submission_preparing_writes(ClientNodeSubmissionPreparing, (String, String, Int64?, Bytes) -> Bool, remove? : ((String, String, Int64, Bytes) -> Bool)?) -> Bool
 
@@ -7027,16 +7011,6 @@ pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(Self) -> (ClientLocalR
 pub fn ClientLocalNodeValuesInstalledPolicy::uses_restored_local_result_authority(Self) -> Bool
 
 type ClientLocalNodeValuesPublicationBinding
-
-pub(all) enum ClientLocalNodeValuesReadyIssue {
-  ChangedOriginal
-  ChangedOutcome
-  Encoding(ClientJournalEncodingIssue)
-}
-
-type ClientLocalNodeValuesReadyWrite
-
-type ClientLocalNodeValuesSubmission
 
 type ClientLocalNormalization
 
