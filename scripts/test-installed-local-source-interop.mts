@@ -3155,9 +3155,9 @@ async function checkSavedResultReadGeometry() {
   ], results: {out: {from: 'derived', fields: Object.keys(fields)}}}));
   const results = Object.fromEntries(names.map(stage => [stage, {from: {stage, result: 'out'}}]));
   const program = join(directory, 'program.json');
-  // Three saved bodies, one JSONL delivery per name and entry, three short
+  // Three saved bodies, one JSONL delivery per name and entry, four short
   // reads, and four additional CLI/HTTPS deliveries of the same wide body.
-  const storeObjects = names.length + names.length * 3 + 3 + 4;
+  const storeObjects = names.length + names.length * 3 + 4 + 4;
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
     directory, resultName: 'small', resultNames: names, resultFormats: ['csv', 'json', 'jsonl'],
     resultBytes: 65536, storeObjects});
@@ -3196,6 +3196,15 @@ async function checkSavedResultReadGeometry() {
     for (const [format, expectedWire] of Object.entries(wires)) {
       try {
         const read = [...args, '--format', format];
+        let shortOutputPid: number | undefined;
+        if (name === 'small' && format === 'jsonl') {
+          const refused = native('small-output-one-byte-short', [...read,
+            '--attempt-id', 'geometry-small-output-short', '--max-output-bytes', String(bytes - 1)], 1);
+          assert.match(refused.stderr, /LocalReadPreparationRefused cause=Delivery\b/u);
+          assert.equal(refused.stdout, '');
+          assert.notEqual(refused.pid, submitted.pid);
+          shortOutputPid = refused.pid;
+        }
         if (name === 'many' && format === 'jsonl') {
           const refused = native('one-byte-short', [...read, '--attempt-id', 'geometry-row-short',
             '--max-output-bytes', String(bytes - 2)], 1);
@@ -3203,9 +3212,10 @@ async function checkSavedResultReadGeometry() {
           assert.equal(refused.stdout, '');
         }
         const delivered = native(name + '-' + format, [...read, '--attempt-id', 'geometry-' + name + '-' + format,
-          '--max-output-bytes', String(format === 'jsonl' && name !== 'small' ? bytes : 65536)]);
+          '--max-output-bytes', String(format === 'jsonl' ? bytes : 65536)]);
         assert.equal(delivered.stdout, expectedWire);
         assert.notEqual(delivered.pid, submitted.pid);
+        if (shortOutputPid !== undefined) assert.notEqual(delivered.pid, shortOutputPid);
       } catch (cause) {
         failures.push(new Error(`Saved ${name} Result through CLI in ${format}`, {cause}));
       }
