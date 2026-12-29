@@ -167,7 +167,7 @@ fn prepare_project_csv_codec(
             let (_, _, receiver) = value
             (charge, bytes) => {
               @rows.admit_charged_local_csv_rows(receiver, charge, bytes)
-              .map(_ => FileTableRows(None))
+              .map(_ => FileTableRows)
               .map_err(project_csv_response_failure)
             }
           })

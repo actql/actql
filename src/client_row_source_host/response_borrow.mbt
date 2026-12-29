@@ -340,7 +340,6 @@ fn grow_row_run_response_capacity_at_phase(
   // even when its post-callback Row state is no longer usable.
   value.cleanup_state = GrowingWorkspace
   let result = grow_row_run_memory(
-    value.run,
     physical.ledger,
     physical.reservation,
     retained,
@@ -362,25 +361,20 @@ fn grow_row_run_response_capacity_at_phase(
 
 ///|
 fn grow_row_run_memory(
-  run : RowRun,
   ledger : @resources.Ledger,
   reservation : @resources.Reservation,
   retained : Int64,
   execution : Int64,
 ) -> Result[Unit, RowHostIssue] {
-  let refusal = if row_run_projected_document(run) {
-    Some(Ref(None))
-  } else {
-    None
-  }
+  let refusal = Ref(None)
   @resources.grow_execution_reservation_capacity(
     ledger,
     reservation,
     retained,
     execution,
-    refusal?,
+    refusal~,
   ).map_err(issue => {
-    match refusal.bind(value => value.val) {
+    match refusal.val {
       Some(value) => PhysicalCapacity(value)
       None => Physical(issue)
     }
@@ -540,6 +534,38 @@ fn retire_row_run_response_workspace_selected(
   let projected_input_return = row_run_projected_document(value.run) &&
     value.run.attempt.state is InputAwaitingCleanup(_, _)
   let (remaining_retention, remaining) = match value.selection {
+    QueryResponse(acquisition) if value.run.input_progress is Some(progress) &&
+      progress.materialized_rows is Some((rows, _)) => {
+      // Only the admitted prefix and its borrowed text survive parser retirement.
+      guard provider_remainder is None &&
+        value.run.attempt.state is Captured(observation) &&
+        row_capture_holding_bytes(observation) is Some(held) &&
+        physical.holding is Some(_) &&
+        value.run.page_charge is None &&
+        progress.parser is None else {
+        return Err(InvalidState)
+      }
+      guard @execution.checked_preparation_add_product(
+          rows,
+          progress.projected_backing_bytes,
+          1L,
+        )
+        is Some(bytes) else {
+        return Err(Physical(InvalidLimits))
+      }
+      match
+        row_provider_capacity_sum(
+          row_acquisition_retained_capacity(acquisition),
+          row_acquisition_execution_capacity(acquisition),
+          physical.execution_scratch,
+          @execution.execution_capacity(bytes, bytes),
+        ) {
+        Ok((retained, execution)) if retained >= held =>
+          (Some(retained - held), execution)
+        Ok(_) => return Err(Physical(InvalidCharge))
+        Err(issue) => return Err(issue)
+      }
+    }
     QueryResponse(acquisition) => {
       // Preserve the direct capture's original retained-frame remainder.
       let provider_retained = @execution.execution_capacity_retained_bytes(

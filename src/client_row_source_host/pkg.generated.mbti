@@ -31,9 +31,7 @@ pub const MOCK_SEED_REVISION_BYTES : Int32 = 72
 
 pub fn abort_row_run(RowRun) -> Unit
 
-pub fn accept_charged_projected_relation_input(RowRun, RowPageCharge, RowInputAcquisition, RelationDocumentPreparedContract, Bytes, Array[String], Array[String]?, RowPageLimits, ordered_key? : RelationDocumentPreparedKey?) -> Result[Int32, RowHostIssue]
-
-pub fn accept_charged_relation_document(RowRun, RowPageCharge, RowAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
+pub fn accept_charged_projected_relation_input(RowRunResponseBorrow, RowPageCharge, Int32, RelationDocumentPreparedContract, Bytes, Array[String], Array[String]?, RowPageLimits, ordered_key? : RelationDocumentPreparedKey?) -> Result[Int32, RowHostIssue]
 
 pub fn accept_charged_relation_input_document(RowRun, RowPageCharge, RowInputAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
 
@@ -408,8 +406,6 @@ pub fn relation_document_projection_construction_inventory(RelationDocumentProje
 pub fn relation_document_projection_contract(RowDeclaration, String, String, RowPageLimits) -> Result[@value_contract.Contract, RowMappingIssue]
 
 pub fn relation_document_projection_retained_inventory(RelationDocumentProjectionConstruction, RowPageLimits, Int64, decoded_text? : RelationDocumentProjectionText?) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn relation_document_query_projection_shape(RelationDocument, Array[String]) -> Result[(Int32, @decode_core.AdmissionUsage), RowSourceIssue]
 
 pub fn relation_document_raw_construction_inventory(RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?
 

@@ -120,14 +120,19 @@ fn fund_measured_file_query_workspace(
     return Err(InvalidState)
   }
   let rows = @query.query_receipt_rows(receipt)
-  guard row_query_key_workspace_entries(
-      @execution.captured_row_count(rows),
+  let count = @execution.captured_row_count(rows)
+  // Validation and residual binding reuse this workspace. Binding holds a
+  // logical root per admitted row beside the ordinary operation cursors.
+  guard count <= 2147483647 - original_entries &&
+    row_query_key_workspace_entries(
+      count,
       @execution.captured_input_validation_key_width(rows),
       original_entries,
     )
-    is Some(entries) else {
+    is Some(validation) else {
     return Err(Physical(InvalidLimits))
   }
+  let entries = Int32::max(validation, original_entries + count)
   if entries == original_entries {
     return Ok(entries)
   }
@@ -162,7 +167,6 @@ fn fund_measured_file_query_workspace(
   // Retain it through the existing response and cleanup acknowledgement.
   match
     grow_row_run_memory(
-      run,
       physical.ledger,
       physical.reservation,
       retained,

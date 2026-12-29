@@ -11,10 +11,6 @@ pub(all) enum ClientInstalledReceivedRowsIssue {
 pub(all) enum ClientInstalledReceivedRowsWorkspace {
   RetainListing
   ReturnWorkspace(@row_source_host.RowRunResponseBorrow)
-  ReturnMeasuredWorkspace(
-    @row_source_host.RowRunResponseBorrow,
-    @execution.ExecutionCapacity,
-  )
 }
 
 ///|
@@ -73,10 +69,6 @@ pub async fn capture_installed_received_rows(
       RetainListing => Ok(())
       ReturnWorkspace(borrow) =>
         @row_source_host.retire_row_run_response_workspace(borrow)
-      ReturnMeasuredWorkspace(borrow, remainder) =>
-        @row_source_host.complete_row_run_response_construction_capacity(
-          borrow, remainder,
-        )
     }
     returned.map(_ => value).map_err(issue => Row(issue))
   })

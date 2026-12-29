@@ -623,7 +623,9 @@ pub fn start_row_acquisition(
     page_charge: None,
     measured_json: None,
     response_borrowed: false,
-    input_progress: None,
+    input_progress: configuration.file_query_page.map(_ => {
+      new_row_input_progress()
+    }),
     residual: None,
   })
 }
@@ -1334,6 +1336,18 @@ priv enum RowCaptureObservation {
 }
 
 ///|
+// Moved from the same reservation into a holding at capture. Retirement
+// must leave this holding alone and return only the remaining workspace.
+fn row_capture_holding_bytes(observation : RowObservation) -> Int64? {
+  let (original, _) = row_original_input_capacity()
+  @execution.checked_preparation_add_product(
+    original,
+    observation.records.retention.measured.retained_bytes.to_int64(),
+    1L,
+  )
+}
+
+///|
 pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
   if run.configuration is InputConfiguration(_) {
     return capture_input_row_run(run)
@@ -1380,17 +1394,9 @@ pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
     Err(issue) => return Err(Consumer(issue))
   }
   if run.physical is Some(physical) {
-    let measured = observation.records.retention.measured.retained_bytes.to_int64()
-    let (original, _) = row_original_input_capacity()
-    if measured < 0L ||
-      original < 0L ||
-      original > 9223372036854775807L - measured {
+    guard row_capture_holding_bytes(observation) is Some(bytes) else {
       return Err(Physical(InvalidLimits))
     }
-    // The same RowRun still owns its original read/export backing. Move its
-    // already reserved allowance beside the measured scan/output wire into
-    // the same holding; only confirmed Row/DAG cleanup may release it.
-    let bytes = measured + original
     let holding = match
       @resources.retain_allocation(physical.ledger, physical.reservation, bytes) {
       Ok(value) => value

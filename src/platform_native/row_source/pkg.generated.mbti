@@ -157,7 +157,7 @@ pub fn NativeRelationFileListingProvider::project_file_listing(Self, @client_row
 pub fn NativeRelationFileListingProvider::reference_issuer(Self) -> @value_admission.ReferenceIssuer
 
 type NativeRelationFilePreparedProvider
-pub fn NativeRelationFilePreparedProvider::accept_original_file_rows(Self, @client_row_source_host.RowRunResponseBorrow, @client_row_source_host.RowPageCharge, Bytes) -> Result[@execution_relation.ExecutionCapacity?, NativeRelationFileIssue]
+pub fn NativeRelationFilePreparedProvider::accept_original_file_rows(Self, @client_row_source_host.RowRunResponseBorrow, @client_row_source_host.RowPageCharge, Bytes) -> Result[Unit, NativeRelationFileIssue]
 pub fn NativeRelationFilePreparedProvider::capacity(Self) -> @execution_relation.ExecutionCapacity
 pub fn NativeRelationFilePreparedProvider::fund_original_file_rows(Self, @client_row_source_host.RowRunResponseBorrow, Int32) -> Result[Unit, NativeRelationFileIssue]
 pub fn NativeRelationFilePreparedProvider::has_ordered_key(Self) -> Bool

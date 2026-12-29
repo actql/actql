@@ -112,13 +112,7 @@ fn resize_local_csv_workspace(
     return Err(Row(Physical(InvalidLimits)))
   }
   let resized = if needed > previous {
-    grow_row_run_memory(
-      run,
-      physical.ledger,
-      physical.reservation,
-      retained,
-      total,
-    )
+    grow_row_run_memory(physical.ledger, physical.reservation, retained, total)
   } else {
     @resources.reduce_execution_reservation(
       physical.ledger,

@@ -2698,7 +2698,6 @@ pub(all) enum ClientInstalledReceivedRowsIssue {
 pub(all) enum ClientInstalledReceivedRowsWorkspace {
   RetainListing
   ReturnWorkspace(@client_row_source_host.RowRunResponseBorrow)
-  ReturnMeasuredWorkspace(@client_row_source_host.RowRunResponseBorrow, @execution_relation.ExecutionCapacity)
 }
 
 type ClientInstalledSequenceContracts

@@ -219,6 +219,15 @@ fn grow_row_input_capacity(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  grow_row_reservation_peak(physical, retained, execution)
+}
+
+///|
+fn grow_row_reservation_peak(
+  physical : RowPhysical,
+  retained : Int64,
+  execution : Int64,
+) -> Result[Unit, RowHostIssue] {
   let (old_r, old_e) = match
     @resources.reservation_capacity_amounts(
       physical.ledger,
@@ -228,7 +237,6 @@ fn grow_row_input_capacity(
     Err(issue) => return Err(Physical(issue))
   }
   grow_row_run_memory(
-    run,
     physical.ledger,
     physical.reservation,
     Int64::max(old_r, retained),

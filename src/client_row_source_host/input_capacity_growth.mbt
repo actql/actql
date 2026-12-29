@@ -369,13 +369,19 @@ fn row_input_capture_retained(run : RowRun) -> Int64? {
 }
 
 ///|
-fn row_input_projection_capacity(
-  preparation : RowInputPreparation,
-  observed_retained : Int64,
-) -> @execution.ExecutionCapacity? {
-  row_input_initial_capacity(preparation).bind(initial => {
-    add_row_input_materialized_capacity(initial, observed_retained, 0L)
-  })
+fn new_row_input_progress() -> RowInputProgress {
+  {
+    nodes: 0L,
+    text: 0L,
+    rows: 0L,
+    tokens: 0L,
+    working_frames: 0,
+    materialized_rows: None,
+    projected_backing_bytes: 0L,
+    preflight: None,
+    parser: None,
+    listing_report: None,
+  }
 }
 
 ///|

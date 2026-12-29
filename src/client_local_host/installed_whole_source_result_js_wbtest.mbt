@@ -483,9 +483,9 @@ fn whole_source_result_publication_fixture(
     ).unwrap()
     assert_eq(
       @row_source_host.accept_charged_projected_relation_input(
-        run,
+        responses,
         charge,
-        acquisition,
+        @row_source_host.row_input_acquisition_limits(acquisition).retention.max_work,
         prepared_contract,
         body,
         ["warehouse", "usage_30d", "rows"],

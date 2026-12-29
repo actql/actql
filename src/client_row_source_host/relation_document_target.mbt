@@ -515,29 +515,6 @@ pub fn admit_relation_document(
 }
 
 ///|
-/// Measure the checked array after the same bounded decoder admitted it.
-/// The observed counts fund projection before any typed rows are constructed.
-pub fn relation_document_query_projection_shape(
-  original : RelationDocument,
-  path : Array[String],
-) -> Result[(Int32, @decode.AdmissionUsage), RowSourceIssue] {
-  guard relation_document_original(original) else { return Err(ForeignSource) }
-  try {
-    relation_document_work(original.work, path.length())
-    let rows = @decode.array_length(relation_document_path(original.root, path)).unwrap_or_else(() => {
-        raise RelationDocumentStop(InvalidPage)
-      },
-    )
-    if rows > original.limits.max_rows {
-      raise RelationDocumentStop(InvalidPage)
-    }
-    Ok((rows, original.usage))
-  } catch {
-    RelationDocumentStop(issue) => Err(issue)
-  }
-}
-
-///|
 /// Admit every selected relation row under its original declared closed
 /// schema. All projections, including failures and repeated requests, spend
 /// the same original's finite work budget. Paths and keys are explicit model
@@ -1737,97 +1714,12 @@ fn relation_target_separator(
 }
 
 ///|
-/// Consume the original physical response ticket and append selected values
-/// through the ordinary admitted-input owner. The document cannot authorize
-/// transport, acknowledge cleanup or be substituted for another declaration.
-pub fn accept_charged_relation_document(
-  run : RowRun,
-  charge : RowPageCharge,
-  acquisition : RowAcquisition,
-  document : RelationTargetDocument,
-  max_work : Int32,
-) -> Result[Int32, RowHostIssue] {
-  accept_charged_relation_document_original(
-    run,
-    charge,
-    RelationDocumentQuery(acquisition),
-    document,
-    max_work,
-  )
-}
-
-///|
 /// The complete checked Source input uses the SAME response ticket/document
 /// owner. No Query requirement is fabricated and no physical byte is refunded.
 pub fn accept_charged_relation_input_document(
   run : RowRun,
   charge : RowPageCharge,
   acquisition : RowInputAcquisition,
-  document : RelationTargetDocument,
-  max_work : Int32,
-) -> Result[Int32, RowHostIssue] {
-  accept_charged_relation_document_original(
-    run,
-    charge,
-    RelationDocumentInput(acquisition),
-    document,
-    max_work,
-  )
-}
-
-///|
-priv enum RelationDocumentAcquisition {
-  RelationDocumentQuery(RowAcquisition)
-  RelationDocumentInput(RowInputAcquisition)
-}
-
-///|
-fn relation_document_columns(
-  read : RowSourceRead,
-  columns : Array[String],
-  schema : @schema.Schema,
-  work : Ref[Int32],
-) -> (Array[Int32], Array[@contract.Contract]) raise RelationDocumentStop {
-  let indices = []
-  let contracts = []
-  for name in read.columns {
-    let index = columns
-      .search(name)
-      .unwrap_or_else(() => raise RelationDocumentStop(InvalidInputSchema))
-    let contract = @schema.lookup_reference(read.schema, name).unwrap().contract
-    let comparison = @contract.start_type_equality(
-      @schema.lookup_reference(schema, name).unwrap().contract,
-      contract,
-      read.values.max_nodes,
-    ) catch {
-      _ => raise RelationDocumentStop(InvalidInputSchema)
-    }
-    defer @contract.cancel_type_equality(comparison)
-    let same = while true {
-      relation_document_work(work, 1)
-      let step = @contract.advance_type_equality(comparison) catch {
-        _ => raise RelationDocumentStop(InvalidInputSchema)
-      }
-      if step is Some(equal) {
-        break equal
-      }
-    } nobreak {
-      false
-    }
-    if !same {
-      raise RelationDocumentStop(InvalidInputSchema)
-    }
-    indices.push(index)
-    contracts.push(contract)
-  }
-  (indices, contracts)
-}
-
-///|
-fn accept_charged_relation_document_original(
-  run : RowRun,
-  charge : RowPageCharge,
-  original : RelationDocumentAcquisition,
   document : RelationTargetDocument,
   max_work : Int32,
 ) -> Result[Int32, RowHostIssue] {
@@ -1839,24 +1731,11 @@ fn accept_charged_relation_document_original(
     Err(issue) => return Err(issue)
   }
   let result = try {
-    let original_matches = match original {
-      RelationDocumentQuery(acquisition) =>
-        match run.attempt.preparation {
-          DirectPreparation(preparation) =>
-            physical_equal(preparation, acquisition.preparation) &&
-            physical_equal(read.schema, preparation.schema) &&
-            physical_equal(preparation.view, document.view)
-          _ => false
-        }
-      RelationDocumentInput(acquisition) =>
-        match run.attempt.preparation {
-          InputPreparation(preparation) =>
-            physical_equal(preparation, acquisition.preparation) &&
-            physical_equal(read.schema, preparation.schema) &&
-            physical_equal(preparation.view, document.view)
-          _ => false
-        }
-    }
+    let original_matches = run.attempt.preparation
+      is InputPreparation(preparation) &&
+      physical_equal(preparation, acquisition.preparation) &&
+      physical_equal(read.schema, preparation.schema) &&
+      physical_equal(preparation.view, document.view)
     guard relation_target_original(document) &&
       original_matches &&
       charge.received_bytes == document.bytes.length().to_int64() &&
@@ -1889,7 +1768,7 @@ fn accept_charged_relation_document_original(
         })
       })
     })
-    if original is RelationDocumentInput(_) && run.physical is Some(_) {
+    if run.physical is Some(_) {
       let selected = match row_source_value_indices(read, read.columns, rows) {
         Ok(value) => value
         Err(issue) => raise RelationDocumentStop(issue)
@@ -1972,4 +1851,46 @@ pub fn relation_target_row_identity(
     return None
   }
   Some(identity)
+}
+
+///|
+fn relation_document_columns(
+  read : RowSourceRead,
+  columns : Array[String],
+  schema : @schema.Schema,
+  work : Ref[Int32],
+) -> (Array[Int32], Array[@contract.Contract]) raise RelationDocumentStop {
+  let indices = []
+  let contracts = []
+  for name in read.columns {
+    let index = columns
+      .search(name)
+      .unwrap_or_else(() => raise RelationDocumentStop(InvalidInputSchema))
+    let contract = @schema.lookup_reference(read.schema, name).unwrap().contract
+    let comparison = @contract.start_type_equality(
+      @schema.lookup_reference(schema, name).unwrap().contract,
+      contract,
+      read.values.max_nodes,
+    ) catch {
+      _ => raise RelationDocumentStop(InvalidInputSchema)
+    }
+    defer @contract.cancel_type_equality(comparison)
+    let same = while true {
+      relation_document_work(work, 1)
+      let step = @contract.advance_type_equality(comparison) catch {
+        _ => raise RelationDocumentStop(InvalidInputSchema)
+      }
+      if step is Some(equal) {
+        break equal
+      }
+    } nobreak {
+      false
+    }
+    if !same {
+      raise RelationDocumentStop(InvalidInputSchema)
+    }
+    indices.push(index)
+    contracts.push(contract)
+  }
+  (indices, contracts)
 }

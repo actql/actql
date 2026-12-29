@@ -81,6 +81,7 @@ priv struct InstalledQueryTasksFixture {
 ///|
 fn installed_query_tasks_fixture(
   document~ : String = installed_query_tasks_document,
+  declared~ : @row_source_host.RowDeclaration? = None,
   request_protocols~ : Bool = false,
   original_filter~ : Bool = false,
   retained_provider~ : Bool = false,
@@ -92,7 +93,7 @@ fn installed_query_tasks_fixture(
   let declaration = if original_filter {
     installed_usage_table_declaration()
   } else {
-    pure_provider_declaration()
+    declared.unwrap_or_else(pure_provider_declaration)
   }
   let environment = pure_provider_environment(
     declaration,
@@ -2012,6 +2013,166 @@ test "installed Query protocol constructor refuses one-short before contract adm
 }
 
 ///|
+test "File Query streams the declared placement document before residual and returns the same reservation" {
+  let declaration = @row_source_host.generate_row_declaration(
+    "pure-provider",
+    "fixture",
+    "fixture/0.1",
+    [
+      {
+        resource: "records",
+        resource_kind: "record",
+        fields: [
+          { name: "id", value_type: "number", nullable: false, },
+          { name: "key", value_type: "string", nullable: false, },
+        ],
+      },
+    ],
+    {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 100,
+      max_views: 1,
+      max_fields: 2,
+    },
+  ).unwrap()
+  let rows = Array::makei(18000, i => {
+    "{\"id\":" +
+    (9 - i % 9).to_string() +
+    ",\"key\":\"" +
+    (i + 1).to_string() +
+    "\"}"
+  })
+  let body = @utf8.encode(
+    "{\"files/placement_fixture\":{\"records\":{\"key\":[\"key\"],\"rows\":[" +
+    rows.join(",") +
+    "]}}}",
+  )
+  assert_eq(body.length(), 402958)
+  let input = installed_projected_file_input_policy({
+    max_rows: 4096,
+    max_bytes: 1048576,
+    max_nodes: 4096,
+    max_depth: 32,
+  })
+  let contract = @row_source_host.prepare_relation_document_contract(
+    declaration,
+    "records",
+    "key",
+    input.page,
+  ).unwrap()
+  let (page, contract, _) = @row_source_host.prepare_relation_document_query_projection(
+    contract,
+    None,
+    input.max_rows,
+    16777216,
+    max_bytes=input.page.max_bytes,
+  ).unwrap()
+  let value = installed_query_tasks_fixture(
+    document=checked_file_placement_document,
+    declared=Some(declaration),
+    pending=true,
+    request_protocols=true,
+    installed_input=Some(input),
+    file_query_page=Some(page),
+  )
+  let acquisition = prepared_installed_managed_capture_acquisition(
+    value.plan,
+    0,
+  ).unwrap()
+  let bytes = body.length().to_int64()
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: bytes,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let run = @row_source_host.start_accounted_provider_row_acquisition(
+    acquisition,
+    @execution.execution_capacity(bytes * 4L, bytes * 4L),
+    "placement",
+    _ => true,
+    ledger,
+    bytes,
+    bytes,
+  ).unwrap()
+  @row_source_host.begin_row_run_with_page_limits(run, page, page.max_rows).unwrap()
+  let borrow = @row_source_host.borrow_row_run_responses(run, acquisition).unwrap()
+  let returned = Ref(false)
+  @row_source_host.bind_row_run_response_borrow_cleanup(borrow, () => {
+    returned.val
+  }).unwrap()
+  @row_source_host.begin_row_run_response_attempt(borrow).unwrap()
+  let charge = @row_source_host.charge_row_run_page(run, body).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  assert_eq(
+    @row_source_host.accept_charged_projected_relation_input(
+      borrow,
+      charge,
+      16777216,
+      contract,
+      body,
+      ["files/placement_fixture", "records", "rows"],
+      Some(["files/placement_fixture", "records", "key"]),
+      page,
+    ).unwrap(),
+    18000,
+  )
+  let peak = @resources.ledger_usage(ledger)
+  assert_true(peak.reserved_retention_bytes > before.reserved_retention_bytes)
+  @row_source_host.finish_row_run(run).unwrap()
+  @row_source_host.begin_row_capture(run).unwrap()
+  let mut complete = false
+  for _ in 0..<50000 {
+    if @row_source_host.advance_row_capture(run, 1024).unwrap().0 {
+      complete = true
+      break
+    }
+  }
+  assert_true(complete)
+  let capture = @row_source_host.capture_row_run(run).unwrap()
+  assert_true(
+    @row_source_host.retire_row_run_response_workspace(borrow)
+    is Err(Evidence(UnverifiedTransport)),
+  )
+  returned.val = true
+  @row_source_host.retire_row_run_response_workspace(borrow).unwrap()
+  let read = @row_source_host.row_capture_original_read(capture).unwrap()
+  assert_eq(@execution.supplied_relation_read_row_count(read), 18000)
+  let source = @row_source_host.row_capture_source(capture).unwrap()
+  assert_eq(@query.captured_source_row_count(source), Some(18000))
+  let columns = @row_source_host.row_acquisition_columns(acquisition)
+  let id = columns.search("id").unwrap()
+  let key = columns.search("key").unwrap()
+  for index in 0..<18000 {
+    assert_true(
+      @execution.supplied_relation_read_cell(read, index, id)
+      is Some(@admitted.Number(number)) &&
+      number == (9 - index % 9).to_double(),
+    )
+    assert_true(
+      @execution.supplied_relation_read_cell(read, index, key)
+      is Some(@admitted.Text(text)) &&
+      text == (index + 1).to_string(),
+    )
+  }
+  let retired = @resources.ledger_usage(ledger)
+  assert_true(
+    retired.reserved_retention_bytes + retired.held_bytes <
+    peak.reserved_retention_bytes,
+  )
+  @row_source_host.close_accounted_row_run(run).unwrap()
+  let closed = @resources.ledger_usage(ledger)
+  assert_eq(closed.attempts, 1)
+  assert_eq(closed.transferred_bytes, bytes)
+  assert_eq(closed.held_bytes, 0L)
+  assert_eq(closed.live_reservations, 0)
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
 test "original provider RowRun funds the charged reply independently on both axes" {
   let (parent, _, prepared, _) = request_whole_source_fixture(
     text=installed_query_tasks_document,
@@ -2092,10 +2253,18 @@ test "original provider RowRun funds the charged reply independently on both axe
       @row_source_host.row_run_response_charge_current(borrow, charge),
     )
     if r_short == 1L {
-      assert_true(result is Err(Physical(RetentionLimit)))
+      assert_true(
+        result is Err(PhysicalCapacity(refusal)) &&
+        refusal.dimension is RetentionLimit &&
+        refusal.requested == refusal.available + 1L,
+      )
       assert_eq(@resources.ledger_usage(ledger), before)
     } else if e_short == 1L {
-      assert_true(result is Err(Physical(ExecutionLimit)))
+      assert_true(
+        result is Err(PhysicalCapacity(refusal)) &&
+        refusal.dimension is ExecutionLimit &&
+        refusal.requested == refusal.available + 1L,
+      )
       assert_eq(@resources.ledger_usage(ledger), before)
     } else {
       result.unwrap()

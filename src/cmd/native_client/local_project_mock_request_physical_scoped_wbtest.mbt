@@ -4730,18 +4730,12 @@ fn capture_scoped_native_file_source(
   let workspace : @local_values.ClientInstalledReceivedRowsWorkspace = match
     input._retained_reader {
     @local_host.Rows(_) => {
-      let retained = provider
-        .unwrap()
-        .accept_original_file_rows(borrow, charge, body)
-        .unwrap()
+      provider.unwrap().accept_original_file_rows(borrow, charge, body).unwrap()
       @row_host.finish_row_run(run).unwrap()
       if selected is @local_values.OriginalWholeRead(_) {
         @row_host.retire_row_run_response_workspace(borrow).unwrap()
       }
-      match retained {
-        Some(capacity) => ReturnMeasuredWorkspace(borrow, capacity)
-        None => ReturnWorkspace(borrow)
-      }
+      ReturnWorkspace(borrow)
     }
     @local_host.Files(_, provider) => {
       let rows = listed.unwrap()
@@ -4766,10 +4760,6 @@ fn capture_scoped_native_file_source(
     selected, run,
   ).unwrap()
   match workspace {
-    ReturnMeasuredWorkspace(borrow, capacity) =>
-      @row_host.complete_row_run_response_construction_capacity(
-        borrow, capacity,
-      ).unwrap()
     ReturnWorkspace(borrow) =>
       @row_host.retire_row_run_response_workspace(borrow).unwrap()
     RetainListing => ()

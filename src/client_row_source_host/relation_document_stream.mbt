@@ -1,11 +1,11 @@
 ///|
-/// Admit the original declared document into this Whole input. The preserving
+/// Admit the original declared document into this Query or Whole input. The preserving
 /// parser supplies each selected item once; the enclosing grammar and declared
 /// key must finish before this page can complete. No partial rows escape.
 pub fn accept_charged_projected_relation_input(
-  run : RowRun,
+  borrow : RowRunResponseBorrow,
   charge : RowPageCharge,
-  acquisition : RowInputAcquisition,
+  max_work : Int32,
   prepared : RelationDocumentPreparedContract,
   bytes : Bytes,
   items_path : Array[String],
@@ -18,15 +18,48 @@ pub fn accept_charged_projected_relation_input(
   }
   let ordered = ordered_key.map(key => key.positions)
   let width = ordered.map(fields => fields.length().to_int64()).unwrap_or(0L)
-  guard !run.closed &&
-    run.attempt.state is Reading(read) &&
-    run.attempt.preparation is InputPreparation(original) &&
-    physical_equal(original, acquisition.preparation) &&
-    original.projected_document &&
-    physical_equal(read.schema, original.schema) &&
-    row_declaration_view(prepared.declaration, original.facts.source_ref)
-    is Some(view) &&
-    physical_equal(view, original.view) &&
+  let (run, selection) = match row_run_response_original(borrow) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard run.physical is Some(physical) && run.attempt.state is Reading(read) else {
+    return Err(InvalidState)
+  }
+  let (source, expected, rows, budget, wire, nodes) = match
+    (selection, run.attempt.preparation) {
+    (InputResponse(input), InputPreparation(original)) if physical_equal(
+        original,
+        input.preparation,
+      ) &&
+      original.projected_document &&
+      physical_equal(read.schema, original.schema) =>
+      (
+        original.facts.source_ref,
+        original.view,
+        original.limits.max_rows,
+        original.limits.retention.max_work,
+        Some(original.limits.wire),
+        bytes.length(),
+      )
+    (QueryResponse(query), DirectPreparation(original)) if physical_equal(
+        original,
+        query.preparation,
+      ) &&
+      physical_equal(read.schema, original.schema) &&
+      row_acquisition_file_page(query) == Some(window) &&
+      read.page_limits == window =>
+      (
+        @planning.query_requirement_source(original.requirement).0,
+        original.view,
+        window.max_rows,
+        max_work,
+        None,
+        Int32::min(bytes.length(), window.max_nodes),
+      )
+    _ => return Err(InvalidState)
+  }
+  guard row_declaration_view(prepared.declaration, source) is Some(view) &&
+    physical_equal(view, expected) &&
     prepared.resource == view.resource &&
     run.input_progress is Some(progress) &&
     progress.materialized_rows is None &&
@@ -40,7 +73,17 @@ pub fn accept_charged_projected_relation_input(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let work = Ref(original.limits.retention.max_work)
+  // Keep the original transport and receiver funded once. Each window
+  // adds its current overlap to this base, never to a previous peak.
+  let base = match
+    @resources.reservation_capacity_amounts(
+      physical.ledger,
+      physical.reservation,
+    ) {
+    Ok(amounts) => amounts
+    Err(issue) => return Err(Physical(issue))
+  }
+  let work = Ref(budget)
   let error : Ref[RowHostIssue?] = Ref(None)
   let syntax_workspace = Ref(0L)
   let syntax_nodes = Ref(0)
@@ -67,7 +110,7 @@ pub fn accept_charged_projected_relation_input(
           width,
           run,
           read,
-          acquisition,
+          base,
           prior,
           0,
           read.rows,
@@ -97,7 +140,7 @@ pub fn accept_charged_projected_relation_input(
       bytes,
       {
         max_input_bytes: read.page_limits.max_bytes,
-        max_nodes: bytes.length(),
+        max_nodes: nodes,
         max_depth: window.max_depth,
       },
       items_path,
@@ -163,7 +206,7 @@ pub fn accept_charged_projected_relation_input(
         let row_bytes = span.end_byte - span.start_byte
         if !row_input_read_current(run, read) ||
           row_bytes > window.max_bytes ||
-          read.rows >= original.limits.max_rows.to_int64() {
+          read.rows >= rows.to_int64() {
           raise RelationDocumentStop(InvalidPage)
         }
         let cursor = item.map(value => {
@@ -211,7 +254,7 @@ pub fn accept_charged_projected_relation_input(
               width,
               run,
               read,
-              acquisition,
+              base,
               prior,
               largest,
               new_rows,
@@ -229,14 +272,19 @@ pub fn accept_charged_projected_relation_input(
           // The first row's workspace was funded above. The layout and
           // contracts stay live only for this charged document.
           contracts = columns.map(name => {
-            @schema.lookup_reference(read.schema, name).unwrap().contract
+            match @schema.lookup_reference(read.schema, name) {
+              Some(field) => field.contract
+              None =>
+                @schema.lookup_reference(prepared.schema, name).unwrap().contract
+            }
           })
           if cursor is Some(value) {
             field_order = relation_document_field_order(value, columns)
           } else {
             // A projected scalar row does not build the cursor index. The
             // canonical writer must fit in that exact prepaid inventory.
-            if relation_document_raw_index_inventory(
+            if wire is Some(limits) &&
+              relation_document_raw_index_inventory(
                 syntax_nodes.val,
                 window.max_depth,
               ).bind(@execution.preparation_representation_cost)
@@ -248,7 +296,7 @@ pub fn accept_charged_projected_relation_input(
               fold_workspace <= unused_index {
               @execution.start_admitted_input_wire_fold(
                 read.input,
-                original.limits.wire,
+                limits,
                 key_workspace=unused_index - fold_workspace,
               )
             }
@@ -293,7 +341,7 @@ pub fn accept_charged_projected_relation_input(
                 width,
                 run,
                 read,
-                acquisition,
+                base,
                 bytes,
                 nodes,
                 new_rows,
@@ -373,7 +421,7 @@ fn fund_projected_relation_input_row(
   width : Int64,
   run : RowRun,
   read : RowSourceRead,
-  acquisition : RowInputAcquisition,
+  base : (Int64, Int64),
   retained : Int64,
   nodes : Int32,
   count : Int64,
@@ -413,11 +461,14 @@ fn fund_projected_relation_input_row(
     is Some(overlap) &&
     @execution.checked_preparation_add_product(overlap, syntax_workspace, 1L)
     is Some(overlap) &&
-    row_input_projection_capacity(acquisition.preparation, overlap)
-    is Some(capacity) else {
+    run.physical is Some(physical) &&
+    @execution.checked_preparation_add_product(base.0, overlap, 1L)
+    is Some(required_r) &&
+    @execution.checked_preparation_add_product(base.1, overlap, 1L)
+    is Some(required_e) else {
     return Err(Physical(InvalidLimits))
   }
-  match grow_row_input_capacity(run, acquisition, capacity) {
+  match grow_row_reservation_peak(physical, required_r, required_e) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

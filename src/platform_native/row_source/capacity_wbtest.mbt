@@ -235,15 +235,6 @@ test "completed Native Query keeps its full original typed projection and initia
       bytes.to_int64(),
     ).unwrap()
     let retained_bytes = @execution.preparation_representation_cost(retained).unwrap()
-    let remaining = file_provider_completed_query_capacity(provider, bytes).unwrap()
-    assert_eq(
-      @execution.execution_capacity_retained_bytes(remaining),
-      retained_bytes,
-    )
-    assert_eq(
-      @execution.execution_capacity_execution_bytes(remaining),
-      retained_bytes,
-    )
     let full = file_capture_provider_capacity(
       selection,
       limits,
@@ -269,11 +260,6 @@ test "completed Native Query keeps its full original typed projection and initia
     )
     assert_true(full_bytes > retained_bytes)
   }
-  assert_true(file_provider_completed_query_capacity(provider, -1) is None)
-  assert_true(
-    file_provider_completed_query_capacity(provider, limits.page.max_bytes + 1)
-    is None,
-  )
   assert_true(physical_equal(provider.capacity(), initial))
 }
 
@@ -299,7 +285,15 @@ test "declared flat File read quotes received backing with original admission li
   let full = prepare_native_relation_file_provider(
     declaration, selection, limits,
   ).unwrap()
-  let measured = provider.read_projection_backing_page(Some(62)).unwrap()
+  let backing = fn(bytes) {
+    file_capture_projection_backing_page(
+      @rows.relation_document_prepared_contract(provider.prepared_contract),
+      limits.page,
+      Some(bytes),
+      measured_flat_read=true,
+    )
+  }
+  let measured = backing(62).unwrap()
   let expected_nodes = Int32::min(limits.page.max_nodes, 62)
   assert_eq(measured.max_nodes, expected_nodes)
   assert_true(measured.max_bytes >= 62)
@@ -311,17 +305,8 @@ test "declared flat File read quotes received backing with original admission li
     @execution.execution_capacity_retained_bytes(provider.capacity()) <
     @execution.execution_capacity_retained_bytes(full.capacity()),
   )
-  assert_true(provider.read_projection_backing_page(Some(-1)) is None)
-  assert_true(
-    provider.read_projection_backing_page(Some(limits.page.max_bytes + 1))
-    is None,
-  )
-  let retained = file_provider_completed_query_capacity(provider, 62).unwrap()
-  let full_retained = file_provider_completed_query_capacity(full, 62).unwrap()
-  assert_true(
-    @execution.execution_capacity_retained_bytes(retained) <
-    @execution.execution_capacity_retained_bytes(full_retained),
-  )
+  assert_true(backing(-1) is None)
+  assert_true(backing(limits.page.max_bytes + 1) is None)
 }
 
 ///|
@@ -547,7 +532,7 @@ test "Native target Text response backing keeps original guards and maximum" {
 }
 
 ///|
-test "managed File Query funds the parsed document before the measured projection" {
+test "managed File Query funds the received backing before the first window" {
   let original = capture_fixture_limits()
   let provider = prepare_native_relation_file_provider(
     capture_fixture_declaration(),
@@ -574,21 +559,9 @@ test "managed File Query funds the parsed document before the measured projectio
   assert_true(limits.page.max_bytes > provider.limits.page.max_bytes)
   let extent = 2677854
   let transport = file_projected_read_capacity(selected, extent).unwrap()
-  let parser = selected
-    .measured_response_capacity(
-      extent,
-      projection=Some(
-        file_query_projection_minimum(selected.prepared_contract, limits.page),
-      ),
-      measured_transport_bytes=Some(extent),
-    )
-    .unwrap()
   let policy_memory = read.page.max_bytes.to_int64()
   assert_true(
     @execution.execution_capacity_execution_bytes(transport) < policy_memory,
-  )
-  assert_true(
-    @execution.execution_capacity_execution_bytes(parser) > policy_memory,
   )
   assert_eq(
     file_capture_metadata_capacity(
@@ -608,66 +581,18 @@ test "managed File Query funds the parsed document before the measured projectio
     "{\"id\":\"" + index.to_string() + "\",\"value\":" + index.to_string() + "}"
   })
   let body = @utf8.encode("{\"items\":[" + rows.join(",") + "]}")
-  let first = selected
-    .measured_response_capacity(
-      body.length(),
-      measured_transport_bytes=Some(body.length()),
-      projection=Some(
-        file_query_projection_minimum(selected.prepared_contract, limits.page),
-      ),
-    )
-    .unwrap()
-  let document = @rows.admit_relation_document(
-    body,
-    limits.page,
-    limits.max_work,
-  ).unwrap()
-  let (count, observed) = @rows.relation_document_query_projection_shape(
-    document,
-    ["items"],
-  ).unwrap()
-  assert_eq(count, 10001)
-  let measured = selected
-    .query_projection_page(body.length(), count, observed.nodes)
-    .unwrap()
-  let decoded_text : @rows.RelationDocumentProjectionText = {
-    largest: observed.largest_string_bytes,
-    total: observed.total_string_bytes,
-  }
-  let second = selected
-    .measured_response_capacity(
-      body.length(),
-      measured_transport_bytes=Some(body.length()),
-      projection=Some(measured),
-      decoded_text=Some(decoded_text),
-      admitted_nodes=Some(observed.nodes),
-    )
-    .unwrap()
-  let retired = file_provider_completed_query_capacity(
-    selected,
-    body.length(),
-    measured_projection=Some(measured),
-    decoded_text=Some(decoded_text),
-  ).unwrap()
-  let unfocused = selected.measured_response_capacity(body.length()).unwrap()
-  let first_bytes = @execution.execution_capacity_retained_bytes(first)
-  let second_bytes = @execution.execution_capacity_retained_bytes(second)
+  let first = file_projected_read_capacity(selected, body.length()).unwrap()
+  let peak = file_response_capacity_peak(selected.capacity(), first).unwrap()
   assert_true(
-    @execution.execution_capacity_retained_bytes(selected.capacity()) <
-    first_bytes,
-  )
-  assert_true(first_bytes < second_bytes)
-  assert_true(
-    @execution.execution_capacity_retained_bytes(retired) < second_bytes,
+    @execution.execution_capacity_retained_bytes(peak) >=
+    2L * body.length().to_int64(),
   )
   assert_true(
-    second_bytes < @execution.execution_capacity_retained_bytes(unfocused),
+    @execution.execution_capacity_execution_bytes(peak) < policy_memory,
   )
   assert_true(
-    second_bytes +
-    @execution.execution_capacity_execution_bytes(selected.capacity()) <
-    512L * 1024L * 1024L,
-    msg="File Query: input=\{body.length()}, nodes=\{observed.nodes}, raw=\{first_bytes}, projection=\{second_bytes}, full=\{@execution.execution_capacity_retained_bytes(unfocused)}",
+    @execution.execution_capacity_execution_bytes(peak) <
+    @execution.execution_capacity_execution_bytes(transport),
   )
 }
 

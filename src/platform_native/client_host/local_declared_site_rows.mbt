@@ -175,7 +175,7 @@ fn declared_site_row_reader(
                     provider
                     .accept_original_file_rows(borrow, charge, body)
                     .map_err(declared_file_response_failure)
-                    .map(value => FileTableRows(value))
+                    .map(_ => FileTableRows)
                   }
                 })
               },

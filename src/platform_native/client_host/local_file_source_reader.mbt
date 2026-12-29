@@ -84,7 +84,7 @@ fn NativeLocalFileRowRead::retire(self : Self, listing~ : Bool = false) -> Bool 
 
 ///|
 priv enum NativeLocalFileRowsAdmission {
-  FileTableRows(@execution.ExecutionCapacity?)
+  FileTableRows
   FileListingRows(@row_file.NativeFileListingRows, Int64)
 }
 
@@ -392,8 +392,8 @@ async fn read_native_local_file_source_rows(
       return { ..refused, failure: Some(AccountDenied), }
     Err(_) => return refused
   }
-  let remaining = match admission {
-    FileTableRows(remaining) => remaining
+  match admission {
+    FileTableRows => ()
     FileListingRows(listing, started) =>
       return complete_native_file_listing(
         selected.selection,
@@ -415,18 +415,13 @@ async fn read_native_local_file_source_rows(
   if ready is Err(issue) {
     return { ..refused, failure: Some(native_file_row_failure(issue)), }
   }
-  let workspace : @local.ClientInstalledReceivedRowsWorkspace = match
-    remaining {
-    Some(capacity) => ReturnMeasuredWorkspace(borrow, capacity)
-    None => ReturnWorkspace(borrow)
-  }
   match
     @local.capture_installed_received_rows(
       selected.selection,
       run,
       current,
       () => true,
-      workspace,
+      ReturnWorkspace(borrow),
       quantum=@local.whole_file_current_work(),
     ) {
     Ok(capture) => { ..refused, capture: Some(capture), }

@@ -458,18 +458,7 @@ pub fn start_row_input_acquisition(
     page_charge: None,
     measured_json: None,
     response_borrowed: false,
-    input_progress: Some({
-      nodes: 0L,
-      text: 0L,
-      rows: 0L,
-      tokens: 0L,
-      working_frames: 0,
-      materialized_rows: None,
-      projected_backing_bytes: 0L,
-      preflight: None,
-      parser: None,
-      listing_report: None,
-    }),
+    input_progress: Some(new_row_input_progress()),
     residual: None,
   })
 }
