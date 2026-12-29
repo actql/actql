@@ -292,7 +292,7 @@ test "Direct input routes keep each receiving port distinct from query completio
     assert_true(graph.is_capture_task(query))
     assert_false(graph.is_capture_task(whole))
     assert_eq(@strategy.graph_captured_prefix(graph), whole)
-    let (source, identity, requirement, logical, _) = pure_three_source_capture(
+    let (source, identity, requirement, observation, logical) = pure_three_source_capture(
       prepared,
       query,
       Ref(true),
@@ -307,6 +307,13 @@ test "Direct input routes keep each receiving port distinct from query completio
     assert_eq(
       @publication.run_evidence_value_json(mixed),
       @publication.run_evidence_value_json(logical),
+    )
+    let observed = @publication.seal_completed_source_observation(
+      pure_source_observation_fields(requirement, mixed, query),
+    ).unwrap()
+    assert_eq(
+      @publication.run_evidence_value_json(observed),
+      @publication.run_evidence_value_json(observation),
     )
     assert_true(
       issue_captured_source_input_logical(

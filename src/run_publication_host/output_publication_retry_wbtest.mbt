@@ -196,24 +196,50 @@ test "failed mirrored Result handoffs cannot expose either digest" {
       max_payload_bytes=if failure == "limit" { 10 } else { 100000 },
     )
     output.start_logical_mirror().unwrap()
-    let (first, _, rows, issue) = output.advance_whole_rows(128, 1)
-    assert_eq(rows, 1)
-    assert_true(first.unwrap().batch is Some(_))
-    assert_true(issue is None)
-    assert_true(output.content_cid() is Err(InvalidState))
-    assert_true(output.logical_relation_cid() is Err(InvalidState))
-    if failure != "cancel" {
-      assert_eq(output.take_mirrored_payload(), Some(b"[{\"id\":1}"))
-      let (second, _, _, issue) = output.advance_whole_rows(128, 1)
-      if failure == "limit" {
-        assert_true(second is None)
-        assert_true(issue is Some(Output(_)))
-        assert_true(output.byte_refusal() is Some(_))
-      } else {
+    // A physical fragment can precede row completion, and the final bytes
+    // can drain after it. Keep the same work and row budget across polls.
+    let handoff = fn(expected : String) -> Unit raise {
+      let mut remaining = 128
+      let mut rows = 0
+      let mut received = ""
+      while received.length() < expected.length() {
+        assert_true(remaining > 0)
+        let (progress, used, advanced, issue) = output.advance_whole_rows(
+          remaining, 1,
+        )
         assert_true(issue is None)
-        assert_true(second.unwrap().batch is Some(_))
+        assert_true(used >= 0 && used <= remaining)
+        remaining -= used
+        rows += advanced
+        let part = progress.unwrap().batch
+        assert_true(used > 0 || part is Some(_))
+        assert_true(output.content_cid() is Err(InvalidState))
+        assert_true(output.logical_relation_cid() is Err(InvalidState))
+        if part is Some(chunk) {
+          let bytes = @utf8.encode(chunk)
+          assert_true(bytes.length() > 0 && bytes.length() <= 9)
+          received += chunk
+          if failure == "cancel" && received == expected {
+            break
+          }
+          assert_eq(output.take_mirrored_payload(), Some(bytes))
+          assert_true(output.take_mirrored_payload() is None)
+        }
+      }
+      assert_eq(received, expected)
+      assert_eq(rows, 1)
+    }
+    handoff("[{\"id\":1}")
+    if failure != "cancel" {
+      if failure == "limit" {
+        let (second, _, rows, issue) = output.advance_whole_rows(128, 1)
+        assert_true(second is None)
+        assert_eq(rows, 0)
+        assert_true(issue is Some(Output(_)))
+        assert_true(output.byte_refusal() is Some({ limit: 10, .. }))
+      } else {
+        handoff(",{\"id\":2}")
         assert_true(output.rows_complete().unwrap())
-        assert_eq(output.take_mirrored_payload(), Some(b",{\"id\":2}"))
         // The sink refuses the final write after the export has finished.
         // The save owner cancels this provisional handoff before publication.
         assert_eq(output.finish().unwrap(), "]")

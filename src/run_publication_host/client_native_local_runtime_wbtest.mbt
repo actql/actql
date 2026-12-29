@@ -322,6 +322,9 @@ test "packaged runtime joins the existing bounded selection without changing old
 }
 
 ///|
+let finite_runtime_installation_files : String = "[\"read.json\",\"run.json\",\"retention.json\",\"store.json\",\"runtime.json\",\"profile.json\",\"file-read.json\"]"
+
+///|
 test "finite packaged profile retains File and runtime within eight installation and ten Host selections" {
   let runtime = runtime_test_admit(runtime_test_manifest()).unwrap()
   let originals = client_native_local_finite_product_originals(
@@ -374,7 +377,7 @@ test "finite packaged profile retains File and runtime within eight installation
       8192,
       64,
     ),
-    "[\"read.json\",\"run.json\",\"retention.json\",\"store.json\",\"runtime.json\",\"profile.json\",\"file-read.json\"]",
+    finite_runtime_installation_files,
   )
 }
 
@@ -471,11 +474,15 @@ test "fresh Mock signing selection validates its Host original without staging a
     ),
     "key/initial-host-attestation",
   )
-  guard product_test_field(settings, ["installation_files"])
-    is @canonical.Array(files) else {
-    fail("installation originals missing")
-  }
-  assert_eq(@canonical.array_count(files), 8)
+  assert_eq(
+    @canonical.stringify_value(
+      product_test_field(settings, ["installation_files"]),
+      65536,
+      8192,
+      64,
+    ),
+    finite_runtime_installation_files,
+  )
   let account = @authorization.admit_account_configuration_json(
     product_test_original(originals, "account.json"),
   ).unwrap()
