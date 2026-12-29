@@ -84,7 +84,12 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
   let approval = if mock is None &&
     state.first._retained_models.length() == 1 &&
     target_recovery is None &&
-    self.resident_source is Some(_) {
+    self.configuration.sources.resident() is Some(resident) {
+    // Effect adoption uses these configured readers. The ordinary computation
+    // input selection does not populate a resident source for an Effect.
+    guard self.configuration.resident_source_current(self.capture, resident) else {
+      stop("LocalModelAuthorizationOriginalNotSelected")
+    }
     self.capture
     .selected_sdk_model_submission_approval_in_original_read(
       self.environment,
