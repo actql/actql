@@ -43,13 +43,15 @@ pub fn accept_charged_row_run_projected_page(RowRun, RowPageCharge, RowSourcePro
 
 pub fn accept_charged_row_run_values(RowRun, RowPageCharge, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int32, RowHostIssue]
 
-pub fn accept_keyed_row_page(RowSourceRead, Bytes) -> Result[Int32, RowSourceIssue]
+pub fn accept_file_row_response(FileRowResponse, Bytes) -> Result[RowPageCharge, RowHostIssue]
 
-pub fn accept_local_csv_whole_response(LocalCsvWholeResponse, Bytes) -> Result[Int32, LocalCsvWholeResponseIssue]
+pub fn accept_keyed_row_page(RowSourceRead, Bytes) -> Result[Int32, RowSourceIssue]
 
 pub fn accept_row_run_page(RowRun, Bytes) -> Result[Int32, RowHostIssue]
 
 pub fn accept_row_run_values(RowRun, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int32, RowHostIssue]
+
+pub fn admit_charged_local_csv_rows(LocalCsvWholeResponse, RowPageCharge, Bytes) -> Result[Int32, LocalCsvWholeResponseIssue]
 
 pub fn admit_relation_document(Bytes, RowPageLimits, Int32) -> Result[RelationDocument, RowSourceIssue]
 
@@ -89,13 +91,13 @@ pub fn begin_charged_row_run_listing_page(RowRun, RowPageCharge, Bytes, Int64) -
 
 pub fn begin_declared_keyed_row_read(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @sourceview_resolution.KeyedRowRequest, String, RowDeclaredView, RowPageLimits, Int32, @execution_relation.ValueLimits, @sourceview_resolution.RequestLimits, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[RowSourceRead, RowSourceIssue]
 
+pub fn begin_file_row_response(FileRowResponse) -> Result[Unit, RowHostIssue]
+
 pub fn begin_keyed_row_page(RowSourceRead, Bytes) -> Result[Unit, RowSourceIssue]
 
 pub fn begin_keyed_row_run(RowRun, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]
 
 pub fn begin_keyed_row_run_response_attempt(RowRun, RowKeyedAcquisition) -> Result[Unit, RowHostIssue]
-
-pub fn begin_local_csv_whole_response(LocalCsvWholeResponse) -> Result[Unit, LocalCsvWholeResponseIssue]
 
 pub fn begin_row_capture(RowRun) -> Result[Unit, RowHostIssue]
 
@@ -117,7 +119,11 @@ pub fn begin_row_run_with_page_limits(RowRun, RowPageLimits, Int32, reference_is
 
 pub fn bind_declared_file_read_profile(RowDeclaration, String, RowDeclaration, String, DeclaredFileReadFields) -> Result[RowDeclaration, RowMappingIssue]
 
+pub fn bind_input_response_original(RowInputAcquisition, RowDeclaration, @sourceview_resolution.SourceAcquisition) -> Result[RowResponseSelection, RowHostIssue]
+
 pub fn bind_installed_row_read_profile(RowDeclaration, String) -> Result[RowDeclaration, RowMappingIssue]
+
+pub fn bind_query_response_original(RowAcquisition, RowDeclaration, @query_planning.QueryRequirement) -> Result[RowResponseSelection, RowHostIssue]
 
 pub fn bind_row_run_response_borrow_cleanup(RowRunResponseBorrow, () -> Bool) -> Result[Unit, RowHostIssue]
 
@@ -209,7 +215,7 @@ pub fn export_row_original_read(@execution_relation.SuppliedRelationRead) -> Res
 
 pub fn extend_row_run_page_charge(RowRun, RowPageCharge, Bytes) -> Result[Unit, RowHostIssue]
 
-pub fn fail_local_csv_whole_response(LocalCsvWholeResponse, Int64?) -> Result[Unit, LocalCsvWholeResponseIssue]
+pub fn fail_file_row_response(FileRowResponse, Int64?) -> Result[Unit, RowHostIssue]
 
 pub fn find_relation_target_from_catalog_key(RelationTargetDocument, RowDeclaration, String) -> Result[RelationTargetRow?, RowSourceIssue]
 
@@ -282,6 +288,8 @@ pub fn local_file_store_declaration_wires(RowDeclaration) -> (String, String, St
 pub fn local_file_store_target_identity(RowDeclaration) -> LocalFileStoreTargetIdentity?
 
 pub fn measured_row_source_json(RowSourceCapture) -> (Int64, Int64, Int32)?
+
+pub fn new_file_row_response(RowRunResponseBorrow, Int32) -> FileRowResponse
 
 pub fn observe_relation_target(RelationTargetDocument, RowDeclaration, String, before_document? : @ref.Ref[@encode_core.EncodedDocument?]?) -> Result[RelationTargetRow, RowSourceIssue]
 
@@ -461,7 +469,7 @@ pub fn retain_row_captured_input_originals(Array[RowCapturedInput], @physical_re
 
 pub fn retain_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
 
-pub fn retire_local_csv_whole_response(LocalCsvWholeResponse, Int64?) -> Result[Unit, LocalCsvWholeResponseIssue]
+pub fn retire_file_row_response(FileRowResponse, Int64?) -> Result[Unit, RowHostIssue]
 
 pub fn retire_row_run_response_workspace(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]
 
@@ -474,6 +482,8 @@ pub fn row_acquisition_contracts_construction_capacity(Int32, Int32) -> @executi
 pub fn row_acquisition_contracts_retained_capacity(Int32, Int32, @query_planning.QueryEvidenceContracts) -> Int64?
 
 pub fn row_acquisition_execution_capacity(RowAcquisition) -> Int64
+
+pub fn row_acquisition_file_page(RowAcquisition) -> RowPageLimits?
 
 pub fn row_acquisition_is_listing(RowAcquisition) -> Bool
 
@@ -750,6 +760,10 @@ pub(all) enum FileListingLimit {
   GlobWork
   ListingWork
   ListingEvidence
+}
+
+pub struct FileRowResponse {
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

@@ -630,7 +630,37 @@ pub fn native_local_request_source_publication(
     None
   }
   let aliases = if sources is Some(files) {
-    collect_native_local_file_source_aliases(files.declarations, file_visible) catch {
+    let installed = files.site_rows()
+    let published_reader = (
+      source : LocalProjectMockSourceDeclaration,
+      resource,
+    ) => {
+      if !visible(source._retained_connection, resource) {
+        return false
+      }
+      // Ordinary rows use the same adopted registration as the Run. The
+      // existing keyed content and Effect declarations keep their own
+      // publication contracts.
+      if source._retained_rows.any(row => row.view.resource == resource) ||
+        source._retained_files.any(file => file.listing.resource == resource) {
+        source._retained_declaration.views
+        .iter()
+        .find_first(view => view.resource == resource)
+        is Some(view) &&
+        installed_site_checked_profile(
+          installed,
+          view.source_ref,
+          view.view_cid,
+        )
+        is Some(_)
+      } else {
+        true
+      }
+    }
+    collect_native_local_file_source_aliases(
+      files.declarations,
+      Some(published_reader),
+    ) catch {
       FilePreparationStop(issue) => return Err(issue)
     }
   } else {

@@ -56,7 +56,6 @@ export function prepareNativeRuntimeBundleLibraries() { return {}; }
 `);
 ports.set('./native-core-scoped-fixture.mjs', ports.get('./native-core-scoped-fixture.mjs') + `
 export function nativeCoreScopedFixture() { return {}; }
-export function nativeRelationFileCaptureFixture() { throw new Error('Unexpected relation capture'); }
 export function nativeCoreModelFrameFixture() { throw new Error('Unexpected Model frame'); }
 export function nativeRelationTargetIOFixture() { throw new Error('Unexpected relation target I/O'); }
 export function nativeRelationTargetIOLineageFixture() { throw new Error('Unexpected relation lineage'); }

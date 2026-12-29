@@ -14,6 +14,7 @@ pub(all) struct LocalProjectMockEffectSourceInput {
   _retained_input : @local.ClientInstalledEffectSourceInput
   _retained_bounds : @rows.RowInputLimits
   _retained_reader : LocalProjectMockEffectReader
+  _retained_site : NativeLocalSiteSources
 }
 
 ///|
@@ -47,6 +48,7 @@ pub fn prepare_native_local_file_effect_sources(
   }
   guard installed is Some((declarations, listings)) else { return None }
   let selected = []
+  let site = native_local_project_file_sources(declarations, listings).site_rows()
   for index in 0..<count {
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
       is Some(coordinates) &&
@@ -119,16 +121,19 @@ pub fn prepare_native_local_file_effect_sources(
       _retained_input: input,
       _retained_bounds: bounds,
       _retained_reader: reader,
+      _retained_site: site,
     })
   }
   Some(selected)
 }
 
 ///|
-pub(all) enum NativeLocalFileEffectSourceIssue {
-  Route
-  Read(@local.ClientInstalledManagedRunIssue)
-  Physical(@row_file.NativeRelationFileFailure)
+pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
+  Advance(@row_file.NativeRelationFileIssue)
+  InputUnavailable
+  SiteRefused(NativeLocalSourceReadFailure)
+  KeyedSource(NativeClientSourceWorkIssue)
+  CatalogRefused(@resident.ResidentSourceComputeIssue)
 }
 
 ///|
@@ -173,7 +178,11 @@ fn select_native_local_effect_site_sources(
     guard @host.client_direct_acquisition_occurrence_subject(direct, index)
       is Some(subject) &&
       @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
-      site.checked_profile(facts.source_ref, facts.source_contract_cid)
+      installed_site_checked_profile(
+        site,
+        facts.source_ref,
+        facts.source_contract_cid,
+      )
       is Some(profile) &&
       @rows.row_declaration_view(profile.declaration, facts.source_ref)
       is Some(view) &&
@@ -656,9 +665,7 @@ pub struct NativeLocalFileEffectSources {
     @credential_resource.NativeReturnedSourceReadGrant,
   ]
   source_failures : Array[@row_file.NativeRelationFileFailure]
-  source_reads : Array[
-    @checkpoint.EffectReadGate[@local.ClientInstalledSourceRead],
-  ]
+  row_captures : Array[@rows.RowSourceCapture]
   captured_inputs : Array[@rows.RowCapturedInput]
   input_originals : Array[NativeLocalFileEffectSourceOriginal]
 }
@@ -674,7 +681,7 @@ pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
     site_returns: [],
     returned_source_credentials: [],
     source_failures: [],
-    source_reads: [],
+    row_captures: [],
     captured_inputs: [],
     input_originals: [],
   }
@@ -717,249 +724,6 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
       })
     },
   )
-}
-
-///|
-/// Retain the checked Source Read before the physical constructor can fail.
-pub fn NativeLocalFileEffectSources::open(
-  self : Self,
-  compilation : NativeLocalEffectCompilation,
-  run : @local.ClientInstalledManagedRun,
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  index : Int32,
-  root_primitives? : @filesystem.LocalRootPrimitives,
-) -> Result[
-  @row_file.NativeRelationFileCapture,
-  NativeLocalFileEffectSourceIssue,
-] {
-  guard compilation._retained_sources.get(index) is Some(selected) else {
-    return Err(Route)
-  }
-  let slot = selected._retained_slot
-  let prepared = compilation.materials.prepared
-  let request = compilation.request
-  let declaration = selected._retained_source._retained_declaration
-  let capture = match
-    @local.installed_effect_managed_source_input_kind(
-      run, prepared, request, slot,
-    ) {
-    Ok(WholeSourceInput) => {
-      let (read, source, acquisition, capacity) = match
-        @local.begin_installed_effect_managed_whole_source_read(
-          run, prepared, request, declaration, slot,
-        ) {
-        Ok(original) => original
-        Err(issue) => return Err(Read(issue))
-      }
-      self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
-      self.input_originals.push(WholeEffectInput(source, acquisition))
-      match selected._retained_reader {
-        Rows(binding) =>
-          binding.provider.open_managed_rows(
-            arena,
-            execution,
-            declaration,
-            read,
-            WholeRows(capacity),
-            "native-mock-records",
-            binding._retained_selection,
-            binding.limits,
-            root_primitives?,
-          )
-        Files(_, listing) =>
-          @row_file.prepare_native_managed_relation_file_listing_capture(
-            arena,
-            execution,
-            read,
-            capacity,
-            listing,
-            "native-mock-files",
-            root_primitives?,
-          )
-      }
-    }
-    Ok(QuerySourceInput) => {
-      guard selected._retained_reader is Rows(binding) else {
-        return Err(Route)
-      }
-      let (read, _, acquisition, _) = match
-        @local.begin_installed_effect_managed_source_read(
-          run, declaration, slot,
-        ) {
-        Ok(original) => original
-        Err(issue) => return Err(Read(issue))
-      }
-      self.source_reads.push(@checkpoint.EffectReadGate::hold(read))
-      self.input_originals.push(
-        QueryEffectInput(acquisition, selected._retained_bounds),
-      )
-      binding.provider.open_managed_rows(
-        arena,
-        execution,
-        declaration,
-        read,
-        QueryRows(acquisition),
-        "native-mock-records",
-        binding._retained_selection,
-        binding.limits,
-        root_primitives?,
-      )
-    }
-    Err(issue) => return Err(Read(issue))
-  }
-  match capture {
-    Err(failure) => {
-      self.source_failures.push(failure)
-      Err(Physical(failure))
-    }
-    Ok(capture) => {
-      self.sources.push(capture)
-      Ok(capture)
-    }
-  }
-}
-
-///|
-pub fn NativeLocalFileEffectSources::advance(
-  self : Self,
-  capture : @row_file.NativeRelationFileCapture,
-) -> Result[Bool, @row_file.NativeRelationFileIssue] {
-  match capture.advance(31) {
-    Err(issue) => {
-      self.source_failures.push(issue)
-      Err(issue.issue())
-    }
-    Ok(done) => Ok(done)
-  }
-}
-
-///|
-pub fn NativeLocalFileEffectSources::retain_input(
-  self : Self,
-  capture : @row_file.NativeRelationFileCapture,
-) -> Unit? {
-  guard capture.capture() is Ok(original) &&
-    @rows.row_capture_input(original) is Some(input) else {
-    return None
-  }
-  self.captured_inputs.push(input)
-  Some(())
-}
-
-///|
-pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
-  SourceUnavailable
-  Open(NativeLocalFileEffectSourceIssue)
-  Advance(@row_file.NativeRelationFileIssue)
-  InputUnavailable
-  SiteRefused(NativeLocalSourceReadFailure)
-  KeyedSource(NativeClientSourceWorkIssue)
-  CatalogRefused(@resident.ResidentSourceComputeIssue)
-}
-
-///|
-/// Capture each checked input under its original Run. Authorization brackets
-/// the physical read, and progress observes that same attempt between quanta.
-pub fn NativeLocalFileEffectSources::capture_all(
-  self : Self,
-  compilation : NativeLocalEffectCompilation,
-  run : @local.ClientInstalledManagedRun,
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  authorize~ : (String, String) -> Unit raise,
-  progress~ : () -> Unit raise,
-  observe_open? : () -> Unit,
-  open_in_request~ : (
-    () -> @row_file.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue,
-  ) -> @row_file.NativeRelationFileCapture raise,
-  with_request~ : (() -> Unit raise NativeLocalFileEffectAcquisitionIssue) -> Unit raise,
-  root_primitives? : @filesystem.LocalRootPrimitives,
-) -> Unit raise {
-  for index in 0..<compilation._retained_sources.length() {
-    self.capture_at(
-      compilation,
-      run,
-      index,
-      arena,
-      execution,
-      authorize~,
-      progress~,
-      observe_open?,
-      open_in_request~,
-      with_request~,
-      root_primitives?,
-    )
-  }
-}
-
-///|
-fn NativeLocalFileEffectSources::capture_at(
-  self : Self,
-  compilation : NativeLocalEffectCompilation,
-  run : @local.ClientInstalledManagedRun,
-  index : Int32,
-  arena : @arena.InstalledArenaHost,
-  execution : @arena.InstalledArenaRetainedExecution,
-  authorize~ : (String, String) -> Unit raise,
-  progress~ : () -> Unit raise,
-  observe_open? : () -> Unit,
-  open_in_request~ : (
-    () -> @row_file.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue,
-  ) -> @row_file.NativeRelationFileCapture raise,
-  with_request~ : (() -> Unit raise NativeLocalFileEffectAcquisitionIssue) -> Unit raise,
-  root_primitives? : @filesystem.LocalRootPrimitives,
-) -> Unit raise {
-  guard compilation._retained_sources.get(index) is Some(selected) else {
-    raise NativeLocalFileEffectAcquisitionIssue::SourceUnavailable
-  }
-  let resource = match selected._retained_reader {
-    Rows(binding) => binding.view.resource
-    Files(file, listing) => {
-      guard file._retained_listings
-        .iter()
-        .find_first(pair => physical_equal(pair.0, listing))
-        is Some((_, original)) else {
-        raise NativeLocalFileEffectAcquisitionIssue::SourceUnavailable
-      }
-      original.listing.resource
-    }
-  }
-  let connection = selected._retained_source._retained_connection
-  authorize(connection, resource)
-  let capture = open_in_request(() => {
-    match
-      self.open(compilation, run, arena, execution, index, root_primitives?) {
-      Ok(capture) => capture
-      Err(issue) => raise NativeLocalFileEffectAcquisitionIssue::Open(issue)
-    }
-  })
-  let mut done = false
-  let advance = () => {
-    match self.advance(capture) {
-      Ok(complete) => done = complete
-      Err(issue) => raise NativeLocalFileEffectAcquisitionIssue::Advance(issue)
-    }
-  }
-  progress()
-  with_request(() => {
-    // The first successful advance opens this occurrence's physical input.
-    // The existing observation callback defers delivery until the Read returns.
-    advance()
-    if observe_open is Some(observe) {
-      observe()
-    }
-  })
-  while !done {
-    progress()
-    with_request(advance)
-  }
-  authorize(connection, resource)
-  with_request(() => {
-    guard self.retain_input(capture) is Some(_) else {
-      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-    }
-  })
 }
 
 ///|
@@ -1100,7 +864,13 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
     Err(issue) => raise issue
   }
   if observed.failure is Some(issue) {
-    raise NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue)
+    match issue {
+      FileResponse(cause) =>
+        raise NativeLocalFileEffectAcquisitionIssue::Advance(cause)
+      FileFilesystem(cause) if source.profile.file_geometry is Some(_) =>
+        raise NativeLocalFileEffectAcquisitionIssue::Advance(Filesystem(cause))
+      _ => raise NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue)
+    }
   }
   guard observed.capture is Some(capture) &&
     @rows.row_capture_input(capture) is Some(input) else {
@@ -1108,6 +878,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
   }
   self.acquisition.input_originals.push(original)
   self.acquisition.captured_inputs.push(input)
+  self.acquisition.row_captures.push(capture)
 }
 
 ///|
@@ -1272,28 +1043,14 @@ pub fn NativeLocalFileEffectSources::close_captures(
 }
 
 ///|
-pub fn NativeLocalFileEffectSources::return_reads(
-  self : Self,
-) -> Result[Unit, @local.ClientInstalledSourceReadIssue] {
-  for read in self.source_reads {
-    match
-      read.release((original, _) => {
-        @local.retire_installed_source_read(original).map(_ => true)
-      }) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-  }
-  Ok(())
-}
-
-///|
 pub fn NativeLocalFileEffectSources::release_capture_aliases(
   self : Self,
 ) -> Unit {
   self.registered_site = None
   self.sources.clear()
   self.sources.shrink_to_fit()
+  self.row_captures.clear()
+  self.row_captures.shrink_to_fit()
   self.captured_inputs.clear()
   self.captured_inputs.shrink_to_fit()
   self.input_originals.clear()

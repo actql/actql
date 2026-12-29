@@ -272,6 +272,21 @@ test "listing cumulative ceilings fail under their own quantity without publishi
     )
     is Err(ListingProtocol),
   )
+  let advancing = listing_read_fixture()
+  begin_row_listing_request(advancing, None, 0L).unwrap()
+  begin_row_source_listing_page(
+    advancing,
+    listing_page("[{\"id\":1}]", None, None),
+    1L,
+  ).unwrap()
+  assert_true(
+    advance_row_source_listing_page(advancing, 1, 3L)
+    is Ok(ListingPageContinue(_)),
+  )
+  assert_true(
+    advance_row_source_listing_page(advancing, 1, 2L) is Err(ListingProtocol),
+  )
+  assert_true(@execution.finish_admitted_input(advancing.input) is Err(_))
   let unresolved = listing_read_fixture(limits=[("max_listing_items", 3L)])
   assert_true(
     begin_row_listing_request(unresolved, None, 0L)

@@ -740,7 +740,6 @@ fn NativeRelationFileCapture::retire_keyed_content_construction(
     self.rejected_reader is None &&
     self.observation is None &&
     self.document is None &&
-    self.target is None &&
     self.content is Some(original) &&
     physical_equal(original, content) &&
     self.ledger is Some(ledger) &&
@@ -752,7 +751,6 @@ fn NativeRelationFileCapture::retire_keyed_content_construction(
   self.bytes = None
   self.charge = None
   self.response_provider = None
-  self.declaration = None
   self.selection = None
   match
     @resources.shrink_capacity_reservation(

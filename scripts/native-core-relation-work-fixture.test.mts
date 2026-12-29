@@ -5,11 +5,10 @@ import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {nativeCoreScopedAllocationProfile, nativeRelationWorkTestFile, nativeScopedTestFiles}
+import {nativeCoreScopedAllocationProfile, nativeScopedTestFiles}
   from './native-core-test-selection.mjs';
-import {nativeRelationOriginalWorkFixture, nativeRelationWorkBackingBytes,
-  nativeRelationWorkInputVariant, nativeRelationWorkModes, prepareNativeCoreRelationRuntime,
-  provisionNativeRelationBacking, runNativeRelationInputEmitter, selectNativeRelationBundle,
+import {prepareNativeCoreRelationRuntime,
+  runNativeRelationInputEmitter, selectNativeRelationBundle,
   verifyNativeRelationProducerInputs}
   from './native-core-relation-work-fixture.mjs';
 
@@ -32,19 +31,15 @@ function bundleMetadata(target: string) {
   return {components, bundle};
 }
 
-test('Native relation Work selects only its exact scoped file without moving Local allocation profiles', () => {
-  assert(nativeScopedTestFiles.includes(nativeRelationWorkTestFile));
-  assert.equal(nativeScopedTestFiles.filter(file => file === nativeRelationWorkTestFile).length, 1);
-  assert.equal(nativeCoreScopedAllocationProfile(nativeRelationWorkTestFile), 'scoped-review-values');
+test('Native request Effect selects its exact scoped file without moving Local allocation profiles', () => {
   const requestEffect = 'src/platform_native/client_host/native_test/request_effect_test.mbt';
   assert.equal(nativeScopedTestFiles.filter(file => file === requestEffect).length, 1);
   assert.equal(nativeCoreScopedAllocationProfile(requestEffect), 'scoped-review-values');
-  for (const file of ['src/platform_native/relation_file_work_tests/unrelated_test.mbt',
-    'src/platform_native/client_host/local_store_execution_wbtest.mbt',
+  for (const file of ['src/platform_native/client_host/local_store_execution_wbtest.mbt',
     'src/cmd/native_client/local_command_business_wbtest.mbt'])
     assert.equal(nativeCoreScopedAllocationProfile(file), 'runtime-values');
   for (const file of ['src/platform_native/installed_arena_control/original_read_consumer_scoped_wbtest.mbt',
-    'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt'])
+    'src/platform_native/installed_arena_control/retained_execution_physical_scoped_wbtest.mbt'])
     assert.equal(nativeCoreScopedAllocationProfile(file), 'scoped-review-values');
 });
 
@@ -134,71 +129,4 @@ test('Native relation Common emitter is bounded, nonzero, JS-only setup with exp
   assert.throws(() => runNativeRelationInputEmitter('/checkout', '/new/target',
     {ACTQL_TEST_NATIVE_RELATION_CONFIGURATION_INPUTS: 'relative'}, {}, execute, 300));
   assert.equal(calls.length, 1);
-});
-
-function configuration(root: string) {
-  mkdirSync(root, {mode: 0o700});
-  // File-preservation ports only. They are not runtime/configuration admission.
-  for (const name of ['account', 'environment', 'records', 'row-declaration', 'run', 'runtime'])
-    writeFileSync(join(root, name + '.json'), `original ${name}`, {flag: 'wx', mode: 0o600});
-}
-
-test('Native relation refusal modes preserve canonical inputs except the exact Source Account change', () => {
-  const expected = ['positive', 'run-only', 'wrong-connection', 'wrong-resource',
-    'short-capacity', 'foreign-declaration', 'wrong-selection', 'source-incomplete'];
-  assert.deepEqual(nativeRelationWorkModes, expected);
-  assert(Object.isFrozen(nativeRelationWorkModes));
-  for (const mode of ['positive', 'short-capacity', 'foreign-declaration', 'wrong-selection', 'source-incomplete'])
-    assert.equal(nativeRelationWorkInputVariant(mode), 'positive');
-  for (const mode of ['run-only', 'wrong-connection', 'wrong-resource'])
-    assert.equal(nativeRelationWorkInputVariant(mode), mode);
-  const native = readFileSync(new URL('../src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt', import.meta.url), 'utf8');
-  for (const mode of expected) assert(native.includes(`mode == "${mode}"`));
-  // A mode is an expected original refusal, never a skipped or accepted case.
-  assert(native.includes('assert_eq(original_entry.usage().attempts, 0)'));
-  assert(native.includes('assert_eq(original_entry.usage().transferred_bytes, 0L)'));
-  assert.match(native, /mode == "foreign-declaration" \{\s*\/\/[^\n]+\s*assert_true\(\s*failure\.issue\(\) is OriginalOperation\(AuthorizationDenied\)/u);
-  assert.match(native, /assert_eq\(mode, "wrong-selection"\)\s*assert_true\(\s*failure\.issue\(\) is RelationFile\(@row_file\.ForeignOriginal\)/u);
-});
-
-test('unknown Native relation modes refuse before touching a fresh or initialized namespace', async t => {
-  const base = namespace(t);
-  for (const mode of ['', 'skip', 'wrong-resource ', undefined, null]) {
-    assert.throws(() => nativeRelationWorkInputVariant(mode), /Unknown Native relation Work mode/u);
-  }
-  for (const initialized of [false, true]) {
-    const root = join(base, initialized ? 'initialized' : 'fresh');
-    mkdirSync(root, {mode: 0o700});
-    if (initialized) writeFileSync(join(root, 'state'), 'original', {flag: 'wx', mode: 0o600});
-    await assert.rejects(nativeRelationOriginalWorkFixture(root, {} as Parameters<typeof nativeRelationOriginalWorkFixture>[1], {mode: 'skip'}),
-      /Unknown Native relation Work mode/u);
-    assert.deepEqual(readdirSync(root), initialized ? ['state'] : []);
-    if (initialized) assert.equal(readFileSync(join(root, 'state'), 'utf8'), 'original');
-  }
-});
-
-test('Native relation backing owns exactly 768 MiB without resetting initialized input or config bytes', t => {
-  const root = join(namespace(t), 'input'); configuration(root);
-  provisionNativeRelationBacking(root);
-  const backing = statSync(join(root, 'backing'));
-  assert.equal(backing.size, nativeRelationWorkBackingBytes);
-  assert.equal(backing.size, 805306368);
-  assert.equal(backing.mode & 0o777, 0o600);
-  assert.equal(backing.nlink, 1);
-  writeFileSync(join(root, 'backing'), 'initialized marker');
-  assert.throws(() => provisionNativeRelationBacking(root));
-  assert.equal(readFileSync(join(root, 'backing'), 'utf8'), 'initialized marker');
-  assert.equal(readFileSync(join(root, 'records.json'), 'utf8'), 'original records');
-});
-
-test('Native relation backing refuses foreign aliases, broad roots, and partial inputs', t => {
-  const base = namespace(t), root = join(base, 'input'); configuration(root);
-  const alias = join(base, 'alias'); symlinkSync(root, alias);
-  assert.throws(() => provisionNativeRelationBacking(alias));
-  chmodSync(root, 0o750);
-  assert.throws(() => provisionNativeRelationBacking(root));
-  chmodSync(root, 0o700);
-  rmSync(join(root, 'account.json'));
-  assert.throws(() => provisionNativeRelationBacking(root));
-  assert.equal(existsSync(join(root, 'backing')), false);
 });

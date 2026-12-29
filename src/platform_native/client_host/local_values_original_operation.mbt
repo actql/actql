@@ -15,11 +15,6 @@ priv enum NativeLocalWorkSourceOriginal {
     @local.ClientInstalledManagedRun,
     Array[NativeRelationFileWholeSource],
   )
-  RelationFile(
-    @rows.RowDeclaration,
-    @planning.QueryRequirement,
-    @rows.RowAcquisition,
-  )
 }
 
 ///|
@@ -1230,24 +1225,6 @@ fn authorize_native_local_work_source(
       NativeLocalManagedFileSources::WholeSet(sources).authorize(
         principal, connection, authorize,
       )
-    RelationFile(declaration, requirement, acquisition) => {
-      guard @rows.check_row_acquisition_original(
-          acquisition, declaration, requirement,
-        )
-        is Ok(_) &&
-        @rows.row_source_target(declaration, requirement) is Ok((resource, _)) else {
-        return Err(OtherDenied)
-      }
-      authorize(
-        {
-          principal,
-          connection: declaration.connector_id,
-          resource,
-          operation: "read",
-        },
-        None,
-      )
-    }
   }
 }
 
@@ -1285,7 +1262,6 @@ fn NativeLocalManagedFileSources::authorize(
         }
         let (read_connection, site_account) = match source.physical {
           SiteRow(_, original, _, _) => (original.connection, Some(original))
-          FileRow(_, _, _) => (declaration.connector_id, None)
           CatalogQuery(_) => return Err(OtherDenied)
         }
         let requirement = @rows.row_acquisition_requirement(acquisition)
@@ -1336,12 +1312,6 @@ fn NativeLocalManagedFileSources::authorize(
             (original.connection, resource, Some(original))
           CatalogInput(binding) => (connection, binding.source.source_ref, None)
           CapturedCatalogInput(source_ref, _) => (connection, source_ref, None)
-          FileInput(_, _, _, _) => {
-            guard source.declaration is Some(declaration) else {
-              return Err(OtherDenied)
-            }
-            (declaration.connector_id, resource, None)
-          }
         }
         guard source.matches_original(acquisition) else {
           return Err(OtherDenied)

@@ -179,7 +179,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
         .bind(prepared => {
           guard prepared is Some(_) &&
             self.project_site is Some(original) &&
-            original.supplies_model_input(
+            installed_site_supplies_model_input(
+              original,
               recovery.plan.compiled.owner,
               project_listing_only=true,
             ) else {
@@ -218,7 +219,10 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
           HttpsSite(_) => {
             guard native_file_model_content(materials.compilation) is Some(_) &&
               site is Some(original) &&
-              original.supplies_model_input(recovery.plan.compiled.owner) else {
+              installed_site_supplies_model_input(
+                original,
+                recovery.plan.compiled.owner,
+              ) else {
               return Err(WholeModelFile(RecoveredFileSelection))
             }
             Ok(SiteModelSource(original))
@@ -505,7 +509,6 @@ fn NativeClientRelationFileWork::whole_file_evidence_input(
         Some(source) => Ok((source, None))
         None => Err(FileWorkSourceBinding)
       }
-    Single(_) => Err(FileWorkSourceBinding)
   }
 }
 

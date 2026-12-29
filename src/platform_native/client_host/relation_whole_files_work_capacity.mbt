@@ -89,7 +89,7 @@ pub fn native_relation_whole_files_work_control_capacity(
     is Some(wrappers) else {
     return None
   }
-  let mut retained = if model {
+  let retained = if model {
     guard @execution.checked_preparation_add_product(
         fixed, native_whole_model_start_control_bytes, 1L,
       )
@@ -99,23 +99,6 @@ pub fn native_relation_whole_files_work_control_capacity(
     value
   } else {
     fixed
-  }
-  for input in sources {
-    guard input.physical is FileInput(provider, selection, limits, _) else {
-      continue
-    }
-    guard @row_file.native_relation_file_caller_preparation_inventory(
-        selection,
-        limits,
-        prepared_provider=Some(provider),
-      )
-      is Some(units) &&
-      @execution.preparation_representation_cost(units) is Some(bytes) &&
-      @execution.checked_preparation_add_product(retained, bytes, 1L)
-      is Some(next) else {
-      return None
-    }
-    retained = next
   }
   guard @execution.checked_preparation_add_product(retained, vectors, 1L)
     is Some(base) &&
@@ -166,40 +149,14 @@ pub fn native_relation_whole_files_entry_read_capacity(
     is Some(executing) else {
     return None
   }
-  let mut r = retained
-  let mut e = executing
-  for source in sources {
-    guard source.physical is FileInput(_, selection, _, _) else { continue }
-    guard native_relation_file_entry_read_control_capacity(
-        selection,
-        prepared_diagnostic=true,
-      )
-      is Some(entry) &&
-      @execution.checked_preparation_add_product(
-        r,
-        @execution.execution_capacity_retained_bytes(entry),
-        1L,
-      )
-      is Some(nr) &&
-      @execution.checked_preparation_add_product(
-        e,
-        @execution.execution_capacity_execution_bytes(entry),
-        1L,
-      )
-      is Some(ne) else {
-      return None
-    }
-    r = nr
-    e = ne
-  }
   guard @execution.checked_preparation_add_product(
-      r,
+      retained,
       @execution.execution_capacity_retained_bytes(backing),
       1L,
     )
     is Some(r) &&
     @execution.checked_preparation_add_product(
-      e,
+      executing,
       @execution.execution_capacity_execution_bytes(backing),
       1L,
     )

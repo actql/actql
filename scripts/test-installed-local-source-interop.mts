@@ -19,6 +19,8 @@ import {runInstalledSaveCancellationReplay} from './native-save-cancellation-sce
 import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
+import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
+import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore} from './fixtures/installed-project-file-store.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
@@ -67,7 +69,7 @@ assert(duckdbLibrary && extra.length === 0 &&
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
-    selection === '--project-model-approval'),
+    selection === '--project-model-approval' || selection === '--local-file-predicates'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -1852,7 +1854,7 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
-const [directory, program, expectedFile, action, handoff, projectRoot] = process.argv.slice(1);
+const [directory, program, expectedFile, action, handoff, projectRoot, checkRunnable] = process.argv.slice(1);
 const expected = JSON.parse(await readFile(expectedFile, 'utf8'));
 const small = action === 'small';
 if (projectRoot) process.chdir(projectRoot);
@@ -1906,6 +1908,7 @@ try {
     const sql = await readFile(program, 'utf8');
     const checked = await client.check(sql, {kind: 'text', format: 'sql', scope: 'bound_input'});
     assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
+    if (checkRunnable) assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
     const submissionRef = client.newSubmission();
     const run = await client.startSource(sql, {format: 'sql', submissionRef});
     const runId = await terminal(run, small);
@@ -2058,6 +2061,127 @@ async function checkInstalledProjectQuery(
     report.push({case: name, layout, runs: originals.map(({runId}) => runId),
       rows: expected.length, physicalStop: 'confirmed', coldAddedStarts: 0});
   }
+}
+
+const localFilePredicateInputs = ['csv', 'declared-json', 'mock'] as const;
+type LocalFilePredicateInput = typeof localFilePredicateInputs[number];
+
+async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, root: string) {
+  if (kind === 'declared-json') {
+    const source = await writeFiniteValuesOperatorFixture({
+      artifactDirectory: platformPackage, artifact, directory: root,
+      resultName: 'main',
+    });
+    const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
+    const account = JSON.parse(await readFile(join(source, 'account.json'), 'utf8'));
+    const text = {type: 'string', nullable: false};
+    await writeDeclaredQuerySource({source, directory: root,
+      local: config.native.local, account, connection: 'records',
+      sources: [
+        {resource: 'usage', alias: 'records.usage', identity: 'account_id',
+          schema: {account_id: text, active_users: {type: 'int64', nullable: false}, trend: text},
+          facts: {relation_keys: {candidate_keys: [['account_id']]}}, rows: predicateUsage},
+        {resource: 'accounts', alias: 'records.accounts', identity: 'id',
+          schema: {id: text, name: text}, facts: {relation_keys: {candidate_keys: [['id']]}}, rows: predicateAccounts},
+      ],
+    });
+    account.entries.sort((a: {entry_id: string}, b: {entry_id: string}) => a.entry_id.localeCompare(b.entry_id));
+    await writeFile(join(source, 'config.json'), canonicalText(config));
+    await writeFile(join(source, 'account.json'), canonicalText(account));
+    const readInstallation = JSON.parse(await readFile(join(source, 'read-installation.json'), 'utf8'));
+    const {data_policy_cids: _, ...resultRead} = readInstallation.native.result_read;
+    readInstallation.native.result_read = {...resultRead, accepted_run_policy: true, result_names: ['main']};
+    await writeFile(join(source, 'read-installation.json'), canonicalText(readInstallation));
+    return {state: root, nativeOptions: ['--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+      '--input-root', root],
+      inputFiles: [join(root, 'query-source.json')]};
+  }
+  const state = join(root, '.actql');
+  const configuration = join(root, 'actql.config.json');
+  if (kind === 'mock') {
+    return {state, nativeOptions: ['--mode', 'local', '--config', configuration, '--state-dir', state],
+      inputFiles: [join(root, 'mock/data.json')]};
+  }
+
+  const data = join(root, 'data');
+  await mkdir(data, {mode: 0o700});
+  const usage = join(data, 'usage.csv');
+  const accounts = join(data, 'accounts.csv');
+  await Promise.all([
+    writeFile(configuration, canonicalText({version: 'actql-config/0.1', connectors: './connectors.json',
+      model_tasks: './model-tasks.json', state_dir: './.actql'})),
+    writeFile(join(root, 'connectors.json'), canonicalText({version: 'actql-connectors/0.1', connections: {
+      records: {connector: 'local', root: './data', tables: {
+        usage: {path: 'usage.csv', columns: {account_id: 'string', active_users: 'int64', trend: 'string'}, key: ['account_id']},
+        accounts: {path: 'accounts.csv', columns: {id: 'string', name: 'string'}, key: ['id']},
+      }},
+    }})),
+    writeFile(join(root, 'model-tasks.json'), canonicalText({version: 'actql-model-tasks/0.1', tasks: {}, providers: {}})),
+    writeFile(usage, 'account_id,active_users,trend\n' +
+      predicateUsage.map(row => [row.account_id, row.active_users, row.trend].join(',')).join('\n') + '\n'),
+    writeFile(accounts, 'id,name\n' + predicateAccounts.map(row => [row.id, row.name].join(',')).join('\n') + '\n'),
+  ]);
+  return {state, nativeOptions: ['--mode', 'local', '--config', configuration, '--state-dir', state],
+    inputFiles: [usage, accounts]};
+}
+
+async function checkLocalFilePredicates(full = false) {
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  const failures: Error[] = [];
+  for (const kind of localFilePredicateInputs) {
+    const queries = kind === 'mock'
+      ? localSourcePredicateCases('snowflake.usage_30d', 'salesforce.accounts')
+      : localSourcePredicateCases('records.usage', 'records.accounts');
+    for (const query of queries) {
+      if (!full && query.name !== 'integer' && query.name !== 'join') continue;
+      const label = 'local-predicate-' + kind + '-' + query.name;
+      try {
+        const root = join(scratch.path, label);
+        const home = join(scratch.path, label + '-home');
+        await mkdir(home, {mode: 0o700});
+        const env: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+        if (kind === 'mock') {
+          child([cli, 'init', '--template', 'churn-risk-mock', root], scratch.path, env, label + '-init');
+        } else if (kind === 'csv') {
+          await mkdir(root, {mode: 0o700});
+        }
+        const {state, nativeOptions, inputFiles} = await prepareLocalFilePredicateInput(kind, root);
+        const native = (...args: string[]): ReturnType<typeof child> => child([cli, ...nativeOptions, ...args], root, env, label + '-' + args[0]);
+        native('adopt');
+        const program = join(root, 'predicate.sql');
+        const expected = join(root, 'expected-values.json');
+        await writeFile(program, query.sql);
+        await writeFile(expected, JSON.stringify(query.rows));
+        const checked = JSON.parse(native('check', '--format', 'sql', '--program-file', basename(program), '--json').stdout);
+        assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
+        assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
+        const submitted = native('run', '--format', 'sql', '--program-file', basename(program), '--json');
+        const result: RunState = JSON.parse(submitted.stdout);
+        assert.equal(result.status, 'succeeded', JSON.stringify(result));
+        assert.equal(result.control?.physical_stop, 'confirmed');
+        const handoff = join(root, 'sdk-result.json');
+        const sdk = child(['--input-type=module', '-e', localProjectCsvExtent, state, program, expected,
+          'submit', handoff, '', 'runnable'], consumer, env, label + '-sdk');
+        const original = JSON.parse(await readFile(handoff, 'utf8'));
+        assert.notEqual(original.runId, result.run_id);
+        for (const input of inputFiles) await rename(input, input + '.withheld');
+        const output = native('result', result.run_id, '--result', 'main', '--format', 'jsonl');
+        assert.notEqual(output.pid, submitted.pid);
+        assert.deepEqual(output.stdout.trimEnd().split('\n').filter(Boolean).map(line => JSON.parse(line)), query.rows);
+        await writeFile(handoff, JSON.stringify([original]));
+        const cold = child(['--input-type=module', '-e', localProjectCsvExtent, state, program, expected,
+          'cold', handoff], consumer, env, label + '-cold-sdk');
+        assert.notEqual(cold.pid, sdk.pid);
+        assert.deepEqual(JSON.parse(cold.stdout), {reopened: 1, rows: query.rows.length, addedStarts: 0});
+        report.push({case: label, cli: result.run_id, sdk: original.runId,
+          orderedRows: query.rows, physicalStop: 'confirmed', coldAddedStarts: 0});
+      } catch (cause) {
+        failures.push(new Error(label, {cause}));
+      }
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Installed Local File predicate checks failed');
 }
 
 async function checkLocalProjectCsvExtent() {
@@ -4556,7 +4680,7 @@ async function checkInstalledSourceInterop() {
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(),
     checkInitialFragmentWorkRefusal(),
-    checkInstalledLeftJoins(), checkProjectCsvBindings(), checkProjectRequestLookup(), checkProjectFileCancelReadRace(),
+    checkInstalledLeftJoins(), checkProjectCsvBindings(), checkLocalFilePredicates(), checkProjectRequestLookup(), checkProjectFileCancelReadRace(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),
     checkHttpsFailedAcquisition(), checkHttpsInitialRefusalDisclosure(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
@@ -4654,6 +4778,8 @@ try {
     await checkProjectModelApproval();
   } else if (selection === '--project-csv-bindings') {
     await checkProjectCsvBindings();
+  } else if (selection === '--local-file-predicates') {
+    await checkLocalFilePredicates(true);
   } else if (selection === '--project-file-cancel-read-race') {
     await checkProjectFileCancelReadRace();
   } else if (selection === '--project-request-lookup') {

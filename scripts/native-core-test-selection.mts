@@ -110,9 +110,6 @@ export function selectNativeCoreTestProfiles(repository: string, args: readonly 
   return {selection, partitionInfo};
 }
 
-export const nativeRelationWorkTestFile =
-  'src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt';
-
 export const nativeNonModelEntryTestFile =
   'src/platform_native/installed_arena_control/nonmodel_entry_original_physical_scoped_wbtest.mbt';
 
@@ -129,12 +126,6 @@ export const nativeRelationTargetIOLineageTestFile =
 
 export const nativeClientFileResponseTestFile =
   'src/platform_native/client_host/run_effect_file_response_wbtest.mbt';
-
-// Both consume the same original file/Backing namespace constructor.
-export const nativeRelationCaptureTestFiles = Object.freeze([
-  'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt',
-  'src/platform_native/row_source/listing_capture_physical_scoped_wbtest.mbt',
-]);
 
 const nativeRequestEffectHandoffTestFile =
   'src/platform_native/client_host/native_test/request_effect_test.mbt';
@@ -186,7 +177,7 @@ export function nativeCoreScopedBackingPages(source: string) {
 // Keep the established profile prefixes. Explicit original-Read cases join
 // them without replacing their package siblings' ordinary allocation profile.
 export function nativeCoreScopedAllocationProfile(source: string) {
-  return source === nativeRequestEffectHandoffTestFile || source === nativeRelationWorkTestFile ||
+  return source === nativeRequestEffectHandoffTestFile ||
     source === nativeJournalMetadataOriginalReadTestFile ||
     source === nativeAccountConstructionOriginalReadTestFile ||
     source === nativeClientFileResponseTestFile ||
@@ -315,11 +306,9 @@ export const nativeScopedTestFiles = Object.freeze([
   'src/platform_native/installed_arena_control/store_result_return_physical_scoped_wbtest.mbt',
   'src/platform_native/installed_arena_control/store_wal_original_physical_scoped_wbtest.mbt',
   'src/platform_native/installed_arena_control/publication_read_construction_physical_scoped_wbtest.mbt',
-  ...nativeRelationCaptureTestFiles,
   nativeRelationTargetIOTestFile,
   nativeRelationTargetIOLineageTestFile,
   nativeClientFileResponseTestFile,
-  nativeRelationWorkTestFile,
   nativeNonModelEntryTestFile,
 ]);
 // These existing credential cases acquire the same real HTTP Client/peer

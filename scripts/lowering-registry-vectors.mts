@@ -156,18 +156,6 @@ function nativeSourceAcquisitionContracts() {
   // its Environment; callers retain that same original instead of stale CIDs.
   return body;
 }
-function nativeRowCaptureContracts(path: string) {
-  let body = nativeSourceContracts(path, 'capture_fixture');
-  for (const [field, contractName] of [
-    ['query', 'actql-query-acquisition'], ['evidence', 'actql-query-process-evidence'],
-  ] as const) {
-    const pattern = new RegExp(`(let capture_fixture_${field}_contract : String = )"[^\\n]+"`, 'g');
-    assert.equal([...body.matchAll(pattern)].length, 1, `${path}: ${field}`);
-    const wire = JSON.stringify(queryContracts.get(contractName));
-    body = body.replace(pattern, (_, declaration: string) => declaration + JSON.stringify(wire));
-  }
-  return body;
-}
 function installedConsumerContracts(alias: string, name: string) {
   return consumerLines.join('\n') + `
 
@@ -182,9 +170,7 @@ fn ${name}() -> @${alias}.ClientInstalledSequenceContracts raise {
 }
 `;
 }
-const nativeRowCapture = 'src/platform_native/row_source/capture_fixture_wbtest.mbt';
 for (const [path, body] of [
-  [nativeRowCapture, nativeRowCaptureContracts(nativeRowCapture)],
   ['src/client_local_host/resident_source_query_regression_wbtest.mbt',
     nativeSourceContracts('src/client_local_host/resident_source_query_regression_wbtest.mbt', 'source_query_original')],
   ['src/platform_native/remote_resident_host/effect_source_fixture_wbtest.mbt',

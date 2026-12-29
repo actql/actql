@@ -68,7 +68,6 @@ type CommandRecord = {
   contentLookups?: string;
   path?: string;
   targetRoot?: string;
-  relationRoot?: string;
   [key: string]: unknown;
 };
 type CommandOptions = {cwd: string; env: NodeJS.ProcessEnv};
@@ -1040,7 +1039,7 @@ test('Native Core retains admitted Darwin profiles and selects Linux for common 
 
 const effectPublicationCapacity = 'src/platform_native/client_host/local_effect_publication_capacity_wbtest.mbt';
 
-function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = false, relationWork = false, effectTargets = false,
+function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = false, effectTargets = false,
   effectCapture = false} = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-native-namespace-test-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -1185,7 +1184,7 @@ process.exitCode=process.env.ACTQL_FIXTURE_SOURCE_FAILED==='1'?9:0;
       'src/platform_native/installed_arena_control/original_read_consumer_scoped_wbtest.mbt'),
     'Original compiler-input fixture\n');
     mkdirSync(join(checkout, 'src/platform_native/row_source'), {recursive: true});
-    writeFileSync(join(checkout, 'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt'),
+    writeFileSync(join(checkout, 'src/platform_native/installed_arena_control/retained_execution_physical_scoped_wbtest.mbt'),
       'Original compiler-input fixture\n');
     if (effectTargets) {
       for (const path of ['src/cmd/native_client/local_project_mock_content_physical_scoped_wbtest.mbt',
@@ -1240,39 +1239,6 @@ export function prepareNativeRuntimeBundleLibraries(root, destination, options) 
 }
 `);
   }
-  if (relationWork) {
-    assert(scoped);
-    const path = 'src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt';
-    mkdirSync(dirname(join(checkout, path)), {recursive: true});
-    writeFileSync(join(checkout, path), 'Original compiler-input fixture\n');
-    // Explicit routing port, not a runtime manifest, producer receipt, or
-    // physical Work acceptance. Real assembly has independent refusal tests.
-    writeFileSync(join(checkout, 'scripts/native-core-relation-work-fixture.mjs'), `
-import assert from 'node:assert/strict';
-import {closeSync, ftruncateSync, mkdirSync, openSync} from 'node:fs';
-import {join} from 'node:path';
-export async function prepareNativeCoreRelationRuntime(repository, destination, components, {env}) {
-  assert(destination.startsWith(join(repository, '_build/native-core-scoped/')));
-  assert(components.sqliteLibrary.endsWith('/sqlite-component.dylib'));
-  assert(components.cryptoLibrary.endsWith('/crypto-component.dylib'));
-  assert.equal(env.ACTQL_TEST_NATIVE_RUNTIME_CUSTODY_ROOT, undefined);
-  mkdirSync(destination, {mode: 0o700});
-  console.log('CURRENT_RELATION_COMPONENT_INPUTS_REQUIRED');
-  return {destination};
-}
-export async function nativeRelationOriginalWorkFixture(namespace, prepared) {
-  const input = join(namespace, 'relation-original'); mkdirSync(input, {mode: 0o700});
-  const fd = openSync(join(input, 'backing'), 'wx', 0o600);
-  try { ftruncateSync(fd, 768 * 1024 ** 2); } finally { closeSync(fd); }
-  return {ACTQL_TEST_RELATION_ORIGINAL_ROOT: input,
-    ACTQL_TEST_RELATION_RUNTIME_ROOT: prepared.destination,
-    ACTQL_TEST_RELATION_RUNTIME_SOURCE: 'a'.repeat(40),
-    ACTQL_TEST_RELATION_RUNTIME_DIGEST: 'b'.repeat(64),
-    ACTQL_TEST_RELATION_RUNTIME_PLATFORM: 'darwin-arm64',
-    ACTQL_TEST_RELATION_ORIGINAL_MODE: 'positive'};
-}
-`);
-  }
   writeFileSync(moon, `#!${process.execPath}
 const assert = require('node:assert/strict');
 const {writeFileSync, existsSync, statSync, readlinkSync} = require('node:fs');
@@ -1324,11 +1290,11 @@ if (process.argv.includes('--dry-run')) {
       '--output-driver _build/native/release/test/platform_native/installed_arena_control/driver.mbt ' +
       '--output-metadata _build/native/release/test/platform_native/installed_arena_control/info.json ' +
       'src/platform_native/installed_arena_control/original_read_consumer_scoped_wbtest.mbt ' +
+      'src/platform_native/installed_arena_control/retained_execution_physical_scoped_wbtest.mbt ' +
       '--target native --pkg-name fixture/arena --driver-kind whitebox');
-    console.log('moon generate-test-driver ' +
+    if (process.env.ACTQL_FIXTURE_CORE_EFFECT_TARGETS === '1') console.log('moon generate-test-driver ' +
       '--output-driver _build/native/release/test/platform_native/row_source/driver.mbt ' +
       '--output-metadata _build/native/release/test/platform_native/row_source/info.json ' +
-      'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt ' +
       (process.env.ACTQL_FIXTURE_CORE_EFFECT_TARGETS === '1'
         ? 'src/platform_native/row_source/target_io_physical_scoped_wbtest.mbt ' +
           'src/platform_native/row_source/target_io_lineage_physical_scoped_wbtest.mbt ' : '') +
@@ -1342,11 +1308,6 @@ if (process.argv.includes('--dry-run')) {
       (process.env.ACTQL_FIXTURE_CORE_EFFECT_CAPTURE === '1'
         ? 'src/platform_native/client_host/local_effect_file_capacity_wbtest.mbt ${effectPublicationCapacity} ' : '') +
       '--target native --pkg-name fixture/client_host --driver-kind whitebox');
-    if (process.env.ACTQL_FIXTURE_CORE_RELATION_WORK === '1') console.log('moon generate-test-driver ' +
-      '--output-driver _build/native/release/test/platform_native/relation_file_work_tests/driver.mbt ' +
-      '--output-metadata _build/native/release/test/platform_native/relation_file_work_tests/info.json ' +
-      'src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt ' +
-      '--target native --pkg-name fixture/relation_file_work_tests --driver-kind blackbox');
     process.exit(0);
   }
   for (const name of process.argv.includes('src/fixture-native') ? ['fixture-native',
@@ -1363,8 +1324,6 @@ if (process.env.ACTQL_FIXTURE_NATIVE_COMMANDS) {
     JSON.stringify({args:process.argv.slice(2),path:process.env.PATH,
       allocator:process.env.MOONBIT_ALLOCATOR,compiler:process.env.MOON_CC,
       backend:process.env.MOONBIT_NEW_NATIVE,profile:process.env.ACTQL_FIXTURE_PROFILE ?? 'ordinary',
-      relationRoot:process.env.ACTQL_TEST_RELATION_ORIGINAL_ROOT,
-      relationRuntime:process.env.ACTQL_TEST_RELATION_RUNTIME_ROOT,
       installedProcess:process.env.ACTQL_TEST_INSTALLED_PROCESS_ROOT,
       targetRoot:process.env.ACTQL_TEST_NATIVE_TARGET_IO_ROOT,
       fileReceiptRoot:process.env.ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT,
@@ -1478,31 +1437,11 @@ if (['runtime-values','scoped-review-values'].includes(process.env.ACTQL_FIXTURE
     assert.equal(process.env.ACTQL_TEST_NATIVE_LOOKUP_CLOSURE, undefined);
     assert.equal(process.env.ACTQL_TEST_NATIVE_SOURCE_UNIT_EVIDENCE, undefined);
   }
-  if (process.argv.includes('src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt')) {
-    assert.equal(process.env.ACTQL_FIXTURE_PROFILE, 'scoped-review-values');
-    const relation = process.env.ACTQL_TEST_RELATION_ORIGINAL_ROOT;
-    assert.equal(statSync(relation).mode & 0o777, 0o700);
-    assert.equal(statSync(join(relation, 'backing')).size, 768 * 1024 ** 2);
-    assert.equal(statSync(join(relation, 'backing')).mode & 0o777, 0o600);
-    assert.equal(process.env.ACTQL_TEST_RELATION_RUNTIME_SOURCE, 'a'.repeat(40));
-    assert.equal(process.env.ACTQL_TEST_RELATION_RUNTIME_DIGEST, 'b'.repeat(64));
-    assert.equal(process.env.ACTQL_TEST_RELATION_RUNTIME_PLATFORM, 'darwin-arm64');
-    assert.equal(process.env.ACTQL_TEST_RELATION_ORIGINAL_MODE, 'positive');
-    assert.equal(process.env.ACTQL_TEST_INSTALLED_PROCESS_ROOT, undefined);
-    if (process.env.ACTQL_FIXTURE_RELATION_ZERO === '1') console.log('Total tests: 0, passed: 0, failed: 0.');
-    else console.log('Total tests: 1, passed: 1, failed: 0.');
-    process.exit(0);
-  }
   assert.equal(statSync(process.env.ACTQL_TEST_INSTALLED_PROCESS_ROOT).mode & 0o777, 0o700);
-  if (process.argv.includes('src/platform_native/row_source/capture_physical_scoped_wbtest.mbt')) {
-    assert.equal(process.env.ACTQL_TEST_SQLITE_COMPONENT, undefined);
-    assert.equal(process.env.ACTQL_TEST_CRYPTO_COMPONENT, undefined);
-  } else {
     assert(process.env.ACTQL_TEST_SQLITE_COMPONENT.endsWith('/sqlite-component.dylib'));
     assert(process.env.ACTQL_TEST_CRYPTO_COMPONENT.endsWith('/crypto-component.dylib'));
     assert.notEqual(process.env.ACTQL_TEST_SQLITE_COMPONENT, process.env.ACTQL_TEST_NATIVE_SQLITE_LIBRARY);
     assert.notEqual(process.env.ACTQL_TEST_CRYPTO_COMPONENT, process.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY);
-  }
   if (process.env.ACTQL_FIXTURE_SCOPED_FAIL === '1') process.exit(7);
   if (process.argv.includes('src/cmd/native_client/local_effect_capture_wbtest.mbt')) {
     assert.equal(process.env.ACTQL_FIXTURE_PROFILE, 'runtime-values');
@@ -1701,7 +1640,6 @@ process.exit(result.status ?? 1);
   const env: NodeJS.ProcessEnv = {...process.env, PATH: `${bin}:${process.env.PATH}`,
     ACTQL_TEST_NATIVE_CORE_SCOPED_JOBS: '1',
     ...(scoped ? {ACTQL_FIXTURE_CORE_SCOPED: '1'} : {}),
-    ...(relationWork ? {ACTQL_FIXTURE_CORE_RELATION_WORK: '1'} : {}),
     ...(effectTargets ? {ACTQL_FIXTURE_CORE_EFFECT_TARGETS: '1'} : {}),
     ...(effectCapture ? {ACTQL_FIXTURE_CORE_EFFECT_CAPTURE: '1'} : {}),
     ...(http ? {ACTQL_FIXTURE_CORE_HTTP: '1'} : {}),
@@ -2369,7 +2307,7 @@ test('full Native Core requires both ordinary and selected profiles and propagat
         ...(!fail ? ['src/cmd/native_client/local_command_business_cleanup_wbtest.mbt',
           ...Array(3).fill('src/platform_native/host_bootstrap/root_control_physical_scoped_wbtest.mbt'),
           'src/platform_native/installed_arena_control/original_read_consumer_scoped_wbtest.mbt',
-          'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt'] : [])]);
+          'src/platform_native/installed_arena_control/retained_execution_physical_scoped_wbtest.mbt'] : [])]);
     assert.equal(new Set(selectedCases.map(value => value.installedProcess)).size, selectedCases.length,
       'every physical case owns a fresh original backing namespace');
     for (const value of selectedCases) {
@@ -2659,54 +2597,6 @@ test('Native Core routes Content, target lineage and original file receipts with
   }
 });
 
-test('full Native Core provisions exact current relation Work inputs and rejects zero selected execution', t => {
-  for (const zero of [false, true]) {
-    const f = fixture(t, {scoped: true, relationWork: true});
-    const commands = join(f.root, 'relation-commands.jsonl');
-    const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs',
-      '--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize'], {
-      cwd: f.checkout, encoding: 'utf8', timeout: 20000,
-      env: {...f.env, ACTQL_FIXTURE_NATIVE_COMMANDS: commands,
-        ACTQL_FIXTURE_RELATION_ZERO: zero ? '1' : '0',
-        ACTQL_TEST_RELATION_ORIGINAL_ROOT: f.parent,
-        ACTQL_TEST_RELATION_RUNTIME_ROOT: f.parent,
-        ACTQL_TEST_RELATION_ORIGINAL_MODE: 'wrong-resource'},
-    });
-    assert.ifError(result.error); assert.equal(result.signal, null);
-    assert.equal(result.status === 0, !zero, result.stdout + result.stderr);
-    const calls = readFileSync(commands, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => CommandRecord);
-    const physical = calls.slice(3);
-    // Preserve the three original root-control cases alongside relation Work.
-    assert.deepEqual(physical.map(call => [call.args.find(arg => arg.startsWith('src/')),
-      call.args[call.args.indexOf('--index') + 1]]), [
-      ['src/cmd/native_client/local_command_business_wbtest.mbt', '0'],
-      ['src/cmd/native_client/local_command_business_cleanup_wbtest.mbt', '0'],
-      ...['0', '1', '2'].map(index =>
-        ['src/platform_native/host_bootstrap/root_control_physical_scoped_wbtest.mbt', index]),
-      ['src/platform_native/installed_arena_control/original_read_consumer_scoped_wbtest.mbt', '0'],
-      ['src/platform_native/row_source/capture_physical_scoped_wbtest.mbt', '0'],
-      ['src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt', '0'],
-    ]);
-    const selected = physical.find(call => call.args.includes(
-      'src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt'));
-    assert(selected);
-    assert.equal(selected.profile, 'scoped-review-values');
-    assert.equal(selected.args[selected.args.indexOf('--index') + 1], '0');
-    assert.equal(selected.installedProcess, undefined);
-    assert.notEqual(selected.relationRoot, f.parent);
-    assert.notEqual(selected.relationRuntime, f.parent);
-    for (const call of calls.slice(2).filter(call => call !== selected)) {
-      assert.equal(call.relationRoot, undefined);
-      assert.equal(call.relationRuntime, undefined);
-    }
-    assert.deepEqual(physical.map(call => call.profile), ['runtime-values', 'runtime-values',
-      ...Array(6).fill('scoped-review-values')]);
-    assert.equal((result.stdout.match(/CURRENT_RELATION_COMPONENT_INPUTS_REQUIRED/gu) ?? []).length, 1);
-    assert.match(result.stdout, /"scoped":8,"physical":7,"repeatedGeometry":1/u);
-    assert.equal(existsSync(selected.relationRoot!), zero, 'failure preserves originals; no reset or reuse');
-    f.verifyExternal();
-  }
-});
 
 test('two scoped allocation loops share one preparation and join all original cases before scratch confirmation', t => {
   const f = fixture(t, {scoped: true}), commands = join(f.root, 'parallel-commands.jsonl');

@@ -2,14 +2,13 @@
 // come from the existing CI producer; the Common emitter only constructs data.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {closeSync, fstatSync, ftruncateSync, lstatSync, openSync, readdirSync, realpathSync} from 'node:fs';
+import {lstatSync, realpathSync} from 'node:fs';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join} from 'node:path';
 import {localRuntimeHash} from '../packages/native-cli/lib/local-runtime.mjs';
 import {inspectLocalLibrary, prepareNativeLocalRuntime} from './native-cli-local-runtime.mjs';
 import {verifyOriginal} from './native-preparation-originals.mjs';
-import {prepareNativeOriginalRelationFixture, prepareNativeRelationRefusalInputs,
-  relationFixtureOriginal} from './native-original-relation-runtime-fixture.mjs';
+import {relationFixtureOriginal} from './native-original-relation-runtime-fixture.mjs';
 
 type Original = ReturnType<typeof relationFixtureOriginal>['original'];
 type ByteIdentity = Pick<Original, 'bytes' | 'sha256'>;
@@ -69,18 +68,6 @@ const roles = ['environment', 'registry', 'values', 'fragment', 'ordered', 'resu
 const platforms: Record<string, string | undefined> = {'linux-x64': 'linux-x64-gnu', 'darwin-arm64': 'darwin-arm64'};
 const emitterKeys = ['ACTQL_TEST_NATIVE_RELATION_ENVIRONMENT_OUTPUT',
   'ACTQL_TEST_NATIVE_RELATION_BASELINE_ASSETS_OUTPUT', 'ACTQL_TEST_NATIVE_RELATION_CONFIGURATION_INPUTS'];
-export const nativeRelationWorkBackingBytes = 768 * 1024 ** 2;
-export const nativeRelationWorkModes = Object.freeze(['positive', 'run-only',
-  'wrong-connection', 'wrong-resource', 'short-capacity', 'foreign-declaration', 'wrong-selection',
-  'source-incomplete']);
-
-// Non-Account refusals and the acquired-Source stop use the actual Native
-// owner with ordinary canonical setup bytes, never malformed configuration.
-export function nativeRelationWorkInputVariant(mode: unknown) {
-  assert(nativeRelationWorkModes.includes(mode as string), 'Unknown Native relation Work mode');
-  return ['run-only', 'wrong-connection', 'wrong-resource'].includes(mode as string) ? mode as 'run-only' | 'wrong-connection' | 'wrong-resource' : 'positive';
-}
-
 export function verifyNativeRelationProducerInputs(receipt: ProducerInputs) {
   assert(receipt.inputs && Object.keys(receipt.inputs).length > 0);
   if (receipt.static_source) {
@@ -241,54 +228,4 @@ export async function nativeCoreFiniteProductRuntime(directory: string,
       ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_SHA256: manifest.sha256,
     },
   };
-}
-
-export async function nativeRelationOriginalWorkFixture(namespace: string, prepared: Awaited<ReturnType<typeof prepareNativeCoreRelationRuntime>>,
-  {mode = 'positive'} = {}) {
-  const inputVariant = nativeRelationWorkInputVariant(mode);
-  assert(isAbsolute(namespace));
-  const original = lstatSync(namespace);
-  assert(original.isDirectory() && !original.isSymbolicLink() && (original.mode & 0o777) === 0o700);
-  assert.deepEqual(readdirSync(namespace), [], 'The external case namespace must be fresh');
-  const directory = join(realpathSync(namespace), 'relation-original');
-  const receipt = await prepareNativeOriginalRelationFixture({...prepared, directory, checkoutRoot: prepared.repository});
-  assert.equal(receipt.sourceSha, prepared.source);
-  assert.equal(receipt.platform, prepared.platform);
-  runNativeRelationInputEmitter(prepared.repository, prepared.targetDirectory, {
-    ACTQL_TEST_NATIVE_RELATION_CONFIGURATION_INPUTS: join(directory, 'configuration-inputs.json'),
-  }, prepared.env, prepared.execute, prepared.seconds);
-  const refusals = inputVariant === 'positive' ? null : await prepareNativeRelationRefusalInputs(directory);
-  const inputRoot = inputVariant === 'positive' ? receipt.inputRoot : refusals![inputVariant];
-  provisionNativeRelationBacking(inputRoot);
-  const result = {
-    ACTQL_TEST_RELATION_ORIGINAL_ROOT: inputRoot,
-    ACTQL_TEST_RELATION_RUNTIME_ROOT: receipt.runtime.root,
-    ACTQL_TEST_RELATION_RUNTIME_SOURCE: receipt.sourceSha,
-    ACTQL_TEST_RELATION_RUNTIME_PLATFORM: receipt.platform,
-    ACTQL_TEST_RELATION_RUNTIME_DIGEST: receipt.runtime.metadata.sha256,
-    ACTQL_TEST_RELATION_ORIGINAL_MODE: mode,
-  };
-  await writeFile(join(directory, 'core-input-receipt.json'), JSON.stringify({
-    scope: 'test setup only; no Native execution or installed product claim',
-    runtime: receipt.runtime, sourceSha: prepared.source, environment: result,
-    backingBytes: nativeRelationWorkBackingBytes,
-    runtimeManifestSha256: localRuntimeHash(relationFixtureOriginal(join(receipt.runtime.root, 'local-runtime.json')).body),
-  }, null, 2) + '\n', {flag: 'wx', mode: 0o600});
-  return result;
-}
-
-export function provisionNativeRelationBacking(inputRoot: string) {
-  assert(isAbsolute(inputRoot));
-  const selected = lstatSync(inputRoot);
-  assert(selected.isDirectory() && !selected.isSymbolicLink() && (selected.mode & 0o777) === 0o700);
-  assert.deepEqual(readdirSync(inputRoot).sort(), ['account.json', 'environment.json',
-    'records.json', 'row-declaration.json', 'run.json', 'runtime.json']);
-  const fd = openSync(join(inputRoot, 'backing'), 'wx', 0o600);
-  try {
-    ftruncateSync(fd, nativeRelationWorkBackingBytes);
-    const observed = fstatSync(fd);
-    assert(observed.isFile() && observed.nlink === 1);
-    assert.equal(observed.mode & 0o777, 0o600);
-    assert.equal(observed.size, nativeRelationWorkBackingBytes);
-  } finally { closeSync(fd); }
 }

@@ -53,6 +53,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
     declaration,
     provider: None,
     standard_account: None,
+    file_geometry: None,
     listing_report: None,
     input_limits,
     transfer_bytes: 2048L,
@@ -158,12 +159,14 @@ async test "registered Effect Source grants apply to the exact resource of one a
   }
   let (source_ref, source_cid) = @planning.query_requirement_source(requirement)
   assert_true(
-    selected_site.checked_profile(source_ref, source_cid) is Some(original) &&
+    installed_site_checked_profile(selected_site, source_ref, source_cid)
+    is Some(original) &&
     physical_equal(original, profile),
   )
   let foreign = @rows.row_declaration_view(declaration, channels.source_ref).unwrap()
   assert_true(
-    selected_site.checked_profile(source_ref, foreign.view_cid) is None,
+    installed_site_checked_profile(selected_site, source_ref, foreign.view_cid)
+    is None,
   )
   assert_eq(resolutions.val, 2)
   let acquisition = @rows.prepare_row_acquisition(

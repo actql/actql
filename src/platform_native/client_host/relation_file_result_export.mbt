@@ -20,18 +20,6 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
     return Err(Configuration)
   }
   let (row_limits, bridge_entries) = match self.plan {
-    QueryFileExecution(requirements) => {
-      guard requirements.publication_limits(
-          self.prepared,
-          limits.payload_wire.max_bytes,
-        )
-        is Some((rows, _)) &&
-        requirements.publication_entry_limits(self.prepared)
-        is Some((entries, _)) else {
-        return Err(Configuration)
-      }
-      (rows, entries)
-    }
     ManagedSourceFileExecution(rows, entries, _) => (rows, entries)
     TerminalFileExecution(_) => return Err(Configuration)
   }

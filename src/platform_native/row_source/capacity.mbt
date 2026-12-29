@@ -3,12 +3,9 @@
 // H/R/S below mean headers/reference slots/scalar words. Charge simultaneous
 // variants conservatively, including mutually exclusive failure paths:
 //
-// * Original acquisition selector: H1/R4/S1. The managed-input arm retains
-//   acquisition/read/selected-capacity/provider; managed Query arms borrow
-//   acquisition/read/provider (R3), within the same R4 peak; ordinary arms borrow one.
-// * Capture holder: H1/R27/S8 (26 optional references plus borrowed limits;
-//   offset, three progression flags, phase, advancing and two listing clocks).
-//   Its Some wrappers: H26/R26/S26. Content's own child storage is additional.
+// * Keyed acquisition retains the acquisition, Read, provider and issuer.
+// * The holder and its optional children remain within the original
+//   H1/R27/S8 and H26/R26/S26 bounds. Content storage is additional.
 // * Selection snapshot: record + two path arrays + optional key path Some,
 //   H4/R(7 + path lengths)/S1. Strings/limits/declarations remain borrowed.
 // * First failure chain: carrier, owner Some, outer issue, inner issue,
@@ -42,7 +39,6 @@ fn file_capture_metadata_capacity(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
   prepared_provider~ : NativeRelationFilePreparedProvider? = None,
-  listing~ : Bool = false,
   response_quote_nodes~ : Int32? = None,
 ) -> Int64? {
   let mapped = match prepared_provider {
@@ -134,21 +130,6 @@ fn file_capture_metadata_capacity(
   } else {
     0L
   }
-  let listing_control = if listing {
-    // Original issuer Some (H1/R1/W1), projection callback closing over the
-    // SAME owner/provider (H1/R2), two typed error projections (H2/R2), and
-    // the elapsed-call Option/frontier (H1/R3/W3). The Source owns its provider
-    // record, original issuer and issuance construction separately.
-    @execution.preparation_representation_cost({
-      record_headers: 5L,
-      reference_slots: 8L,
-      scalar_words: 4L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    }).unwrap()
-  } else {
-    0L
-  }
   let response_quote = if prepared_provider is Some(provider) {
     // The original admitted Contract has at most n nodes. These are the same
     // five bounded quote walks documented by the caller preflight inventory,
@@ -175,10 +156,7 @@ fn file_capture_metadata_capacity(
     controls, response_quote, 1L,
   ).unwrap()
   @execution.checked_preparation_add_product(mapped, controls, 1L).bind(total => {
-    @execution.checked_preparation_add_product(total, prepared_control, 1L).bind(total => {
-        @execution.checked_preparation_add_product(total, listing_control, 1L)
-      },
-    )
+    @execution.checked_preparation_add_product(total, prepared_control, 1L)
   })
 }
 
@@ -448,183 +426,6 @@ fn file_capture_provider_construction(
 }
 
 ///|
-/// Select this actual file implementation's existing parser/transport quote
-/// BEFORE the managed Source Plan is constructed. Reuse this SAME value in
-/// that Plan and its Native reader; it is neither a Ledger nor read authority.
-pub fn native_relation_file_provider_capacity(
-  declaration : @rows.RowDeclaration,
-  selection : NativeRelationFileSelection,
-  limits : NativeRelationFileLimits,
-) -> Result[@execution.ExecutionCapacity, NativeRelationFileIssue] {
-  if !file_capture_selected_input_valid(selection, limits) {
-    return Err(InvalidInput)
-  }
-  let contract = match
-    @rows.relation_document_projection_contract(
-      declaration,
-      selection.resource,
-      selection.primary_identity,
-      limits.page,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Mapping(issue))
-  }
-  match file_capture_provider_capacity(selection, limits, contract) {
-    Some(value) => Ok(value)
-    None => Err(Capacity)
-  }
-}
-
-///|
-/// Pure complete overlap for this exact relation-file acquisition. This quote
-/// includes the original Row attempt, parser/transport, scratch and retained
-/// metadata; it issues neither a Ledger nor permission to start. A coordinator
-/// adds the simultaneous Compute inventory before claiming the original Run.
-pub fn native_relation_file_capture_limits(
-  declaration : @rows.RowDeclaration,
-  requirement : @planning.QueryRequirement,
-  acquisition : @rows.RowAcquisition,
-  selection : NativeRelationFileSelection,
-  limits : NativeRelationFileLimits,
-) -> Result[@resources.LedgerLimits, NativeRelationFileIssue] {
-  if !native_relation_file_input_valid(selection, limits) ||
-    @rows.row_acquisition_is_listing(acquisition) {
-    return Err(InvalidInput)
-  }
-  match
-    @rows.check_row_acquisition_original(acquisition, declaration, requirement) {
-    Err(issue) => return Err(Row(issue))
-    Ok(_) => ()
-  }
-  // Borrow only the declared resource. row_source_target also copies all
-  // selected fields, which this quote does not consume and which have not yet
-  // passed the mapping construction bounds below. Preserve its exact missing
-  // view refusal without allocating that unused array before validation.
-  let source_ref = @planning.query_requirement_source(requirement).0
-  let resource = match @rows.row_declaration_view(declaration, source_ref) {
-    Some(view) => view.resource
-    None => return Err(Row(@rows.Source(UndeclaredSource)))
-  }
-  if resource != selection.resource {
-    return Err(ForeignOriginal)
-  }
-  let contract = match
-    @rows.relation_document_projection_contract(
-      declaration,
-      resource,
-      selection.primary_identity,
-      limits.page,
-    ) {
-    Err(issue) => return Err(Mapping(issue))
-    Ok(value) => value
-  }
-  guard file_capture_metadata_capacity(selection, limits) is Some(metadata) &&
-    file_capture_provider_capacity(selection, limits, contract)
-    is Some(provider) &&
-    @rows.row_acquisition_provider_capacity(acquisition, Some(provider))
-    is Some(combined) &&
-    @execution.checked_preparation_add_product(
-      metadata,
-      @execution.execution_capacity_retained_bytes(combined),
-      1L,
-    )
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      metadata,
-      @execution.execution_capacity_execution_bytes(combined),
-      1L,
-    )
-    is Some(executing) &&
-    @execution.checked_preparation_add_product(
-      executing,
-      limits.page.max_bytes.to_int64(),
-      1L,
-    )
-    is Some(executing) else {
-    return Err(Capacity)
-  }
-  Ok({
-    planning_work: 0,
-    attempts: 1,
-    holdings: 1,
-    transfer_bytes: limits.page.max_bytes.to_int64(),
-    retained_bytes: retained,
-    execution_bytes: executing,
-  })
-}
-
-///|
-/// Quote the same physical file owner for a complete checked Source input.
-/// Original input bounds/contract provenance remain with that acquisition.
-pub fn native_relation_file_input_capture_limits(
-  declaration : @rows.RowDeclaration,
-  acquisition : @rows.RowInputAcquisition,
-  selection : NativeRelationFileSelection,
-  limits : NativeRelationFileLimits,
-) -> Result[@resources.LedgerLimits, NativeRelationFileIssue] {
-  if !native_relation_file_input_valid(selection, limits) ||
-    @rows.row_input_acquisition_is_listing(acquisition) {
-    return Err(InvalidInput)
-  }
-  match
-    @rows.check_row_input_acquisition_declaration(acquisition, declaration) {
-    Err(issue) => return Err(Row(issue))
-    Ok(_) => ()
-  }
-  let source_ref = @rows.row_input_acquisition_facts(acquisition).source_ref
-  let resource = match @rows.row_declaration_view(declaration, source_ref) {
-    Some(view) => view.resource
-    None => return Err(Row(@rows.Source(UndeclaredSource)))
-  }
-  if resource != selection.resource {
-    return Err(ForeignOriginal)
-  }
-  let contract = match
-    @rows.relation_document_projection_contract(
-      declaration,
-      resource,
-      selection.primary_identity,
-      limits.page,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Mapping(issue))
-  }
-  guard file_capture_metadata_capacity(selection, limits) is Some(metadata) &&
-    file_capture_provider_capacity(selection, limits, contract)
-    is Some(provider) &&
-    @rows.row_input_acquisition_capacity(acquisition, Some(provider))
-    is Some(combined) &&
-    @execution.checked_preparation_add_product(
-      metadata,
-      @execution.execution_capacity_retained_bytes(combined),
-      1L,
-    )
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      metadata,
-      @execution.execution_capacity_execution_bytes(combined),
-      1L,
-    )
-    is Some(executing) &&
-    @execution.checked_preparation_add_product(
-      executing,
-      limits.page.max_bytes.to_int64(),
-      1L,
-    )
-    is Some(executing) else {
-    return Err(Capacity)
-  }
-  Ok({
-    planning_work: 0,
-    attempts: 1,
-    holdings: 1,
-    transfer_bytes: limits.page.max_bytes.to_int64(),
-    retained_bytes: retained,
-    execution_bytes: executing,
-  })
-}
-
-///|
 // An actual charged input byte count bounds parser/typed text backing in the
 // SAME units. Keep every node/depth/row policy and all transport ceilings. The
 // parser below still receives the original limits; no refusal is relaxed.
@@ -657,11 +458,9 @@ fn file_capture_response_backing_page(
 }
 
 ///|
-// Closed Text rows and the declared read-only flat profile bound their
-// constructor nodes and text by the received JSON. Number uses a scalar
-// value and Vector allocates slots for its input array members. Neither adds
-// rendered text. NFC and escaping keep the existing Text backing allowance.
-// Other Contracts retain their full projection envelope.
+// Closed Text rows and eligible flat reads fund projection from received
+// JSON. Every scalar or vector member consumes input bytes. Text keeps its
+// NFC and escaping allowance. Unproved nested shapes retain the full quote.
 fn file_capture_projection_backing_page(
   contract : @contract.Contract,
   page : @rows.RowPageLimits,
@@ -673,7 +472,8 @@ fn file_capture_projection_backing_page(
     return None
   }
   guard contract.shape is @contract.Object(fields) else { return Some(page) }
-  if !measured_flat_read && file_capture_text_contract_nodes(contract) is None {
+  if !measured_flat_read &&
+    file_capture_bounded_projection_nodes(contract) is None {
     return Some(page)
   }
   guard @canonical.nfc_lf_retained_output_units(bytes.to_int64())
@@ -696,20 +496,6 @@ fn file_capture_projection_backing_page(
 }
 
 ///|
-fn file_capture_flat_read_projection(contract : @contract.Contract) -> Bool {
-  guard !contract.nullable && contract.shape is @contract.Object(fields) else {
-    return false
-  }
-  for index in 0..<@contract.field_count(fields) {
-    match @contract.field_at(fields, index).unwrap().contract.shape {
-      @contract.Text(_) | @contract.Number | @contract.Vector(..) => ()
-      _ => return false
-    }
-  }
-  true
-}
-
-///|
 // One original Native holder/reservation for both constructor entry and its
 // charged response continuation. Never recompute a different owner or release
 // earlier outputs: grow uses this absolute simultaneous extent monotonically.
@@ -724,21 +510,11 @@ fn file_capture_construction_capacity(
   raw_storage~ : NativeFileStorageCapacity? = None,
   workspace~ : NativeFileContentWorkspace = NoContentWorkspace,
 ) -> (Int64, Int64)? {
-  let listing = match original {
-    ManagedFileListingAcquisition(_, _, _, _)
-    | ManagedFileQueryListingAcquisition(_, _, _) => true
-    _ => false
-  }
   let response_bound = prepared_provider.map(_ => {
     Int32::max(1, response_bytes.unwrap_or(1))
   })
   let metadata_bytes = match
-    file_capture_metadata_capacity(
-      selection,
-      limits,
-      prepared_provider~,
-      listing~,
-    ) {
+    file_capture_metadata_capacity(selection, limits, prepared_provider~) {
     Some(value) => value
     None => return None
   }
@@ -773,7 +549,6 @@ fn file_capture_construction_capacity(
       }
       (retained, execution)
     }
-    _ => (metadata_bytes, metadata_bytes)
   }
   let (metadata_retained, metadata_execution) = match content {
     None => (metadata_retained, metadata_execution)
@@ -892,20 +667,37 @@ fn file_capture_keyed_retained_capacity(
 }
 
 ///|
-// The same closed Text-only Contract profile used by measured projection.
-// Each field is one typed Contract node; no array/nested Contract or value
-// enumeration is traversed by the quote. Broader contracts keep old bounds.
-fn file_capture_text_contract_nodes(contract : @contract.Contract) -> Int32? {
-  guard contract.shape is @contract.Object(fields) else { return None }
+// Flat measured reads share the Text backing rule with other File projections.
+// A nullable root or nested shape has no measured-read proof here. Target
+// construction still uses the original Text-only bound.
+fn file_capture_bounded_projection_nodes(
+  contract : @contract.Contract,
+  flat_read~ : Bool = false,
+) -> Int32? {
+  guard contract.shape is @contract.Object(fields) &&
+    (!flat_read || !contract.nullable) else {
+    return None
+  }
   let count = @contract.field_count(fields)
   if count == 2147483647 {
     return None
   }
   for index in 0..<count {
-    if !(@contract.field_at(fields, index).unwrap().contract.shape
-      is @contract.Text(_)) {
-      return None
+    match @contract.field_at(fields, index).unwrap().contract.shape {
+      @contract.Text(_) => ()
+      @contract.Number
+      | @contract.Signed64
+      | @contract.Boolean
+      | @contract.Date
+      | @contract.Timestamp
+      | @contract.Vector(..) if flat_read => ()
+      _ => return None
     }
   }
   Some(count + 1)
+}
+
+///|
+fn file_capture_text_contract_nodes(contract : @contract.Contract) -> Int32? {
+  file_capture_bounded_projection_nodes(contract)
 }

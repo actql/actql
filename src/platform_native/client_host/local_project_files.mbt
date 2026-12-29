@@ -585,6 +585,7 @@ fn native_project_listing_sources(
           declaration: binding.catalog.declaration,
           provider: None,
           standard_account,
+          file_geometry: None,
           listing_report: if content {
             None
           } else {
@@ -603,64 +604,35 @@ fn native_project_listing_sources(
       })
     },
     read: async fn(input) noraise {
-      let { source, occurrence, ledger, current, .. } = input
-      guard select(source) is Some((binding, false)) && current() else {
-        return project_file_read_refused()
-      }
-      let catalog = binding.catalog
-      guard input.begin_original_row_read(catalog.declaration) is Ok(selected) else {
+      let { source, occurrence, current, .. } = input
+      guard select(source) is Some((binding, false)) &&
+        current() &&
+        input.begin_file_row_read(binding.catalog.declaration) is Some(selected) else {
         return project_file_read_refused()
       }
       let stopped = Ref(true)
       let nonce = "project-file-listing-" + occurrence.index().to_string()
-      let stop = _ => stopped.val
-      let (read, run, borrow) = match selected {
-        @local.OriginalQueryRead(read, _, acquisition, _) => {
-          guard @local.start_installed_source_read_listing_rows(
-              read,
-              acquisition,
-              Some(report),
-              nonce,
-              stop,
-              bytes,
-              working,
-            )
-            is Ok(run) else {
-            return project_file_read_refused(read=Some(read))
-          }
-          (read, run, () => @rows.borrow_row_run_responses(run, acquisition))
+      let run = match
+        selected.start(
+          input,
+          nonce,
+          _ => stopped.val,
+          bytes,
+          working,
+          listing=true,
+        ) {
+        Ok(run) => run
+        Err(issue) => {
+          let refusal = project_file_read_refused(read=Some(selected.read))
+          return { ..refusal, failure: Some(issue), }
         }
-        @local.OriginalWholeRead(read, _, acquisition, capacity) => {
-          guard @local.check_installed_whole_listing_capacity(
-              capacity, acquisition,
-            ) &&
-            @local.start_installed_whole_source_read_rows(
-              read,
-              acquisition,
-              nonce,
-              stop,
-              bytes,
-              working,
-              expected_ledger=Some(ledger),
-            )
-            is Ok(run) else {
-            return project_file_read_refused(read=Some(read))
-          }
-          (
-            read,
-            run,
-            () => @rows.borrow_row_input_run_responses(run, acquisition),
-          )
-        }
-        _ => return project_file_read_refused()
       }
       receive_project_directory(
         original,
         binding,
         scope,
-        read,
+        selected,
         run,
-        borrow,
         stopped,
         current,
         () => {
@@ -711,16 +683,13 @@ async fn receive_project_directory(
   original : NativeLocalProjectFiles,
   binding : NativeLocalProjectListingCatalog,
   scope : String,
-  read : @local.ClientInstalledSourceRead,
+  selected : NativeLocalFileRowRead,
   run : @rows.RowRun,
-  borrow : () -> Result[@rows.RowRunResponseBorrow, @rows.RowHostIssue],
   stopped : Ref[Bool],
   current : () -> Bool,
   check_project : () -> Bool,
 ) -> NativeLocalSiteReadOutcome noraise {
-  let allowed = () => {
-    current() && @local.check_installed_source_read_current(read) is Ok(_)
-  }
+  let allowed = () => current() && selected.current()
   let limits = project_file_listing_limits
   let known : Set[String] = Set([], capacity=limits.max_files)
   let issuer = @values.bind_reference_issuer(
@@ -736,7 +705,7 @@ async fn receive_project_directory(
         max_rows: limits.max_files,
       },
       issuer,
-      borrow,
+      () => selected.borrow(run),
       _ => (),
       () => stopped.val,
     )
@@ -744,7 +713,7 @@ async fn receive_project_directory(
     listing.begin_request() is Ok(_) &&
     listing.begin_response() is Ok(_) &&
     allowed() else {
-    return project_file_read_refused(read=Some(read))
+    return project_file_read_refused(read=Some(selected.read))
   }
   let physical = original(
     binding.catalog.directory(),
@@ -773,8 +742,7 @@ async fn receive_project_directory(
     if !stopped.val && (physical.retry_close)() {
       stopped.val = true
     }
-    stopped.val &&
-    @local.retire_installed_source_read(read, finish_listing=true) is Ok(_)
+    stopped.val && selected.retire(listing=true)
   }
   let items : Array[Json] = []
   let mut page_bytes = 64
@@ -837,17 +805,53 @@ async fn receive_project_directory(
     listing.begin_page(charge, page, now - started) is Ok(_) else {
     return refusal
   }
-  let mut last = now
+  complete_native_file_listing(
+    selected.selection,
+    run,
+    listing,
+    started,
+    refusal,
+    allowed,
+  )
+}
+
+///|
+async fn complete_native_file_listing(
+  selected : @local.ClientInstalledOriginalSourceRead,
+  run : @rows.RowRun,
+  listing : @row_file.NativeFileListingRows,
+  started : Int64,
+  refusal : NativeLocalSiteReadOutcome,
+  allowed : () -> Bool,
+) -> NativeLocalSiteReadOutcome noraise {
+  let mut last = started
   while allowed() {
     let now = native_file_monotonic_now()
     if now < last {
       return refusal
     }
     last = now
-    match listing.advance(64, now - started) {
-      Ok(ListingPending | ListingPageReturned) => ()
-      Ok(ListingCaptured(capture)) =>
-        return { ..refusal, capture: Some(capture), }
+    match listing.advance_page(64, now - started) {
+      Ok(true) =>
+        return match
+          @local.capture_installed_received_rows(
+            selected,
+            run,
+            allowed,
+            () => true,
+            RetainListing,
+          ) {
+          Ok(capture) => { ..refusal, capture: Some(capture), }
+          Err(NotCurrent) => refusal
+          Err(Read(issue)) =>
+            {
+              ..refusal,
+              failure: Some(native_file_source_read_failure(issue)),
+            }
+          Err(Row(issue)) =>
+            { ..refusal, failure: Some(native_file_row_failure(issue)), }
+        }
+      Ok(false) => ()
       Err(Source(ListingLimit(ListingEvidence))) =>
         return { ..refusal, failure: Some(FileListingEvidenceLimit), }
       Err(_) => return refusal

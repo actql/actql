@@ -528,6 +528,10 @@ pub fn retire_installed_source_read(
   }
   if value.run is Some(run) {
     match @row_source_host.close_accounted_row_run(run, finish_listing~) {
+      Err(@row_source_host.InvalidState) => {
+        ignore(@row_source_host.advance_row_capture_cleanup(run, 64))
+        return Err(Acquisition(@row_source_host.InvalidState))
+      }
       Err(issue) => return Err(Acquisition(issue))
       Ok(_) => ()
     }

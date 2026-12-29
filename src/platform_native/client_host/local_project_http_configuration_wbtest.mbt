@@ -410,6 +410,7 @@ test "adopted project reads extend only the original automatic Account" {
     connection: "calendar:physical",
     account: Some(selected),
     standard_account: Some({ original_cid: automatic.configuration_cid(), }),
+    file_locator: None,
   }
   let tuple = @authorization.AccessTuple::{
     principal: "local-cli",

@@ -48,6 +48,30 @@ pub enum RowResponseSelection {
 }
 
 ///|
+/// Select the exact checked Query acquisition for subsequent response custody.
+pub fn bind_query_response_original(
+  acquisition : RowAcquisition,
+  declaration : RowDeclaration,
+  requirement : @planning.QueryRequirement,
+) -> Result[RowResponseSelection, RowHostIssue] {
+  check_row_acquisition_original(acquisition, declaration, requirement).map(_ => {
+    QueryResponse(acquisition)
+  })
+}
+
+///|
+/// Select the exact checked Whole acquisition for subsequent response custody.
+pub fn bind_input_response_original(
+  acquisition : RowInputAcquisition,
+  declaration : RowDeclaration,
+  original : @sourcequery.SourceAcquisition,
+) -> Result[RowResponseSelection, RowHostIssue] {
+  check_row_input_acquisition_original(acquisition, declaration, original).map(_ => {
+    InputResponse(acquisition)
+  })
+}
+
+///|
 pub fn borrow_row_run_responses(
   run : RowRun,
   acquisition : RowAcquisition,

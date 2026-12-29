@@ -7,10 +7,10 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
 import {nativeProjectConfigurationFixture} from './native-project-configuration-fixture.mjs';
-import {nativeCoreOrdinaryProcessFixture, nativeCoreScopedFixture, nativeRelationFileCaptureFixture, nativeCoreModelFrameFixture,
+import {nativeCoreOrdinaryProcessFixture, nativeCoreScopedFixture, nativeCoreModelFrameFixture,
   nativeRelationTargetIOFixture, nativeRelationTargetIOLineageFixture,
   nativeClientFileResponseFixture} from './native-core-scoped-fixture.mjs';
-import {nativeRelationCaptureTestFiles, nativeRelationTargetIOTestFile, nativeRelationTargetIOLineageTestFile,
+import {nativeRelationTargetIOTestFile, nativeRelationTargetIOLineageTestFile,
   nativeClientFileResponseTestFile, nativeScopedTestFiles, nativeCoreScopedAllocationProfile} from './native-core-test-selection.mjs';
 
 function fixture(t: TestContext) {
@@ -220,52 +220,6 @@ test('case fixture refuses to adopt or reset initialized backing and refuses an 
   }
 });
 
-test('relation capture has independent exact real-file inputs and never resets an existing namespace', t => {
-  assert.deepEqual(nativeRelationCaptureTestFiles, [
-    'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt',
-    'src/platform_native/row_source/listing_capture_physical_scoped_wbtest.mbt',
-  ]);
-  for (const source of nativeRelationCaptureTestFiles) {
-    assert(nativeScopedTestFiles.includes(source));
-    assert.equal(nativeCoreScopedAllocationProfile(source), 'scoped-review-values');
-  }
-  const namespace = fixture(t), env = nativeRelationFileCaptureFixture(namespace);
-  const root = join(namespace, 'installed-process');
-  assert.deepEqual(env, {ACTQL_TEST_INSTALLED_PROCESS_ROOT: root});
-  assert.equal(statSync(root).mode & 0o777, 0o700);
-  const sizes = {'row-source-input':62, 'row-source-large-input':70062, 'row-source-files':242, 'row-source-malformed':10,
-    'row-source-oversized':8193, 'row-source-backing':384*1024**2};
-  assert.deepEqual(readdirSync(root).sort(), Object.keys(sizes).sort());
-  for (const [name, size] of Object.entries(sizes)) {
-    const stat = statSync(join(root,name));
-    assert(stat.isFile());assert.equal(stat.nlink,1);
-    assert.equal(stat.mode & 0o777,0o600);assert.equal(stat.size,size);
-  }
-  assert.equal(readFileSync(join(root,'row-source-input'),'utf8'),
-    '{"items":[{"id":"first","value":1},{"id":"second","value":2}]}');
-  const large = readFileSync(join(root,'row-source-large-input'));
-  assert.deepEqual(large.subarray(0,62), readFileSync(join(root,'row-source-input')));
-  assert(large.subarray(62).every(byte => byte === 0x20));
-  assert.deepEqual(JSON.parse(large.toString('utf8')),
-    {items:[{id:'first',value:1},{id:'second',value:2}]});
-  assert.deepEqual(JSON.parse(readFileSync(join(root,'row-source-files'),'utf8')), {items:[
-    {id:'first',name:'Acme🌱',version:'label',media_type:'text/plain',body:'first\nnotes',path:null},
-    {id:'second',name:'Globex',version:'label',media_type:'text/plain',body:'second notes',path:'notes/globex'},
-  ]});
-  assert.equal(readFileSync(join(root,'row-source-malformed'),'utf8'), '{"items":[');
-  const backing = join(root,'row-source-backing');
-  const fd = openSync(backing,2);
-  try {
-    const header=Buffer.alloc(128,1);
-    assert.equal(readSync(fd,header,0,header.length,0),header.length);
-    assert.deepEqual(header,Buffer.alloc(128));
-  } finally {closeSync(fd);}
-  writeFileSync(backing, 'initialized owner');
-  const before=statSync(backing);
-  assert.throws(()=>nativeRelationFileCaptureFixture(namespace),{code:'EEXIST'});
-  assert.equal(statSync(backing).ino,before.ino);
-  assert.equal(readFileSync(backing,'utf8'),'initialized owner');
-});
 
 test('ordinary installed process inputs retain exact authored backings without selecting a provider or slot', t => {
   const root=fixture(t), env=nativeCoreOrdinaryProcessFixture(root);

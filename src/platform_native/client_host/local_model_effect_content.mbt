@@ -225,11 +225,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_original_read
             "LocalOriginalLookupSourceEvidenceUnavailable",
           )
         }
-        let captured = self.acquisition.sources[index]
-          .capture()
-          .unwrap_or_else(() => {
-            refuse_model_effect_content("LocalOriginalSourceCaptureUnavailable")
-          })
+        guard self.acquisition.row_captures.get(index) is Some(captured) else {
+          refuse_model_effect_content("LocalOriginalSourceCaptureUnavailable")
+        }
         match
           @host.prepare_client_keyed_native_whole_source_evidence(
             lookup,
@@ -566,12 +564,15 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_original_read
     while !complete {
       authorize(file._retained_original, binding.content)
       complete = ports.with_request(journal, () => {
-        match self.acquisition.advance(content) {
+        match content.advance(31) {
           Ok(value) => value
-          Err(issue) =>
+          Err(issue) => {
+            self.acquisition.source_failures.push(issue)
             raise NativeLocalFileEffectContentIssue::Source(
-              "LocalOriginalContentAdvanceUnavailable", issue,
+              "LocalOriginalContentAdvanceUnavailable",
+              issue.issue(),
             )
+          }
         }
       })
     }

@@ -55,7 +55,6 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   let count = match self.source {
     Managed(captured_count, _, _) => captured_count()
     RestoredWhole(captures, _) => captures.length()
-    Single(_) => 0
   }
   guard sources.length() > 0 &&
     count == sources.length() &&

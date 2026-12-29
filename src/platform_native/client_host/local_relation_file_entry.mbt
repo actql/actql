@@ -33,10 +33,6 @@ struct NativeClientRelationFileWorkEntry {
     @publication.PublicationContract,
   )?
   capacity : @execution.ExecutionCapacity
-  file_input : (
-    @row_file.NativeRelationFileSelection,
-    @row_file.NativeRelationFileLimits,
-  )?
   unavailable : Result[
     NativeClientRelationFileWork,
     NativeClientRelationFileWorkFailure,
@@ -100,120 +96,6 @@ fn NativeLocalHostConnection::source_work_original_read_matches(
 }
 
 ///|
-/// Prepare only under this capture's already-current original Read callback.
-/// The installed coordinator includes the named Read constructor inventory in
-/// its consumer before admission. No business Ledger or caller Allow is taken.
-pub fn NativeLocalHostConnection::prepare_original_relation_file_work_entry(
-  self : NativeLocalHostConnection,
-  operation : NativeLocalStoreOperation,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  prepared : @host.PreparedClientProgram,
-  compiled : @host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  declaration : @rows.RowDeclaration,
-  requirement : @planning.QueryRequirement,
-  acquisition : @rows.RowAcquisition,
-  selection : @row_file.NativeRelationFileSelection,
-  limits : @row_file.NativeRelationFileLimits,
-) -> Result[
-  NativeClientRelationFileWorkEntry,
-  NativeClientRelationFileWorkFailure,
-]? {
-  if !self.source_work_original_read_matches(
-      operation, request, prepared, compiled, definition,
-    ) {
-    return None
-  }
-  let receiver = operation.receiver
-  guard receiver.domain is StoreBusinessDomain(execution) &&
-    receiver.original is Some(original) else {
-    return None
-  }
-  let capacity = match
-    native_relation_file_work_control_capacity(selection, limits) {
-    Some(value) => value
-    None => return Some(Err(relation_file_work_failure(Configuration)))
-  }
-  let acquired_entry = match
-    original.host.prepare_domain_nonmodel_work_entry(
-      original.pair,
-      original.read,
-      execution,
-      @execution.execution_capacity_retained_bytes(capacity),
-      @execution.execution_capacity_execution_bytes(capacity),
-    ) {
-    None => return None
-    Some(Err(_)) => return Some(Err(relation_file_work_failure(Configuration)))
-    Some(Ok(value)) => value
-  }
-  let arena = match acquired_entry {
-    @arena.ReadyNonModelWorkEntry(value)
-    | @arena.PendingNonModelWorkEntry(value) => value
-  }
-  let ready = acquired_entry is @arena.ReadyNonModelWorkEntry(_) &&
-    receiver.ready &&
-    !receiver.closed &&
-    !receiver.closing &&
-    receiver.capture.read_operation.may_reuse() &&
-    receiver.primary is None &&
-    receiver.capture.read_operation_issue is None &&
-    !receiver.borrowed_read &&
-    !receiver.business_pending &&
-    receiver.phase == StoreRouteIdle &&
-    receiver.origin is None &&
-    !original.interrupted &&
-    original.store_operation is None &&
-    original.active_phase is Some(@arena.HostRead) &&
-    receiver.original is Some(retained) &&
-    physical_equal(retained, original) &&
-    receiver.capture.original_resources is Some(retained) &&
-    physical_equal(retained, original)
-  let access : NativeLocalRelationOriginalAccess = {
-    base: {
-      operation,
-      host: self,
-      principal,
-      connection,
-      request,
-      configured_https: None,
-      source_delegation: None,
-      primary: None,
-    },
-    source: RelationFile(declaration, requirement, acquisition),
-  }
-  // Validate in the quote before making this private DATA snapshot. Strings
-  // and immutable limits are borrowed; path arrays are owned copies so later
-  // changes to the caller's selection cannot replace the funded input.
-  let selected : @row_file.NativeRelationFileSelection = {
-    ..selection,
-    items_path: selection.items_path.copy(),
-    key_path: selection.key_path.map(path => path.copy()),
-  }
-  let unavailable = Err(relation_file_work_failure(Configuration))
-  let entry : NativeClientRelationFileWorkEntry = {
-    access: Some(access),
-    original,
-    arena,
-    payload: Some((prepared, compiled, definition)),
-    capacity,
-    file_input: Some((selected, limits)),
-    unavailable,
-    unavailable_current: Err(OriginalRunNotCurrent),
-    unavailable_export: Err(OriginalRunNotCurrent),
-    ready,
-    used: false,
-    closed: false,
-  }
-  if ready {
-    Some(Ok(entry))
-  } else {
-    Some(Err(relation_file_work_failure(Configuration, entry=Some(entry))))
-  }
-}
-
-///|
 // No callbacks or constructors before the pre-owned arena token/scope proves
 // the domain for every later dynamic Result/current/failure constructor.
 fn NativeClientRelationFileWorkEntry::take_entered_ledger(
@@ -229,8 +111,7 @@ fn NativeClientRelationFileWorkEntry::take_entered_ledger(
   let receiver = operation.receiver
   if !physical_equal(operation, access.base.operation) ||
     !physical_equal(host, access.base.host) ||
-    !(access.source is RelationFile(_, _, _) ||
-    access.source is ManagedRelationFiles(_, _) ||
+    !(access.source is ManagedRelationFiles(_, _) ||
     access.source is ManagedWholeRelationFiles(_, _)) ||
     !relation_file_prepared_binding_current(
       host.journal,
