@@ -3865,8 +3865,6 @@ pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, Cl
 
 pub fn prepare_client_save_cancellation_observation(ClientRunCancellationFacts, @run_publication.PublicationContract, String, Array[String]) -> Result[String?, @run_publication.RunStateIssue]
 
-pub fn prepare_client_saved_attachment_facts(ClientJournalOriginalDataStamp, Int64, ClientSavedSubmissionSnapshot) -> ClientSavedAttachmentFacts?
-
 pub fn[Evidence, Cause] prepare_client_saved_result_read(ClientSavedResultReadRequest, String, ClientSavedResultReadMaterials, Evidence, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, Cause]) -> Result[ClientSavedResultAdmission[Evidence], ClientSavedResultReadIssue[Cause]]
 
 pub fn[E] prepare_client_saved_run_id_locator(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord) -> Result[(ClientRequestIdentity, @run_publication.PublicationContract), E]) -> Result[ClientSavedRunIdLocatorPlan, ClientSavedRunIdLocatorIssue[E]]
@@ -4380,8 +4378,6 @@ pub fn restore_prepared_client_local_normalization(PreparedClientProgram, Client
 pub fn retain_client_composed_keyed_producer(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, Int32, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int32) -> Result[ClientComposedKeyedProducer, ClientKeyedRequestIssue]
 
 pub fn[E] retain_client_journal_point_fact(ClientJournalOriginalDataStamp, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalPointFact?
-
-pub fn[E] retain_client_journal_read_point(ClientJournalOriginalDataStamp, Int64, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalReadPoint?
 
 pub fn[Key, Value] retain_client_journal_selection(Key, ClientJournalOriginalDataStamp, Value) -> ClientJournalSelectedFact[Key, Value]
 
@@ -7192,9 +7188,6 @@ pub fn ClientJournalReadOperation::is_invalidated(Self) -> Bool
 pub fn ClientJournalReadOperation::may_reuse(Self) -> Bool
 pub fn ClientJournalReadOperation::try_enter(Self) -> Self?
 
-type ClientJournalReadPoint
-pub fn[E] ClientJournalReadPoint::lookup(Self, ClientJournalOriginalDataStamp, Int64, Int64, ClientJournalPhysicalKey, (Int64) -> Result[Unit, E]) -> Result[ClientJournalPointFactLookup, E]
-
 pub(all) struct ClientJournalReadReply[Original, Mark] {
   original : Original
   stamp : Mark?
@@ -9726,9 +9719,6 @@ pub fn ClientSaveCancellationCadence::record(Self, Int32, Int32, incomplete_work
 pub fn ClientSaveCancellationCadence::remaining_advances(Self) -> Int32
 pub fn ClientSaveCancellationCadence::remaining_write_bytes(Self) -> Int32
 
-type ClientSavedAttachmentFacts
-pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, Int64, Int64, String, String, String) -> ClientSavedSubmissionSnapshot?
-
 pub struct ClientSavedModelEvaluationInput {
   // private fields
 }
@@ -10919,7 +10909,6 @@ type LocalSDKDeliveryDeletionFence
 pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes
 pub fn[E] LocalSDKDeliveryDeletionFence::observe(Self, (ClientJournalPhysicalKey, Int32) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryDeletionObservation, LocalSDKDeliveryDeletionIssue[E]]
 pub fn[E] LocalSDKDeliveryDeletionFence::require_available(Self, (ClientJournalPhysicalKey, Int32) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E, E, retired? : E?) -> Result[Unit, E]
-pub fn[E] LocalSDKDeliveryDeletionFence::require_available_with_original_read(Self, (ClientJournalPhysicalKey, Int32) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E, E, active? : (Int64, ClientJournalOriginalDataStamp, Int64)?, predecessor? : (Int64, ClientJournalOriginalDataStamp, Int64)?, prior? : ClientJournalReadPoint?) -> Result[ClientJournalReadPoint?, E]
 pub fn LocalSDKDeliveryDeletionFence::target(Self) -> ClientJournalPhysicalKey
 
 pub(all) enum LocalSDKDeliveryDeletionIssue[E] {

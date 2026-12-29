@@ -48,15 +48,6 @@ struct ClientJournalPointFact {
 }
 
 ///|
-/// A point proved in one physically entered Read. It can be reused inside
-/// that Read, or after the original Host reports its successful return.
-struct ClientJournalReadPoint {
-  fact : ClientJournalPointFact
-  reader : Int64
-  linked : Bool
-}
-
-///|
 pub(all) enum ClientJournalPointFactLookup {
   PointUnobserved
   PointObserved(ClientJournalPhysicalRow?)
@@ -395,44 +386,6 @@ pub fn[E] ClientJournalPointFact::lookup(
   } else {
     Ok(PointUnobserved)
   }
-}
-
-///|
-pub fn[E] retain_client_journal_read_point(
-  stamp : ClientJournalOriginalDataStamp,
-  reader : Int64,
-  target : ClientJournalPhysicalReadTarget,
-  observed : Result[ClientJournalPhysicalRow?, E],
-) -> ClientJournalReadPoint? {
-  guard reader > 0L else { return None }
-  retain_client_journal_point_fact(stamp, target, observed).map(fact => {
-    fact,
-    reader,
-    linked: stamp.owner.read_return is Some(loan) && loan.entered == reader,
-  })
-}
-
-///|
-pub fn[E] ClientJournalReadPoint::lookup(
-  self : ClientJournalReadPoint,
-  stamp : ClientJournalOriginalDataStamp,
-  reader : Int64,
-  returned : Int64,
-  key : ClientJournalPhysicalKey,
-  accept_body_extent : (Int64) -> Result[Unit, E],
-) -> Result[ClientJournalPointFactLookup, E] {
-  let returned_earlier = self.linked &&
-    stamp.owner.read_return is Some(loan) &&
-    loan.entered == reader &&
-    loan.returned == returned &&
-    self.reader < returned
-  if reader <= 0L ||
-    returned < 0L ||
-    returned >= reader ||
-    (self.reader != reader && self.reader != returned && !returned_earlier) {
-    return Ok(PointUnobserved)
-  }
-  self.fact.lookup(stamp, key, accept_body_extent)
 }
 
 ///|
