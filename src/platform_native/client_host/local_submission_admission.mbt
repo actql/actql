@@ -523,13 +523,11 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           "invalid_input",
         ),
       )
-    // A declared parameter is caller input even when a resident Source
-    // appears in the Program. Host-owned requirements remain unresolved.
-    Request(CheckOutcome(NeedsInputs(requests))) if (
-        environment.source is None ||
-        environment.source.bind(source => source.resident()) is Some(_)
-      ) &&
-      @checked.input_request_at(requests, 0)
+    // The original declaration owns this missing value. No installed
+    // Source, column visibility or Host policy is evidence of a parameter.
+    Request(CheckOutcome(NeedsInputs(requests))) if @checked.input_request_at(
+        requests, 0,
+      )
       is Some({ kind: ParameterValue(_), .. }) =>
       Some(("ClientProgramNeedsInputs", "requirements"))
     Request(CheckOutcome(Rejected(diagnostic))) if environment.source.bind(source => {
