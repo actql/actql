@@ -986,8 +986,6 @@ fn open_checked_dag(
   supplied : Array[@execution.CapturedRows],
   completed~ : Array[(Int32, @execution.CompletedOutput, Int32?)] = [],
   supplied_reads~ : Array[(Int32, Int32, @execution.SuppliedRelationRead)] = [],
-  retained_model~ : (Int32, Int32, @execution.CompletedOutput)? = None,
-  retained_models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
   retained_source_tasks~ : Array[(Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
   deferred_source_keyed~ : Bool = false,
@@ -1065,56 +1063,7 @@ fn open_checked_dag(
     count,
     _ => [],
   )
-  // A restored Model task has already executed on its original retained
-  // input. Its completion is not a newly completed keyed Source port.
-  let retained_task = match retained_model {
-    None => None
-    Some((task, step, output)) => {
-      guard task >= first_task &&
-        task < count &&
-        !graph.is_capture_task(task) &&
-        graph_keyed_model_plan_inputs_complete(graph, task, step) &&
-        graph.targets_at(task).unwrap() is Some(target) &&
-        @execution.completed_output_matches_port(
-          output,
-          graph.owners_at(task).unwrap(),
-          target,
-        ) &&
-        @execution.completed_output_available(output) else {
-        return Err(ForeignCapture)
-      }
-      outputs[task] = Some(Materialized(output))
-      Some(task)
-    }
-  }
-  // The closed plural Model caller supplies actual original completed
-  // outputs, not planned supplied rows. Keep the scalar entrance unchanged.
-  if retained_models.length() > count ||
-    (retained_task is Some(_) && !retained_models.is_empty()) {
-    return Err(ForeignCapture)
-  }
   let retained_tasks : Array[Int32] = []
-  let mut retained_keyed_input = false
-  for (task, step, output) in retained_models {
-    guard task >= first_task &&
-      task < count &&
-      !graph.is_capture_task(task) &&
-      outputs[task] is None &&
-      graph.targets_at(task).unwrap() is Some(target) &&
-      @execution.completed_output_matches_port(
-        output,
-        graph.owners_at(task).unwrap(),
-        target,
-      ) &&
-      @execution.completed_output_available(output) else {
-      return Err(ForeignCapture)
-    }
-    outputs[task] = Some(Materialized(output))
-    retained_tasks.push(task)
-    if graph_keyed_model_plan_inputs_complete(graph, task, step) {
-      retained_keyed_input = true
-    }
-  }
   for (task, output) in retained_source_tasks {
     guard task >= first_task &&
       task < count &&
@@ -1133,8 +1082,6 @@ fn open_checked_dag(
     retained_tasks.push(task)
   }
   if !graph_ordered_inputs_complete(graph) &&
-    retained_task is None &&
-    !retained_keyed_input &&
     !(deferred_source_keyed &&
     @graph.graph_keyed_effect_plan_input(graph) is Some(_)) &&
     !deferred_keyed
@@ -1438,7 +1385,6 @@ fn open_checked_dag(
     outputs,
     done: Array::makei(count, task => {
       (graph.is_capture_task(task) && resources[task] is Some(_)) ||
-      retained_task == Some(task) ||
       retained_tasks.contains(task)
     }),
     lifetimes,
@@ -1489,17 +1435,6 @@ fn open_checked_dag(
     record_managed_strategy: None,
     activation_required: false,
     activation: Unarmed,
-  }
-  if retained_task is Some(task) {
-    // This is a borrowed completion. Its actual Model execution keeps its
-    // allocation and output-use pin; this DAG neither charges it twice nor
-    // acknowledges that owner's physical cleanup.
-    resources[task] = Some({
-      holding: None,
-      release_confirmed: fn() { true },
-      cleanup_observation: CleanupReady,
-      parents: task_parents(run, task),
-    })
   }
   for task in retained_tasks {
     resources[task] = Some({
@@ -3339,7 +3274,6 @@ pub fn open_source_inputs_effect_run_dag(
   sources : Array[@query.CapturedInputSource],
   ledger : @resources.Ledger,
   keyed~ : (Int32, Int32, @execution.SuppliedRelationRead)? = None,
-  models~ : Array[(Int32, Int32, @execution.CompletedOutput)] = [],
   deferred_keyed~ : (Int32, Int32)? = None,
   deferred_source_keyed~ : Int32? = None,
   source_results~ : Array[
@@ -3360,7 +3294,6 @@ pub fn open_source_inputs_effect_run_dag(
   if deferred_source_keyed is Some(task) {
     guard deferred_keyed is None &&
       keyed is None &&
-      models.is_empty() &&
       source_results.is_empty() &&
       @graph.graph_keyed_effect_plan_input(graph) is Some(slot) &&
       slot.consumer == task else {
@@ -3405,7 +3338,6 @@ pub fn open_source_inputs_effect_run_dag(
   for (task, sequence, inputs, proof) in source_results {
     guard task >= 0 &&
       task < graph_task_count(graph) &&
-      !models.any(model => model.0 == task) &&
       !completed_sources.any(original => original.0 == task) &&
       graph.owners_at(task) is Some(owner) &&
       physical_equal(@execution.generated_sequence_owner(sequence), owner) &&
@@ -3438,7 +3370,6 @@ pub fn open_source_inputs_effect_run_dag(
       ledger,
       [],
       supplied_reads=reads,
-      retained_models=models,
       retained_source_tasks=completed_sources,
       deferred_keyed~,
       deferred_source_keyed=deferred_source_keyed is Some(_),

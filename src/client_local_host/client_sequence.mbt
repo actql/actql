@@ -420,31 +420,6 @@ pub fn prepare_client_composed_infer_prefix(
 }
 
 ///|
-pub fn prepare_client_effect_infer_prefix(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  occurrence : @publication_host.ClientInferOccurrence,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> @execution.GeneratedSequence? {
-  if !@publication_host.client_infer_occurrence_matches_effect(
-      occurrence, prepared,
-    ) {
-    return None
-  }
-  prepare_owned_infer_segment(
-    Effect(prepared),
-    occurrence,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    false,
-  )
-}
-
-///|
 pub fn prepare_client_composed_infer_suffix(
   prepared : @publication_host.PreparedClientProgram,
   occurrence : @publication_host.ClientInferOccurrence,
@@ -458,31 +433,6 @@ pub fn prepare_client_composed_infer_suffix(
   }
   prepare_owned_infer_segment(
     Pure(prepared),
-    occurrence,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    true,
-  )
-}
-
-///|
-pub fn prepare_client_effect_infer_suffix(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  occurrence : @publication_host.ClientInferOccurrence,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> @execution.GeneratedSequence? {
-  if !@publication_host.client_infer_occurrence_matches_effect(
-      occurrence, prepared,
-    ) {
-    return None
-  }
-  prepare_owned_infer_segment(
-    Effect(prepared),
     occurrence,
     installed_contracts,
     values_body,
