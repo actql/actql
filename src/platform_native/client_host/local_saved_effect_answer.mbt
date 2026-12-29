@@ -810,7 +810,14 @@ fn NativeLocalSavedEffectAnswer::finish_saved_effect_settlement(
     operation, store, self, original, at,
   )
   .map_err(issue => SavedEffectAnswerPublication(issue))
-  .map(state => self.retain_published_review_for_return(state))
+  .map(state => {
+    if state.has_published_manifest() {
+      // The recovered publication has committed. A separate observation
+      // confirms physical stop after the original answer has returned.
+      self.registered_terminal = Some(RegisteredTerminalState(state))
+    }
+    self.retain_published_review_for_return(state)
+  })
 }
 
 ///|
@@ -973,15 +980,10 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
             .map(emit)
         }
         match continuation.mode {
-          ApplyRegisteredEffect => Ok(continue_registered(selected))
+          ApplyRegisteredEffect | SettleSavedEffect =>
+            Ok(continue_registered(selected))
           ApplyInlineEffect =>
             Ok(emit(self.finish(journal, operation, store, original, now)))
-          SettleSavedEffect =>
-            self
-            .finish_saved_effect_settlement(
-              operation, store, original, continuation, now,
-            )
-            .map(emit)
         }
       }
       SignedAnswer(_, _, _, emit) => {

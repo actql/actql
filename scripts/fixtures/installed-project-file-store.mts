@@ -113,7 +113,8 @@ try {
     await assert.rejects(readFile(input), {code: 'ENOENT'});
     const {ref, runId, checkpoint, conflict, capacityRefusal} = JSON.parse(await readFile(handoff, 'utf8'));
     const run = await client.attach(ref);
-    assert.equal((await run.status()).run_id, runId);
+    const current = await run.status();
+    assert.equal(current.run_id, runId);
     if (phase === 'approve' || approveCut) {
       const {items} = await client.checkpoints({checkpointId: checkpoint});
       assert.equal(items.length, 1);
@@ -128,10 +129,12 @@ try {
       assert.deepEqual(response.results.map(result => [result.status, result.decision]), [['committed', 'approved']]);
     }
     const signal = AbortSignal.timeout(Number(timeout));
-    const state = phase === 'reconcile' ? await run.reconcile({signal}) : await run.wait({signal});
+    const observeAvailability = phase === 'reconciled-status';
+    const state = observeAvailability ? current
+      : phase === 'reconcile' ? await run.reconcile({signal}) : await run.wait({signal});
     assert.equal(state.status, conflict || capacityRefusal ? 'failed' : 'succeeded', JSON.stringify(state));
     assert.equal(state.run_id, runId);
-    const rows = conflict || capacityRefusal ? undefined : (await run.result('answer').all()).map(row => {
+    const rows = observeAvailability || conflict || capacityRefusal ? undefined : (await run.result('answer').all()).map(row => {
       const contentCid = row.content.metadata.content_cid;
       const size_bytes = Number(row.size_bytes);
       return format === 'sql'
@@ -402,7 +405,8 @@ export async function checkInstalledProjectFileStore(
     '--input-root', root, ...args,
   ];
   const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
-  const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'approve-receipt-cut' | 'reconcile') =>
+  const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'approve-receipt-cut' |
+    'reconcile' | 'reconciled-status') =>
     run(phase, [
       ...(splitListing && selected.observeFirstFailure && phase === 'submit'
         ? ['--import', new URL('./project-file-store-split-failure-observer.mjs', import.meta.url).href] : []),
@@ -599,10 +603,30 @@ export async function checkInstalledProjectFileStore(
     }
     throw issue;
   }
-  const approval = recovery && resumeEntry === 'cli'
-    ? JSON.parse(cli('reconciled-status', 'status', waiting.run_id, '--json').stdout)
-    : JSON.parse(approved.stdout);
-  const terminal: RunState = resumeEntry === 'cli' ? approval : approval.state;
+  const approval = JSON.parse(approved.stdout);
+  const answered: RunState = resumeEntry === 'cli' ? approval : approval.state;
+  let terminal = answered;
+  let availabilityPid: number | undefined;
+  if (recovery) {
+    assert.equal(answered.run_id, waiting.run_id);
+    assert.equal(answered.status, 'succeeded');
+    assert.equal(answered.control?.physical_stop, 'confirmed');
+    // The reconciliation result is the settlement observation. Both public
+    // entries then read current Result availability before the cold replay.
+    const status = resumeEntry === 'cli'
+      ? cli('reconciled-status', 'status', waiting.run_id, '--json') : sdk('reconciled-status');
+    availabilityPid = status.pid;
+    const observed = JSON.parse(status.stdout);
+    terminal = resumeEntry === 'cli' ? observed : observed.state;
+    if (resumeEntry === 'sdk') {
+      assert.deepEqual(observed.ref, ref);
+      assert.equal(observed.starts, 0);
+    }
+    assert.equal(terminal.status, answered.status);
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.equal(terminal.result_available, true);
+    assert.equal(terminal.revision, answered.revision + (answered.result_available ? 0 : 1));
+  }
   assert.equal(terminal.run_id, waiting.run_id);
   if (resumeEntry === 'sdk') assert.equal(approval.starts, 0);
   const approvedAttempts = observeProjectFileStoreAttempts(directory, ref);
@@ -699,7 +723,8 @@ export async function checkInstalledProjectFileStore(
   const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
   if (recovery) {
     assert(interruptedPid);
-    assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
+    assert(availabilityPid);
+    assert.equal(new Set([startPid, interruptedPid, approved.pid, availabilityPid, cold.pid]).size, 5);
     assert(savedRecoveryClaim);
     assert(terminal.revision > savedRecoveryClaim.revision);
     const completed = observeProjectFileStoreClaim(directory, ref);
