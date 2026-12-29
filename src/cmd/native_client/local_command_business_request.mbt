@@ -409,6 +409,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   current_time : () -> String,
   http_installations : Array[LocalModelHttpInstallationSettings]?,
   registered_effect~ : @local_host.NativeRegisteredEffectPlan? = None,
+  registered_inputs~ : @local_host.NativeRegisteredEffectInputs? = None,
   values~ : @local_values.ClientLocalValuesInstallationData? = None,
 ) -> Result[
   @local_host.NativeLocalEffectCompilation,
@@ -426,20 +427,15 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     physical_equal(original, prepared) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let effect_site = self.original.file.effect_source_site(self.site)
   let source_inputs = self.original.with_business_request(self.capture, () => {
-    local_project_effect_sources(
-      prepared,
-      self.original.project.bind(project => project.mock_declarations),
-      declared_file=registered_effect.bind(_ => {
-        self.original.file.declared_sources()
-      }),
-      registered_source_available=registered_effect is Some(_) &&
-        (
-          effect_site is Some(_) ||
-          self.configuration.sources.resident() is Some(_)
-        ),
-    )
+    match registered_inputs {
+      Some(selected) => selected.files
+      None =>
+        local_project_effect_sources(
+          prepared,
+          self.original.project.bind(project => project.mock_declarations),
+        )
+    }
   })
   let http = if http_installations is Some(configured) &&
     @run_host.prepared_client_effect_infer_count(prepared) != Some(0) {
@@ -459,11 +455,6 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       parent,
       input,
       self.installed_contracts,
-      !source_inputs.is_empty() ||
-      (
-        registered_effect is Some(_) &&
-        self.configuration.sources.resident() is Some(_)
-      ),
       step => {
         self.original.with_business_request(self.capture, () => step()) catch {
           ClientStop(message) => Err(message)
@@ -513,7 +504,6 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       @local_host.prepare_native_local_file_effect_mock_models(
         prepared,
         registered_effect,
-        !source_inputs.is_empty(),
         mock.file_sources,
         parent,
         input,

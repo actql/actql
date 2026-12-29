@@ -757,7 +757,7 @@ struct NativeLocalEffectBorrowedQuery {
 ///|
 fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
   self : Self,
-  prepared : @host.PreparedClientEffectComputation,
+  direct : @host.ClientDirectAcquisitionOccurrences,
   query_contracts : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
@@ -766,13 +766,6 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
 ] {
   if self.ports.is_empty() {
     return Ok([])
-  }
-  guard @host.select_client_effect_direct_acquisition_occurrences(
-      prepared,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    )
-    is Ok(direct) else {
-    return Err(ForeignOriginal)
   }
   let selected = []
   for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
