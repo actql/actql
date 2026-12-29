@@ -22,7 +22,6 @@ test "owned Effect response and receipt reads reuse only the acknowledged SQLite
     let scope = @host.client_request_scope_cid(dispatch.request)
     let original = database.read("client_runs", scope).unwrap()
     let witness = database.read("client_effect_custody", scope).unwrap()
-    let access = OwnedResponseRead(operations)
     let selected = "read-bounded:client_effect_response_meta:" +
       dispatch.dispatching.cid
     fn historical_reads() -> Int32 {
@@ -34,9 +33,17 @@ test "owned Effect response and receipt reads reuse only the acknowledged SQLite
       })
       .count()
     }
+    fn transaction_calls() -> Array[String] {
+      calls.filter(call => {
+        call == "read begin" ||
+        call == "begin" ||
+        call == "commit" ||
+        call == "rollback"
+      })
+    }
     calls.clear()
     let response = journal
-      .read_original_effect_row_response(dispatch, () => true, 4096, access)
+      .read_original_effect_row_response(dispatch, () => true, 4096, operations)
       .unwrap()
       .unwrap()
     assert_eq(response.body, expected.body)
@@ -45,6 +52,16 @@ test "owned Effect response and receipt reads reuse only the acknowledged SQLite
       use_cid == expected.credential_use_cid,
     )
     assert_eq(historical_reads(), 0)
+    assert_eq(transaction_calls(), ["begin", "commit"])
+    assert_true(
+      calls.any(call => {
+        call.has_prefix("read-bounded:client_effect_response_bytes:")
+      }),
+    )
+    assert_false(
+      calls.any(call => call.has_prefix("read:client_effect_response_bytes:")),
+    )
+    calls.clear()
     let mut current_reads = 0
     assert_true(
       journal.read_original_effect_row_response(
@@ -54,16 +71,20 @@ test "owned Effect response and receipt reads reuse only the acknowledged SQLite
           current_reads == 1
         },
         4096,
-        access,
+        operations,
       )
       is Err(AuthorizationDenied),
     )
     assert_eq(current_reads, 2)
-    assert_eq(database.read("client_runs", scope).unwrap().body, original.body)
-    assert_eq(
-      database.read("client_effect_custody", scope).unwrap().body,
-      witness.body,
-    )
+    assert_eq(transaction_calls(), ["begin", "rollback"])
+    let retained = database.read("client_runs", scope).unwrap()
+    assert_eq(retained.body, original.body)
+    assert_eq(retained.revision, original.revision)
+    let retained_witness = database
+      .read("client_effect_custody", scope)
+      .unwrap()
+    assert_eq(retained_witness.body, witness.body)
+    assert_eq(retained_witness.revision, witness.revision)
 
     let (receipt, terminal) = receipt_test_settle(
       journal, dispatch, preview, locator, key, basis,
@@ -89,6 +110,7 @@ test "owned Effect response and receipt reads reuse only the acknowledged SQLite
       @publication.publication_contract_json(receipt),
     )
     assert_eq(head.cid, terminal.cid)
+    assert_eq(transaction_calls(), ["begin", "commit"])
     assert_eq(historical_reads(), 0)
     println(
       "Effect response and receipt reads with \{preceding + 1} saved responses: historical=\{historical_reads()}",
@@ -130,7 +152,7 @@ test "owned Effect response and receipt reads reuse only the acknowledged SQLite
           dispatch,
           () => true,
           4096,
-          access,
+          operations,
         )
         is Err(CustodyLost),
       )

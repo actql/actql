@@ -1785,10 +1785,7 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
       }
       dispatch.journal
       .read_original_effect_row_response(
-        dispatch,
-        current,
-        response_bytes,
-        OwnedResponseRead(operations),
+        dispatch, current, response_bytes, operations,
       )
       .bind(response => {
         guard response is Some(response) else { return Err(CustodyLost) }

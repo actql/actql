@@ -362,11 +362,7 @@ fn NativeClientRunJournal::read_effect_row_receipt(
     max_response_bytes > native_client_effect_storage_profile.response_bytes {
     return Err(CapacityExceeded)
   }
-  self.with_effect_dispatch_read(dispatch, OwnedResponseRead(operations), (
-    record,
-    progress,
-    reads,
-  ) => {
+  self.with_effect_dispatch_read(dispatch, operations, (record, progress, reads) => {
     guard progress is Some(prefix) else { return Err(CustodyLost) }
     let admitted_dispatch = match
       require_client_effect_receipt_binding(
