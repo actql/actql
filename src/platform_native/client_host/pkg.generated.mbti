@@ -857,7 +857,7 @@ pub(all) struct LocalProjectMockEffectSourceInput {
   _retained_coordinates : (Int32, Int32, Int32)
   _retained_source : LocalProjectMockSourceDeclaration
   _retained_input : @client_local_host.ClientInstalledEffectSourceInput
-  _retained_bounds : @client_row_source_host.RowInputLimits
+  _retained_profile : NativeLocalSiteProfile
   _retained_reader : LocalProjectMockEffectReader
   _retained_site : @connector_read.InstalledSource[NativeLocalSiteProfile, NativeLocalSiteReadRequest, NativeLocalSiteReadOutcome, NativeLocalSiteKeyedRequest, NativeLocalSiteKeyedOutcome, @client_source_publication.AdoptedPublishedStoreReference]
 }
@@ -4555,8 +4555,7 @@ pub(all) enum NativeLocalSigningOriginalIssue {
 
 pub(all) struct NativeLocalSiteFileGeometry {
   locator : (String, String)
-  prepare_query : () -> (@client_row_source_host.RowPageLimits?, @execution_relation.ExecutionCapacity, async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise)?
-  prepare_whole : () -> (@execution_relation.ExecutionCapacity, async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise)?
+  read : async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
   projected_document : Bool
 }
 

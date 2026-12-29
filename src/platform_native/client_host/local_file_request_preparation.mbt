@@ -23,12 +23,7 @@ pub(all) struct NativeLocalSiteSourceAuthority {
 /// planning data. The installed reader and common Host still own the Read.
 pub(all) struct NativeLocalSiteFileGeometry {
   locator : (String, String)
-  prepare_query : () -> (
-    @rows.RowPageLimits?,
-    @execution.ExecutionCapacity,
-    NativeLocalSiteRead,
-  )?
-  prepare_whole : () -> (@execution.ExecutionCapacity, NativeLocalSiteRead)?
+  read : NativeLocalSiteRead
   projected_document : Bool
 }
 
@@ -618,16 +613,17 @@ fn collect_native_query_capture_inputs(
       }
       _ => None
     }
-    let file = match selected {
-      SelectedSite(_, { file_geometry: Some(geometry), .. }) =>
-        Some(
-          (geometry.prepare_query)().unwrap_or_else(() => {
-            raise FilePreparationStop(Capacity)
-          }),
-        )
+    let file_page = match selected {
+      SelectedSite(
+        _,
+        {
+          file_geometry: Some({ projected_document: true, .. }),
+          input_limits,
+          ..
+        },
+      ) => Some(input_limits.page)
       _ => None
     }
-    let file_page = file.bind(plan => plan.0)
     let registered_rows : @local.ClientQueryRowBound? = match file_page {
       Some(page) =>
         Some({ source_ref: facts.source_ref, max_rows: page.max_rows, })
@@ -669,15 +665,12 @@ fn collect_native_query_capture_inputs(
       Err(_) => raise FilePreparationStop(Selection)
     }
     let declaration = profile.declaration
-    let (provider_capacity, reader) = match file {
-      Some((_, capacity, read)) => (Some(capacity), { ..site, read, })
-      None =>
-        (
-          native_local_file_preparation_result(
-            profile.query_capacity().map_err(issue => Authority(issue)),
-          ),
-          site,
-        )
+    let provider_capacity = native_local_file_preparation_result(
+      profile.query_capacity().map_err(issue => Authority(issue)),
+    )
+    let reader = match profile.file_geometry {
+      Some(file) => { ..site, read: file.read, }
+      None => site
     }
     let physical = SiteRow(
       source_ref,
@@ -685,11 +678,6 @@ fn collect_native_query_capture_inputs(
       reader,
       keyed,
     )
-    let (transfer_bytes, execution_bytes) = if file_page is Some(_) {
-      (0L, 0L)
-    } else {
-      (profile.transfer_bytes, profile.execution_bytes)
-    }
     let selected = native_local_file_preparation_result(
       @rows.prepare_row_source(requirement, declaration).map_err(issue => {
         SelectionRow(@rows.Source(issue))
@@ -714,8 +702,8 @@ fn collect_native_query_capture_inputs(
     }).unwrap_or_else(() => raise FilePreparationStop(Capacity))
     sources.push({ row: Some((declaration, acquisition)), physical, })
     capacities.push(capacity)
-    transport.push(transfer_bytes)
-    executing.push(execution_bytes)
+    transport.push(profile.transfer_bytes)
+    executing.push(profile.execution_bytes)
   }
   if !resident_demands.is_empty() {
     native_local_file_preparation_result(
@@ -927,15 +915,10 @@ fn native_local_whole_file_inputs(
       raise FilePreparationStop(Selection)
     }
     let declaration = profile.declaration
-    let (provider_capacity, reader) = match profile.file_geometry {
-      Some(file) => {
-        let (capacity, read) = (file.prepare_whole)().unwrap_or_else(() => {
-          raise FilePreparationStop(Capacity)
-        })
-        (Some(capacity), read)
-      }
-      None => (profile.provider, site.read)
-    }
+    let provider_capacity = profile.provider
+    let reader = profile.file_geometry
+      .map(file => file.read)
+      .unwrap_or(site.read)
     let physical = SiteInput(
       facts.source_ref,
       profile.source_authority(),

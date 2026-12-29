@@ -126,6 +126,8 @@ async fn installed_acquisition_rows(
   sql : String,
   index : Int32,
   short~ : Bool = false,
+  transfer~ : Int64? = None,
+  whole~ : Bool = false,
   cancel~ : Bool = false,
 ) -> Result[
   Array[String],
@@ -141,7 +143,16 @@ async fn installed_acquisition_rows(
     .unwrap()
   let policy = @local.client_local_resource_policy()
   let limits = @local.client_local_preparation_initial_limits(policy).unwrap()
-  let limits = if short { { ..limits, transfer_bytes: 1L, } } else { limits }
+  let limits = {
+    ..limits,
+    transfer_bytes: transfer.unwrap_or(
+      if short {
+        1L
+      } else {
+        limits.transfer_bytes
+      },
+    ),
+  }
   let request = journal.original_resources.unwrap().host.prepare_local_request_scope(
     intent,
   )
@@ -212,7 +223,7 @@ async fn installed_acquisition_rows(
     ),
     original_run=(identity, compiled, definition),
   ).unwrap()
-  assert_true(sources is Query(_))
+  assert_true(if whole { sources is WholeSet(_) } else { sources is Query(_) })
   let owner = @local.begin_request_capture_managed_run(parent, identity).unwrap()
   return_native_client_submitted_request_body(holder).unwrap() |> ignore
   request.leave().unwrap()

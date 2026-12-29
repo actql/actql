@@ -227,23 +227,29 @@ fn local_adoption_read_reader(
   generation : @filesystem.NativeFileGeneration,
   original~ : @filesystem.NativeFileObservation? = None,
   chunk_bytes~ : Int32 = 65536,
+  live~ : () -> Bool = () => true,
   observe_chunk~ : (Int32) -> Unit = _ => (),
 ) -> Result[(Bytes, @filesystem.NativeFileGeneration), NativeLocalAdoptionIssue] {
   // Reserve a finite destination from the admitted original size before copying.
   let body : FixedArray[Byte] = FixedArray::make(generation.size.to_int(), 0)
   let mut offset = 0
-  let mut failure : @filesystem.NativeFilesystemIssue? = None
+  let mut failure : NativeLocalAdoptionIssue? = None
   while offset < body.length() {
+    // The next physical chunk must still belong to the active Read.
+    if !live() {
+      failure = Some(Fenced)
+      break
+    }
     match reader.next(chunk_bytes) {
       Err(issue) => {
-        failure = Some(issue)
+        failure = Some(Filesystem(issue))
         break
       }
       Ok(chunk) => {
         observe_chunk(chunk.bytes.length())
         if chunk.bytes.is_empty() ||
           chunk.bytes.length() > body.length() - offset {
-          failure = Some(@filesystem.GenerationMismatch)
+          failure = Some(Filesystem(@filesystem.GenerationMismatch))
           break
         }
         body.blit_from_bytes(offset, chunk.bytes, 0, chunk.bytes.length())
@@ -254,13 +260,13 @@ fn local_adoption_read_reader(
   if failure is None && original is Some(file) {
     match file.check_reader(reader) {
       Ok(_) => ()
-      Err(issue) => failure = Some(issue)
+      Err(issue) => failure = Some(Filesystem(issue))
     }
   }
   if failure is None {
     match reader.finish() {
       Ok(_) => ()
-      Err(issue) => failure = Some(issue)
+      Err(issue) => failure = Some(Filesystem(issue))
     }
   }
   match reader.close() {
@@ -268,7 +274,7 @@ fn local_adoption_read_reader(
     Err(issue) => return Err(ReadPending(reader, issue))
   }
   match failure {
-    Some(issue) => Err(Filesystem(issue))
+    Some(issue) => Err(issue)
     None => Ok((Bytes::from_array(body), generation))
   }
 }

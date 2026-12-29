@@ -641,8 +641,7 @@ pub fn native_local_effect_result_consumed(
 
 ///|
 /// Prepare the selected file Effect with the original checked Source slots
-/// and the installed Compute provider. Both transport budgets use the same
-/// finite file page bound.
+/// and the installed Compute provider. The selected profile owns both budgets.
 pub fn NativeLocalEffectCompilation::prepare_file_plan(
   self : Self,
   installations : Array[LocalProjectMockWriteInstallation],
@@ -673,7 +672,6 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
   )
   let assets = @host.client_local_product_assets()
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
-  let page_bytes = sources.map(value => value.page_bytes())
   match
     @local.prepare_installed_effect_managed_source_plan(
       prepared,
@@ -681,8 +679,8 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
       sources.map(value => value._retained_input),
       query,
       evidence,
-      page_bytes,
-      page_bytes,
+      sources.map(value => value._retained_profile.transfer_bytes),
+      sources.map(value => value._retained_profile.execution_bytes),
       contracts,
       assets.values,
       Some(assets.fragment),

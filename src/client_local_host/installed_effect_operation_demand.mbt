@@ -749,6 +749,7 @@ fn prepare_installed_effect_managed_plan_owned(
             RowProviderCapacity(_)
             | SiteListingReportCapacity(_),
             _,
+            _,
           ) {
           providers += 1
         }

@@ -48,24 +48,20 @@ fn NativeLocalDeclaredFileSources::site_rows(
     collections: [],
     describe: source => {
       if locate(source) is Some((declaration, row)) {
-        Some(declared_file_site_profile(declaration, row))
+        declared_file_site_profile(declaration, row)
       } else {
         locate_listing(source).map(selected => {
           declared_site_listing_profile(selected)
         })
       }
     },
-    // Effects that already hold their original File provider use that same
-    // configured geometry. A Pure plan supplies its chosen prepared reader.
     read: async fn(input) noraise {
       if locate(input.source) is Some((declaration, row)) {
-        return declared_site_row_reader(
-          declaration,
-          row,
-          row.provider,
-          row.limits.page,
-          false,
-        )(input)
+        guard declared_file_site_profile(declaration, row) is Some(profile) &&
+          profile.file_geometry is Some(geometry) else {
+          return project_file_read_refused()
+        }
+        return (geometry.read)(input)
       }
       guard locate_listing(input.source)
         is Some((declaration, provider, binding)) else {
@@ -83,69 +79,32 @@ fn NativeLocalDeclaredFileSources::site_rows(
 fn declared_file_site_profile(
   declaration : @rows.RowDeclaration,
   row : LocalProjectMockRowBinding,
-) -> NativeLocalSiteProfile {
-  let original = row.provider
-  let page = row.limits.page
-  let projected_document = !original.has_ordered_key()
-  let projected = @local.installed_projected_file_input_policy(page)
-  let limits = if projected_document {
-    projected
-  } else {
-    declared_file_page_policy(page)
+) -> NativeLocalSiteProfile? {
+  let limits = @local.installed_projected_file_input_policy(row.limits.page)
+  guard row.provider.query_read(
+      limits.max_rows,
+      max_bytes=limits.page.max_bytes,
+    )
+    is Some((provider, shaped)) else {
+    return None
   }
-  let bytes = if projected_document { 0L } else { page.max_bytes.to_int64() }
-  {
+  let policy = { ..limits, page: shaped.page, }
+  Some({
     connection: declaration.connector_id,
     account: None,
     standard_account: None,
     declaration,
-    provider: Some(original.capacity()),
+    provider: Some(provider.capacity()),
     listing_report: None,
     file_geometry: Some({
       locator: (row._retained_selection.directory, row._retained_selection.name),
-      projected_document,
-      prepare_query: () => {
-        original
-        .query_read(projected.max_rows, max_bytes=projected.page.max_bytes)
-        .map(pair => {
-          let (provider, shaped) = pair
-          (
-            Some(shaped.page),
-            provider.capacity(),
-            declared_site_row_reader(
-              declaration,
-              row,
-              provider,
-              shaped.page,
-              true,
-            ),
-          )
-        })
-      },
-      prepare_whole: () => {
-        let provider = if projected_document {
-          original.projected_read()
-        } else {
-          Some(original)
-        }
-        provider.map(provider => {
-          (
-            provider.capacity(),
-            declared_site_row_reader(
-              declaration,
-              row,
-              provider,
-              limits.page,
-              projected_document,
-            ),
-          )
-        })
-      },
+      projected_document: true,
+      read: declared_site_row_reader(declaration, row, provider, policy),
     }),
-    input_limits: limits,
-    transfer_bytes: bytes,
-    execution_bytes: bytes,
-  }
+    input_limits: policy,
+    transfer_bytes: 0L,
+    execution_bytes: 0L,
+  })
 }
 
 ///|
@@ -166,8 +125,7 @@ fn declared_site_row_reader(
   declaration : @rows.RowDeclaration,
   row : LocalProjectMockRowBinding,
   provider : @row_file.NativeRelationFilePreparedProvider,
-  page : @rows.RowPageLimits,
-  measured : Bool,
+  policy : @rows.RowInputLimits,
 ) -> NativeLocalSiteRead {
   async fn(input) noraise {
     let access = input.read_scope.access.base
@@ -176,7 +134,7 @@ fn declared_site_row_reader(
       input,
       declaration,
       access.host.session.root_primitives,
-      declared_file_page_policy(page),
+      policy,
       (selected, limits, _) => {
         let original_page = match selected {
           @local.OriginalQueryRead(_, _, acquisition, _) =>
@@ -187,7 +145,7 @@ fn declared_site_row_reader(
             })
           @local.SourceOccurrenceMismatch => return Err(SourceUnavailable)
         }
-        guard original_page == (if measured { Some(page) } else { None }) else {
+        guard original_page == Some(policy.page) else {
           return Err(SourceUnavailable)
         }
         Ok({
@@ -196,7 +154,7 @@ fn declared_site_row_reader(
           diagnostic_ceiling: row.limits.diagnostic_ceiling,
           chunk_bytes: row.limits.chunk_bytes,
           extent: bytes => {
-            guard bytes >= 0L && bytes <= page.max_bytes.to_int64() else {
+            guard bytes >= 0L && bytes <= policy.page.max_bytes.to_int64() else {
               return if selected is @local.OriginalQueryRead(_) {
                 Err(FileReadLimit(TransferLimit))
               } else {
@@ -205,11 +163,7 @@ fn declared_site_row_reader(
             }
             Ok({
               transfer: bytes,
-              execution: if measured {
-                0L
-              } else {
-                page.max_bytes.to_int64()
-              },
+              execution: 0L,
               rows: limits.max_rows,
               issuer: None,
               prepare: borrow => {
@@ -271,23 +225,7 @@ fn declared_site_listing_profile(
         binding._retained_selection.name,
       ),
       projected_document: false,
-      prepare_query: () => {
-        Some(
-          (
-            None,
-            provider.capacity(),
-            declared_site_listing_reader(declaration, provider, binding),
-          ),
-        )
-      },
-      prepare_whole: () => {
-        Some(
-          (
-            provider.capacity(),
-            declared_site_listing_reader(declaration, provider, binding),
-          ),
-        )
-      },
+      read: declared_site_listing_reader(declaration, provider, binding),
     }),
     input_limits: declared_file_page_policy(page),
     transfer_bytes: bytes,

@@ -320,10 +320,24 @@ async fn read_native_local_file_source_rows(
                   reader,
                   generation,
                   chunk_bytes=codec.chunk_bytes,
-                  observe_chunk=bytes => received.val += bytes.to_int64(),
+                  live=() => (input.live)() && (input.current)(),
+                  observe_chunk=bytes => {
+                    let first = received.val == 0L
+                    received.val += bytes.to_int64()
+                    // Observe real progress only. The next current check owns cancellation.
+                    if first && bytes > 0 {
+                      native_file_work_observe(6)
+                    }
+                  },
                 )
               })
-              .map(value => value.0)
+              .bind(value => {
+                if directory.verify_file_generation(file, generation) {
+                  Ok(value.0)
+                } else {
+                  Err(Filesystem(GenerationMismatch))
+                }
+              })
             match body {
               Err(ReadAcquisitionFailure(failure)) =>
                 cleanup.retain(() => failure.retry_cleanup() is Ok(_))
@@ -341,9 +355,25 @@ async fn read_native_local_file_source_rows(
         retire_response.val = () => {
           @rows.retire_file_row_response(response, Some(received)) is Ok(_)
         }
-        guard body is Ok(bytes) && stopped.val && current() else {
+        // Authorization takes precedence even when the original body failed.
+        let permission = authorized()
+        let valid = permission is Ok(_) && (input.live)() && current()
+        guard valid && stopped.val && body is Ok(bytes) else {
           ignore((retire_response.val)())
-          return Err(SourceUnavailable)
+          if permission is Err(SourceAccountDenied) {
+            return Err(AccountDenied)
+          }
+          if !valid {
+            return Err(SourceUnavailable)
+          }
+          return Err(
+            match body {
+              Err(Filesystem(issue)) => FileFilesystem(issue)
+              Err(ReadAcquisitionFailure(failure)) =>
+                FileFilesystem(failure.issue())
+              _ => SourceUnavailable
+            },
+          )
         }
         @rows.accept_file_row_response(response, bytes)
         .map_err(native_file_row_failure)

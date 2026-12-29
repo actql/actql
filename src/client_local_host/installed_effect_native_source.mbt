@@ -25,6 +25,7 @@ enum ClientInstalledEffectSourceInput {
     @row_source_host.RowDeclaration,
     ClientInstalledEffectRowCapacity,
     @row_source_host.RowInputLimits?,
+    @row_source_host.RowPageLimits?,
   )
   InstalledEffectRegisteredQuerySource(ClientRegisteredQuerySource)
 }
@@ -34,8 +35,17 @@ pub fn prepare_installed_effect_row_source_input(
   declaration : @row_source_host.RowDeclaration,
   capacity : ClientInstalledEffectRowCapacity,
   input_limits~ : @row_source_host.RowInputLimits? = None,
+  projected_document~ : Bool = false,
 ) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue] {
-  Ok(InstalledEffectRowSource(declaration, capacity, input_limits))
+  let file_page = if projected_document {
+    guard capacity is RowProviderCapacity(_) && input_limits is Some(limits) else {
+      return Err(ForeignOriginal)
+    }
+    Some(limits.page)
+  } else {
+    None
+  }
+  Ok(InstalledEffectRowSource(declaration, capacity, input_limits, file_page))
 }
 
 ///|
@@ -165,6 +175,7 @@ fn prepare_installed_effect_source_inputs(
           declaration,
           row_capacity,
           Some(input_limits),
+          file_page,
         ) else {
         return Err(Unsupported)
       }
@@ -180,6 +191,7 @@ fn prepare_installed_effect_source_inputs(
           input_limits,
           transport_execution[index],
           sequences,
+          projected_document=file_page is Some(_),
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -198,7 +210,15 @@ fn prepare_installed_effect_source_inputs(
         }
         Some(source.rows)
       }
-      InstalledEffectRowSource(_, _, _) => None
+      InstalledEffectRowSource(_, _, _, Some(page)) => {
+        guard route is @sourceviews.QueryRoute(query) &&
+          @planning.query_acquisition_source_evidence_facts(query)
+          is Some(facts) else {
+          return Err(ForeignOriginal)
+        }
+        Some({ source_ref: facts.source_ref, max_rows: page.max_rows, })
+      }
+      InstalledEffectRowSource(_, _, _, None) => None
     }
     let requirement = match
       prepare_local_query_requirement_owned(
@@ -216,10 +236,14 @@ fn prepare_installed_effect_source_inputs(
       Err(_) => return Err(Unsupported)
     }
     match input {
-      InstalledEffectRowSource(declaration, capacity, _) => {
+      InstalledEffectRowSource(declaration, capacity, _, file_page) => {
         let acquisition = match
           @row_source_host.prepare_row_acquisition(
-            declaration, requirement, query_contract, evidence_contract,
+            declaration,
+            requirement,
+            query_contract,
+            evidence_contract,
+            file_query_page=file_page,
           ) {
           Ok(value) => value
           Err(_) => return Err(Unsupported)
@@ -323,8 +347,13 @@ fn prepare_installed_effect_whole_source_capacity(
   input_limits : @row_source_host.RowInputLimits,
   transport_execution : Int64,
   sequences : Array[@execution.GeneratedSequence],
+  projected_document~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
-  if transport_execution < input_limits.page.max_bytes.to_int64() {
+  if transport_execution < 0L ||
+    (
+      !projected_document &&
+      transport_execution < input_limits.page.max_bytes.to_int64()
+    ) {
     return Err(Unsupported)
   }
   let graph = installed_managed_owner_graph(Effect(prepared))
@@ -349,6 +378,7 @@ fn prepare_installed_effect_whole_source_capacity(
       declaration,
       input_limits,
       listing_policy=Some(installed_source_listing_policy(graph)),
+      projected_document~,
     ) {
     Ok(value) => value
     Err(_) => return Err(Unsupported)

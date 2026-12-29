@@ -74,7 +74,6 @@ fn prepare_native_relation_file_provider_original(
 ) -> Result[NativeRelationFilePreparedProvider, NativeRelationFileIssue] {
   let contract = @rows.relation_document_prepared_contract(prepared_contract)
   let flat_read_measured = measure_flat_read &&
-    ordered_key is None &&
     file_capture_bounded_projection_nodes(contract, flat_read=true) is Some(_)
   guard file_capture_provider_capacity(
       selection,
@@ -246,17 +245,6 @@ fn file_projected_read_capacity(
   // The original receives bytes into its one buffer, and the parser retains
   // one decoded input String. The RowRun funds live syntax and typed rows.
   @execution.execution_capacity(total, total)
-}
-
-///|
-/// Select the existing projected reader's initial transport on the checked
-/// provider. Its locator, column contract and reader remain the originals.
-pub fn NativeRelationFilePreparedProvider::projected_read(self : Self) -> Self? {
-  guard self.ordered_key is None &&
-    file_projected_read_capacity(self, 0) is Some(capacity) else {
-    return None
-  }
-  Some({ ..self, capacity, })
 }
 
 ///|
@@ -433,6 +421,7 @@ pub fn NativeRelationFilePreparedProvider::accept_original_file_rows(
           self.selection.items_path,
           self.selection.key_path,
           limits.page,
+          ordered_key=self.ordered_key,
         ).map_err(issue => Row(issue)),
       )
       |> ignore

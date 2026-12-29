@@ -761,15 +761,9 @@ fn project_relation_target_document_selected(
       let row = relation_document_row(
         cursor, columns, contracts, field_order, original, values, work,
       )
-      let identity = match ordered_positions {
-        None => relation_target_identity_part(row[identity_index], work)
-        Some(positions) =>
-          OrderedIdentity(
-            positions.map(position => {
-              relation_target_identity_part(row[position], work)
-            }),
-          )
-      }
+      let identity = relation_document_checked_identity(
+        row, identity_index, ordered_positions, work,
+      )
       identities.update_or_default(identity, index, _ => {
         raise RelationDocumentStop(InvalidPage)
       })
@@ -844,6 +838,24 @@ priv enum RelationTargetIdentity {
   TextIdentity(String)
   SignedIdentity(Int64)
   OrderedIdentity(Array[RelationTargetIdentity])
+}
+
+///|
+fn relation_document_checked_identity(
+  row : Array[@admitted.CheckedValue],
+  identity_index : Int32,
+  ordered_positions : Array[Int32]?,
+  work : Ref[Int32],
+) -> RelationTargetIdentity raise RelationDocumentStop {
+  match ordered_positions {
+    None => relation_target_identity_part(row[identity_index], work)
+    Some(positions) =>
+      OrderedIdentity(
+        positions.map(position => {
+          relation_target_identity_part(row[position], work)
+        }),
+      )
+  }
 }
 
 ///|

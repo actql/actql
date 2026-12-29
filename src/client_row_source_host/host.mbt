@@ -207,6 +207,7 @@ pub fn prepare_row_acquisition(
   query_contract_body : String,
   evidence_contract_body : String,
   listing_policy~ : @capacity.Policy? = None,
+  file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let preparation = match prepare_row_source(requirement, declaration) {
     Ok(value) => value
@@ -218,6 +219,7 @@ pub fn prepare_row_acquisition(
     query_contract_body,
     evidence_contract_body,
     listing_policy~,
+    file_query_page~,
   )
 }
 
@@ -230,6 +232,7 @@ pub fn prepare_declared_row_acquisition(
   query_contract_body : String,
   evidence_contract_body : String,
   listing_policy~ : @capacity.Policy? = None,
+  file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let listing_rows = match
     resolve_row_listing_rows(preparation, listing_policy) {
@@ -242,7 +245,11 @@ pub fn prepare_declared_row_acquisition(
     Err(issue) => return Err(issue)
   }
   prepare_row_acquisition_owned(
-    preparation, connector_registration, contracts, listing_rows,
+    preparation,
+    connector_registration,
+    contracts,
+    listing_rows,
+    file_query_page~,
   )
 }
 

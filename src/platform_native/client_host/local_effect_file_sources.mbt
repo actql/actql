@@ -12,17 +12,9 @@ pub(all) struct LocalProjectMockEffectSourceInput {
   _retained_coordinates : (Int32, Int32, Int32)
   _retained_source : LocalProjectMockSourceDeclaration
   _retained_input : @local.ClientInstalledEffectSourceInput
-  _retained_bounds : @rows.RowInputLimits
+  _retained_profile : NativeLocalSiteProfile
   _retained_reader : LocalProjectMockEffectReader
   _retained_site : NativeLocalSiteSources
-}
-
-///|
-fn LocalProjectMockEffectSourceInput::page_bytes(self : Self) -> Int64 {
-  match self._retained_reader {
-    Rows(row) => row.limits.page.max_bytes.to_int64()
-    Files(_, _) => local_project_mock_file_limits().page.max_bytes.to_int64()
-  }
 }
 
 ///|
@@ -92,24 +84,22 @@ pub fn prepare_native_local_file_effect_sources(
         Files(file, provider)
       }
     }
-    let (provider, page) = match reader {
-      Rows(row) => (row.provider.capacity(), row.limits.page)
-      Files(original, listing) => {
-        guard original.references.known is Some(_) else { return None }
-        (listing.capacity(), local_project_mock_file_limits().page)
-      }
-    }
-    let bounds = @local.installed_row_input_policy(
-      page.max_rows,
-      page.max_bytes,
-      page.max_nodes,
-      page.max_depth,
-      page.max_rows,
-    )
-    guard @local.prepare_installed_effect_row_source_input(
-        source._retained_declaration,
+    guard @planning.selected_source_evidence_facts(subject.source)
+      is Some(facts) &&
+      installed_site_checked_profile(
+        site,
+        facts.source_ref,
+        facts.source_contract_cid,
+      )
+      is Some(profile) &&
+      physical_equal(profile.declaration, source._retained_declaration) &&
+      profile.file_geometry is Some(file) &&
+      profile.provider is Some(provider) &&
+      @local.prepare_installed_effect_row_source_input(
+        profile.declaration,
         RowProviderCapacity(provider),
-        input_limits=Some(bounds),
+        input_limits=Some(profile.input_limits),
+        projected_document=file.projected_document,
       )
       is Ok(input) else {
       return None
@@ -119,9 +109,9 @@ pub fn prepare_native_local_file_effect_sources(
       _retained_coordinates: coordinates,
       _retained_source: source,
       _retained_input: input,
-      _retained_bounds: bounds,
+      _retained_profile: profile,
       _retained_reader: reader,
-      _retained_site: site,
+      _retained_site: { ..site, read: file.read, },
     })
   }
   Some(selected)
@@ -262,9 +252,8 @@ pub fn prepare_native_local_registered_effect_plan(
     for slot in 0..<count {
       if files.get(file_index) is Some(file) && file._retained_slot == slot {
         inputs.push(file._retained_input)
-        let bytes = file.page_bytes()
-        transfer.push(bytes)
-        execution.push(bytes)
+        transfer.push(file._retained_profile.transfer_bytes)
+        execution.push(file._retained_profile.execution_bytes)
         file_index += 1
       } else if sources.get(site_index) is Some(source) && source.slot == slot {
         inputs.push(source.input)

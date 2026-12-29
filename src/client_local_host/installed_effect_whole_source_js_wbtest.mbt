@@ -1634,3 +1634,71 @@ test "Effect Whole Source preserves selected and explicit small byte refusal and
 test "Effect Whole Source refuses actual page growth beyond its original parent memory" {
   effect_whole_selected_capture_bytes_fixture(4194304, initial_only=true)
 }
+
+///|
+#cfg(target="js")
+test "Effect Query and Whole use the original projected File page without prepaying its ceiling" {
+  let policy = installed_projected_file_input_policy({
+    max_bytes: 1048576,
+    max_nodes: 4096,
+    max_rows: 4096,
+    max_depth: 32,
+  })
+  let policy = {
+    ..policy,
+    page: { ..policy.page, max_rows: policy.max_rows, },
+  }
+  assert_true(policy.max_rows > 4096 && policy.page.max_bytes > 1048576)
+  let provider = @execution.execution_capacity(1024L, 2048L).unwrap()
+  for whole in [false, true] {
+    let base = effect_operation_source_plan_fixture(whole_inputs=whole)
+    let declarations = if whole {
+      base.whole_sources.map(source => source.unwrap().0)
+    } else {
+      base.declarations
+    }
+    let inputs = declarations.map(declaration => {
+      prepare_installed_effect_row_source_input(
+        declaration,
+        RowProviderCapacity(provider),
+        input_limits=Some(policy),
+        projected_document=true,
+      ).unwrap()
+    })
+    let transport = inputs.map(_ => 0L)
+    let plan = prepare_installed_effect_managed_source_plan(
+      base.prepared,
+      base.request,
+      inputs,
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      transport,
+      transport,
+      base.installed_contracts,
+      base.values_body,
+      base.fragment_body,
+      base.ordered_body,
+      base.operations,
+      provider_factory=_ => [],
+      runtime_admission=true,
+    ).unwrap()
+    if whole {
+      assert_eq(plan.whole_sources.length(), 2)
+      for item in plan.whole_sources {
+        let original = item.unwrap().1.acquisition
+        assert_true(
+          @row_source_host.row_input_projected_document_limits(original)
+          is Some(limits) &&
+          limits.page == policy.page &&
+          limits.max_rows == policy.max_rows,
+        )
+      }
+    } else {
+      assert_eq(plan.acquisitions.length(), 1)
+      assert_true(
+        @row_source_host.row_acquisition_file_page(plan.acquisitions[0]) ==
+        Some(policy.page),
+      )
+    }
+  }
+}

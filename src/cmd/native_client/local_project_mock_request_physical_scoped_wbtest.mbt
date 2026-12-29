@@ -4630,8 +4630,10 @@ fn capture_scoped_native_file_source(
   @local_host.NativeLocalFileEffectSourceOriginal,
   () -> Result[Unit, @local_values.ClientInstalledSourceReadIssue],
 ) raise Error {
+  let profile = input._retained_profile
   let (locator, page, issuer) = match input._retained_reader {
-    @local_host.Rows(row) => (row._retained_selection, row.limits.page, None)
+    @local_host.Rows(row) =>
+      (row._retained_selection, profile.input_limits.page, None)
     @local_host.Files(file, provider) => {
       let (_, binding) = file._retained_listings
         .iter()
@@ -4650,26 +4652,41 @@ fn capture_scoped_native_file_source(
     @local_values.OriginalWholeRead(_, source, acquisition, _) =>
       @local_host.WholeEffectInput(source, acquisition)
     @local_values.OriginalQueryRead(_, _, acquisition, _) =>
-      @local_host.QueryEffectInput(acquisition, input._retained_bounds)
+      @local_host.QueryEffectInput(acquisition, profile.input_limits)
     @local_values.SourceOccurrenceMismatch =>
       fail("Fixture retains the original occurrence")
   }
   let read = @local_values.installed_original_source_read(selected).unwrap()
   let returned = Ref(false)
   let nonce = "native-scoped-file-" + input._retained_slot.to_string()
+  let transfer = if listing {
+    profile.transfer_bytes
+  } else {
+    let (parent, name) = @local_host.native_local_input_file_location(
+      locator.directory,
+      locator.name,
+    ).unwrap()
+    let directory = @local_filesystem.open_root(parent).unwrap()
+    defer directory.close().unwrap()
+    directory.inspect_file_generation(name).unwrap().unwrap().size
+  }
   let run = @local_values.start_installed_original_source_rows(
     selected,
     ledger,
     nonce,
     _ => returned.val,
-    page.max_bytes.to_int64(),
-    page.max_bytes.to_int64(),
+    transfer,
+    profile.execution_bytes,
     listing~,
   ).unwrap()
   @row_host.begin_row_run_with_page_limits(
     run,
     page,
-    page.max_rows,
+    if selected is @local_values.OriginalWholeRead(_) {
+      profile.input_limits.max_rows
+    } else {
+      page.max_rows
+    },
     reference_issuer=issuer,
   ).unwrap()
   let borrow = @local_values.borrow_installed_original_source_rows(
@@ -4683,7 +4700,18 @@ fn capture_scoped_native_file_source(
   } else {
     None
   }
-  let response = @row_host.new_file_row_response(borrow, page.max_bytes)
+  let provider = match input._retained_reader {
+    @local_host.Rows(row) => {
+      let (provider, limits) = row.provider
+        .query_read(profile.input_limits.max_rows, max_bytes=page.max_bytes)
+        .unwrap()
+      assert_true(limits.page == page)
+      provider.fund_original_file_rows(borrow, transfer.to_int()).unwrap()
+      Some(provider)
+    }
+    _ => None
+  }
+  let response = @row_host.new_file_row_response(borrow, transfer.to_int())
   @row_host.begin_file_row_response(response).unwrap()
   progress()
   let body = @utf8.encode(
@@ -4693,16 +4721,23 @@ fn capture_scoped_native_file_source(
       page.max_bytes.to_int64(),
     ),
   )
+  if !listing {
+    assert_eq(body.length().to_int64(), transfer)
+  }
   returned.val = true
   observe_open()
   let charge = @row_host.accept_file_row_response(response, body).unwrap()
   let workspace : @local_values.ClientInstalledReceivedRowsWorkspace = match
     input._retained_reader {
-    @local_host.Rows(row) => {
-      let retained = row.provider
+    @local_host.Rows(_) => {
+      let retained = provider
+        .unwrap()
         .accept_original_file_rows(borrow, charge, body)
         .unwrap()
       @row_host.finish_row_run(run).unwrap()
+      if selected is @local_values.OriginalWholeRead(_) {
+        @row_host.retire_row_run_response_workspace(borrow).unwrap()
+      }
       match retained {
         Some(capacity) => ReturnMeasuredWorkspace(borrow, capacity)
         None => ReturnWorkspace(borrow)

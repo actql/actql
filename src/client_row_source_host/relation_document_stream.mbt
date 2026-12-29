@@ -11,7 +11,13 @@ pub fn accept_charged_projected_relation_input(
   items_path : Array[String],
   key_path : Array[String]?,
   window : RowPageLimits,
+  ordered_key~ : RelationDocumentPreparedKey? = None,
 ) -> Result[Int32, RowHostIssue] {
+  if ordered_key is Some(key) && !physical_equal(key.original, prepared) {
+    return Err(InvalidState)
+  }
+  let ordered = ordered_key.map(key => key.positions)
+  let width = ordered.map(fields => fields.length().to_int64()).unwrap_or(0L)
   guard !run.closed &&
     run.attempt.state is Reading(read) &&
     run.attempt.preparation is InputPreparation(original) &&
@@ -58,6 +64,7 @@ pub fn accept_charged_projected_relation_input(
       let prior = progress.materialized_rows.map(value => value.0).unwrap_or(0L)
       match
         fund_projected_relation_input_row(
+          width,
           run,
           read,
           acquisition,
@@ -201,6 +208,7 @@ pub fn accept_charged_projected_relation_input(
             .unwrap_or(0L)
           match
             fund_projected_relation_input_row(
+              width,
               run,
               read,
               acquisition,
@@ -266,7 +274,9 @@ pub fn accept_charged_projected_relation_input(
               work,
             )
         }
-        let key = relation_target_identity_part(row[identity], work)
+        let key = relation_document_checked_identity(
+          row, identity, ordered, work,
+        )
         if identities.contains(key) {
           raise RelationDocumentStop(InvalidPage)
         }
@@ -280,6 +290,7 @@ pub fn accept_charged_projected_relation_input(
           fund=Some(bytes => {
             match
               fund_projected_relation_input_row(
+                width,
                 run,
                 read,
                 acquisition,
@@ -329,11 +340,7 @@ pub fn accept_charged_projected_relation_input(
         },
       )
       if !relation_target_identity_matches_path(
-          identity,
-          None,
-          columns,
-          keys,
-          work,
+          identity, ordered, columns, keys, work,
         ) {
         raise RelationDocumentStop(InvalidInputSchema)
       }
@@ -363,6 +370,7 @@ pub fn accept_charged_projected_relation_input(
 
 ///|
 fn fund_projected_relation_input_row(
+  width : Int64,
   run : RowRun,
   read : RowSourceRead,
   acquisition : RowInputAcquisition,
@@ -375,12 +383,16 @@ fn fund_projected_relation_input_row(
   guard run.input_progress is Some(progress) &&
     row_input_read_current(run, read) &&
     @shape.collection_construction_extent({
-      // An owned identity variant and a map entry for each inspected item.
-      records: count,
-      record_references: count,
-      record_words: count,
-      reference_arrays: 0L,
-      reference_items: 0L,
+      // Each ordered key also owns an array of identity parts.
+      records: count + count * width,
+      record_references: count + count * width,
+      record_words: count + count * width,
+      reference_arrays: if width == 0L {
+        0L
+      } else {
+        count
+      },
+      reference_items: count * width,
       scalar_arrays: 0L,
       scalar_items: 0L,
       maps: 1L,

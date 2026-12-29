@@ -161,7 +161,6 @@ pub fn NativeRelationFilePreparedProvider::accept_original_file_rows(Self, @clie
 pub fn NativeRelationFilePreparedProvider::capacity(Self) -> @execution_relation.ExecutionCapacity
 pub fn NativeRelationFilePreparedProvider::fund_original_file_rows(Self, @client_row_source_host.RowRunResponseBorrow, Int32) -> Result[Unit, NativeRelationFileIssue]
 pub fn NativeRelationFilePreparedProvider::has_ordered_key(Self) -> Bool
-pub fn NativeRelationFilePreparedProvider::projected_read(Self) -> Self?
 pub fn NativeRelationFilePreparedProvider::query_read(Self, Int32, max_bytes? : Int32) -> (Self, NativeRelationFileLimits)?
 
 type NativeRelationFileReplacementAck

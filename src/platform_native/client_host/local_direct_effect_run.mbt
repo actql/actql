@@ -404,9 +404,8 @@ fn native_http_effect_whole_source_matches(
     is Ok((whole, acquisition, capacity)) else {
     return false
   }
-  let provider = match source._retained_reader {
-    Rows(row) => row.provider.capacity()
-    Files(_, listing) => listing.capacity()
+  guard source._retained_profile.provider is Some(provider) else {
+    return false
   }
   @local.check_installed_whole_source_capacity(capacity, acquisition, provider) &&
   @rows.check_row_input_acquisition_original(
@@ -696,19 +695,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
           binding.listing
         }
       }
-      guard installed_site_checked_profile(
-          file._retained_site,
-          view.source_ref,
-          view.view_cid,
-        )
-        is Some(profile) else {
+      let profile = file._retained_profile
+      guard @rows.row_declaration_view(profile.declaration, view.source_ref)
+        is Some(original) &&
+        original.view_cid == view.view_cid else {
         raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
       }
       let source : NativeLocalEffectSiteSource = {
         slot,
         source_ref: view.source_ref,
         resource: view.resource,
-        profile: { ..profile, input_limits: file._retained_bounds, },
+        profile,
         input: file._retained_input,
         coordinates: file._retained_coordinates,
       }
