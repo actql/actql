@@ -162,31 +162,37 @@ pub fn issue_effect_row_receipt_and_terminal_entry(
 }
 
 ///|
-/// Verify the original terminal Ledger row after its saved response and
-/// already admitted receipt have been bound by the Journal. This never
-/// issues a successor or opens a new dispatch.
+/// Verify terminal history using the dispatch already admitted against the
+/// original Preview row and the receipt already matched to the saved response.
 pub fn verify_admitted_effect_row_terminal_history(
-  preview : @publication.EffectPreviewIdentity,
-  member_index : Int32,
-  row_index : Int32,
-  scope : LogicalRequestScope,
-  locator : LogicalItemLocator,
-  key : EffectDispatchKey,
-  canonical_request_cid : String,
+  dispatch : EffectLedgerEntry,
   current : EffectLedgerEntry,
   history : Array[EffectLedgerEntry],
-  dispatch_entry_cid : String,
   receipt : @publication.PublicationContract,
-  limits : (Int32, Int32, Int32),
-) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
-  guard current.state is (Applied | Accepted | Failed) else {
+) -> Result[Unit, EffectRowReceiptCommitIssue] {
+  guard current.has_definite_receipt() &&
+    @publication.effect_row_outcome_receipt_terminal_state(receipt)
+    is Some(state) else {
     return Err(ForeignReceipt)
   }
-  let (bytes, nodes, depth) = limits
-  issue_effect_row_receipt_terminal_entry_admitted(
-    preview, member_index, row_index, scope, locator, key, canonical_request_cid,
-    current, history, dispatch_entry_cid, receipt, bytes, nodes, depth,
-  )
+  let receipt_cid = @publication.publication_contract_identity(receipt)
+  require_effect_row_receipt_history(current, history, dispatch.cid).bind(_ => {
+    if effect_terminal_entry_matches_receipt(current, state, receipt_cid) {
+      Ok(())
+    } else {
+      Err(InvalidTransition)
+    }
+  })
+}
+
+///|
+fn effect_terminal_entry_matches_receipt(
+  current : EffectLedgerEntry,
+  state : String,
+  receipt_cid : String,
+) -> Bool {
+  current.outcome_receipt_cid == Some(receipt_cid) &&
+  ledger_state_text(current.state) == state
 }
 
 ///|
@@ -231,40 +237,15 @@ fn issue_effect_row_receipt_terminal_entry_admitted(
     return Err(ForeignReceipt)
   }
   let receipt_cid = @publication.publication_contract_identity(receipt)
-  if history.is_empty() || history[history.length() - 1].cid != current.cid {
-    return Err(ForeignClaim)
-  }
-  let mut previous : EffectLedgerEntry? = None
-  let mut dispatch_seen = false
-  for entry in history {
-    if !effect_ledger_entry_follows(previous, entry) {
-      return Err(ForeignClaim)
-    }
-    if entry.cid == dispatch_entry_cid {
-      if entry.state != Dispatching || dispatch_seen {
-        return Err(ForeignClaim)
-      }
-      dispatch_seen = true
-    } else if dispatch_seen &&
-      entry.state != Unknown &&
-      !(entry.cid == current.cid &&
-      (
-        current.state == Applied ||
-        current.state == Accepted ||
-        current.state == Failed
-      )) {
-      return Err(ForeignClaim)
-    }
-    previous = Some(entry)
-  }
-  if !dispatch_seen {
-    return Err(ForeignClaim)
+  match
+    require_effect_row_receipt_history(current, history, dispatch_entry_cid) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   if current.state == Applied ||
     current.state == Accepted ||
     current.state == Failed {
-    if current.outcome_receipt_cid == Some(receipt_cid) &&
-      ledger_state_text(current.state) == state {
+    if effect_terminal_entry_matches_receipt(current, state, receipt_cid) {
       return Ok(current)
     }
     return Err(InvalidTransition)
@@ -281,6 +262,39 @@ fn issue_effect_row_receipt_terminal_entry_admitted(
     Ok(value) => Ok(value)
     Err(_) => Err(InvalidTransition)
   }
+}
+
+///|
+fn require_effect_row_receipt_history(
+  current : EffectLedgerEntry,
+  history : Array[EffectLedgerEntry],
+  dispatch_entry_cid : String,
+) -> Result[Unit, EffectRowReceiptCommitIssue] {
+  if history.is_empty() || history[history.length() - 1].cid != current.cid {
+    return Err(ForeignClaim)
+  }
+  let mut previous : EffectLedgerEntry? = None
+  let mut dispatch_seen = false
+  for entry in history {
+    if !effect_ledger_entry_follows(previous, entry) {
+      return Err(ForeignClaim)
+    }
+    if entry.cid == dispatch_entry_cid {
+      if entry.state != Dispatching || dispatch_seen {
+        return Err(ForeignClaim)
+      }
+      dispatch_seen = true
+    } else if dispatch_seen &&
+      entry.state != Unknown &&
+      !(entry.cid == current.cid && current.has_definite_receipt()) {
+      return Err(ForeignClaim)
+    }
+    previous = Some(entry)
+  }
+  if !dispatch_seen {
+    return Err(ForeignClaim)
+  }
+  Ok(())
 }
 
 ///|

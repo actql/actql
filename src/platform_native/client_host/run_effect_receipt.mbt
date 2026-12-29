@@ -50,7 +50,7 @@ fn require_client_effect_receipt_binding(
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   canonical_request_cid : String,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
   guard record.checkpoint is Some(checkpoint) &&
     @publication.effect_preview_run_identity(preview) ==
     @publication.publication_contract_identity(record.definition) &&
@@ -77,7 +77,7 @@ fn require_client_effect_receipt_binding(
     ) {
     return Err(Checkpoint(InvalidMaterial))
   }
-  Ok(())
+  Ok(dispatch.dispatching)
 }
 
 ///|
@@ -361,16 +361,16 @@ fn NativeClientRunJournal::read_effect_row_receipt(
         Err(issue) => return Err(issue)
       }
       let checkpoint = record.checkpoint.unwrap()
-      match
+      let admitted_dispatch = match
         require_client_effect_receipt_binding(
           record, dispatch, preview, member_index, row_index, locator, key, canonical_request_cid,
         ) {
-        Ok(_) => ()
+        Ok(value) => value
         Err(issue) => return Err(issue)
       }
       let history = checkpoint.effect_ledger.filter(entry => {
         entry.logical_item_locator_cid ==
-        dispatch.dispatching.logical_item_locator_cid
+        admitted_dispatch.logical_item_locator_cid
       })
       if history.is_empty() {
         return Err(CustodyLost)
@@ -392,7 +392,7 @@ fn NativeClientRunJournal::read_effect_row_receipt(
         read_client_effect_response_record(
           self.database,
           dispatch.request,
-          dispatch.dispatching.cid,
+          admitted_dispatch.cid,
           reads~,
         ) {
         Ok(Some(value)) if value.body.length() <= max_response_bytes => value
@@ -403,38 +403,18 @@ fn NativeClientRunJournal::read_effect_row_receipt(
       let bounds = native_client_effect_ledger_limits()
       match
         require_saved_effect_terminal_response(
-          record,
-          head,
-          dispatch.dispatching,
-          key,
-          response,
-          preview,
-          member_index,
-          row_index,
-          receipt,
-          max_response_bytes,
-          bounds,
+          record, head, admitted_dispatch, key, response, preview, member_index,
+          row_index, receipt, max_response_bytes, bounds,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
       match
         @effect.verify_admitted_effect_row_terminal_history(
-          preview,
-          member_index,
-          row_index,
-          @host.client_request_logical_scope(record.request),
-          locator,
-          key,
-          canonical_request_cid,
-          head,
-          history,
-          dispatch.dispatching.cid,
-          receipt,
-          (bounds.max_wire_bytes, bounds.max_nodes, bounds.max_depth),
+          admitted_dispatch, head, history, receipt,
         ) {
-        Ok(value) if value.cid == head.cid => ()
-        _ => return Err(Checkpoint(InvalidMaterial))
+        Ok(_) => ()
+        Err(_) => return Err(Checkpoint(InvalidMaterial))
       }
       if !current() {
         return Err(AuthorizationDenied)

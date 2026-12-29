@@ -124,6 +124,37 @@ test "local row receipt uses the original Ledger and cannot permit redispatch" {
     12,
   ).unwrap()
   assert_eq(replay.cid, terminal.cid)
+  let original_history = [prepared, dispatch, terminal]
+  assert_true(
+    verify_admitted_effect_row_terminal_history(
+      dispatch, terminal, original_history, receipt,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    verify_admitted_effect_row_terminal_history(
+      prepared, terminal, original_history, receipt,
+    )
+    is Err(ForeignClaim),
+  )
+  assert_true(
+    verify_admitted_effect_row_terminal_history(
+      dispatch,
+      terminal,
+      [prepared, terminal],
+      receipt,
+    )
+    is Err(ForeignClaim),
+  )
+  assert_true(
+    verify_admitted_effect_row_terminal_history(
+      dispatch,
+      dispatch,
+      [prepared, dispatch],
+      receipt,
+    )
+    is Err(ForeignReceipt),
+  )
   // The normal final Result path consumes these existing member/set Owners;
   // a local receipt must retain the same partition and disposition checks.
   let member_receipt = issue_effect_member_receipt_from_row_partition(
@@ -214,6 +245,12 @@ test "local row receipt uses the original Ledger and cannot permit redispatch" {
     256,
     12,
   ).unwrap()
+  assert_true(
+    verify_admitted_effect_row_terminal_history(
+      dispatch, terminal, original_history, conflict_receipt,
+    )
+    is Err(InvalidTransition),
+  )
   let conflict_terminal = issue_effect_row_receipt_terminal_entry_from_local(
     preview,
     0,
