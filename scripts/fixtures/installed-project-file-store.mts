@@ -353,8 +353,14 @@ export async function checkInstalledProjectFileStore(
       const run = (label: string, args: string[], cwd: string, refused = false) => {
         const child = spawnSync(process.execPath, args, {cwd, env,
           timeout: listing ? 100_000 : timeout, encoding: 'utf8', maxBuffer: 1048576});
+        const keyedImportScope: string[] = [];
+        if (splitListingEntry && typeof child.stdout === 'string') {
+          child.stdout = child.stdout.replace(/^ACTQL_STORE_SPLIT_SCOPE_(?:RESERVATION \d+ \d+ \d+ (?:true|false)|ORIGINAL \d+ \d+ \d+(?: sha256:[0-9a-f]{64}){3})(?:\r?\n|$)/gmu,
+            line => { keyedImportScope.push(line.trimEnd()); return ''; });
+        }
         options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
           stdout: child.stdout, stderr: child.stderr,
+          ...(splitListingEntry ? {keyedImportScope} : {}),
           ...(listing ? {signal: child.signal, error: child.error?.message} : {})});
         if ((label === 'run' || label === 'submit') &&
           (child.error || child.signal || child.status !== 0)) recordInitialFailure(label);

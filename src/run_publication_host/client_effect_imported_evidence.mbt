@@ -127,13 +127,25 @@ pub fn issue_client_effect_imported_evidence(
       )
     }
   }
+  let scope_reservation = match (keyed_completion, before_body) {
+    (Some(_), Some(reserve)) =>
+      Some((kind, shape) => {
+        let accepted = reserve(kind, shape)
+        let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
+        println(
+          "ACTQL_STORE_SPLIT_SCOPE_RESERVATION \{bytes} \{nodes} \{depth} \{accepted}",
+        )
+        accepted
+      })
+    _ => before_body
+  }
   let scope = match
     @publication.issue_combined_acquisition_scope(
       scopes,
       scope_bytes,
       scope_nodes,
       scope_depth,
-      before_body~,
+      before_body=scope_reservation,
       observed_requests=keyed_completion.map(completed => {
         (completed.scope, completed.response_request_cids)
       }),
@@ -166,6 +178,19 @@ pub fn issue_client_effect_imported_evidence(
   if keyed is Some((parent, lookup, host)) &&
     !client_effect_keyed_source_host_matches(parent, lookup, host) {
     return Err(Invocation(ForeignResultImport))
+  }
+  if keyed_completion is Some(completed) {
+    let source_scope = @publication.publication_contract_identity(
+      completed.scope,
+    )
+    let relation = @publication.publication_contract_identity(
+      completed.lookup_relation,
+    )
+    let combined = @publication.publication_contract_identity(scope)
+    let requests = completed.response_request_cids.length()
+    println(
+      "ACTQL_STORE_SPLIT_SCOPE_ORIGINAL \{unit} \{observations.length()} \{requests} \{source_scope} \{relation} \{combined}",
+    )
   }
   Ok(original)
 }
