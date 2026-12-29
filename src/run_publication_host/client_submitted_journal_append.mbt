@@ -206,12 +206,9 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
     ClientJournalEncodingIssue,
   ])? = None,
   max_retained_intent_bytes~ : Int64 = 67108864L,
-  missing_observation~ : E? = None,
-  fresh_store_usage~ : Bool = false,
   retired~ : ClientJournalPhysicalRow? = None,
   check_restart_usage~ : Bool = false,
   restart~ : ClientSubmittedJournalRestart? = None,
-  retired_intent_bytes~ : Int64? = None,
   preparation_problem~ : (String, String)? = None,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
@@ -264,21 +261,13 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
     Ok(Some(snapshot)) => {
       if snapshot.record.restart_cid != restart_cid ||
         client_submitted_intent_cid(snapshot.record.intent) !=
-        client_submitted_intent_cid(intent) ||
-        (
-          missing_observation is Some(_) &&
-          client_submitted_intent_wire(snapshot.record.intent) !=
-          client_submitted_intent_wire(intent)
-        ) {
+        client_submitted_intent_cid(intent) {
         return Err(ChangedIntent)
       }
       return Ok(Retained(snapshot))
     }
     Ok(None) => ()
     Err(issue) => return Err(Observation(issue))
-  }
-  if missing_observation is Some(issue) {
-    return Err(Observation(issue))
   }
   let retired_count = match
     client_submitted_journal_counter(retired, "retired", issuance.0) {
@@ -287,14 +276,11 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   }
   let live = issuance.0 - retired_count
   let observed_usage = match usage {
-    None if fresh_store_usage => return Err(Observation(custody_lost))
     None => None
     Some(observe) =>
       match observe() {
-        // Fresh stores advance both physical revisions on every accounting
-        // mutation. Native's explicit migration can have a different origin.
-        Ok(Some(row)) if !fresh_store_usage || row.revision == issuance.1 =>
-          Some(row)
+        // Native's explicit migration can give these counters different origins.
+        Ok(Some(row)) => Some(row)
         Ok(_) => return Err(Observation(custody_lost))
         Err(issue) => return Err(Observation(issue))
       }
@@ -323,14 +309,6 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   if validity != @request_scope.Admissible {
     return Err(EpochRejected(validity))
   }
-  let reclaimed = retired_intent_bytes.unwrap_or(0L)
-  guard reclaimed >= 0L &&
-    reclaimed <= retained_bytes &&
-    (retired_intent_bytes is None || (binding is Some(_) && count > 0)) else {
-    return Err(Observation(custody_lost))
-  }
-  let retained_bytes = retained_bytes - reclaimed
-  let count = count - (if retired_intent_bytes is Some(_) { 1 } else { 0 })
   let restart_usage = if check_restart_usage || binding is Some(_) {
     match read(CLIENT_SUBMISSION_RESTART_NAMESPACE, "issued") {
       Ok(value) => value

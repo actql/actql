@@ -218,7 +218,6 @@ pub fn ClientSubmittedJournalRestart::public_history(
 /// acknowledgement does not supply this exact revision or authorize removal.
 priv struct ClientSubmittedJournalRetirement {
   original : ClientJournalPhysicalRow
-  freed_bytes : Int64
   counter : ClientJournalPhysicalMutation
   usage : ClientJournalPhysicalMutation
   archive : ClientJournalPhysicalMutation?
@@ -318,7 +317,6 @@ fn[E] prepare_client_submitted_journal_retirement(
   Ok(
     Some({
       original: previous,
-      freed_bytes,
       counter: {
         target: {
           namespace_name: CLIENT_SUBMISSION_RETIREMENT_NAMESPACE,
@@ -361,23 +359,6 @@ fn[E] client_restart_prior_run_absent(
 }
 
 ///|
-pub fn[E] validate_client_submitted_journal_restart(
-  value : ClientSubmittedJournalRestart,
-  observed_at : Int64,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  custody_lost : E,
-) -> Result[Bool, E] {
-  guard submission_epoch_validity(
-      value.previous.epoch.body,
-      observed_at.to_double(),
-    )
-    is Ok(@request_scope.Expired) else {
-    return Ok(false)
-  }
-  check_unresolved_client_submitted_restart(value, read, custody_lost)
-}
-
-///|
 /// After the original Host verifies expiry, require absence of both the prior
 /// Submission and any linked Run inside the same Write.
 pub fn[E] check_unresolved_client_submitted_restart(
@@ -405,7 +386,7 @@ fn visit_client_submitted_journal_retirement(
   remove : (String, String, Int64, Bytes) -> Bool,
   update_usage~ : Bool,
 ) -> Bool {
-  let { original, counter, usage, archive, .. } = value
+  let { original, counter, usage, archive, } = value
   for
     mutation in [
       Some(counter),

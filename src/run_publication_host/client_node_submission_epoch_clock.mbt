@@ -1,4 +1,35 @@
 ///|
+/// Select the three bounded custody points for original Submission retirement.
+pub fn client_node_submission_preparing_points() -> (
+  ClientJournalPhysicalKey,
+  ClientJournalPhysicalKey,
+  ClientJournalPhysicalKey,
+) {
+  (
+    { namespace_name: "client_submission_epoch", key: "authority", },
+    { namespace_name: "client_submitted_intent_custody", key: "issued", },
+    { namespace_name: "client_submitted_intent_usage", key: "retained", },
+  )
+}
+
+///|
+pub fn client_node_submission_preparing_point_bounds(
+  max_records : Int32,
+) -> (Int64, Int64, Int64)? {
+  if max_records < 1 {
+    return None
+  }
+  let digits = max_records.to_string().length().to_int64()
+  Some(
+    (
+      client_submission_epoch_custody_body_limit().to_int64(),
+      digits,
+      digits + 20L,
+    ),
+  )
+}
+
+///|
 /// One selected clock observation of a Node submission operation.
 struct ClientNodeSubmissionEpochClock {
   custody : ClientSubmissionEpochCustody
@@ -121,29 +152,4 @@ pub fn prepare_client_node_submission_epoch_floor(
     return Err(CustodyLost)
   }
   client_node_submission_epoch_floor_body(clock, authority.revision)
-}
-
-///|
-/// Same exact authority successor, or a later authenticated floor of that
-/// same custody. A substituted key, stale floor or changed same-gen body
-/// cannot confirm the original observation.
-fn client_node_submission_epoch_floor_acknowledged(
-  before : ClientJournalPhysicalRow,
-  next : Bytes?,
-  actual : ClientJournalPhysicalRow,
-) -> Bool {
-  let expected_revision = before.revision +
-    (if next is Some(_) { 1L } else { 0L })
-  let expected_body = next.unwrap_or(before.body)
-  actual.key == before.key &&
-  (
-    (actual.revision == expected_revision && actual.body == expected_body) ||
-    (
-      actual.revision > expected_revision &&
-      admit_client_submission_epoch_custody(expected_body) is Ok(expected) &&
-      admit_client_submission_epoch_custody(actual.body) is Ok(current) &&
-      current.authentication_key == expected.authentication_key &&
-      current.observed_at > expected.observed_at
-    )
-  )
 }

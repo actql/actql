@@ -207,27 +207,3 @@ fn client_saved_source_free_run_inspection(
     task_materials_cid: None,
   }
 }
-
-///|
-fn[E] inspect_client_saved_source_free_run(
-  reference : ClientSubmissionReferenceRecord,
-  row : ClientJournalPhysicalRow,
-  fund : (ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ],
-  custody_lost : E,
-) -> Result[ClientRunJournalInspection, E] {
-  inspect_client_saved_run_original(
-    reference,
-    row,
-    custody_lost,
-    before_construction=Some(fund),
-    source_free=true,
-  ).bind(original => {
-    match validate_client_saved_run_original_policy(original) {
-      Ok(_) => Ok(client_saved_source_free_run_inspection(original))
-      Err(_) => Err(custody_lost)
-    }
-  })
-}

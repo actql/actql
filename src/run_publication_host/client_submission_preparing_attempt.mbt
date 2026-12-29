@@ -1,4 +1,12 @@
 ///|
+/// Original checker result and its live authenticated submit attempt.
+pub(all) struct ClientNodeSubmissionInitialProblem {
+  namespace_id : String
+  attempt_id : String
+  problem : (String, String)
+}
+
+///|
 const CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE : String = "client_submission_preparing_attempt"
 
 ///|
@@ -71,28 +79,6 @@ fn client_preparing_attempt_body(
 ///|
 fn client_preparing_attempt_namespace_cid(namespace_id : String) -> String {
   "sha256:" + @sha.hex(@utf8.encode(namespace_id))
-}
-
-///|
-/// Attach the actual submit attempt selected by the live ingress to the
-/// original Preparing insert. A retained request never creates a new
-/// attempt receipt. The unchanged Preparing body remains its own original.
-pub fn bind_client_node_submission_preparing_attempt(
-  plan : ClientNodeSubmissionPreparing,
-  namespace_id : String,
-  attempt_id : String,
-  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[ClientNodeSubmissionPreparing, ClientJournalEncodingIssue] {
-  guard plan.preparing is Some(group) && plan.attempt is None else {
-    return Err(Encoding)
-  }
-  prepare_client_submission_preparing_attempt(
-    namespace_id,
-    plan.reference,
-    group.intent_cid,
-    attempt_id,
-    fund,
-  ).map(attempt => { ..plan, attempt: Some(attempt), })
 }
 
 ///|

@@ -91,12 +91,38 @@ test "Native original Submission commit and reply-loss remain distinct across re
     let scope = "sha256:" + "a".repeat(64)
     let intent = submitted_test_intent("SELECT 1 AS n")
     let wire = reference.wire
+    let attempt_id = "actual-preparing-attempt-受付🔖"
+    let attempt = @host.prepare_client_submission_preparing_attempt(
+      "local",
+      reference.original,
+      @host.client_submitted_intent_cid(intent),
+      attempt_id,
+      (_, _, _) => Ok(()),
+    ).unwrap()
+    let counters = [
+      ("client_submitted_intent_custody", "issued"),
+      ("client_submitted_intent_usage", "retained"),
+    ]
+    let prior_counters = counters.map(point => {
+      database.read(point.0, point.1).unwrap()
+    })
+    let operations = {
+      ..standalone_journal_access(database),
+      construction: OriginalConstruction((_, _, _) => Ok(())),
+    }
     // The first COMMIT persists the epoch watermark, and must succeed. Inject
     // at the following original-intent/count transaction, not by elapsed time.
     submitted_test_fail_commit_after(database, 1, reply_lost)
     assert_true(
-      journal.record_submitted_intent(
-        authority, reference, intent, scope, true, 1001.0,
+      journal.record_submitted_intent_with_operations(
+        authority,
+        reference,
+        intent,
+        scope,
+        true,
+        1001.0,
+        operations~,
+        preparing_attempt=Some(("local", attempt_id)),
       )
       is Err(JournalStepFailed(step, None)) &&
       journal_test_original_commit_failure(step, reply_lost),
@@ -122,6 +148,19 @@ test "Native original Submission commit and reply-loss remain distinct across re
     let found = journal
       .lookup_submitted_intent(authority, reference, scope, true, 1002.0)
       .unwrap()
+    let retained_attempt = database.read(
+      attempt.target.namespace_name,
+      attempt.target.key,
+    )
+    for index, point in counters {
+      let row = database.read(point.0, point.1).unwrap()
+      let before = prior_counters[index]
+      if reply_lost {
+        assert_eq(row.revision, before.revision + 1L)
+      } else {
+        assert_eq((row.revision, row.body), (before.revision, before.body))
+      }
+    }
     if reply_lost {
       guard found is Submitted(record) else {
         fail("committed original intent was not recovered")
@@ -130,9 +169,52 @@ test "Native original Submission commit and reply-loss remain distinct across re
         @host.client_submitted_intent_wire(record.intent),
         "{\"input\":{\"format\":\"sql\",\"text\":\"SELECT 1 AS n\"},\"kind\":\"aql\",\"parameters\":null}",
       )
+      assert_eq(record.revision, 0L)
+      assert_true(record.run_admission is None)
+      let retained_attempt = retained_attempt.unwrap()
+      assert_eq(
+        (retained_attempt.revision, retained_attempt.body),
+        (0L, attempt.body),
+      )
+      let expected_counters = counters.map(point => {
+        database.read(point.0, point.1).unwrap()
+      })
+      assert_eq(expected_counters[0].body, b"1")
+      let intent_bytes = @utf8.encode(
+        @host.client_submitted_intent_wire(intent),
+      ).length()
+      assert_eq(
+        expected_counters[1].body,
+        @utf8.encode("1:" + intent_bytes.to_string()),
+      )
+      let repeated = journal
+        .record_submitted_intent_with_operations(
+          authority,
+          reference,
+          intent,
+          scope,
+          true,
+          1003.0,
+          operations=standalone_journal_access(database),
+          preparing_attempt=Some(("local", "another-attempt")),
+        )
+        .unwrap()
+      assert_eq(repeated.revision, record.revision)
+      let after = database
+        .read(attempt.target.namespace_name, attempt.target.key)
+        .unwrap()
+      assert_eq((after.revision, after.body), (0L, attempt.body))
+      for index, point in counters {
+        let row = database.read(point.0, point.1).unwrap()
+        assert_eq(
+          (row.revision, row.body),
+          (expected_counters[index].revision, expected_counters[index].body),
+        )
+      }
       assert_eq(journal.submitted_intent_custody().unwrap().0, 1)
     } else {
       assert_true(found is UnresolvedSubmissionHistory)
+      assert_true(retained_attempt is Err(@sqlite.NotFound))
       assert_eq(journal.submitted_intent_custody().unwrap().0, 0)
     }
     assert_eq(run_journal_custody(database, 8).unwrap().0, 0)

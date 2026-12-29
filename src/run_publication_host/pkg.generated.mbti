@@ -413,8 +413,6 @@ pub fn bind_client_model_read_scopes(ClientCompiledRun, @run_publication.Publica
 
 pub fn bind_client_model_serialization_input_identity(ClientCompiledRun, ClientInferPlanGraph, @execution_relation.CompletedOutput, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
-pub fn bind_client_node_submission_preparing_attempt(ClientNodeSubmissionPreparing, String, String, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientNodeSubmissionPreparing, ClientJournalEncodingIssue]
-
 pub fn bind_client_query_evaluation_time(ClientQueryTimePreparation, PreparedClientProgram, ClientCompiledRun, @run_publication.PublicationContract, ClientRequestIdentity) -> Result[@run_publication.QueryEvaluationTime, ClientQueryTimeIssue]
 
 pub fn bind_client_query_time_sequence(PreparedClientProgram, Int32, @execution_relation.GeneratedSequence, ClientQueryTimePreparation, ClientRequestIdentity, Int32, Int32) -> Result[@execution_relation.GeneratedSequence, ClientQueryTimeIssue]
@@ -1873,10 +1871,6 @@ pub fn client_node_submission_epoch_clock_values(ClientNodeSubmissionEpochClock)
 
 pub fn client_node_submission_epoch_ttl_accepts(Int64) -> Bool
 
-pub fn client_node_submission_preparing_guards(ClientNodeSubmissionPreparing) -> Array[ClientJournalPhysicalExactRow]
-
-pub fn client_node_submission_preparing_matches_reference(ClientNodeSubmissionPreparing, ClientSubmissionReferenceRecord) -> Bool
-
 pub fn client_node_submission_preparing_point_bounds(Int32) -> (Int64, Int64, Int64)?
 
 pub fn client_node_submission_preparing_points() -> (ClientJournalPhysicalKey, ClientJournalPhysicalKey, ClientJournalPhysicalKey)
@@ -2568,8 +2562,6 @@ pub fn[E] confirm_client_direct_effect_ledger_custody(ClientRunJournalEncoding, 
 pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?) -> Bool
 
 pub fn[E] confirm_client_model_waiting_checkpoint_write(ClientModelWaitingCheckpointWrite, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientCheckpointJournalRecord, E]
-
-pub fn[E] confirm_client_node_submission_preparing(ClientNodeSubmissionPreparing, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientJournalPhysicalRow?, E]
 
 pub fn confirm_client_run_cancellation(ClientRunCancellationFacts) -> Bool
 
@@ -3409,8 +3401,6 @@ pub fn prepare_client_node_model_read_state(ClientModelReadScope, ClientCompiled
 
 pub fn prepare_client_node_submission_epoch_floor(ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow) -> Result[Bytes?, ClientSubmissionEpochCustodyIssue]
 
-pub fn[E] prepare_client_node_submission_preparing(ClientSubmissionEpochCustody, ClientNodeSubmissionEpochClock, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, ClientJournalPhysicalRow, ClientJournalPhysicalRow, Int32, Int64, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, initial_problem? : ClientNodeSubmissionInitialProblem?, restart? : ClientSubmittedJournalRestart?, retirement_revision? : Int64?) -> Result[ClientNodeSubmissionPreparingDecision, ClientSubmittedJournalAppendIssue[E]]
-
 pub fn prepare_client_original_composed_keyed_host_input_left(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32) -> Result[ClientKeyedLeftRead?, ClientKeyedRequestIssue]
 
 pub fn prepare_client_original_composed_keyed_inputs(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, @execution_relation.GeneratedSequence, Int32, Int32, producers? : Array[ClientComposedKeyedProducer], host? : @physical_strategy_host.CapturedEffectRunDAG?) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
@@ -3533,7 +3523,7 @@ pub fn prepare_client_submitted_intent(String, Int32, Int32, Int32) -> Result[Cl
 
 pub fn[E] prepare_client_submitted_journal_append(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool, restart? : ClientSubmittedJournalRestart?, preparation_problem? : (String, String)?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
 
-pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientTaskMaterialsOriginal[Plan]?, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, missing_observation? : E?, fresh_store_usage? : Bool, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool, restart? : ClientSubmittedJournalRestart?, retired_intent_bytes? : Int64?, preparation_problem? : (String, String)?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
+pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientTaskMaterialsOriginal[Plan]?, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool, restart? : ClientSubmittedJournalRestart?, preparation_problem? : (String, String)?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
 
 pub fn prepare_client_submitted_journal_restart(ClientSubmissionReferenceRecord, ClientSubmissionReferenceRecord, String, String, String) -> Result[ClientSubmittedJournalRestart, ClientJournalEncodingIssue]
 
@@ -4153,8 +4143,6 @@ pub fn[E] validate_client_run_observation_plan_view(ClientRunObservationPlan, Cl
 
 pub fn validate_client_saved_run_original_policy(ClientSavedRunOriginal) -> Result[Unit, ClientLocalRunPolicyProfileIssue]
 
-pub fn[E] validate_client_submitted_journal_restart(ClientSubmittedJournalRestart, Int64, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
-
 pub fn validate_client_submitted_retained_run(ClientSubmissionReferenceRecord, (ClientRequestIdentity, String, Int64), ClientRequestIdentity, @run_publication.PublicationContract, Int64) -> Result[Unit, ClientJournalDecodingIssue]
 
 pub fn verify_client_effect_model_egress_original(ClientInferEgressAdmission, ClientEffectModelAcquiredEvidence, @execution_relation.CompletedRelationExportReceipt, @execution_relation.CompletedOutput, @physical_strategy_host.CapturedEffectLocalResultExport, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientEffectModelEgressOriginal, ClientInferEgressIssue]
@@ -4164,8 +4152,6 @@ pub fn verify_client_retained_source_cleanup_observation(ClientRetainedSourceCle
 pub fn verify_client_whole_model_egress_original(ClientInferEgressAdmission, ClientInferCallScope, @execution_relation.CompletedOutput, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest) -> Result[ClientWholeModelEgressOriginal, ClientInferEgressIssue]
 
 pub fn visit_client_effect_captured_plan_wires(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectPreviewInputs, Array[@physical_strategy_host.CapturedEffectPlanProof], @run_publication.PublicationContract, Int32, Int32, Int32, Int32, Int32, (String, String) -> Unit, before_wire? : ((Int32, Int32, Int32) -> Bool)?) -> Result[Unit, ClientEffectCapturedRunIssue]
-
-pub fn visit_client_node_submission_preparing_writes(ClientNodeSubmissionPreparing, (String, String, Int64?, Bytes) -> Bool, remove? : ((String, String, Int64, Bytes) -> Bool)?) -> Bool
 
 pub fn with_client_infer_result_policy(ClientCompiledRun, String, String, Int32, Int32, Int32) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
 
@@ -7704,14 +7690,6 @@ pub(all) struct ClientNodeSubmissionInitialProblem {
   namespace_id : String
   attempt_id : String
   problem : (String, String)
-}
-
-type ClientNodeSubmissionPreparing
-
-pub(all) enum ClientNodeSubmissionPreparingDecision {
-  RetainedSubmission(ClientSavedSubmissionSnapshot)
-  InsertPreparing(ClientNodeSubmissionPreparing)
-  RefuseEpoch(@logical_request_scope.SubmissionEpochValidity, ClientNodeSubmissionPreparing)
 }
 
 pub struct ClientOperationExplanation {
