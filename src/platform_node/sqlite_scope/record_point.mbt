@@ -20,7 +20,6 @@ struct SqliteRecordLoan {
   body : SqliteStatement
   exact : SqliteStatement
   body_slice : Ref[SqliteStatement?]
-  linked_page : Ref[(SqliteStatement, SqliteStatement)?]
   key_scan : Ref[SqliteStatement?]
   bounded_key_scan : Ref[SqliteStatement?]
   bounded_key_range : Ref[SqliteStatement?]
@@ -202,7 +201,7 @@ pub fn SqliteRecordLoan::keys_after(
   let rows = match max_key_bytes {
     None => {
       let scan = self.key_scan_statement(self.key_scan, false)
-      sqlite_linked_page_rows(scan, namespace_name, after, limit)
+      sqlite_key_scan_rows(scan, namespace_name, after, limit)
     }
     Some(bytes) => {
       let scan = self.key_scan_statement(self.bounded_key_scan, true)
@@ -211,6 +210,14 @@ pub fn SqliteRecordLoan::keys_after(
   }
   rows.map(row => sqlite_text_value(sqlite_header_key(row)))
 }
+
+///|
+extern "js" fn sqlite_key_scan_rows(
+  statement : SqliteStatement,
+  namespace_name : String,
+  after : String,
+  count : Int32,
+) -> FixedArray[SqliteRow] = "(statement, namespaceName, after, count) => statement.all(namespaceName, after, count)"
 
 ///|
 /// Read between two exclusive keys using the namespace and key index. An
@@ -439,7 +446,6 @@ pub fn client_bind_node_sqlite_record_points(
     @batch.buffered_scan_copy_sql(),
   )
   let body_slice = Ref(None)
-  let linked_page = Ref(None)
   // The connection owns these statements. Each loan still checks its own
   // lifetime before using them.
   let key_scan = Ref(None)
@@ -463,7 +469,6 @@ pub fn client_bind_node_sqlite_record_points(
     body,
     exact,
     body_slice,
-    linked_page,
     key_scan,
     bounded_key_scan,
     bounded_key_range,
@@ -678,3 +683,6 @@ extern "js" fn sqlite_point_bindings(
 
 ///|
 extern "js" fn sqlite_affected_row_count(value : SqliteValue) -> Int64 = "(value) => Number.isSafeInteger(value) ? BigInt(value) : -1n"
+
+///|
+extern "js" fn sqlite_value_is_null(value : SqliteValue) -> Bool = "(value) => value === null"

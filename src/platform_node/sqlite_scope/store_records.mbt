@@ -124,7 +124,7 @@ pub fn client_prepare_node_sqlite_store_metadata(
         None => {
           let value = sqlite_prepare_record(
             database,
-            READ_PUBLICATION_EVIDENCE_SCOPE,
+            @batch.READ_JOURNAL_EVIDENCE_FOR_SCOPE,
           )
           sqlite_read_integer_columns(value)
           sqlite_enable_row_arrays(value)

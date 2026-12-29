@@ -97,16 +97,6 @@ pub type SqliteJournalDirectoryNames
 #external
 pub type SqliteJournalDirectoryValue
 
-pub struct SqliteLinkedPageRow {
-  key : String
-  revision : Int64
-  pointer : Bytes?
-  owner_namespace : String
-  owner_key : String
-  owner_revision : Int64
-  owner_body : Bytes
-}
-
 type SqliteOperandBindings
 
 type SqlitePhysicalStatements
@@ -135,7 +125,6 @@ pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bo
 pub fn SqliteRecordLoan::observe(Self, String, String) -> Result[SqliteRecordHeader?, SqlitePointIssue]
 pub fn SqliteRecordLoan::pending_effect_holding_keys(Self, String, Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]
-pub fn SqliteRecordLoan::read_linked_page(Self, String, String, Int32, (Int64, Int32) -> Bool) -> Result[FixedArray[SqliteLinkedPageRow], SqlitePointIssue]
 pub fn SqliteRecordLoan::read_slice(Self, String, String, SqliteRecordHeader, Int32, Int32, (Int64) -> Bool) -> Result[Bytes, SqlitePointIssue]
 pub fn SqliteRecordLoan::relation_sample_generation_exists(Self, String, String) -> Bool
 pub fn SqliteRecordLoan::relation_sample_keys_for_port(Self, String, String) -> FixedArray[String]

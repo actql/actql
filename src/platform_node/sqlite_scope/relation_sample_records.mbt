@@ -14,7 +14,7 @@ pub fn SqliteRecordLoan::relation_sample_ordinals(
   self.require_current()
   let statement = sqlite_prepare_record(
     self.database,
-    READ_RELATION_SAMPLE_ORDINALS,
+    @batch.READ_RELATION_SAMPLE_ORDINALS,
   )
   let row = sqlite_relation_sample_query(
     statement,
