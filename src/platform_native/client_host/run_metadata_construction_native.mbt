@@ -211,33 +211,17 @@ fn native_metadata_fields_in_original_read(
     max_nodes: 8,
     max_depth: 1,
   }
-  let preflight = match
-    @source.start_json_source_preflight(
-      wire,
-      { max_input_bytes: bytes, max_nodes: 8, max_depth: 1, },
-      data_keys=true,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  defer @source.cancel_json_source_preflight(preflight)
-  let geometry = while true {
-    match @source.advance_json_source_preflight(preflight, 4096) {
-      Ok(@source.JsonSourceContinue(..)) => continue
-      Ok(@source.JsonSourceReady(value, ..)) => break value
-      _ => return Err(CustodyLost)
-    }
-  } nobreak {
-    return Err(CustodyLost)
-  }
-  guard saved_effect_wire_construction(geometry) is Some((retained, peak, raw)) &&
-    @execution.checked_preparation_add_product(control_cost, peak, 1L)
-    is Some(execution) else {
-    return Err(CapacityExceeded)
-  }
-  match reserve(retained, execution, Int64::max(raw, control_raw)) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  saved_effect_admit_preflight(preflight, limits).map_err(_ => CustodyLost)
+  admit_saved_wire_in_original_read(
+    wire,
+    limits,
+    NativeClientRunJournalIssue::CustodyLost,
+    CapacityExceeded,
+    (retained, peak, raw) => {
+      guard @execution.checked_preparation_add_product(control_cost, peak, 1L)
+        is Some(execution) else {
+        return Err(CapacityExceeded)
+      }
+      reserve(retained, execution, Int64::max(raw, control_raw))
+    },
+  ).map(value => value.0)
 }

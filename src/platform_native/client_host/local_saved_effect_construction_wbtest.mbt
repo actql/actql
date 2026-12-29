@@ -38,6 +38,29 @@ test "Native saved wire observed construction preserves DATA and consumes origin
     retained > 0L && peak >= retained && test_matches_target_raw_placement(raw),
   )
   let cursor = saved_effect_admit_preflight(preflight, limits).unwrap()
+  let mut admitted = 0
+  let (shared, observed) = admit_saved_wire_in_original_read(
+    wire,
+    limits,
+    "invalid wire",
+    "capacity",
+    (actual_retained, actual_peak, actual_raw) => {
+      admitted += 1
+      if (actual_retained, actual_peak, actual_raw) == (retained, peak, raw) {
+        Ok(())
+      } else {
+        Err("different quote")
+      }
+    },
+  ).unwrap()
+  assert_eq(admitted, 1)
+  assert_eq(observed.input_bytes, geometry.input_bytes)
+  assert_eq(observed.input_utf16_units, geometry.input_utf16_units)
+  let shared_fields = @decode.closed_object(shared, ["é", "rows"]).unwrap()
+  assert_eq(
+    @decode.text(@decode.lookup(shared_fields, "é").unwrap()).unwrap(),
+    "日😀\n",
+  )
   let fields = @decode.closed_object(cursor, ["é", "rows"]).unwrap()
   assert_eq(
     @decode.text(@decode.lookup(fields, "é").unwrap()).unwrap(),
@@ -74,4 +97,36 @@ test "Native saved wire same parser keeps duplicate and original limit refusals"
     assert_true(saved_effect_wire_construction(geometry) is Some(_))
     assert_true(saved_effect_admit_preflight(preflight, selected) is Err(_))
   }
+}
+
+///|
+test "saved wire rejects a closed original loan and stops before funding a wire one byte over" {
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: 2,
+    max_nodes: 8,
+    max_depth: 4,
+  }
+  let mut admissions = 0
+  let deny = (_, _, _) => {
+    admissions += 1
+    Err("original read closed")
+  }
+  assert_true(
+    admit_saved_wire_in_original_read(
+      "{}", limits, "invalid wire", "capacity", deny,
+    )
+    is Err("original read closed"),
+  )
+  assert_eq(admissions, 1)
+  assert_true(
+    admit_saved_wire_in_original_read(
+      "{}",
+      { ..limits, max_wire_bytes: 1, },
+      "invalid wire",
+      "capacity",
+      deny,
+    )
+    is Err("invalid wire"),
+  )
+  assert_eq(admissions, 1)
 }

@@ -310,62 +310,42 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
       !current() {
       return Err(Journal(CustodyLost))
     }
-    let preflight = match
-      @source.start_json_source_preflight(
+    let (cursor, geometry) = match
+      admit_saved_wire_in_original_read(
         wire,
-        {
-          max_input_bytes: limits.max_wire_bytes,
-          max_nodes: limits.max_nodes,
-          max_depth: limits.max_depth,
+        limits,
+        NativeLocalAdoptionIssue::Journal(CustodyLost),
+        ConfigurationLimit,
+        (retained, peak, raw) => {
+          guard capture.original_resources is Some(resources) else {
+            return Err(ConfigurationLimit)
+          }
+          // Add this new parser/index beside every existing Store/Model frame.
+          guard @execution.checked_preparation_add_product(
+              saved._retained_display_constructor_bytes,
+              retained,
+              1L,
+            )
+            is Some(next_retained) &&
+            @execution.checked_preparation_add_product(
+              saved._retained_display_constructor_bytes,
+              peak,
+              1L,
+            )
+            is Some(next_peak) else {
+            return Err(ConfigurationLimit)
+          }
+          saved._retained_display_constructor_bytes = next_retained
+          resources.host
+          .prepare_domain_original_read_construction(
+            resources.read,
+            next_retained,
+            next_peak,
+            raw,
+          )
+          .map_err(issue => OriginalResources(@arena.Read(issue)))
         },
-        data_keys=true,
       ) {
-      Ok(value) => value
-      Err(_) => return Err(Journal(CustodyLost))
-    }
-    defer @source.cancel_json_source_preflight(preflight)
-    let geometry = while true {
-      match @source.advance_json_source_preflight(preflight, 4096) {
-        Ok(@source.JsonSourceContinue(..)) => continue
-        Ok(@source.JsonSourceReady(value, ..)) => break value
-        _ => return Err(Journal(CustodyLost))
-      }
-    } nobreak {
-      return Err(Journal(CustodyLost))
-    }
-    guard saved_effect_wire_construction(geometry)
-      is Some((retained, peak, raw)) &&
-      capture.original_resources is Some(resources) else {
-      return Err(ConfigurationLimit)
-    }
-    // Add this new parser/index beside every existing Store/Model frame.
-    // The pure construction recipe and one-use parser are B's SAME owners.
-    guard @execution.checked_preparation_add_product(
-        saved._retained_display_constructor_bytes,
-        retained,
-        1L,
-      )
-      is Some(next_retained) &&
-      @execution.checked_preparation_add_product(
-        saved._retained_display_constructor_bytes,
-        peak,
-        1L,
-      )
-      is Some(next_peak) else {
-      return Err(ConfigurationLimit)
-    }
-    saved._retained_display_constructor_bytes = next_retained
-    match
-      resources.host.prepare_domain_original_read_construction(
-        resources.read,
-        next_retained,
-        next_peak,
-        raw,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
-    }
-    let cursor = match saved_effect_admit_preflight(preflight, limits) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

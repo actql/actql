@@ -149,6 +149,52 @@ fn NativeLocalJournalCapture::admit_effect_wire_in_original_read(
   if !current() {
     return Err(Journal(CustodyLost))
   }
+  admit_saved_wire_in_original_read(
+    wire,
+    limits,
+    NativeLocalAdoptionIssue::Journal(CustodyLost),
+    ConfigurationLimit,
+    (retained, peak, raw) => {
+      guard @execution.checked_preparation_add_product(
+          retained_bytes, retained, 1L,
+        )
+        is Some(next_retained) &&
+        @execution.checked_preparation_add_product(prelude, peak, 1L)
+        is Some(execution) else {
+        return Err(ConfigurationLimit)
+      }
+      // Keep the attempted inventory before the original grow/current can fail.
+      // No partial return refunds its debit or replaces the existing Read owner.
+      retain(next_retained)
+      match
+        original.host.prepare_domain_original_read_construction(
+          original.read,
+          next_retained,
+          execution,
+          raw,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
+      }
+      if !current() {
+        return Err(Journal(CustodyLost))
+      }
+      Ok(())
+    },
+  ).map(value => value.0)
+}
+
+///|
+// Lend the measured constructor to the existing original Read before the
+// parser takes its one-use cursor. Display and restore own their distinct
+// simultaneous holdings and current checks.
+fn[E] admit_saved_wire_in_original_read(
+  wire : String,
+  limits : @checkpoint.WireLimits,
+  invalid : E,
+  capacity : E,
+  before_parse : (Int64, Int64, Int64) -> Result[Unit, E],
+) -> Result[(@decode.Cursor, @source.JsonSourceGeometry), E] {
   let preflight = match
     @source.start_json_source_preflight(
       wire,
@@ -160,42 +206,28 @@ fn NativeLocalJournalCapture::admit_effect_wire_in_original_read(
       data_keys=true,
     ) {
     Ok(value) => value
-    Err(_) => return Err(Journal(CustodyLost))
+    Err(_) => return Err(invalid)
   }
   defer @source.cancel_json_source_preflight(preflight)
   let geometry = while true {
     match @source.advance_json_source_preflight(preflight, 4096) {
       Ok(@source.JsonSourceContinue(..)) => continue
       Ok(@source.JsonSourceReady(value, ..)) => break value
-      _ => return Err(Journal(CustodyLost))
+      _ => return Err(invalid)
     }
   } nobreak {
-    return Err(Journal(CustodyLost))
+    return Err(invalid)
   }
-  guard saved_effect_wire_construction(geometry) is Some((retained, peak, raw)) &&
-    @execution.checked_preparation_add_product(retained_bytes, retained, 1L)
-    is Some(next_retained) &&
-    @execution.checked_preparation_add_product(prelude, peak, 1L)
-    is Some(execution) else {
-    return Err(ConfigurationLimit)
+  guard saved_effect_wire_construction(geometry) is Some((retained, peak, raw)) else {
+    return Err(capacity)
   }
-  // Keep the attempted inventory before the original grow/current can fail.
-  // No partial return refunds its debit or replaces the existing Read owner.
-  retain(next_retained)
-  match
-    original.host.prepare_domain_original_read_construction(
-      original.read,
-      next_retained,
-      execution,
-      raw,
-    ) {
+  match before_parse(retained, peak, raw) {
     Ok(_) => ()
-    Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
-  }
-  if !current() {
-    return Err(Journal(CustodyLost))
+    Err(issue) => return Err(issue)
   }
   saved_effect_admit_preflight(preflight, limits)
+  .map(cursor => (cursor, geometry))
+  .map_err(_ => invalid)
 }
 
 ///|
