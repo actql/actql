@@ -47,25 +47,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
     }),
   }
   let stopped = Ref(false)
-  let borrowed : Ref[NativeLocalJournalOriginalResources?] = Ref(None)
-  let borrowed_current = (original : NativeLocalJournalOriginalResources) => {
-    !stopped.val &&
-    (ports.owner_current)() &&
-    journal.original_resources is Some(active) &&
-    physical_equal(active, original) &&
-    operation.bridge is Some(bridge) &&
-    exact.base.matches_original_read_flight(original, bridge) &&
-    journal.check_original_read_lifetime() is Ok(_)
-  }
-  let current = () => {
-    if stopped.val {
-      return false
-    }
-    if borrowed.val is Some(original) {
-      return borrowed_current(original)
-    }
-    exact.require_registered_effect_current(start, ports.owner_current) is Ok(_)
-  }
+  let (current, with_response_read) = exact.keyed_response_read_scope(
+    journal,
+    start,
+    owner_current=() => !stopped.val && (ports.owner_current)(),
+  )
   guard start.effect_work_start() is Some(work_start) else {
     raise NativeLocalDirectFileEffectIssue::Unavailable
   }
@@ -235,31 +221,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
       }
     }
     Err(issue) => raise issue
-  }
-  let with_response_read = (observe : () -> Unit) => {
-    guard borrowed.val is None && !stopped.val && (ports.owner_current)() else {
-      return false
-    }
-    exact.base.with_start_current(
-      start,
-      () => {
-        guard journal.original_resources is Some(original) &&
-          borrowed_current(original) else {
-          return false
-        }
-        borrowed.val = Some(original)
-        defer {
-          borrowed.val = None
-        }
-        observe()
-        borrowed_current(original)
-      },
-      source=exact.source,
-      observe_fresh_run=true,
-    )
-    is Ok(true) &&
-    !stopped.val &&
-    (ports.owner_current)()
   }
   ports.with_request(journal, () => {
     guard @host.bind_client_effect_keyed_response_read(

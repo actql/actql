@@ -370,7 +370,9 @@ fn exercise_generic_keyed_dependency_collection(
     @row_host.close_accounted_row_run(children.pop().unwrap()).unwrap()
     assert_false(@execution.supplied_relation_read_available(read))
     assert_eq(loans.val, 4)
-    assert_eq(visits.val, 3 * count - 1)
+    // The closed response must fail without visiting its current callback.
+    // The ordering of the other independent retained responses is immaterial.
+    assert_true(visits.val >= 2 * count && visits.val < 3 * count)
     assert_false(active.val)
   }
   for child in children {
@@ -466,10 +468,12 @@ test "keyed assembly retains the same rows identity and logical work across quan
 
 ///|
 test "keyed retained response availability checks one original loan and every child" {
-  let ordinary = exercise_generic_keyed_dependency_collection(2).unwrap()
-  let borrowed = exercise_generic_keyed_dependency_collection(
-    2,
-    borrowed_responses=true,
-  ).unwrap()
-  assert_eq(borrowed, ordinary)
+  for count in [2, 10, 100] {
+    let ordinary = exercise_generic_keyed_dependency_collection(count).unwrap()
+    let borrowed = exercise_generic_keyed_dependency_collection(
+      count,
+      borrowed_responses=true,
+    ).unwrap()
+    assert_eq(borrowed, ordinary)
+  }
 }

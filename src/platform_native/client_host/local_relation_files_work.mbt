@@ -841,10 +841,17 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     @local.ClientInstalledPendingKeyedInput::{
       acquisition: plan.acquisition,
       receive: async fn(capture, ledger) noraise {
-        let keyed_current = () => {
-          access.base.require_execution_scope() is Ok(_) &&
-          current(true) is Ok(_)
+        // A keyed Query starts from ManagedRelationFiles. Resumed Model work
+        // requires ManagedWholeRelationFiles and has a different owner.
+        guard start is FirstValuesStart(first) else {
+          acquisition_failure = Some((FileWorkSourceBinding, None))
+          return Err(@local.Fenced)
         }
+        let (keyed_current, with_response_read) = access.keyed_response_read_scope(
+          operation.receiver.capture,
+          first,
+          outside_read=() => access.base.require_execution_scope() is Ok(_),
+        )
         let http = access
           .source_read_scope(retain_source_credential)
           .values_http_access(start, keyed_current)
@@ -854,6 +861,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         )
         result
         .bind(lookup => {
+          guard @host.bind_client_keyed_response_read(
+            plan.acquisition,
+            lookup,
+            with_response_read,
+          ) else {
+            return Err(FileWorkSourceBinding)
+          }
           capture_finished().map(value => {
             owner.source_usage = value.0
             owner.capture_times = Some((started, value.1))

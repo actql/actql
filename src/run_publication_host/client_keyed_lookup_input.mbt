@@ -1062,6 +1062,26 @@ fn keyed_lookup_supplied_read(
 }
 
 ///|
+/// Lend the original Work's Read only after all responses have been admitted
+/// and before the captured right input is exposed to the bounded JOIN.
+pub fn bind_client_keyed_response_read(
+  acquisition : ClientKeyedAcquisition,
+  lookup : ClientKeyedLookupInput,
+  with_read : (() -> Unit) -> Bool,
+) -> Bool {
+  guard physical_equal(lookup.left.acquisition, acquisition) &&
+    !lookup.closed &&
+    lookup.left.lookup_issue is None &&
+    lookup.accepted == lookup.rows &&
+    lookup.read is None &&
+    lookup.with_response_read is None else {
+    return false
+  }
+  lookup.with_response_read = Some(with_read)
+  true
+}
+
+///|
 fn keyed_lookup_responses_current(state : ClientKeyedLookupInput) -> Bool {
   let observe = () => {
     state.known.all(entry => {

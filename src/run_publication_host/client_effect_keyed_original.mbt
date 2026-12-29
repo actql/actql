@@ -268,16 +268,10 @@ pub fn bind_client_effect_keyed_response_read(
   guard original.generic is Some(state) &&
     physical_equal(state.lookup, lookup) &&
     state.observed_at is None &&
-    client_effect_keyed_lookup_matches_parent(lookup, original, original.ledger) &&
-    !lookup.closed &&
-    lookup.left.lookup_issue is None &&
-    lookup.accepted == lookup.rows &&
-    lookup.read is None &&
-    lookup.with_response_read is None else {
+    client_effect_keyed_lookup_matches_parent(lookup, original, original.ledger) else {
     return false
   }
-  lookup.with_response_read = Some(with_read)
-  true
+  bind_client_keyed_response_read(original.keyed, lookup, with_read)
 }
 
 ///|
