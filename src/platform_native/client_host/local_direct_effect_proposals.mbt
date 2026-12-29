@@ -515,49 +515,6 @@ pub fn prepare_native_local_direct_effect_proposals(
   } else {
     (wire.max_nodes, wire.max_depth)
   }
-  // CREATE can assign a Result field to several targets. Only its proposal
-  // uses the capture codec and the checked Mapping width. The Result schema,
-  // its exported rows and their decode budget retain their original bounds.
-  let proposal_wires = Array(capacity=held.members.length())
-  let mut projection_workspace = 0L
-  for index, selected_member in held.members {
-    if !registered {
-      proposal_wires.push(wire)
-      continue
-    }
-    let proposal = selected_member.plan
-    let proposal_wire = registered_effect_proposal_wire(
-      proposal,
-      wire,
-      @local.installed_effect_registered_capture_codec(plan, member_index=index),
-      max_bytes,
-    )
-    proposal_wires.push(proposal_wire)
-    let quote = match
-      @strategy.captured_effect_command_proposal_field_count(proposal) {
-      Some(fields) =>
-        installed_command_projection_workspace(fields, proposal_wire)
-      None => {
-        let fields = match
-          @strategy.captured_effect_create_proposal_assignment_count(proposal) {
-          Some(fields) => Some(fields)
-          None =>
-            @strategy.captured_effect_proposal_plan_field_only_count(proposal)
-        }
-        fields.bind(fields => {
-          @local.installed_effect_capture_field_projection_workspace(
-            fields,
-            proposal_wire.max_depth,
-          ).map(@execution.execution_capacity_execution_bytes)
-        })
-      }
-    }
-    // Members are projected serially from the same exported row.
-    guard quote is Some(bytes) else {
-      raise NativeLocalEffectProposalStop::Unavailable
-    }
-    projection_workspace = Int64::max(projection_workspace, bytes)
-  }
   let construction = if registered {
     NativeLocalEffectCaptureConstruction::registered(
       run, prepared, request, plan, inputs,
@@ -583,6 +540,38 @@ pub fn prepare_native_local_direct_effect_proposals(
     NativeLocalEffectCaptureConstruction::new(operation, recipe)
   }
   held.construction = Some(construction)
+  // Keep each original member codec. Only one member projects from the
+  // same decoded row at a time, so one maximum funds the serial projection.
+  let proposal_wires = Array(capacity=held.members.length())
+  let mut projection_workspace = 0L
+  for index, selected_member in held.members {
+    let proposal = selected_member.plan
+    let codec = if registered {
+      @local.installed_effect_registered_capture_codec(plan, member_index=index)
+    } else {
+      None
+    }
+    let proposal_wire = registered_effect_proposal_wire(
+      proposal, wire, codec, max_bytes,
+    )
+    proposal_wires.push(proposal_wire)
+    match
+      native_local_effect_proposal_projection_workspace(proposal, proposal_wire) {
+      Some(bytes) =>
+        projection_workspace = Int64::max(projection_workspace, bytes)
+      None if registered => raise NativeLocalEffectProposalStop::Unavailable
+      None => {
+        // The existing File projection scratch accounts for typed literal
+        // emitters. It coexists only with the currently projected row.
+        let fixed = construction.fixed_capacity()
+        projection_workspace = Int64::max(
+          projection_workspace,
+          @execution.execution_capacity_execution_bytes(fixed) -
+          @execution.execution_capacity_retained_bytes(fixed),
+        )
+      }
+    }
+  }
   let admission = @host.client_effect_allowed_run_admission(first.allowed)
   let (_, policy, _) = @publication.resolve_run_local_result_context(
       admission,
@@ -788,6 +777,19 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
       let entry = native_local_effect_unit_result(index)
       held.unit_results.push(entry)
+      if !registered {
+        let workspace = limits.max_result_workspace_entries
+        let rows = @strategy.captured_any_result_borrow_row_count(borrow).unwrap_or(
+          workspace,
+        )
+        construction
+        .prepare_body_result(
+          native_local_effect_proposal_order_capacity(
+            Int32::min(rows, workspace),
+          ),
+        )
+        .require_native_local_effect_proposal(report)
+      }
       let exported = if @strategy.captured_any_result_borrow_requires_managed_export(
           borrow,
         ) {
@@ -842,14 +844,14 @@ pub fn prepare_native_local_direct_effect_proposals(
         exported,
       )
       let fund_metadata = if registered {
-        Some(capacity => construction.prepare_body(report, Some(capacity)))
+        capacity => construction.prepare_body(report, Some(capacity))
       } else {
-        None
+        construction.export_metadata_funding(report)
       }
       while !@execution.advance_completed_result_relation_export(
               preparation,
               31,
-              before_metadata=fund_metadata,
+              before_metadata=Some(fund_metadata),
             )
             .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
             .require_native_local_effect_proposal(report).0 {
@@ -861,29 +863,29 @@ pub fn prepare_native_local_direct_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       entry.stream = Some(stream)
-      let funding = if registered {
-        Some(construction.export_row_funding(0L, report))
+      let export_workspace = if registered {
+        0L
       } else {
-        None
+        native_local_effect_open_export_metadata(preparation, stream).require_native_local_effect_proposal(
+          report,
+        )
       }
-      let before_emit = funding.map(value => value.0)
-      let before_decode = funding.map(value => value.1)
-      let fund_references = funding.map(value => value.3)
-      let before_encode = funding.map(value => {
-        fn(bytes, nodes, depth, prior) {
-          construction.prepare_body(
-            report,
-            native_effect_proposal_write_workspace(
-              value.2.val,
-              projection_workspace,
-              bytes,
-              nodes,
-              depth,
-              prior,
-            ),
-          )
-        }
-      })
+      let (before_emit, before_decode, decoded, fund_references) = construction.export_row_funding(
+        export_workspace, report,
+      )
+      let before_encode = fn(bytes, nodes, depth, prior) {
+        construction.prepare_body(
+          report,
+          native_effect_proposal_write_workspace(
+            decoded.val,
+            projection_workspace,
+            bytes,
+            nodes,
+            depth,
+            prior,
+          ),
+        )
+      }
       // The funded JSON row bounds all decoded UTF-16 keys and values.
       // A per-value text limit cannot bound this aggregate decode.
       while @execution.next_completed_output_export_canonical_row(
@@ -891,10 +893,10 @@ pub fn prepare_native_local_direct_effect_proposals(
               wire.max_nodes,
               wire.max_depth,
               wire.max_bytes,
-              before_decode~,
-              before_emit~,
-              before_measure=before_emit,
-              fund_references~,
+              before_decode=Some(before_decode),
+              before_emit=Some(before_emit),
+              before_measure=Some(before_emit),
+              fund_references=Some(fund_references),
             )
             .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
             .require_native_local_effect_proposal(report)
@@ -903,11 +905,9 @@ pub fn prepare_native_local_direct_effect_proposals(
           if @strategy.captured_effect_local_result_matches_member(
               inputs, index, effect_index,
             ) {
-            if funding is Some(quoted) {
-              construction
-              .reserve_proposal_projection(quoted.2.val, projection_workspace)
-              .require_native_local_effect_proposal(report)
-            }
+            construction
+            .reserve_proposal_projection(decoded.val, projection_workspace)
+            .require_native_local_effect_proposal(report)
             let proposal_wire = proposal_wires[effect_index]
             let values = @strategy.project_captured_effect_proposal_row(
                 proposal.plan,
@@ -918,27 +918,28 @@ pub fn prepare_native_local_direct_effect_proposals(
                 proposal_wire.max_bytes,
                 proposal_wire.max_nodes,
                 proposal_wire.max_depth,
-                before_encode~,
+                before_encode=Some(before_encode),
               )
               .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
               .require_native_local_effect_proposal(report)
-            if registered {
-              construction
-              .append_proposal_row(proposal.rows, values)
-              .require_native_local_effect_proposal(report)
-            } else {
-              proposal.rows.push(values)
-            }
+            construction
+            .append_proposal_row(proposal.rows, values)
+            .require_native_local_effect_proposal(report)
           }
         }
       }
       let (receipt, _) = @execution.finish_completed_relation_export(
           stream,
-          before_finish=fund_metadata,
+          before_finish=Some(fund_metadata),
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       entry.receipt = Some(receipt)
+      if !registered {
+        construction
+        .retain_export_metadata(preparation, receipt)
+        .require_native_local_effect_proposal(report)
+      }
       let artifact = if held.keyed_source_unit is Some(source) {
         let name = @execution.managed_result_occurrence_name(
           @strategy.captured_any_result_borrow_occurrence(
@@ -1181,6 +1182,30 @@ fn registered_effect_proposal_wire(
         max_depth: Int32::min(codec.max_depth, wire.max_depth + 1),
       }
     _ => wire
+  }
+}
+
+///|
+fn native_local_effect_proposal_projection_workspace(
+  proposal : @strategy.CapturedEffectProposalPlan,
+  wire : @execution.RowWireLimits,
+) -> Int64? {
+  match @strategy.captured_effect_command_proposal_field_count(proposal) {
+    Some(fields) => installed_command_projection_workspace(fields, wire)
+    None => {
+      let fields = match
+        @strategy.captured_effect_create_proposal_assignment_count(proposal) {
+        Some(fields) => Some(fields)
+        None =>
+          @strategy.captured_effect_proposal_plan_field_only_count(proposal)
+      }
+      fields.bind(fields => {
+        @local.installed_effect_capture_field_projection_workspace(
+          fields,
+          wire.max_depth,
+        ).map(@execution.execution_capacity_execution_bytes)
+      })
+    }
   }
 }
 

@@ -514,19 +514,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         None
       }
       let projection_workspace = if measure_proposal_rows {
-        let fields = if registered {
-          @strategy.captured_effect_create_proposal_assignment_count(plan)
-        } else {
-          @strategy.captured_effect_proposal_plan_field_only_count(plan)
-        }
-        fields
-        .bind(fields => {
-          @local.installed_effect_capture_field_projection_workspace(
-            fields,
-            proposal_wire.max_depth,
-          )
-        })
-        .map(@execution.execution_capacity_execution_bytes)
+        native_local_effect_proposal_projection_workspace(plan, proposal_wire)
       } else {
         None
       }
