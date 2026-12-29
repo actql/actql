@@ -541,7 +541,7 @@ function fixtureSelection(script: string, flags: ScriptSelection, expression: st
   assert.ok(start >= 0 && end > start, 'complete registered CLI selection prelude');
   return JSON.parse(runInNewContext(script.slice(start, end) +
     '\nJSON.stringify(' + expression + ')',
-  {process: {argv: ['node', 'harness', ...flags]}, optionalEffectCases}));
+  {assert, process: {argv: ['node', 'harness', ...flags]}, optionalEffectCases}));
 }
 
 test('the submitted JSON fixture binds only the newly published MappingRef', () => {
