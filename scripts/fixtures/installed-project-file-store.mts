@@ -11,7 +11,7 @@ import {
 } from '../test-native-local-source-result.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {
-  projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance,
+  projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance, projectFileStoreKeyedSource,
   projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17,
 } from './project-file-store-inventory-cases.mjs';
 import {
@@ -28,7 +28,7 @@ import {writeSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {connect, signCheckpointAnswer} from '@actql/node';
 
-const [phase, directory, input, handoff, key, timeout, capacityCase] = process.argv.slice(1);
+const [phase, directory, input, handoff, key, timeout, format, capacityCase] = process.argv.slice(1);
 let starts = 0;
 let cutRef;
 if (phase === 'approve-claim-cut') {
@@ -68,8 +68,11 @@ let answer;
 let primary;
 try {
   if (phase === 'submit' || phase === 'refuse') {
-    const program = JSON.parse(await readFile(input, 'utf8'));
-    const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
+    const text = await readFile(input, 'utf8');
+    const program = format === 'sql' ? undefined : JSON.parse(text);
+    const checked = format === 'sql'
+      ? await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'})
+      : await client.check(program, {kind: 'program', scope: 'bound_input'});
     assert.equal(checked.outcome, 'completed');
     const submissionRef = client.newSubmission({nonce: 'project-file-store'});
     if (phase === 'refuse') {
@@ -80,7 +83,9 @@ try {
       answer = {verdict: checked.report.verdict};
     } else {
       assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
-      const run = await client.start(program, {submissionRef});
+      const run = format === 'sql'
+        ? await client.startSource(text, {format: 'sql', submissionRef})
+        : await client.start(program, {submissionRef});
       const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
       answer = {ref: run.ref, state};
     }
@@ -106,10 +111,13 @@ try {
     const state = phase === 'reconcile' ? await run.reconcile({signal}) : await run.wait({signal});
     assert.equal(state.status, conflict || capacityRefusal ? 'failed' : 'succeeded', JSON.stringify(state));
     assert.equal(state.run_id, runId);
-    const rows = conflict || capacityRefusal ? undefined : (await run.result('answer').all()).map(({name, content, size_bytes, row_count}) => ({
-      name, contentCid: content.metadata.content_cid,
-      size_bytes: Number(size_bytes), row_count: Number(row_count),
-    }));
+    const rows = conflict || capacityRefusal ? undefined : (await run.result('answer').all()).map(row => {
+      const contentCid = row.content.metadata.content_cid;
+      const size_bytes = Number(row.size_bytes);
+      return format === 'sql'
+        ? {path: row.path, contentCid, size_bytes}
+        : {name: row.name, contentCid, size_bytes, row_count: Number(row.row_count)};
+    });
     answer = {ref: run.ref, state, rows, ...(capacityCase ? {starts} : {})};
   }
 } catch (issue) {
@@ -130,7 +138,8 @@ type StorePhase = {
   ref: RunReference;
   state: RunState;
   starts?: number;
-  rows?: {contentCid: string; name: string; size_bytes: number; row_count: number}[];
+  rows?: ({contentCid: string; size_bytes: number} &
+    ({path: string} | {name: string; row_count: number}))[];
 };
 
 function compareSavedStoreState(saved: RunState, original: RunState) {
@@ -191,11 +200,14 @@ type FixtureOptions = {
   entry: 'cli' | 'sdk';
   platformPackage: string;
   writeAuthorized: boolean;
+  sourceFiles?: readonly {path: string; body: string}[];
   resultBytes?: number;
   artifact: Parameters<typeof writeFiniteValuesOperatorFixture>[0]['artifact'];
 };
 
-async function prepareInstalledStore({root, entry, artifact, platformPackage, writeAuthorized, resultBytes}: FixtureOptions) {
+async function prepareInstalledStore(
+  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes}: FixtureOptions,
+) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
   const operator = join(home, '.config', 'actql');
@@ -208,6 +220,11 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
   const destination = join(directory, 'destination');
   await mkdir(destination, {mode: 0o700});
   await writeFile(join(destination, 'existing.txt'), 'original bytes\n', {flag: 'wx'});
+  const sourceDirectory = join(directory, 'source-data');
+  if (sourceFiles?.length) {
+    await mkdir(sourceDirectory, {mode: 0o700});
+    await Promise.all(sourceFiles.map(file => writeFile(join(sourceDirectory, file.path), file.body, {flag: 'wx'})));
+  }
   const config = JSON.parse(await readFile(join(configuration, 'config.json'), 'utf8'));
   const account = JSON.parse(await readFile(join(configuration, 'account.json'), 'utf8'));
   const nativeLocal = config.native.local;
@@ -221,6 +238,9 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
     permission('effect-host-attestation', 'key/initial-host-attestation', 'sign'),
     {...permission('read-destination-files', 'files', 'read'), connection: {any_of: ['destination']}},
     {...permission('review-destination-files', 'files', 'effect'), connection: {any_of: ['destination']}, outcome: 'delegate'},
+  );
+  if (sourceFiles?.length) account.entries.push(
+    {...permission('read-source-files', 'files', 'read'), connection: {any_of: ['source']}},
   );
   if (writeAuthorized) account.entries.push(
     {...permission('write-destination-files', 'files', 'files.write'), connection: {any_of: ['destination']}},
@@ -258,6 +278,7 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
     'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
     'connectors.json': {version: 'actql-connectors/0.1', connections: {
       destination: {connector: 'local', root: '../destination'},
+      ...(sourceFiles?.length ? {source: {connector: 'local', root: '../source-data'}} : {}),
     }},
   }).map(([name, body]) => writeFile(join(configuration, name), canonicalText(body))));
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
@@ -266,7 +287,7 @@ async function prepareInstalledStore({root, entry, artifact, platformPackage, wr
     ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')};
   await adoptNativeLocalForTest({runtime: platformPackage, directory, configurationDirectory: configuration,
     initializeSigning: true, environment: env});
-  return {directory, configuration, destination, env, key};
+  return {directory, configuration, destination, sourceDirectory, env, key};
 }
 
 async function observeFile(root: string, name: string) {
@@ -278,7 +299,7 @@ async function observeFile(root: string, name: string) {
 }
 
 export async function checkInstalledProjectFileStore(
-  options: Omit<FixtureOptions, 'entry' | 'writeAuthorized' | 'resultBytes'> & {
+  options: Omit<FixtureOptions, 'entry' | 'writeAuthorized' | 'sourceFiles' | 'resultBytes'> & {
     consumer: string; cli: string; report: object[];
     publicationCapacityCase?: {entry: 'cli' | 'sdk'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'};
   },
@@ -290,7 +311,8 @@ export async function checkInstalledProjectFileStore(
   // The existing one-row generated result has 1,626 bytes in its public codec.
   const resultBytes = capacityCase ? (capacityRefusal ? 1625 : 1626) : undefined;
   const cases = capacityCase ? [one] : [one, projectFileStoreMembers2(), projectFileStoreMembers17(),
-    projectFileStoreEmptyContent(), {...one, name: one.name + '-conflict', conflict: true},
+    projectFileStoreEmptyContent(), projectFileStoreKeyedSource(),
+    {...one, name: one.name + '-conflict', conflict: true},
     {...one, name: one.name + '-without-write', refuse: true}];
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
   for (const entry of capacityCase ? [capacityCase.entry] : ['cli', 'sdk'] as const) {
@@ -298,9 +320,11 @@ export async function checkInstalledProjectFileStore(
       const conflict = 'conflict' in authored;
       const refuse = 'refuse' in authored;
       const root = join(options.root, entry, authored.name);
-      const {directory, configuration, destination, env, key} =
-        await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse, resultBytes});
-      const input = join(root, 'store.json');
+      const {directory, configuration, destination, sourceDirectory, env, key} =
+        await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
+          sourceFiles: authored.inputs, resultBytes});
+      const sql = authored.format === 'sql';
+      const input = join(root, sql ? 'store.sql' : 'store.json');
       const handoff = join(root, 'original.json');
       await writeFile(input, authored.source, {flag: 'wx'});
       const competitor = await observeFile(destination, 'existing.txt');
@@ -324,7 +348,7 @@ export async function checkInstalledProjectFileStore(
       const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
       const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'reconcile') =>
         run(phase, ['--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
-          String(timeout), ...(capacityCase ? [capacityCase.boundary] : [])], options.consumer);
+          String(timeout), authored.format, ...(capacityCase ? [capacityCase.boundary] : [])], options.consumer);
       if (refuse) {
         if (entry === 'sdk') sdk('refuse');
         else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
@@ -337,14 +361,14 @@ export async function checkInstalledProjectFileStore(
       let startPid: number;
       let submitted: StorePhase;
       if (entry === 'cli') {
-        const checked = JSON.parse(cli('check', 'check', '--json', '--format', 'json',
+        const checked = JSON.parse(cli('check', 'check', '--json', '--format', authored.format,
           '--program-file', basename(input)).stdout);
         assert.equal(checked.outcome, 'completed');
         assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
         const reference = join(root, 'submission.json');
         await writeFile(reference, cli('new-submission', 'new-submission', '--request-id',
           'project-file-store').stdout, {flag: 'wx'});
-        const started = cli('run', 'run', basename(input), '--format', 'aql-json', '--stop-before', 'commit',
+        const started = cli('run', 'run', basename(input), '--format', sql ? 'sql' : 'aql-json', '--stop-before', 'commit',
           '--submission-ref-file', basename(reference), '--operation-attempt-id', 'project-file-store');
         startPid = started.pid;
         const line = started.stdout.split('\n').find(line => line.startsWith('Run: '));
@@ -372,6 +396,9 @@ export async function checkInstalledProjectFileStore(
       await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
         checkpoint: waiting.checkpoint.checkpoint_id, conflict, ...(capacityCase ? {capacityRefusal} : {})}), {flag: 'wx'});
       await rename(input, input + '.withheld');
+      for (const file of authored.inputs) {
+        await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
+      }
       if (entry === 'cli' && authored.name === one.name) {
         const refused = run('approve-unregistered-reviewer',
           cliArguments('approve', waiting.checkpoint.checkpoint_id,
@@ -522,8 +549,10 @@ export async function checkInstalledProjectFileStore(
           const result = cli('cold-result', 'result', waiting.run_id, '--result',
             authored.resultName, '--format', 'jsonl');
           const row = JSON.parse(result.stdout);
-          rows = [{name: row.name, contentCid: row.content.metadata.content_cid,
-            size_bytes: row.size_bytes, row_count: row.row_count}];
+          const contentCid = row.content.metadata.content_cid;
+          rows = sql
+            ? [{path: row.path, contentCid, size_bytes: Number(row.size_bytes)}]
+            : [{name: row.name, contentCid, size_bytes: row.size_bytes, row_count: row.row_count}];
         }
       } else {
         const saved: StorePhase = JSON.parse(cold.stdout);

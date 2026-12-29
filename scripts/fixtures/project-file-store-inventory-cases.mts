@@ -6,6 +6,21 @@ const connection='destination';
 const store={target_ref:`connector://${connection}/files`,
   mapping_ref:`mapping:${connection}.local.files.store.v1`};
 
+const projectFileStoreListingSql='SELECT f.path AS path, f.size_bytes AS size_bytes, c.content AS content '+
+  'FROM LIST_FILES(source) AS f '+
+  'JOIN source.contents AS c ON f.resource = c.resource AND f.version = c.version '+
+  '|> RESULT answer '+
+  '|> EFFECT STORE destination.files SET (path = path, content = content)';
+
+export function projectFileStoreKeyedSource() {
+  const original = Object.freeze({path:'keyed-input.jsonl',body:'{"id":41,"token":"original Content"}\n'});
+  return Object.freeze({name:'project-file-store-keyed-source-no-import',format:'sql' as const,
+    source:projectFileStoreListingSql,inputs:Object.freeze([original]),expectedWrites:1,
+    expectedDefinitions:1,resultName:'answer',
+    expectedProjection:Object.freeze([Object.freeze({path:original.path,size_bytes:Buffer.byteLength(original.body)})]),
+    expectedFiles:Object.freeze([original])});
+}
+
 export function projectFileStoreRows101() {
   const expected=Array.from({length:101},(_,index)=>({
     path:`input-${String(index).padStart(3,'0')}.jsonl`,
@@ -14,11 +29,7 @@ export function projectFileStoreRows101() {
   // distinct literal bytes, so zipping independently ordered inventories fails.
   const inputs=Array.from({length:101},(_,index)=>expected[(index*57)%101]);
   return Object.freeze({name:'project-file-store-101rows-one-definition',format:'sql',
-    source:'SELECT f.path AS path, f.size_bytes AS size_bytes, c.content AS content '+
-      'FROM LIST_FILES(source) AS f '+
-      'JOIN source.contents AS c ON f.resource = c.resource AND f.version = c.version '+
-      '|> RESULT answer '+
-      '|> EFFECT STORE destination.files SET (path = path, content = content)',
+    source:projectFileStoreListingSql,
     inputs:Object.freeze(inputs.map(file=>Object.freeze(file))),
     expectedWrites:101,expectedDefinitions:1,resultName:'answer',
     expectedProjection:Object.freeze(expected.map(({path,body})=>Object.freeze({path,size_bytes:Buffer.byteLength(body)}))),
@@ -40,7 +51,7 @@ function projectFileStoreMembers(count: 1 | 2 | 17, empty = false) {
         bounds:{max_rows:1,max_bytes:32}},as:'attachment'}],
       results:{content:{from:'attachment',fields:['name','content','media_type','size_bytes','row_count']}},effects}],
     results:{answer:{from:{stage:'source',result:'content'}}}};
-  return Object.freeze({name:program.id,format:'json',source:JSON.stringify(program),
+  return Object.freeze({name:program.id,format:'json' as const,source:JSON.stringify(program),
     inputs:Object.freeze([]),expectedWrites:count,expectedDefinitions:count,resultName:'answer',
     expectedProjection:Object.freeze([Object.freeze({name:'one.jsonl',size_bytes:Buffer.byteLength(body),row_count:rows.length})]),
     expectedFiles:Object.freeze(files.map(file=>Object.freeze(file)))});
