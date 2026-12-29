@@ -1213,8 +1213,9 @@ fn native_mock_readme_content_join_adopt(
     None
   }
   for row in 0..<requests {
+    let planned_row = @run_host.client_keyed_lookup_next_planned_row(lookup)
     let request = if planned_keys is Some(_) {
-      let original_row = @run_host.client_keyed_lookup_next_planned_row(lookup).native_mock_journal_required(
+      let original_row = planned_row.native_mock_journal_required(
         "same original Native next occurrence",
       )
       @run_host.client_keyed_lookup_planned_request(lookup, original_row).native_content_join_stage(
@@ -1466,6 +1467,10 @@ fn native_mock_readme_content_join_adopt(
         }
       }
       assert_true(refused)
+      if planned_row is Some(_) {
+        let next = @run_host.client_keyed_lookup_next_planned_row(lookup)
+        assert_true(next is None || next == planned_row)
+      }
       if attempt_usage {
         let usage = native_usages[row]
         assert_true(usage.request_bytes > 0L)
@@ -1784,6 +1789,12 @@ fn native_mock_readme_content_join_adopt(
       assert_true(measured_text <= assembly_bytes)
     }
     content_children.push(content)
+    if planned_row is Some(_) {
+      assert_eq(
+        @run_host.client_keyed_lookup_next_planned_row(lookup),
+        planned_row,
+      )
+    }
     @local_values.begin_client_original_keyed_lookup_response(
       keyed, lookup, request, captured,
     ).native_content_join_stage("original response handoff")
@@ -1798,6 +1809,14 @@ fn native_mock_readme_content_join_adopt(
         }
       }
       assert_true(copied)
+      if planned_row is Some(_) {
+        let next = @run_host.client_keyed_lookup_next_planned_row(lookup)
+        if row + 1 == requests {
+          assert_true(next is None)
+        } else {
+          assert_true(next is Some(_) && next != planned_row)
+        }
+      }
     }
   }
   if requests == 2 && !raw_refusal {

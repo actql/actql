@@ -1493,10 +1493,6 @@ pub fn client_keyed_request_value(ClientKeyedRequest, ClientKeyedAcquisition) ->
 
 pub fn client_keyed_request_wire(ClientKeyedRequest, Int32, Int32, Int32) -> Result[String, ClientKeyedRequestIssue]
 
-pub fn client_keyed_run_journal_current(ClientKeyedRunJournalWrite, Bytes) -> Bool
-
-pub fn client_keyed_run_journal_usage(ClientKeyedRunJournalWrite, ClientJournalPhysicalCapacity, Int64, Int64) -> ClientJournalPhysicalCapacity?
-
 pub fn client_keyed_serialization_row_bounds(ClientSerializationPlanGraph, ClientKeyedAcquisition, Int32, Int32) -> (Int32, Int32)?
 
 pub fn[Store, E] client_local_adopted_account_outcome(ClientLocalAdoptedHostMaterial[Store, E], Store, @execution_authorization.AccessTuple) -> Result[@execution_authorization.AccountOutcome, ClientLocalAdoptedCurrentIssue[E]]
@@ -3354,10 +3350,6 @@ pub fn prepare_client_keyed_native_left_relation(ClientKeyedLookupInput, ClientR
 pub fn prepare_client_keyed_native_raw_response(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedRequest, @run_publication.PublicationContract, String, String, Int32, String, Int64, @value_admission.ReferenceLimits) -> Result[ClientKeyedNativeRawResponse, ClientKeyedRequestIssue]
 
 pub fn prepare_client_keyed_native_whole_source_evidence(ClientKeyedLookupInput, Int32, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowSourceCapture, ClientRequestIdentity, @run_publication.PublicationContract, String, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
-
-pub fn prepare_client_keyed_run_journal_activation(ClientKeyedNativeActivation, ClientCompiledRun, Int32) -> Result[ClientKeyedRunJournalWrite, ClientKeyedRequestIssue]
-
-pub fn prepare_client_keyed_run_journal_page(ClientKeyedNativeCapturedPage, ClientKeyedRequest, ClientKeyedRunJournalWrite, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, Int32) -> Result[ClientKeyedRunJournalWrite, ClientKeyedRequestIssue]
 
 pub fn prepare_client_keyed_serialization_inputs(PreparedClientProgram, ClientKeyedLookupInput, @execution_query.CapturedInputSource, @physical_resources.Ledger, @execution_relation.GeneratedSequence) -> Result[(@execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead), ClientKeyedRequestIssue]
 
@@ -6776,19 +6768,6 @@ pub enum ClientKeyedRequestPoll {
 }
 
 type ClientKeyedRequestPreparation
-
-pub struct ClientKeyedRunJournalWrite {
-  run : ClientJournalPhysicalKey
-  mutation : ClientJournalPhysicalMutation
-  usage : ClientJournalPhysicalKey
-  other_usage : ClientJournalPhysicalKey
-  activation : ClientJournalPhysicalExactRow?
-  activation_cid : String
-  wire : String
-  batch_index : Int64
-  batch_count : Int64
-  // private fields
-}
 
 type ClientLegacyCancellationHeads
 pub fn ClientLegacyCancellationHeads::select(Self, ClientRequestIdentity, @run_publication.PublicationContract, Int64) -> ClientAcceptedCancellationHead?

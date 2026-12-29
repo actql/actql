@@ -115,7 +115,6 @@ fn prepare_client_keyed_declared_file_activation_record_original(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   max_bytes : Int32,
-  encoding~ : ClientKeyedRecordEncoding = DeclaredFile,
 ) -> Result[String, ClientKeyedRequestIssue] {
   let state = original.original
   guard !state.growing &&
@@ -169,7 +168,11 @@ fn prepare_client_keyed_declared_file_activation_record_original(
         state.identifying = false
       }
       let wire = encode_client_lookup_activation_original(
-        original, request_scope, definition_cid, bytes, encoding,
+        original,
+        request_scope,
+        definition_cid,
+        bytes,
+        DeclaredFile,
       ) catch {
         _ => return Err(Assembly("declared_file_activation_record_encoding"))
       }
@@ -383,7 +386,6 @@ fn prepare_client_keyed_declared_file_page_record_original(
   definition : @publication.PublicationContract,
   original : ClientComposedKeyedOriginal,
   max_bytes : Int32,
-  encoding~ : ClientKeyedRecordEncoding = DeclaredFile,
 ) -> Result[String, ClientKeyedRequestIssue] {
   guard client_keyed_native_captured_page_matches_original(
       page, keyed_request, request, compiled, definition, original,
@@ -429,7 +431,11 @@ fn prepare_client_keyed_declared_file_page_record_original(
         state.identifying = false
       }
       let wire = encode_client_lookup_page_original(
-        page, scope, definition_cid, bytes, encoding,
+        page,
+        scope,
+        definition_cid,
+        bytes,
+        DeclaredFile,
       ) catch {
         _ => return Err(Assembly("declared_file_page_record_encoding"))
       }
