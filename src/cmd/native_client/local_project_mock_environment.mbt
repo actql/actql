@@ -113,63 +113,6 @@ fn LocalProjectMockDeclarations::prepare_source_publication(
 }
 
 ///|
-fn local_command_project_publication(
-  environment : @checked.CheckEnvironment,
-  checking~ : (@local_host.NativeLocalJournalCapture, String, String)? = None,
-  installed~ : @local_host.NativeLocalInstalledSources? = None,
-) -> (@source_publication.PreparedPublishedQueryEnvironment, String) raise ClientStop {
-  if command_preparation_invocation.val is Some(original) {
-    let mock = original.project.bind(project => project.mock_declarations)
-    if mock is Some(_) || original.file.declared_sources() is Some(_) {
-      if original.closing || original.closed {
-        stop("LocalBusinessOriginalUnavailable")
-      }
-      let visible = checking.map(pair => {
-        let (capture, principal, _) = pair
-        fn(
-          source : LocalProjectMockSourceDeclaration,
-          resource : String,
-        ) -> Bool {
-          !original.closing &&
-          !original.closed &&
-          capture.file_source_alias_visible_in_original_read(
-            principal, source, resource,
-          )
-        }
-      })
-      let result = match original.file.declared_sources() {
-        Some(sources) =>
-          match
-            @local_host.native_local_request_source_publication(
-              environment,
-              Some(sources),
-              installed~,
-              checking~,
-            ) {
-            Ok(result) => Ok(result)
-            Err(Publication(issue)) => Err(Publication(issue))
-            Err(_) => stop("InvalidProjectBindings")
-          }
-        None => mock.unwrap().prepare_source_publication(environment, visible~)
-      }
-      match result {
-        Ok(value) => return value
-        Err(issue) => {
-          original.retain_primary(CommandProjectMock(issue))
-          stop("InvalidProjectBindings")
-        }
-      }
-    }
-  }
-  @local_host.native_local_request_source_publication(
-    environment,
-    None,
-    installed~,
-    checking~,
-  ).unwrap_or_else(() => stop("InvalidLocalQueryContext"))
-}
-
-///|
 fn local_file_publication_issue(
   issue : @local_host.NativeLocalFilePreparationIssue,
 ) -> LocalProjectMockModelIssue {

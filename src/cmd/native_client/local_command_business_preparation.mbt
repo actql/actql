@@ -200,80 +200,23 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     }
     None => None
   }
-  // The Project publication owns its exact Check Environment. As in the
-  // adopted SDK, admit the registered declarations before preparing that
-  // publication, so the Request borrows the same owner for both inputs.
-  let (environment, project) = self.project_directory_context(
-    capture,
-    registered.environment,
-    settings.principal,
-    scope,
-    eligible=configuration.sources.allows_project_directory(),
+  let selected = local_host_result(
+    capture.project_source_selection_in_original_read(),
   )
-  let project_file = project.map(value => (environment, value.0, value.1))
-  let authored_http = local_host_result(
-    capture.prepare_project_http_sources_in_original_read(
-      environment,
-      settings.principal,
-    ),
+  let ((environment, publication, _), _, authored) = self.command_source_context(
+    capture, configuration, registered, scope, selected,
   )
-  let (environment, http_ports) = match authored_http {
-    Some(original) => {
-      self.file.retain_project_source_selection(original)
-      let ports = local_host_result(
-        self.prepare_http_source_ports(
-          capture,
-          runtime.physical,
-          original.originals,
-        ),
-      )
-      (
-        original.check.environment,
-        @local_host.join_native_local_site_sources(ports, http_ports),
-      )
-    }
-    None => (environment, http_ports)
-  }
-  let source_publication = match (authored_http, http_context) {
-    (Some(original), _) =>
-      Some(
-        @local_host.native_local_request_source_publication(
-          environment,
-          self.file.declared_sources(),
-          installed=Some(configuration.sources),
-          journal=Some(capture),
-          registered=Some((registered, runtime.physical)),
-          project=(
-            original.check.environment,
-            original.check.prepared,
-            original.check.publication,
-          ),
-          project_file~,
-        ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
-      )
-    (None, Some(context)) if http_ports is Some(_) =>
-      Some(
-        @local_host.native_local_request_source_publication(
-          environment,
-          self.file.declared_sources(),
-          installed=context.source,
-          journal=Some(capture),
-          registered=Some((registered, runtime.physical)),
-        ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
-      )
-    _ if project_file is Some(_) =>
-      match
-        self.file.merge_adopted_project_file_check(
-          capture,
-          environment,
-          settings.principal,
-          None,
-          project_file,
-        ) {
-        Ok(value) => value.map(publication => publication.1)
-        Err(issue) => local_command_file_preparation_failure(self, issue)
-      }
-    _ => None
+  let http_ports = if authored is Some(original) {
+    let ports = local_host_result(
+      self.prepare_http_source_ports(
+        capture,
+        runtime.physical,
+        original.originals,
+      ),
+    )
+    @local_host.join_native_local_site_sources(ports, http_ports)
+  } else {
+    http_ports
   }
   let source_selection = Some(configuration.sources)
   let run_installation = configuration.run_installation(
@@ -303,8 +246,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     capture,
     intent,
     environment,
-    configuration.sources,
-    source_publication,
+    publication,
     run_installation.source_free.bind(values => values.values_max_rows),
   )
   if target_read is Some(original) {
@@ -582,33 +524,77 @@ fn LocalCommandPreparationOriginal::business_file_declarations(
 }
 
 ///|
-fn LocalCommandPreparationOriginal::project_directory_context(
+fn LocalCommandPreparationOriginal::command_source_context(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
-  environment : @checked.CheckEnvironment,
-  principal : String,
+  configuration : LocalCommandConfiguration,
+  registered : @local_host.NativeLocalRegisteredEffectCheck,
   scope : String,
-  eligible~ : Bool,
+  selected : @local_host.NativeLocalProjectSourceSelection?,
+  checking~ : Bool = false,
+  static_request~ : Bool = false,
+  describe_site~ : @local_host.NativeLocalSiteInventory? = None,
 ) -> (
-  @checked.CheckEnvironment,
-  (@source_publication.PreparedPublishedQueryEnvironment, String)?,
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  ),
+  Bool,
+  @local_host.NativeLocalProjectHttpSources?,
 ) raise ClientStop {
-  if !eligible ||
-    self.project.bind(project => project.mock_declarations) is Some(_) {
-    return (environment, None)
+  let settings = configuration.settings
+  let environment = registered.environment
+  if self.project.bind(project => project.mock_declarations) is Some(mock) &&
+    selected is None &&
+    self.file.declared_sources() is None {
+    guard !self.closing && !self.closed else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    let visible = if checking {
+      Some((source, resource) => {
+        !self.closing &&
+        !self.closed &&
+        capture.file_source_alias_visible_in_original_read(
+          settings.principal,
+          source,
+          resource,
+        )
+      })
+    } else {
+      None
+    }
+    match mock.prepare_source_publication(environment, visible~) {
+      Ok((publication, wire)) =>
+        return ((environment, publication, wire), false, None)
+      Err(issue) => {
+        self.retain_primary(CommandProjectMock(issue))
+        stop("InvalidProjectBindings")
+      }
+    }
   }
   match
-    self.file.prepare_project_directory(
+    self.file.prepare_adopted_source_context(
       capture,
       environment,
-      principal,
+      Some(configuration.sources),
+      settings.principal,
+      settings.connection,
       scope,
-      open_native_project_directory,
+      if configuration.sources.allows_project_directory() {
+        Some(open_native_project_directory)
+      } else {
+        None
+      },
+      selected,
+      SelectedProject,
+      checking~,
+      static_request~,
+      describe_site~,
+      registered=self.runtime.map(runtime => (registered, runtime)),
       physical_workspace=native_project_directory_workspace(),
     ) {
-    Ok(Some((environment, publication, wire))) =>
-      (environment, Some((publication, wire)))
-    Ok(None) => (environment, None)
+    Ok(result) => result
     Err(issue) => local_command_file_preparation_failure(self, issue)
   }
 }

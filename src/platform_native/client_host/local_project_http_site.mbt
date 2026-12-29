@@ -340,27 +340,16 @@ fn NativeLocalJournalCapture::prepare_project_request_http_check(
   self : Self,
   environment : @checked.CheckEnvironment,
   policy : NativeLocalRunPolicyBinding,
-  adopted~ : NativeLocalProjectHttpSources? = None,
-  https_subject~ : NativeLocalConfiguredHttpsCheckSubject? = None,
 ) -> Result[@host.ClientProjectReadCheck?, NativeLocalAdoptionIssue] {
-  if adopted is Some(original) {
-    return original
-      .prepare_request_check_in_original_read(
-        self, environment, policy, https_subject,
-      )
-      .map(check => Some(check))
-  }
   self
   .prepare_project_http_sources_in_original_read(environment, policy.principal)
   .bind(original => {
     guard original is Some(original) else { return Ok(None) }
-    if policy.https_write is None && https_subject is None {
+    if policy.https_write is None {
       return Ok(Some(original.check))
     }
     original
-    .prepare_request_check_in_original_read(
-      self, environment, policy, https_subject,
-    )
+    .prepare_request_check_in_original_read(self, environment, policy, None)
     .map(check => Some(check))
   })
 }

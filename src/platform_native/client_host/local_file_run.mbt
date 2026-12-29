@@ -92,7 +92,7 @@ pub fn NativeLocalFileRun::new() -> Self {
 
 ///|
 /// Associate the Check and physical Site originals until first Run admission.
-pub fn NativeLocalFileRun::retain_project_source_selection(
+fn NativeLocalFileRun::retain_project_source_selection(
   self : Self,
   source : NativeLocalProjectHttpSources,
 ) -> Unit {
@@ -191,52 +191,7 @@ fn NativeLocalFileRun::prepare_input_environment(
 }
 
 ///|
-pub fn NativeLocalFileRun::prepare_request_source_context(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  runtime : NativeLocalPackagedRuntime,
-  installation : NativeLocalInstalledSources?,
-  principal : String,
-  connection : String,
-  environment : @checked.CheckEnvironment,
-  checking~ : Bool = false,
-  https_visibility~ : ((String, String) -> Bool)? = None,
-  describe_site~ : NativeLocalSiteInventory? = None,
-  registered_effect~ : NativeLocalRegisteredEffectCheck? = None,
-) -> Result[
-  (
-    @checked.CheckEnvironment,
-    @source_publication.PreparedPublishedQueryEnvironment,
-    String,
-  ),
-  NativeLocalFilePreparationIssue,
-] {
-  self
-  .prepare_input_environment(
-    journal, runtime, installation, principal, environment,
-  )
-  .bind(environment => {
-    native_local_request_source_publication(
-      environment,
-      self.declared_sources(),
-      installed=installation,
-      journal=Some(journal),
-      checking=if checking {
-        Some((journal, principal, connection))
-      } else {
-        None
-      },
-      https_visibility~,
-      describe_site~,
-      registered=registered_effect.map(effect => (effect, runtime)),
-    ).map(pair => (environment, pair.0, pair.1))
-  })
-}
-
-///|
-/// Supplement an adopted Check with the selected Project when the installed
-/// Sources are files. The same Account still controls each declaration.
-pub fn NativeLocalFileRun::prepare_adopted_source_context(
+pub fn NativeLocalFileRun::prepare_sdk_source_context(
   self : Self,
   journal : NativeLocalJournalCapture,
   runtime : NativeLocalPackagedRuntime,
@@ -355,9 +310,74 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let file = if directory is Some(open_directory) &&
-    (context.source is None || selected is Some(_)) {
-    let result = if checking && selected is Some(selection) {
+  self
+  .prepare_adopted_source_context(
+    journal,
+    base,
+    context.source,
+    principal,
+    connection,
+    scope,
+    directory.filter(_ => context.source is None || selected is Some(_)),
+    selected,
+    AdoptedProject(project_http, policy, https_subject),
+    checking~,
+    static_request=checking,
+    https_visibility~,
+    describe_site~,
+    registered=context.registered_effect.map(effect => (effect, runtime)),
+  )
+  .map(result => result.0)
+}
+
+///|
+pub(all) enum NativeLocalRequestHttpInput {
+  SelectedProject
+  AdoptedProject(
+    NativeLocalProjectHttpSources?,
+    NativeLocalRunPolicyBinding,
+    NativeLocalConfiguredHttpsCheckSubject?,
+  )
+}
+
+///|
+/// Extend the admitted declaration environment in dependency order. Physical
+/// ports borrow the very HTTP originals used for this request's publication.
+pub fn NativeLocalFileRun::prepare_adopted_source_context(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  base : @checked.CheckEnvironment,
+  installed : NativeLocalInstalledSources?,
+  principal : String,
+  connection : String,
+  scope : String,
+  directory : NativeLocalProjectFiles?,
+  selected : NativeLocalProjectSourceSelection?,
+  http_input : NativeLocalRequestHttpInput,
+  checking~ : Bool = false,
+  static_request~ : Bool = false,
+  physical_workspace~ : Int64 = 0L,
+  https_visibility~ : ((String, String) -> Bool)? = None,
+  describe_site~ : NativeLocalSiteInventory? = None,
+  registered~ : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)? = None,
+) -> Result[
+  (
+    (
+      @checked.CheckEnvironment,
+      @source_publication.PreparedPublishedQueryEnvironment,
+      String,
+    ),
+    Bool,
+    NativeLocalProjectHttpSources?,
+  ),
+  NativeLocalFilePreparationIssue,
+] {
+  let expected = match http_input {
+    AdoptedProject(Some(original), _, _) => Some(original.selection_cid)
+    _ => None
+  }
+  let file = if directory is Some(open_directory) {
+    let result = if static_request && selected is Some(selection) {
       journal.prepare_selected_project_file_check(
         selection,
         base,
@@ -372,6 +392,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         scope,
         open_directory,
         visibility=https_visibility,
+        physical_workspace~,
         expected_selection=match selected {
           Some(value) => Some(value.selection_cid)
           None => expected
@@ -386,23 +407,32 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     None
   }
   let environment = file.map(value => value.0).unwrap_or(base)
-  let http = if project_http is Some(original) {
-    match
-      journal.prepare_project_request_http_check(
-        environment,
-        policy,
-        adopted=Some(original),
-        https_subject~,
-      ) {
-      Ok(Some(authored)) => {
-        self.retain_project_source_selection(original)
-        Some((authored.environment, authored.prepared, authored.publication))
+  let authored = match (http_input, selected) {
+    (SelectedProject, Some(selection)) =>
+      journal.prepare_selected_project_http_sources_in_original_read(
+        selection, environment, principal,
+      )
+    (AdoptedProject(original, _, _), _) => Ok(original)
+    _ => Ok(None)
+  }
+  let http = match authored {
+    Err(issue) => return Err(Authority(issue))
+    Ok(None) => None
+    Ok(Some(original)) => {
+      let check = match http_input {
+        SelectedProject => original.check
+        AdoptedProject(_, policy, subject) =>
+          match
+            original.prepare_request_check_in_original_read(
+              journal, environment, policy, subject,
+            ) {
+            Ok(check) => check
+            Err(issue) => return Err(Authority(issue))
+          }
       }
-      Ok(None) => return Err(OriginalUnavailable)
-      Err(issue) => return Err(Authority(issue))
+      self.retain_project_source_selection(original)
+      Some((check.environment, check.prepared, check.publication))
     }
-  } else {
-    None
   }
   if http is None &&
     (
@@ -415,7 +445,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       )
       .bind(value => {
         match value {
-          Some(prepared) => Ok(prepared)
+          Some(prepared) => Ok((prepared, file is Some(_), None))
           None => Err(OriginalUnavailable)
         }
       })
@@ -424,7 +454,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   native_local_request_source_publication(
     environment,
     self.declared_sources(),
-    installed=context.source,
+    installed~,
     journal=Some(journal),
     checking=if checking {
       Some((journal, principal, connection))
@@ -435,14 +465,20 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     describe_site~,
     project?=http,
     project_file=file,
-    registered=context.registered_effect.map(effect => (effect, runtime)),
-  ).map(pair => (environment, pair.0, pair.1))
+    registered~,
+  ).map(pair => {
+    (
+      (environment, pair.0, pair.1),
+      file is Some(_),
+      self.project_source_selection,
+    )
+  })
 }
 
 ///|
 /// Merge only after the final Environment is known. With REST, the original
 /// File publication instead contributes its aliases and STORE targets directly.
-pub fn NativeLocalFileRun::merge_adopted_project_file_check(
+fn NativeLocalFileRun::merge_adopted_project_file_check(
   self : Self,
   journal : NativeLocalJournalCapture,
   environment : @checked.CheckEnvironment,

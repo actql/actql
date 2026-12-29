@@ -546,7 +546,7 @@ fn InstalledLocalSubmission::request_source_context(
   .map_err(_ => PublicationUnavailable)
   .bind(context => {
     self.file
-    .prepare_adopted_source_context(
+    .prepare_sdk_source_context(
       journal,
       runtime,
       context,

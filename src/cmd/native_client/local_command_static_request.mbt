@@ -332,47 +332,26 @@ fn LocalCheckContext::project_request(
       )
     }
   }
-  // Start with the registered Environment from local_check_context, then
-  // admit the selected File Catalog before extending it with the REST Views.
-  let (environment, project) = if project_directory &&
-    selected_sources is Some(selection) {
-    let connections = selection.connections
-    for index in 0..<connections.count() {
-      if connections.at(index) is Some((_, "local", _)) {
-        bind_project_runtime()
-        break
+  if project_directory {
+    if selected_sources is Some(selection) {
+      let connections = selection.connections
+      for index in 0..<connections.count() {
+        if connections.at(index) is Some((_, "local", _)) {
+          bind_project_runtime()
+          break
+        }
       }
-    }
-    match
-      capture.prepare_selected_project_file_check(
-        selection,
-        self.environment,
-        self.audience,
+    } else if configuration.settings.installation_files.contains(
+        "actql.config.json",
       ) {
-      Ok(Some((environment, publication, wire))) =>
-        (environment, Some((publication, wire)))
-      Ok(None) => (self.environment, None)
-      Err(issue) => local_command_file_preparation_failure(original, issue)
-    }
-  } else {
-    if project_directory &&
-      configuration.settings.installation_files.contains("actql.config.json") {
       bind_project_runtime()
     }
-    original.project_directory_context(
-      capture,
-      self.environment,
-      self.audience,
-      scope,
-      eligible=project_directory,
-    )
   }
-  let project_file = project.map(value => (environment, value.0, value.1))
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(
       configuration.sources,
       self.audience,
-      environment,
+      self.environment,
     ),
   )
   if original.project.bind(project => project.source_observation)
@@ -385,113 +364,33 @@ fn LocalCheckContext::project_request(
     let bytes = @utf8.encode(notice)
     report_failure_ffi(bytes, bytes.length())
   }
-  let authored_http = match selected_sources {
-    Some(selection) =>
-      local_host_result(
-        capture.prepare_selected_project_http_sources_in_original_read(
-          selection,
-          environment,
-          self.audience,
+  let namespace_site = if http is Some(context) &&
+    configuration.sources.https_site() is Some(_) {
+    Some(
+      @local_host.described_sites(
+        local_host_result(
+          capture.prepare_shared_http_sources_in_original_read(
+            context,
+            Checked(self.registered_effect),
+          ),
         ),
-      )
-    None => None
+      ),
+    )
+  } else {
+    None
   }
-  let mut namespace_site : @local_host.NativeLocalSiteInventory? = None
-  let (environment, publication, publication_wire) = match
-    (authored_http, project, http, original.runtime) {
-    (Some(authored), _, context, _) => {
-      let installed = context
-        .map(context => {
-          local_host_result(
-            capture.prepare_shared_http_sources_in_original_read(
-              context,
-              Checked(self.registered_effect),
-            ),
-          )
-        })
-        .unwrap_or([])
-      let describe = @local_host.described_sites(installed)
-      let pair = @local_host.native_local_request_source_publication(
-        authored.check.environment,
-        original.file.declared_sources(),
-        installed=Some(configuration.sources),
-        journal=Some(capture),
-        checking=if explain {
-          None
-        } else {
-          Some((capture, self.audience, self.connection))
-        },
-        describe_site=Some(describe),
-        project=(
-          authored.check.environment,
-          authored.check.prepared,
-          authored.check.publication,
-        ),
-        project_file~,
-        registered=original.runtime.map(runtime => {
-          (self.registered_effect, runtime)
-        }),
-      ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
-      (authored.check.environment, pair.0, pair.1)
-    }
-    (None, Some(_), _, _) =>
-      match
-        original.file.merge_adopted_project_file_check(
-          capture,
-          environment,
-          self.audience,
-          None,
-          project_file,
-        ) {
-        Ok(Some(value)) => value
-        Ok(None) => stop("LocalCheckContextUnavailable")
-        Err(issue) => local_command_file_preparation_failure(original, issue)
-      }
-    (None, None, Some(context), Some(runtime)) if context.source.bind(source => {
-        source.https_site()
-      })
-      is Some(_) => {
-      let originals = local_host_result(
-        capture.prepare_shared_http_sources_in_original_read(
-          context,
-          Checked(self.registered_effect),
-        ),
-      )
-      let describe = @local_host.described_sites(originals)
-      namespace_site = Some(describe)
-      match
-        original.file.prepare_request_source_context(
-          capture,
-          runtime,
-          context.source,
-          self.audience,
-          self.connection,
-          context.environment,
-          checking=!explain,
-          describe_site=Some(describe),
-          registered_effect=Some(self.registered_effect),
-        ) {
-        Ok(value) => value
-        Err(_) => stop("LocalCheckContextUnavailable")
-      }
-    }
-    _ => {
-      let (publication, wire) = local_command_project_publication(
-        environment,
-        checking=if explain {
-          None
-        } else {
-          Some((capture, self.audience, self.connection))
-        },
-        installed=Some(configuration.sources),
-      )
-      (environment, publication, wire)
-    }
-  }
+  let ((environment, publication, publication_wire), project, authored_http) = original.command_source_context(
+    capture,
+    configuration,
+    self.registered_effect,
+    scope,
+    selected_sources,
+    checking=!explain,
+    static_request=true,
+    describe_site=namespace_site,
+  )
   let self = { ..self, environment, }
-  let namespace_evidence = if explain ||
-    authored_http is Some(_) ||
-    project is Some(_) {
+  let namespace_evidence = if explain || authored_http is Some(_) || project {
     None
   } else {
     http.bind(context => {

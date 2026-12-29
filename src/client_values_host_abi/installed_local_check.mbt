@@ -978,7 +978,7 @@ fn InstalledLocalRuntime::check_installed_request(
       .map_err(_ => None)
       .bind(context => {
         check.file
-        .prepare_adopted_source_context(
+        .prepare_sdk_source_context(
           journal,
           runtime,
           context,
