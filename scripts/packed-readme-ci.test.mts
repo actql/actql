@@ -1361,19 +1361,29 @@ function collectionAdoptionPorts(root: string, consumer: string, commands: strin
   return {
     async readFile(path: string) {
       if (path === join(runtime, 'artifact.json')) return '{}';
-      assert.equal(path, join(configurationDirectory, 'run-installation.json'));
+      assert([join(configurationDirectory, 'run-installation.json'),
+        join(configurationDirectory, 'read-installation.json')].includes(path));
       return readFile(path, 'utf8');
     },
     async writeFiniteValuesOperatorFixture(input: {directory: string; sourceFreeMaxWork: number;
-      requestMemory: {retainedBytes: number; executionBytes: number}}) {
+      requestMemory: {retainedBytes: number; executionBytes: number};
+      resultBytes?: number; storeCapacityRuns?: number}) {
       assert.equal(input.directory, directory);
       assert.equal(input.sourceFreeMaxWork, work);
       assert.deepEqual(input.requestMemory, {retainedBytes: bytes, executionBytes: bytes});
+      const largeRow = phase === 'large-row-capture';
+      assert.equal(input.resultBytes, largeRow ? 17 * 1024 * 1024 : undefined);
+      assert.equal(input.storeCapacityRuns, largeRow ? 33 : undefined);
       await mkdir(configurationDirectory, {recursive: true});
       await writeFile(join(configurationDirectory, 'run-installation.json'), JSON.stringify({native: {run: {
         source_free: {max_work: input.sourceFreeMaxWork},
         request_memory: {retained_bytes: input.requestMemory.retainedBytes, execution_bytes: input.requestMemory.executionBytes},
+        result_payload_bytes: input.resultBytes,
+        store_capacity_bytes: (input.storeCapacityRuns ?? 1) * 1024 * 1024,
       }}}));
+      await writeFile(join(configurationDirectory, 'read-installation.json'), JSON.stringify({native: {
+        result_read: {max_bytes: input.resultBytes},
+      }}));
       return configurationDirectory;
     },
     async adoptNativeLocalForTest(input: {runtime: string; directory: string; configurationDirectory: string}) {
@@ -2970,9 +2980,16 @@ test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then
     const progress = JSON.parse(files.get(selectedPhase+'.progress.json'));
     assert.equal(progress.event, 'start'); assert.equal(progress.step, 'wait-large-row16-'+id);
     return failedTerminal ?? {status: 'succeeded', result_available: true, control: {physical_stop: 'confirmed'}, next_action: {results: ['answer']}};
-  }, result(name: string) {assert.equal(name, 'answer'); return {async all(options?: {maxRows?: number;maxWireBytes?: number;maxRetainedValueBytes?: number}) {
-    if (options) {assert.deepEqual(options, {maxRowWireBytes: 16777216});
-      events.push('refusal:'+id); throw Object.assign(new Error('Explicit smaller reader'), {code: 'ResultRowWireLimit'});}
+  }, result(name: string) {assert.equal(name, 'answer'); return {async all(options?: {maxRowWireBytes?: number}) {
+    if (options) {
+      assert.equal(id, 'one-row');
+      if (options.maxRowWireBytes === 16834520) {
+        events.push('refusal:'+id);
+        throw Object.assign(new Error('Explicit smaller reader'), {code: 'ResultRowWireLimit', rowsYielded: 0});
+      }
+      assert.deepEqual(options, {maxRowWireBytes: 16834521});
+      events.push('exact:'+id);
+    }
     events.push('all:'+id); return expected[id];
   }};}, async status() {events.push('status:'+id); return {status: 'succeeded'};}});
   const execute = async (phase: FixturePhase, pid: number) => {
@@ -3023,6 +3040,7 @@ test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then
   assert.equal(observations[0].explicitRefusal, 'ResultRowWireLimit'); assert.equal(observations[0].sameRunRecovery, true);
   assert.equal(observations[0].originalProgramsRemovedAfterFirstClose, 2);
   assert.equal(observations[1].originalProgramsAbsent, true); assert.deepEqual(observations[1].cases, observations[0].cases);
+  assert(events.indexOf('refusal:one-row') < events.indexOf('exact:one-row'));
   assert(events.indexOf('close:large-row-capture') < events.findIndex(value => value.startsWith('unlink:')));
   assert(events.indexOf('unlink:/fresh/collection-large-row16-many-rows.sql') < events.indexOf('attach:one-row'));
   failedTerminal = {status: 'failed', result_available: false, control: {physical_stop: 'confirmed'},

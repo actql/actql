@@ -477,8 +477,10 @@ try {
       const quantities = exactLargeRow16Rows(rows, id);
       if (capturing && id === 'one-row') {
         await span('large-row16-explicit-refusal', () => assert.rejects(
-          result.all({maxRowWireBytes: 16777216}), {code: 'ResultRowWireLimit'}));
-        exactLargeRow16Rows(await span('large-row16-SAME-Run-recovery', () => result.all()), id);
+          result.all({maxRowWireBytes: quantities.maxRowWireBytes - 1}),
+          {code: 'ResultRowWireLimit', rowsYielded: 0}));
+        exactLargeRow16Rows(await span('large-row16-SAME-Run-recovery',
+          () => result.all({maxRowWireBytes: quantities.maxRowWireBytes})), id);
         report.explicitRefusal = 'ResultRowWireLimit'; report.sameRunRecovery = true;
       }
       if (!capturing) assert.equal((await span(`status-AFTER-large-row16-${id}`, () => run.status())).status, 'succeeded');

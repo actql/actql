@@ -407,9 +407,15 @@ async function runCollectionConsumer({prepared, root, repository, command, repor
         const directory = join(collection, collectionStateDirectory(record.phase));
         const memory = record.phase === 'budget' ? 32768 : record.phase === 'memory-recovery' ? 268435456
           : record.phase === 'accepted-memory-recovery' ? 536870912 : 1073741824;
+        // The original JSONL bodies occupy less than 17 MiB each and 33 MiB
+        // together, including row delimiters. They share one adopted Store.
+        // The large-row phases use the existing explicit Result/read profile.
+        const largeRowCapacity = record.phase === 'large-row-capture'
+          ? {resultBytes: 17 * 1024 * 1024, storeCapacityRuns: 33} : undefined;
         const configurationDirectory = await writeFiniteValuesOperatorFixture({
           artifactDirectory: runtime, artifact, directory, resultNames: ['answer', 'main'],
           ...(['capture', 'accepted-memory-recovery'].includes(record.phase) ? {numericRows: 100000} : {}),
+          ...largeRowCapacity,
           sourceFreeMaxWork: record.phase.startsWith('large-row-') ? 100000000 : record.phase === 'work-recovery' ? 100000 : 30000000,
           requestMemory: {retainedBytes: memory, executionBytes: memory},
         });
@@ -417,6 +423,12 @@ async function runCollectionConsumer({prepared, root, repository, command, repor
         assert.deepEqual(run.request_memory, {retained_bytes: memory, execution_bytes: memory});
         assert.equal(run.source_free.max_work, record.phase.startsWith('large-row-') ? 100000000
           : record.phase === 'work-recovery' ? 100000 : 30000000);
+        if (largeRowCapacity) {
+          const {native: {result_read: read}} = JSON.parse(await readFile(join(configurationDirectory, 'read-installation.json'), 'utf8'));
+          assert.equal(run.result_payload_bytes, largeRowCapacity.resultBytes);
+          assert.equal(read.max_bytes, largeRowCapacity.resultBytes);
+          assert.equal(run.store_capacity_bytes, 33 * 1024 * 1024);
+        }
         await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
       };
       try {
