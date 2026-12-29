@@ -12,7 +12,7 @@ import type { FileHandle } from 'node:fs/promises';
 type StoreConfiguration = {parentDirectory: string; capacityBytes: number; maxFrameBytes: number;
   maxEntries?: number; maxReadersPerBody?: number; maxReadBufferBytes?: number};
 type FileClaim = {bytes?: unknown; cid?: unknown};
-type DelegatedWriteGrant = {version: 'actql-local-file/0.1' | 'actql-local-file-create/0.1';
+type DelegatedWriteGrant = {version: 'actql-local-file-create/0.1';
   session: string; token: string; maxBytes: number; maxFrameBytes: number; path: string};
 type FileTransferReport = {version?: unknown; session?: unknown; token?: unknown;
   bytes?: unknown; cid?: unknown; device?: unknown; inode?: unknown};
@@ -229,19 +229,17 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
       finally { entry.busy = false; }
     };
 
-    const seal = async (identity: FileClaim | null | undefined, delegated = false, physical = false) => {
+    const seal = async (identity: FileClaim | null | undefined, physical = false) => {
       active();
       if (!entry.fd || entry.sealed || entry.busy) fail('InvalidStoreSealState');
       entry.busy = true;
       try {
         const bytes = physical ? entry.bytes : identity?.bytes;
-        const actual = delegated ? undefined : `sha256:${entry.hash.digest('hex')}`;
+        const actual = `sha256:${entry.hash.digest('hex')}`;
         const cid = physical ? actual : identity?.cid;
         if (!quantity(bytes) || bytes !== entry.bytes ||
             typeof cid !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(cid)) fail('StoreIdentityMismatch');
-        if (!delegated) {
-          if (cid !== actual) fail('StoreIdentityMismatch');
-        }
+        if (cid !== actual) fail('StoreIdentityMismatch');
         const state = await entry.fd!.stat();
         if (!state.isFile() || state.size !== bytes ||
             state.dev !== entry.identity!.dev || state.ino !== entry.identity!.ino) fail('StoreIdentityMismatch');
@@ -340,42 +338,6 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
       });
     };
 
-    // Trusted local-process wiring only. The Host owns the inode/reservation;
-    // a selected execution process writes directly, without relaying body bytes
-    // through the control channel. Neither descriptor nor report is completion
-    // evidence. Reports must arrive over that process's exact owned IPC session.
-    const delegate = (session: string) => {
-      active();
-      if (typeof session !== 'string' || !session.length || session.length > 256) fail('InvalidStoreSession');
-      if (!entry.fd || entry.busy || entry.sealed || entry.bytes || entry.delegation) fail('InvalidStoreWriteState');
-      if (!Number.isSafeInteger(admittedWriteBytes + uncertainWriteBytes + delegatedWriteBytes + entry.reservation)) fail('StoreCapacity');
-      const descriptor = Object.freeze({
-        version: 'actql-local-file/0.1', session, token: randomUUID(),
-        path: entry.path, device: entry.identity!.dev, inode: entry.identity!.ino,
-        maxBytes: entry.reservation, maxFrameBytes,
-      });
-      entry.delegation = descriptor;
-      delegatedWriteBytes += descriptor.maxBytes;
-      entry.busy = true;
-      return descriptor;
-    };
-    const finishDelegated = async (report: FileTransferReport | null | undefined) => {
-      const lease = entry.delegation;
-      if (!lease || !entry.busy || entry.sealed || !report ||
-          report.session !== lease.session || report.token !== lease.token ||
-          report.version !== lease.version ||
-          !quantity(report.bytes) || report.bytes > lease.maxBytes ||
-          typeof report.cid !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(report.cid)) fail('ForeignStoreReport');
-      // The installed writer returns only after closing its writable descriptor.
-      // Preserve consumed traffic even if subsequent holding admission fails.
-      if (!Number.isSafeInteger(admittedWriteBytes + report.bytes)) fail('StoreCapacity');
-      admittedWriteBytes += report.bytes;
-      delegatedWriteBytes -= lease.maxBytes;
-      entry.bytes = report.bytes;
-      entry.busy = false;
-      entry.delegation = undefined;
-      return seal({ bytes: report.bytes, cid: report.cid }, true);
-    };
     // Some installed native writers, including DuckDB COPY, create their
     // destination atomically rather than writing a pre-opened descriptor. Give
     // such a writer one absent path inside this Store's private directory, then
@@ -405,8 +367,7 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
     };
     const finishCreated = async (report: FileTransferReport | null | undefined) => {
       const lease = entry.delegation;
-      if (!lease || lease.version !== 'actql-local-file-create/0.1' ||
-          !entry.busy || entry.writerStopped || entry.fd || entry.created || entry.sealed || !report ||
+      if (!lease || !entry.busy || entry.writerStopped || entry.fd || entry.created || entry.sealed || !report ||
           report.version !== lease.version || report.session !== lease.session ||
           report.token !== lease.token || !quantity(report.device) ||
           !quantity(report.inode) || !quantity(report.bytes)) {
@@ -459,7 +420,7 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
         delegatedWriteBytes -= lease.maxBytes;
         entry.delegation = undefined;
         entry.busy = false;
-        return seal(undefined, false, true);
+        return seal(undefined, true);
       } catch (error) {
         try { await fd?.close(); } catch {}
         delegatedWriteBytes -= lease.maxBytes;
@@ -478,9 +439,7 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
       delegatedWriteBytes -= entry.delegation.maxBytes;
       entry.writerStopped = true;
       // A create grant remains attached until cleanup resolves whether its
-      // exact allowed path was created. Ordinary descriptor delegation already
-      // has an owned generation and can discard the terminal grant now.
-      if (!entry.externalCreate) entry.delegation = undefined;
+      // exact allowed path was created.
       entry.busy = false;
       revoke();
       return true;
@@ -489,8 +448,8 @@ export async function createLocalRetainedStore(options: StoreConfiguration) {
       seal: (identity: FileClaim | null | undefined) => seal(identity),
       // Physical-byte proof only. Logical content/conversion and completion
       // still require their own exact, installed verifier.
-      sealPhysical: () => seal(undefined, false, true),
-      delegate, finishDelegated, delegateCreate, finishCreated,
+      sealPhysical: () => seal(undefined, true),
+      delegateCreate, finishCreated,
       confirmDelegatedStopped,
       cancel: revoke, cleanupHandle });
   };
