@@ -34,13 +34,30 @@ pub fn prepare_native_local_file_effect_sources(
     is Ok(occurrences) else {
     return None
   }
-  guard select_native_local_file_effect_sources(occurrences, installed)
-    is Some(files) &&
-    files.length() ==
-    @host.client_direct_acquisition_occurrence_count(occurrences) else {
-    return None
+  if @host.client_direct_acquisition_occurrence_count(occurrences) == 0 {
+    return Some([])
   }
-  Some(files)
+  guard installed is Some((declarations, listings)) else { return None }
+  native_local_project_file_sources(declarations, listings)
+  .request_source_readers()
+  .declared_effect_rows(occurrences)
+  .to_option()
+}
+
+///|
+fn NativeLocalRequestSourceReaders::declared_effect_rows(
+  self : Self,
+  occurrences : @host.ClientDirectAcquisitionOccurrences,
+) -> Result[
+  Array[LocalProjectMockEffectSourceInput],
+  @local.ClientInstalledManagedRunIssue,
+] {
+  self.catalog.effect_rows(occurrences, (_, _) => Ok(None), (input, _) => {
+    match input {
+      DeclaredFile(file) => Some(file)
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -63,56 +80,6 @@ fn native_effect_input_occurrence(
     return None
   }
   Some({ slot, coordinates, facts, })
-}
-
-///|
-fn select_native_local_file_effect_sources(
-  occurrences : @host.ClientDirectAcquisitionOccurrences,
-  installed : (
-    Array[LocalProjectMockSourceDeclaration],
-    Array[LocalProjectMockFileSource]?,
-  )?,
-) -> Array[LocalProjectMockEffectSourceInput]? {
-  guard installed is Some((declarations, listings)) else { return Some([]) }
-  let selected = []
-  let site = native_local_project_file_sources(declarations, listings).declared_inventory()
-  for slot in 0..<@host.client_direct_acquisition_occurrence_count(occurrences) {
-    guard native_effect_input_occurrence(occurrences, slot) is Some(occurrence) &&
-      select_native_local_file_effect_source(
-        occurrence, declarations, listings, site,
-      )
-      is Ok(source) else {
-      return None
-    }
-    if source is Some(original) {
-      selected.push(original)
-    }
-  }
-  Some(selected)
-}
-
-///|
-fn select_native_local_file_effect_source(
-  occurrence : NativeEffectInputOccurrence,
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  listings : Array[LocalProjectMockFileSource]?,
-  ports : NativeLocalSiteInventory?,
-) -> Result[
-  LocalProjectMockEffectSourceInput?,
-  @local.ClientInstalledManagedRunIssue,
-] {
-  let facts = occurrence.facts
-  guard ports is Some(ports) else { return Ok(None) }
-  let (site, profile) = match
-    ports.checked_view(facts.source_ref, facts.source_contract_cid) {
-    Ok(None) => return Ok(None)
-    Ok(Some({ port: Some(port), profile, .. })) => (port, profile)
-    _ => return Err(ForeignOriginal)
-  }
-  prepare_file_effect_view(occurrence, declarations, listings, site, profile).map(file => {
-      Some(file)
-    },
-  )
 }
 
 ///|
@@ -394,20 +361,43 @@ fn NativeLocalRequestSourceReaders::registered_effect_rows(
   @local.ClientInstalledManagedRunIssue,
 ] {
   let protocols : Ref[@planning.QueryEvidenceContracts?] = Ref(None)
+  readers.catalog.effect_rows(
+    direct,
+    (occurrence, input) => {
+      readers.select_effect_borrowed_query(
+        direct, occurrence, input, bodies, protocols, contracts,
+      )
+    },
+    (row, position) => Some((row, position)),
+  )
+}
+
+///|
+/// Resolve every checked occurrence before projecting it into the consuming
+/// plan. Keep the original slot and never skip a missing or ambiguous View.
+fn[T] NativeLocalInputCatalog::effect_rows(
+  self : Self,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  borrow : (NativeEffectInputOccurrence, NativeLocalInputSelection) -> Result[
+    NativeLocalEffectBorrowedQuery?,
+    @local.ClientInstalledManagedRunIssue,
+  ],
+  project : (NativeRegisteredEffectInput, ModelApprovalSelection) -> T?,
+) -> Result[Array[T], @local.ClientInstalledManagedRunIssue] {
   let ordered = []
   for slot in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
     guard native_effect_input_occurrence(direct, slot) is Some(occurrence) else {
       return Err(ForeignOriginal)
     }
     let facts = occurrence.facts
-    guard readers.catalog.resolve(facts.source_ref, facts.source_contract_cid)
+    let (stage, ordinal, _) = occurrence.coordinates
+    guard self.resolve(facts.source_ref, facts.source_contract_cid)
       is Some(input) else {
-      let (stage, ordinal, _) = occurrence.coordinates
       return Err(SourceInputUnavailable(stage, ordinal))
     }
-    match input.view {
+    let row : NativeRegisteredEffectInput = match input.view {
       Some({ owner: Declaration, profile, port, }) => {
-        guard readers.catalog.files is Some(files) && port is Some(site) else {
+        guard self.files is Some(files) && port is Some(site) else {
           return Err(ForeignOriginal)
         }
         match
@@ -418,7 +408,7 @@ fn NativeLocalRequestSourceReaders::registered_effect_rows(
             site,
             profile,
           ) {
-          Ok(file) => ordered.push((DeclaredFile(file), input.position))
+          Ok(file) => DeclaredFile(file)
           Err(issue) => return Err(issue)
         }
       }
@@ -429,23 +419,20 @@ fn NativeLocalRequestSourceReaders::registered_effect_rows(
             Some(profile),
             port,
           ) {
-          Ok(row) => ordered.push((SiteRows(row), input.position))
+          Ok(row) => SiteRows(row)
           Err(issue) => return Err(issue)
         }
       None =>
-        match
-          readers.select_effect_borrowed_query(
-            direct, occurrence, input, bodies, protocols, contracts,
-          ) {
-          Ok(Some(query)) =>
-            ordered.push((ResidentQuery(query), input.position))
-          Ok(None) => {
-            let (stage, ordinal, _) = occurrence.coordinates
-            return Err(SourceInputUnavailable(stage, ordinal))
-          }
+        match borrow(occurrence, input) {
+          Ok(Some(query)) => ResidentQuery(query)
+          Ok(None) => return Err(SourceInputUnavailable(stage, ordinal))
           Err(issue) => return Err(issue)
         }
     }
+    guard project(row, input.position) is Some(value) else {
+      return Err(Unsupported)
+    }
+    ordered.push(value)
   }
   Ok(ordered)
 }

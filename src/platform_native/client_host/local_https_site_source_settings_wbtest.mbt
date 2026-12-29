@@ -674,6 +674,33 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     Some(assets.fragment),
     None,
   ).unwrap()
+  let query_contracts = (
+    relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+  )
+  // Both consuming plans must select the same declaration for this slot.
+  // Supplying two identical originals cannot silently choose either owner.
+  for originals in [[file], [file, file]] {
+    let readers = native_local_project_file_sources(originals, None).request_source_readers()
+    let plain = readers.declared_effect_rows(direct)
+    let registered = readers.registered_effect_rows(
+      direct, query_contracts, contracts,
+    )
+    match (originals, plain, registered) {
+      ([_], Ok([a]), Ok([(DeclaredFile(b), _)])) => {
+        assert_true(physical_equal(a._retained_source, file))
+        assert_true(physical_equal(b._retained_source, file))
+        assert_eq(a._retained_slot, 0)
+        assert_eq(a._retained_slot, b._retained_slot)
+        assert_eq(a._retained_coordinates, b._retained_coordinates)
+      }
+      (
+        [_, _],
+        Err(SourceInputUnavailable(a, b)),
+        Err(SourceInputUnavailable(x, y)),
+      ) => assert_eq((a, b), (x, y))
+      _ => fail("Effect input selection diverged")
+    }
+  }
   let rows = shadowed
     .request_readers(_ => _ => panic())
     .registered_effect_rows(
