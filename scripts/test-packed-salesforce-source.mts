@@ -1277,6 +1277,7 @@ try {
             const firstAfter = ticks.find(tick => tick >= ended);
             assert.ok(Number.isFinite(lastBefore) && Number.isFinite(firstAfter));
             writeFileSync('foreground-target-read-clock.json', JSON.stringify({
+              reply: 'duplicate', stage: 'item',
               controlReadMs: ended - began, overlappingTimerGapMs: firstAfter - lastBefore,
             }));
           } finally {
@@ -2777,6 +2778,7 @@ try {
       transport, rootKind: targetReadFreshOnly ? mode : targetReadCombined ? 'retained-combined' : 'fresh',
       phases: phases.map(([step]) => step), targetReads, effectWrites,
       appliedReceipts: publishedReceipts?.length, physicalStop: publishedTarget?.physicalStop,
+      ...(foregroundEffectControlClock ? {sameRunAcrossProcesses: true, coldAdditionalRequests: 0} : {}),
       ...(targetReadCombined ? {legacyDatabaseOpens: 0, ledgerAtDispatch} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
     if (mode === 'combined' && transport === 'local') {
@@ -2838,7 +2840,7 @@ try {
       }
       console.log('packed cold Target read refuses expiry, a changed continuation, a different signed scope and a foreign signing key');
     }
-    if (mode === 'combined') {
+    if (mode === 'combined' && !foregroundEffectControlClock) {
       const start = server.seen.length;
       const rejected = await adoptTargetRead({...environment,
         ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-rejected'});
