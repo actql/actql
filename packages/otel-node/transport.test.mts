@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createBoundedOtlpSender} from './transport.mjs';
-import {managedLimits} from './configuration.mjs';
+import {observationConfiguration} from './configuration.mjs';
 
 import type {AddressInfo} from 'node:net';
 
@@ -19,7 +19,7 @@ test('managed transport caps bytes and records and retains slot until close', as
   await once(server, 'listening');
   t.after(() => new Promise<Error | undefined>(resolve => server.close(resolve)));
   const sender = createBoundedOtlpSender(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/traces`,
-    {...managedLimits, payloadBytes: 3, windowRecords: 1});
+    observationConfiguration({limits: {payloadBytes: 3, windowRecords: 1}}).limits);
   await assert.rejects(sender.send(new Uint8Array(4)), {message: 'ObservationSenderLimited'});
   await sender.send(new Uint8Array([1, 2, 3]));
   await assert.rejects(sender.send(new Uint8Array(1)), {message: 'ObservationSenderLimited'});
@@ -35,7 +35,7 @@ test('hung response times out physically without retry and shutdown releases sen
   await once(server, 'listening');
   t.after(() => { server.closeAllConnections(); return new Promise<Error | undefined>(resolve => server.close(resolve)); });
   const sender = createBoundedOtlpSender(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/logs`,
-    {...managedLimits, exportTimeoutMs: 30});
+    observationConfiguration({limits: {exportTimeoutMs: 30}}).limits);
   await assert.rejects(sender.send(new Uint8Array([1])), {message: 'ObservationExportFailed'});
   assert.equal(calls, 1);
   assert.equal(sender.status().active, 0);
@@ -51,7 +51,7 @@ test('oversized acknowledgement and HTTP errors cannot be reported as exported',
   await once(server, 'listening');
   t.after(() => { server.closeAllConnections(); return new Promise<Error | undefined>(resolve => server.close(resolve)); });
   const sender = createBoundedOtlpSender(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/metrics`,
-    {...managedLimits, responseBytes: 4});
+    observationConfiguration({limits: {responseBytes: 4}}).limits);
   await assert.rejects(sender.send(new Uint8Array([1])), {message: 'ObservationExportFailed'});
   assert.equal(sender.status().sent, 0);
   await sender.close();

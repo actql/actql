@@ -8,7 +8,7 @@ export type TransportLimits = Record<keyof typeof managedLimits, number>;
 type SelectedSignal = OtlpSignal & Readonly<{sampleRate: number}>;
 type ResourceKey = keyof NonNullable<NodeHostObservationOptions['resource']>;
 
-export const managedLimits = Object.freeze({payloadBytes: 65536,
+const managedLimits = Object.freeze({payloadBytes: 65536,
   windowBytes: 262144, windowRecords: 256, windowMs: 60000,
   exportTimeoutMs: 500, shutdownMs: 1000, responseBytes: 4096});
 const signals: readonly Signal[] = ['traces', 'metrics', 'logs'];

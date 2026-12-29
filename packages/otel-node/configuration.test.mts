@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observationConfiguration, managedLimits} from './configuration.mjs';
+import {observationConfiguration} from './configuration.mjs';
 
 type Options = NonNullable<Parameters<typeof observationConfiguration>[0]>;
 
@@ -15,11 +15,14 @@ test('generic endpoint enables traces only and explicit false overrides it', () 
 });
 
 test('unsupported hosts, protocols and implicit destinations are explicit errors', () => {
+  const {windowBytes} = observationConfiguration().limits;
+  assert.equal(windowBytes, 262144);
+  assert.equal(observationConfiguration({limits: {windowBytes}}).limits.windowBytes, windowBytes);
   for (const options of [{host: 'worker'}, {transport: 'grpc'}, {traces: true},
     {logs: {}}, {metrics: {endpoint: 'http://localhost', sampleRate: 0.1}},
     {endpoint: 'http://name:password@localhost'}, {endpoint: 'http://localhost/?secret=1'},
     {traces: {endpoint: 'http://localhost', headers: {baggage: 'value'}}},
-    {limits: {windowMs: 1}}, {limits: {windowBytes: managedLimits.windowBytes + 1}},
+    {limits: {windowMs: 1}}, {limits: {windowBytes: windowBytes + 1}},
     {traces: {endpoint: 'http://localhost', sampleRate: NaN}},
     {revision: 'SECRET '.repeat(1000)}, {scope: 'invalid space'},
     {include: ['run', 'run']}, {projectionLimits: {queueRecords: 99999}}]) {
