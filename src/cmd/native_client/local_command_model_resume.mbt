@@ -89,8 +89,7 @@ async fn LocalCommandPreparationOriginal::complete_observed_model(
   // waits for another revision. A partial inventory must never block replay.
   if self.publication_entrance is Some(_) {
     command_preparation_result(self.close_business_children(None))
-    command_preparation_result(self.close_business_operation())
-    command_preparation_result(self.close_business_execution())
+    self.return_model_writer_before_observation()
     command_preparation_result(self.close_publication_entrance())
   }
   match completed {
@@ -147,9 +146,11 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
   input_root : String,
   command : String,
   child : @argparse.Matches,
-) -> String raise ClientStop {
+  approve_waits~ : Bool,
+) -> (String, @local_host.NativeLocalCheckpointSelection?) raise ClientStop {
   self.run_reply = Some(RunJson)
-  self.with_saved_result_preparation(
+  let stopped = Ref(None)
+  let wire = self.with_saved_result_preparation(
     (host, capture) => {
       self.run_original_model_resume(
         host,
@@ -162,17 +163,36 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       )
     },
     (_, reply) => {
-      guard reply is None else { return reply.unwrap() }
-      let stopped = Ref(None)
+      if !approve_waits && reply is Some(wire) {
+        return wire
+      }
       command_preparation_result(
         self.close_business_children(Some(run => stopped.val = Some(run))),
       )
-      guard stopped.val is Some(run) else {
-        stop("LocalOriginalModelClaimUnavailable")
+      match (stopped.val, reply) {
+        (Some(run), _) => run.state.state_wire()
+        (None, Some(wire)) => wire
+        (None, None) => stop("LocalOriginalModelClaimUnavailable")
       }
-      run.state.state_wire()
     },
   )
+  guard approve_waits &&
+    stopped.val is Some(run) &&
+    run.state.original_manifest() is Some(_) else {
+    return (wire, None)
+  }
+  self.return_model_writer_before_observation()
+  (wire, Some(selected))
+}
+
+///|
+// Only after the Work and Store children have acknowledged their return may
+// status borrow the same Journal without the producer's execution frame.
+fn LocalCommandPreparationOriginal::return_model_writer_before_observation(
+  self : Self,
+) -> Unit raise ClientStop {
+  command_preparation_result(self.close_business_operation())
+  command_preparation_result(self.close_business_execution())
 }
 
 ///|

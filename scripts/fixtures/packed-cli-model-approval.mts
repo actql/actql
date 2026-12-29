@@ -512,6 +512,10 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const provider = requests(), models = modelRequests();
   assert.equal(sourceQueries(), expectedQueries);
   const beforeColdStatus = sqliteSnapshot();
+  const records = beforeColdStatus.find(table => table.name === 'actql_records');
+  assert(records);
+  assert.equal(records.rows.filter(row => row.namespace === 'delivery_record_head').length, 0,
+    'Approval observes availability without starting Result delivery');
   const cold = await withoutPhysicalInputs('cold-status', ['status', state.run_id, '--json']);
   const difference = sqliteDifference(beforeColdStatus, sqliteSnapshot());
   await writeFile(join(root, prefix + '-cold-sqlite-diff.json'), JSON.stringify({

@@ -40,6 +40,8 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
   let computation : Ref[
     (LocalCommandConfiguration, @local_host.NativeLocalCheckpointSelection)?,
   ] = Ref(None)
+  let approve_waits = operation == "approve" &&
+    child.flags.get("wait").unwrap_or(false)
   let waited_effect : Ref[LocalCommandConfiguration?] = Ref(None)
   let reply = self.present_command((_, capture) => {
     let configuration = select(capture)
@@ -62,8 +64,6 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
         let state = self.continue_registered_effect_in_original_read(
           capture, configuration,
         )
-        let approve_waits = operation == "approve" &&
-          child.flags.get("wait").unwrap_or(false)
         if operation == "reconcile" || approve_waits {
           self.run_reply = Some(RunJson)
         }
@@ -100,7 +100,8 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
       child,
     )
   }
-  if computation.val is Some((configuration, selected)) {
+  let (configuration, checkpoint) = if computation.val
+    is Some((configuration, selected)) {
     command_preparation_result(
       self.close_run_observation(mode=ReturnObservationForContinuation),
     )
@@ -115,45 +116,54 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
         child,
       )
     }
-    return self.resume_original_model(
-      configuration, selected, input_root, operation, child,
-    )
-  }
-  if waited_effect.val is Some(configuration) {
-    return self.observe_waited_registered_effect(
-      runtime.unwrap_or_else(() => {
-        stop("LocalCheckpointContinuationUnavailable")
-      }),
+    let (wire, published) = self.resume_original_model(
       configuration,
+      selected,
       input_root,
+      operation,
       child,
+      approve_waits~,
     )
+    guard published is Some(checkpoint) else { return wire }
+    (configuration, checkpoint)
+  } else if waited_effect.val is Some(configuration) {
+    guard self.registered_effect_stop is Some((_, checkpoint)) else {
+      stop("LocalCheckpointContinuationUnavailable")
+    }
+    let stopped = command_preparation_result(self.close_run_work())
+    guard stopped is Some(state) else {
+      stop("LocalOriginalRunStateUnavailable")
+    }
+    guard state.has_published_manifest() &&
+      state.owner_observation()
+      is Some(
+        { status: @publication.Succeeded, physical_stop_confirmed: true, .. },
+      ) else {
+      self.reply_outcome = Some(Ok(state.wire()))
+      return state.wire()
+    }
+    (configuration, checkpoint)
+  } else {
+    return reply
   }
-  reply
+  self.observe_waited_checkpoint(
+    runtime, configuration, input_root, child, checkpoint,
+  )
 }
 
 ///|
-// A waited approval can observe Results only after its original application
-// and transport return. The same stop acknowledgement also serves cleanup.
-async fn LocalCommandPreparationOriginal::observe_waited_registered_effect(
+// Observe only the stopped publication bound to this exact approval. Neither
+// the commit receipt nor the stop acknowledgement proves availability.
+async fn LocalCommandPreparationOriginal::observe_waited_checkpoint(
   self : Self,
-  runtime : LocalPackagedRuntime,
+  runtime : LocalPackagedRuntime?,
   configuration : LocalCommandConfiguration,
   input_root : String,
   child : @argparse.Matches,
+  checkpoint : @local_host.NativeLocalCheckpointSelection,
 ) -> String raise ClientStop {
-  guard self.registered_effect_stop is Some((_, checkpoint)) else {
+  guard runtime is Some(runtime) else {
     stop("LocalCheckpointContinuationUnavailable")
-  }
-  let stopped = command_preparation_result(self.close_run_work())
-  guard stopped is Some(state) else { stop("LocalOriginalRunStateUnavailable") }
-  guard state.has_published_manifest() &&
-    state.owner_observation()
-    is Some(
-      { status: @publication.Succeeded, physical_stop_confirmed: true, .. },
-    ) else {
-    self.reply_outcome = Some(Ok(state.wire()))
-    return state.wire()
   }
   command_preparation_result(self.close_publication_entrance())
   // The applied state was only an intermediate reply. Reopen the same
