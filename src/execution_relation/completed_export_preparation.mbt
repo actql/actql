@@ -347,8 +347,14 @@ fn complete_export_metadata(
 pub fn advance_completed_output_export_preparation(
   value : CompletedOutputExportPreparation,
   quantum : Int32,
+  before_metadata~ : ((ExecutionCapacity) -> Bool)? = None,
 ) -> Result[(Bool, Int32), CompletedExportIssue] {
-  advance_completed_export_metadata_owned(value, quantum, None)
+  advance_completed_export_metadata_owned(
+    value,
+    quantum,
+    None,
+    before_metadata~,
+  )
 }
 
 ///|

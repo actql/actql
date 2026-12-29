@@ -110,6 +110,7 @@ pub fn begin_local_output_export(
 pub fn advance_local_output_export_preparation(
   attempt : LocalMaterializingAttempt,
   quantum : Int32,
+  before_metadata~ : ((@execution.ExecutionCapacity) -> Bool)? = None,
 ) -> Result[(Bool, Int32), LocalMaterializingIssue] {
   if attempt.closed {
     return Err(State)
@@ -120,7 +121,11 @@ pub fn advance_local_output_export_preparation(
   guard attempt.export_preparation is Some(preparation) else {
     return Err(State)
   }
-  @execution.advance_completed_output_export_preparation(preparation, quantum)
+  @execution.advance_completed_output_export_preparation(
+    preparation,
+    quantum,
+    before_metadata~,
+  )
   .bind(result => {
     if result.0 {
       @execution.finish_completed_output_export_preparation(preparation).map(stream => {

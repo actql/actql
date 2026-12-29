@@ -4,6 +4,7 @@
 /// Preserve the captured-input allowance and quote the same installed IO policy;
 /// neither the global fixture policy nor any product limit is widened.
 fn native_publication_retained_local_plan(
+  checked_program~ : @program_check.CheckedProgram? = None,
   retained_bytes~ : Int64? = None,
   pressure~ : Ref[@resources.CapacityReservation?]? = None,
 ) -> (
@@ -64,6 +65,7 @@ fn native_publication_retained_local_plan(
     @local_connector.local_export_retention_capacity(output).unwrap()
   let captured_input_allowance = 32000000L
   let (run, issuer) = captured_graph_fixture(
+    checked_program~,
     ledger_limits=Some({
       planning_work: 10000,
       attempts: 10,
@@ -215,4 +217,82 @@ test "retained Local publication planning selects the same three offers under th
     assert_false(@strategy.captured_task_completed(run, task))
   }
   close_retained_publication_plan(run, dispatch, issuer)
+}
+
+///|
+// Keep the physical payload, outer width and depth fixed. Only the number of
+// pending contracts changes during the reference-free proof.
+fn local_export_schema_peak(
+  fields : Int32,
+  blocking : Bool,
+  room : Int64?,
+  refuse : Bool,
+) -> Int64 raise {
+  let prefix =
+    #|{"version":"actql/0.1","id":"local-schema","params":{"minimum":{"type":"number","nullable":false}},"stages":[{"id":"a","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > $minimum","as":"filtered"},{"select":["id"],"as":"captured"}],"results":{"r":{"from":"captured","fields":["id"]}}},{"id":"values_a","inputs":{},"steps":[{"values":{"schema":{"payload":{"type":"object","nullable":true,"fields":{
+  let nested = Array::makei(fields, i => {
+    "\"x" + i.to_string() + "\":{\"type\":\"number\",\"nullable\":false}"
+  }).join(",")
+  let suffix =
+    #|}}},"rows":[{"payload":null}]},"as":"out"}],"results":{"r":{"from":"out","fields":["payload"]}}},{"id":"b","inputs":{"x":{"result":{"stage":"values_a","result":"r"}}},"steps":[{"select":["payload"],"as":"out"}],"results":{"r":{"from":"out","fields":["payload"]}}},{"id":"c","inputs":{"x":{"result":{"stage":"values_a","result":"r"}}},"steps":[{"select":["payload"],"as":"out"}],"results":{"r":{"from":"out","fields":["payload"]}}}],"results":{"source":{"from":{"stage":"a","result":"r"}}}}
+  let program = query_checked_program_fixture(
+    program_text=Some(prefix + nested + suffix),
+  )
+  let (run, host, issuer, decision, _) = native_publication_retained_local_plan(
+    checked_program=Some(program),
+  )
+  guard decision is Selected(revision) else { fail("no Local strategy") }
+  let task = @dbhost.prepare_selected_dispatch(host, 1, revision).unwrap()
+  let ops = @dbhost.take_local_dispatch(task).unwrap()
+  let output = ops.output.unwrap()
+  let released = Ref(false)
+  (output.install)(() => released.val).unwrap()
+  (ops.execute)().unwrap()
+  (output.begin)().unwrap()
+  let ledger = @strategy.captured_dag_ledger(run)
+  let pressure = room.map(bytes => {
+    let free = @resources.ledger_admission_limits(ledger).execution_bytes -
+      @resources.ledger_usage(ledger).reserved_execution_bytes
+    @resources.reserve_capacity(ledger, 0L, free - bytes).unwrap()
+  })
+  let before = @resources.ledger_usage(ledger)
+  let result = if blocking {
+    (output.next)().map(_ => ())
+  } else {
+    (output.prepare)(64).map(_ => ())
+  }
+  let after = @resources.ledger_usage(ledger)
+  let growth = after.reserved_execution_bytes - before.reserved_execution_bytes
+  if refuse {
+    guard result
+      is Err(ExecutionCapacityRefusal(ExecutionLimit, needed, available, _)) else {
+      fail("expected the original Task execution limit")
+    }
+    assert_eq(needed, available + 1L)
+    assert_true(growth <= room.unwrap())
+    assert_true((output.finish)() is Err(_))
+  } else {
+    result.unwrap()
+    if room is Some(bytes) {
+      assert_eq(growth, bytes)
+    }
+  }
+  assert_false(@strategy.captured_task_completed(run, 1))
+  (ops.settle)().unwrap()
+  (ops.close)()
+  released.val = true
+  assert_true((ops.cleanup_refresh)())
+  close_retained_publication_plan(run, host, issuer, pressure~)
+  growth
+}
+
+///|
+test "Local retained metadata funds nested schema width before prepare and blocking next" {
+  let small = local_export_schema_peak(1, false, None, false)
+  let peak = local_export_schema_peak(32, false, None, false)
+  assert_true(peak > small)
+  for blocking in [false, true] {
+    local_export_schema_peak(32, blocking, Some(peak), false) |> ignore
+    local_export_schema_peak(32, blocking, Some(peak - 1L), true) |> ignore
+  }
 }

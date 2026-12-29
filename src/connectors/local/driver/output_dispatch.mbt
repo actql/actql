@@ -127,7 +127,10 @@ fn local_output_transfer(
   // combined extent to the same Task, including when a row has no payload yet.
   let inventory = Ref(0L)
   let scratch = Ref(0L)
-  let resize = fn(w, r, roots, temporary) {
+  // Schema traversal ends before row emission. Keep its peak on the same
+  // Task without adding it to the later file and reference workspace.
+  let metadata_peak = Ref(0L)
+  let resize = fn(w, r, roots, temporary, peak) {
     guard @execution.checked_preparation_add_product(r, roots, 1L)
       is Some(total_r) &&
       @execution.checked_preparation_add_product(w, roots, 1L) is Some(total_w) &&
@@ -136,7 +139,7 @@ fn local_output_transfer(
       failed.val = Some(Configuration(InvalidLimits))
       return false
     }
-    match grow(total_w, total_r) {
+    match grow(Int64::max(peak, total_w), total_r) {
       Err(issue) => {
         failed.val = Some(issue)
         false
@@ -146,9 +149,22 @@ fn local_output_transfer(
         retained.val = r
         inventory.val = roots
         scratch.val = temporary
+        metadata_peak.val = peak
         true
       }
     }
+  }
+  let fund_metadata = fn(capacity) {
+    let bytes = @execution.execution_capacity_execution_bytes(capacity)
+    bytes <= metadata_peak.val ||
+    resize(working.val, retained.val, inventory.val, scratch.val, bytes)
+  }
+  let prepare = fn(quantum) {
+    @local.advance_local_output_export_preparation(
+      attempt,
+      quantum,
+      before_metadata=Some(fund_metadata),
+    ).map_err(value => failed.val.unwrap_or(issue(value)))
   }
   let fund_references = fn(additional, temporary) {
     guard @execution.checked_preparation_add_product(
@@ -160,7 +176,13 @@ fn local_output_transfer(
       failed.val = Some(Configuration(InvalidLimits))
       return false
     }
-    resize(working.val, retained.val, next, Int64::max(scratch.val, temporary))
+    resize(
+      working.val,
+      retained.val,
+      next,
+      Int64::max(scratch.val, temporary),
+      metadata_peak.val,
+    )
   }
   let fund = fn(
     pending : Int32,
@@ -193,7 +215,7 @@ fn local_output_transfer(
     }
     let w = Int64::max(working.val, Int64::max(w, r))
     let r = Int64::max(retained.val, r)
-    if !resize(w, r, inventory.val, scratch.val) {
+    if !resize(w, r, inventory.val, scratch.val, metadata_peak.val) {
       return Err(Admission(CaptureLimit))
     }
     Ok(true)
@@ -214,14 +236,15 @@ fn local_output_transfer(
   }
   {
     ..original,
+    prepare,
     next: () => {
       // Preserve the blocking port's metadata preparation before entering the
       // same stream with its before-commit growth callback.
       while true {
-        match @local.advance_local_output_export_preparation(attempt, 64) {
+        match prepare(64) {
           Ok((true, _)) => break
           Ok((false, _)) => ()
-          Err(value) => return Err(failed.val.unwrap_or(issue(value)))
+          Err(value) => return Err(value)
         }
       }
       let mut complete = false

@@ -119,7 +119,7 @@ pub fn[T] advance_close_managed_producer_bridge(ManagedProducerBridge[T], Int32)
 
 pub fn advance_completed_output_export(CompletedOutputExport, Int32, Int32, batch? : Bool, before_batch_growth? : ((Int32) -> Result[Bool, CompletedExportIssue])?, fund_references? : ((Int64, Int64) -> Bool)?) -> Result[CompletedOutputExportAdvance, CompletedExportIssue]
 
-pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
+pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int32, before_metadata? : ((ExecutionCapacity) -> Bool)?) -> Result[(Bool, Int32), CompletedExportIssue]
 
 pub fn advance_completed_output_export_whole_rows(CompletedOutputExport, Int32, Int32, Int32, fund_references? : ((Int64, Int64) -> Bool)?) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue]
 
