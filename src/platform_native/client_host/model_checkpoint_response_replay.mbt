@@ -294,6 +294,32 @@ fn NativeRecordedModelResponse::release(self : Self) -> Unit {
 }
 
 ///|
+fn NativeModelRecoveryInventory::settled_attempt(
+  self : Self,
+  slot : Int32,
+) -> NativeRecoveredModelAttempt? {
+  guard slot >= 0 &&
+    slot < self.slots.length() &&
+    self.slots[slot] is Settled(attempt) else {
+    return None
+  }
+  Some(attempt)
+}
+
+///|
+fn NativeSavedModelSettlement::matches_predecessor_authority(
+  self : Self,
+  approval : @host.ClientModelPredecessorApproval?,
+) -> Bool {
+  match approval {
+    None => true
+    Some(previous) =>
+      previous.authority_cid ==
+      @publication.run_evidence_value_identity(self.authority)
+  }
+}
+
+///|
 /// Load a recorded response under the current claim. The Raw
 /// descriptor and retained capture identify the completed HTTP exchange;
 /// the provider body is neither opened nor submitted again.
@@ -313,11 +339,8 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
   current : () -> Bool,
   retain_evaluation~ : Bool = false,
 ) -> Result[NativeRecordedModelResponse, NativeClientRunJournalIssue] {
-  let slots = inventory.slots
   guard current() &&
-    slot >= 0 &&
-    slot < slots.length() &&
-    slots[slot] is Settled(attempt) &&
+    inventory.settled_attempt(slot) is Some(attempt) &&
     queries.write_host is Some(host) &&
     (match claim {
       Some(claim) =>
@@ -351,9 +374,7 @@ fn NativeLocalJournalCapture::read_resumed_model_response_locked(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if previous_approval is Some(previous) &&
-    previous.authority_cid !=
-    @publication.run_evidence_value_identity(original.authority) {
+  if !original.matches_predecessor_authority(previous_approval) {
     return Err(CustodyLost)
   }
   self.read_selected_model_response_locked(

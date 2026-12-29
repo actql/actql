@@ -343,6 +343,38 @@ fn native_completed_model_dependency_capacity(count : Int32) -> (Int64, Int64)? 
 }
 
 ///|
+/// The active approval fences the Read. It never authorizes a predecessor:
+/// only its already restored inventory and original Account decision can do so.
+fn NativeClientMockModelWork::dependency_approval(
+  self : Self,
+) -> Result[(NativeModelWorkResumption, String)?, NativeClientMockModelIssue] {
+  guard self.resumption is Some(resumed) &&
+    resumed.owner is CheckpointOwner(claim) else {
+    return Ok(None)
+  }
+  guard self.observation_time is Some(at) else { return Err(ForeignOriginal) }
+  match resumed.mode {
+    ClaimedModel => {
+      guard self.resume_authorization is Some(_) else {
+        return Err(ForeignOriginal)
+      }
+    }
+    SettledPredecessor(saved) => {
+      guard self.account is Some(account) &&
+        saved.provider_failure is None &&
+        claim.original.preceding.any(item => physical_equal(item, saved)) else {
+        return Err(ForeignOriginal)
+      }
+      if saved.check_predecessor(account, at) is Err(issue) {
+        return Err(Original(Journal(issue)))
+      }
+    }
+    _ => return Err(ForeignOriginal)
+  }
+  Ok(Some((resumed, at)))
+}
+
+///|
 /// Authenticate all entered successful slots on this one completed Work.
 /// Borrow the same Journal transaction and stored response evidence for every point.
 /// The retained summary contains original references and no response bytes.
@@ -428,17 +460,15 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     self._retained_limits.model.max_work,
   )
   let scope_cid = @publication.model_invocation_scope_cid(scope)
-  let approval = match self.claimed_model_resume() {
-    None => None
-    Some(claim) => {
-      guard @infer.execution_stopped(active) &&
-        !@infer.unknown_calls(active) &&
-        self.observation_time is Some(at) &&
-        self.resume_authorization is Some(_) &&
-        count == @publication.model_invocation_scope_slot_count(scope) else {
-        return Err(ForeignOriginal)
-      }
-      Some((claim, at))
+  let approval = match self.dependency_approval() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if approval is Some(_) {
+    guard @infer.execution_stopped(active) &&
+      !@infer.unknown_calls(active) &&
+      count == @publication.model_invocation_scope_slot_count(scope) else {
+      return Err(ForeignOriginal)
     }
   }
   let dependency = match self.model_entry_dependency(scope_cid) {
@@ -519,6 +549,11 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
+          if approval is Some((resumed, _)) &&
+            resumed.settled_predecessor() is Some(saved) &&
+            !original.matches_predecessor_authority(saved.previous_approval) {
+            return Err(CustodyLost)
+          }
           match
             self.verify_completed_dependency_store(
               resources, store, registration, scope, model, evidence, observation,
@@ -543,11 +578,10 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     .bind(_ => self.completed_dependency_current(held, registration, input))
     .bind(_ => {
       if approval is Some((original, _)) {
-        // A lease for recording a response alone cannot release a dependency.
-        guard self.claimed_model_resume() is Some(claim) &&
-          physical_equal(claim, original) &&
-          self.resume_authorization is Some(_) else {
-          return Err(ForeignOriginal)
+        match self.dependency_approval() {
+          Ok(Some((current, _))) if physical_equal(current, original) => ()
+          Err(issue) => return Err(issue)
+          _ => return Err(ForeignOriginal)
         }
       }
       guard self.scope is Some(current) &&

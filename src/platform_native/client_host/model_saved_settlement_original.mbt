@@ -23,7 +23,7 @@ priv struct NativeSavedModelSuccessLeaves {
 
 ///|
 priv struct NativeSavedModelSuccessSelection {
-  approval : (NativeClaimedModelResume, String)?
+  approval : (NativeModelWorkResumption, String)?
   slot : Int32
   scope_cid : String
   observation_cid : String
@@ -492,6 +492,18 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
 }
 
 ///|
+fn NativeModelRecoveryInventory::matches_settled_dependency(
+  self : Self,
+  slot : Int32,
+  attempt_cid : String,
+) -> Bool {
+  self.is_complete() &&
+  self.settled_attempt(slot) is Some(attempt) &&
+  attempt.has_ordinal &&
+  attempt.cid == attempt_cid
+}
+
+///|
 fn native_saved_model_success_locations(
   count : Int32,
   response_role : @model.ModelCallSettlementEvidenceLocation?,
@@ -577,11 +589,19 @@ fn read_native_model_settlement_in_snapshot(
   }
   let resuming = selection is ResumeSettlement(_)
   let approved = match selection {
-    DependentSuccess(_, { approval: Some((claim, at)), .. } as expected) => {
-      let scope = claim.original.input.scope
-      guard !run.cancellation_requested() &&
+    DependentSuccess(_, { approval: Some((resumed, at)), .. } as expected) => {
+      guard resumed.owner is CheckpointOwner(claim) &&
+        !run.cancellation_requested() &&
         claim.owns_recorded_model_response(run, at) &&
-        @publication.model_invocation_scope_cid(scope) == expected.scope_cid &&
+        resumed.input() is Some(input) else {
+        return Err(CustodyLost)
+      }
+      let scope = input.scope
+      if resumed.settled_predecessor() is Some(saved) &&
+        !saved.inventory.matches_settled_dependency(expected.slot, attempt_cid) {
+        return Err(CustodyLost)
+      }
+      guard @publication.model_invocation_scope_cid(scope) == expected.scope_cid &&
         expected.slot >= 0 &&
         expected.slot < @publication.model_invocation_scope_slot_count(scope) else {
         return Err(CustodyLost)

@@ -381,6 +381,25 @@ test "dependent Model success Journal points select the exact originating slot a
   )
   let requested = DependentSuccess(first.0, exact)
   let selected = select(store, requested, first_cap).unwrap()
+  let recovered : NativeRecoveredModelAttempt = {
+    cid: @publication.run_evidence_value_identity(selected.attempt),
+    has_ordinal: true,
+  }
+  let prior = model_replay_test_inventory([Settled(recovered)], Some((12L, 2L))).unwrap()
+  assert_true(prior.matches_settled_dependency(0, first.0))
+  assert_false(prior.matches_settled_dependency(1, first.0))
+  assert_false(prior.matches_settled_dependency(0, adjacent.0))
+  let unknown = model_replay_test_inventory(
+    [Settled(recovered), Pending({ ..recovered, cid: adjacent.0, })],
+    Some((19L, 3L)),
+  ).unwrap()
+  assert_false(unknown.matches_settled_dependency(0, first.0))
+  assert_false(unknown.matches_settled_dependency(1, adjacent.0))
+  let unindexed = model_replay_test_inventory(
+    [Settled({ ..recovered, has_ordinal: false, })],
+    Some((12L, 2L)),
+  ).unwrap()
+  assert_false(unindexed.matches_settled_dependency(0, first.0))
   assert_eq(selected.raw_cid, Some(first.1))
   assert_eq(selected.success.unwrap().observation_cid, observation_cid)
   assert_eq(selected.success.unwrap().bundle_cid, "sha256:" + "c".repeat(64))
