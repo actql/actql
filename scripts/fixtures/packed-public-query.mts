@@ -1,3 +1,4 @@
+import {exercisePublicSubmissionParameters} from './public-submission-parameter-cases.mjs';
 import {exercisePublicAqlFormatCheck, publicAqlFormatCases} from './public-aql-format-input.mjs';
 import {optionalOutputAsSuccesses, optionalOutputAsRefusals, optionalOutputAsExecutionFailures} from './optional-output-as-source-input.mjs';
 import {booleanCastSuccesses, booleanCastRefusals, booleanCastExecutionFailures} from './boolean-cast-source-input.mjs';
@@ -1316,6 +1317,8 @@ async function exerciseAdoptedSourceFree(mode: Mode, directory: string, cohort: 
         try {
           await exercisePublicAqlFormatCheck(checking, await import('@actql/sdk'));
           assert.equal(observe(directory)().acceptedRuns, 0, 'CHECK cannot accept a Run');
+          await exercisePublicSubmissionParameters(checking, (await import('@actql/sdk')).getSubmissionOutcome,
+            'missing-parameter');
         } finally {await checking.close();}
       }
       await exercisePublicQueryInput(connect, options, {
@@ -1441,11 +1444,19 @@ async function exerciseAdoptedFileQuery(mode: Mode, directory: string, cohort: C
         prepareCase: () => worker?.check(), completedCase: recordCohort(mode, directory, cohort),
       }));
     if (protectedCase !== undefined) {
-      await withPackedAdoptedQueryHost(mode, deniedDirectory, realization, () => {},
-        options => exercisePublicQueryInput(connect, options, {
+      await withPackedAdoptedQueryHost(mode, deniedDirectory, realization, () => {}, async options => {
+        // The authored declaration is visible even when the File columns are protected.
+        const checking = await connect(options);
+        try {
+          await exercisePublicSubmissionParameters(checking, (await import('@actql/sdk')).getSubmissionOutcome,
+            'missing-parameter');
+          assert.equal(observe(deniedDirectory)().acceptedRuns, 0);
+        } finally {await checking.close();}
+        await exercisePublicQueryInput(connect, options, {
           requestPrefix: `packed-vector-hidden-${mode}`, observe: observe(deniedDirectory),
           successes: [], refusals: [{...protectedCase, expectedCode: 'ClientProgramRejected'}],
-        }));
+        });
+      });
     }
     const expected = cohort.successes.reduce((sum, item) => sum + (item.sourceReadSessionCount ?? 0), 0);
     assert.equal(sourceReadSessions - start, expected);

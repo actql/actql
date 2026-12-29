@@ -10,6 +10,7 @@ import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import {canonicalJson} from '@actql/sdk/host-port';
+import {exercisePublicSubmissionParameters} from './public-submission-parameter-cases.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './declared-source-environment.mjs';
 import type {AdoptedGitHubInventory, GitHubInventoryAdoption} from './native-github-inventory-adoption.mjs';
 
@@ -117,6 +118,13 @@ for (const [kind, directory, account] of [
   const journal = await stat(journalPath, {bigint: true});
   assert.deepEqual([journal.dev, journal.ino], [journalOriginal.dev, journalOriginal.ino]);
 }
+const sourceClient = await connect({mode: 'local', durability: 'durable', installation: {
+  directory: adopted.sourceDirectory, resolveSourceSecret: resolveSecret,
+}});
+try {
+  await exercisePublicSubmissionParameters(sourceClient, (await import('@actql/sdk')).getSubmissionOutcome,
+    'missing-parameter');
+} finally {await sourceClient.close();}
 const local = await connect({mode: 'local', installation: {
   directory: adopted.effectDirectory, resolveEffectSecret: resolveSecret,
 }});

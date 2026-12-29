@@ -9,11 +9,12 @@ const cases = [
 ] as const;
 
 export async function exercisePublicSubmissionParameters(client: Pick<Client, 'newSubmission' | 'startSource' | 'lookupSubmission'>,
-  submissionOutcome: typeof getSubmissionOutcome) {
+  submissionOutcome: typeof getSubmissionOutcome, only?: (typeof cases)[number]['nonce']) {
   const source = 'SELECT @n AS answer';
   const parameterDeclarations = {n: {type: 'number', nullable: false}};
   for (const item of cases) {
     const {nonce, parameters, code, classification} = item;
+    if (only !== undefined && nonce !== only) continue;
     const submissionRef = client.newSubmission({nonce});
     const declarations = 'declarations' in item ? item.declarations : parameterDeclarations;
     let refusal: ReturnType<typeof getSubmissionOutcome>;
