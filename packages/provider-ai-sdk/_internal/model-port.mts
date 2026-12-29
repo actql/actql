@@ -1,51 +1,23 @@
-import type {LanguageModelV4CallOptions} from '@ai-sdk/provider';
-import {runtimeField, runtimePair, runtimeTupleFromFields} from './compiler-binding.generated.mjs';
+import {runtimePair, runtimeTupleFromFields} from './compiler-binding.generated.mjs';
 import {pollSdkPreparation, sdkPreparedRequest, prepareSdkTransport,
   startSdkTransport, pollSdkTransport, sdkTransportRawObservation,
   cancelSdkPreparation, cleanupSdkPreparation, progressSdkOriginalIoCleanup,
-  retireSdkDecodedResult, sdkOriginalIoObservationAvailable, bindSdkTransportCredential,
+  retireSdkDecodedResult, sdkOriginalIoObservationAvailable,
   confirmSavedSdkTransportResponse, pollSdkDecode, readSavedSdkReportedResponse,
-  type ReportedUsage, type ReportedResponse,
-  prepareRegisteredSdkLanguageModel, projectSdkCallOptions} from './intercepted-request.mjs';
+  type ReportedUsage, type ReportedResponse} from './intercepted-request.mjs';
 
 type TransportOptions = Parameters<typeof prepareSdkTransport>[1];
 type RawObservation = NonNullable<ReturnType<typeof sdkTransportRawObservation>>;
 type CheckedOriginal = (value: unknown) => unknown;
 type StartOriginal = (entry: unknown) => unknown;
 type ReadDecoded = (original: unknown, receipt: unknown, bytes: Uint8Array) => unknown;
-type ProjectionBounds = Readonly<{maxBytes: number; maxDepth: number; maxFrames: number; maxNodes: number; maxWork: number}>;
-type SdkPreparation = Parameters<typeof prepareRegisteredSdkLanguageModel>[0];
-type SdkOptions = LanguageModelV4CallOptions;
-type SdkCapabilitySupport = 'supported' | 'experimental' | 'unsupported' | 'unavailable';
-type RegisteredSdk = Readonly<{
-  route: Readonly<{providerId: string; selector: string; modelId: string; apiMode: string; endpoint: string}>;
-  structuredCapability: Readonly<{operation:'structured_generate'; adapter: SdkCapabilitySupport; model: SdkCapabilitySupport}>;
-  sdkPackage: string; sdkVersion: string; lockArtifactCid: string; adapterArtifactCid: string; sdkArtifactCid: string;
-  sdkProvider: string; providerOptions: SdkOptions['providerOptions'];
-  createLanguageModel: SdkPreparation['createLanguageModel'];
-  verifyRequest(body: string, options: SdkOptions): unknown;
-  readReportedUsage?: ReportedUsage;
-  readReportedResponse?: ReportedResponse;
-  credential?: Readonly<{transport: Readonly<Record<string, unknown>>; profile: Readonly<{reference: string}>}>;
-}>;
-type StructuredRuntime = ModelRuntime & SdkPreparation['moon'] & Readonly<{
-  clientProgramStartAdmittedStructuredSdkProjection(...args: unknown[]): unknown;
-  clientProgramAdvanceOpenAIChatProjection(cursor: unknown): unknown;
-  clientProgramRetireOpenAIChatProjection(cursor: unknown): unknown;
-  clientProgramModelRequestGeneration(request: unknown): unknown;
+type StructuredRuntime = ModelRuntime & Readonly<{
   clientProgramModelStructuredRequestPlan(admission: unknown, request: unknown, bytes: bigint,
     tokens: bigint, costUnits: bigint, durationMs: bigint, profile: unknown, installation: unknown,
     start: StartOriginal, readDecoded: ReadDecoded | undefined): unknown;
   clientProgramModelPhysicalSavedStructured(call: unknown, receipt: unknown, bytes: unknown): unknown;
 }>;
 type StructuredInput = Omit<PhysicalOptions, 'moon'> & {moon: StructuredRuntime};
-type RegisteredPreflight = Omit<StructuredInput, 'installation' | 'checked' | 'notify'> & Pick<SdkPreparation,
-  'maxRequestBytes' | 'maxHeaderBytes' | 'maxHeaders' | 'signal' | 'notify'> & Readonly<{
-  admission: unknown; registeredSdk: RegisteredSdk; taskCid: string; promptCid: string; outputSchemaCid: string;
-  projectionLimits: ProjectionBounds; checked: CheckedOriginal;
-  installation: Readonly<{sdk: {package_name: unknown; version: unknown; interface: unknown; lock_artifact_cid: unknown};
-    endpoint: unknown; build_artifact_cid: unknown}>;
-}>;
 type RawOwner = Readonly<{
   bindCall(call: unknown): void;
   save(available: boolean, persist: () => ReturnType<PersistRaw>, confirm?: (saved: SavedRaw) => void): void;
@@ -75,7 +47,6 @@ interface ModelRuntime {
 }
 interface SavedRaw {response?: unknown; receipt?: unknown; bytes?: Uint8Array}
 type PersistRaw = (call: unknown, raw: RawObservation, structured?: true) => SavedRaw | PromiseLike<SavedRaw>;
-type BoundPersistence = PersistRaw & {cleanup(call: unknown): unknown};
 interface PreparationProgress {
   advance(): {kind: string; preparation?: unknown};
   cleanup(): unknown;
@@ -89,9 +60,6 @@ interface PhysicalOptions {
   persistRaw?: PersistRaw; notify: (() => unknown) | undefined;
   checked: CheckedOriginal | undefined; observeAt: (() => unknown) | undefined;
   cleanupRaw?: (call: unknown) => unknown; preparationProgress?: PreparationProgress;
-  rawCaptureBinder?: (bind: (registration: unknown, persistence: BoundPersistence) => void,
-    bindCredential?: () => void) => unknown;
-  needsCredential?: boolean;
 }
 type PreparePlan = (moon: StructuredRuntime, request: unknown, bytes: bigint,
   quantities: NonNullable<PhysicalOptions['quantities']>, profile: unknown,
@@ -116,90 +84,13 @@ export function createSdkStructuredModelPreflight(options: StructuredInput, admi
       profile, installation, start, readDecoded), readReportedUsage, readReportedResponse);
 }
 
-function sdkProjectionBounds(limits: ProjectionBounds, invalid: string) {
-  const fields = ['maxBytes', 'maxDepth', 'maxFrames', 'maxNodes', 'maxWork'] as const;
-  if (limits === null || typeof limits !== 'object' || Array.isArray(limits) ||
-      Object.keys(limits).sort().join(',') !== fields.join(',') ||
-      fields.some(name => !Number.isSafeInteger(limits[name]) ||
-        limits[name] < (name === 'maxWork' ? 0 : 1) || limits[name] > 2_147_483_647)) {
-    throw new TypeError(invalid);
-  }
-  return Object.freeze({...limits});
-}
-
-// The verified Host supplies one registration. Common projects the prompt
-// from the same admitted capability it uses to create the physical Plan.
-export function createAdmittedRegisteredSdkPreflight({moon, request, admission,
-  registeredSdk, taskCid, promptCid, outputSchemaCid, projectionLimits,
-  maxRequestBytes, maxHeaderBytes, maxHeaders, checked, notify, signal, ...port}: RegisteredPreflight) {
-  const route = registeredSdk?.route, sdk = port.installation?.sdk;
-  if (route === undefined || sdk === undefined ||
-      sdk.package_name !== registeredSdk.sdkPackage || sdk.version !== registeredSdk.sdkVersion ||
-      sdk.interface !== 'v4' || sdk.lock_artifact_cid !== registeredSdk.lockArtifactCid ||
-      port.installation.build_artifact_cid !== registeredSdk.adapterArtifactCid ||
-      port.installation.endpoint !== route.endpoint ||
-      typeof moon?.clientProgramStartAdmittedStructuredSdkProjection !== 'function' ||
-      typeof moon.clientProgramAdvanceOpenAIChatProjection !== 'function' ||
-      typeof moon.clientProgramRetireOpenAIChatProjection !== 'function' ||
-      typeof moon.clientProgramAdmittedStructuredSdkRouteMatches !== 'function' ||
-      moon.clientProgramAdmittedStructuredSdkRouteMatches(admission,
-        route.selector, route.modelId, route.apiMode, route.endpoint) !== true) {
-    throw new TypeError('RegisteredSdkPhysicalInstallationUnavailable');
-  }
-  const bounds = sdkProjectionBounds(projectionLimits, 'InvalidRegisteredSdkProjectionLimits');
-  let cursor: unknown, terminal = false;
-  const preparationProgress = {
-    advance() {
-      if (terminal || signal?.aborted) return {kind: 'rejected'};
-      if (cursor === undefined) {
-        cursor = checked(moon.clientProgramStartAdmittedStructuredSdkProjection(
-          admission, request, port.profile, port.installation, bounds.maxBytes, bounds.maxNodes,
-          bounds.maxDepth, bounds.maxFrames, bounds.maxWork));
-        return {kind: 'pending'};
-      }
-      const projected = checked(moon.clientProgramAdvanceOpenAIChatProjection(cursor));
-      if (projected === undefined) return {kind: 'pending'};
-      preparationProgress.cleanup();
-      const generation = moon.clientProgramModelRequestGeneration(request);
-      if (generation === undefined || runtimeField(generation, 0) !== route.selector ||
-          runtimeField(projected, 3) !== taskCid || runtimeField(projected, 4) !== promptCid ||
-          runtimeField(projected, 5) !== outputSchemaCid || runtimeField(projected, 6) !== route.selector) {
-        throw new TypeError('RegisteredSdkOriginalSelectionUnavailable');
-      }
-      const options = projectSdkCallOptions(
-        runtimeField(projected, 0) as string, runtimeField(projected, 1) as string,
-        runtimeField(projected, 2) as string, generation, registeredSdk.providerOptions);
-      return {kind: 'ready', preparation: prepareRegisteredSdkLanguageModel({moon, admission,
-        selector: route.selector, modelId: route.modelId, apiMode: route.apiMode, endpoint: route.endpoint,
-        sdkProvider: registeredSdk.sdkProvider, createLanguageModel: registeredSdk.createLanguageModel,
-        options, verifyRequest: body => registeredSdk.verifyRequest(body, options),
-        maxRequestBytes, maxHeaderBytes, maxHeaders, signal, notify})};
-    },
-    cleanup() {
-      if (cursor !== undefined) {
-        moon.clientProgramRetireOpenAIChatProjection(cursor);
-        cursor = undefined;
-      }
-      terminal = true;
-      return true;
-    },
-  };
-  return createSdkStructuredModelPreflight({...port, moon, request, checked, notify,
-    preparationProgress}, admission, registeredSdk.readReportedUsage, registeredSdk.readReportedResponse);
-}
-
 function createSdkPhysicalPreflight({moon, request, preparation, profile,
   installation, quantities, fetch, responseLimits, persistRaw, notify, checked,
-  observeAt, cleanupRaw, preparationProgress, rawCaptureBinder, needsCredential = false}: StructuredInput,
+  observeAt, cleanupRaw, preparationProgress}: StructuredInput,
   preparePlan: PreparePlan | undefined, readReportedUsage?: ReportedUsage,
   readReportedResponse?: ReportedResponse) {
-  const deferredRaw = rawCaptureBinder !== undefined;
   if (typeof moon?.clientProgramOwnNodeModelRawResponse !== 'function' ||
-      typeof fetch !== 'function' || needsCredential && !deferredRaw ||
-      (deferredRaw ? typeof rawCaptureBinder !== 'function' ||
-        persistRaw !== undefined || cleanupRaw !== undefined ||
-        preparation !== undefined || preparationProgress === undefined
-        : typeof persistRaw !== 'function' || typeof cleanupRaw !== 'function') ||
+      typeof fetch !== 'function' || typeof persistRaw !== 'function' || typeof cleanupRaw !== 'function' ||
       typeof notify !== 'function' || typeof checked !== 'function' ||
       typeof observeAt !== 'function' ||
       preparationProgress !== undefined && (preparation !== undefined ||
@@ -213,7 +104,6 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
   let startUnknown = false;
   let preparationTerminal = false;
   let retired = false;
-  let rawBound = !deferredRaw;
   const wake = () => {
     try { notify!(); } catch { /* Wake is not execution or persistence evidence. */ }
   };
@@ -294,7 +184,7 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     // Every attempted raw save retains its original port until cleanup,
     // including a successful save's local aliases. This does not erase the
     // parent's durable receipt/custody. Failed commit/cleanup stays pending.
-    if (rawOwner.saveStarted() || rawOwner.failure() !== undefined || deferredRaw && rawBound) {
+    if (rawOwner.saveStarted() || rawOwner.failure() !== undefined) {
       try {
         if (cleanupRaw!(call) !== true) return false;
       } catch { return false; }
@@ -333,11 +223,8 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     return true;
   };
   const start = (entry: unknown) => {
-    // Missing installation custody is not send permission. Core keeps an
-    // already entered attempt's unknown responsibility when no call starts.
-    // This is a local data check, with no callback or await at the final gate.
+    // Core keeps an entered attempt's original responsibility if it cannot start.
     if (retired || call !== undefined || startUnknown) return undefined;
-    if (!rawBound) { startUnknown = true; return undefined; }
     call = moon.clientProgramModelPhysicalCallForRequest(entry, request, poll, cancel, cleanup);
     if (call === undefined) { startUnknown = true; return undefined; }
     rawOwner.bindCall(call);
@@ -385,28 +272,6 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     } catch { return [true, undefined]; }
     return [true, plan];
   };
-  if (deferredRaw) {
-    // The same original operation retains this private binder before its
-    // Common preflight cursor is issued. Only its installed continuation
-    // supplies the actual Store port after nominal raw registration.
-    const bindRaw = (registration: unknown, persistence: BoundPersistence) => {
-      if (retired || rawBound || registration === undefined ||
-          typeof persistence !== 'function' || typeof persistence.cleanup !== 'function') {
-        throw new TypeError('OriginalSdkRawBindingUnavailable');
-      }
-      persistRaw = persistence;
-      cleanupRaw = persistence.cleanup;
-      rawBound = true;
-    };
-    const bound = needsCredential ? rawCaptureBinder!(bindRaw, () => {
-      if (retired || plan === undefined || preparation === undefined) {
-        throw new TypeError('ModelProjectCredentialPreparationUnavailable');
-      }
-      bindSdkTransportCredential(preparation);
-    }) : rawCaptureBinder!(bindRaw);
-    if (bound !== undefined) throw new TypeError('OriginalSdkRawBinderUnavailable');
-    rawCaptureBinder = undefined;
-  }
   // The pinned MoonBit JS tuple ABI is a field record, not a JS Array.
   const preflight = moon.clientProgramModelRequestPreflight(() => {
     const [terminal, physicalPlan] = advance();

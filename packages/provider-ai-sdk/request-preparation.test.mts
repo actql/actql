@@ -150,7 +150,7 @@ for (const [outcome, name] of [
     const endpoint = chat.credentialBinding.endpoint, admission = Object.freeze({});
     const route = {selector: 'fixture-assessment', modelId: 'gpt-4.1-nano', apiMode: 'chat_completions', endpoint};
     const providerOptions = {openai: {store: false, strictJsonSchema: true}};
-    const prepare = () => prepareSharedRegisteredSdkCall({
+    const prepare = (generation = {_0: route.selector, _1: 0, _2: 1, _3: 16n}) => prepareSharedRegisteredSdkCall({
       moon: {clientProgramAdmittedStructuredSdkRouteMatches: (...actual) =>
         isDeepStrictEqual(actual, [admission, route.selector, route.modelId, route.apiMode, endpoint])},
       admission, credential: credentialReference, maxSecretBytes: 64,
@@ -160,7 +160,7 @@ for (const [outcome, name] of [
         credential: {transport: chat.credentialBinding, profile: {reference: credentialReference}},
         readReportedUsage: chat.readReportedUsage, readReportedResponse: chat.readReportedResponse},
       instructions: 'Return the assessment.', inputWire: text, schemaWire: JSON.stringify(schema),
-      generation: {_0: route.selector, _1: 0, _2: 1, _3: 16n},
+      generation,
       request: {maxBytes: 4096, maxHeaderBytes: 4096, maxHeaders: 16},
       response: {maxBytes: 8192, maxChunkBytes: 8192, maxChunks: 4,
         maxHeaderBytes: 4096, observedHeaders: ['content-type']},
@@ -203,7 +203,10 @@ for (const [outcome, name] of [
     assert.equal(stopped.cleanup(), true);
     assert.equal(connections, 0);
 
-    const call = prepare();
+    const generation = {_0: route.selector, _1: 0, _2: 1, _3: 16n};
+    const call = prepare(generation);
+    generation._1 = 1;
+    generation._3 = 1n;
     await eventually(() => call.poll(), 'prepared');
     let returned = false;
     const invocation = call.invoke(ca, timeout, () => true).then(reply => {
