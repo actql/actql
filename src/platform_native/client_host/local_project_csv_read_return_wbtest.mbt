@@ -3,7 +3,6 @@
 test "project CSV refusals return the Root before leaving the original Read" {
   let directory = create_epoch_test_directory()
   let name = "input.csv"
-  let path = directory + "/" + name
   let bytes = b"id,name\n1,A\n2,B\n3,C\n"
   let root = open_private_host_test_root(path=directory)
   let generation = local_adoption_write(root, name, bytes).unwrap()
@@ -28,9 +27,10 @@ test "project CSV refusals return the Root before leaving the original Read" {
     .stage(@arena.HostRead, () => {
       let returns = Ref(0)
       let limited_cleanup = NativeLocalHttpSourceCleanup::new()
-      let limited : Result[Unit, NativeLocalSourceReadFailure] = with_project_csv_file(
+      let limited : Result[Unit, NativeLocalSourceReadFailure] = with_native_local_source_file(
         limited_cleanup,
-        path,
+        directory,
+        name,
         Some(filesystem),
         generation.size - 1L,
         () => {
@@ -45,9 +45,10 @@ test "project CSV refusals return the Root before leaving the original Read" {
 
       let refused_cleanup = NativeLocalHttpSourceCleanup::new()
       let failed_root : Ref[@filesystem.Root?] = Ref(None)
-      let refused : Result[Unit, NativeLocalSourceReadFailure] = with_project_csv_file(
+      let refused : Result[Unit, NativeLocalSourceReadFailure] = with_native_local_source_file(
         refused_cleanup,
-        path,
+        directory,
+        name,
         Some(filesystem),
         generation.size,
         () => {
@@ -74,9 +75,10 @@ test "project CSV refusals return the Root before leaving the original Read" {
 
       let next = NativeLocalHttpSourceCleanup::new()
       Ok(
-        with_project_csv_file(
+        with_native_local_source_file(
           next,
-          path,
+          directory,
+          name,
           Some(filesystem),
           generation.size,
           () => next.close(),

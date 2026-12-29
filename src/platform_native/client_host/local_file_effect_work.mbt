@@ -679,9 +679,6 @@ pub fn NativeLocalFileEffectWork::close_request(
       Ok(true) => self.prefix = None
     }
   }
-  if self.acquisition.return_reads() is Err(_) {
-    return Ok(false)
-  }
   for read in self.keyed_reads {
     match
       read.release((original, _) => {
@@ -752,8 +749,6 @@ pub fn NativeLocalFileEffectWork::close_request(
       Ok(_) => self.model_read = None
     }
   }
-  self.acquisition.source_reads.clear()
-  self.acquisition.source_reads.shrink_to_fit()
   if run is Some(run) {
     match @local.quiesce_installed_managed_run(run) {
       Err(_) => return Ok(false)
@@ -840,10 +835,5 @@ fn NativeLocalFileEffectWork::close_direct_source_reads(
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  if self.acquisition.return_reads() is Err(issue) {
-    return Err(Read(issue))
-  }
-  self.acquisition.source_reads.clear()
-  self.acquisition.source_reads.shrink_to_fit()
   Ok(true)
 }

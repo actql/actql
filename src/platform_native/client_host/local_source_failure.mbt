@@ -3,6 +3,7 @@
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
   FileFilesystem(@filesystem.NativeFilesystemIssue)
+  FileResponse(@row_file.NativeRelationFileIssue)
   FileCapacity(@resources.PublicationByteRefusal)
   FileReadLimit(@resources.LedgerIssue)
   CsvResponse(@rows.LocalCsvPageIssue)
@@ -64,8 +65,11 @@ fn site_read_work_issue(
 ) -> NativeClientSourceWorkIssue {
   match failure {
     Some(FileFilesystem(issue)) => RelationFile(Filesystem(issue))
+    Some(FileResponse(issue)) => RelationFile(issue)
     Some(
-      CsvResponse(_)
+      FileCapacity(_)
+      | FileReadLimit(_)
+      | CsvResponse(_)
       | HttpStatus(_)
       | HttpCursorRepeated
       | HttpDuplicateKey
@@ -84,13 +88,15 @@ pub fn NativeClientSourceWorkIssue::response_diagnostic(
 ) -> (String, String)? {
   match self {
     SiteReadFailure(
-      CsvResponse(_)
+      FileCapacity(_)
+      | FileReadLimit(_)
+      | CsvResponse(_)
       | HttpStatus(_)
       | HttpCursorRepeated
       | HttpDuplicateKey
       | HttpInvalidResponse as issue,
     ) => Some(issue.diagnostic())
-    _ => None
+    _ => self.file_read_failure().map(issue => issue.diagnostic())
   }
 }
 
@@ -98,6 +104,8 @@ pub fn NativeClientSourceWorkIssue::response_diagnostic(
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
+    FileResponse(_) =>
+      ("ACTQL_E_SOURCE_READ_UNAVAILABLE", "The Source read could not complete")
     FileFilesystem(_) =>
       (
         "ACTQL_E_SOURCE_READ_UNAVAILABLE",

@@ -83,7 +83,10 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
     execution.borrow_acquisition_for_transfer(owner)
     is Some((producer, source, capture)) &&
     @rows.row_capture_query_snapshot_ref(capture) is Some(snapshot_ref) &&
-    files.get(producer) is Some({ physical: FileRow(_, _, _), .. }) &&
+    files.get(producer)
+    is Some(
+      { physical: SiteRow(_, { file_locator: Some(_), .. }, _, None), .. },
+    ) &&
     @strategy.graph_task_original_index(
       @strategy.captured_dag_graph(run),
       producer,

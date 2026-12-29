@@ -308,6 +308,8 @@ pub fn borrow_installed_effect_operation(ClientInstalledManagedRun, @run_publica
 
 pub fn borrow_installed_managed_dispatch_preparation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram]?, ClientInstalledManagedRunIssue]
 
+pub fn borrow_installed_original_source_rows(ClientInstalledOriginalSourceRead, @client_row_source_host.RowRun) -> Result[@client_row_source_host.RowRunResponseBorrow, @client_row_source_host.RowHostIssue]
+
 pub fn borrow_program_commit_validation(ClientProgramValidation) -> @run_publication.PublicationCommitPreparation?
 
 pub fn[I] borrow_request_content_plan_input(ClientRequestPreparation[I], I) -> Result[@physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientProgram], ClientRequestPreparationIssue]
@@ -343,6 +345,10 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInst
 pub fn capture_installed_logical_observation_record(ClientLogicalObservationRecord) -> Result[Unit, ClientLogicalObservationIssue]
 
 pub fn capture_installed_managed_run_explanation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientOriginalExplanationCapture, ClientOriginalExplanationCaptureIssue]
+
+pub fn capture_installed_original_source_rows(ClientInstalledOriginalSourceRead, @client_row_source_host.RowRun) -> Result[@client_row_source_host.RowSourceCapture, ClientInstalledSourceReadIssue]
+
+pub async fn capture_installed_received_rows(ClientInstalledOriginalSourceRead, @client_row_source_host.RowRun, () -> Bool, async () -> Bool noraise, ClientInstalledReceivedRowsWorkspace, quantum? : Int32, ordered? : Bool) -> Result[@client_row_source_host.RowSourceCapture, ClientInstalledReceivedRowsIssue] noraise
 
 pub fn capture_installed_whole_source_read(ClientInstalledSourceRead) -> Result[@client_row_source_host.RowSourceCapture, ClientInstalledSourceReadIssue]
 
@@ -1023,6 +1029,8 @@ pub fn installed_node_model_sdk_v4_request_capacity(Int32, Int32, Int32, Int32) 
 pub fn installed_ordered_source_shape(@run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn installed_original_explanation_capture_wires(ClientOriginalExplanationCapture) -> Result[(String, String), ClientOriginalExplanationCaptureIssue]
+
+pub fn installed_original_source_read(ClientInstalledOriginalSourceRead) -> ClientInstalledSourceRead?
 
 pub fn installed_pending_query_capture_capacity(@query_planning.QueryRequirement, Int64, Int64) -> ClientInstalledCaptureCapacity?
 
@@ -2252,6 +2260,8 @@ pub fn start_installed_original_composed_keyed_input_prefix(ClientInstalledManag
 
 pub fn start_installed_original_composed_keyed_prefix(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue]
 
+pub fn start_installed_original_source_rows(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, (@client_row_source_host.RowAttempt) -> Bool, Int64, Int64, listing? : Bool, response_capacity? : Bool) -> Result[@client_row_source_host.RowRun, ClientInstalledSourceReadIssue]
+
 pub fn start_installed_source_read_listing_rows(ClientInstalledSourceRead, @client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity?, String, (@client_row_source_host.RowAttempt) -> Bool, Int64, Int64, response_capacity? : Bool) -> Result[@client_row_source_host.RowRun, ClientInstalledSourceReadIssue]
 
 pub fn start_installed_source_read_provider_rows(ClientInstalledSourceRead, @client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity?, String, (@client_row_source_host.RowAttempt) -> Bool, Int64, Int64) -> Result[@client_row_source_host.RowRun, ClientInstalledSourceReadIssue]
@@ -2685,6 +2695,18 @@ pub(all) struct ClientInstalledProviderCaptureQuote {
   capture : ClientInstalledProviderCapture
   transfer_bytes : Int64
   execution_bytes : Int64
+}
+
+pub(all) enum ClientInstalledReceivedRowsIssue {
+  NotCurrent
+  Read(ClientInstalledSourceReadIssue)
+  Row(@client_row_source_host.RowHostIssue)
+}
+
+pub(all) enum ClientInstalledReceivedRowsWorkspace {
+  RetainListing
+  ReturnWorkspace(@client_row_source_host.RowRunResponseBorrow)
+  ReturnMeasuredWorkspace(@client_row_source_host.RowRunResponseBorrow, @execution_relation.ExecutionCapacity)
 }
 
 type ClientInstalledSequenceContracts

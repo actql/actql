@@ -103,7 +103,6 @@ pub fn local_project_mock_file_source(
         identity => {
           references.observe_identity(issuer, contract, binding, identity)
         },
-        now_ms=Some(native_file_monotonic_now),
       ) {
       Ok(value) => value
       Err(_) => return Err(@rows.RowHostIssue::InvalidSpecification)

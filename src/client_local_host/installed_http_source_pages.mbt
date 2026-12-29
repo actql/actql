@@ -791,65 +791,26 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
     installed_http_source_target_resource(selected) == Some(resource))
   let settled = Ref(false)
   let stop = _ => settled.val || transport_closed()
-  let (read, started, borrow, provider) = match selected {
-    OriginalQueryRead(read, _, acquisition, capacity) => {
-      let provider = capacity.provider.map(selected => selected.1)
-      let started = match file_listing {
-        Some(_) =>
-          start_installed_source_read_listing_rows(
-            read,
-            acquisition,
-            provider,
-            nonce,
-            stop,
-            bounds.transfer_bytes,
-            bounds.execution_bytes,
-            response_capacity=reader
-              is Pages({ response_capacity: Some(_), .. }),
-          )
-        None =>
-          start_installed_source_read_provider_rows(
-            read,
-            acquisition,
-            provider,
-            nonce,
-            stop,
-            bounds.transfer_bytes,
-            bounds.execution_bytes,
-          )
-      }
-      (
-        read,
-        started,
-        run => @row_source_host.borrow_row_run_responses(run, acquisition),
-        provider,
-      )
-    }
-    OriginalWholeRead(read, _, acquisition, capacity) => {
-      // Whole and ordinary reads share a constructor. Match the selected
-      // receiver before the codec is allowed to dispatch.
-      guard @row_source_host.row_input_acquisition_is_listing(acquisition) ==
-        (file_listing is Some(_)) else {
-        return Err(Read(ForeignOriginal))
-      }
-      (
-        read,
-        start_installed_whole_source_read_rows(
-          read,
-          acquisition,
-          nonce,
-          stop,
-          bounds.transfer_bytes,
-          bounds.execution_bytes,
-          expected_ledger=Some(ledger),
-        ),
-        run => @row_source_host.borrow_row_input_run_responses(run, acquisition),
-        capacity.provider,
-      )
-    }
-    SourceOccurrenceMismatch => return Err(Read(ForeignOriginal))
+  guard installed_original_source_read(selected) is Some(read) else {
+    return Err(Read(ForeignOriginal))
   }
-  let run = match started {
+  let provider = match selected {
+    OriginalQueryRead(_, _, _, capacity) =>
+      capacity.provider.map(value => value.1)
+    OriginalWholeRead(_, _, _, capacity) => capacity.provider
+    SourceOccurrenceMismatch => None
+  }
+  let run = match
+    start_installed_original_source_rows(
+      selected,
+      ledger,
+      nonce,
+      stop,
+      bounds.transfer_bytes,
+      bounds.execution_bytes,
+      listing=file_listing is Some(_),
+      response_capacity=reader is Pages({ response_capacity: Some(_), .. }),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Read(issue))
   }
@@ -864,7 +825,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
       bounds.max_rows,
       reference_issuer=issuer,
     )
-    .bind(_ => borrow(run))
+    .bind(_ => borrow_installed_original_source_rows(selected, run))
     .bind(borrow => {
       @row_source_host.bind_row_run_response_borrow_cleanup(
         borrow, transport_closed,
@@ -904,49 +865,26 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
     Ok(_) => settled.val = true
     Err(issue) => return Err(issue)
   }
-  if ordered is None {
-    match @row_source_host.begin_row_capture(run) {
-      Ok(_) => ()
-      Err(issue) => return Err(Row(issue))
+  let workspace : ClientInstalledReceivedRowsWorkspace = if file_listing
+    is Some(_) {
+    RetainListing
+  } else {
+    ReturnWorkspace(responses)
+  }
+  capture_installed_received_rows(
+    selected,
+    run,
+    current,
+    yield_turn,
+    workspace,
+    ordered=ordered is Some(_),
+  ).map_err(issue => {
+    match issue {
+      NotCurrent => SourceNotCurrent
+      Read(issue) => Read(issue)
+      Row(issue) => Row(issue)
     }
-    while current() {
-      match @row_source_host.advance_row_capture(run, 64) {
-        Ok((true, _)) => break
-        Ok((false, _)) => if !yield_turn() { return Err(SourceNotCurrent) }
-        Err(
-          InputKeys(DuplicateKey(_, _))
-          | Residual(Execution(InputKey(_, DuplicateKey(_, _)))) as issue,
-        ) => {
-          // The received original cannot enter Compute. Return its bounded
-          // key validation before handing the separate transport ACK back.
-          @row_source_host.close_row_run(run)
-          while current() &&
-                @row_source_host.cleanup_row_capture(run) is Ok(false) {
-            if !yield_turn() {
-              break
-            }
-          }
-          return Err(Row(issue))
-        }
-        Err(issue) => return Err(Row(issue))
-      }
-    }
-  }
-  guard current() else { return Err(SourceNotCurrent) }
-  let capture = match selected {
-    OriginalWholeRead(_) =>
-      capture_installed_whole_source_read(read).map_err(issue => Read(issue))
-    _ => @row_source_host.capture_row_run(run).map_err(issue => Row(issue))
-  }
-  match capture {
-    Ok(capture) if file_listing is None =>
-      @row_source_host.retire_row_run_response_workspace(responses)
-      .map(_ => capture)
-      .map_err(issue => Row(issue))
-    // Listing evidence still borrows the report and original RowRun. Its
-    // existing cleanup returns the reservation after the transport ACK.
-    _ => capture
-  }
+  })
 }
 
 ///|

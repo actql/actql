@@ -6,8 +6,6 @@ pub fn NativeClientRelationFileWork::publication_limits(
   max_payload_bytes : Int32,
 ) -> (@execution.RetainedRowDecodeLimits, @host.PublicationOutputExportLimits)? {
   match (self.plan, self.access.source) {
-    (QueryFileExecution(requirements), _) =>
-      requirements.publication_limits(self.prepared, max_payload_bytes)
     (ManagedSourceFileExecution(rows, _, _), ManagedRelationFiles(owner, _))
     | (
       ManagedSourceFileExecution(rows, _, _),
@@ -27,8 +25,6 @@ pub fn NativeClientRelationFileWork::publication_entry_limits(
   self : NativeClientRelationFileWork,
 ) -> (Int32, Int32)? {
   match self.plan {
-    QueryFileExecution(requirements) =>
-      requirements.publication_entry_limits(self.prepared)
     ManagedSourceFileExecution(_, bridge, evidence) => Some((bridge, evidence))
     TerminalFileExecution(_) => None
   }

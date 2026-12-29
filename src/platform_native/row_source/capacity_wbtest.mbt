@@ -20,13 +20,6 @@ test "Native transport quote rejects each invalid layout fact and overflow" {
     file_capture_transport_capacity(selected, limits, layout) is Some(_),
   )
   assert_true(file_capture_metadata_capacity(selected, limits) is Some(_))
-  // Independently counted listing-only issuer/callback/error/elapsed frontier:
-  // H5/R8/W4 at the existing central 16/8/8 representation tariff.
-  assert_eq(
-    file_capture_metadata_capacity(selected, limits, listing=true).unwrap() -
-    file_capture_metadata_capacity(selected, limits).unwrap(),
-    176L,
-  )
   // These are negative quote DATA, never synthetic physical originals.
   for
     invalid in [
@@ -81,50 +74,6 @@ test "Native transport quote rejects each invalid layout fact and overflow" {
     ),
     None,
   )
-  // Same independently declared logical fixture, with no physical owner or
-  // source read. Use the selected diagnostic directory when one was provided;
-  // /tmp is otherwise only finite quote DATA, never a fallback read authority.
-  let (declaration, _, acquisition) = capture_fixture_logical()
-  let fixture_selection = {
-    ..selected,
-    directory: @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap_or(
-      "/tmp",
-    ),
-    name: "row-source-input",
-  }
-  let quote = capture_fixture_quote(
-    declaration, acquisition, fixture_selection, limits,
-  )
-  capture_fixture_report_quote("quote-only", quote)
-  assert_true(quote.total_retained >= quote.metadata)
-  assert_true(quote.total_execution >= quote.total_retained)
-}
-
-///|
-#cfg(target="native")
-test "relation file preflight quotes the same complete constructor overlap without acquisition" {
-  let (declaration, requirement, acquisition) = capture_fixture_logical()
-  let limits = capture_fixture_limits()
-  let selection : NativeRelationFileSelection = {
-    directory: "/fixture",
-    name: "rows.json",
-    resource: "records",
-    items_path: ["items"],
-    key_path: None,
-    primary_identity: "id",
-  }
-  let expected = capture_fixture_quote(
-    declaration, acquisition, selection, limits,
-  )
-  let actual = native_relation_file_capture_limits(
-    declaration, requirement, acquisition, selection, limits,
-  ).unwrap()
-  assert_eq(actual.planning_work, 0)
-  assert_eq(actual.attempts, 1)
-  assert_eq(actual.holdings, 1)
-  assert_eq(actual.transfer_bytes, limits.page.max_bytes.to_int64())
-  assert_eq(actual.retained_bytes, expected.total_retained)
-  assert_eq(actual.execution_bytes, expected.total_execution)
 }
 
 ///|
@@ -376,103 +325,6 @@ test "declared flat File read quotes received backing with original admission li
 }
 
 ///|
-test "relation file preflight rejects equivalent declaration foreign requirement and wrong resource" {
-  let (declaration, requirement, acquisition) = capture_fixture_logical()
-  let (other, other_requirement, _) = capture_fixture_logical()
-  let limits = capture_fixture_limits()
-  let selection : NativeRelationFileSelection = {
-    directory: "/not-opened",
-    name: "rows.json",
-    resource: "records",
-    items_path: ["items"],
-    key_path: None,
-    primary_identity: "id",
-  }
-  assert_true(
-    native_relation_file_capture_limits(
-      other, requirement, acquisition, selection, limits,
-    )
-    is Err(Row(@rows.ForeignDeclaration)),
-  )
-  assert_true(
-    native_relation_file_capture_limits(
-      declaration, other_requirement, acquisition, selection, limits,
-    )
-    is Err(Row(@rows.ForeignDeclaration)),
-  )
-  assert_true(
-    native_relation_file_capture_limits(
-      declaration,
-      requirement,
-      acquisition,
-      { ..selection, resource: "wrong", },
-      limits,
-    )
-    is Err(ForeignOriginal),
-  )
-  assert_true(
-    native_relation_file_capture_limits(
-      declaration,
-      requirement,
-      acquisition,
-      selection,
-      { ..limits, page: { ..limits.page, max_bytes: 0, }, },
-    )
-    is Err(InvalidInput),
-  )
-}
-
-///|
-#cfg(target="native")
-test "relation file resource-only preflight preserves mapping and selection refusals" {
-  let (declaration, requirement, acquisition) = capture_fixture_logical()
-  let selection : NativeRelationFileSelection = {
-    directory: "/never-opened",
-    name: "rows.json",
-    resource: "records",
-    items_path: ["items"],
-    key_path: None,
-    primary_identity: "id",
-  }
-  let limits = capture_fixture_limits()
-  let target = @rows.row_source_target(declaration, requirement).unwrap()
-  let source_ref = @planning.query_requirement_source(requirement).0
-  let view = @rows.row_declaration_view(declaration, source_ref).unwrap()
-  assert_eq(view.resource, target.0)
-  assert_eq(view.fields, target.1)
-  assert_true(
-    native_relation_file_capture_limits(
-      declaration, requirement, acquisition, selection, limits,
-    )
-    is Ok(_),
-  )
-  // Positive limits are still insufficient for the original mapping. The
-  // resource-only projection must not skip its original bounded validation.
-  assert_true(
-    native_relation_file_capture_limits(
-      declaration,
-      requirement,
-      acquisition,
-      selection,
-      { ..limits, page: { ..limits.page, max_nodes: 1, }, },
-    )
-    is Err(Mapping(_)),
-  )
-  // A wrong selected resource remains the earlier refusal even when mapping
-  // would also fail. This quote never opens the selected file.
-  assert_true(
-    native_relation_file_capture_limits(
-      declaration,
-      requirement,
-      acquisition,
-      { ..selection, resource: "other", },
-      { ..limits, page: { ..limits.page, max_nodes: 1, }, },
-    )
-    is Err(ForeignOriginal),
-  )
-}
-
-///|
 test "Source caller preparation covers mapping work within the selected span" {
   let selection : NativeRelationFileSelection = {
     directory: "/fixture",
@@ -549,7 +401,6 @@ test "Source caller preparation covers mapping work within the selected span" {
     ..limits,
     page: { max_bytes: 65537, max_nodes: 8192, max_depth: 32, max_rows: 100, },
   }
-  assert_false(native_relation_file_input_valid(selection, quoted_bytes))
   assert_true(
     native_relation_file_caller_preparation_inventory(selection, quoted_bytes)
     is Some(_),
@@ -818,4 +669,27 @@ test "managed File Query funds the parsed document before the measured projectio
     512L * 1024L * 1024L,
     msg="File Query: input=\{body.length()}, nodes=\{observed.nodes}, raw=\{first_bytes}, projection=\{second_bytes}, full=\{@execution.execution_capacity_retained_bytes(unfocused)}",
   )
+}
+
+///|
+test "installed File provider keeps quoted paths when caller changes its input" {
+  let selection : NativeRelationFileSelection = {
+    directory: "/fixture",
+    name: "records.json",
+    resource: "records",
+    items_path: ["items"],
+    key_path: Some(["id"]),
+    primary_identity: "id",
+  }
+  let provider = prepare_native_relation_file_provider(
+    capture_fixture_declaration(),
+    selection,
+    capture_fixture_limits(),
+  ).unwrap()
+  selection.items_path.push("unquoted-child")
+  selection.key_path.unwrap().push("unquoted-key")
+  assert_eq(provider.selection.items_path, ["items"])
+  assert_eq(provider.selection.key_path, Some(["id"]))
+  assert_eq(selection.items_path, ["items", "unquoted-child"])
+  assert_eq(selection.key_path, Some(["id", "unquoted-key"]))
 }

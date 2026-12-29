@@ -152,6 +152,7 @@ test "Model Source selection borrows the same classified Site View" {
         standard_account: None,
         declaration,
         provider: None,
+        file_geometry: None,
         listing_report: None,
         input_limits: @local.installed_row_input_policy(1, 1000, 100, 8, 1),
         transfer_bytes: 1000L,
@@ -171,9 +172,9 @@ test "Model Source selection borrows the same classified Site View" {
       { capture: None, close: () => true, stopped: true, failure: None, }
     },
   }
-  assert_true(site.supplies_model_input(prepared))
+  assert_true(installed_site_supplies_model_input(site, prepared))
   let different_policy = { ..site, describe: describe(other), }
-  assert_false(different_policy.supplies_model_input(prepared))
+  assert_false(installed_site_supplies_model_input(different_policy, prepared))
   assert_eq(physical_calls.val, 0)
 }
 

@@ -11,13 +11,9 @@ no second selection, and a caller-array mutation cannot replace its path snapsho
 `NativeLocalStoreOperation` exchanges the same entered business execution with
 that operation's original Host Read and SQLite phases.
 
-`open_original_relation_file_source_work` supports one declared finite relation
-Source followed by a non-Model, non-Effect Common suffix and one Named Result.
-The entry validates the accepted original Run, checks simultaneous Source and
-Compute requirements against the retained execution's original Ledger, then
-reserves dispatch and claims physical start once. A lost, cancelled or already
-claimed start cannot reopen the Source. Each physical capture advancement and
-Compute boundary checks the same first-start original again.
+The installed File reader takes the original acquisition from the selected
+Query or Whole plan. Its SiteRows contract carries the original Source
+through the common capture driver and preserves the managed Run ledger.
 
 Run authority uses the retained control connection. Independent Source authority
 uses `RowDeclaration.connector_id` and the declared resource returned by

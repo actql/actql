@@ -226,18 +226,21 @@ fn local_adoption_read_reader(
   reader : @filesystem.Reader,
   generation : @filesystem.NativeFileGeneration,
   original~ : @filesystem.NativeFileObservation? = None,
+  chunk_bytes~ : Int32 = 65536,
+  observe_chunk~ : (Int32) -> Unit = _ => (),
 ) -> Result[(Bytes, @filesystem.NativeFileGeneration), NativeLocalAdoptionIssue] {
   // Reserve a finite destination from the admitted original size before copying.
   let body : FixedArray[Byte] = FixedArray::make(generation.size.to_int(), 0)
   let mut offset = 0
   let mut failure : @filesystem.NativeFilesystemIssue? = None
   while offset < body.length() {
-    match reader.next(65536) {
+    match reader.next(chunk_bytes) {
       Err(issue) => {
         failure = Some(issue)
         break
       }
       Ok(chunk) => {
+        observe_chunk(chunk.bytes.length())
         if chunk.bytes.is_empty() ||
           chunk.bytes.length() > body.length() - offset {
           failure = Some(@filesystem.GenerationMismatch)

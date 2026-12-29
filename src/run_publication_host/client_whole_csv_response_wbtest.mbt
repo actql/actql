@@ -337,7 +337,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   let issue = issue => @debug.to_string(issue)
   assert_true(
     check.prepare_csv_source(
-      acquisition,
+      CsvWhole(acquisition),
       equal_account,
       "reader",
       source_limits,
@@ -351,7 +351,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   )
   assert_true(
     check.prepare_csv_source(
-      acquisition,
+      CsvWhole(acquisition),
       account,
       "other",
       source_limits,
@@ -382,7 +382,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   ).unwrap()
   assert_true(
     denied_check.prepare_csv_source(
-      acquisition,
+      CsvWhole(acquisition),
       denied,
       "reader",
       source_limits,
@@ -394,7 +394,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   let paid = Ref(0L)
   let source = check
     .prepare_csv_source(
-      acquisition,
+      CsvWhole(acquisition),
       account,
       "reader",
       source_limits,
@@ -408,7 +408,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   assert_true(physical_equal(source.declaration(), declaration))
   assert_true(
     check.prepare_csv_source(
-      acquisition,
+      CsvWhole(acquisition),
       account,
       "reader",
       source_limits,
@@ -460,7 +460,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       let original = prepare_selected(declaration, page)
       let observed = check
         .prepare_csv_source(
-          acquisition,
+          CsvWhole(acquisition),
           account,
           "reader",
           extent_limits,
@@ -540,6 +540,17 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       assert_eq(@resources.ledger_usage(ledger).attempts, 0)
     }
     let (root, relative, receiver) = csv.prepare_response(borrow).unwrap()
+    let physical = @row_host.new_file_row_response(
+      borrow,
+      quote.transfer_bytes.to_int(),
+    )
+    let deliver = body => {
+      @row_host.accept_file_row_response(physical, body)
+      .map_err(issue => @row_host.LocalCsvWholeResponseIssue::Row(issue))
+      .bind(charge => {
+        @row_host.admit_charged_local_csv_rows(receiver, charge, body)
+      })
+    }
     assert_eq(root, resolved_root)
     assert_eq(relative, "small.csv")
     if scenario == "initial-exact" {
@@ -556,8 +567,8 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     }
     if scenario == "transfer-one-short" {
       assert_true(
-        @row_host.begin_local_csv_whole_response(receiver)
-        is Err(Row(Physical(TransferLimit))),
+        @row_host.begin_file_row_response(physical)
+        is Err(Physical(TransferLimit)),
       )
       assert_eq(@resources.ledger_usage(ledger).attempts, 0)
       assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 0L)
@@ -565,26 +576,24 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       continue
     }
     if scenario == "abandoned-before-offer" {
-      @row_host.retire_local_csv_whole_response(receiver, Some(0L)).unwrap()
+      @row_host.retire_file_row_response(physical, Some(0L)).unwrap()
       @row_host.close_accounted_row_run(run).unwrap()
       assert_eq(@resources.ledger_usage(ledger).attempts, 0)
       assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 0L)
       assert_eq(stop_count.val, 1)
       continue
     }
-    let (_, _, copied_response) = csv.prepare_response(borrow).unwrap()
-    assert_true(
-      @row_host.accept_local_csv_whole_response(receiver, raw)
-      is Err(Row(InvalidState)),
+    let repeated = @row_host.new_file_row_response(
+      borrow,
+      quote.transfer_bytes.to_int(),
     )
-    @row_host.begin_local_csv_whole_response(receiver).unwrap()
+    assert_true(deliver(raw) is Err(Row(InvalidState)))
+    @row_host.begin_file_row_response(physical).unwrap()
     assert_true(
-      @row_host.begin_local_csv_whole_response(copied_response)
-      is Err(Row(InvalidState)),
+      @row_host.begin_file_row_response(repeated) is Err(InvalidState),
     )
     assert_true(
-      @row_host.begin_local_csv_whole_response(receiver)
-      is Err(Row(InvalidState)),
+      @row_host.begin_file_row_response(physical) is Err(InvalidState),
     )
     if scenario.has_prefix("failed-") || scenario.has_prefix("abandoned-") {
       let observed = match scenario {
@@ -593,19 +602,16 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
         _ => None
       }
       if scenario.has_prefix("abandoned-") {
-        @row_host.retire_local_csv_whole_response(receiver, observed).unwrap()
-        @row_host.retire_local_csv_whole_response(receiver, None).unwrap()
+        @row_host.retire_file_row_response(physical, observed).unwrap()
+        @row_host.retire_file_row_response(physical, None).unwrap()
       } else {
-        @row_host.fail_local_csv_whole_response(receiver, observed).unwrap()
+        @row_host.fail_file_row_response(physical, observed).unwrap()
       }
       assert_true(
-        @row_host.fail_local_csv_whole_response(receiver, observed)
-        is Err(Row(InvalidState)),
+        @row_host.fail_file_row_response(physical, observed)
+        is Err(InvalidState),
       )
-      assert_true(
-        @row_host.accept_local_csv_whole_response(receiver, raw)
-        is Err(Row(InvalidState)),
-      )
+      assert_true(deliver(raw) is Err(Row(InvalidState)))
       assert_true(@row_host.capture_row_run(run) is Err(_))
       let settled = @resources.ledger_usage(ledger)
       assert_eq(settled.attempts, 1)
@@ -644,15 +650,8 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
         (b"id,name\n1,A\n02,B\n3,C", @row_host.InvalidLocalCsvInt64)
       }
       assert_eq(invalid.length(), raw.length())
-      assert_true(
-        @row_host.accept_local_csv_whole_response(receiver, invalid)
-        is Err(Csv(issue)) &&
-        issue == expected,
-      )
-      assert_true(
-        @row_host.accept_local_csv_whole_response(receiver, raw)
-        is Err(Row(InvalidState)),
-      )
+      assert_true(deliver(invalid) is Err(Csv(issue)) && issue == expected)
+      assert_true(deliver(raw) is Err(Row(InvalidState)))
       assert_true(@row_host.capture_row_run(run) is Err(_))
       @row_host.close_accounted_row_run(run).unwrap()
       assert_true(stop_count.val > 0)
@@ -667,13 +666,8 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     } else {
       raw
     }
-    assert_true(
-      @row_host.accept_local_csv_whole_response(receiver, received) is Ok(3),
-    )
-    assert_true(
-      @row_host.accept_local_csv_whole_response(receiver, raw)
-      is Err(Row(InvalidState)),
-    )
+    assert_true(deliver(received) is Ok(3))
+    assert_true(deliver(raw) is Err(Row(InvalidState)))
     assert_eq(
       @resources.ledger_usage(ledger).transferred_bytes,
       received.length().to_int64(),

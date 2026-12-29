@@ -15,6 +15,21 @@ pub(all) struct NativeLocalSiteSourceAuthority {
   connection : String
   account : @authorization.AdmittedAccountConfiguration?
   standard_account : NativeLocalStandardProjectAccount?
+  file_locator : (String, String)?
+}
+
+///|
+/// Original geometry for a response read from one declared file. This is
+/// planning data. The installed reader and common Host still own the Read.
+pub(all) struct NativeLocalSiteFileGeometry {
+  locator : (String, String)
+  prepare_query : () -> (
+    @rows.RowPageLimits?,
+    @execution.ExecutionCapacity,
+    NativeLocalSiteRead,
+  )?
+  prepare_whole : () -> (@execution.ExecutionCapacity, NativeLocalSiteRead)?
+  projected_document : Bool
 }
 
 ///|
@@ -25,6 +40,7 @@ pub(all) struct NativeLocalSiteProfile {
   declaration : @rows.RowDeclaration
   provider : @execution.ExecutionCapacity?
   listing_report : @execution.ExecutionCapacity?
+  file_geometry : NativeLocalSiteFileGeometry?
   input_limits : @rows.RowInputLimits
   transfer_bytes : Int64
   execution_bytes : Int64
@@ -38,6 +54,7 @@ fn NativeLocalSiteProfile::source_authority(
     connection: self.connection,
     account: self.account,
     standard_account: self.standard_account,
+    file_locator: self.file_geometry.map(value => value.locator),
   }
 }
 
@@ -59,20 +76,22 @@ fn NativeLocalSiteProfile::query_capacity(
 }
 
 ///|
-pub(all) struct NativeLocalSiteSources {
-  collections : Array[@source_publication.AdoptedPublishedStoreReference]
-  describe : (String) -> NativeLocalSiteProfile?
-  read : NativeLocalSiteRead
-  read_keyed : async (NativeLocalSiteKeyedRequest) -> NativeLocalSiteKeyedOutcome noraise
-}
+pub type NativeLocalSiteSources = @reader.InstalledSource[
+  NativeLocalSiteProfile,
+  NativeLocalSiteReadRequest,
+  NativeLocalSiteReadOutcome,
+  NativeLocalSiteKeyedRequest,
+  NativeLocalSiteKeyedOutcome,
+  @source_publication.AdoptedPublishedStoreReference,
+]
 
 ///|
-fn NativeLocalSiteSources::checked_profile(
-  self : Self,
+fn installed_site_checked_profile(
+  site : NativeLocalSiteSources,
   source_ref : String,
   contract_cid : String,
 ) -> NativeLocalSiteProfile? {
-  guard (self.describe)(source_ref) is Some(profile) &&
+  guard (site.describe)(source_ref) is Some(profile) &&
     @rows.row_declaration_view(profile.declaration, source_ref) is Some(view) &&
     view.view_cid == contract_cid else {
     return None
@@ -81,8 +100,8 @@ fn NativeLocalSiteSources::checked_profile(
 }
 
 ///|
-fn NativeLocalSiteSources::supplies_model_input(
-  self : Self,
+fn installed_site_supplies_model_input(
+  site : NativeLocalSiteSources,
   prepared : @host.PreparedClientProgram,
   project_listing_only~ : Bool = false,
 ) -> Bool {
@@ -100,7 +119,8 @@ fn NativeLocalSiteSources::supplies_model_input(
       }
       let reference = "connector://\{declaration.connector}/\{declaration.resource}#\{@sourceviews.selected_name(source)}"
       // The original View CID also binds its Source data-policy CID.
-      let matches = self.checked_profile(
+      let matches = installed_site_checked_profile(
+          site,
           reference,
           @sourceviews.selected_cid(source),
         )
@@ -119,7 +139,6 @@ fn NativeLocalSiteSources::supplies_model_input(
 
 ///|
 priv enum NativeLocalRequestReadPort {
-  DeclaredRows(NativeLocalDeclaredFileSources)
   SiteRows(NativeLocalSiteSources)
   CatalogRows(NativeLocalCatalogReadPort)
 }
@@ -165,7 +184,7 @@ fn native_local_declared_request_readers(
 ) -> NativeLocalRequestSourceReaders {
   let ports = []
   if file_sources is Some(original) {
-    ports.push(DeclaredRows(original))
+    ports.push(SiteRows(original.site_rows()))
   }
   if site is Some(original) {
     ports.push(SiteRows(original))
@@ -251,7 +270,6 @@ pub fn NativeLocalFileRun::request_source_readers(
 
 ///|
 priv enum NativeLocalSelectedReader {
-  SelectedDeclared(NativeLocalDeclaredFileSources)
   SelectedSite(NativeLocalSiteSources, NativeLocalSiteProfile)
   SelectedCatalog(NativeLocalCatalogReadPort, NativeLocalResidentSourceBinding)
 }
@@ -264,27 +282,9 @@ fn NativeLocalRequestSourceReaders::select(
 ) -> NativeLocalSelectedReader raise LocalFilePreparationStop {
   for port in self.ports {
     match port {
-      DeclaredRows(files) =>
-        if files.declarations.any(file => {
-            @rows.row_declaration_view(file._retained_declaration, source_ref)
-            is Some(view) &&
-            view.view_cid == contract_cid
-          }) ||
-          (
-            files.listings is Some(listings) &&
-            listings.any(listing => {
-              @rows.row_declaration_view(
-                listing._retained_original._retained_declaration,
-                source_ref,
-              )
-              is Some(view) &&
-              view.view_cid == contract_cid
-            })
-          ) {
-          return SelectedDeclared(files)
-        }
       SiteRows(site) =>
-        if site.checked_profile(source_ref, contract_cid) is Some(profile) {
+        if installed_site_checked_profile(site, source_ref, contract_cid)
+          is Some(profile) {
           return SelectedSite(site, profile)
         }
       CatalogRows(catalog) =>
@@ -300,54 +300,6 @@ fn NativeLocalRequestSourceReaders::select(
     }
   }
   raise FilePreparationStop(Selection)
-}
-
-///|
-// Locate an exact checked target in the caller's current declarations. The
-// caller retains the original installation and the backed Query scope.
-fn local_command_file_row(
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  connector : String,
-  resource : String,
-) -> (LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise LocalFilePreparationStop {
-  for declaration in declarations {
-    if declaration._retained_connection == connector {
-      for row in declaration._retained_rows {
-        if row.view.resource == resource {
-          return (declaration, row)
-        }
-      }
-    }
-  }
-  raise FilePreparationStop(Selection)
-}
-
-///|
-// Query locators keep captured-task order. The declared provider is only
-// borrowed from the checked source target; the later Read owns access.
-fn local_native_query_file_row(
-  declarations : Array[LocalProjectMockSourceDeclaration],
-  direct : @host.ClientDirectAcquisitionOccurrences,
-  index : Int32,
-) -> (LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise LocalFilePreparationStop {
-  guard @host.client_direct_acquisition_occurrence_at(direct, index)
-    is Some((_, _, task)) &&
-    task == index &&
-    @host.client_direct_acquisition_occurrence_subject(direct, index)
-    is Some(subject) else {
-    raise FilePreparationStop(Selection)
-  }
-  let target = @sourceviews.declaration(subject.source)
-  let (declaration, row) = local_command_file_row(
-    declarations,
-    target.connector,
-    target.resource,
-  )
-  let input = @local.installed_projected_file_input_policy(row.limits.page)
-  let (provider, limits) = row.provider
-    .query_read(input.max_rows, max_bytes=input.page.max_bytes)
-    .unwrap_or_else(() => raise FilePreparationStop(Capacity))
-  (declaration, { ..row, limits, provider, })
 }
 
 ///|
@@ -659,11 +611,6 @@ fn collect_native_query_capture_inputs(
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
     let (facts, selected) = readers.select_query_occurrence(direct, index)
-    let file = match selected {
-      SelectedDeclared(files) =>
-        Some(local_native_query_file_row(files.declarations, direct, index))
-      _ => None
-    }
     let receive = match selected {
       SelectedCatalog(port, _) => {
         let settings = port.original.settings
@@ -671,12 +618,19 @@ fn collect_native_query_capture_inputs(
       }
       _ => None
     }
-    let registered_rows : @local.ClientQueryRowBound? = match file {
-      Some((_, row)) =>
-        Some({
-          source_ref: facts.source_ref,
-          max_rows: row.limits.page.max_rows,
-        })
+    let file = match selected {
+      SelectedSite(_, { file_geometry: Some(geometry), .. }) =>
+        Some(
+          (geometry.prepare_query)().unwrap_or_else(() => {
+            raise FilePreparationStop(Capacity)
+          }),
+        )
+      _ => None
+    }
+    let file_page = file.bind(plan => plan.0)
+    let registered_rows : @local.ClientQueryRowBound? = match file_page {
+      Some(page) =>
+        Some({ source_ref: facts.source_ref, max_rows: page.max_rows, })
       None =>
         receive.map(limits => {
           source_ref: facts.source_ref,
@@ -706,41 +660,35 @@ fn collect_native_query_capture_inputs(
       executing.push(demand.scratch_bytes)
       continue
     }
-    let (
-      declaration,
-      physical,
-      provider_capacity,
-      listing_report,
-      transfer_bytes,
-      execution_bytes,
-    ) = if selected is SelectedSite(site, profile) {
-      let source_ref = facts.source_ref
-      let keyed = match native_local_site_keyed_plan(prepared, site, count) {
-        Ok(value) => value
-        Err(_) => raise FilePreparationStop(Selection)
-      }
-      (
-        profile.declaration,
-        SiteRow(source_ref, profile.source_authority(), site, keyed),
-        native_local_file_preparation_result(
-          profile.query_capacity().map_err(issue => Authority(issue)),
-        ),
-        profile.listing_report,
-        profile.transfer_bytes,
-        profile.execution_bytes,
-      )
+    guard selected is SelectedSite(site, profile) else {
+      raise FilePreparationStop(Selection)
+    }
+    let source_ref = facts.source_ref
+    let keyed = match native_local_site_keyed_plan(prepared, site, count) {
+      Ok(value) => value
+      Err(_) => raise FilePreparationStop(Selection)
+    }
+    let declaration = profile.declaration
+    let (provider_capacity, reader) = match file {
+      Some((_, capacity, read)) => (Some(capacity), { ..site, read, })
+      None =>
+        (
+          native_local_file_preparation_result(
+            profile.query_capacity().map_err(issue => Authority(issue)),
+          ),
+          site,
+        )
+    }
+    let physical = SiteRow(
+      source_ref,
+      profile.source_authority(),
+      reader,
+      keyed,
+    )
+    let (transfer_bytes, execution_bytes) = if file_page is Some(_) {
+      (0L, 0L)
     } else {
-      guard file is Some((declaration, row)) else {
-        raise FilePreparationStop(Selection)
-      }
-      (
-        declaration._retained_declaration,
-        FileRow(row.provider, row._retained_selection, row.limits),
-        Some(row.provider.capacity()),
-        None,
-        0L,
-        0L,
-      )
+      (profile.transfer_bytes, profile.execution_bytes)
     }
     let selected = native_local_file_preparation_result(
       @rows.prepare_row_source(requirement, declaration).map_err(issue => {
@@ -752,12 +700,11 @@ fn collect_native_query_capture_inputs(
         selected,
         declaration.connector_registration,
         protocols,
-        file_query_page=file.map(value => value.1.limits.page),
+        file_query_page=file_page,
       ).map_err(issue => AcquisitionRow(issue)),
     )
     let capacity = (match provider_capacity {
-      provider if listing_report is Some(_) &&
-        @rows.row_acquisition_is_listing(acquisition) =>
+      provider if @rows.row_acquisition_is_listing(acquisition) =>
         @local.installed_listing_row_capture_capacity(acquisition, provider)
       Some(_) =>
         @local.installed_provider_row_capture_capacity(
@@ -963,121 +910,42 @@ fn native_local_whole_file_inputs(
       demands.push(demand)
       continue
     }
-    let (
-      declaration,
-      physical,
-      limits,
-      provider_capacity,
-      listing_report,
-      transfer_bytes,
-      execution_bytes,
-      projected_document,
-    ) = if selected is SelectedSite(site, profile) {
-      let source_input = @sourceviews.mode_input(
-        @sourceviews.source_acquisition_mode(source),
-      )
-      guard profile.provider is Some(_) ||
-        (
-          profile.listing_report is Some(_) &&
-          @environment.source_request_file_listing(
-            @sourceviews.selected_contract(source_input),
-          )
-          is Some(_)
-        ) else {
-        raise FilePreparationStop(Selection)
-      }
+    guard selected is SelectedSite(site, profile) else {
+      raise FilePreparationStop(Selection)
+    }
+    let source_input = @sourceviews.mode_input(
+      @sourceviews.source_acquisition_mode(source),
+    )
+    guard profile.provider is Some(_) ||
       (
-        profile.declaration,
-        SiteInput(
-          facts.source_ref,
-          profile.source_authority(),
-          site.read,
-          profile.provider,
-        ),
-        profile.input_limits,
-        profile.provider,
-        profile.listing_report,
-        profile.transfer_bytes,
-        profile.execution_bytes,
-        false,
-      )
-    } else {
-      guard selected is SelectedDeclared(file_sources) else {
-        raise FilePreparationStop(Selection)
-      }
-      let source_input = @sourceviews.mode_input(
-        @sourceviews.source_acquisition_mode(source),
-      )
-      let target = @sourceviews.declaration(source_input)
-      let (declaration, provider, selection, file_limits, listing) = if @environment.source_request_file_listing(
+        profile.listing_report is Some(_) &&
+        @environment.source_request_file_listing(
           @sourceviews.selected_contract(source_input),
         )
-        is Some(_) {
-        guard native_local_file_listing(
-            file_sources.listings,
-            target.connector,
-            target.resource,
-          )
-          is Some((declaration, listing, binding)) else {
-          raise FilePreparationStop(Selection)
-        }
-        (
-          declaration,
-          binding._retained_provider,
-          binding._retained_selection,
-          binding._retained_limits,
-          Some(listing),
-        )
-      } else {
-        let (declaration, row) = local_command_file_row(
-          file_sources.declarations,
-          target.connector,
-          target.resource,
-        )
-        (declaration, row.provider, row._retained_selection, row.limits, None)
-      }
-      let page = file_limits.page
-      let bytes = page.max_bytes.to_int64()
-      let projected_document = listing is None && !provider.has_ordered_key()
-      let limits = if projected_document {
-        @local.installed_projected_file_input_policy(page)
-      } else {
-        @local.installed_row_input_policy(
-          page.max_rows,
-          page.max_bytes,
-          page.max_nodes,
-          page.max_depth,
-          page.max_rows,
-        )
-      }
-      let provider = if projected_document {
-        provider
-        .projected_read()
-        .unwrap_or_else(() => raise FilePreparationStop(Capacity))
-      } else {
-        provider
-      }
-      (
-        declaration._retained_declaration,
-        FileInput(provider, selection, file_limits, listing),
-        limits,
-        Some(
-          listing.map(value => value.capacity()).unwrap_or(provider.capacity()),
-        ),
-        None,
-        if projected_document {
-          0L
-        } else {
-          bytes
-        },
-        if projected_document {
-          0L
-        } else {
-          bytes
-        },
-        projected_document,
-      )
+        is Some(_)
+      ) else {
+      raise FilePreparationStop(Selection)
     }
+    let declaration = profile.declaration
+    let (provider_capacity, reader) = match profile.file_geometry {
+      Some(file) => {
+        let (capacity, read) = (file.prepare_whole)().unwrap_or_else(() => {
+          raise FilePreparationStop(Capacity)
+        })
+        (Some(capacity), read)
+      }
+      None => (profile.provider, site.read)
+    }
+    let physical = SiteInput(
+      facts.source_ref,
+      profile.source_authority(),
+      reader,
+      provider_capacity,
+    )
+    let limits = profile.input_limits
+    let listing_report = profile.listing_report
+    let projected_document = profile.file_geometry
+      is Some({ projected_document: true, .. })
     let capacity = match
       @local.prepare_installed_whole_source_capacity(
         prepared,
@@ -1096,8 +964,8 @@ fn native_local_whole_file_inputs(
     }
     capacities.push(capacity)
     sources.push({ declaration: Some(declaration), capacity, physical, })
-    transport.push(transfer_bytes)
-    executing.push(execution_bytes)
+    transport.push(profile.transfer_bytes)
+    executing.push(profile.execution_bytes)
   }
   if !demands.is_empty() {
     native_local_file_preparation_result(

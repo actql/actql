@@ -155,7 +155,7 @@ test('reviewed compiler selection refuses changed cases without adopting physica
     'capacity_wbtest.mbt', 'file_content_bytes_wbtest.mbt', 'file_listing_page_wbtest.mbt', 'image_native_wbtest.mbt',
     'keyed_read_profile_wbtest.mbt',
   ]);
-  const sibling = {...records[0], source: 'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt'};
+  const sibling = {...records[0], source: 'src/platform_native/installed_arena_control/retained_execution_physical_scoped_wbtest.mbt'};
   const unreviewed = structuredClone(records[0]);
   unreviewed.entry[2].name = 'another test in the reviewed source';
   unreviewed.entry[2].index = 99;

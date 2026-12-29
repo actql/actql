@@ -17,7 +17,7 @@ import {nativeProjectConfigurationFixture, nativeProjectContentCaseFixture} from
 import {selectNativeCoreTestProfiles, nativeCoreScopedAllocationProfile, nativeCoreScopedBackingPages,
   nativeCoreFixtureBaseEnvironment, nativeCoreScopedChildEnvironment, nativeCoreScopedSavedPolicyPhases,
   nativeCoreScopedNeedsFiniteProductRuntime,
-  nativeRelationWorkTestFile, nativeRelationCaptureTestFiles, nativeCoreCheckpointRequired,
+  nativeCoreCheckpointRequired,
   nativeProjectMockContentTestFile, nativeRelationTargetIOTestFile, nativeRelationTargetIOLineageTestFile,
   nativeClientFileResponseTestFile} from './native-core-test-selection.mjs';
 import {nativeProcessRegionFixture} from './native-process-region-fixture.mjs';
@@ -277,7 +277,7 @@ if (full) {
     const scopedScratch = await createOwnedScratch({parent: join(root, '_build', 'native-core-scoped'),
       prefix: 'profile-', label: 'Native Core scoped compiler', preserve: true});
     const {prepareNativeCoreScopedProfile} = await import('./native-core-scoped-profile.mjs');
-    const {nativeCoreScopedFixture, nativeRelationFileCaptureFixture, nativeCoreModelFrameFixture,
+    const {nativeCoreScopedFixture, nativeCoreModelFrameFixture,
       nativeRelationTargetIOFixture, nativeRelationTargetIOLineageFixture,
       nativeClientFileResponseFixture} = await import('./native-core-scoped-fixture.mjs');
     const {prepareNativeRuntimeBundleLibraries} = await import('./native-runtime-bundle-fixture.mjs');
@@ -287,20 +287,15 @@ if (full) {
       join(scopedScratch.path, 'components'), {seconds: 900, preparation: null, scopedDiagnostic: true});
     // The existing producer owns current-source components, and Common
     // constructs the setup data used by these selected physical cases.
-    const needsRelation = selection!.profiles.scoped.tests.some(test => test.source === nativeRelationWorkTestFile);
     const needsFinite = selection!.profiles.scoped.tests.some(nativeCoreScopedNeedsFiniteProductRuntime);
-    let relationRuntime: Awaited<ReturnType<RelationWork['prepareNativeCoreRelationRuntime']>> | undefined,
-      relationFixture: RelationWork['nativeRelationOriginalWorkFixture'] | undefined;
+
     let finiteRuntime: Awaited<ReturnType<RelationWork['nativeCoreFiniteProductRuntime']>> | undefined;
-    if (needsRelation || needsFinite) {
+    if (needsFinite) {
       const helper = await import('./native-core-relation-work-fixture.mjs');
-      relationRuntime = await helper.prepareNativeCoreRelationRuntime(root,
+      const relationRuntime = await helper.prepareNativeCoreRelationRuntime(root,
         join(scopedScratch.path, 'packaged-runtime-inputs'), components, {env: compilerEnvironment});
-      relationFixture = helper.nativeRelationOriginalWorkFixture;
-      if (needsFinite) {
-        finiteRuntime = await helper.nativeCoreFiniteProductRuntime(
+      finiteRuntime = await helper.nativeCoreFiniteProductRuntime(
           join(scopedScratch.path, 'finite-product-runtime'), relationRuntime);
-      }
     }
     // These physical cases use the SQLite/Reader fixtures above. Salesforce's
     // request/response oracle belongs to the ordinary selection and remains
@@ -333,11 +328,7 @@ if (full) {
           const caseNamespace = join(namespace, `scoped-${profile}-case-${ordinal}`);
           mkdirSync(caseNamespace, {mode: 0o700});
           const finite = nativeCoreScopedNeedsFiniteProductRuntime(test) ? finiteRuntime! : undefined;
-          const physical = test.source === nativeRelationWorkTestFile
-            ? await relationFixture!(caseNamespace, relationRuntime!)
-            : nativeRelationCaptureTestFiles.includes(test.source)
-            ? nativeRelationFileCaptureFixture(caseNamespace)
-            : test.source === nativeRelationTargetIOTestFile
+          const physical = test.source === nativeRelationTargetIOTestFile
             ? nativeRelationTargetIOFixture(caseNamespace, test.index)
             : test.source === nativeRelationTargetIOLineageTestFile
             ? nativeRelationTargetIOLineageFixture(caseNamespace, test.index)

@@ -178,95 +178,12 @@ and the maximum accepted page/path shape, the independently authored full
 caller totals are 223595, 23285582 and 299753774 logical bytes. The larger bound
 does not imply that any installed envelope can admit it.
 
-## Explicit scoped diagnostic
+## Managed reads
 
-`capture_physical_scoped_wbtest.mbt` requires a selected scoped Native runtime and
-the externally prepared `ACTQL_TEST_INSTALLED_PROCESS_ROOT` fixture directory.
-The scoped-test namespace owner exclusively creates the directory with mode 0700
-and four files with mode 0600 before the test process:
-
-- `row-source-input`: the exact 62-byte two-row JSON document.
-- `row-source-malformed`: the exact 10-byte malformed JSON document.
-- `row-source-oversized`: an 8193-byte file.
-- `row-source-backing`: the original 384 MiB backing file.
-
-The test only opens the existing backing and reads the selected input files. It
-owns and closes the actual backing FD and physical owners. The external namespace
-owner removes the files afterward; no fixture-creation FFI is added to the product.
-The authored diagnostic uses a 256 MiB child domain, 96 MiB retained allowance and
-128 MiB execution allowance. These are explicit test bounds, not an installed
-profile or default capacity. Before opening the backing, the fixture prints the
-exact existing metadata, acquisition, provider and page-scratch logical quotes
-for all three input geometries, using checked sums. It refuses before physical
-acquisition if those quotes exceed the authored allowances. The capacity test
-also emits the same quote without reading a Source or creating a physical owner.
-A printed quote is not a reservation or runtime success evidence.
-
-The observed Native quote for the `/tmp` selection was 22,720,246 metadata bytes,
-26,404,096 acquisition retained bytes / 41,404,096 acquisition execution bytes,
-31,025,714 provider bytes, and 8192 execution scratch bytes. The complete totals
-were 80,150,056 retained bytes and 95,158,248 execution bytes. The authored
-96 MiB / 128 MiB allowances cover these separate dimensions; their combined
-224 MiB remains below the 256 MiB physical child. The full path-dependent
-preflight remains authoritative for each actual fixture directory. These numbers
-justify only this finite test geometry, not any product quote reduction or
-normal-profile selection.
-
-The response page ceiling is 8192 bytes / 512 nodes / depth 8 / 2 rows, with
-7-byte reads and 128-byte diagnostic detail. The mapping admission also parses
-declaration originals under those page bounds. The actual positive file is
-62 bytes and contains two original rows; the query captures one. A malformed
-10-byte file exercises charged failure and retained cleanup. A fourth attempt
-reads one seven-byte prefix then cancels, retaining its transfer charge without
-publishing a capture. The successful attempt also checks its full charge before
-document admission. The fixture also
-checks original identity rejection, unavailable scope, an oversized file, and
-capture invalidation. Changed-generation races and injected uncertain OS close
-outcomes are not covered by this component fixture.
-
-## Same Request managed input
-
-`prepare_native_managed_relation_file_input_capture` consumes the original
-`ClientInstalledSourceRead`, whole-input capacity and provider retained by the
-same checked Request Plan. It starts that read's existing RowRun once, requiring
-the exact physical Ledger before consuming the start slot. Provider amounts or
-equal declaration bytes do not substitute for these originals. The separate
-`native_relation_file_provider_capacity` query supplies immutable geometry
-before Plan construction; it grants neither backing nor permission.
-
-The managed fixture prepares immutable installation contracts outside the
-payload, checks and compiles the Program once on its real backed Request, and
-constructs logical Request identity and long-lived Run controls in the outer
-caller lifetime. Actual Source file access and child cleanup occur only in the
-same entered Native payload. Final parent accounting and physical retirement
-remain distinct. This fixture does not supply normal Host first-entry backing,
-Account/Journal permission, installed Source/Content/Model/Effect configuration,
-approval, Result publication or Saved acceptance.
-
-Stopping the existing Compute DAG drops only its cached supplied Read gates.
-Those gates close over the DAG and otherwise root a reciprocal allocation after
-stop. Active implementations retain their own admitted inputs and cleanup duties.
-After actual read cleanup the managed Run drops its cached read slots, rather
-than merely clearing array length. A completed Resource retirement drops its
-now-unneeded capacity callback only after the original retirement returns true;
-pending/failure and physical ACK remain with their original owners.
-
-A normal declared-file caller can prepare `NativeRelationFilePreparedProvider`
-once under its original metadata scope. Its opaque Common prepared contract,
-selection snapshot and exact immutable capacity accompany the same managed
-Plan. At read time, `prepared_provider` checks those original correspondences
-and reuses the checked contract and quote. It does not create a Ledger or an
-Account/read grant. Mutable input path arrays cannot replace the retained
-snapshot. Public limit records are immutable DATA compared by quantity, while
-the managed Plan still requires the same capacity original.
-
-The independent component entrance retains its original 64 KiB envelope. A
-managed caller supplies and funds its selected implementation profile instead;
-that component envelope is not another normal Source acceptance policy. The
-file owner checks the observed generation against the selected ceiling and
-allocates the receive backing for that generation's actual size. It charges
-only actual chunks once and checks the exact generation/extent through EOF.
-No support maximum is itself an observed file size or physical-release ACK.
+The installed File reader borrows the selected Query or Whole acquisition.
+The Host owns the physical read, response accounting, RowRun capture and
+cleanup. The provider projects the selected document into typed rows.
+Keyed Content retains the original lookup and its Store child.
 
 ## Declared file listing projection
 
@@ -299,30 +216,9 @@ and double-charge that same projection. The actual installing owner funds this
 record and quote construction before calling it and retains the original issuer
 and known-resource inventory through every later borrower.
 
-`prepare_native_managed_relation_file_listing_capture` requires this SAME
-Plan-held capacity and listing read on the original Native Ledger. It starts
-the original listing request, reads and charges physical chunks once, converts
-the admitted original document and consumes that SAME physical-body ticket
-through the existing resumable Core listing protocol. It never charges the
-derived envelope as another physical response or manufactures a Query/RowRun.
-Issuer refusal retains its original Result; after successful issuance the
-original read/current fence runs before continued work. Existing partial-child,
-sticky-failure and child-first retirement duties stay with the file owner.
-
-The caller drives `advance_listing` with elapsed milliseconds from its original
-Host monotonic clock, whose initial observation precedes preparation. Negative
-elapsed values and use of untimed `advance` refuse rather than silently report
-zero elapsed time. Core owns completion and duration/monotonicity checks; the
-adapter does not issue another clock or permission. Ordinary capture retains
-its original untimed `advance` behavior and still refuses listing acquisitions.
-
-The physical listing fixture exercises the real file, SAME Request/Plan/Ledger,
-original 242-byte ticket, two nominal rows, DAG binding and original Source,
-execution/domain/arena retirement. Its issuer and elapsed values are explicit
-component inputs, not a normal Account or Host-clock qualification. This does
-not enable the CLI mock profile, capture Content, run a Model, approve an Effect
-or qualify Saved. Those existing full-workflow obligations remain open.
-
+The common File reader charges the physical document once and passes its
+ticket to the resumable listing projection. The common capture driver
+checks current authority after the last advance before handing off rows.
 
 ## Correlated Content read
 

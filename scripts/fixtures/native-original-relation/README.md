@@ -98,30 +98,3 @@ node scripts/local-checks.mjs test node -- \
   scripts/native-original-relation-runtime-fixture.test.mjs \
   scripts/native-cli-local-runtime.test.mjs
 ```
-
-## Strict Native Core selection
-
-The existing full `scripts/test-native-core.mjs` selection provisions the exact
-`src/platform_native/relation_file_work_tests/relation_file_original_physical_scoped_test.mbt`
-case in `scoped-review-values`. Other files in that package and existing Local
-profiles are unchanged. The compiler must discover and execute its original
-case; missing inputs or zero execution are failures.
-
-`native-core-relation-work-fixture.mjs` uses the existing current-clean-HEAD
-Core component producer and its hashed original receipts. It supports the
-producer's Darwin arm64 and Linux x64 targets, verifies original compiled
-provenance, and uses the current Common emitter to construct the Source
-environment and baseline run assets in a separate JS target. It then invokes
-the same runtime producer and validator above. No retained workspace path or
-older source identity is a CI input.
-
-Each selected case gets a new private input namespace and an exclusive `0600`
-`backing` file with the authored 768 MiB sparse extent. The Native test receives
-the exact root, runtime root, source SHA, platform and manifest digest through
-`ACTQL_TEST_RELATION_*`, with mode `positive`. The helper also accepts the three
-Account-refusal modes when an explicitly selected diagnostic requests them.
-Ambient full-campaign relation roots cannot activate a different case.
-
-This preparation is setup data only. It neither proves Native execution nor
-grants Source result-publication authority. A focused raw Moon invocation must
-receive its separately prepared inputs; it cannot silently skip the case.

@@ -1,4 +1,11 @@
 ///|
+#borrow(path)
+extern "C" fn capture_fixture_open(path : Bytes, flags : Int32) -> Int32 = "open"
+
+///|
+extern "C" fn capture_fixture_close(fd : Int32) -> Int32 = "close"
+
+///|
 // This is an explicit physical-component fixture, not Account, Effect claim,
 // operation-ledger, ordinary CLI or complete constructor-envelope acceptance.
 let target_io_fixture_text = " {\"items\":[{\"id\":\"first\",\"value\":1},{\"id\":\"second\",\"value\":2}],\"keep\":\"untouched\"}\n"

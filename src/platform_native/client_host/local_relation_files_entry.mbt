@@ -8,11 +8,6 @@ pub(all) struct NativeRelationFileQuerySource {
 
 ///|
 pub(all) enum NativeRelationQueryPhysical {
-  FileRow(
-    @row_file.NativeRelationFilePreparedProvider,
-    @row_file.NativeRelationFileSelection,
-    @row_file.NativeRelationFileLimits,
-  )
   SiteRow(
     String,
     NativeLocalSiteSourceAuthority,
@@ -437,27 +432,11 @@ fn managed_relation_file_sources_match(
 }
 
 ///|
-// Caller-owned path arrays must not cross an imported current callback. This
-// constructor is called only on the finite prefix already quoted on Read.
+/// Snapshot the finite list of immutable, installed reader selections.
 fn snapshot_managed_relation_file_sources(
   inputs : Array[NativeRelationFileQuerySource],
 ) -> Array[NativeRelationFileQuerySource] {
-  inputs.map(input => NativeRelationFileQuerySource::{
-    row: input.row,
-    physical: match input.physical {
-      FileRow(provider, selection, limits) =>
-        FileRow(
-          provider,
-          {
-            ..selection,
-            items_path: selection.items_path.copy(),
-            key_path: selection.key_path.map(path => path.copy()),
-          },
-          limits,
-        )
-      SiteRow(_, _, _, _) | CatalogQuery(_) => input.physical
-    },
-  })
+  inputs.copy()
 }
 
 ///|
@@ -632,7 +611,6 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
     arena,
     payload: Some((prepared, compiled, definition)),
     capacity,
-    file_input: None,
     unavailable: Err(relation_file_work_failure(Configuration)),
     unavailable_current: Err(OriginalRunNotCurrent),
     unavailable_export: Err(OriginalRunNotCurrent),

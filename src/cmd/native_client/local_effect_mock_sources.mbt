@@ -147,20 +147,6 @@ fn[T] LocalCommandBusinessPreparation::report_file_effect_source_capture(
   work : () -> T raise @local_host.NativeLocalFileEffectAcquisitionIssue,
 ) -> T raise ClientStop {
   work() catch {
-    @local_host.NativeLocalFileEffectAcquisitionIssue::SourceUnavailable =>
-      stop("LocalOriginalSourceUnavailable")
-    @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Route) =>
-      stop("LocalOriginalSourceRouteUnavailable")
-    @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Read(cause)) => {
-      self.original.retain_primary(
-        CommandBusinessEffectProposals(Managed(cause)),
-      )
-      stop("LocalOriginalSourceReadUnavailable")
-    }
-    @local_host.NativeLocalFileEffectAcquisitionIssue::Open(Physical(cause)) => {
-      self.original.retain_primary(CommandBusinessSource(cause.issue()))
-      stop("LocalOriginalSourceCaptureUnavailable")
-    }
     @local_host.NativeLocalFileEffectAcquisitionIssue::Advance(issue) => {
       self.original.retain_primary(CommandBusinessSource(issue))
       stop("LocalOriginalSourceAdvanceUnavailable")

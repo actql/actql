@@ -207,23 +207,29 @@ fn ClientProjectLocalCsvSourceLimits::quote(
 }
 
 ///|
-/// A Whole CSV Source selected from the original, admitted Check. Holding
+pub(all) enum ClientProjectCsvOriginal {
+  CsvWhole(@acquisition.SourceAcquisition)
+  CsvQuery(@planning.QueryRequirement)
+}
+
+///|
+/// A CSV Source selected from the original, admitted Check. Holding
 /// this choice pays for its geometry but grants no read and opens no root.
 pub struct ClientProjectLocalCsvSource {
   priv check : ClientProjectLocalFileCheck
   priv catalog : ClientProjectLocalFileCatalog
-  priv original : @acquisition.SourceAcquisition
+  priv original : ClientProjectCsvOriginal
   priv table : @row_host.LocalCsvTable
   transport : @row_host.LocalCsvPageTransport
   max_page_bytes : Int32
 }
 
 ///|
-/// Choose a supported declared CSV before compiling the Whole Plan. The
+/// Choose a supported declared CSV from the installed Plan. The
 /// request caller must supply the Source retained by that same Request.
 pub fn[E] ClientProjectLocalFileCheck::prepare_csv_source(
   self : Self,
-  original : @acquisition.SourceAcquisition,
+  original : ClientProjectCsvOriginal,
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
   limits : ClientProjectLocalCsvSourceLimits,
@@ -246,13 +252,32 @@ pub fn[E] ClientProjectLocalFileCheck::prepare_csv_source(
     Ok(_) => ()
     Err(cause) => return Err(cause)
   }
-  let input = @acquisition.mode_input(
-    @acquisition.source_acquisition_mode(original),
-  )
-  let selected = @acquisition.declaration(input)
-  guard @planning.source_acquisition_evidence_facts(original) is Some(facts) else {
-    return Err(issue(ForeignOriginal))
+  let mode = match original {
+    CsvWhole(acquisition) => @acquisition.source_acquisition_mode(acquisition)
+    CsvQuery(requirement) => {
+      let sequence = @planning.query_material_owner(
+        @planning.query_requirement_material(requirement),
+      )
+      let query = @query.query_sequence_requirement(sequence)
+      guard @acquisition.pipeline_request_at(
+          @acquisition.query_acquisition_owner(query),
+          @acquisition.query_acquisition_source_index(query),
+        )
+        is Some(@acquisition.Direct(mode, _)) else {
+        return Err(issue(ForeignOriginal))
+      }
+      mode
+    }
   }
+  let input = @acquisition.mode_input(mode)
+  let selected = @acquisition.declaration(input)
+  let facts = match original {
+    CsvWhole(acquisition) =>
+      @planning.source_acquisition_evidence_facts(acquisition)
+    CsvQuery(requirement) =>
+      @planning.query_requirement_source_evidence_facts(requirement)
+  }
+  guard facts is Some(facts) else { return Err(issue(ForeignOriginal)) }
   let mut catalog = None
   for candidate in self.catalogs {
     if candidate.project_files.connection == selected.connector {
@@ -299,7 +324,7 @@ pub fn[E] ClientProjectLocalFileCheck::prepare_csv_source(
 }
 
 ///|
-/// The exact declaration to supply to the whole plan. This projection
+/// The exact declaration to supply to the installed plan. This projection
 /// does not create a second Source or provide an alternate provider route.
 pub fn ClientProjectLocalCsvSource::declaration(
   self : Self,
@@ -308,14 +333,14 @@ pub fn ClientProjectLocalCsvSource::declaration(
 }
 
 ///|
-/// The original whole-plan acquisition, held until the same response closes.
+/// The original plan acquisition, held until the same response closes.
 pub struct ClientProjectLocalCsvSelection {
   priv source : ClientProjectLocalCsvSource
-  priv acquisition : @row_host.RowInputAcquisition
+  priv acquisition : @row_host.RowResponseSelection
 }
 
 ///|
-/// Join the actual installed Whole Plan acquisition to the paid choice.
+/// Bind the paid selection to the same Whole Plan acquisition.
 pub fn ClientProjectLocalCsvSource::bind_input(
   self : Self,
   acquisition : @row_host.RowInputAcquisition,
@@ -323,12 +348,36 @@ pub fn ClientProjectLocalCsvSource::bind_input(
   ClientProjectLocalCsvSelection,
   @row_host.LocalCsvWholeResponseIssue,
 ] {
-  @row_host.check_row_input_acquisition_original(
+  guard self.original is CsvWhole(original) else {
+    return Err(@row_host.Row(@row_host.ForeignDeclaration))
+  }
+  @row_host.bind_input_response_original(
     acquisition,
     self.catalog.declaration,
-    self.original,
+    original,
   )
-  .map(_ => { source: self, acquisition, })
+  .map(acquisition => { source: self, acquisition, })
+  .map_err(issue => @row_host.Row(issue))
+}
+
+///|
+/// Bind the paid selection to the same Query Plan acquisition.
+pub fn ClientProjectLocalCsvSource::bind_query(
+  self : Self,
+  acquisition : @row_host.RowAcquisition,
+) -> Result[
+  ClientProjectLocalCsvSelection,
+  @row_host.LocalCsvWholeResponseIssue,
+] {
+  guard self.original is CsvQuery(requirement) else {
+    return Err(@row_host.Row(@row_host.ForeignDeclaration))
+  }
+  @row_host.bind_query_response_original(
+    acquisition,
+    self.catalog.declaration,
+    requirement,
+  )
+  .map(acquisition => { source: self, acquisition, })
   .map_err(issue => @row_host.Row(issue))
 }
 
@@ -353,13 +402,6 @@ pub fn ClientProjectLocalCsvSelection::declaration(
   self : Self,
 ) -> @row_host.RowDeclaration {
   self.source.catalog.declaration
-}
-
-///|
-pub fn ClientProjectLocalCsvSelection::source_acquisition(
-  self : Self,
-) -> @acquisition.SourceAcquisition {
-  self.source.original
 }
 
 ///|
@@ -410,12 +452,16 @@ pub fn ClientProjectLocalCsvSelection::observed_extent_transport(
     let (transport, max_page_bytes) = pair
     // The observed extent narrows the CSV response, but the same RowRun
     // still opens its admitted page in this shared execution workspace.
-    let page = @row_host.row_input_acquisition_limits(self.acquisition).page
+    let page_bytes = match self.acquisition {
+      @row_host.InputResponse(input) =>
+        @row_host.row_input_acquisition_limits(input).page.max_bytes
+      @row_host.QueryResponse(_) => source.max_page_bytes
+    }
     let transport = {
       ..transport,
       execution_bytes: Int64::max(
         transport.execution_bytes,
-        page.max_bytes.to_int64(),
+        page_bytes.to_int64(),
       ),
     }
     { ..self, source: { ..source, transport, max_page_bytes, }, }
@@ -430,12 +476,14 @@ pub fn ClientProjectLocalCsvSelection::prepare_response(
   (String, String, @row_host.LocalCsvWholeResponse),
   @row_host.LocalCsvWholeResponseIssue,
 ] {
-  match @row_host.row_run_response_selection(borrow) {
-    Ok(@row_host.InputResponse(acquisition)) if physical_equal(
-        self.acquisition,
-        acquisition,
+  match (@row_host.row_run_response_selection(borrow), self.acquisition) {
+    (Ok(@row_host.InputResponse(actual)), @row_host.InputResponse(original)) if physical_equal(
+        actual, original,
       ) => ()
-    Err(issue) => return Err(@row_host.Row(issue))
+    (Ok(@row_host.QueryResponse(actual)), @row_host.QueryResponse(original)) if physical_equal(
+        actual, original,
+      ) => ()
+    (Err(issue), _) => return Err(@row_host.Row(issue))
     _ => return Err(@row_host.Row(@row_host.ForeignDeclaration))
   }
   let source = self.source

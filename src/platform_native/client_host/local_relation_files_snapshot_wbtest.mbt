@@ -165,14 +165,30 @@ let relation_snapshot_fixture_evidence_contract : String = "{\"version\":\"actql
 #cfg(target="native")
 fn relation_snapshot_fixture_source() -> NativeRelationFileQuerySource raise {
   let (declaration, _, acquisition) = relation_snapshot_fixture_logical()
-  let (selection, limits) = relation_work_capacity_inputs()
-  let selection = { ..selection, key_path: Some(["id"]), }
-  let provider = @row_file.prepare_native_relation_file_provider(
-    declaration, selection, limits,
-  ).unwrap()
+  let site : NativeLocalSiteSources = {
+    collections: [],
+    describe: _ => None,
+    read: _ => project_file_read_refused(),
+    read_keyed: _ => {
+      capture: None,
+      close: () => true,
+      stopped: true,
+      failure: None,
+    },
+  }
   {
     row: Some((declaration, acquisition)),
-    physical: FileRow(provider, selection, limits),
+    physical: SiteRow(
+      declaration.views[0].source_ref,
+      {
+        connection: declaration.connector_id,
+        account: None,
+        standard_account: None,
+        file_locator: Some(("/fixture", "records.json")),
+      },
+      site,
+      None,
+    ),
   }
 }
 
@@ -197,38 +213,10 @@ test "managed File snapshot never copies Sources appended by later current" {
     physical_equal(snapshot[0].row.unwrap().1, original.row.unwrap().1),
   )
   guard (snapshot[0].physical, original.physical)
-    is (FileRow(provider, _, _), FileRow(original_provider, _, _)) else {
+    is (SiteRow(_, _, provider, _), SiteRow(_, _, original_provider, _)) else {
     fail("snapshot retained File provider")
   }
   assert_true(physical_equal(provider, original_provider))
-}
-
-///|
-#cfg(target="native")
-test "managed File snapshot keeps quoted paths when current mutates same acquisition" {
-  let original = relation_snapshot_fixture_source()
-  let inputs = [original]
-  let snapshot = snapshot_managed_relation_file_sources(inputs)
-  guard (original.physical, snapshot[0].physical)
-    is (FileRow(_, selection, _), FileRow(_, quoted, _)) else {
-    fail("snapshot retained File selection")
-  }
-  let current_calls = Ref(0)
-  let current = fn() {
-    current_calls.val += 1
-    selection.items_path.push("unquoted-child")
-    selection.key_path.unwrap().push("unquoted-key")
-    true
-  }
-  assert_true(current())
-  assert_eq(current_calls.val, 1)
-  assert_true(
-    physical_equal(snapshot[0].row.unwrap().1, inputs[0].row.unwrap().1),
-  )
-  assert_eq(quoted.items_path, ["items"])
-  assert_eq(quoted.key_path, Some(["id"]))
-  assert_eq(selection.items_path, ["items", "unquoted-child"])
-  assert_eq(selection.key_path, Some(["id", "unquoted-key"]))
 }
 
 ///|

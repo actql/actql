@@ -83,10 +83,6 @@ fn NativeLocalAdoptionSession::selected_row_reads(
 }
 
 ///|
-priv enum NativeLocalRowReadTarget {
-  FileTarget(@row_file.NativeRelationFileSelection)
-  SiteTarget(String)
-}
 
 ///|
 fn NativeLocalManagedFileSources::row_acquisition_original(
@@ -107,9 +103,8 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
         is Some(facts) else {
         return None
       }
-      let target : NativeLocalRowReadTarget = match source.physical {
-        SiteRow(reference, _, _, _) => SiteTarget(reference)
-        FileRow(_, selection, _) => FileTarget(selection)
+      let target = match source.physical {
+        SiteRow(_, authority, _, _) => authority.file_locator
         CatalogQuery(_) => return None
       }
       (declaration, facts, source_query_selection(requirement), target)
@@ -123,9 +118,8 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
         source.capacity,
       )
       let program = @rows.row_input_program(acquisition)
-      let target : NativeLocalRowReadTarget = match source.physical {
-        SiteInput(reference, _, _, _) => SiteTarget(reference)
-        FileInput(_, selection, _, _) => FileTarget(selection)
+      let target = match source.physical {
+        SiteInput(_, authority, _, _) => authority.file_locator
         CatalogInput(_) | CapturedCatalogInput(_, _) => return None
       }
       (
@@ -146,13 +140,13 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
     return None
   }
   let physical = match (binding, target) {
-    (FileView(directory, name, view_cid, scope), FileTarget(file)) if file.directory ==
-      directory &&
-      file.name == name &&
+    (
+      FileView(directory, name, view_cid, scope),
+      Some((selected_directory, selected_name)),
+    ) if selected_directory == directory &&
+      selected_name == name &&
       view.view_cid == view_cid => scope
-    (SiteView(_, view_cid, schema_cid), SiteTarget(reference)) if reference ==
-      facts.source_ref &&
-      view.view_cid == view_cid &&
+    (SiteView(_, view_cid, schema_cid), None) if view.view_cid == view_cid &&
       view.carrier_schema_cid == schema_cid => installed.manifest_cid
     _ => return None
   }

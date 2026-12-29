@@ -75,7 +75,7 @@ pub fn prepare_native_managed_relation_file_keyed_capture(
     ) {
     return Err({ issue: ForeignOriginal, owner: None, })
   }
-  prepare_native_relation_file_capture_original(
+  prepare_original_keyed_file_capture(
     arena,
     execution,
     declaration,
