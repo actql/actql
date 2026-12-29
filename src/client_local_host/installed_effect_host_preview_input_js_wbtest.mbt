@@ -944,3 +944,7 @@ test "registered proposals and Preview reuse the pinned Run control around the o
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
+
+///|
+extern "js" fn capture_recovery_current_refusal() -> Unit =
+  #| () => { throw new Error('OriginalRecoveryCurrentRefused'); }

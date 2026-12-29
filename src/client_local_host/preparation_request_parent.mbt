@@ -20,7 +20,6 @@ priv enum ClientRequestPreparationPhase {
   EffectModelScopeQuoted
   EffectBodyReady
   EffectBodyFailed
-  EffectCaptureRecovery
   ModelRecovery
   ProgramPlanQuoted
   ProgramPlanReserved
@@ -39,13 +38,6 @@ priv enum ClientRequestPreparationPhase {
 // slot. Both selected compiler inputs have the same four original fields;
 // no additional parent, phase, retained controller or parameter cache exists.
 priv enum ClientRequestDomainCompilationInputs {
-  // Read-only recovery retains the existing journal-selected originals. It
-  // never continues into a compiler, Source/Model/Effect Plan or send owner.
-  RequestEffectCaptureRecovery(
-    @publication_host.ClientRequestIdentity,
-    @publication.PublicationContract,
-    ClientRequestEffectCaptureMaterial?,
-  )
   // A saved Model continuation keeps its Journal-selected pair while the
   // existing Request reservation funds reconstruction. It cannot compile a
   // new Program, admit another Run or replace the saved physical call scope.
@@ -885,10 +877,6 @@ fn[I] retire_request_preparation_payload(
     Ok(_) => ()
   }
   match finish_request_program_authoring_work(owner) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match finish_request_effect_capture_work(owner) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

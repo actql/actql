@@ -92,8 +92,6 @@ pub fn admit_installed_debug_ledger_wire(String) -> Result[@physical_resources.L
 
 pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @declared_list.HttpListDefinition[B], B, configuration_fields? : Array[String], followup? : @declared_list.HttpDetailRead?, transform? : ((String) -> String?)?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
-
 pub fn admit_installed_http_identity_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpIdentityList, InstalledHttpSourceCodecIssue], continued? : (InstalledHttpSourceRelationView, InstalledHttpSourceRequest, (InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue])?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
@@ -111,8 +109,6 @@ pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, Instal
 pub fn admit_installed_rest_list(InstalledHttpSourceAdoption, @declared_list.RestListDefinition, transform? : ((String) -> String?)?, missing_decode_page? : String?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_rest_lists(InstalledHttpSourceAdoption, Array[@declared_list.RestListDefinition], transform? : ((String) -> String?)?, missing_decode_page? : String?) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue]
-
-pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
 pub fn[I] admit_request_model_recovery_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientRunMaterialsLimits[@lowering_relation.SequenceLimits]) -> (@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation) raise ClientRequestModelRecoveryMaterialsIssue
 
@@ -167,10 +163,6 @@ pub fn begin_client_original_keyed_lookup_response(@run_publication_host.ClientK
 pub fn[I, P] begin_effect_program_check_preparation(@physical_resources.PreparationCapacity[I, P], I, @stage_syntax.Program, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], @run_publication_host.ClientEffectComputationLimits, source_catalog? : @program_check.PreparedSourceCatalog?, source_preparation? : @stage_parameters.Source?) -> ClientProgramCheckPreparation[I, P] raise ClientProgramCheckPreparationIssue
 
 pub fn[I] begin_host_initialization_preparation(@physical_resources.NodePreparationAdmission[I], I, ClientLocalResourcePolicy) -> Result[ClientHostInitializationPreparation[I], ClientHostInitializationIssue]
-
-pub fn begin_installed_effect_capture_recovery(ClientInstalledEffectCaptureRecovery) -> Result[Unit, ClientInstalledManagedRunIssue]
-
-pub fn begin_installed_effect_capture_validation(ClientInstalledEffectCaptureRecovery) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn begin_installed_effect_dependency_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], Array[@run_publication.CapturedEffectSourceArtifact], Array[@run_publication.CapturedLocalEffectSourceEvidence], Array[@run_publication.PendingSourceStateAdvance], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.EffectPreviewIdentity, Array[String], Array[String], String, Array[@run_publication.BoundContentGeneration], Int32, Int32, Int32) -> Result[@run_publication.CapturedRunIssuancePreparation, ClientInstalledManagedRunIssue]
 
@@ -568,8 +560,6 @@ pub fn complete_client_local_content_step(ClientLocalContentStep, @run_publicati
 
 pub fn complete_client_original_composed_keyed_prefix(ClientOriginalComposedKeyedPrefix, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead, @run_publication_host.ClientKeyedRequestIssue]
 
-pub fn complete_installed_effect_capture_recovery(ClientInstalledEffectCaptureRecovery) -> Result[Unit, ClientInstalledManagedRunIssue]
-
 pub fn complete_installed_effect_discarded_response_projection(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn complete_installed_effect_keyed_prefix(ClientInstalledEffectKeyedPrefix, @execution_relation.CompletedOutput, Array[@client_row_source_host.RowCapturedInput], Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead, @run_publication_host.ClientKeyedRequestIssue]
@@ -741,8 +731,6 @@ pub fn installed_effect_canonical_body_capacity(Int32, Int32, Int32) -> @executi
 pub fn installed_effect_capture_constructor_capacity(@run_publication.CapturedRunConstructionPlan, Int32, Int32, Int32, Int32, Int32, Int32, Array[String], Int32, Int32, Int32, (Int32) -> Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_capture_field_projection_workspace(Int32, Int32, literals? : Bool) -> @execution_relation.ExecutionCapacity?
-
-pub fn installed_effect_capture_prepared_available(ClientInstalledEffectCaptureRecovery) -> Bool
 
 pub fn installed_effect_capture_row_decode_workspace(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -1269,8 +1257,6 @@ pub fn prepare_installed_effect_buffered_content(@run_publication_host.PreparedC
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_capture_recipe_extent(String, Array[@execution_relation.ExecutionCapacity]) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
-
-pub fn prepare_installed_effect_capture_recovery(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientInstalledEffectCaptureRecovery, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_combined_source_result_artifact(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectDirectSourcesPublication, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientEffectResultProvenance, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], ClientEffectUnitPreparationIssue]
 
@@ -1822,14 +1808,6 @@ pub fn[T] reserve_client_model_recovery_original_bodies(() -> String, () -> Stri
 
 pub fn reserve_effect_unit_publication_capacity(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @execution_relation.ExecutionCapacity) -> Result[Unit, ClientInstalledManagedRunIssue]
 
-pub fn reserve_installed_effect_capture_decoded(ClientInstalledEffectCaptureRecovery, String) -> Result[Unit, ClientInstalledManagedRunIssue]
-
-pub fn reserve_installed_effect_capture_encrypted(ClientInstalledEffectCaptureRecovery, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
-
-pub fn reserve_installed_effect_capture_envelope(ClientInstalledEffectCaptureRecovery, String) -> Result[Unit, ClientInstalledManagedRunIssue]
-
-pub fn reserve_installed_effect_capture_recovery(ClientInstalledEffectCaptureRecovery, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
-
 pub fn reserve_installed_effect_dependency_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn reserve_installed_effect_dependency_group(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Int32) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -1851,14 +1829,6 @@ pub fn reserve_installed_task_continuation_capacity(ClientInstalledManagedRun, C
 pub fn reserve_installed_task_continuation_relation(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32, (String, String, String), InstalledRestoredTaskOccurrence, @execution_relation.RetainedLogicalRelationIdentity, @physical_strategy_host.CapturedContinuationRelationLimits, Int64, () -> Bool) -> Result[InstalledRestoredTaskRelation, InstalledTaskContinuationReadIssue]
 
 pub fn reserve_program_publication(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, sealed_replay? : Bool) -> Result[ClientProgramPublication, ClientClosedValuesPreparationIssue]
-
-pub fn[I] reserve_request_effect_capture_decoded(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[I] reserve_request_effect_capture_encrypted(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[I] reserve_request_effect_capture_envelope(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[I] reserve_request_effect_capture_recovery(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_effect_original_material(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientEffectComputation, Int32, (Int32) -> String) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -1951,8 +1921,6 @@ pub fn retained_relation_sample_profile_read_bytes(Int32, Int32, Int32, Int32) -
 pub fn[I] retire_backed_request_preparation_payload(ClientRequestPreparation[I]) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn retire_client_infer_input_materialization(ClientInferInputMaterialization) -> Unit
-
-pub fn retire_installed_effect_capture_recovery(ClientInstalledEffectCaptureRecovery) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn retire_installed_effect_captured_consumers(ClientInstalledManagedRun) -> Result[Bool, ClientInstalledManagedRunIssue]
 
@@ -2400,8 +2368,6 @@ pub(all) struct ClientInstalledCapturePlanSources {
   queries : Array[ClientInstalledCaptureCapacity]
   whole : Array[ClientInstalledWholeSourceCapacity]
 }
-
-type ClientInstalledEffectCaptureRecovery
 
 type ClientInstalledEffectContentPreparation
 

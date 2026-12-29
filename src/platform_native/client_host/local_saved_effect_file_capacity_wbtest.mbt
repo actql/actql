@@ -749,3 +749,58 @@ test "registered metadata reserves live body buffers independently of callback c
   @resources.settle_capacity(ledger, prior).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
+
+///|
+test "saved Capture uses exact UTF8 and outer JSON geometry with escaped original text" {
+  let text = "雪😀\\\"\n".repeat(50000)
+  let embedded = Json::string(
+    "{\"wire\":" + Json::string(text).stringify() + "}",
+  ).stringify()
+  let wire = "{\"capture\":" + embedded + ",\"markers\":[1,true,null]}"
+  let bytes = @utf8.encode(wire).length()
+  assert_true(bytes > wire.length() && bytes < 1048576)
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: bytes,
+    max_nodes: 32,
+    max_depth: 8,
+  }
+  let geometry = saved_effect_capture_geometry(wire, limits).unwrap()
+  let syntax : @source.ParseLimits = {
+    max_input_bytes: bytes,
+    max_nodes: geometry.node_upper,
+    max_depth: geometry.depth_upper,
+  }
+  let parsed = @source.parse_json_measured(wire, syntax).unwrap()
+  assert_eq(geometry.input_bytes, bytes)
+  assert_eq(geometry.input_utf16_units, wire.length())
+  assert_eq(geometry.node_upper, parsed.usage.nodes)
+  assert_eq(geometry.depth_upper, parsed.usage.depth)
+  assert_true(geometry.node_upper < 16)
+  assert_true(
+    saved_effect_capture_geometry(wire, { ..limits, max_wire_bytes: bytes - 1, })
+    is Err(Journal(CustodyLost)),
+  )
+  // This geometry is the allowance for the real decoder. The scalar
+  // preflight does not classify grammar or spend the decoder's node budget.
+  assert_true(
+    @source.parse_json_measured(wire + "]", {
+      ..syntax,
+      max_input_bytes: bytes + 1,
+    })
+    is Err(_),
+  )
+  assert_true(
+    @source.parse_json_measured(wire, {
+      ..syntax,
+      max_nodes: geometry.node_upper - 1,
+    })
+    is Err(_),
+  )
+  assert_true(
+    @source.parse_json_measured(wire, {
+      ..syntax,
+      max_depth: geometry.depth_upper - 1,
+    })
+    is Err(_),
+  )
+}

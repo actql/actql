@@ -1,4 +1,37 @@
 ///|
+// Actual checked Effect/nominal Request/Definition. Resource admission is the
+// existing explicit ordinary Node fixture, not an installed Host or IO grant.
+fn model_recovery_effect_originals(
+  run_id~ : String = "capture-recovery",
+) -> (
+  @publication_host.PreparedClientEffectComputation,
+  @publication_host.ClientRequestIdentity,
+  @publication.PublicationContract,
+) {
+  let (prepared, request, _) = effect_operation_plan_inputs()
+  let compiled = @publication_host.issue_prepared_client_effect_compilation(
+    prepared,
+    request_program_module_manifests(),
+    @publication_host.client_standard_values_sequence_limits(),
+    1000,
+    10000,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let allowed = @publication_host.issue_client_effect_allowed_run(
+    compiled,
+    "sha256:" + "c".repeat(64),
+    "sha256:" + "d".repeat(64),
+    "2027-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = @publication_host.issue_client_effect_run_definition(
+    allowed, "scope", run_id, "2026-10-25T00:00:00.000Z", "2027-01-01T00:00:00.000Z",
+  ).unwrap()
+  (prepared, request, definition)
+}
+
+///|
 test "cold authoring uses the same recovery Request capacity original and retirement" {
   let f = request_serialized_model_fixture(serialized=false)
   let input = [189]
@@ -104,7 +137,7 @@ test "cold authoring uses the same recovery Request capacity original and retire
 
 ///|
 test "saved Model constructors share original restoration reservation without a new compiler or Run" {
-  let (_, request, definition) = capture_recovery_originals()
+  let (_, request, definition) = model_recovery_effect_originals()
   let input = [181]
   let owner = begin_request_preparation(
     request_parent_fixture(input),
@@ -169,8 +202,8 @@ test "saved Model constructors share original restoration reservation without a 
 
 ///|
 test "saved Model reservation rejects foreign pair and current refusal before reading another material" {
-  let (_, request, definition) = capture_recovery_originals()
-  let (_, foreign, foreign_definition) = capture_recovery_originals()
+  let (_, request, definition) = model_recovery_effect_originals()
+  let (_, foreign, foreign_definition) = model_recovery_effect_originals()
   let input = [182]
   let current = Ref(true)
   let owner = begin_request_preparation(
@@ -236,7 +269,7 @@ test "saved Model reservation rejects foreign pair and current refusal before re
 
 ///|
 test "saved Model growth failure keeps original capacity and physical cleanup pending" {
-  let (_, request, definition) = capture_recovery_originals()
+  let (_, request, definition) = model_recovery_effect_originals()
   let input = [183]
   let pending = Ref(false)
   let owner = begin_request_preparation(

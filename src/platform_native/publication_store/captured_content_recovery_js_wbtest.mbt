@@ -2122,7 +2122,19 @@ test "saved Effect Capture withholds authenticated material until the original R
   let holding = @publication.effect_computation_record_holding_cid(
     definition, authority,
   ).unwrap()
-  let wire = "{\"captured\":\"雪\"}"
+  let escaped = Json::string("雪😀\\\"\n".repeat(50000)).stringify()
+  let nested = Json::string("{\"value\":" + escaped + "}").stringify()
+  let prefix = "{\"captured\":" + nested + ",\"padding\":\""
+  let suffix = "\"}"
+  let maximum = 1048576
+  let wire = prefix +
+    "x".repeat(maximum - @utf8.encode(prefix).length() - suffix.length()) +
+    suffix
+  assert_eq(@utf8.encode(wire).length(), maximum)
+  assert_true(wire.length() < maximum)
+  let envelope_bytes = @publication.private_evidence_record_bytes(maximum)
+    .unwrap()
+    .to_int64()
   let semantic = captured_recovery_cid(wire)
   let key = Bytes::make(32, b'K')
   let crypto = @signature.bind_local_crypto(
@@ -2134,8 +2146,12 @@ test "saved Effect Capture withholds authenticated material until the original R
     path,
     authority,
     initialize=true,
-    payload_bytes=65536L,
+    payload_bytes=envelope_bytes + 72L,
+    max_objects=3L,
+    record_bytes=envelope_bytes - 1L,
     store => {
+      assert_true(store.effect_capture_custody_construction(wire) is Some(_))
+      assert_true(store.effect_capture_custody_construction(wire + " ") is None)
       let child = prepare_private_effect_custody(
         store, holding, "effect_capture", semantic, wire, "effect_capture_custody",
         "effect-capture", "retired", crypto, key,
@@ -2153,7 +2169,9 @@ test "saved Effect Capture withholds authenticated material until the original R
     path,
     authority,
     initialize=false,
-    payload_bytes=65536L,
+    payload_bytes=envelope_bytes + 72L,
+    max_objects=3L,
+    record_bytes=envelope_bytes - 1L,
     pending=() => pending.val,
     route=tag => {
       match tag {
@@ -2184,6 +2202,75 @@ test "saved Effect Capture withholds authenticated material until the original R
         .read("effect_capture_custody", holding)
         .unwrap()
       let usage = store.capacity_usage().unwrap()
+      assert_eq(
+        (usage.reserved_bytes, usage.reserved_objects),
+        (envelope_bytes + 72L, 3L),
+      )
+      let measure = fn(layout : PrivateEvidenceCustodyConstruction) {
+        let retained = @execution.preparation_representation_cost(
+          layout.retained,
+        ).unwrap()
+        let scratch = @execution.preparation_representation_cost(
+          layout.workspace,
+        ).unwrap()
+        (retained, retained + scratch)
+      }
+      let observed = Ref(None)
+      let text_units = Ref(0L)
+      let probe = store.observe_effect_capture(
+        definition,
+        semantic,
+        crypto,
+        layout => {
+          text_units.val = layout.retained.owned_utf16_units
+          observed.val = Some(measure(layout))
+          (Err(()) : Result[Bytes, Unit])
+        },
+        standalone_publication_read_entry(),
+      )
+      assert_true(probe is Ok(Err(_)))
+      assert_true(text_units.val >= wire.length().to_int64())
+      assert_false(pending.val)
+      let (retained, execution) = observed.val.unwrap()
+      let limits : @resources.LedgerLimits = {
+        planning_work: 0,
+        attempts: 0,
+        holdings: 0,
+        transfer_bytes: 0L,
+        retained_bytes: retained,
+        execution_bytes: execution,
+      }
+      let short = @resources.create_ledger({
+        ..limits,
+        execution_bytes: execution - 1L,
+      }).unwrap()
+      let refused = store.observe_effect_capture(
+        definition,
+        semantic,
+        crypto,
+        layout => {
+          let (r, e) = measure(layout)
+          @resources.reserve_capacity(short, r, e).map(_ => key)
+        },
+        standalone_publication_read_entry(),
+      )
+      assert_true(refused is Ok(Err(ExecutionLimit)))
+      assert_eq(@resources.ledger_usage(short).live_reservations, 0)
+      assert_false(pending.val)
+      let unauthenticated : Result[
+        Result[String, Unit],
+        NativePublicationStoreIssue,
+      ] = store.observe_effect_capture(
+        definition,
+        semantic,
+        crypto,
+        _ => Ok(Bytes::make(32, b'X')),
+        standalone_publication_read_entry(),
+      )
+      assert_true(unauthenticated is Err(PrivateEvidence(_)))
+      assert_false(pending.val)
+      let ledger = @resources.create_ledger(limits).unwrap()
+      let token = Ref(None)
       let funds = Ref(0)
       let consumers = Ref(0)
       let read = () => {
@@ -2192,10 +2279,14 @@ test "saved Effect Capture withholds authenticated material until the original R
           definition,
           semantic,
           crypto,
-          _ => {
-            funds.val += 1
-            refuse_return.val = funds.val == 1
-            (Ok(key) : Result[Bytes, Unit])
+          layout => {
+            let (r, e) = measure(layout)
+            @resources.reserve_capacity(ledger, r, e).map(reservation => {
+              token.val = Some(reservation)
+              funds.val += 1
+              refuse_return.val = funds.val == 1
+              key
+            })
           },
           standalone_publication_read_entry(),
         )
@@ -2214,16 +2305,25 @@ test "saved Effect Capture withholds authenticated material until the original R
       )
       assert_eq((funds.val, consumers.val, refusals.val), (1, 0, 1))
       assert_true(pending.val)
+      assert_eq(
+        @resources.ledger_usage(ledger).reserved_execution_bytes,
+        execution,
+      )
       let entered = entries.val
       assert_true(read() is Err(CleanupPending))
       assert_eq((entries.val, funds.val, consumers.val), (entered, 1, 0))
 
       assert_true(store.reconcile_original_return().unwrap())
+      @resources.settle_capacity(ledger, token.val.unwrap()).unwrap()
+      token.val = None
+      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
       assert_false(store.reconcile_original_return().unwrap())
       assert_false(pending.val)
       assert_eq((entries.val, funds.val, consumers.val), (entered, 1, 0))
 
       assert_eq(read().unwrap().unwrap(), wire)
+      @resources.settle_capacity(ledger, token.val.unwrap()).unwrap()
+      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
       assert_eq((entries.val, funds.val, consumers.val), (entered + 1, 2, 1))
       assert_false(pending.val)
       let retained = store.database
