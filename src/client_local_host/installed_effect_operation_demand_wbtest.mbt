@@ -446,6 +446,9 @@ fn effect_operation_source_plan_fixture(
       old="\"inputs\":{\"remote\":{\"connector\":\"operation-source\",\"resource\":\"r\"}},\"steps\":[{\"filter\":\"id > 0\"},{\"select\":[\"id\"],\"as\":\"captured\"}]",
       new="\"inputs\":{\"remote\":{\"connector\":\"operation-source\",\"resource\":\"r\"},\"other\":{\"connector\":\"operation-source\",\"resource\":\"r\"}},\"from\":\"remote\",\"steps\":[{\"join\":{\"with\":\"other\",\"kind\":\"inner\",\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"left.id\"}},\"as\":\"captured\"}]",
     )
+  } else if whole_inputs {
+    // A direct Select uses Whole; the paired Filter/Select uses Query.
+    document.replace(old="{\"filter\":\"id > 0\"},", new="")
   } else {
     document
   }
