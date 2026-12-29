@@ -871,10 +871,12 @@ test "acquired Model and terminal Content adopt the same Request and configured 
     f.request,
     select_whole=Some((_, _) => true),
   )
-  assert_eq(sources.length(), 1)
+  guard sources is [@sourceviews.WholeInputRoute(original)] else {
+    fail("expected the original Whole input route")
+  }
   let source = prepare_installed_whole_source_capacity(
     f.prepared,
-    sources[0],
+    original,
     f.declaration.unwrap(),
     f.contracts,
     installed_row_input_policy(4, 4096, 1000, 20, 4),
@@ -3446,6 +3448,7 @@ fn request_captured_models_original_case(
   duplicate~ : Bool = false,
   recovered~ : Bool = false,
   read_headroom~ : (Bool, Int64)? = None,
+  whole_position~ : Int32? = None,
 ) -> Unit raise {
   let row_document =
     #|{"version":"actql/0.1","id":"request-two-captured-models","stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"classify","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}},{"id":"classify-second","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"classify","result":"rows"}},"second":{"from":{"stage":"classify-second","result":"rows"}}}}
@@ -3514,6 +3517,14 @@ fn request_captured_models_original_case(
     "sha256:" + "a".repeat(64),
     "two-model-captured",
   ).unwrap()
+  let selected_positions = Ref(0)
+  let select_whole = whole_position.map(position => {
+    (_, _) => {
+      let slot = selected_positions.val
+      selected_positions.val += 1
+      position == slot
+    }
+  })
   let (direct, sources) = if native {
     (request_model_direct_occurrences(parent, input).unwrap(), [])
   } else {
@@ -3525,7 +3536,12 @@ fn request_captured_models_original_case(
       })
       is Err(Preparation(ForeignOriginal)),
     )
-    reserve_request_model_file_source_inputs(parent, input, request)
+    reserve_request_model_file_source_inputs(
+      parent,
+      input,
+      request,
+      select_whole~,
+    )
   }
   assert_true(
     physical_equal(
@@ -3552,6 +3568,28 @@ fn request_captured_models_original_case(
       })
       is Err(Preparation(ForeignOriginal)),
     )
+  }
+  if whole_position is Some(position) {
+    assert_eq(sources.length(), 2)
+    assert_eq(selected_positions.val, 2)
+    for index, route in sources {
+      assert_eq(route is @sourceviews.WholeInputRoute(_), index == position)
+      guard @publication_host.client_direct_acquisition_occurrence_subject(
+          direct, index,
+        )
+        is Some(subject) &&
+        @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+        fail("the retained route must still address the checked occurrence")
+      }
+      assert_eq(
+        selected_installed_source_input_ref(route),
+        Some(facts.source_ref),
+      )
+    }
+    assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+    return
   }
   let whole_sources = []
   if whole {
@@ -3581,7 +3619,9 @@ fn request_captured_models_original_case(
           prepared, 0, source_index, original,
         ),
       )
-      let source = sources[index]
+      guard sources[index] is @sourceviews.WholeInputRoute(source) else {
+        fail("the Plan must retain the Whole route in its original position")
+      }
       assert_true(
         @publication_host.client_source_acquisition_matches_program(
           prepared, 0, source_index, source,
@@ -3598,8 +3638,22 @@ fn request_captured_models_original_case(
         ).unwrap(),
       )
     }
-  } else {
-    assert_true(sources.is_empty())
+  } else if !native {
+    assert_eq(sources.length(), 2)
+    for index, route in sources {
+      guard route is @sourceviews.QueryRoute(query) &&
+        @planning.query_acquisition_source_evidence_facts(query) is Some(actual) &&
+        @publication_host.client_direct_acquisition_occurrence_subject(
+          direct, index,
+        )
+        is Some(subject) &&
+        @planning.selected_source_evidence_facts(subject.source)
+        is Some(expected) else {
+        fail("the Plan must retain the Query route in its original position")
+      }
+      assert_eq(actual.source_ref, expected.source_ref)
+      assert_eq(actual.source_contract_cid, expected.source_contract_cid)
+    }
   }
   if swapped {
     whole_sources.swap(0, 1)
@@ -4204,6 +4258,13 @@ fn request_captured_models_original_case(
       @resources.ledger_usage(parent.ledger).planning_work,
       prior_work + 7,
     )
+  }
+}
+
+///|
+test "Model Request retains Query and Whole routes at both original positions" {
+  for index in 0..<2 {
+    request_captured_models_original_case(false, whole_position=Some(index))
   }
 }
 

@@ -341,10 +341,10 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     ) catch {
       _ => return Err(RecoveredFileSelection)
     }
-    guard route is @sourceviews.WholeInputRoute(original) else {
+    guard route is @sourceviews.WholeInputRoute(_) else {
       return Err(RecoveredFileSelection)
     }
-    originals.push(original)
+    originals.push(route)
   }
   let selected = collect_native_local_whole_model_inputs(
     program,

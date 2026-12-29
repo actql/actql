@@ -41,21 +41,35 @@ fn[I] reserve_request_selected_whole_source_inputs(
   guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
     raise Preparation(ForeignOriginal)
   }
-  let mut bytes = 0L
-  for source in sources {
-    guard request_whole_source_input_construction_bytes(source)
-      is Some(input_bytes) &&
-      @execution.checked_preparation_add_product(bytes, input_bytes, 1L)
-      is Some(next) else {
-      raise Preparation(Policy)
-    }
-    bytes = next
+  guard request_selected_whole_input_bytes(sources, source => Some(source))
+    is Some(bytes) else {
+    raise Preparation(Policy)
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   // Keep the successful extent after the checked grow. Earlier construction
   // backing and pending physical cleanup remain with the same parent.
   owner.program_domain_quote = None
   owner.phase = phase
+}
+
+///|
+fn[Route] request_selected_whole_input_bytes(
+  sources : Array[Route],
+  whole : (Route) -> @sourceviews.SourceAcquisition?,
+) -> Int64? {
+  let mut bytes = 0L
+  for route in sources {
+    if whole(route) is Some(source) {
+      guard request_whole_source_input_construction_bytes(source)
+        is Some(input_bytes) &&
+        @execution.checked_preparation_add_product(bytes, input_bytes, 1L)
+        is Some(next) else {
+        return None
+      }
+      bytes = next
+    }
+  }
+  Some(bytes)
 }
 
 ///|
@@ -881,17 +895,17 @@ pub enum ClientRequestNativeFileSourceIssue {
 }
 
 ///|
-/// Select the same funded Native File inputs while a compiled Model Request
-/// still owns its Plan preparation. An empty Whole list selects Query; its
-/// protocol documents are admitted by the Model module constructor.
+/// Keep each funded Model input in its original occurrence position. Query
+/// and Whole retain the original evidence-bearing route for that position.
 pub fn[I] reserve_request_model_file_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
   select_whole~ : ((String, String) -> Bool)? = None,
+  allow_query~ : Bool = true,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
-  Array[@sourceviews.SourceAcquisition],
+  Array[@sourceviews.SourceAcquisitionRoute],
 ) raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
@@ -909,44 +923,59 @@ pub fn[I] reserve_request_model_file_source_inputs(
   }
   let selected = preparation_module_call(
     () => {
-      let (direct, sources) = reserve_request_whole_source_routes(
+      let (direct, sources) = reserve_request_source_routes(
         owner,
         input,
         request,
-        select_query=select_whole is None,
-        select_whole~,
-        phase=ModelPlanReserved,
+        select_whole is None,
+        select_whole,
+        ModelPlanReserved,
+        query_if_unforced=allow_query,
+        retain=route => {
+          if !allow_query && route is @sourceviews.QueryRoute(_) {
+            raise Installed(Unsupported)
+          }
+          Some(route)
+        },
       ) catch {
         issue => return Err(issue)
       }
-      if !sources.is_empty() {
-        reserve_request_selected_whole_source_inputs(
-          owner,
-          input,
-          sources,
-          phase=ModelPlanReserved,
-        ) catch {
-          issue => return Err(issue)
-        }
-        return Ok((direct, sources))
-      }
-      // File Query retains declarations, rows, provider capacities and the
-      // shared transport vector while the module makes its acquisitions.
-      // The existing five-vector quote also covers the final locators. Count
-      // the separate empty Whole array and these original capacity carriers.
-      let count = @publication_host.client_direct_acquisition_occurrence_count(
-        direct,
-      ).to_int64()
       guard owner.compiled_program is Some(prepared) &&
-        @execution.preparation_array_representation(1L, 0L, true) is Some(empty) &&
-        @execution.preparation_representation_cost({
-          ..empty,
-          record_headers: empty.record_headers + count + 1L,
-          reference_slots: empty.reference_slots + count + 1L,
-          scalar_words: empty.scalar_words + count + 1L,
+        request_selected_whole_input_bytes(sources, route => {
+          match route {
+            @sourceviews.WholeInputRoute(source) => Some(source)
+            _ => None
+          }
         })
-        is Some(bytes) else {
+        is Some(whole_bytes) else {
         return Err(Preparation(Policy))
+      }
+      let count = sources
+        .iter()
+        .filter(route => route is @sourceviews.QueryRoute(_))
+        .count()
+        .to_int64()
+      let bytes = if count == 0L {
+        whole_bytes
+      } else {
+        // The Query declarations, provider capacities and final locators
+        // coexist with the selected Whole input material on this Request.
+        guard @execution.preparation_array_representation(1L, 0L, true)
+          is Some(array) &&
+          @execution.preparation_representation_cost({
+            ..array,
+            record_headers: array.record_headers + count + 1L,
+            reference_slots: array.reference_slots + count + 1L,
+            scalar_words: array.scalar_words + count + 1L,
+          })
+          is Some(query_bytes) &&
+          @execution.checked_preparation_add_product(
+            whole_bytes, query_bytes, 1L,
+          )
+          is Some(total) else {
+          return Err(Preparation(Policy))
+        }
+        total
       }
       reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
         issue => return Err(issue)

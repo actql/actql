@@ -8,6 +8,25 @@ pub fn select_request_source_input_at(
   position : Int32,
   select_whole~ : ((String, String) -> Bool)? = None,
 ) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
+  select_prepared_request_source_input_at(
+    prepared,
+    request,
+    occurrences,
+    position,
+    select_whole,
+    _ => (),
+  )
+}
+
+///|
+fn select_prepared_request_source_input_at(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
+  position : Int32,
+  select_whole : ((String, String) -> Bool)?,
+  before_selection : (Bool) -> Unit raise ClientRequestProgramPlanIssue,
+) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
   guard @publication_host.client_direct_acquisition_occurrences_match_program(
       occurrences, prepared,
     ) &&
@@ -29,6 +48,7 @@ pub fn select_request_source_input_at(
   } else {
     false
   }
+  before_selection(whole_model)
   match
     select_installed_source_input(
       prepared,
@@ -43,21 +63,49 @@ pub fn select_request_source_input_at(
 }
 
 ///|
-// Internal first frontier of the Whole-domain entry. It leaves Selecting on
-// success so the enclosing entry MUST still reserve the observed RowInput and
-// evidence-member constructor before returning to its Host caller. No capacity
-// or physical start token is returned by this Source-original selection.
 fn[I] reserve_request_whole_source_routes(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
   select_query~ : Bool = false,
-  select_whole~ : ((String, String) -> Bool)? = None,
   phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisition],
 ) raise ClientRequestProgramPlanIssue {
+  reserve_request_source_routes(
+    owner,
+    input,
+    request,
+    select_query,
+    None,
+    phase,
+    query_if_unforced=false,
+    retain=route => {
+      match route {
+        @sourceviews.WholeInputRoute(source) => Some(source)
+        @sourceviews.QueryRoute(_) if select_query => None
+        _ => raise Installed(Unsupported)
+      }
+    },
+  )
+}
+
+///|
+// Internal first frontier of the Whole-domain entry. It leaves Selecting on
+// success so the enclosing entry MUST still reserve the observed RowInput and
+// evidence-member constructor before returning to its Host caller. No capacity
+// or physical start token is returned by this Source-original selection.
+fn[I, Route] reserve_request_source_routes(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  select_query : Bool,
+  select_whole : ((String, String) -> Bool)?,
+  phase : ClientRequestPreparationPhase,
+  query_if_unforced~ : Bool,
+  retain~ : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
+) -> (@publication_host.ClientDirectAcquisitionOccurrences, Array[Route]) raise ClientRequestProgramPlanIssue {
   guard owner.phase == phase &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -119,19 +167,34 @@ fn[I] reserve_request_whole_source_routes(
     raise Preparation(Policy)
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
-  let sources : Array[@sourceviews.SourceAcquisition] = []
-  for index in 0..<count {
-    match
-      select_request_source_input_at(
+  let sources : Array[Route] = []
+  let mut query_backed = select_query
+  let fund_selection = fn(whole_model) raise ClientRequestProgramPlanIssue {
+    if query_if_unforced && !whole_model && !query_backed {
+      guard request_whole_source_route_frontier_bytes(
+          count,
+          scans,
+          select_query=true,
+        )
+        is Some(with_query) &&
+        with_query >= bytes else {
+        raise Preparation(Policy)
+      }
+      reserve_request_domain_graph_construction(
+        owner,
+        input,
         prepared,
-        request,
-        direct,
-        index,
-        select_whole~,
-      ) {
-      @sourceviews.WholeInputRoute(source) => sources.push(source)
-      @sourceviews.QueryRoute(_) if select_query => ()
-      _ => raise Installed(Unsupported)
+        with_query - bytes,
+      )
+      query_backed = true
+    }
+  }
+  for index in 0..<count {
+    let route = select_prepared_request_source_input_at(
+      prepared, request, direct, index, select_whole, fund_selection,
+    )
+    if retain(route) is Some(original) {
+      sources.push(original)
     }
   }
   (direct, sources)
