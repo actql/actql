@@ -1,15 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { type DuckDBCapacityRuntime, computePhysicalCapacity as quoteCapacity, sourceTransportLimits } from '../physical-capacity.mjs';
+import {sourceTransportLimits} from '../physical-capacity.mjs';
 import {validateLimits} from '../session.mjs';
 import {provisionComputeDatabase} from './compute-database.fixture.mjs';
-
-type TransportLimits = Parameters<typeof quoteCapacity>[0];
-const build = new URL('../../../../../_build/js/release/build/', import.meta.url);
-const driver: DuckDBCapacityRuntime = await import(new URL('connectors/duckdb/host_node/host_node.js', build).href);
-function computePhysicalCapacity(limits: TransportLimits) {
-  return quoteCapacity(limits, driver);
-}
 
 const limits = { memoryBytes: 1000, maxTransportBytes: 10, maxCells: 2,
   maxColumns: 3, maxParameters: 4, maxSqlBytes: 5, maxRows: 2, threads: 1 };
@@ -22,21 +15,14 @@ test('Source receiver window funds actual batches without changing cumulative po
   assert.deepEqual(bounded, {...supplied, maxChunkRows: 100, maxChunkBytes: 100000});
   assert.equal(Object.isFrozen(bounded), true);
   assert.equal(Object.hasOwn(supplied, 'maxChunkRows'), false);
-  const actual = computePhysicalCapacity(bounded);
-  assert.equal(actual.executionBytes,
-    134217728n + 100000n * 32n + (10000n + 204800n + 200n) * 256n + 40000n);
-  assert.equal(actual.transferBytes, 10000000n);
-  const broader = sourceTransportLimits({...supplied, maxRows: 1000000, maxCells: 1000000,
-    maxTransportBytes: 100000000}, 100, 100000);
-  assert.equal(computePhysicalCapacity(broader).executionBytes, actual.executionBytes);
-  assert.equal(computePhysicalCapacity(broader).transferBytes, 100000000n);
+  const broader = {...supplied, maxRows: 1000000, maxCells: 1000000, maxTransportBytes: 100000000};
+  assert.deepEqual(sourceTransportLimits(broader, 100, 100000),
+    {...broader, maxChunkRows: 100, maxChunkBytes: 100000});
 });
 
 test('Source receiver window preserves tighter explicit batch bounds and refuses invalid DATA', () => {
   const small = sourceTransportLimits(limits, 100, 100000);
   assert.deepEqual(small, {...limits, maxChunkRows: 2, maxChunkBytes: 10});
-  assert.equal(computePhysicalCapacity(small).scratchBytes,
-    10n * 32n + (2n + 6144n + 7n) * 256n + 20n);
   for (const selected of [{maxChunkRows: 1}, {maxChunkBytes: 5}, {maxChunkRows: 1, maxChunkBytes: 5}]) {
     assert.deepEqual(sourceTransportLimits({...limits, ...selected}, 100, 100000),
       {...limits, maxChunkRows: 2, maxChunkBytes: 10, ...selected});
@@ -47,65 +33,12 @@ test('Source receiver window preserves tighter explicit batch bounds and refuses
       const unchanged = sourceTransportLimits(supplied, 0, 0);
       assert.deepEqual(unchanged, supplied);
       assert.equal(Object.isFrozen(unchanged), true);
-      assert.deepEqual(computePhysicalCapacity(unchanged), computePhysicalCapacity(supplied));
     }
   }
   for (const invalid of [0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     assert.throws(() => sourceTransportLimits(limits, invalid, 100000), {code: 'InvalidLimits'});
     assert.throws(() => sourceTransportLimits(limits, 100, invalid), {code: 'InvalidLimits'});
   }
-});
-
-test('physical capacity keeps DB, transport scratch and consumed transfer distinct', () => {
-  const cap = computePhysicalCapacity(limits);
-  assert.deepEqual(cap, {
-    databaseBytes: 1000n, scratchBytes: 2404n, executionBytes: 3404n,
-    transferBytes: 10n,
-  });
-  assert.equal(Object.isFrozen(cap), true);
-  assert.equal(computePhysicalCapacity({ ...limits, maxCells: 3 }).scratchBytes, 2660n);
-  // Same payload sizes do not allow discounts for unimplemented buffer sharing.
-  assert.equal(cap.executionBytes + cap.executionBytes, 6808n);
-});
-
-test('capacity rejects invalid or overflowing envelopes before reservation', () => {
-  for (const value of [-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.throws(() => computePhysicalCapacity({ ...limits, maxCells: value }), { code: 'InvalidLimits' });
-  }
-  assert.throws(() => computePhysicalCapacity({ ...limits, memoryBytes: 0 }), { code: 'InvalidLimits' });
-  // Arithmetic stays integer-exact even beyond Number's exact summation range.
-  assert.equal(computePhysicalCapacity({ ...limits, maxTransportBytes: Number.MAX_SAFE_INTEGER }).transferBytes,
-    9007199254740991n);
-});
-
-test('the driver rejects the first byte beyond signed capacity', () => {
-  const maximum = 9223372036854775807n;
-  const bytesPerColumn = (2048n + 1n) * 256n;
-  const columns = maximum / bytesPerColumn - 1n;
-  const scratch = columns * bytesPerColumn + 32n;
-  const atLimit = {...limits, maxColumns: Number(columns), maxCells: 0,
-    maxParameters: 0, maxSqlBytes: 0, maxChunkRows: 1, maxChunkBytes: 1,
-    memoryBytes: Number(maximum - scratch)};
-  assert.equal(computePhysicalCapacity(atLimit).executionBytes, maximum);
-  assert.throws(() => computePhysicalCapacity({...atLimit, memoryBytes: atLimit.memoryBytes + 1}),
-    {code: 'InvalidLimits'});
-});
-
-test('bounded transport capacity is independent of cumulative rows and bytes', () => {
-  const config = {...limits, maxRows: 10000, maxCells: 10000, maxTransportBytes: 1000000,
-    maxChunkRows: 16, maxChunkBytes: 1024};
-  const cap = computePhysicalCapacity(config);
-  // 16*3 delivered cells, 2048*3 raw SDK vector cells, 3 fields and 4 parameters.
-  assert.equal(cap.scratchBytes, 1024n * 32n + (48n + 6144n + 7n) * 256n + 20n);
-  const larger = computePhysicalCapacity({...config, maxRows: 1000000, maxCells: 1000000,
-    maxTransportBytes: 100000000});
-  assert.equal(larger.scratchBytes, cap.scratchBytes);
-  assert.equal(larger.transferBytes, 100000000n);
-  assert.equal(computePhysicalCapacity({...config, maxChunkBytes: 1025}).scratchBytes, cap.scratchBytes + 32n);
-  // Neither bound alone selects the smaller physical representation policy.
-  const whole = computePhysicalCapacity({...config, maxChunkRows: undefined, maxChunkBytes: undefined});
-  assert.equal(computePhysicalCapacity({...config, maxChunkBytes: undefined}).scratchBytes, whole.scratchBytes);
-  assert.equal(computePhysicalCapacity({...config, maxChunkRows: undefined}).scratchBytes, whole.scratchBytes);
 });
 
 test('provider preflight freezes all transport settings before any start or settlement', async () => {
@@ -115,7 +48,11 @@ test('provider preflight freezes all transport settings before any start or sett
   assert.equal(fixed.threads, 1);
   assert.equal(Object.isFrozen(fixed), true);
   const events: unknown[] = [];
-  for (const invalid of [{ threads: 0 }, { maxRows: -1 }, { cancelWaitMs: -1 }]) {
+  assert.equal(validateLimits({...limits, maxTransportBytes: Number.MAX_SAFE_INTEGER}).maxTransportBytes,
+    Number.MAX_SAFE_INTEGER);
+  const invalidLimits = [{ threads: 0 }, { maxRows: -1 }, { cancelWaitMs: -1 }, { memoryBytes: 0 },
+    ...[-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(maxCells => ({maxCells}))];
+  for (const invalid of invalidLimits) {
     await assert.rejects(provisionComputeDatabase({ ...limits, ...invalid }, {
       started() { events.push('started'); },
       settled(value: unknown) { events.push(value); },

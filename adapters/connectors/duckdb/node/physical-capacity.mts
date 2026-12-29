@@ -21,21 +21,3 @@ export function sourceTransportLimits(limits: LimitInput, maxChunkRows: number, 
       maxSingleRowBytes: Math.min(limits.maxSingleRowBytes, maxChunkBytes),
     })});
 }
-
-export type DuckDBCapacityRuntime = Readonly<{
-  duckdbNodeCapacityQuote(memory: bigint, transfer: bigint, cells: bigint, columns: bigint,
-    parameters: bigint, sql: bigint, chunkRows: bigint, chunkBytes: bigint,
-    singleton: bigint, containers: bigint): readonly [bigint, bigint] | readonly [];
-}>;
-
-export function computePhysicalCapacity(limits: LimitInput, moon: DuckDBCapacityRuntime) {
-  limits = validateLimits(limits);
-  const databaseBytes = BigInt(limits.memoryBytes!);
-  const transferBytes = BigInt(limits.maxTransportBytes!);
-  const [scratchBytes, executionBytes] = moon.duckdbNodeCapacityQuote(databaseBytes, transferBytes,
-    BigInt(limits.maxCells!), BigInt(limits.maxColumns!), BigInt(limits.maxParameters!),
-    BigInt(limits.maxSqlBytes!), BigInt(limits.maxChunkRows ?? 0), BigInt(limits.maxChunkBytes ?? 0),
-    BigInt(limits.maxSingleRowBytes ?? 0), BigInt(limits.maxContainerBytes ?? 0));
-  if (scratchBytes === undefined || executionBytes === undefined) throw new DuckDBTransportError('InvalidLimits');
-  return Object.freeze({databaseBytes, scratchBytes, executionBytes, transferBytes});
-}

@@ -372,15 +372,14 @@ consume exact checked inputs. The separate strategy contribution loads these
 ports when selected. Each fixed task uses a source-isolated Compute database
 and finishes validation before materializing the result.
 
-The common DAG start (not only the Node wrapper) reserves `maxTransportBytes` and an execution envelope
-against that ledger before DB creation. `computePhysicalCapacity(limits)` from
-`physical-capacity.mjs` supplies the same envelope to planning and dispatch:
-configured `memoryBytes`, plus eight bytes per permitted UTF-8 transport byte,
-256 bytes per permitted cell/column/parameter entry, and four bytes per permitted
-SQL byte. These are explicit Host allowances for serialization and container
-capacity, not measured V8 heap/RSS or an OS sandbox. All contributing quantities
-are checked transport ceilings, not unchecked estimates. A returned Compute's
-`physicalCapacity` separates DB and scratch reservations from transferred usage.
+The common MoonBit Host reserves the transport and execution envelopes against
+the ledger before opening the database. The execution estimate from
+[the shared capacity function](../../../../src/connectors/duckdb/host/node_capacity.mbt)
+includes configured database memory and scratch for serialization, containers,
+and SQL. Without both batch bounds, scratch uses the cumulative byte and cell
+ceilings. With both bounds, it uses the selected frame, accounts for a larger
+allowed singleton, and uses the explicit container ceiling or includes one
+pinned Neo vector. These are Host allowances, not measured process memory.
 Receiver-retained MoonBit results use a separate pre-reserved envelope derived by
 the product MoonBit configuration from its actual retained-node/text, output-row
 and completion-metadata limits. `physicalCapacity.retentionBytes` reports that
