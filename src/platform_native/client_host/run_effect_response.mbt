@@ -151,6 +151,22 @@ fn NativeClientRunJournal::require_effect_dispatch_locked(
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
+  confirm_effect_dispatch_original(dispatch, record, ledger_write~)
+}
+
+///|
+// Both the owned dispatch and its same-transaction Submission lookup validate
+// the same dispatch against the actual Run they just admitted.
+fn confirm_effect_dispatch_original(
+  dispatch : NativeClientEffectDispatchClaim,
+  record : NativeClientRunRecord,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
+) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
+  guard @host.client_request_identity_relation(dispatch.request, record.request)
+    is SameRequest &&
+    dispatch.dispatching.state is @effect.Dispatching else {
+    return Err(CustodyLost)
+  }
   guard record.checkpoint is Some(checkpoint) &&
     checkpoint.artifact.checkpoint_cid == dispatch.checkpoint_cid &&
     checkpoint.resolution_cid == Some(dispatch.resolution_cid) &&

@@ -737,7 +737,11 @@ test "closed Checkpoint metadata keeps one epoch clock ACK without another metad
   host.epoch.begin_operation(false)
   host.journal.operation_active = true
   host.journal.operation_record = Some(original)
-  for _ in 0..<3 {
+  for index in 0..<3 {
+    if index == 1 {
+      // Keep the already admitted Submission/Run relationship on this Read.
+      host.journal.operation_record = None
+    }
     let value = host
       .lookup_submitted_checkpoint_metadata_with_operations(
         epoch_test_crypto(),

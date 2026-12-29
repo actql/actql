@@ -81,7 +81,9 @@ fn file_receipt_fixture_work(
     .open_database(directory + "/client-file-receipt.sqlite3", 65536L)
     .unwrap_or_else(() => abort("file SQLite database"))
   let calls : Array[String] = []
-  let routed = if binding_case == 3 {
+  let measured = binding_case == 0 || binding_case == 3
+  let response_prefix = if binding_case == 3 { 8 } else { 0 }
+  let routed = if measured {
     Some({
       ..journal_test_operation_access(original_database, calls),
       construction: OriginalConstruction((_, _, _) => {
@@ -96,6 +98,7 @@ fn file_receipt_fixture_work(
     "client-file-receipt",
     file=true,
     original_database=Some(original_database),
+    response_prefix~,
     operations=routed,
   )
   let access = routed.unwrap_or_else(() => standalone_journal_access(database))
@@ -311,6 +314,86 @@ fn file_receipt_fixture_work(
     )
     is Err(CustodyLost),
   )
+  let scope = @host.client_request_scope_cid(dispatch.request)
+  let before_run = database.read("client_runs", scope).unwrap()
+  let before_witness = database.read("client_effect_custody", scope).unwrap()
+  if binding_case == 3 {
+    // Refuse the body only after both rows were written in the original
+    // transaction. A witness for an unobserved pair must never survive.
+    let staged_body = Ref(false)
+    let missing_body = {
+      ..access,
+      insert: (table, key, bytes) => {
+        (access.insert)(table, key, bytes).map(revision => {
+          if table == "client_effect_response_bytes" {
+            staged_body.val = true
+          }
+          revision
+        })
+      },
+      reads: {
+        ..access.reads,
+        read_bounded: (table, key, limit) => {
+          if staged_body.val && table == "client_effect_response_bytes" {
+            Err(@sqlite.NotFound)
+          } else {
+            (access.reads.read_bounded)(table, key, limit)
+          }
+        },
+      },
+    }
+    assert_true(
+      journal.record_effect_file_response_with_operations(
+        dispatch,
+        preview,
+        0,
+        0,
+        locator,
+        key,
+        operation,
+        ack,
+        outcome,
+        () => true,
+        4096,
+        missing_body,
+      )
+      is Err(CustodyLost),
+    )
+    assert_true(staged_body.val)
+    for table in ["client_effect_response_meta", "client_effect_response_bytes"] {
+      assert_true(
+        database.read(table, dispatch.dispatching.cid) is Err(@sqlite.NotFound),
+      )
+    }
+    let run = database.read("client_runs", scope).unwrap()
+    let witness = database.read("client_effect_custody", scope).unwrap()
+    assert_eq(run.revision, before_run.revision)
+    assert_eq(run.body, before_run.body)
+    assert_eq(witness.revision, before_witness.revision)
+    assert_eq(witness.body, before_witness.body)
+    assert_true(dispatch.ledger_tip.val is None)
+  }
+  if measured {
+    // Isolate the hot ACK cost from the first admission or the deliberate
+    // rollback above. The loan must retain the original physical witness.
+    journal
+    .with_effect_ledger_write(
+      dispatch.ledger_tip,
+      dispatch.dispatching.logical_item_locator_cid,
+      access,
+      write => {
+        journal
+        .require_effect_dispatch_locked(
+          dispatch,
+          reads=Some(access.reads),
+          ledger_write=Some(write),
+        )
+        .map(_ => ())
+      },
+    )
+    .unwrap()
+  }
+  let first_ack_call = calls.length()
   journal
   .record_effect_file_response_with_operations(
     dispatch,
@@ -343,6 +426,30 @@ fn file_receipt_fixture_work(
     access,
   )
   .unwrap()
+  if measured {
+    let selected_read = "read-bounded:client_effect_response_meta:" +
+      dispatch.dispatching.cid
+    let historical_responses = calls[first_ack_call:]
+      .iter()
+      .filter(call => {
+        call.has_prefix("read-bounded:client_effect_response_meta:") &&
+        call != selected_read
+      })
+      .count()
+    assert_eq(historical_responses, 0)
+    println(
+      "local ACK rows=\{response_prefix + 1} historical response reads=\{historical_responses}",
+    )
+  }
+  let acknowledged = database.read("client_runs", scope).unwrap()
+  let witness = database.read("client_effect_custody", scope).unwrap()
+  assert_eq(acknowledged.revision, before_run.revision + 1L)
+  assert_eq(witness.revision, before_witness.revision + 1L)
+  let restored = journal.lookup(dispatch.request, true).unwrap()
+  guard restored is Retained(record) else { fail("missing acknowledged Run") }
+  let expected = effect_ledger_custody_with_responses(database, record).unwrap()
+  assert_eq(witness.body, expected.0)
+  assert_eq(witness.revision, expected.1)
   // The HTTP facade cannot invent a status or credential use for this record.
   assert_true(
     journal.effect_row_response(dispatch, () => true, 4096)

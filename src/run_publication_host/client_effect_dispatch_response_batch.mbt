@@ -226,7 +226,7 @@ fn[E] prepare_effect_ledger_batch_response(
     guard index.response_suffix(ordinal, digest) is Some(next) else {
       return Err(changed)
     }
-    evidence_ordinal = Int32::max(ordinal, index.last_evidence)
+    evidence_ordinal = ordinal
     suffix = next
     pending.push(dispatch.cid)
     (
@@ -330,10 +330,7 @@ fn[E] prepare_effect_ledger_batch_response(
   // It becomes visible to another operation after the physical commit.
   if progress is Some((index, _)) {
     let dispatch = dispatches[0]
-    index.responses[dispatch.cid] = (dispatch, digest)
-    index.last_evidence = evidence_ordinal
-    index.suffix = suffix
-    index.revision += 1L
+    index.advance_response_evidence(dispatch, digest, suffix, evidence_ordinal)
   }
   Ok(
     Some(

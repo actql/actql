@@ -16,12 +16,23 @@ fn Database::write_record(
       return Err(Physical("Local Journal transaction is fenced"))
     }
     journal.note_mutation_attempt()
-    return (journal.connection.mutate_record)(
+    let result = (journal.connection.mutate_record)(
       mutation,
       { namespace_name, key, },
       body,
       extent.unwrap_or(journal.max_body_bytes),
     )
+    if result is Ok(_) &&
+      mutation is @batch.ReplaceRecord(_) &&
+      @host.client_journal_snapshot_invalidation(Some(namespace_name))
+      is @host.EpochCustodyRow &&
+      key == "authority" &&
+      journal.mutation_attempt < 9223372036854775807L {
+      journal.acknowledged_epoch_updates = Some(
+        journal.acknowledged_epoch_updates.unwrap_or(0L) + 1L,
+      )
+    }
+    return result
   }
   self.legacy_write_record(namespace_name, key, body, mutation, extent)
 }

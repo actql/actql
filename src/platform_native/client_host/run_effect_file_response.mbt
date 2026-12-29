@@ -375,9 +375,14 @@ fn NativeClientRunJournal::record_effect_local_response_with_operations(
   }
   let reads = Some(operations.reads)
   let { metadata, body, .. } = stored
-  self.transaction_with_reads(
-    () => {
-      let record = match self.require_effect_dispatch_locked(dispatch, reads~) {
+  self.with_effect_ledger_write(
+    dispatch.ledger_tip,
+    dispatch.dispatching.logical_item_locator_cid,
+    operations,
+    write => {
+      let ledger_write = Some(write)
+      let record = match
+        self.require_effect_dispatch_locked(dispatch, reads~, ledger_write~) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -408,12 +413,16 @@ fn NativeClientRunJournal::record_effect_local_response_with_operations(
           cid,
           reads~,
         ) {
-        Ok(Some(prior)) if prior.metadata == metadata && prior.body == body =>
+        Ok(Some(prior)) if prior.metadata == metadata &&
+          prior.body == body &&
+          write.progress is Some(progress) &&
+          progress.confirms_response(dispatch.dispatching, prior.metadata) =>
           return Ok(())
         Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))
         Err(issue) => return Err(issue)
         Ok(None) => ()
       }
+      let original_version = operations.reads.effect_version().unwrap_or(None)
       if !current() {
         return Err(AuthorizationDenied)
       }
@@ -428,8 +437,48 @@ fn NativeClientRunJournal::record_effect_local_response_with_operations(
         Ok(value) => value
         Err(issue) => return Err(Physical(issue))
       }
-      let before = match self.read_run_before_save(record, reads) {
+      let before = match
+        self.read_run_before_save(record, reads, ledger_write~) {
         Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      // Authority callbacks can observe other Journal rows. Re-admit the
+      // original witness before staging anything if the physical version or
+      // its independent custody row no longer matches the borrowed prefix.
+      if !(original_version is Some(version) &&
+        operations.reads.effect_version() is Ok(Some(actual)) &&
+        actual == version &&
+        write.custody is Some(original) &&
+        original.revision == prior.revision &&
+        original.body == prior.body) {
+        write.progress = None
+        write.custody = None
+        match
+          confirm_effect_ledger_custody(
+            self.database,
+            record,
+            reads~,
+            ledger_write~,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+      guard write.progress is Some(progress) &&
+        write.custody is Some(custody) &&
+        custody.revision == prior.revision &&
+        custody.body == prior.body &&
+        progress.response_pending(dispatch.dispatching) else {
+        return Err(CustodyLost)
+      }
+      match
+        prepare_native_effect_ledger_progress(
+          run_metadata_construction(self.database, reads),
+          write.count,
+          0,
+          1,
+        ) {
+        Ok(_) => ()
         Err(issue) => return Err(issue)
       }
       for
@@ -449,10 +498,33 @@ fn NativeClientRunJournal::record_effect_local_response_with_operations(
           Err(issue) => return Err(Physical(issue))
         }
       }
-      let (witness, _) = match
-        effect_ledger_custody_with_responses(self.database, record, reads~) {
-        Ok(value) => value
+      let saved = match
+        read_client_effect_response_record(
+          self.database,
+          dispatch.request,
+          cid,
+          reads~,
+        ) {
+        Ok(Some(saved)) if saved.metadata == metadata && saved.body == body =>
+          saved
+        Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
+      }
+      match
+        require_client_effect_response_binding(
+          record,
+          dispatch.dispatching,
+          saved,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      guard record.effect_witness_checkpoint() is Some(checkpoint) &&
+        progress.append_saved_response(dispatch.dispatching, saved.metadata) &&
+        progress.witness(record.request, record.definition, checkpoint)
+        is Some(next) &&
+        next.revision == prior.revision + 1L else {
+        return Err(CustodyLost)
       }
       match
         compare_exchange_client_journal_value(
@@ -460,14 +532,15 @@ fn NativeClientRunJournal::record_effect_local_response_with_operations(
           "client_effect_custody",
           key,
           prior.revision,
-          witness,
+          next.body,
           operations,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(Physical(issue))
       }
-      self.save_observed_run(record, before, operations).map(_ => ())
+      self
+      .save_observed_run(record, before, operations, ledger_write~)
+      .map(_ => ())
     },
-    reads~,
   )
 }

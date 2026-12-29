@@ -32,6 +32,7 @@ priv struct PinnedJournal {
   max_body_bytes : Int64
   mut fenced : Bool
   mut mutation_attempt : Int64
+  mut acknowledged_epoch_updates : Int64?
   mut lookup_active : Bool
   mut store_original : NativeStoreOperationOriginal?
 }
@@ -48,6 +49,7 @@ pub fn use_pinned_local_journal(
     max_body_bytes,
     fenced: false,
     mutation_attempt: 0L,
+    acknowledged_epoch_updates: None,
     lookup_active: false,
     store_original: None,
   })
@@ -156,6 +158,27 @@ pub fn Database::read_data_version(
     })
   }
   self.legacy_read_data_version()
+}
+
+///|
+/// Version for admitted Effect data, separate from the epoch's own custody.
+/// Only acknowledged epoch watermark CAS operations on this handle are
+/// independent of the Effect rows. Foreign writes, uncertain attempts and
+/// saturation still force the caller to revalidate the Effect data.
+pub fn Database::read_effect_data_version(
+  self : Database,
+) -> Result[(Int64, Int64), NativeSqliteIssue] {
+  guard self is Pinned(journal) else { return self.read_data_version() }
+  self
+  .read_data_version()
+  .map(value => {
+    let (version, attempt) = value
+    if attempt == 9223372036854775807L {
+      value
+    } else {
+      (version, attempt - journal.acknowledged_epoch_updates.unwrap_or(0L))
+    }
+  })
 }
 
 ///|

@@ -296,6 +296,40 @@ fn ClientEffectLedgerProgress::response_suffix(
 }
 
 ///|
+fn ClientEffectLedgerProgress::advance_response_evidence(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+  digest : String,
+  suffix : String,
+  ordinal : Int32,
+) -> Unit {
+  self.responses[dispatch.cid] = (dispatch, digest)
+  self.last_evidence = Int32::max(ordinal, self.last_evidence)
+  self.suffix = suffix
+  self.revision += 1L
+}
+
+///|
+/// Extend the exclusively borrowed prefix after the same transaction has read
+/// back and validated the original saved response pair.
+pub fn ClientEffectLedgerProgress::append_saved_response(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+  metadata : Bytes,
+) -> Bool {
+  guard self.dispatch_index(dispatch) is Some(ordinal) &&
+    !self.responses.contains(dispatch.cid) else {
+    return false
+  }
+  let digest = @sha.hex(metadata)
+  guard self.response_suffix(ordinal, digest) is Some(suffix) else {
+    return false
+  }
+  self.advance_response_evidence(dispatch, digest, suffix, ordinal)
+  true
+}
+
+///|
 /// No saved pair existed for this exact dispatch at prefix admission.
 pub fn ClientEffectLedgerProgress::response_pending(
   self : Self,

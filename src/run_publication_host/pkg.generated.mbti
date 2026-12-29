@@ -5242,6 +5242,7 @@ pub struct ClientEffectLedgerProgress {
   // private fields
 }
 pub fn ClientEffectLedgerProgress::append_receipt(Self, @effect_application.EffectLedgerEntry, @effect_application.EffectLedgerEntry, @run_publication.PublicationContract, Bytes) -> Array[@effect_application.EffectLedgerEntry]?
+pub fn ClientEffectLedgerProgress::append_saved_response(Self, @effect_application.EffectLedgerEntry, Bytes) -> Bool
 pub fn ClientEffectLedgerProgress::append_unknown(Self, @effect_application.EffectLedgerEntry, @effect_application.EffectLedgerEntry) -> Array[@effect_application.EffectLedgerEntry]?
 pub fn[E] ClientEffectLedgerProgress::confirm_heads(Self, String, (String) -> Result[@effect_application.EffectLedgerEntry, E], E) -> Result[Unit, E]
 pub fn ClientEffectLedgerProgress::confirms_response(Self, @effect_application.EffectLedgerEntry, Bytes) -> Bool

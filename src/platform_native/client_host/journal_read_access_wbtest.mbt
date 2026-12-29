@@ -52,9 +52,9 @@ fn journal_test_read_access(
       calls.push("schema")
       database.submitted_name_schema()
     },
-    read_data_version: () => {
+    read_effect_data_version: () => {
       calls.push("data-version")
-      database.read_data_version()
+      database.read_effect_data_version()
     },
     _observed_census: () => {
       calls.push("census")

@@ -25,7 +25,7 @@ priv struct NativeEffectLedgerWrite {
 fn NativeClientJournalReadAccess::effect_version(
   self : Self,
 ) -> Result[(UInt32, Int64)?, NativeClientRunJournalIssue] {
-  match (self.read_data_version)() {
+  match (self.read_effect_data_version)() {
     Ok((raw, attempt)) if attempt >= 0L && attempt < 9223372036854775807L =>
       Ok(
         @host.client_journal_physical_data_version(raw).map(version => {
@@ -96,9 +96,10 @@ fn[T] NativeClientRunJournal::with_effect_ledger_transaction(
 }
 
 ///|
-// A shared connection's mutation counter covers same-handle writes. SQLite's
-// data version covers another connection, including a changed middle slot
-// under an otherwise byte-identical Run. A miss goes through full admission.
+// The same handle observes Effect mutations independently of acknowledged
+// epoch advances. SQLite's data version still observes another connection,
+// including a changed middle slot under an otherwise byte-identical Run.
+// A miss goes through full admission.
 fn NativeEffectLedgerWrite::reuse_prefix(
   self : Self,
   key : String,

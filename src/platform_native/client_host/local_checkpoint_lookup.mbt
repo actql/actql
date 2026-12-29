@@ -147,6 +147,14 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
+  let journal = self.journal
+  let admitted_submission_run = if journal.operation_active &&
+    journal.operation_submission is Some((selected, Some(record))) &&
+    selected.reference.wire == reference.wire {
+    Some(record)
+  } else {
+    None
+  }
   let original = match
     self.journal.lookup_submitted_intent_with_operations(
       self.epoch,
@@ -207,8 +215,21 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
   }
   // Same admitted record after current; this is a projection, not a new
   // read, Allow or transaction ACK. OriginalRead supplies reads~ unchanged.
-  let journal = self.journal
-  if journal.operation_active && journal.operation_record is Some(_) {
+  fn admitted_run() -> NativeClientRunRecord? {
+    if journal.operation_record is Some(record) {
+      Some(record)
+    } else if admitted_submission_run is Some(original) &&
+      journal.operation_submission is Some((selected, Some(record))) &&
+      selected.reference.wire == reference.wire &&
+      physical_equal(record, original) {
+      // Reuse a Submission/Run relationship already admitted on this Read.
+      // A new lookup after invalidation must follow the ordinary path.
+      Some(record)
+    } else {
+      None
+    }
+  }
+  if journal.operation_active && admitted_run() is Some(_) {
     match journal.check_transaction_context(reads~) {
       Ok(_) => ()
       Err(issue) => return Err(Journal(issue))
@@ -223,7 +244,7 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
       !journal.fenced &&
       !journal.transaction_active &&
       !journal.publication_read_locked &&
-      journal.operation_record is Some(record) &&
+      admitted_run() is Some(record) &&
       @host.client_request_identity_relation(record.request, request) ==
       @host.SameRequest {
       // Only immutable fields and a stored identity getter follow current.
@@ -294,6 +315,7 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
   NativeClientOriginalCheckpointLookupIssue,
 ] {
   let journal = self.journal
+  let reads = operations.reads
   let publication = match original {
     ResumeCheckpoint(owner) => {
       if !physical_equal(self, owner.host) ||
@@ -367,8 +389,11 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
       Err(issue) => return Err(Journal(Epoch(issue)))
     }
   }
-  let submitted = match
-    journal.retained_submission(reference, reads=Some(operations.reads)) {
+  let cached_submission = journal.operation_active &&
+    journal.operation_submission is Some((saved, _)) &&
+    saved.reference.wire == reference.wire
+  let (submitted, selected_run) = match
+    journal.retained_submission_with_run(reference, reads=Some(reads)) {
     Ok(Some(value)) => value
     Ok(None) => return Err(UnresolvedHistory)
     Err(issue) => return Err(Journal(issue))
@@ -380,14 +405,13 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
     @host.SameRequest {
     return Err(Journal(ChangedIntent))
   }
-  let retained = fn() -> Result[
-    NativeClientRunRecord,
-    NativeClientRunJournalIssue,
-  ] {
+  let retained = fn(
+    admitted : NativeClientRunRecord?,
+  ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
     match original {
       ResumeCheckpoint(_) =>
         journal
-        .retained(request, reads=Some(operations.reads))
+        .retained(request, reads=Some(reads))
         .bind(record => {
           match record {
             Some(value) => Ok(value)
@@ -395,10 +419,13 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
           }
         })
       DispatchCheckpoint(dispatch) =>
-        journal.require_effect_dispatch_locked(dispatch)
+        match admitted {
+          Some(record) => confirm_effect_dispatch_original(dispatch, record)
+          None =>
+            journal.require_effect_dispatch_locked(dispatch, reads=Some(reads))
+        }
       PublicationCheckpoint(publisher) => {
-        let record = match
-          journal.retained(request, reads=Some(operations.reads)) {
+        let record = match journal.retained(request, reads=Some(reads)) {
           Ok(Some(value)) => value
           Ok(None) => return Err(CustodyLost)
           Err(issue) => return Err(issue)
@@ -414,7 +441,18 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
       }
     }
   }
-  let record = match retained() {
+  // A dispatch may project the same admitted state across the Account
+  // recheck below while the owned transaction has the same Effect version.
+  let dispatch_read_version = if original is DispatchCheckpoint(_) &&
+    physical_equal(reads.database, journal.database) {
+    reads.effect_version().unwrap_or(None)
+  } else {
+    None
+  }
+  // A fresh Submission lookup verified the witness in this transaction.
+  // A cached Submission may predate the Write's SQLite snapshot.
+  let admitted = if cached_submission { None } else { selected_run }
+  let record = match retained(admitted) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
@@ -428,10 +466,18 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
     journal.fenced {
     return Err(Journal(AuthorizationDenied))
   }
-  // The Account callback cannot retire this same dispatch or replace its row.
-  let current = match retained() {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
+  // A changed or unavailable version takes the existing full custody read
+  // after current authority, including the original dispatch and witness.
+  let current = if dispatch_read_version is Some(version) &&
+    reads.effect_version() is Ok(Some(actual)) &&
+    actual == version &&
+    !client_journal_transaction_fenced(journal.database, Some(reads)) {
+    record
+  } else {
+    match retained(None) {
+      Ok(value) => value
+      Err(issue) => return Err(Journal(issue))
+    }
   }
   guard current.checkpoint is Some(checkpoint) &&
     current.revision == record.revision &&

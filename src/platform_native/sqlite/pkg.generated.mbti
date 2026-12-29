@@ -82,6 +82,7 @@ pub fn Database::publication_read_evidence_scope_usage(Self, String, Int64, Int6
 pub fn Database::read(Self, String, String) -> Result[NativeJournalValue, NativeSqliteIssue]
 pub fn Database::read_capacity(Self, String, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
 pub fn Database::read_data_version(Self) -> Result[(Int64, Int64), NativeSqliteIssue]
+pub fn Database::read_effect_data_version(Self) -> Result[(Int64, Int64), NativeSqliteIssue]
 pub fn Database::read_exact_body_extent(Self, String, String, NativeJournalHeader) -> Result[NativeJournalValue, NativeSqliteIssue]
 pub fn Database::read_header(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn Database::read_local_journal_catalog(Self) -> Result[Int64, NativeSqliteIssue]

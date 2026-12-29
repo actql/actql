@@ -221,6 +221,7 @@ fn receipt_test_dispatch(
   table? : @effect.TableOperation,
   original_database~ : @sqlite.Database? = None,
   preview_wire_sink~ : (String) -> Unit = _ => (),
+  response_prefix~ : Int32 = 0,
   operations~ : NativeClientJournalOperationAccess? = None,
 ) -> (
   @sqlite.Database,
@@ -305,6 +306,36 @@ fn receipt_test_dispatch(
     )
     is Ok(Claimed(claim)) else {
     fail("receipt resume claim missing")
+  }
+  let access = operations.unwrap_or_else(() => {
+    standalone_journal_access(database)
+  })
+  for index in 0..<response_prefix {
+    let (locator, key, basis) = effect_row_test_binding(
+      request,
+      row="previous-response-" + index.to_string(),
+      preview=artifact.checkpoint.required_artifact_cid,
+    )
+    guard journal.record_effect_row_dispatch_with_operations(
+        claim,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1001L,
+        access,
+      )
+      is Ok(DispatchRecorded(dispatch)) else {
+      fail("missing previously dispatched row")
+    }
+    journal
+    .record_effect_row_response_with_operations(
+      dispatch,
+      response_test_value(),
+      4096,
+      access,
+    )
+    .unwrap()
   }
   let (preview, key) = receipt_test_preview(
     file~,

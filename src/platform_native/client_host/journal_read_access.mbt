@@ -20,7 +20,10 @@ priv struct NativeClientJournalReadAccess {
     Unit,
     @host.ClientJournalDecodingIssue,
   ])?
-  read_data_version : () -> Result[(Int64, Int64), @sqlite.NativeSqliteIssue]
+  read_effect_data_version : () -> Result[
+    (Int64, Int64),
+    @sqlite.NativeSqliteIssue,
+  ]
   run_definition_schema : () -> Result[Int32, @sqlite.NativeSqliteIssue]
   run_definition_key : (String) -> Result[String?, @sqlite.NativeSqliteIssue]
   read_evidence_schema : () -> Result[Int32, @sqlite.NativeSqliteIssue]

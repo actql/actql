@@ -427,7 +427,7 @@ fn saved_journal_decoder_execution_boundary(
       observed.val = Some(
         capture.with_original_journal_queries((host, queries) => {
           let reads = queries.access()
-          let version = (reads.read_data_version)().unwrap()
+          let version = reads.database.read_data_version().unwrap()
           let admit = (quote, construct) => {
             reached.val += 1
             let pressure = original.lend_metadata()
@@ -499,7 +499,7 @@ fn saved_journal_decoder_execution_boundary(
           restored
           .map(same => {
             same &&
-            (reads.read_data_version)() is Ok(current) &&
+            reads.database.read_data_version() is Ok(current) &&
             current == version
           })
           .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))

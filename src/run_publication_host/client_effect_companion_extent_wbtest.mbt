@@ -542,6 +542,15 @@ test "incremental Effect dispatch retains row history and matches one complete r
 
 ///|
 test "saved response progress respects out-of-order originals and reads only the selected body" {
+  for count in [1, 8, 32] {
+    let order = Array::makei(count, index => index)
+    check_saved_effect_response_read_cost(order)
+  }
+  check_saved_effect_response_read_cost([3, 0, 2, 1])
+}
+
+///|
+fn check_saved_effect_response_read_cost(order : Array[Int32]) -> Unit raise {
   let (original, _) = checkpoint_journal_test_original()
   let run = journal_encoding_original()
   let key = client_request_scope_cid(run.request)
@@ -560,7 +569,7 @@ test "saved response progress respects out-of-order originals and reads only the
   |> ignore
   guard retained is Some(progress) else { fail("missing working ledger") }
   let sent = []
-  for index in 0..<4 {
+  for index in 0..<order.length() {
     let claim = checkpoint_journal_dispatch_claim(
       run.request,
       checkpoint,
@@ -582,6 +591,18 @@ test "saved response progress respects out-of-order originals and reads only the
     checkpoint = { ..checkpoint, effect_ledger: entries, }
     sent.push(dispatch)
   }
+  let mut local_ack = None
+  client_effect_ledger_witness(
+    run.request,
+    run.definition,
+    checkpoint,
+    _ => Ok(None),
+    _ => Err(invalid),
+    invalid,
+    retain=Some(index => local_ack = Some(index)),
+  ).unwrap()
+  |> ignore
+  guard local_ack is Some(local_progress) else { fail("missing ACK ledger") }
   let records : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow] = Map([])
   let witness_key = { namespace_name: "client_effect_custody", key, }
   records[witness_key] = progress
@@ -620,7 +641,8 @@ test "saved response progress respects out-of-order originals and reads only the
       },
     )
   }
-  for index in [3, 0, 2, 1] {
+  let mut prior_response_reads = 0
+  for index in order {
     let dispatch = sent[index]
     let body = @utf8.encode("response-" + index.to_string())
     let prior = records[witness_key]
@@ -647,6 +669,7 @@ test "saved response progress respects out-of-order originals and reads only the
     let full = save(dispatch, body, true, false).unwrap().unwrap()
     touched.clear()
     let incremental = save(dispatch, body, true, true).unwrap().unwrap()
+    prior_response_reads += touched.filter(cid => cid != dispatch.cid).length()
     assert_eq(touched, [dispatch.cid])
     let next = incremental.exact_replacement.unwrap()
     assert_eq(next.body, full.exact_replacement.unwrap().body)
@@ -661,6 +684,24 @@ test "saved response progress respects out-of-order originals and reads only the
     }
     run_row = records[{ namespace_name: "client_runs", key, }]
     records[witness_key] = inventory_row(key, next.body, revision=next.revision)
+    let saved = read_client_effect_saved_response(
+        run.request,
+        dispatch.cid,
+        CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
+        client_effect_receipt_wire_limits(),
+        (namespace_name, key, _) => Ok(records.get({ namespace_name, key, })),
+        invalid,
+      )
+      .unwrap()
+      .unwrap()
+    assert_true(local_progress.response_pending(dispatch))
+    assert_true(local_progress.append_saved_response(dispatch, saved.metadata))
+    assert_false(local_progress.append_saved_response(dispatch, b"changed"))
+    let acknowledged = local_progress
+      .witness(run.request, run.definition, checkpoint)
+      .unwrap()
+    assert_eq(acknowledged.body, next.body)
+    assert_eq(acknowledged.revision, next.revision)
     let confirmed = progress
       .witness(run.request, run.definition, checkpoint)
       .unwrap()
@@ -685,4 +726,8 @@ test "saved response progress respects out-of-order originals and reads only the
       [dispatch.prior_entry_cid.unwrap(), dispatch.cid],
     )
   }
+  assert_eq(prior_response_reads, 0)
+  println(
+    "response rows=\{order.length()} historical response reads=\{prior_response_reads}",
+  )
 }
