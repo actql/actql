@@ -1199,20 +1199,24 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       return {wrapper, opened: saved.sqliteOpenCalls, foreignOpened: foreign.sqliteOpenCalls};
     }
     const protectedChecks: ProtectedCheck[] = [];
-    async function requireProtectedCheck(phase: string, file: string, selection?: CommandOptions) {
+    async function checkJoinedSource(phase: string, file: string, selection?: CommandOptions) {
       const observed = await cli(phase, ['check', file, '--format', 'json', '--json'], selection);
       const check = JSON.parse(observed.stdout) as CheckReport;
       assert.equal(check.outcome, 'completed');
-      assert.equal(check.report.verdict, 'undetermined');
-      assert.deepEqual(check.report.coverage, {
-        limits: [], unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}],
-      });
-      assert.deepEqual(check.report.runnable, {reasons: [{code: 'unresolved_protected'}], verdict: 'no'});
       assert.deepEqual(check.report.reasons, []);
       assert.deepEqual(observed.events, []);
       requireSends(0);
-      protectedChecks.push({phase, pid: observed.pid, firstClose: observed.firstClose,
-        verdict: check.report.verdict, coverage: check.report.coverage, runnable: check.report.runnable});
+      return {phase, pid: observed.pid, firstClose: observed.firstClose,
+        verdict: check.report.verdict, coverage: check.report.coverage, runnable: check.report.runnable};
+    }
+    async function requireProtectedCheck(phase: string, file: string, selection?: CommandOptions) {
+      const check = await checkJoinedSource(phase, file, selection);
+      assert.equal(check.verdict, 'undetermined');
+      assert.deepEqual(check.coverage, {
+        limits: [], unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}],
+      });
+      assert.deepEqual(check.runnable, {reasons: [{code: 'unresolved_protected'}], verdict: 'no'});
+      protectedChecks.push(check);
     }
     if (joinedFile) {
       assert(joined);
@@ -1220,7 +1224,11 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       delete (omittedView.stages[0].inputs.usage as {view?: string}).view;
       const omittedFile = 'joined-omitted-view.json';
       await write(join(project, omittedFile), omittedView);
-      await requireProtectedCheck('check-omitted-view', omittedFile);
+      // The admitted Catalog has exactly one usage view, visible to this Account.
+      const selected = await checkJoinedSource('check-omitted-view', omittedFile);
+      assert.equal(selected.verdict, 'verified');
+      assert.deepEqual(selected.coverage, {limits: [], unresolved: []});
+      assert.deepEqual(selected.runnable, {reasons: [], verdict: 'yes'});
       await unlink(join(project, omittedFile));
 
       // Adoption precedes Check on this independently scoped refused Account.
@@ -1234,6 +1242,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       requireSends(0);
       await write(join(deniedProject, 'joined.json'), joined.program);
       await requireProtectedCheck('check-denied-file-read', 'joined.json', deniedSelection);
+      await write(join(deniedProject, omittedFile), omittedView);
+      await requireProtectedCheck('check-denied-omitted-view', omittedFile, deniedSelection);
     }
     if (terminal) {
       assert(custodyOptions);
