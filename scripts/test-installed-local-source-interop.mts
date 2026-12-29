@@ -62,7 +62,8 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 const storeCase = selection === '--project-file-store' && extra.length === 1 &&
   (extra[0] === 'split-51-50' || extra[0] === 'keyed-1' || extra[0] === 'cli-82' || extra[0] === 'cli-101' ||
-    extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity')
+    extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity' ||
+    extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk')
   ? extra[0] : undefined;
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
@@ -5214,9 +5215,9 @@ try {
       }
     };
     const entries = ['cli', 'sdk'] as const;
-    if (storeCase === 'keyed-1') {
+    if (storeCase === 'keyed-1' || storeCase === 'keyed-1-cli') {
       const authored = projectFileStoreKeyedSource();
-      for (const entry of entries) {
+      for (const entry of storeCase === 'keyed-1-cli' ? ['cli'] as const : entries) {
         await check({kind: 'ordinary', entry, authored}, 'keyed-1', 'keyed-1');
       }
     } else if (storeCase === 'cli-82' || storeCase === 'cli-101') {
@@ -5243,10 +5244,11 @@ try {
         }
       }
     }
-    if (storeCase === undefined || storeCase === 'split-51-50') {
-      for (const entry of entries) {
-        await check({kind: 'split-listing', entry}, 'split-51-50', '51+50');
-      }
+    const splitEntries = storeCase === 'split-51-50-cli' ? ['cli'] as const
+      : storeCase === 'split-51-50-sdk' ? ['sdk'] as const
+      : storeCase === undefined || storeCase === 'split-51-50' ? entries : [];
+    for (const entry of splitEntries) {
+      await check({kind: 'split-listing', entry}, 'split-51-50', '51+50');
     }
     if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
   } else if (selection === '--joined-https-model-lease') {
