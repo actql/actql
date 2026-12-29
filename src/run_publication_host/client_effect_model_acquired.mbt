@@ -378,7 +378,16 @@ pub fn client_effect_model_acquired_scope_json(
 pub fn client_effect_model_acquired_direct_sources(
   value : ClientEffectModelAcquiredEvidence,
 ) -> Array[ClientEffectAcquiredEvidence] {
-  value.direct.copy()
+  if value.scope_imports.is_empty() {
+    return value.direct.copy()
+  }
+  // A prior Model can carry both imported ancestry and its own reads.
+  // Only the latter contributed their original relation to this Unit.
+  value.direct.filter(source => {
+    value.scope_relations.any(relation => {
+      physical_equal(relation, source.relation)
+    })
+  })
 }
 
 ///|

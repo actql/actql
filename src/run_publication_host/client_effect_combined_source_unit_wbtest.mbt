@@ -1860,6 +1860,9 @@ fn combined_source_unit_completed_fixture(
           )
           let restored = issue(1, None).unwrap()
           assert_true(physical_equal(restored.call_scope, rebound))
+          assert_true(
+            client_effect_model_acquired_direct_sources(restored).is_empty(),
+          )
           assert_eq(restored.invocation.cid, acquired.invocation.cid)
           assert_eq(
             restored.scope_imports[0].wire,
@@ -1899,6 +1902,11 @@ fn combined_source_unit_completed_fixture(
           assert_true(issue(1, None) is Ok(_))
         }
         assert_true(physical_equal(acquired.call_scope, scope))
+        // Both ancestors belong to the imported Unit, not to this Model.
+        assert_eq(acquired.direct.length(), 2)
+        assert_true(
+          client_effect_model_acquired_direct_sources(acquired).is_empty(),
+        )
         assert_eq(acquired.scope_imports.length(), 1)
         assert_true(physical_equal(acquired.scope_imports[0].input, imported))
         assert_eq(acquired.scope_relations.length(), 1)

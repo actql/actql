@@ -97,6 +97,27 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       append(kind, Some(cid), wire)
     }
   }
+  let append_source = fn(
+    acquired : @host.ClientEffectAcquiredEvidence,
+  ) -> Unit raise Error {
+    for (kind, wire) in @host.client_effect_acquired_dependency_bodies(acquired) {
+      append(
+        kind,
+        if kind == "request_values" {
+          Some(@host.client_effect_acquired_request_cid(acquired))
+        } else {
+          None
+        },
+        wire,
+      )
+    }
+    let catalog = @host.client_effect_acquired_catalog_bodies(
+        acquired, max_bytes, max_nodes, max_depth,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
+      .require_native_local_effect_proposal(report)
+    append_originals(catalog)
+  }
   let append_model_scope = fn(
     acquired : @host.ClientEffectModelAcquiredEvidence,
   ) -> Unit raise Error {
@@ -271,13 +292,22 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
             @publication.publication_contract_json(scope),
           )
         CompletedModel(evidence, previous, scan) => {
-          append_model_scope(previous)
-          guard @infer.preconsumer_model_unit_dependency_bodies(
+          guard @infer.preconsumer_model_unit_acquired_evidence(evidence)
+            is Some(original) &&
+            physical_equal(original, previous) &&
+            @infer.preconsumer_model_unit_dependency_bodies(
               evidence,
               outcome_scan=Some(scan),
             )
             is Some(previous_bodies) else {
             raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+          }
+          append_model_scope(original)
+          for
+            source in @host.client_effect_model_acquired_direct_sources(
+              original,
+            ) {
+            append_source(source)
           }
           append_originals(previous_bodies)
         }
@@ -304,25 +334,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     proposals._retained_direct_evidence
   }
   for acquired in source_evidence {
-    for (kind, wire) in @host.client_effect_acquired_dependency_bodies(acquired) {
-      append(
-        kind,
-        if kind == "request_values" {
-          Some(@host.client_effect_acquired_request_cid(acquired))
-        } else {
-          None
-        },
-        wire,
-      )
-    }
-    let catalog = @host.client_effect_acquired_catalog_bodies(
-        acquired, max_bytes, max_nodes, max_depth,
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
-      .require_native_local_effect_proposal(report)
-    for (kind, cid, wire) in catalog {
-      append(kind, Some(cid), wire)
-    }
+    append_source(acquired)
   }
   // Sibling Results remain retained for the COMPLETE Unit Manifest above.
   // They are not additional Effect sources or roots. Only dependencies of

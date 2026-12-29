@@ -399,6 +399,7 @@ test "a restored inline Source retains the live Model evidence before and after 
       prepared,
       Ref(true),
       0,
+      original_catalog=true,
     )
     let sources = admit_client_infer_composed_whole_sources(
       occurrence,
@@ -448,7 +449,33 @@ test "a restored inline Source retains the live Model evidence before and after 
       saved_scope=Some(saved),
     ).unwrap()
     assert_eq(resumed.invocation.wire, live.invocation.wire)
-    assert_eq(resumed.direct.length(), 1)
+    let catalog = client_effect_acquired_catalog_bodies(
+      live.direct[0],
+      100000,
+      10000,
+      100,
+    ).unwrap()
+    assert_false(catalog.is_empty())
+    for acquired in [live, resumed] {
+      let originals = client_effect_model_acquired_direct_sources(acquired)
+      assert_eq(originals.length(), 1)
+      let source = originals[0]
+      assert_true(physical_equal(source.identity, identity))
+      assert_true(physical_equal(source.invocation, acquired.invocation))
+      assert_eq(
+        client_effect_acquired_dependency_bodies(source),
+        client_effect_acquired_dependency_bodies(live.direct[0]),
+      )
+      assert_eq(
+        client_effect_acquired_catalog_bodies(source, 100000, 10000, 100).unwrap(),
+        catalog,
+      )
+      originals.clear()
+      assert_eq(
+        client_effect_model_acquired_direct_sources(acquired).length(),
+        1,
+      )
+    }
     assert_eq(
       @publication.publication_contract_json(resumed.scope),
       @publication.publication_contract_json(live.scope),
