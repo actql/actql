@@ -191,7 +191,7 @@ test "structural diagnostic paths are caller-owned and retention limits have no 
 test "forward Program producers retain the original reference location" {
   let (_, _, environment, _, limits) = public_input_fixture(generated=true)
   let text =
-    #|{"version":"actql/0.1","id":"forward","stages":[{"id":"s","steps":[
+    #|{"version":"actql/0.1","id":"forward","stages":[{"id":"s","inputs":{},"steps":[
     #|{"from":"future","take":1,"as":"early"},
     #|{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]},"as":"future"}],
     #|"results":{"r":{"from":"early"}}}],"results":{"r":{"from":{"stage":"s","result":"r"}}}}
