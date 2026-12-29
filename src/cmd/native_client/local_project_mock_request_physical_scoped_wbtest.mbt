@@ -3489,12 +3489,6 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
               match issue {
                 Proposal(cause) => @debug.to_string(cause)
                 UnitPublication(Evidence(cause)) => {
-                  let frontier = if state.proposals is Some(held) &&
-                    !held._retained_combined_source_units.is_empty() {
-                    "combined Result Artifact"
-                  } else {
-                    "combined Source Unit"
-                  }
                   let detail = if cause is Invocation(MissingUnit) &&
                     state.proposals is Some(held) &&
                     @strategy.captured_effect_input_at(held.inputs, 0)
@@ -3562,7 +3556,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
                   } else {
                     ""
                   }
-                  frontier + " " + @debug.to_string(cause) + detail
+                  "combined Source evidence " + @debug.to_string(cause) + detail
                 }
                 _ =>
                   command_preparation_cleanup_cause(
@@ -3578,13 +3572,6 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
           let proposals = state.proposals.unwrap()
           assert_eq(proposals.members.length(), 1)
           assert_eq(proposals.members[0].rows.length(), 1)
-          assert_eq(proposals._retained_combined_source_units.length(), 1)
-          let source_unit = proposals._retained_combined_source_units[0]
-          let (_, source_stage, source_count) = @run_host.client_effect_combined_source_unit_catalog_subject(
-            source_unit,
-          )
-          assert_eq(source_stage, 0)
-          assert_eq(source_count, 1)
           let effect_input = @strategy.captured_effect_input_at(
             proposals.inputs,
             0,
@@ -3598,12 +3585,28 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
             100000,
           ).unwrap()
           let producer = @strategy.captured_effect_result_import_producer(edge)
-          assert_eq(
-            @strategy.captured_effect_local_result_stage(producer),
-            source_stage,
+          let source_stage = @strategy.captured_effect_local_result_stage(
+            producer,
           )
-          assert_eq(proposals.import_observations.length(), 1)
-          assert_true(proposals.imports is Some(_))
+          assert_eq(source_stage, 0)
+          guard proposals.import_observations is [observation] &&
+            proposals.imports is Some(imported) &&
+            @json.parse(
+              @run_host.client_effect_result_import_observation_json(
+                observation,
+              ),
+            )
+            is Object(import_body) &&
+            import_body.get("result_artifact_cid") is Some(String(producer_cid)) else {
+            fail("expected one retained import of the original Source")
+          }
+          let invocation = proposals.invocation.unwrap()
+          assert_true(
+            physical_equal(
+              @run_host.client_effect_imported_invocation(imported),
+              invocation,
+            ),
+          )
           assert_true(
             @run_host.issue_client_effect_imported_evidence(
               prepared,
@@ -3649,23 +3652,83 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
           }
           assert_eq(proposals._retained_direct_source_manifests.length(), 1)
           let source_manifest = proposals._retained_direct_source_manifests[0]
+          guard source_artifacts.filter(artifact => {
+              @run_host.client_effect_local_result_artifact_cid(artifact) ==
+              producer_cid
+            })
+            is [source_artifact] else {
+            fail("expected the unique Source artifact named by the import")
+          }
+          let source_invocation = @run_host.client_effect_local_artifact_invocation(
+            source_artifact,
+          )
+          assert_true(
+            @run_host.client_effect_local_invocation_matches(
+              source_invocation, prepared, source_stage,
+            ),
+          )
+          guard direct.observations is [source_observation] &&
+            @json.parse(
+              @run_host.client_effect_local_invocation_json(source_invocation),
+            )
+            is Object(source_invocation_body) else {
+            fail("expected the original single Source observation")
+          }
+          assert_eq(
+            source_invocation_body.get("observation_cids"),
+            Some(
+              Json::array([
+                Json::string(
+                  @publication.run_evidence_value_identity(source_observation),
+                ),
+              ]),
+            ),
+          )
+          let facts = @planning.query_requirement_source_evidence_facts(
+            requirement,
+          ).unwrap()
+          let (request_cid, _, _) = @planning.query_material_cids(
+            @planning.query_requirement_material(requirement),
+          )
+          let expected_scope = @publication.issue_single_source_acquisition_scope(
+            facts.source_contract_cid,
+            request_cid,
+            16384,
+            1024,
+            20,
+          ).unwrap()
+          assert_eq(
+            @run_host.client_effect_imported_scope_json(imported),
+            @publication.publication_contract_json(expected_scope),
+          )
           assert_true(
             @run_host.client_effect_local_manifest_matches(
-              source_manifest,
-              prepared,
-              @run_host.client_effect_combined_source_unit_invocation(
-                source_unit,
-              ),
-              source_artifacts,
+              source_manifest, prepared, source_invocation, source_artifacts,
             ),
           )
           assert_true(
             @run_host.client_effect_local_manifest_matches(
               proposals._retained_local_manifest.unwrap(),
               prepared,
-              proposals.invocation.unwrap(),
+              invocation,
               effect_artifacts,
             ),
+          )
+          let checked_import = @run_host.issue_client_effect_result_import_observation(
+            prepared,
+            proposals.inputs,
+            edge,
+            source_manifest,
+            source_artifact,
+            16384,
+            1024,
+            20,
+          ).unwrap()
+          assert_eq(
+            @run_host.client_effect_result_import_observation_cid(
+              checked_import,
+            ),
+            @run_host.client_effect_result_import_observation_cid(observation),
           )
           assert_true(
             @run_host.issue_client_effect_result_import_observation(
@@ -4557,7 +4620,6 @@ fn LocalNativeMockEffectPlan::build_mock_effect_computation(
     limits,
     max_bytes,
     report,
-    direct_sources=state.direct_sources,
     managed_run~,
   ) catch {
     Unavailable => stop("LocalOriginalEffectComputationUnavailable")
