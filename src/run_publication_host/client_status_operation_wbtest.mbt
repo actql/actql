@@ -464,3 +464,94 @@ async test "cancelling status after an issued write preserves its acknowledged o
     assert_eq(fixture.original().run.unwrap().revision, 3L)
   }
 }
+
+///|
+test "a funded status update returns the same large accepted intent from the saved successor" {
+  let fixture = status_contract_fixture()
+  let prior = fixture.original()
+  let input = "{\"input\":{\"format\":\"sql\",\"text\":\"SELECT 1 " +
+    " ".repeat(300000) +
+    "\"},\"kind\":\"aql\",\"parameters\":null}"
+  let intent = prepare_client_submitted_intent(input, 400000, 64, 8).unwrap()
+  let record = { ..prior.record, intent, }
+  let body = client_submitted_intent_journal_row_body(
+    record.reference.wire,
+    intent,
+    run_admission=record.run_admission,
+    run_state_original=record.run_state_original,
+    run_state_observation=record.run_state_observation,
+    before_construction=Some((_, _, _) => Ok(())),
+  ).unwrap()
+  let large = { ..prior, record, submission: { ..prior.submission, body, }, }
+  let at = "2026-10-21T00:00:02.000Z"
+  let state = @publication.issue_succeeded_run_state(
+    "saved-manifest-fixture",
+    at,
+    ["answer"],
+    [{ name: "answer", state: Available, reason: ConfirmedPresent, }],
+    [at],
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let mut calls = 0
+  let refuse_growth = (_, _) => {
+    calls += 1
+    calls == 1
+  }
+  assert_true(
+    prepare_client_run_state_storage_update(
+      large,
+      large,
+      fixture.definition,
+      Some(fixture.manifest),
+      state,
+      refuse_growth,
+      project_control=true,
+    )
+    is Err(Encoding(CapacityExceeded)),
+  )
+  assert_eq(calls, 2)
+  let storage = prepare_client_run_state_storage_update(
+      large,
+      large,
+      fixture.definition,
+      Some(fixture.manifest),
+      state,
+      (_, _) => true,
+      project_control=true,
+    )
+    .unwrap()
+    .unwrap()
+  let (key, before, after, bytes) = client_saved_run_state_update_row(
+    storage.update,
+  )
+  assert_eq(key, prior.submission.key)
+  assert_eq(after, before + 1L)
+  assert_true(bytes.length() > CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
+  let saved = read_client_saved_submission(
+      record.reference,
+      (table, selected) => {
+        if table == "client_submitted_intents" && selected == key {
+          return Ok(Some({ key, revision: after, body: bytes, }))
+        }
+        inventory_read(fixture.rows, table, selected)
+      },
+      _ => Ok({ ..saved_snapshot_run(), definition: fixture.definition, }),
+      "fixture custody",
+      before_construction=Some(_ => Ok(())),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(saved.record.intent, intent)
+  let saved_run = saved.run.unwrap()
+  let prior_run = prior.run.unwrap()
+  assert_eq(saved_run.key, prior_run.key)
+  assert_eq(saved_run.revision, prior_run.revision)
+  assert_eq(saved_run.body, prior_run.body)
+  status_contract_assert(
+    saved.state_original.unwrap().resolve().unwrap().state_wire(),
+    8L,
+    true,
+  )
+}

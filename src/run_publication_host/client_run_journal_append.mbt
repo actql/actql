@@ -425,14 +425,15 @@ fn[E] require_client_captured_task_preparing_row(
 
 ///|
 // The File assembler has already selected its checked metadata. Meter the
-// three existing row codecs before retaining any successor. Their ordinary
-// 131072/262144 limits remain in their unchanged encoder entrances.
+// three existing row codecs before retaining any successor. The funded
+// Ready writer borrows the original Preparing extent and admission headroom.
 fn client_first_file_journal_rows_capacity(
   snapshot : ClientSavedSubmissionSnapshot,
   definition : @publication.PublicationContract,
   local_policy : String?,
   observation : String?,
   publication_policy : String,
+  ready_bytes : Int64,
 ) -> (Int64, Int64)? {
   let record = snapshot.record
   let reference = client_submission_reference_record_wire(record.reference)
@@ -441,7 +442,6 @@ fn client_first_file_journal_rows_capacity(
     @publication.run_definition_run_id(definition) is Ok(run_id) else {
     return None
   }
-  let intent = client_submitted_intent_wire(record.intent)
   // The request identity and run-admission wire keep their separate bounded
   // existing writers. Six bytes per borrowed UTF-16 unit covers JSON quoting.
   let run_fields = @publication.publication_contract_json(definition)
@@ -453,11 +453,6 @@ fn client_first_file_journal_rows_capacity(
     4096L +
     71L
   let run_bytes = Int64::min(131072L, 512L + 6L * run_fields)
-  let ready_bytes = Int64::min(
-    262144L,
-    512L +
-    6L * (intent.length().to_int64() + reference.length().to_int64() + 8192L),
-  )
   guard @encode.text_writer_construction_inventory(run_bytes.to_int(), 32, 4)
     is Some(run) &&
     @encode.text_writer_construction_inventory(ready_bytes.to_int(), 16, 2)
@@ -664,6 +659,12 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
   guard policy_root.val is Some(publication_policy_root) else {
     return Err(InvalidOriginal)
   }
+  // Preparing already holds the exact escaped Submission field. The first
+  // Ready adds the bounded admission wire and its fixed state marker.
+  let ready_bytes = Int64::min(
+    CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+    preparing.body.length().to_int64() + 6L * 8192L + 128L,
+  )
   let run = match
     project_client_run_journal_append(
       request,
@@ -696,6 +697,7 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
             policy,
             observation,
             task_materials.publication_policy_originals,
+            ready_bytes,
           )
           is Some((retained, scratch)) else {
           return Err(CapacityExceeded)
@@ -714,6 +716,8 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
       preparing.revision,
       InitializeSavedObservation,
       restart_cid=record.restart_cid,
+      backed_extent=Some(ready_bytes.to_int()),
+      before_construction=Some((_, _, _) => Ok(())),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))

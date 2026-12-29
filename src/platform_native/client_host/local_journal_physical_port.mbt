@@ -441,7 +441,17 @@ let native_local_journal_physical_port : @host.ClientJournalPhysicalPort[
   },
   remove_exact: (store, key, revision, body) => {
     store.physical_sql(() => {
-      store.database.remove_exact(key.namespace_name, key.key, revision, body)
+      store.database.remove_exact(
+        key.namespace_name,
+        key.key,
+        revision,
+        body,
+        body_extent=if key.namespace_name == "client_submitted_intents" {
+          Some(body.length().to_int64())
+        } else {
+          None
+        },
+      )
     })
   },
   capacity_usage: (store, table) => {

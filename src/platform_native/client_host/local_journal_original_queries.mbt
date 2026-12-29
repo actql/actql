@@ -867,7 +867,15 @@ fn NativeLocalJournalReadQueries::stage_journal_write_plan(
     replacement => {
       (self.invalidate_snapshot)(Some(replacement.original.namespace_name))
       let result = self.physical_sql(() => {
-        self.database.replace_pinned_journal_exact_record(replacement)
+        self.database.replace_pinned_journal_exact_record(
+          replacement,
+          body_extent=if replacement.original.namespace_name ==
+            "client_submitted_intents" {
+            Some(replacement.body.length().to_int64())
+          } else {
+            None
+          },
+        )
       })
       match result.map_err(issue => issue.sqlite_issue()) {
         Ok(_) => Ok(())

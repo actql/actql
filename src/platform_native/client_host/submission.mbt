@@ -28,6 +28,7 @@ pub fn check_native_client_submission_journal_capacity(
   prepared : NativeClientPreparation,
   reference : NativeClientSubmissionReference,
   intent : @host.ClientSubmittedIntent,
+  max_retained_intent_bytes : Int64,
 ) -> Result[Unit, @host.ClientJournalEncodingIssue] {
   match prepared {
     Computation(prepared) =>
@@ -36,12 +37,14 @@ pub fn check_native_client_submission_journal_capacity(
         reference.original,
         intent,
         node_status=false,
+        max_retained_intent_bytes~,
       )
     EffectComputation(prepared) =>
       @host.check_client_effect_submission_journal_capacity(
         prepared,
         reference.original,
         intent,
+        max_retained_intent_bytes~,
       )
   }
 }

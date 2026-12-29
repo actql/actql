@@ -8,6 +8,7 @@ pub fn check_client_submission_journal_capacity(
   intent : ClientSubmittedIntent,
   node_status~ : Bool,
   restart~ : Bool = false,
+  max_retained_intent_bytes~ : Int64,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
   let id = client_submission_reference_record_request_id(reference)
   guard prepare_source_free_client_request_identity(
@@ -32,6 +33,7 @@ pub fn check_client_submission_journal_capacity(
     request,
     node_status,
     restart,
+    max_retained_intent_bytes,
     model_outcome~,
   )
 }
@@ -43,6 +45,7 @@ pub fn check_client_effect_submission_journal_capacity(
   intent : ClientSubmittedIntent,
   node_status~ : Bool = false,
   restart~ : Bool = false,
+  max_retained_intent_bytes~ : Int64,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
   guard prepare_client_effect_request_identity(
       prepared,
@@ -60,6 +63,7 @@ pub fn check_client_effect_submission_journal_capacity(
     request,
     node_status,
     restart,
+    max_retained_intent_bytes,
     model_outcome=true,
   )
 }
@@ -72,20 +76,27 @@ fn measure_client_submission_capacity(
   request : ClientRequestIdentity,
   node_status : Bool,
   restart : Bool,
+  max_retained_intent_bytes : Int64,
   model_outcome~ : Bool,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
+  // The Journal charges the exact retained intent against the adopted
+  // cumulative budget. Escaping and the mutable state have their own
+  // encoding geometry and are funded by the original physical Write.
+  if intent.wire_bytes.to_int64() > max_retained_intent_bytes {
+    return Err(CapacityExceeded)
+  }
   let reference_wire = client_submission_reference_record_wire(reference)
   // Count the escaped intent once. Each row emitted below uses the very same
   // string slot with an empty value, whose two quotes remain in its count.
   let limit = try {
     let writer = @encode.measuring_writer(
-      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
+      CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES,
       2,
       1,
     )
     @encode.string_value(writer, client_submitted_intent_wire(intent))
     let (bytes, _, _) = @encode.finish_measurement_usage(writer)
-    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES - (bytes - 2)
+    CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES - (bytes - 2)
   } catch {
     @encode.OutputLimit => return Err(CapacityExceeded)
     _ => return Err(Encoding)

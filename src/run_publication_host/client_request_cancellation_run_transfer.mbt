@@ -386,7 +386,7 @@ pub fn client_request_cancellation_inventory_row_bound(
     CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE =>
       Some(CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES.to_int64())
     "client_submitted_intents" =>
-      Some(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
+      Some(CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
     CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE =>
       Some(CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES.to_int64())
     _ => None
@@ -492,7 +492,7 @@ fn[E] confirm_client_request_cancellation_inventory_transfer(
   let submitted = match read("client_submitted_intents", request_id) {
     Ok(Some(value)) if value.key == request_id &&
       value.revision >= 0L &&
-      value.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES => value
+      value.body.length() <= CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES => value
     Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
   }

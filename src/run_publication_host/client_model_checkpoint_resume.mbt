@@ -1138,7 +1138,7 @@ fn retain_model_resume_pre_dispatch_refusal(
     run.definition,
     None,
     state_wire,
-    row_construction_funded=true,
+    fund_submitted_row=Some(fund_saved_run_state_row(snapshot, fund)),
     control=Some(control),
   )
   .map_err(_ => ClientEffectResolutionOriginalIssue::InvalidOriginal)

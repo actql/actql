@@ -166,3 +166,43 @@ fn assert_submitted_decode_handoffs(
     assert_true(retained <= working)
   }
 }
+
+///|
+test "funded submission above the unfunded extent obeys the selected retention budget" {
+  let original = append_original_record()
+  let input = "{\"input\":{\"format\":\"sql\",\"text\":\"SELECT 1 " +
+    " ".repeat(300000) +
+    "\"},\"kind\":\"aql\",\"parameters\":null}"
+  let intent = prepare_client_submitted_intent(input, 400000, 64, 8).unwrap()
+  let rows = [
+    ("client_submitted_intent_custody", inventory_row("issued", b"0")),
+  ]
+  let quote = intent.wire_bytes.to_int64()
+  let append = available => {
+    prepare_client_submitted_journal_append(
+      original.reference,
+      intent,
+      @request_scope.Admissible,
+      8,
+      (table, cursor) => inventory_scan(rows, table, cursor),
+      (table, key) => inventory_read(rows, table, key),
+      _ => Err("unexpected retained row"),
+      _ => Err("unexpected Run"),
+      "original custody",
+      before_construction=Some((_, _, _) => Ok(())),
+      max_retained_intent_bytes=available,
+    )
+  }
+  assert_true(append(quote - 1L) is Err(CapacityExceeded))
+  guard append(quote) is Ok(Append(plan)) else {
+    fail("the selected budget must hold the exact retained intent")
+  }
+  let (_, bytes, _, _) = client_submitted_journal_append_rows(plan)
+  assert_true(bytes.length() > CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
+  let restored = decode_client_submitted_journal_row(
+    bytes,
+    before_construction=Some(_ => Ok(())),
+  ).unwrap()
+  assert_eq(restored.reference.wire, original.reference.wire)
+  assert_eq(restored.intent, intent)
+}

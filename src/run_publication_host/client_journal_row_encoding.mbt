@@ -376,6 +376,7 @@ pub fn client_submitted_intent_journal_row_body(
   preparation_checkpoint_cid~ : String? = None,
   preparation_problem~ : (String, String)? = None,
   restart_cid~ : String? = None,
+  backed_extent~ : Int32? = None,
   before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
@@ -478,16 +479,14 @@ pub fn client_submitted_intent_journal_row_body(
         )
         is Some(bound) &&
         bound > 0L &&
-        bound < 2147483519L else {
+        bound <= CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64() else {
         return Err(CapacityExceeded)
       }
-      // Funded status updates keep the same extent as the saved row.
-      let maximum = if run_state_original is Some(_) {
-        Int32::min(bound.to_int(), CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
-      } else {
-        bound.to_int()
+      let extent = backed_extent.unwrap_or(bound.to_int())
+      if extent <= 0 {
+        return Err(CapacityExceeded)
       }
-      (maximum, base)
+      (Int32::min(bound.to_int(), extent), base)
     }
   }
   try {

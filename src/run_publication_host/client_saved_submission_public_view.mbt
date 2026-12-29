@@ -187,15 +187,7 @@ pub fn client_saved_submission_preparation_failure_body(
     preparation_problem=Some(problem),
     restart_cid=original.restart_cid,
     before_construction~,
-  )
-  .bind(body => {
-    if body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES {
-      Ok(body)
-    } else {
-      Err(CapacityExceeded)
-    }
-  })
-  .map_err(_ => Encoding)
+  ).map_err(_ => Encoding)
 }
 
 ///|

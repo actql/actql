@@ -5,6 +5,11 @@ pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
 const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int32 = 262144
 
 ///|
+// The funded row codec takes Int32 byte counts and uses the existing
+// writer's addressable extent. This is not a retained-intent budget.
+const CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES : Int32 = 2147483518
+
+///|
 /// The first Node admission retains the exact Preparing row and the
 /// original compiler and Run facts. It has no public Submission outcome.
 struct ClientLocalNodeValuesAdmission {

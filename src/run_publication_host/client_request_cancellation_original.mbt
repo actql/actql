@@ -172,7 +172,7 @@ pub fn[E] read_client_request_cancellation_target(
     read(
       "client_submitted_intents",
       caller_request_id,
-      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+      CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
     ) {
     Ok(None) => return Ok(None)
     Ok(Some(row)) => row
@@ -180,7 +180,7 @@ pub fn[E] read_client_request_cancellation_target(
   }
   guard submission.key == caller_request_id &&
     submission.revision >= 0L &&
-    submission.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES &&
+    submission.body.length() <= CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES &&
     decode_client_submitted_journal_row(
       submission.body,
       before_construction=Some(fund_submission),

@@ -247,7 +247,7 @@ fn[E] prepare_client_submitted_journal_retirement(
     read(
       "client_submitted_intents",
       reference.request_id,
-      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+      CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
     ) {
     Ok(None) => return Ok(None)
     Ok(Some(row)) => row
@@ -389,7 +389,7 @@ pub fn[E] check_unresolved_client_submitted_restart(
     read(
       "client_submitted_intents",
       value.previous.request_id,
-      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+      CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
     ) {
     Ok(None) =>
       client_restart_prior_run_absent(value.previous, read, custody_lost)

@@ -83,7 +83,8 @@ type SavedPlan = {version: string; run_ref: unknown; plan_view: {
   };
 }};
 type RecordingMeta = Record<string, unknown> & {overflow: boolean};
-type NativeRunState = {version: string; status: string; run_id: string; result_availability: Record<string, unknown>};
+type NativeRunState = {version: string; status: string; run_id: string; result_availability: Record<string, unknown>;
+  control?: {physical_stop: string}};
 type NativeNamedFileReport = {version: string; run: NativeRunState; delivery_status: string;
   deliveries: {delivery_id: string; status: string; request: {result: string; result_cid: string};
     receipt?: {delivered_byte_count: number; delivered_sha256: string}; error?: {code: string}}[]};
@@ -1219,10 +1220,6 @@ export async function observeNativeInlineValuesJournalCapacity({project, cli, as
       schema: {x: {type: 'number', nullable: false}}, rows: [{x: 1}, {x: 2}],
     }}], results: {rows: {from: 'v', fields: ['x']}}}],
     results: {answer0: {from: {stage: 'main', result: 'rows'}}}});
-  const submit = async (padding: number, code = 0, source = program) => {
-    await writeFile(join(project, 'values.json'), ' '.repeat(padding) + source, {mode: 0o600});
-    return command(['run', 'values.json', '--format', 'json', '--json'], code);
-  };
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
   const observe = () => {
     const journal = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
@@ -1238,42 +1235,24 @@ export async function observeNativeInlineValuesJournalCapacity({project, cli, as
     } finally {journal.close();}
   };
 
-  await submit(0);
-  const baseline = observe();
-  assert.equal(baseline.submissions.length, 1);
-  // Reserve 19 digits for admission, 16 for each observation revision,
-  // and 10 for the control revision in both the saved state and its key.
-  const revisionHeadroom = 18 + 2 * 15 + 2 * 9;
-  const padding = 262144 - Number(baseline.submissions[0].bytes) - revisionHeadroom;
-  const atLimit = JSON.parse((await submit(padding)).stdout) as NativeRunState;
-  assert.equal(atLimit.status, 'succeeded');
-  const atBoundary = observe();
-  assert.equal(atBoundary.submissions.length, 2);
-  assert.equal(atBoundary.runs.length, 2);
-  assert.equal(atBoundary.committed.length, 2);
-  assert(atBoundary.submissions.some(row => row.bytes === 262144 - revisionHeadroom));
-  assert.equal(JSON.parse((await command(['status', atLimit.run_id, '--json'])).stdout).status, 'succeeded');
-  assert.deepEqual((await command(['result', atLimit.run_id, '--format', 'jsonl'])).stdout.trim().split('\n')
+  await writeFile(join(project, 'values.json'), ' '.repeat(262144) + program, {flag: 'wx', mode: 0o600});
+  const valuesRun = JSON.parse((await command(['run', 'values.json', '--format', 'json', '--json'])).stdout) as NativeRunState;
+  assert.equal(valuesRun.status, 'succeeded');
+  assert.equal(valuesRun.control?.physical_stop, 'confirmed');
+  const saved = observe();
+  assert.equal(saved.submissions.length, 1);
+  assert.equal(saved.runs.length, 1);
+  assert.equal(saved.committed.length, 1);
+  assert(Number(saved.submissions[0].bytes) > 262144);
+  await unlink(join(project, 'values.json'));
+  const cold = JSON.parse((await command(['status', valuesRun.run_id, '--json'])).stdout) as NativeRunState;
+  assert.equal(cold.run_id, valuesRun.run_id);
+  assert.equal(cold.status, 'succeeded');
+  assert.equal(cold.control?.physical_stop, 'confirmed');
+  assert.deepEqual((await command(['result', valuesRun.run_id, '--format', 'jsonl'])).stdout.trim().split('\n')
     .map(row => JSON.parse(row)), [{x: 1}, {x: 2}]);
-
-  const before = observe();
-  const refused = await submit(padding + 1, 1);
-  assert.equal(refused.stdout, '');
-  const problem = JSON.parse(refused.stderr);
-  assert.equal(problem.code, 'ACTQL_E_PREPARATION_LIMIT');
-  assert.match(problem.message, /262144-byte submission Journal/u);
-  assert.deepEqual(observe(), before);
-  const chained = JSON.parse(program);
-  chained.stages.push({id: 'consumer', inputs: {original: {result: {stage: 'main', result: 'rows'}}},
-    steps: [], results: {rows: {from: 'original', fields: ['x']}}});
-  chained.results.answer0.from.stage = 'consumer';
-  const chainedSource = JSON.stringify(chained);
-  assert.equal(JSON.parse((await submit(0, 0, chainedSource)).stdout).status, 'succeeded');
-  const chainBaseline = observe();
-  const refusedChain = await submit(padding, 1, chainedSource);
-  assert.equal(JSON.parse(refusedChain.stderr).code, 'ACTQL_E_PREPARATION_LIMIT');
-  assert.deepEqual(observe(), chainBaseline);
-  return {acceptedBytes: 262144, refusedBytes: 262145, refusedCode: problem.code};
+  assert.deepEqual(observe(), saved);
+  return {savedBytes: Number(saved.submissions[0].bytes), sameRun: true, additionalSubmissions: 0};
 }
 
 export async function observeNativeNumericOperatorScale({project, cli, assets, libraries, runtimeWire}:
@@ -2103,7 +2082,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     });
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),
       cli, assets: numericAssets, libraries: numericLibraries, environment: env, runtimeWire}));
-    const inlineValuesJournal = await phase('Native inline VALUES reserves 262144 Journal bytes and refuses 262145 before Run or Result', () =>
+    const inlineValuesJournal = await phase('Native inline VALUES retains and reopens a submission above 262144 bytes', () =>
       observeNativeInlineValuesJournalCapacity({project: join(root, 'inline-values-journal'), cli,
         assets: numericAssets, libraries: numericLibraries, runtimeWire}));
     const sealedResults = [];

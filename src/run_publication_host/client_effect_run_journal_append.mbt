@@ -487,9 +487,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
       restart_cid=record.restart_cid,
       before_construction=before_ready_construction,
     ) {
-    Ok(value) if value.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES =>
-      value
-    Ok(_) => return Err(Encoding(CapacityExceeded))
+    Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
   let locator = match

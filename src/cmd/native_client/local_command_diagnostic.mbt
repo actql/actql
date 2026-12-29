@@ -318,7 +318,7 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
       )
     SubmittedJournalCapacity =>
       (
-        "ACTQL_E_PREPARATION_LIMIT", "The submitted Program exceeds the 262144-byte submission Journal record limit.",
+        "ACTQL_E_PREPARATION_LIMIT", "The submitted Program exceeds the available submission Journal capacity.",
       )
     InputRequired =>
       (

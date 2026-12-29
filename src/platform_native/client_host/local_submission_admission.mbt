@@ -342,6 +342,7 @@ fn NativeLocalJournalCapture::record_checked_named_local_submission(
     native_client_submitted_preparation(preparation),
     reference,
     intent,
+    self.max_retained_intent_bytes,
   )
   checked
   .map_err(issue => NativeLocalSubmissionRecordIssue::JournalCapacity(issue))
@@ -384,6 +385,7 @@ fn NativeLocalJournalCapture::record_checked_local_submission(
       native_client_submitted_preparation(preparation),
       reference,
       intent,
+      self.max_retained_intent_bytes,
     ) {
     Ok(_) => ()
     Err(@host.CapacityExceeded) if !current() => return Err(Authority)

@@ -54,6 +54,7 @@ fn Database::insert_in_scope(
 pub fn Database::replace_pinned_journal_exact_record(
   self : Self,
   replacement : @host.ClientJournalPhysicalExactReplacement,
+  body_extent~ : Int64? = None,
 ) -> Result[Unit, NativeSqliteIssue] {
   guard self is Pinned(journal) else { return Err(UnsupportedTarget) }
   guard valid_name(@utf8.encode(replacement.original.namespace_name)) &&
@@ -63,8 +64,15 @@ pub fn Database::replace_pinned_journal_exact_record(
   if journal.fenced {
     return Err(Physical("Local Journal transaction is fenced"))
   }
+  guard body_extent is None ||
+    body_extent == Some(replacement.body.length().to_int64()) else {
+    return Err(InvalidLimit)
+  }
   journal.note_mutation_attempt()
-  (journal.connection.replace_exact_record)(replacement, journal.max_body_bytes)
+  (journal.connection.replace_exact_record)(
+    replacement,
+    body_extent.unwrap_or(journal.max_body_bytes),
+  )
 }
 
 ///|
@@ -101,8 +109,15 @@ pub fn Database::remove_exact(
   key : String,
   expected_revision : Int64,
   expected_body : Bytes,
+  body_extent~ : Int64? = None,
 ) -> Result[Unit, NativeSqliteIssue] {
-  self.remove_exact_record(scope, key, expected_revision, expected_body, None)
+  guard body_extent is None ||
+    body_extent == Some(expected_body.length().to_int64()) else {
+    return Err(InvalidLimit)
+  }
+  self.remove_exact_record(
+    scope, key, expected_revision, expected_body, body_extent,
+  )
 }
 
 ///|

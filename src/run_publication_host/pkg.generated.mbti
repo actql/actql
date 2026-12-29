@@ -527,7 +527,7 @@ pub fn check_client_compiled_run_definition(ClientCompiledRun, @run_publication.
 
 pub fn check_client_effect_companion_extent(ClientRunJournalEncoding, ClientCheckpointJournalRecord, String?, String?, Int32, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Unit, ClientJournalEncodingIssue]
 
-pub fn check_client_effect_submission_journal_capacity(PreparedClientEffectComputation, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status? : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
+pub fn check_client_effect_submission_journal_capacity(PreparedClientEffectComputation, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status? : Bool, restart? : Bool, max_retained_intent_bytes~ : Int64) -> Result[Unit, ClientJournalEncodingIssue]
 
 pub fn check_client_effect_unit_artifact_export(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Result[Unit, ClientEffectLocalResultArtifactIssue]
 
@@ -573,7 +573,7 @@ pub fn[E] check_client_saved_model_source_acquisition(ClientLocalSavedRunOrigina
 
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
 
-pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
+pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool, restart? : Bool, max_retained_intent_bytes~ : Int64) -> Result[Unit, ClientJournalEncodingIssue]
 
 pub fn check_plan_fact_manifest_identity(String, String, Int32, Int32, Int32) -> Result[String, PlanFactManifestIdentityIssue]
 
@@ -2615,7 +2615,7 @@ pub fn client_submitted_intent_entry_breakpoint_count(ClientSubmittedIntent) -> 
 
 pub fn client_submitted_intent_execution_profile(ClientSubmittedIntent) -> ClientExecutionProfile
 
-pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_checkpoint_cid? : String?, preparation_problem? : (String, String)?, restart_cid? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientJournalEncodingIssue]
+pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_checkpoint_cid? : String?, preparation_problem? : (String, String)?, restart_cid? : String?, backed_extent? : Int32?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientJournalEncodingIssue]
 
 pub fn client_submitted_intent_observation_action(ClientSubmittedIntentObservation, Bool) -> String
 
@@ -3695,7 +3695,7 @@ pub fn prepare_client_effect_task_sequence(PreparedClientEffectComputation, Int3
 
 pub fn prepare_client_effect_waiting_step(ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientEffectFirstStartStep, ClientJournalPhysicalRow, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.PersistedCheckpoint, (String, String, UInt64, UInt64), String, Bool, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
-pub fn prepare_client_first_run_ready_mutation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (ClientRequestIdentity, String, Int64), Int64, ClientFirstRunReadyObservation, restart_cid? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
+pub fn prepare_client_first_run_ready_mutation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (ClientRequestIdentity, String, Int64), Int64, ClientFirstRunReadyObservation, restart_cid? : String?, backed_extent? : Int32?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
 
 pub fn prepare_client_infer_effect_result_reader(ClientInferOccurrence, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> ClientInferEffectResultReaderOriginal?
 

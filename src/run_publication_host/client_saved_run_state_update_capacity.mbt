@@ -30,10 +30,12 @@ fn client_saved_status_update_construction_capacity(
 fn client_run_state_update_capacity(
   state_bytes : Int32,
   state_nodes : Int32,
+  submitted_bytes~ : Int32 = CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
 ) -> (Int64, Int64)? {
+  let extent = submitted_bytes.to_int64()
   let snapshot = client_submitted_journal_retained_inventory(
-    262144,
-    3L * 262144L + 4096L,
+    submitted_bytes,
+    3L * extent + 4096L,
   )
   guard @publication.run_state_observation_construction_inventory(
       state_bytes, state_nodes, 64,
@@ -41,7 +43,7 @@ fn client_run_state_update_capacity(
     is Some((state, codec)) &&
     @encode.text_writer_construction_inventory(131072, 8, 1)
     is Some(original_writer) &&
-    @encode.text_writer_construction_inventory(262144, 16, 2)
+    @encode.text_writer_construction_inventory(submitted_bytes, 16, 2)
     is Some(row_writer) &&
     @encode.text_writer_construction_inventory(8192, 8, 2)
     is Some(admission_writer) &&
@@ -49,7 +51,7 @@ fn client_run_state_update_capacity(
     is Some(request_writer) else {
     return None
   }
-  guard client_saved_run_state_update_retention(262144L, 262144L, 4096L, 65536L)
+  guard client_saved_run_state_update_retention(extent, extent, 4096L, 65536L)
     is Some(retained) else {
     return None
   }
@@ -117,4 +119,33 @@ pub fn client_saved_run_state_update_retention(
     owned_utf16_units: key_units + state_units,
     owned_wire_bytes: prior_bytes + new_bytes,
   })
+}
+
+///|
+// The caller already reserved the ordinary state and row construction. Use
+// the same accounting for growth, against the observed original and the
+// writer's next extent. The Write still authenticates the exact predecessor.
+fn fund_saved_run_state_row(
+  original : ClientSavedSubmissionSnapshot,
+  fund : (Int64, Int64) -> Bool,
+) -> (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue] {
+  let prior = original.submission.body.length()
+  let grant = Ref(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
+  (bytes, _, _) => {
+    let required = Int32::max(prior, bytes)
+    if required <= grant.val {
+      return Ok(())
+    }
+    guard client_run_state_update_capacity(
+        65536,
+        8192,
+        submitted_bytes=required,
+      )
+      is Some((retained, working)) &&
+      fund(retained, working) else {
+      return Err(CapacityExceeded)
+    }
+    grant.val = required
+    Ok(())
+  }
 }

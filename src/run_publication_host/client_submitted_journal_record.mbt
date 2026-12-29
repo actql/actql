@@ -343,6 +343,7 @@ pub fn prepare_client_first_run_ready_mutation(
   preparing_revision : Int64,
   observation : ClientFirstRunReadyObservation,
   restart_cid~ : String? = None,
+  backed_extent~ : Int32? = None,
   before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
@@ -358,6 +359,7 @@ pub fn prepare_client_first_run_ready_mutation(
     run_admission=Some(admission),
     run_state_observation=initial,
     restart_cid~,
+    backed_extent~,
     before_construction~,
   ).map(body => {
     target: {
@@ -448,7 +450,7 @@ fn open_client_submitted_journal_row(
   observed : Bool,
   row_bytes : Int32,
 ) -> Result[@decode.ObjectView, ClientJournalDecodingIssue] {
-  if row_bytes <= 0 || row_bytes >= 2147483519 {
+  if row_bytes <= 0 || row_bytes > CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES {
     return Err(CustodyLost)
   }
   let source = @source.parse_json_bytes_preserving(body, {

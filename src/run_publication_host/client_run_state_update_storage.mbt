@@ -83,7 +83,7 @@ pub fn prepare_client_run_state_storage_update(
     definition,
     manifest,
     state_wire,
-    row_construction_funded=true,
+    fund_submitted_row=Some(fund_saved_run_state_row(current, fund)),
     observe_current_time~,
     control~,
   ).map(update => {
@@ -183,7 +183,7 @@ pub fn prepare_client_run_state_storage_stop(
     original.definition,
     manifest,
     state_wire,
-    row_construction_funded=true,
+    fund_submitted_row=Some(fund_saved_run_state_row(current, fund)),
     control=Some(control),
   ).bind(update => {
     if stopped.advance && update.revision == update.prior_revision {
@@ -426,6 +426,7 @@ fn prepare_client_unstarted_run_failure(
     wire,
     revision,
     repeat,
+    fund,
   )
 }
 
@@ -481,6 +482,7 @@ pub fn prepare_client_adopted_source_pre_dispatch_refusal(
     wire,
     row.revision + 1L,
     false,
+    fund,
   )
 }
 
@@ -504,6 +506,7 @@ fn prepare_client_unstarted_run_failure_state(
   wire : String,
   revision : Int64,
   repeat : Bool,
+  fund : (Int64, Int64) -> Bool,
 ) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
   let control : @publication.RunControlFacts = {
     revision: revision.to_int(),
@@ -518,7 +521,7 @@ fn prepare_client_unstarted_run_failure_state(
     definition,
     None,
     wire,
-    row_construction_funded=true,
+    fund_submitted_row=Some(fund_saved_run_state_row(snapshot, fund)),
     control=Some(control),
   ).bind(update => {
     let already_saved = update.revision == update.prior_revision

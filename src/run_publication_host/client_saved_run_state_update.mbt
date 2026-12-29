@@ -73,7 +73,10 @@ fn prepare_client_run_state_update_body(
   manifest : @publication.PublicationContract?,
   state_wire : String,
   original_read~ : (ClientJournalOriginalDataStamp, Int64)? = None,
-  row_construction_funded~ : Bool = false,
+  fund_submitted_row~ : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
   observe_current_time~ : Bool = false,
   control~ : @publication.RunControlFacts? = None,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
@@ -221,12 +224,7 @@ fn prepare_client_run_state_update_body(
       restart_cid=record.restart_cid,
       run_state_original=Some(state.wire()),
       run_state_observation=Some((next, Some(observation.key()))),
-      before_construction=if row_construction_funded {
-        // The storage owner already reserved the full bounded writer and output.
-        Some((_, _, _) => Ok(()))
-      } else {
-        None
-      },
+      before_construction=fund_submitted_row,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
