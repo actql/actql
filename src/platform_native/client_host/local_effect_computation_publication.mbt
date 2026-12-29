@@ -30,7 +30,6 @@ pub(all) struct NativeLocalEffectComputationInputs {
   request : @host.ClientRequestIdentity
   plan : @local.ClientInstalledEffectManagedPlan
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
-  direct_sources : NativeLocalFileEffectEvidence?
 }
 
 ///|
@@ -63,43 +62,36 @@ pub fn build_native_local_effect_computation(
   report : (NativeLocalEffectProposalIssue) -> Unit,
   managed_run~ : @local.ClientInstalledManagedRun? = None,
 ) -> Unit raise NativeLocalEffectComputationIssue {
-  let {
-    captured,
-    proposals,
-    preview,
-    execution,
-    prepared,
-    request,
-    plan,
-    direct_sources,
-    ..
-  } = original
-  let values_publication = direct_sources.bind(value => {
-    value._retained_values_publication
-  })
-  let content_generations = match
-    values_publication.bind(
-      @host.client_effect_source_free_invocation_original_content,
-    ) {
-    Some(original) => [original]
-    None => []
-  }
-  guard proposals.materials is Some(materials) &&
-    (
-      proposals.acquired is Some(_) ||
-      !proposals._retained_combined_source_units.is_empty() ||
-      values_publication is Some(_)
-    ) &&
+  let { captured, proposals, preview, execution, prepared, request, plan, .. } = original
+  guard proposals.origin is Some(origin) &&
+    proposals.materials is Some(materials) &&
     preview._retained_dependency_inventory is Some(inventory) &&
     proposals.construction is Some(construction) else {
     raise NativeLocalEffectComputationIssue::Unavailable
+  }
+  let direct = match origin {
+    ModelAcquired(_) => false
+    CombinedSources(_, units) => {
+      guard !units.is_empty() else {
+        raise NativeLocalEffectComputationIssue::Unavailable
+      }
+      true
+    }
+    KeyedSource(_) | SourceFree(_) => true
+  }
+  let content_generations = match origin {
+    SourceFree(publication) =>
+      match
+        @host.client_effect_source_free_invocation_original_content(publication) {
+        Some(original) => [original]
+        None => []
+      }
+    ModelAcquired(_) | CombinedSources(_, _) | KeyedSource(_) => []
   }
   let wire = limits.payload_wire
   let policy = @host.client_standard_effect_computation_limits()
   let max_nodes = policy.effects.max_admission_nodes
   let max_depth = policy.effects.max_admission_depth
-  let direct = !proposals._retained_combined_source_units.is_empty() ||
-    values_publication is Some(_)
   if direct {
     // Dependency construction returned its scratch. Re-enter the original
     // capture workspace before issuing the public receipt and snapshot.
@@ -202,8 +194,8 @@ pub fn build_native_local_effect_computation(
       .require_native_local_effect_computation(report)
     }
     let (computation, relations, scope, data_policy, authority) = (match
-        (proposals.acquired, proposals._retained_combined_source_units) {
-        (Some(_), []) if selected.producer is Some(AcquiredSource(combined)) =>
+        origin {
+        ModelAcquired(_) if selected.producer is Some(AcquiredSource(combined)) =>
           @host.client_effect_combined_source_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -213,7 +205,8 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        (Some(_), []) if selected.producer is Some(CompletedModel(_, prior, _)) =>
+        ModelAcquired(_) if selected.producer
+          is Some(CompletedModel(_, prior, _)) =>
           @host.client_effect_model_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -223,7 +216,7 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        (Some(_), []) if proposals.model_result_import is Some((_, imported)) &&
+        ModelAcquired(_) if proposals.model_result_import is Some((_, imported)) &&
           physical_equal(
             @host.client_effect_local_artifact_invocation(original),
             @host.client_effect_imported_invocation(imported),
@@ -237,7 +230,7 @@ pub fn build_native_local_effect_computation(
             @host.client_effect_local_result_retention(original),
             result=Some((original, index)),
           )
-        (Some(acquired), []) =>
+        ModelAcquired(acquired) =>
           @host.client_effect_model_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -247,7 +240,7 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        (None, combined) if proposals.imports is Some(imported) => {
+        CombinedSources(_, combined) if proposals.imports is Some(imported) => {
           let retention = @host.client_effect_local_result_retention(original)
           if @host.client_effect_imported_matches_direct_source_units(
               imported,
@@ -269,7 +262,7 @@ pub fn build_native_local_effect_computation(
             Err(ForeignOwner)
           }
         }
-        (None, [combined]) =>
+        CombinedSources(_, [combined]) =>
           @host.client_effect_combined_source_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -279,11 +272,21 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        (None, []) if values_publication is Some(publication) =>
+        KeyedSource(source) =>
+          @host.client_effect_keyed_source_public_result_evidence_refs(
+            materials,
+            proposals.inputs,
+            source,
+            original,
+            index,
+            preview._retained_invocation,
+            preview._retained_observation,
+          )
+        SourceFree(publication) =>
           native_local_values_effect_result_evidence(
             materials, original, publication, preview,
           )
-        _ => Err(ForeignOwner)
+        CombinedSources(_, _) => Err(ForeignOwner)
       })
       .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
       .require_native_local_effect_computation(report)
@@ -700,7 +703,7 @@ fn NativeLocalEffectComputationInputs::public_result_at(
       index,
     )
   }
-  if proposals.acquired is Some(_) {
+  if proposals.origin is Some(ModelAcquired(_)) {
     for proposal in proposals.members {
       if proposal._retained_artifact is Some(artifact) && matches(artifact) {
         return {
@@ -730,7 +733,7 @@ fn NativeLocalEffectComputationInputs::public_result_at(
   if find(proposals.unit_results, None) is Some(result) {
     return result
   }
-  if proposals.acquired is Some(_) {
+  if proposals.origin is Some(ModelAcquired(_)) {
     for unit in self.model_source_units {
       if unit.original is Some(producer) &&
         @strategy.captured_effect_local_unit_inputs_match_inputs(

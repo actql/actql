@@ -1,4 +1,15 @@
 ///|
+priv enum NativeLocalEffectProposalOrigin {
+  ModelAcquired(@host.ClientEffectModelAcquiredEvidence)
+  CombinedSources(
+    @host.ClientEffectDirectSourcesPublication,
+    Array[@host.ClientEffectCombinedSourceUnit],
+  )
+  KeyedSource(@host.ClientEffectKeyedSourceUnit)
+  SourceFree(@host.ClientEffectSourceFreeInvocationOriginal)
+}
+
+///|
 // Caller retention of the original Effect pins/export/projection continuations.
 // These carry DATA only. Target observations, Preview, approval and physical
 // writes retain their separate original Owners and authorizations.
@@ -16,15 +27,13 @@ pub(all) struct NativeLocalEffectProposals {
   mut _retained_keyed_identity : @host.ClientKeyedLookupRequestIdentity?
   mut invocation : @host.ClientEffectLocalInvocation?
   mut materials : @host.ClientEffectRunMaterials?
-  mut acquired : @host.ClientEffectModelAcquiredEvidence?
+  priv mut origin : NativeLocalEffectProposalOrigin?
   // A separate consumer Unit imports the completed Model's Manifest. Its
   // Invocation and scope are distinct from the Model's own input imports.
   mut model_result_import : (
     @host.ClientEffectLocalManifest,
     @host.ClientEffectImportedEvidence,
   )?
-  _retained_combined_source_units : Array[@host.ClientEffectCombinedSourceUnit]
-  mut keyed_source_unit : @host.ClientEffectKeyedSourceUnit?
   mut _retained_local_manifest : @host.ClientEffectLocalManifest?
   _retained_direct_source_manifests : Array[@host.ClientEffectLocalManifest]
   mut measured_model_capture : Bool
@@ -69,10 +78,8 @@ pub fn native_local_effect_proposals(
     _retained_keyed_identity: None,
     invocation: None,
     materials: None,
-    acquired: None,
+    origin: None,
     model_result_import: None,
-    _retained_combined_source_units: [],
-    keyed_source_unit: None,
     _retained_local_manifest: None,
     _retained_direct_source_manifests: [],
     measured_model_capture: false,
@@ -113,9 +120,7 @@ pub fn NativeLocalEffectProposals::close(self : Self) -> Bool {
   // backing. Physical pins and every partial child still close below through
   // the original owners; clearing metadata is never a physical ACK.
   self.model_result_import = None
-  self.acquired = None
-  self._retained_combined_source_units.clear()
-  self.keyed_source_unit = None
+  self.origin = None
   self.imports = None
   self.import_observations.clear()
   for source in self.source_imports {
@@ -571,7 +576,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         )
         .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
         .require_native_local_effect_proposal(report)
-      held.keyed_source_unit = Some(source)
+      held.origin = Some(KeyedSource(source))
       None
     } else {
       guard direct._retained_publication is Some(_) else {
@@ -582,6 +587,17 @@ pub fn prepare_native_local_direct_effect_proposals(
   } else {
     None
   }
+  let origin = match held.origin {
+    Some(origin) => origin
+    None =>
+      match
+        (direct._retained_publication, direct._retained_values_publication) {
+        (Some(publication), None) => CombinedSources(publication, [])
+        (None, Some(publication)) => SourceFree(publication)
+        _ => raise NativeLocalEffectProposalStop::InvocationUnavailable
+      }
+  }
+  held.origin = Some(origin)
   let producers : Array[Int32] = []
   if count > 0 {
     guard @local.prepared_installed_effect_source_occurrences(
@@ -654,7 +670,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         stage
       }
     }
-    let local_invocation = if held.keyed_source_unit is Some(source) {
+    let local_invocation = if origin is KeyedSource(source) {
       @host.client_effect_keyed_source_unit_invocation(source)
     } else if stage == unit && count > 0 {
       let evidence = prepare_native_local_effect_result_imports(
@@ -668,8 +684,8 @@ pub fn prepare_native_local_direct_effect_proposals(
       held.imports = Some(evidence)
       @host.client_effect_imported_invocation(evidence)
     } else {
-      match direct._retained_publication {
-        Some(publication) => {
+      match origin {
+        CombinedSources(publication, units) => {
           let combined = @local.prepare_installed_effect_combined_source_unit(
               run, plan, request, publication, stage, retention, 16384, 1024, 20,
             )
@@ -677,12 +693,11 @@ pub fn prepare_native_local_direct_effect_proposals(
               NativeLocalEffectProposalIssue::UnitPublication(issue)
             })
             .require_native_local_effect_proposal(report)
-          held._retained_combined_source_units.push(combined)
+          units.push(combined)
           @host.client_effect_combined_source_unit_invocation(combined)
         }
-        None => {
-          guard direct._retained_values_publication is Some(_) &&
-            (
+        SourceFree(_) => {
+          guard (
               first.is_source_free_file_values(plan) ||
               (unit == 0 && first.is_source_free_store_content(plan))
             ) &&
@@ -702,6 +717,8 @@ pub fn prepare_native_local_direct_effect_proposals(
           })
           .require_native_local_effect_proposal(report)
         }
+        ModelAcquired(_) | KeyedSource(_) =>
+          raise NativeLocalEffectProposalStop::InvocationUnavailable
       }
     }
     let artifacts : Array[@host.ClientEffectLocalResultArtifact] = []
@@ -874,7 +891,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         .retain_export_metadata(preparation, receipt)
         .require_native_local_effect_proposal(report)
       }
-      let artifact = if held.keyed_source_unit is Some(source) {
+      let artifact = if origin is KeyedSource(source) {
         let name = @execution.managed_result_occurrence_name(
           @strategy.captured_any_result_borrow_occurrence(
             @strategy.captured_effect_local_result_borrow(result),
@@ -904,16 +921,11 @@ pub fn prepare_native_local_direct_effect_proposals(
         )
         .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
         .require_native_local_effect_proposal(report)
-      } else if direct._retained_publication is Some(publication) {
+      } else if origin is CombinedSources(publication, combined) {
         let provenance : @local.ClientEffectResultProvenance = match
           held.imports {
-          None => DirectSource(held._retained_combined_source_units[ordinal])
-          Some(evidence) =>
-            ImportedSources(
-              held._retained_combined_source_units,
-              evidence,
-              retention,
-            )
+          None => DirectSource(combined[ordinal])
+          Some(evidence) => ImportedSources(combined, evidence, retention)
         }
         @local.prepare_installed_effect_combined_source_result_artifact(
           run, plan, request, publication, inputs, exported, provenance, receipt,
@@ -922,6 +934,9 @@ pub fn prepare_native_local_direct_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
         .require_native_local_effect_proposal(report)
       } else {
+        guard origin is SourceFree(_) else {
+          raise NativeLocalEffectProposalStop::InvocationUnavailable
+        }
         construction
         .prepare_body_result(native_local_effect_artifact_metadata_capacity())
         .require_native_local_effect_proposal(report)

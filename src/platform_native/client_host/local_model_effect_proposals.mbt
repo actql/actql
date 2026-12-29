@@ -298,7 +298,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         // Retain the Model Invocation on its original Unit. A downstream
         // Effect must obtain its own Invocation through the checked imports.
-        held.acquired = Some(acquired)
+        held.origin = Some(ModelAcquired(acquired))
         held.invocation = Some(
           @host.client_effect_model_acquired_invocation(acquired),
         )

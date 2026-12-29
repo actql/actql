@@ -53,14 +53,19 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   }
   let prepared = first.materials.prepared
   let limits = @host.client_standard_effect_computation_limits().effects
-  let units = proposals._retained_combined_source_units
-  let keyed = proposals.keyed_source_unit
-  let values_scope = if units.is_empty() && keyed is None {
+  let (units, keyed, values_publication) = match proposals.origin {
+    Some(CombinedSources(_, units)) if !units.is_empty() => (units, None, None)
+    Some(KeyedSource(source)) => ([], Some(source), None)
+    Some(SourceFree(publication)) => ([], None, Some(publication))
+    _ => raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+  }
+  let values_scope = if values_publication is Some(publication) {
     guard (
         first.is_source_free_file_values(plan) ||
         first.is_source_free_store_content(plan)
       ) &&
-      direct._retained_values_publication is Some(publication) &&
+      direct._retained_values_publication is Some(original) &&
+      physical_equal(original, publication) &&
       !proposals.members.is_empty() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }

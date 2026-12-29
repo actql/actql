@@ -53,7 +53,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_file_effect_review_outputs_in_
       limits,
       max_bytes,
       ports.report_proposal,
-      direct_sources=self.direct_sources,
       managed_run=Some(run),
     )
   })

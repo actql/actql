@@ -156,7 +156,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       append("acquisition_relation", None, relation)
     }
   }
-  guard proposals.acquired is Some(acquired) else {
+  guard proposals.origin is Some(ModelAcquired(acquired)) else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
   if proposals.imports is Some(original) {

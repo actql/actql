@@ -244,7 +244,6 @@ pub fn NativeLocalFileEffectWork::build_computation(
   limits : @host.PublicationOutputExportLimits,
   max_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  direct_sources~ : NativeLocalFileEffectEvidence?,
   managed_run~ : @local.ClientInstalledManagedRun? = None,
 ) -> Unit raise NativeLocalEffectComputationIssue {
   build_native_local_effect_computation(
@@ -257,7 +256,6 @@ pub fn NativeLocalFileEffectWork::build_computation(
       request: state.first.request,
       plan: state._retained_plan,
       model_source_units: state.model_source_units,
-      direct_sources,
     },
     limits,
     max_bytes,
@@ -339,19 +337,22 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
     return Err(Unavailable)
   }
   let direct = fn() -> NativeLocalDirectEffectReviewOwner? {
+    let direct_origin = match proposals.origin {
+      Some(KeyedSource(_)) => true
+      Some(CombinedSources(_, units)) => !units.is_empty()
+      Some(SourceFree(publication)) =>
+        (
+          self.first.is_source_free_file_values(self._retained_plan) ||
+          self.first.is_source_free_store_content(self._retained_plan)
+        ) &&
+        self.direct_sources is Some(direct) &&
+        direct._retained_values_publication is Some(original) &&
+        physical_equal(original, publication)
+      Some(ModelAcquired(_)) | None => false
+    }
     guard self.source_start is Some(first) &&
       self.source_review is None &&
-      (
-        !proposals._retained_combined_source_units.is_empty() ||
-        (
-          (
-            self.first.is_source_free_file_values(self._retained_plan) ||
-            self.first.is_source_free_store_content(self._retained_plan)
-          ) &&
-          self.direct_sources is Some(direct) &&
-          direct._retained_values_publication is Some(_)
-        )
-      ) &&
+      direct_origin &&
       direct_current is Some(owner_current) else {
       return None
     }

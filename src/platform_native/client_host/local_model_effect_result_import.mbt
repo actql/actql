@@ -211,7 +211,8 @@ fn NativeLocalFileEffectWork::issue_model_effect_unit_artifact(
   @host.ClientEffectLocalResultArtifact,
   @host.ClientEffectLocalResultArtifactIssue,
 ] {
-  guard held.acquired is Some(acquired) && held.materials is Some(materials) else {
+  guard held.origin is Some(ModelAcquired(acquired)) &&
+    held.materials is Some(materials) else {
     return Err(ForeignOwner)
   }
   guard held.model_result_import is Some((_, imported)) else {
