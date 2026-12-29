@@ -11,12 +11,15 @@ fn definition_from_source(
 ///|
 test "REST declaration supplies fixed query and continuation data with a default column path" {
   let source =
-    #|{"read":{"method":"GET","path":"/v1/items","sizeParameter":"limit","fixed":[["sort","id"]],"versionHeader":{"name":"api-version","value":"2026-03-11"}},"pagination":{"kind":"cursor","items":["records"],"next":["page","cursor"],"parameter":"after","pageLimit":15},"fields":[{"name":"id","type":"string","nullable":false},{"name":"in_stock","at":["inStock"],"type":"boolean","nullable":false}],"uniqueKey":"id"}
+    #|{"read":{"method":"GET","path":"/v1/items","sizeParameter":"limit","fixed":[["sort","id"],["fixed","é東京"]],"versionHeader":{"name":"api-version","value":"2026-03-11"}},"pagination":{"kind":"cursor","items":["records"],"next":["page","cursor"],"parameter":"after","pageLimit":15},"fields":[{"name":"id","type":"string","nullable":false},{"name":"in_stock","at":["inStock"],"type":"boolean","nullable":false}],"uniqueKey":"id"}
   let selected = definition_from_source(source).unwrap()
   assert_eq(selected.connector, "inventory")
   assert_eq(selected.origin, "https://example.test")
   assert_eq(selected.list.request.operation, "inventory:items:list")
-  assert_eq(selected.list.request.fixed, [("sort", "id")])
+  assert_eq(selected.list.request.fixed, [
+    ("sort", "id"),
+    ("fixed", "é東京"),
+  ])
   assert_eq(selected.list.request.cursor_arg, Some("after"))
   assert_eq(selected.version_header, Some(("api-version", "2026-03-11")))
   assert_eq(selected.page_limit, Some(15))
@@ -24,6 +27,20 @@ test "REST declaration supplies fixed query and continuation data with a default
   assert_true(selected.list.columns[0].source is At(["id"]))
   assert_true(selected.list.columns[1].source is At(["inStock"]))
   assert_true(selected.list.cursor is TokenAt(["page", "cursor"]))
+  let query = request_query(selected.list.request, 2, Some(""))
+  assert_eq(query, [
+    ("sort", "id"),
+    ("fixed", "é東京"),
+    ("limit", "2"),
+    ("after", ""),
+  ])
+  query[1] = ("fixed", "changed")
+  assert_eq(request_query(selected.list.request, 1, Some("é+東京")), [
+    ("sort", "id"),
+    ("fixed", "é東京"),
+    ("limit", "1"),
+    ("after", "é+東京"),
+  ])
 }
 
 ///|
@@ -56,6 +73,58 @@ test "REST declaration refuses ambiguous request and identity data before instal
   let forbidden =
     $|{"read":\{credential_header},"pagination":\{page},"fields":\{fields},"uniqueKey":"id"}
   assert_true(definition_from_source(forbidden) is Err(InvalidRequest))
+  for
+    bad_read in [
+      (
+        #|{"method":"POST","path":"/x"}
+      ),
+      (
+        #|{"method":"GET","path":"/x","body":{}}
+      ),
+      (
+        #|{"method":"GET","path":"//example.test/x"}
+      ),
+      (
+        #|{"method":"GET","path":"/a%2Fb"}
+      ),
+      (
+        #|{"method":"GET","path":"/a/../b"}
+      ),
+      (
+        #|{"method":"GET","path":"/a/."}
+      ),
+      (
+        #|{"method":"GET","path":"/東京"}
+      ),
+      (
+        #|{"method":"GET","path":"/x{y}"}
+      ),
+      (
+        #|{"method":"GET","path":"/x","versionHeader":{"name":"api-version","value":"value\r\nline"}}
+      ),
+    ] {
+    let invalid =
+      $|{"read":\{bad_read},"pagination":\{page},"fields":\{fields},"uniqueKey":"id"}
+    assert_true(definition_from_source(invalid) is Err(InvalidRequest))
+  }
+  let cursor_page =
+    #|{"kind":"cursor","items":["records"],"next":["next"],"parameter":"after"}
+  for
+    bad_read in [
+      (
+        #|{"method":"GET","path":"/x","sizeParameter":"after"}
+      ),
+      (
+        #|{"method":"GET","path":"/x","sizeParameter":"limit","fixed":[["after","next"]]}
+      ),
+      (
+        #|{"method":"GET","path":"/x","sizeParameter":"limit","fixed":[["limit","2"]]}
+      ),
+    ] {
+    let invalid =
+      $|{"read":\{bad_read},"pagination":\{cursor_page},"fields":\{fields},"uniqueKey":"id"}
+    assert_true(definition_from_source(invalid) is Err(InvalidRequest))
+  }
 }
 
 ///|

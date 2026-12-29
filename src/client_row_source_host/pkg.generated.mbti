@@ -59,10 +59,6 @@ pub fn admit_relation_target_key_wire(RelationOrderedTargetDocument, String) -> 
 
 pub fn admit_row_acquisition_contracts(String, String) -> Result[@query_planning.QueryEvidenceContracts, RowHostIssue]
 
-pub fn admit_row_source_get_definition(String, Array[(String, String)], String?, (String, Int32)?, (String, String)?, RowSourceGetReadLimits) -> Result[RowSourceGetRead, RowSourceGetReadIssue]
-
-pub fn admit_row_source_get_read(Bytes, String?, RowSourceGetReadLimits) -> Result[RowSourceGetRead, RowSourceGetReadIssue]
-
 pub fn adopted_relation_catalog_read(@check_environment.WireEnvironment, Bytes, (Int64, Int64, Bool) -> Bool) -> AdoptedRelationCatalogRead
 
 pub fn advance_completed_row_input_cleanup(RowInputCompanion) -> Result[Bool, RowHostIssue]
@@ -657,26 +653,6 @@ pub fn row_source_cursor_remaining_rows(RowSourceCursorProgress, Int32, Int32) -
 
 pub fn row_source_cursor_request_rows(RowSourceCursorProgress, Int32, Int32, Int32?) -> Result[Int32, RowSourceCursorIssue]
 
-pub fn row_source_get_definition_construction_capacity(RowSourceGetReadLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn row_source_get_page_construction_capacity(RowSourceGetRead) -> @execution_relation.ExecutionCapacity?
-
-pub fn row_source_get_page_construction_inventory(RowSourceGetRead) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn row_source_get_page_frame(RowSourceGetPageRequest) -> Result[(String, String, Array[Array[String]], Array[Array[String]]), RowSourceGetReadIssue]
-
-pub fn row_source_get_read_construction_capacity(RowSourceGetReadLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn row_source_get_read_construction_inventory(RowSourceGetReadLimits) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn row_source_get_read_metadata(RowSourceGetRead) -> Result[(String, Bool, Int32, Int32, Int32), RowSourceGetReadIssue]
-
-pub fn row_source_get_read_original_wire(RowSourceGetRead) -> Result[String, RowSourceGetReadIssue]
-
-pub fn row_source_get_read_page(RowSourceGetRead, Int32, Int32, String?) -> Result[RowSourceGetPageRequest, RowSourceGetReadIssue]
-
-pub fn row_source_get_request_construction_capacity(@execution_relation.ExecutionCapacity, Array[@execution_relation.ExecutionCapacity]) -> @execution_relation.ExecutionCapacity?
-
 pub fn row_source_json_page_has_next_cursor(RowSourceJsonPage) -> Bool
 
 pub fn row_source_json_page_next_cursor(RowSourceJsonPage) -> Result[String, RowSourceJsonPageIssue]
@@ -1180,34 +1156,6 @@ pub(all) enum RowSourceEvidenceIssue {
   InvalidPolicy
   Encoding(@encode_core.EncodeFailure)
   Evidence(@run_publication.RunEvidenceValueIssue)
-}
-
-type RowSourceGetPageRequest
-
-type RowSourceGetRead
-
-#derive(Eq, @debug.Debug)
-pub(all) enum RowSourceGetReadIssue {
-  InvalidLimits
-  InvalidRead
-  InvalidPath
-  InvalidQuery
-  DuplicateParameter
-  InvalidPageSize
-  InvalidHeader
-  InvalidCursor
-  ForeignRead
-}
-
-pub(all) struct RowSourceGetReadLimits {
-  max_bytes : Int32
-  max_nodes : Int32
-  max_depth : Int32
-  max_path_bytes : Int32
-  max_query_pairs : Int32
-  max_query_value_units : Int32
-  max_header_name_bytes : Int32
-  max_header_value_bytes : Int32
 }
 
 #derive(@debug.Debug)

@@ -52,16 +52,38 @@ fn fixture_declared_http_list() -> @list.HttpListDefinition[Unit] {
 ///|
 test "a declared HTTP list caps each request and projects the original rows and position" {
   let definition = fixture_declared_http_list()
+  let definition = {
+    ..definition,
+    list: {
+      ..definition.list,
+      request: { ..definition.list.request, fixed: [("fixed", "é東京")], },
+    },
+  }
   let policy = installed_json_source_reader_policy(0, 0).unwrap()
   let limits = { ..policy.limits, page_rows: 2, page_size: 2, }
   let codec = installed_declared_http_list_codec(definition, (), limits, ["id"])
-  let request = (codec.request)(Some("next e\u{0301}+東京"), 1L)
-    .unwrap()
-    .unwrap()
+  let cursor = Some("next e\u{0301}+東京")
+  let request = (codec.request)(cursor, 1L).unwrap().unwrap()
   assert_eq(
     request.path,
-    "/v1/entries?page_size=1&start_cursor=next%20e%CC%81%2B%E6%9D%B1%E4%BA%AC",
+    "/v1/entries?fixed=e%CC%81%E6%9D%B1%E4%BA%AC&page_size=1&start_cursor=next%20e%CC%81%2B%E6%9D%B1%E4%BA%AC",
   )
+  assert_eq(request.body, b"")
+  let target_bytes = request.path.length()
+  let exact = installed_declared_http_list_codec(
+    definition,
+    (),
+    { ..limits, target_bytes, },
+    ["id"],
+  )
+  assert_eq((exact.request)(cursor, 1L).unwrap().unwrap().path, request.path)
+  let short = installed_declared_http_list_codec(
+    definition,
+    (),
+    { ..limits, target_bytes: target_bytes - 1, },
+    ["id"],
+  )
+  assert_true((short.request)(cursor, 1L) is Err(InvalidResponse))
   assert_true((codec.request)(None, 0L) is Err(InvalidResponse))
   let body =
     #| {"entries":[{"id":"one"}],"more":true,"cursor":"next"}
