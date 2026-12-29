@@ -1384,8 +1384,6 @@ pub fn prepare_original_client_infer_input_materialization((@run_publication_hos
 
 pub fn prepare_program_capture(ClientProgramPublication, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.CapturedResultSnapshot], @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], content? : Array[@run_publication.BoundContentGeneration]) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue]
 
-pub fn prepare_program_capture_from_fixed_arrays(ClientProgramPublication, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.CapturedResultSnapshot], @run_publication.RunEvidenceValue, FixedArray[@run_publication.RunEvidenceValue]) -> Result[ClientProgramCapture, ClientClosedValuesPreparationIssue]
-
 pub fn prepare_program_chain_validation(ClientProgramCapture, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[ClientProgramValidation, ClientProgramValidationIssue]
 
 pub fn[I, P] prepare_program_check_carriers(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue
@@ -1431,8 +1429,6 @@ pub fn[I, P] prepare_program_check_values(ClientProgramCheckPreparation[I, P]) -
 pub fn[I, P] prepare_program_check_views(ClientProgramCheckPreparation[I, P]) -> @program_check.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue
 
 pub fn prepare_program_commit_validation(ClientProgramCapture, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[ClientProgramValidation, ClientProgramValidationIssue]
-
-pub fn prepare_program_commit_validation_from_fixed_arrays(ClientProgramCapture, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[ClientProgramValidation, ClientProgramValidationIssue]
 
 pub fn[I] prepare_request_acquired_serialization_graph(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32, Bool, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits, model_occurrence? : @run_publication_host.ClientInferOccurrence?) -> @run_publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue
 
@@ -1617,8 +1613,6 @@ pub fn prepared_request_model_input_suffix(ClientInstalledManagedCapturePlan) ->
 pub fn[I] prepared_request_query_lowering(ClientRequestPreparation[I], I) -> (@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source) raise ClientRequestQueryLoweringIssue
 
 pub fn[I] prepared_request_query_syntax(ClientRequestPreparation[I], I) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue
-
-pub fn program_capture_limits(ClientProgramCapture) -> Result[(Int32, Int32, Int32), ClientClosedValuesPreparationIssue]
 
 pub fn program_check_preparation_initial_inventory() -> @execution_relation.PreparationRepresentationUnits
 
@@ -2101,8 +2095,6 @@ pub fn with_installed_relation_sample_journal(ClientInstalledManagedRun, ClientC
 pub fn[T] with_installed_task_continuation_driver_output(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedTaskContinuation, Int32, @driver.LocalManagedDispatchOperations[T], () -> Bool, @physical_strategy_host.CapturedContinuationRelationLimits, (InstalledTaskContinuationOutput, () -> Bool) -> Bool) -> Result[Unit, InstalledTaskContinuationOutputIssue]
 
 pub fn[T] with_installed_task_continuation_output(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedTaskContinuation, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool, @physical_strategy_host.CapturedContinuationRelationLimits, (InstalledTaskContinuationOutput, () -> Bool) -> Bool) -> Result[Unit, InstalledTaskContinuationOutputIssue]
-
-pub fn[T] with_program_commit_checker(ClientProgramValidation, (@run_publication.PublicationCommitPreparation) -> Result[T, @run_publication.PublicationCommitIssue]) -> Result[T, ClientProgramValidationIssue]
 
 pub fn[T, E] with_program_commit_validation_view_in_read(ClientProgramCapture, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int32, Int32, Int32, (ClientProgramValidationReadDemand) -> Result[Unit, ClientProgramValidationIssue], (ClientProgramValidation, @run_publication.PublicationCommitPreparation) -> Result[T, E]) -> Result[Result[T, E]?, ClientProgramValidationIssue]
 

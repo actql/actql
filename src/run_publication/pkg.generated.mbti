@@ -1230,8 +1230,6 @@ pub fn prepare_existing_delivery_attempt(PublicationContract?) -> ExistingDelive
 
 pub fn prepare_first_delivery_grant_use(PublicationContract, PublicationContract, (Int64, Bytes)?, Int32, Int32, Int32) -> Result[(Int64?, DeliveryGrantUsageClaim), FirstDeliveryGrantUseIssue]
 
-pub fn prepare_fixed_original_effect_free_commit_validation(PublicationContract, PublicationContract, FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], FixedArray[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, retained? : CapturedRunIssuancePreparation?) -> PublicationValidationPlan?
-
 pub fn prepare_generated_content_reference(ContentByteEncoder, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue]
 
 pub fn prepare_generated_content_reference_from_binding(ContentByteEncoder, String, @value_admission.ReferenceLimits) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue]
@@ -1241,8 +1239,6 @@ pub fn prepare_growing_durable_result_row_frames(Int64, Int64, Int32, Int32, Int
 pub fn prepare_installation_publication_storage_binding(String, String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
 
 pub fn prepare_original_effect_free_capture_plan(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], RunEvidenceValue, Array[RunEvidenceValue], limits? : (Int32, Int32, Int32, Int32)?, content_generations? : Array[BoundContentGeneration]) -> CapturedRunConstructionPlan?
-
-pub fn prepare_original_effect_free_capture_plan_from_fixed_arrays(PublicationContract, PublicationContract, FixedArray[PublicationContract], FixedArray[PublicationContract], PublicationContract, PublicationContract, FixedArray[CapturedResultSnapshot], RunEvidenceValue, FixedArray[RunEvidenceValue]) -> CapturedRunConstructionPlan?
 
 pub fn prepare_original_effect_free_chain_validation(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, retained? : CapturedRunIssuancePreparation?) -> PublicationValidationPlan?
 
