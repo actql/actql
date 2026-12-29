@@ -53,6 +53,11 @@ function observeRunState(state) {
   return {status: state.status, revision: state.revision, physicalStop: state.control?.physical_stop,
     hasCheckpoint: state.checkpoint != null, resultAvailable: state.result_available};
 }
+async function originalModelCheckpoint(checkpointId) {
+  const {items} = await client.checkpoints({checkpointId});
+  assert.deepEqual(items.map(item => [item.kind, item.checkpointId]), [['model_invocation', checkpointId]]);
+  return items[0];
+}
 try {
   const local = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory: project}};
   if (mode === 'remote') {
@@ -145,7 +150,7 @@ try {
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     const checkpoint = waiting.checkpoint?.id;
     assert(checkpoint);
-    assert.deepEqual((await client.checkpoints({checkpointId: checkpoint})).items.map(item => item.kind), ['model_invocation']);
+    await originalModelCheckpoint(checkpoint);
     console.log(JSON.stringify({ref: run.ref, submissionRef, runId: waiting.run_id, status: waiting.status, checkpoint}));
   } else {
     let next;
@@ -169,10 +174,8 @@ try {
         assert(checkpointId);
         assert(!approved.includes(checkpointId));
         assert(approved.length < 2);
-        const {items} = await client.checkpoints({checkpointId});
-        assert.equal(items.length, 1);
-        assert.equal(items[0].kind, 'model_invocation');
-        const answer = await signCheckpointAnswer(items[0], 'approved', {
+        const checkpoint = await originalModelCheckpoint(checkpointId);
+        const answer = await signCheckpointAnswer(checkpoint, 'approved', {
           keyId: 'direct-model-reviewer-key', reviewerId: 'direct-model-reviewer', sign: bytes => sign(null, bytes, signer),
         });
         if (phase === 'approve-saved-lease' && approved.length === 1) secondApproval = checkpointId;
@@ -212,6 +215,7 @@ try {
       const state = await run.wait({until: 'terminal', signal: signal()});
       assert.equal(state.status, denied ? 'failed' : 'succeeded', JSON.stringify(state));
       assert.equal(state.result_available, !denied);
+      if (!denied) assert.equal(state.control?.physical_stop, 'confirmed');
       const result = run.result('answer');
       const original = {ref: run.ref, submissionRef, runId: state.run_id, status: state.status};
       if (denied) {
