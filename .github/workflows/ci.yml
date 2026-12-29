@@ -2949,6 +2949,11 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-only --model-approval-entry-unknown
+      - name: Test packed Model response timeout after approval with and without a write
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --model-approval-only --model-approval-response-timeout
   # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
     needs: [select-targets, native-cli-linux-local]
