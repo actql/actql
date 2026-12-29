@@ -707,7 +707,7 @@ pub fn native_local_request_source_publication(
   let linked_updates = []
   if installed is Some(installed) {
     for source in installed.originals {
-      if source.engine is Some(original) {
+      if source.profile is EngineProfile(original) {
         if !original.settings.query_aliases.is_empty() && updates is None {
           updates = Some([])
         }
@@ -723,7 +723,7 @@ pub fn native_local_request_source_publication(
           },
         )
       }
-      if source.site is Some(original) {
+      if source.profile is SiteProfile(original) {
         match
           collect_native_local_https_source_aliases(
             original,

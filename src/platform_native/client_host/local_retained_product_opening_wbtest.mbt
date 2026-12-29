@@ -426,7 +426,8 @@ test "a saved Run Read keeps the adopted Source identity while its file is absen
     opening.authorize_source_access(RequireSourceOriginal)
     is Err(SourceOriginalUnavailable),
   )
-  guard opening.unavailable_source is Some((retained, { site: Some(_), .. })) else {
+  guard opening.unavailable_source
+    is Some((retained, { profile: SiteProfile(_), })) else {
     fail("the absent file's adopted settings were unavailable")
   }
   assert_eq(retained.generation, generation)

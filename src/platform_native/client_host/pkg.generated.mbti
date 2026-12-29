@@ -958,8 +958,6 @@ type NativeAtomicValuesTerminal
 pub fn NativeAtomicValuesTerminal::committed(Self) -> (NativeClientSavedRunState, String)?
 pub fn NativeAtomicValuesTerminal::observe_publication(Self, @actql/actql/platform_native/run_publication.NativePreparedCapturedRunPublication, Int32) -> Result[(NativeClientSavedRunState, NativeLocalObservedRunState), NativeLocalObservedRunStateIssue]?
 
-type NativeBorrowedQuery
-
 type NativeCancelledCheckpoint
 pub fn NativeCancelledCheckpoint::has_model_sources(Self) -> Bool
 pub fn NativeCancelledCheckpoint::retire_in_original_read(Self, NativeLocalJournalCapture, @publication_store.Store) -> Result[Unit, NativeLocalAdoptionIssue]
@@ -5333,8 +5331,6 @@ pub struct NativePreparedModelResume {
 pub fn[Issue] NativePreparedModelResume::commit(Self, ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, Issue], () -> Result[Unit, NativeClientRunJournalIssue], () -> String, (NativeClientRunJournalIssue) -> Issue, (Issue?) -> Issue) -> Result[NativeModelResumeReadiness, Issue]
 pub fn NativePreparedModelResume::commit_in_original_read(Self, NativeLocalJournalCapture, String, String, () -> String) -> Result[NativeModelResumeReadiness, NativeLocalAdoptionIssue]
 
-type NativePreparedRow
-
 pub struct NativeRecoveredEffectQuery {
   capture : @client_local_host.ClientAccountedSourceCapture
   ledger : @physical_resources.Ledger
@@ -5526,8 +5522,7 @@ pub(all) struct NativeRegisteredSdkPrepared {
 }
 
 pub struct NativeRelationFileQuerySource {
-  row : NativePreparedRow?
-  borrowed : NativeBorrowedQuery?
+  // private fields
 }
 
 pub struct NativeRelationFileWholeSource {

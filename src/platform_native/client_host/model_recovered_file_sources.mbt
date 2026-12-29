@@ -117,7 +117,7 @@ fn NativeLocalJournalCapture::adopted_model_source_in_original_read(
   if self.opening is JournalAcquired(host) &&
     !(host.session.retained_product is Some({ sdk_adoption_started: true, .. })) &&
     host.session.source_originals is Some(selected) &&
-    selected.originals is [{ site: Some(_), .. }] {
+    selected.originals is [{ profile: SiteProfile(_), }] {
     return self
       .authorize_source_access(RequireSourceOriginal)
       .bind(_ => self.read_adopted_source_material(selected, principal, false))
@@ -207,8 +207,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
           })
       }
       installed.bind(source => {
-        match (source.declared, source.engine, source.site) {
-          (Some(source), _, _) =>
+        match source.profile {
+          FileProfile(source) =>
             self
             .prepare_declarations(journal, source, principal, (
               retained,
@@ -216,8 +216,8 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
             ) => journal.fund_saved_result_read_metadata(retained, working))
             .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
             .map(declarations => DeclaredModelSource(declarations))
-          (_, Some(source), _) => Ok(ResidentModelSource(source))
-          (_, _, Some(_)) => {
+          EngineProfile(source) => Ok(ResidentModelSource(source))
+          SiteProfile(_) => {
             guard native_file_model_content(materials.compilation) is Some(_) &&
               site is Some(original) &&
               installed_site_supplies_model_input(
@@ -228,7 +228,6 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
             }
             Ok(SiteModelSource(original))
           }
-          _ => Err(WholeModelFile(RecoveredFileSelection))
         }
       })
     },

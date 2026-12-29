@@ -270,12 +270,12 @@ pub fn NativeLocalFileRun::request_source_readers(
     readers.ports.push(installed_row_reader(adopted_site))
   }
   if adopted is Some(adopted) &&
-    adopted.originals.any(source => source.engine is Some(_)) {
+    adopted.originals.any(source => source.profile is EngineProfile(_)) {
     // Request preparation suspends the original Journal Read. Lend the
     // checked root now and leave the physical opening to the selected reader.
     let root = journal.managed_root_path_in_original_read()
     for source in adopted.originals {
-      if source.engine is Some(original) {
+      if source.profile is EngineProfile(original) {
         readers.ports.push(
           registered_request_reader(original, root, cooperative),
         )
@@ -406,7 +406,7 @@ fn installed_row_reader(
         }).unwrap_or_else(() => raise FilePreparationStop(Capacity))
         (
           {
-            row: Some({
+            input: ReadRows({
               source_ref,
               authority: profile.source_authority(),
               site: reader,
@@ -414,7 +414,6 @@ fn installed_row_reader(
               declaration,
               acquisition,
             }),
-            borrowed: None,
           },
           capacity,
           profile.transfer_bytes,

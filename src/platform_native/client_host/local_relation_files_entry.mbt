@@ -2,12 +2,17 @@
 /// Immutable Host locator/provider DATA for one actual checked Query slot.
 /// The original Plan/acquisition and current Account remain the authorities.
 pub struct NativeRelationFileQuerySource {
-  row : NativePreparedRow?
-  borrowed : NativeBorrowedQuery?
+  priv input : NativeQueryInput
 }
 
 ///|
-struct NativePreparedRow {
+priv enum NativeQueryInput {
+  ReadRows(NativePreparedRow)
+  BorrowInput(NativeBorrowedQuery)
+}
+
+///|
+priv struct NativePreparedRow {
   source_ref : String
   authority : NativeLocalSiteSourceAuthority
   site : NativeLocalSiteSources
@@ -414,27 +419,27 @@ fn managed_relation_file_sources_match(
     return false
   }
   for index in 0..<sources.length() {
-    let input = sources[index]
-    if input.borrowed is Some(original) {
-      guard input.row is None &&
-        @local.prepared_installed_catalog_query_capacity(plan, index)
-        is Some(capacity) &&
-        original.original.matches_query_capacity(capacity) else {
-        return false
+    match sources[index].input {
+      BorrowInput(original) => {
+        guard @local.prepared_installed_catalog_query_capacity(plan, index)
+          is Some(capacity) &&
+          original.original.matches_query_capacity(capacity) else {
+          return false
+        }
       }
-      continue
-    }
-    guard input.row is Some({ declaration, acquisition: original, .. }) &&
-      @local.prepared_installed_managed_capture_acquisition(plan, index)
-      is Some(acquisition) &&
-      physical_equal(acquisition, original) &&
-      @rows.check_row_acquisition_original(
-        acquisition,
-        declaration,
-        @rows.row_acquisition_requirement(acquisition),
-      )
-      is Ok(_) else {
-      return false
+      ReadRows({ declaration, acquisition: original, .. }) => {
+        guard @local.prepared_installed_managed_capture_acquisition(plan, index)
+          is Some(acquisition) &&
+          physical_equal(acquisition, original) &&
+          @rows.check_row_acquisition_original(
+            acquisition,
+            declaration,
+            @rows.row_acquisition_requirement(acquisition),
+          )
+          is Ok(_) else {
+          return false
+        }
+      }
     }
   }
   true

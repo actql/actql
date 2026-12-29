@@ -7,7 +7,7 @@ type NativeRegisteredRead = async (@resident.ResidentSourceAcquisitionTask) -> R
 ] noraise
 
 ///|
-struct NativeBorrowedQuery {
+priv struct NativeBorrowedQuery {
   original : @resident.ResidentPhysicalSourceInput
   acquire : NativeRegisteredRead
   installation : NativeLocalCooperativeResidentSourceInstallation?
@@ -86,7 +86,7 @@ fn installed_engine_reader(
           index, requirement, protocols, bodies, fragment,
         )
         (
-          { row: None, borrowed: Some(input), },
+          { input: BorrowInput(input), },
           capacity,
           0L,
           demand.scratch_bytes,

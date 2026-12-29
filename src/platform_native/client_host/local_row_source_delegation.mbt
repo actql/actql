@@ -60,7 +60,7 @@ fn NativeLocalManagedFileSources::work_source(
 fn NativeLocalManagedFileSources::borrows_all_inputs(self : Self) -> Bool {
   self is Query(inputs) &&
   !inputs.is_empty() &&
-  inputs.all(input => input.borrowed is Some(_))
+  inputs.all(input => input.input is BorrowInput(_))
 }
 
 ///|
@@ -114,7 +114,7 @@ fn NativeLocalSourceDecisionPlan::acquisition_original(
   if self.held_plan is Some(plan) {
     guard self.rows is Query(inputs) &&
       inputs.get(index) is Some(source) &&
-      source.borrowed is Some(selected) &&
+      source.input is BorrowInput(selected) &&
       selected.installation is Some(installation) &&
       installation.source.source_ref == tuple.resource &&
       @local.prepared_installed_catalog_query_capacity(plan, index)
@@ -144,7 +144,7 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
   let (declaration, facts, selection, target) = match self {
     Query(sources) => {
       guard sources.get(index) is Some(source) &&
-        source.row is Some({ declaration, acquisition, authority, .. }) else {
+        source.input is ReadRows({ declaration, acquisition, authority, .. }) else {
         return None
       }
       let requirement = @rows.row_acquisition_requirement(acquisition)

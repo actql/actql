@@ -203,7 +203,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       }
       BorrowedCapture(original) => {
         guard self.access.source is ManagedRelationFiles(_, sources) &&
-          sources[index].borrowed is Some(source) else {
+          sources[index].input is BorrowInput(source) else {
           return Err(Configuration)
         }
         (

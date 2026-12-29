@@ -130,7 +130,7 @@ fn project_sources_include(
   match sources {
     Query(values) =>
       values.any(source => {
-        if source.row is Some({ source_ref: reference, keyed, .. }) {
+        if source.input is ReadRows({ source_ref: reference, keyed, .. }) {
           includes(reference) ||
           keyed.map(right => includes(right.source)).unwrap_or(false)
         } else {
@@ -613,7 +613,7 @@ pub fn NativeLocalFileRun::prepare_installed_declarations(
   effect_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalDeclaredFileSources?, NativeLocalFilePreparationIssue] {
   let originals = installation.originals.filter_map(source => {
-    if source.declared is Some(original) {
+    if source.profile is FileProfile(original) {
       Some(original)
     } else {
       None

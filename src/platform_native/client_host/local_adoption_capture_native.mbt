@@ -153,7 +153,7 @@ fn prepare_local_existing_adoption_capture(
       }
     }
     for original in sources.originals {
-      if original.site is Some(site) {
+      if original.profile is SiteProfile(site) {
         if original.uses_funded_site_inventory_file() {
           guard input.configuration_files.contains(site.name) else {
             return Err(InvalidInput)

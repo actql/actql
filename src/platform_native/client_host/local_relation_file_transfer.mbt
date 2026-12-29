@@ -86,8 +86,9 @@ fn NativeClientRelationFileWork::original_file_acquisition_for_transfer(
     files.get(producer)
     is Some(
       {
-        row: Some({ authority: { file_locator: Some(_), .. }, keyed: None, .. }),
-        ..
+        input: ReadRows(
+          { authority: { file_locator: Some(_), .. }, keyed: None, .. },
+        ),
       },
     ) &&
     @strategy.graph_task_original_index(

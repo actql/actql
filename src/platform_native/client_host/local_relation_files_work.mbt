@@ -108,7 +108,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let borrowed_reads : FixedArray[@resident.ResidentOpenedSourceInput?]? = match
     access.source {
     ManagedRelationFiles(_, inputs) if inputs.any(input => {
-        input.borrowed is Some(_)
+        input.input is BorrowInput(_)
       }) => Some(FixedArray::make(count, None))
     _ => None
   }
@@ -141,7 +141,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   }
   let request = access.base.request
   let keyed = if access.source is ManagedRelationFiles(_, sources) &&
-    sources.get(0) is Some({ row: Some({ keyed: Some(plan), .. }), .. }) {
+    sources.get(0) is Some({ input: ReadRows({ keyed: Some(plan), .. }), }) {
     guard keyed_publisher is Some(publisher) else {
       return refuse(FileWorkSourceBinding)
     }
@@ -255,7 +255,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     (match access.source {
       ManagedRelationFiles(_, inputs) =>
         inputs.all(input => {
-          input.row is Some({ authority, site, keyed: None, .. }) &&
+          input.input is ReadRows({ authority, site, keyed: None, .. }) &&
           (
             authority.file_locator is Some(_) ||
             (
@@ -388,14 +388,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     let index = slot.occurrence
     let observed = match access.source {
       ManagedRelationFiles(_, inputs) =>
-        match inputs[index].borrowed {
-          None => {
-            guard inputs[index].row is Some(row) else {
-              return Err(@local.Fenced)
-            }
-            (row.site.read)(requested(row.source_ref, current))
-          }
-          Some(input) => {
+        match inputs[index].input {
+          ReadRows(row) => (row.site.read)(requested(row.source_ref, current))
+          BorrowInput(input) => {
             guard borrowed_reads is Some(received) && received[index] is None else {
               return Err(@local.Fenced)
             }

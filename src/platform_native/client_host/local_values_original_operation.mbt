@@ -1240,9 +1240,8 @@ fn NativeLocalManagedFileSources::authorize(
     Query(sources) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
-        let (read_connection, resource, site_account) = match
-          (source.row, source.borrowed) {
-          (Some(row), None) => {
+        let (read_connection, resource, site_account) = match source.input {
+          ReadRows(row) => {
             guard @rows.check_row_acquisition_original(
                 row.acquisition,
                 row.declaration,
@@ -1257,7 +1256,7 @@ fn NativeLocalManagedFileSources::authorize(
               Some(row.authority),
             )
           }
-          (None, Some(selected)) =>
+          BorrowInput(selected) =>
             (
               connection,
               @planning.query_requirement_source(
@@ -1265,7 +1264,6 @@ fn NativeLocalManagedFileSources::authorize(
               ).0,
               None,
             )
-          _ => return Err(OtherDenied)
         }
         let decision = authorize(
           {
@@ -1279,7 +1277,7 @@ fn NativeLocalManagedFileSources::authorize(
         if decision is Err(_) {
           return decision
         }
-        if source.row is Some({ keyed: Some(right), .. }) {
+        if source.input is ReadRows({ keyed: Some(right), .. }) {
           let decision = authorize(
             {
               principal,

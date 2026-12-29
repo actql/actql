@@ -71,7 +71,7 @@ fn row_source_policy_inputs(
   )
   Query([
     {
-      row: Some({
+      input: ReadRows({
         source_ref: reference,
         authority,
         site: sources,
@@ -79,7 +79,6 @@ fn row_source_policy_inputs(
         declaration,
         acquisition,
       }),
-      borrowed: None,
     },
   ])
 }

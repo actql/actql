@@ -177,8 +177,7 @@ fn relation_snapshot_fixture_source() -> NativeRelationFileQuerySource raise {
     },
   }
   {
-    borrowed: None,
-    row: Some({
+    input: ReadRows({
       declaration,
       acquisition,
       source_ref: declaration.views[0].source_ref,
@@ -211,17 +210,12 @@ test "managed File snapshot never copies Sources appended by later current" {
   assert_eq(current_calls.val, 1)
   assert_eq(inputs.length(), 2)
   assert_eq(snapshot.length(), quoted_count)
-  assert_true(
-    physical_equal(
-      snapshot[0].row.unwrap().acquisition,
-      original.row.unwrap().acquisition,
-    ),
-  )
-  guard (snapshot[0].row, original.row)
-    is (Some({ site: provider, .. }), Some({ site: original_provider, .. })) else {
+  guard snapshot[0].input is ReadRows(saved) &&
+    original.input is ReadRows(source) else {
     fail("snapshot retained File provider")
   }
-  assert_true(physical_equal(provider, original_provider))
+  assert_true(physical_equal(saved.acquisition, source.acquisition))
+  assert_true(physical_equal(saved.site, source.site))
 }
 
 ///|

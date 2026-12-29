@@ -259,7 +259,7 @@ pub fn native_relation_files_work_control_capacity(
   }
   let borrowed_count = sources
     .iter()
-    .filter(source => source.borrowed is Some(_))
+    .filter(source => source.input is BorrowInput(_))
     .count()
     .to_int64()
   let asynchronous_count = count.to_int64()

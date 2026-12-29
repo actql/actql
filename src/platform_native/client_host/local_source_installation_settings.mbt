@@ -297,37 +297,50 @@ pub struct NativeLocalHttpsSiteSelection {
 /// profile projections borrow the admitted document; resolving a profile
 /// neither opens the Source nor grants access to it.
 pub struct NativeLocalSourceInstallation {
-  priv declared : NativeLocalDeclaredFileSourceOriginal?
-  priv site : NativeLocalHttpsSiteSourceOriginal?
-  priv engine : NativeLocalResidentSourceSettingsOriginal?
+  priv profile : NativeSourceInstallationProfile
+}
+
+///|
+priv enum NativeSourceInstallationProfile {
+  FileProfile(NativeLocalDeclaredFileSourceOriginal)
+  SiteProfile(NativeLocalHttpsSiteSourceOriginal)
+  EngineProfile(NativeLocalResidentSourceSettingsOriginal)
 }
 
 ///|
 pub fn NativeLocalSourceInstallation::registered_engine(
   self : Self,
 ) -> NativeLocalResidentSourceSettingsOriginal? {
-  self.engine
+  if self.profile is EngineProfile(engine) {
+    Some(engine)
+  } else {
+    None
+  }
 }
 
 ///|
 pub fn NativeLocalSourceInstallation::declared_file(
   self : Self,
 ) -> NativeLocalDeclaredFileSourceOriginal? {
-  self.declared
+  if self.profile is FileProfile(file) {
+    Some(file)
+  } else {
+    None
+  }
 }
 
 ///|
 fn NativeLocalSourceInstallation::from_file(
   file : NativeLocalDeclaredFileSourceOriginal,
 ) -> Self {
-  { declared: Some(file), site: None, engine: None, }
+  { profile: FileProfile(file), }
 }
 
 ///|
 fn NativeLocalSourceInstallation::from_site(
   site : NativeLocalHttpsSiteSourceOriginal,
 ) -> Self {
-  { declared: None, site: Some(site), engine: None, }
+  { profile: SiteProfile(site), }
 }
 
 ///|
@@ -335,7 +348,7 @@ fn NativeLocalSourceInstallation::append_source_bindings(
   self : Self,
   bindings : Array[(String, String)],
 ) -> Unit {
-  if self.engine is Some(installed) {
+  if self.profile is EngineProfile(installed) {
     for binding in installed.settings.sources {
       bindings.push((binding.source_ref, binding.source_contract_cid))
     }
@@ -368,7 +381,7 @@ pub fn NativeLocalInstalledSources::empty() -> Self {
 pub fn NativeLocalInstalledSources::allows_project_directory(
   self : Self,
 ) -> Bool {
-  self.originals.all(source => source.declared is Some(_))
+  self.originals.all(source => source.profile is FileProfile(_))
 }
 
 ///|
@@ -383,7 +396,7 @@ pub fn NativeLocalInstalledSources::declared_file(
   self : Self,
 ) -> NativeLocalDeclaredFileSourceOriginal? {
   for source in self.originals {
-    if source.declared is Some(original) {
+    if source.profile is FileProfile(original) {
       return Some(original)
     }
   }
@@ -395,7 +408,7 @@ pub fn NativeLocalInstalledSources::https_site(
   self : Self,
 ) -> NativeLocalHttpsSiteSourceOriginal? {
   for source in self.originals {
-    if source.site is Some(original) {
+    if source.profile is SiteProfile(original) {
       return Some(original)
     }
   }
@@ -407,7 +420,7 @@ pub fn NativeLocalInstalledSources::resident(
   self : Self,
 ) -> NativeLocalResidentSourceSettingsOriginal? {
   for source in self.originals {
-    if source.engine is Some(original) {
+    if source.profile is EngineProfile(original) {
       return Some(original)
     }
   }
@@ -456,7 +469,7 @@ pub fn LocalHostSettings::admit_source_originals(
     )
     if !original.site_file_is_selected(self.installation_files) ||
       (
-        original.site is Some(site) &&
+        original.profile is SiteProfile(site) &&
         site.sites.any(selection => {
           self.source_configurations.contains(selection.site_file)
         })
@@ -478,7 +491,7 @@ pub fn LocalHostSettings::admit_source_originals(
     for selection in self.source_acquisition_answering_authorities {
       let reference = selection.0
       let resident = originals.any(source => {
-        source.engine is Some(original) &&
+        source.profile is EngineProfile(original) &&
         original.settings.sources.any(binding => binding.source_ref == reference)
       })
       if !resident && !row_read_bindings.contains(reference) {
@@ -514,7 +527,7 @@ fn NativeLocalSourceInstallation::collect_row_read_bindings(
     }
     bindings[reference] = binding
   }
-  if self.site is Some(site) {
+  if self.profile is SiteProfile(site) {
     for profile in site.sites {
       for entry in profile.query_aliases {
         add(
@@ -523,7 +536,7 @@ fn NativeLocalSourceInstallation::collect_row_read_bindings(
         )
       }
     }
-  } else if self.declared is Some(file) {
+  } else if self.profile is FileProfile(file) {
     let (connections, catalog, data_file) = file.material
     let path_price = operator_metadata_price(
       operator_metadata_units(3L, 2L, 0L, data_file.length().to_int64() + 1L),
@@ -563,14 +576,11 @@ fn NativeLocalSourceInstallation::collect_row_read_bindings(
 fn NativeLocalSourceInstallation::original_configuration(
   self : Self,
 ) -> (String, Bytes) {
-  if self.declared is Some(file) {
-    return (file.name, file.body)
+  match self.profile {
+    FileProfile(file) => (file.name, file.body)
+    SiteProfile(site) => (site.name, site.body)
+    EngineProfile({ binding, .. }) => (binding.name, binding.body)
   }
-  if self.site is Some(site) {
-    return (site.name, site.body)
-  }
-  let binding = self.engine.unwrap().binding
-  (binding.name, binding.body)
 }
 
 ///|
@@ -578,8 +588,8 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(
   self : Self,
   installation_files : Array[String],
 ) -> Bool {
-  match self.site {
-    Some(source) =>
+  match self.profile {
+    SiteProfile(source) =>
       source.sites.all(site => installation_files.contains(site.site_file))
     _ => true
   }
@@ -589,7 +599,7 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(
 fn NativeLocalSourceInstallation::uses_funded_site_inventory_file(
   self : Self,
 ) -> Bool {
-  self.site is Some(site) &&
+  self.profile is SiteProfile(site) &&
   site.body.length() > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES
 }
 
@@ -692,9 +702,7 @@ fn prepare_native_local_source_installation(
   let settings = local_resident_source_installation(source, body, funding)
   let primary = settings.sources[0]
   {
-    declared: None,
-    site: None,
-    engine: Some({
+    profile: EngineProfile({
       binding: {
         name,
         body,

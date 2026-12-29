@@ -714,9 +714,11 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   let compare_sites = original_wire == current_wire &&
     (
       selected_sources
-      .map(sources => sources.any(original => original.site is Some(_)))
+      .map(sources => {
+        sources.any(original => original.profile is SiteProfile(_))
+      })
       .unwrap_or(false) ||
-      unavailable_source is Some((_, { site: Some(_), .. }))
+      unavailable_source is Some((_, { profile: SiteProfile(_), }))
     )
   if !compare_sites && capacity_policy is Some(requested) {
     let matches = match checked_wire {
@@ -794,12 +796,12 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
           originals.push(original)
         }
         for original in originals {
-          if original.declared is Some(_) {
+          if original.profile is FileProfile(_) {
             continue
           }
           source_originals.push(original.original_configuration())
           original.append_source_bindings(sources)
-          if original.site is Some(site) {
+          if original.profile is SiteProfile(site) {
             for selection in site.sites {
               guard selection.connector_id is Some(connector) else {
                 return Err(RuntimeBinding(EnvironmentMismatch))

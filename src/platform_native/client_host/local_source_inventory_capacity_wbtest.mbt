@@ -52,7 +52,7 @@ test "Adopted HTTPS inventory retains each Site's own bounds past 128 selections
     _,
     _,
   ) => true)
-  guard original.site is Some(inventory) else {
+  guard original.profile is SiteProfile(inventory) else {
     fail("Expected the adopted Site inventory")
   }
   assert_true(original.uses_funded_site_inventory_file())
