@@ -20,12 +20,12 @@ pub(all) struct LocalProjectMockEffectSourceInput {
 
 ///|
 /// Bind the checked acquisition occurrences to their adopted file readers.
-pub fn prepare_native_local_file_effect_sources(
+pub fn NativeLocalFileRun::prepare_declared_effect_sources(
+  self : Self,
   prepared : @host.PreparedClientEffectComputation,
-  installed : (
-    Array[LocalProjectMockSourceDeclaration],
-    Array[LocalProjectMockFileSource]?,
-  )?,
+  declarations : NativeLocalDeclaredFileSources?,
+  site : NativeLocalSiteInventory?,
+  adopted : NativeLocalInstalledSources?,
 ) -> Array[LocalProjectMockEffectSourceInput]? {
   guard @host.select_client_effect_direct_acquisition_occurrences(
       prepared,
@@ -37,22 +37,21 @@ pub fn prepare_native_local_file_effect_sources(
   if @host.client_direct_acquisition_occurrence_count(occurrences) == 0 {
     return Some([])
   }
-  guard installed is Some((declarations, listings)) else { return None }
-  native_local_project_file_sources(declarations, listings)
-  .request_source_readers()
+  self
+  .input_catalog(declarations, site, adopted)
   .declared_effect_rows(occurrences)
   .to_option()
 }
 
 ///|
-fn NativeLocalRequestSourceReaders::declared_effect_rows(
+fn NativeLocalInputCatalog::declared_effect_rows(
   self : Self,
   occurrences : @host.ClientDirectAcquisitionOccurrences,
 ) -> Result[
   Array[LocalProjectMockEffectSourceInput],
   @local.ClientInstalledManagedRunIssue,
 ] {
-  self.catalog.effect_rows(occurrences, (_, _) => Ok(None), (input, _) => {
+  self.effect_rows(occurrences, (_, _) => Ok(None), (input, _) => {
     match input {
       DeclaredFile(file) => Some(file)
       _ => None

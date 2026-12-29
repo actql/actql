@@ -426,11 +426,19 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   let source_inputs = self.original.with_business_request(self.capture, () => {
     match registered_inputs {
       Some(selected) => selected.files()
-      None =>
-        local_project_effect_sources(
+      None => {
+        let declared = self.original.project
+          .bind(project => project.mock_declarations)
+          .bind(original => original.active_source_declarations())
+        self.original.file
+        .prepare_declared_effect_sources(
           prepared,
-          self.original.project.bind(project => project.mock_declarations),
+          declared,
+          self.site,
+          Some(self.configuration.sources),
         )
+        .unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
+      }
     }
   })
   let registrations = self.original.model_registrations(

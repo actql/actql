@@ -1,4 +1,19 @@
 ///|
+fn local_project_effect_sources(
+  prepared : @run_host.PreparedClientEffectComputation,
+  project : LocalProjectMockDeclarations,
+) -> Array[LocalProjectMockEffectSourceInput] raise ClientStop {
+  @local_host.NativeLocalFileRun::new()
+  .prepare_declared_effect_sources(
+    prepared,
+    project.active_source_declarations(),
+    None,
+    None,
+  )
+  .unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
+}
+
+///|
 fn native_mock_effect_managed_plan(
   first : @local_host.NativeLocalEffectCompilation,
   mock : LocalProjectMockDeclarations,
@@ -701,7 +716,7 @@ fn native_mock_readme_request_payload(
                 other => raise other
               }
               let source_inputs = if effect_source_inputs {
-                local_project_effect_sources(prepared, Some(original))
+                local_project_effect_sources(prepared, original)
               } else {
                 []
               }
@@ -2426,7 +2441,7 @@ fn native_shared_file_effect_observes_and_previews(
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
     request=Some(request),
-    source_inputs=local_project_effect_sources(prepared, Some(project)),
+    source_inputs=local_project_effect_sources(prepared, project),
   )
   assert_true(original.model_compiled is None)
   let assets = @run_host.client_local_product_assets()
@@ -3321,7 +3336,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     "parameterized-query-request",
     "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
-    source_inputs=local_project_effect_sources(prepared, Some(project)),
+    source_inputs=local_project_effect_sources(prepared, project),
   )
   assert_true(
     @local_values.select_installed_effect_source_input(
@@ -4364,7 +4379,7 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
-  let sources = local_project_effect_sources(prepared, Some(project))
+  let sources = local_project_effect_sources(prepared, project)
   assert_eq(models.length(), 1)
   assert_eq(sources.length(), 2)
   let selected : Array[(String, String)] = []

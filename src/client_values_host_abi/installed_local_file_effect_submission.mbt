@@ -220,9 +220,8 @@ async fn InstalledLocalSubmission::run_file_effect(
     let source_inputs = match registered_inputs {
       Some(inputs) => inputs.files()
       None => {
-        guard @installed_host.prepare_native_local_file_effect_sources(
-            prepared,
-            sources.map(files => (files.declarations, files.listings)),
+        guard self.file.prepare_declared_effect_sources(
+            prepared, sources, effect_site, adopted_sources,
           )
           is Some(inputs) else {
           return Err(UnsupportedProfile)

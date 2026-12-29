@@ -105,17 +105,7 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
     None =>
       self.original.project
       .bind(project => project.mock_declarations)
-      .bind(original => {
-        guard !original.closing && !original.retired && original.sources_started else {
-          return None
-        }
-        Some(
-          @local_host.native_local_project_file_sources(
-            original.sources,
-            original.file_sources,
-          ),
-        )
-      })
+      .bind(original => original.active_source_declarations())
   }
   let readers = self.original.file.request_source_readers(
     Some(self.configuration.sources),

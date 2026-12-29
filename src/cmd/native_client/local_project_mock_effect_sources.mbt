@@ -2,20 +2,11 @@
 type LocalProjectMockEffectSourceInput = @local_host.LocalProjectMockEffectSourceInput
 
 ///|
-fn local_project_effect_sources(
-  prepared : @run_host.PreparedClientEffectComputation,
-  project : LocalProjectMockDeclarations?,
-) -> Array[LocalProjectMockEffectSourceInput] raise ClientStop {
-  let installed = match project {
-    Some(original) if !original.closing &&
-      !original.retired &&
-      original.sources_started =>
-      Some((original.sources, original.file_sources))
-    _ => None
+fn LocalProjectMockDeclarations::active_source_declarations(
+  self : Self,
+) -> @local_host.NativeLocalDeclaredFileSources? {
+  guard !self.closing && !self.retired && self.sources_started else {
+    return None
   }
-  match
-    @local_host.prepare_native_local_file_effect_sources(prepared, installed) {
-    Some(sources) => sources
-    None => stop("LocalOriginalSourceUnavailable")
-  }
+  Some(self.borrowed_declarations())
 }

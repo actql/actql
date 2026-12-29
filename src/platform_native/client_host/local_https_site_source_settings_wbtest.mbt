@@ -679,11 +679,39 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   let query_contracts = (
     relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
   )
+  // Never rebuild the list without its owner. A same-view Site or Engine
+  // cannot repair an absent or ambiguous declaration on either path.
+  for
+    adopted in [
+      documents,
+      overlapping,
+      {
+        ..documents,
+        originals: [documents.originals[1], documents.originals[1]],
+      },
+    ] {
+    let catalog = request.input_catalog(Some(declared), sites, Some(adopted))
+    let plain = catalog.declared_effect_rows(direct)
+    let registered = catalog
+      .request_readers(_ => _ => panic())
+      .registered_effect_rows(direct, query_contracts, contracts)
+    if physical_equal(adopted, documents) {
+      guard plain is Ok([a]) &&
+        registered is Ok([(DeclaredFile(b), Selected(1, _))]) else {
+        fail("the selected declaration must be shared")
+      }
+      assert_true(physical_equal(a._retained_source, b._retained_source))
+      assert_eq(a._retained_slot, b._retained_slot)
+    } else {
+      assert_true(plain is Err(SourceInputUnavailable(_, _)))
+      assert_true(registered is Err(SourceInputUnavailable(_, _)))
+    }
+  }
   // Both consuming plans must select the same declaration for this slot.
   // Supplying two identical originals cannot silently choose either owner.
   for originals in [[file], [file, file]] {
     let readers = native_local_project_file_sources(originals, None).request_source_readers()
-    let plain = readers.declared_effect_rows(direct)
+    let plain = readers.catalog.declared_effect_rows(direct)
     let registered = readers.registered_effect_rows(
       direct, query_contracts, contracts,
     )
