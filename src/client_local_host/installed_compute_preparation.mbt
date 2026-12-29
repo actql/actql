@@ -125,7 +125,9 @@ fn prepare_installed_compute_preparation(
         scalar_values=true,
         graph=Some(graph),
         graph_offset=first,
-        runtime_admission=meter_whole_inputs,
+        // The original Run funds measured growth for every captured input.
+        // Only the Whole page quote needs its full row bound restored here.
+        runtime_admission~,
         metered_rows=if meter_whole_inputs {
           Some(
             Int32::max(
