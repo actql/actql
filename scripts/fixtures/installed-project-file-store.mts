@@ -250,10 +250,18 @@ async function prepareInstalledStore(
     {...permission('read-destination-files', 'files', 'read'), connection: {any_of: ['destination']}},
     {...permission('review-destination-files', 'files', 'effect'), connection: {any_of: ['destination']}, outcome: 'delegate'},
   );
-  if (sourceFiles?.length) account.entries.push(
-    {...permission('read-source-files', 'files', 'read'), connection: {any_of: ['source']}},
-    {...permission('read-source-contents', 'contents', 'read'), connection: {any_of: ['source']}},
-  );
+  if (sourceFiles?.length) {
+    account.entries.push(
+      {...permission('read-source-files', 'files', 'read'), connection: {any_of: ['source']}},
+      {...permission('read-source-contents', 'contents', 'read'), connection: {any_of: ['source']}},
+    );
+    // An acquired Result carries its accepted Run's effective policy.
+    const path = join(configuration, 'read-installation.json');
+    const installation = JSON.parse(await readFile(path, 'utf8'));
+    const {data_policy_cids: _, ...resultRead} = installation.native.result_read;
+    installation.native.result_read = {...resultRead, accepted_run_policy: true};
+    await writeFile(path, canonicalText(installation));
+  }
   if (writeAuthorized) account.entries.push(
     {...permission('write-destination-files', 'files', 'files.write'), connection: {any_of: ['destination']}},
   );
