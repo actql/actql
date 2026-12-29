@@ -29,7 +29,8 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
 }
 
 ///|
-/// Use the compiler's complete ordered inventory before claiming Work.
+/// Validate the same complete inventory before publishing a Model wait and
+/// before claiming it. The registered plan supplies Graph providers on both paths.
 /// Keyed inputs still require a separate, retained acquisition proof.
 fn effect_model_resume_inputs_match(
   materials : @host.ClientEffectRunMaterials,
@@ -189,9 +190,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
               if prepared.0 is EffectMaterials(materials) &&
                 (
                   adopt_effect is None ||
-                  !effect_model_resume_inputs_match(materials, prepared.2) ||
-                  @host.prepared_client_uses_graph_carrier(prepared.2.owner) ||
-                  @host.prepared_client_has_graph_task_output(prepared.2.owner)
+                  !effect_model_resume_inputs_match(materials, prepared.2)
                 ) {
                 @host.clear_prepared_client_effect_custody_after_cleanup(
                   materials.prepared,

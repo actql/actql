@@ -359,6 +359,11 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
     run_observation_store_binding(store, work.namespace_id) is Ok(store_binding) else {
     return Err(@local.Fenced)
   }
+  // Only a delegated invocation needs a replayable holding. The direct
+  // acquisition list cannot attest a keyed lookup on a subsequent Read.
+  guard effect_model_resume_inputs_match(self.first.materials, work.compiled) else {
+    return Err(@local.UnsupportedGraph)
+  }
   let model_issue = issue => {
     report(
       NativeLocalFileEffectModelIssue::Step(

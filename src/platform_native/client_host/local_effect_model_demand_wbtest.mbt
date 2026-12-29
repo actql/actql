@@ -2,6 +2,7 @@
 fn file_model_program(
   count : Int32,
   kind : @local.ClientRequestComputationKind,
+  graph_rows~ : Bool = false,
 ) -> (@checked.CheckEnvironment, String) raise {
   let task =
     #|{"authored_model_selector":"fixture-risk-model","connector_id":"models/fixture","contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","data_handling":{"accepted_classifications":["public","internal"],"allowed_regions":["fixture-region"],"contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retention":"none","training_use":"forbidden"},"generation_config":{"max_output_tokens":32,"seed_requested":-7,"temperature":0,"top_p":1},"input_contract":{"additional_properties":false,"fields":{"text":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"input_schema_cid":"sha256:57887e29c270383ae1e005ba3476a81c8b0012a8b566db860c75abba9c786dd7","max_items":2,"output_contract":{"additional_properties":false,"fields":{"reason":{"nullable":true,"type":"string"},"risk":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"},"output_schema_cid":"sha256:d67003c78c0eb8b7ab0499bbed57bc8d5895c43ed0b3ce27755b656a65fd49f3","prompt_template_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retrieval_policy":"none","schema":"actql.model_task/0.1","streaming":false,"task_id":"model-task:risk-score.v1","task_kind":"structured_generate","tool_policy":"none","version":"1"}
@@ -32,12 +33,34 @@ fn file_model_program(
     8192,
     64,
   )
-  let environment = @host.admit_local_relation_check_environment(wire, selected).unwrap()
-  let stages = [
+  let environment = if graph_rows {
+    let graph_wire = runtime_operator_fixture(
+      wire.replace(
+        old="\"capacity\":{",
+        new="\"capacity\":{\"max_graph_construction_edges\":1000,\"max_graph_construction_input_rows\":1000,\"max_graph_construction_nodes\":1000,",
+      ),
+    )
+    guard @json.parse(graph_wire) is Object(graph_fields) &&
+      graph_fields.get("evidence_bundle_cid") is Some(String(cid)) else {
+      fail("Graph fixture identity")
+    }
+    @host.admit_local_relation_check_environment(graph_wire, cid, graph=true).unwrap()
+  } else {
+    @host.admit_local_relation_check_environment(wire, selected).unwrap()
+  }
+  let first = if graph_rows {
+    (
+      #|{"id":"input","inputs":{},"steps":[
+      #|{"values":{"schema":{"key":{"type":"string","nullable":false}},"rows":[{"key":"a"}]},"as":"seeds"},
+      #|{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"seeds","key":["key"],"labels":[{"name":"Person","properties":{"mode":"no_properties"}}]}],"edges":[]},"as":"g"},
+      #|{"from":"g","node_rows":true,"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
+    )
+  } else {
     (
       #|{"id":"input","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
-    ),
-  ]
+    )
+  }
+  let stages = [first]
   let mut final_model = ""
   for index in 0..<count {
     let stage = "model_" + index.to_string()
@@ -65,8 +88,13 @@ fn file_model_program(
 ///|
 fn native_file_effect_model_demand_fixture(
   count : Int32,
+  graph_rows~ : Bool = false,
 ) -> (NativeLocalEffectCompilation, Ref[Int32]) raise {
-  let (environment, input) = file_model_program(count, @local.Effect)
+  let (environment, input) = file_model_program(
+    count,
+    @local.Effect,
+    graph_rows~,
+  )
   let intent = @host.prepare_client_submitted_intent(input, 65536, 65536, 64).unwrap()
   let standard = @host.client_standard_effect_computation_limits()
   let checking = standard.program.checking
@@ -306,5 +334,20 @@ test "Effect resume selects the full compilation and refuses equal occurrences o
     }
     assert_eq(calls.val, 0)
     assert_eq(other_calls.val, 0)
+  }
+}
+
+///|
+test "Graph rows feeding an Effect Model retain the same resume inventory as ordinary rows" {
+  for graph_rows in [false, true] {
+    let (first, calls) = native_file_effect_model_demand_fixture(1, graph_rows~)
+    let compiled = first.model_compiled.unwrap()
+    assert_eq(
+      @host.prepared_client_uses_graph_carrier(compiled.owner) ||
+      @host.prepared_client_has_graph_task_output(compiled.owner),
+      graph_rows,
+    )
+    assert_true(effect_model_resume_inputs_match(first.materials, compiled))
+    assert_eq(calls.val, 0)
   }
 }
