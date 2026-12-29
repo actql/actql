@@ -997,13 +997,9 @@ pub fn NativeLocalFileRun::prepare_project_directory(
         self.declared_model_environment = Some(environment)
       }
       let check = project.check
-      self.merge_adopted_project_file_check(
-        journal,
-        environment,
-        principal,
-        visibility,
-        Some((check.environment, check.prepared, check.publication)),
-      )
+      // Return the original Project publication. The final request combines
+      // it with declarations and any selected REST publication exactly once.
+      Ok(Some((check.environment, check.prepared, check.publication)))
     })
   }
   guard declaration is Some(AdoptedProjectListingDeclaration(project)) else {

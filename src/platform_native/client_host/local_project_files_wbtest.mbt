@@ -254,6 +254,11 @@ test "a Project Check retains the declared File aliases visible to the same read
     [project_alias.publication_member()],
     None,
   ).unwrap()
+  let (rest, rest_wire) = native_local_source_publication_from_members(
+    environment,
+    [{ ..project_alias, name: "remote.records", }.publication_member()],
+    None,
+  ).unwrap()
   let declared = native_local_project_file_sources(
     [
       {
@@ -283,27 +288,35 @@ test "a Project Check retains the declared File aliases visible to the same read
     is Err(Environment),
   )
   for visible in [true, false] {
-    let observations = []
-    let (prepared, _) = native_local_request_source_publication(
-      environment,
-      Some(declared),
-      project=(environment, project, project_wire),
-      https_visibility=Some((connection, resource) => {
-        observations.push((connection, resource))
-        visible
-      }),
-    ).unwrap()
-    let check = query => {
-      @source_publication.lower_prepared_published_query(
-        prepared,
+    for with_rest in [false, true] {
+      let observations = []
+      let (prepared, _) = native_local_request_source_publication(
         environment,
-        query,
-        @frontend.Sql,
-        None,
-      )
+        Some(declared),
+        project?=if with_rest {
+          Some((environment, rest, rest_wire))
+        } else {
+          None
+        },
+        project_file=Some((environment, project, project_wire)),
+        https_visibility=Some((connection, resource) => {
+          observations.push((connection, resource))
+          visible
+        }),
+      ).unwrap()
+      let check = query => {
+        @source_publication.lower_prepared_published_query(
+          prepared,
+          environment,
+          query,
+          @frontend.Sql,
+          None,
+        )
+      }
+      assert_true(check("SELECT id FROM project.records") is Ok(_))
+      assert_eq(check("SELECT id FROM installed.records") is Ok(_), visible)
+      assert_eq(check("SELECT id FROM remote.records") is Ok(_), with_rest)
+      assert_eq(observations, [("installed", "records")])
     }
-    assert_true(check("SELECT id FROM project.records") is Ok(_))
-    assert_eq(check("SELECT id FROM installed.records") is Ok(_), visible)
-    assert_eq(observations, [("installed", "records")])
   }
 }

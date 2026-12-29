@@ -175,6 +175,22 @@ pub fn NativeLocalFileRun::prepare_installation(
 }
 
 ///|
+fn NativeLocalFileRun::prepare_input_environment(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  runtime : NativeLocalPackagedRuntime,
+  installation : NativeLocalInstalledSources?,
+  principal : String,
+  environment : @checked.CheckEnvironment,
+) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
+  self
+  .prepare_installation(journal, runtime, installation, principal, environment)
+  .bind(environment => {
+    journal.admit_selected_mock_model_tasks(environment, principal)
+  })
+}
+
+///|
 pub fn NativeLocalFileRun::prepare_request_source_context(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -196,10 +212,9 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   NativeLocalFilePreparationIssue,
 ] {
   self
-  .prepare_installation(journal, runtime, installation, principal, environment)
-  .bind(environment => {
-    journal.admit_selected_mock_model_tasks(environment, principal)
-  })
+  .prepare_input_environment(
+    journal, runtime, installation, principal, environment,
+  )
   .bind(environment => {
     native_local_request_source_publication(
       environment,
@@ -307,39 +322,61 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         ).map(pair => (environment, pair.0, pair.1))
       })
   }
+  // Retain the selection before declaration funding can invoke callbacks.
+  let directory = project.filter(_ => {
+    context.source
+    .map(sources => sources.allows_project_directory())
+    .unwrap_or(true)
+  })
+  let preselect = directory is Some(_) &&
+    (checking || context.source is Some(_))
+  let selected = if preselect {
+    match journal.project_source_selection_in_original_read() {
+      Ok(value) => value
+      Err(issue) => return Err(Authority(issue))
+    }
+  } else {
+    None
+  }
   let expected = project_http.map(original => original.selection_cid)
-  let file = if context.source is None && project is Some(open_directory) {
-    let selected = if checking {
-      match journal.project_source_selection_in_original_read() {
-        Ok(value) => value
-        Err(issue) => return Err(Authority(issue))
-      }
+  if preselect &&
+    expected is Some(cid) &&
+    selected.map(selection => selection.selection_cid) != Some(cid) {
+    return Err(Authority(CustodyLost))
+  }
+  let base = match
+    self.prepare_input_environment(
+      journal,
+      runtime,
+      context.source,
+      principal,
+      context.environment,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let file = if directory is Some(open_directory) &&
+    (context.source is None || selected is Some(_)) {
+    let result = if checking && selected is Some(selection) {
+      journal.prepare_selected_project_file_check(
+        selection,
+        base,
+        principal,
+        visibility=https_visibility,
+      )
     } else {
-      None
-    }
-    if checking &&
-      expected is Some(cid) &&
-      selected.map(selection => selection.selection_cid) != Some(cid) {
-      return Err(Authority(CustodyLost))
-    }
-    let result = match selected {
-      Some(selection) =>
-        journal.prepare_selected_project_file_check(
-          selection,
-          context.environment,
-          principal,
-          visibility=https_visibility,
-        )
-      None =>
-        self.prepare_project_directory(
-          journal,
-          context.environment,
-          principal,
-          scope,
-          open_directory,
-          visibility=https_visibility,
-          expected_selection=expected,
-        )
+      self.prepare_project_directory(
+        journal,
+        base,
+        principal,
+        scope,
+        open_directory,
+        visibility=https_visibility,
+        expected_selection=match selected {
+          Some(value) => Some(value.selection_cid)
+          None => expected
+        },
+      )
     }
     match result {
       Ok(value) => value
@@ -348,153 +385,64 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   } else {
     None
   }
-  if project_http is Some(original) {
-    let base = file.map(value => value.0).unwrap_or(context.environment)
-    let authored = match
+  let environment = file.map(value => value.0).unwrap_or(base)
+  let http = if project_http is Some(original) {
+    match
       journal.prepare_project_request_http_check(
-        base,
+        environment,
         policy,
         adopted=Some(original),
         https_subject~,
       ) {
-      Ok(Some(value)) => value
+      Ok(Some(authored)) => {
+        self.retain_project_source_selection(original)
+        Some((authored.environment, authored.prepared, authored.publication))
+      }
       Ok(None) => return Err(OriginalUnavailable)
       Err(issue) => return Err(Authority(issue))
     }
-    self.retain_project_source_selection(original)
-    return native_local_request_source_publication(
-      authored.environment,
-      self.declared_sources(),
-      installed=context.source,
-      journal=Some(journal),
-      checking=if checking {
-        Some((journal, principal, connection))
-      } else {
-        None
-      },
-      https_visibility~,
-      describe_site~,
-      project=(authored.environment, authored.prepared, authored.publication),
-      project_file=file,
-      registered=context.registered_effect.map(effect => (effect, runtime)),
-    ).map(pair => (authored.environment, pair.0, pair.1))
+  } else {
+    None
   }
-  if context.source is Some(installed) &&
-    installed.allows_project_directory() &&
-    installed.declared_file() is Some(_) &&
-    project is Some(open_directory) {
-    let selected = match journal.project_source_selection_in_original_read() {
-      Ok(value) => value
-      Err(issue) => return Err(Authority(issue))
-    }
-    if selected is Some(selection) {
-      return self
-        .prepare_installation(
-          journal,
-          runtime,
-          context.source,
-          principal,
-          context.environment,
-        )
-        .bind(environment => {
-          journal.admit_selected_mock_model_tasks(environment, principal)
-        })
-        .bind(environment => {
-          if checking {
-            self.prepare_adopted_project_file_check(
-              journal,
-              selection,
-              environment,
-              principal,
-              visibility=https_visibility,
-            )
-          } else {
-            // Declaration funding may invoke a callback. Reopen the Project
-            // selected before that callback, using the same original Read.
-            self
-            .prepare_project_directory(
-              journal,
-              environment,
-              principal,
-              scope,
-              open_directory,
-              visibility=https_visibility,
-              expected_selection=Some(selection.selection_cid),
-            )
-            .bind(prepared => {
-              match prepared {
-                Some(_) => Ok(prepared)
-                None =>
-                  self.merge_adopted_project_file_check(
-                    journal,
-                    environment,
-                    principal,
-                    https_visibility,
-                    None,
-                  )
-              }
-            })
-          }
-        })
-        .bind(value => {
-          match value {
-            Some(prepared) => Ok(prepared)
-            None => Err(OriginalUnavailable)
-          }
-        })
-    }
+  if http is None &&
+    (
+      file is Some(_) ||
+      (selected is Some(_) && self.declared_sources() is Some(_))
+    ) {
+    return self
+      .merge_adopted_project_file_check(
+        journal, environment, principal, https_visibility, file,
+      )
+      .bind(value => {
+        match value {
+          Some(prepared) => Ok(prepared)
+          None => Err(OriginalUnavailable)
+        }
+      })
   }
-  if file is Some(prepared) {
-    return Ok(prepared)
-  }
-  self.prepare_request_source_context(
-    journal,
-    runtime,
-    context.source,
-    principal,
-    connection,
-    context.environment,
-    checking~,
+  let environment = http.map(value => value.0).unwrap_or(environment)
+  native_local_request_source_publication(
+    environment,
+    self.declared_sources(),
+    installed=context.source,
+    journal=Some(journal),
+    checking=if checking {
+      Some((journal, principal, connection))
+    } else {
+      None
+    },
     https_visibility~,
     describe_site~,
-    registered_effect=context.registered_effect,
-  )
+    project?=http,
+    project_file=file,
+    registered=context.registered_effect.map(effect => (effect, runtime)),
+  ).map(pair => (environment, pair.0, pair.1))
 }
 
 ///|
-/// Publish already approved Project and File aliases from the same Check Read.
-/// Each source retains its own View and the current Account's visibility.
-pub fn NativeLocalFileRun::prepare_adopted_project_file_check(
-  self : Self,
-  journal : NativeLocalJournalCapture,
-  selection : NativeLocalProjectSourceSelection,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-  visibility~ : ((String, String) -> Bool)? = None,
-) -> Result[
-  (
-    @checked.CheckEnvironment,
-    @source_publication.PreparedPublishedQueryEnvironment,
-    String,
-  )?,
-  NativeLocalFilePreparationIssue,
-] {
-  journal
-  .prepare_selected_project_file_check(
-    selection,
-    environment,
-    principal,
-    visibility~,
-  )
-  .bind(project => {
-    self.merge_adopted_project_file_check(
-      journal, environment, principal, visibility, project,
-    )
-  })
-}
-
-///|
-fn NativeLocalFileRun::merge_adopted_project_file_check(
+/// Merge only after the final Environment is known. With REST, the original
+/// File publication instead contributes its aliases and STORE targets directly.
+pub fn NativeLocalFileRun::merge_adopted_project_file_check(
   self : Self,
   journal : NativeLocalJournalCapture,
   environment : @checked.CheckEnvironment,
@@ -529,7 +477,7 @@ fn NativeLocalFileRun::merge_adopted_project_file_check(
       })
       is Ok(@authorization.Allow(_))
     }),
-    project?,
+    project_file=project,
   ).map(pair => Some((environment, pair.0, pair.1)))
 }
 

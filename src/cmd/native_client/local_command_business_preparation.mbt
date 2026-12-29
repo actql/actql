@@ -210,11 +210,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     scope,
     eligible=configuration.sources.allows_project_directory(),
   )
-  let project_file = if self.file.declared_sources() is None {
-    project.map(value => (environment, value.0, value.1))
-  } else {
-    None
-  }
+  let project_file = project.map(value => (environment, value.0, value.1))
   let authored_http = local_host_result(
     capture.prepare_project_http_sources_in_original_read(
       environment,
@@ -265,7 +261,19 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           registered=Some((registered, runtime.physical)),
         ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
       )
-    _ => project.map(value => value.0)
+    _ if project_file is Some(_) =>
+      match
+        self.file.merge_adopted_project_file_check(
+          capture,
+          environment,
+          settings.principal,
+          None,
+          project_file,
+        ) {
+        Ok(value) => value.map(publication => publication.1)
+        Err(issue) => local_command_file_preparation_failure(self, issue)
+      }
+    _ => None
   }
   let source_selection = Some(configuration.sources)
   let run_installation = configuration.run_installation(

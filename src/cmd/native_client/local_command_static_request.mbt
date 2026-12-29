@@ -344,8 +344,7 @@ fn LocalCheckContext::project_request(
       }
     }
     match
-      original.file.prepare_adopted_project_file_check(
-        capture,
+      capture.prepare_selected_project_file_check(
         selection,
         self.environment,
         self.audience,
@@ -368,11 +367,7 @@ fn LocalCheckContext::project_request(
       eligible=project_directory,
     )
   }
-  let project_file = if original.file.declared_sources() is None {
-    project.map(value => (environment, value.0, value.1))
-  } else {
-    None
-  }
+  let project_file = project.map(value => (environment, value.0, value.1))
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(
       configuration.sources,
@@ -439,7 +434,19 @@ fn LocalCheckContext::project_request(
       ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
       (authored.check.environment, pair.0, pair.1)
     }
-    (None, Some((publication, wire)), _, _) => (environment, publication, wire)
+    (None, Some(_), _, _) =>
+      match
+        original.file.merge_adopted_project_file_check(
+          capture,
+          environment,
+          self.audience,
+          None,
+          project_file,
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) => stop("LocalCheckContextUnavailable")
+        Err(issue) => local_command_file_preparation_failure(original, issue)
+      }
     (None, None, Some(context), Some(runtime)) if context.source.bind(source => {
         source.https_site()
       })
