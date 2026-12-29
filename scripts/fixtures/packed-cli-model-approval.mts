@@ -63,9 +63,24 @@ export type PackedCliApprovalScenario = Readonly<{
   name: string;
   completion: 'review' | 'allow' | 'pure';
   sourceCount: number;
+  fileInput?: string;
   results: readonly (Readonly<{name: string; rows: readonly object[]}> |
     Readonly<{name: string; content: {filename: string; bytes: string; rowCount: number}}>)[];
 }>;
+
+function approvalSource(stage: ReturnType<typeof compositionProgram>['stages'][number],
+  input: MixedInput, amount: number, unpaired = 4) {
+  const file = input === 'file';
+  const field = file ? 'notes' : 'Name';
+  const choose = (factor: number) => ({if: [
+    {eq: [{field}, {literal: 'record-1'}]}, {literal: factor},
+    {if: [{eq: [{field}, {literal: 'record-2'}]}, {literal: 2 * factor}, {literal: unpaired * factor}]},
+  ]});
+  return {...stage, inputs: {remote: file
+    ? {connector: 'drive', resource: 'files', view: 'records'}
+    : {connector: 'crm-main', resource: 'Test_Record__c'}},
+    steps: [{select: [field]}, {derive: {id: choose(1), amount: choose(amount)}, as: 'captured'}]};
+}
 
 // Keep the original JOIN, Model, Effect and both Named Results. The Site
 // contributes the left amounts, DuckDB contributes the scores. A third
@@ -73,17 +88,16 @@ export type PackedCliApprovalScenario = Readonly<{
 export function mixedApprovalProgram(mapping: string, input: MixedInput) {
   const program = compositionProgram(mapping);
   const [left, right, ...tail] = program.stages;
-  const file = input === 'file';
-  const field = file ? 'notes' : 'Name';
-  const choose = (factor: number) => ({if: [
-    {eq: [{field}, {literal: 'record-1'}]}, {literal: factor},
-    {if: [{eq: [{field}, {literal: 'record-2'}]}, {literal: 2 * factor}, {literal: 4 * factor}]},
-  ]});
-  const site = {...left, inputs: {remote: file
-    ? {connector: 'drive', resource: 'files', view: 'records'}
-    : {connector: 'crm-main', resource: 'Test_Record__c'}},
-    steps: [{select: [field]}, {derive: {id: choose(1), amount: choose(10)}, as: 'captured'}]};
-  return {...program, stages: [...(file ? [right, site] : [site, right]), ...tail]};
+  const site = approvalSource(left, input, 10);
+  return {...program, stages: [...(input === 'file' ? [right, site] : [site, right]), ...tail]};
+}
+
+export function fileHttpPureApprovalProgram(mapping: string, id: string) {
+  const program = compositionProgram(mapping);
+  const [left, right, classify] = program.stages;
+  return {...program, id,
+    stages: [approvalSource(left, 'file', 10), approvalSource(right, 'http', 100, 3), classify],
+    results: {classified: {from: {stage: classify.id, result: 'rows'}}}};
 }
 
 // Use the same two installed sources, but only one checked input per Run.
@@ -199,13 +213,14 @@ export async function observePackedCliModelApproval({root, adoption, environment
   async function withoutPhysicalInputs(phase: string, args: string[]) {
     const held: string[] = [];
     try {
+      const files = scenario?.fileInput === undefined ? [] : [scenario.fileInput];
       if (mixed) {
-        const files = [mixed.database];
+        files.push(mixed.database);
         if (mixed.input === 'file') files.push(join(directory, 'rows.json'));
-        for (const path of files) {
-          await rename(path, path + '.held');
-          held.push(path);
-        }
+      }
+      for (const path of files) {
+        await rename(path, path + '.held');
+        held.push(path);
       }
       return await cli(phase, args);
     } finally {
@@ -341,7 +356,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.equal(unchanged.revision, waiting.revision);
     assert.deepEqual(unchanged.checkpoint, model);
   }
-  const resumed = mixed?.selected
+  const resumed = mixed?.selected || scenario?.fileInput !== undefined
     ? await withoutPhysicalInputs('model-approve', ['approve', model!.checkpoint_id, '--wait', '--json'])
     : await approve('model-approve', model!.checkpoint_id);
   const held = resumed.stdout ? reveal(resumed) : undefined;

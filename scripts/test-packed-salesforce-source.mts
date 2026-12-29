@@ -41,7 +41,8 @@ import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
 import {adoptNativeLocalForTest, nativeSourceResultStore} from './fixtures/native-local-adoption.mjs';
 import {nativeFileModelEffect} from './fixtures/native-file-model-effect.mjs';
 import {nativeFileModelEffectPolicy} from './fixtures/native-file-model-effect-policy.mjs';
-import {observePackedCliModelApproval, mixedApprovalProgram, singleApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
+import {observePackedCliModelApproval, mixedApprovalProgram, singleApprovalProgram,
+  fileHttpPureApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
@@ -101,7 +102,8 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalCliInitialOnly = process.argv.includes('--model-approval-cli-initial-only');
 const siteModelApprovalCliOnly = process.argv.includes('--model-approval-cli-site-only');
-const modelRouteMatrixCliOnly = process.argv.includes('--model-approval-cli-route-matrix');
+const fileHttpPureCliOnly = process.argv.includes('--model-approval-cli-file-http-pure');
+const modelRouteMatrixCliOnly = fileHttpPureCliOnly || process.argv.includes('--model-approval-cli-route-matrix');
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
 const siteImmediateModelApproval = siteModelApprovalSdkOnly && immediateAfterApprovalOnly;
@@ -2258,15 +2260,18 @@ try {
     return view;
   }
 
-  function siteOnlyModelPolicy() {
+  function siteModelPolicy(includesFile = false) {
     const view = modelSiteView();
+    const file = includesFile ? nativeFileModelEffectPolicy().modelRawDataPolicy : undefined;
+    const siteResponse = contentCid({version: 'actql-source-response-policy/0.1',
+      classification: view.data_classification, minimum_classification: null,
+      source_data_policy_cid: view.source_data_policy_cid, source_ref: view.source_ref,
+      source_view_contract_cid: view.source_view_contract_cid});
     return canonicalJson({version: 'actql-effective-data-policy/0.1',
-      classification: view.data_classification, unknown_provenance: view.data_classification === 'unknown',
-      source_data_policy_cids: [view.source_data_policy_cid],
-      source_response_policy_cids: [contentCid({version: 'actql-source-response-policy/0.1',
-        classification: view.data_classification, minimum_classification: null,
-        source_data_policy_cid: view.source_data_policy_cid, source_ref: view.source_ref,
-        source_view_contract_cid: view.source_view_contract_cid})]});
+      classification: file?.classification ?? view.data_classification,
+      unknown_provenance: file?.unknown_provenance ?? view.data_classification === 'unknown',
+      source_data_policy_cids: [view.source_data_policy_cid, ...(file?.source_data_policy_cids ?? [])].sort(),
+      source_response_policy_cids: [siteResponse, ...(file?.source_response_policy_cids ?? [])].sort()});
   }
 
   function modelApprovalSourceKeys(directory: string, checkpointCid: string, original?: DatabaseSync) {
@@ -2283,13 +2288,16 @@ try {
   async function adoptPackedEffect(environment: ProfileEnvironment, profile: object,
     publicationPath: string, accountWire: string, storeObjects?: number,
     sources?: AdoptedDuckDbSources, sourceDataPolicy?: string, mixed?: MixedInput,
-    modelFixture?: {input: 'site' | 'literal'; resultNames: string[]}) {
+    modelFixture?: {input: 'site' | 'literal' | 'file-http'; resultNames: string[]}) {
     const effectDirectory = environment.ACTQL_LOCAL_STATE_DIR;
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
     const graph = environment.PACKED_GRAPH_ROWS !== undefined;
     // The preceding Effect publishes answer even when the next adoption uses the Site Model.
-    const siteModel = environment.PACKED_MODEL_SITE_ONLY === '1' || modelFixture?.input === 'site';
+    const fileHttpModel = modelFixture?.input === 'file-http';
+    const authoredSiteModel = modelFixture?.input === 'site' || fileHttpModel;
+    const siteModel = environment.PACKED_MODEL_SITE_ONLY === '1' || authoredSiteModel;
+    const declaredFile = mixed === 'file' || fileHttpModel;
     const modelApprovalTargets = (sources !== undefined || siteModel) &&
       environment.PACKED_MODEL_APPROVAL === '1';
     const configuration = sources
@@ -2339,7 +2347,7 @@ try {
     const connection = config.native.local.connection;
     const attestation = 'key/initial-host-attestation';
     const permission = residentSourceFixturePermission;
-    if (mixed === 'file') {
+    if (declaredFile) {
       entries.push({...permission('read-drive-files', 'files', 'read'), connection: {any_of: ['drive']}});
     }
     if (model) {
@@ -2387,7 +2395,7 @@ try {
     config.native.local.initial_host_signing = {principal, connection, resource: attestation};
     config.native.local.installation_files = [...config.native.local.installation_files,
       ...Object.values(effectFiles), 'host.json'].sort();
-    if (mixed === 'file') {
+    if (declaredFile) {
       const {files} = nativeFileModelEffect('model-task:composition-risk.v1');
       const connections = JSON.parse(files['connectors.json']);
       connections.connections = {drive: connections.connections.drive};
@@ -2397,9 +2405,20 @@ try {
       data.files.rows = [1, 2, 4].map(i => ({...sample, id: String(i), notes: 'record-' + i}));
       const path = join(effectDirectory, 'rows.json');
       await writeFile(path, canonicalJson({drive: data}), {flag: 'wx'});
-      config.native.source = {kind: 'declared_file', data_file: path,
+      const source = {kind: 'declared_file', data_file: path,
         connections: canonicalJson(connections), catalog: canonicalJson({connections: {drive}})};
-    } else if (modelApprovalTargets) {
+      if (fileHttpModel) {
+        const file = 'source-installation.json';
+        await writeFile(join(configuration, file), canonicalJson({
+          version: 'actql-config/0.1', native: {source},
+        }), {flag: 'wx', mode: 0o600});
+        config.native.local.source_file = file;
+        config.native.local.installation_files.push(file);
+      } else {
+        config.native.source = source;
+      }
+    }
+    if (modelApprovalTargets && mixed !== 'file') {
       // The checked UPDATE keeps the original adopted Site and Mapping. The
       // mixed HTTP case also reads the published Site.
       const sourceFile = 'salesforce-source-publication.json';
@@ -2415,7 +2434,7 @@ try {
       });
       if (siteModel) {
         assert.equal(sources, undefined);
-        config.native.local.source_file = 'config.json';
+        if (!fileHttpModel) config.native.local.source_file = 'config.json';
       }
       config.native.source = {kind: 'https_site', site_file: effectFiles.site_file,
         profile_wire: JSON.stringify({...sourceAdoption.profile, queryAliases,
@@ -2429,7 +2448,7 @@ try {
     const retainedPath = join(configuration, 'read-installation.json');
     const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
     retained.native.result_read.principal = principal;
-    if (modelFixture?.input === 'site') {
+    if (authoredSiteModel) {
       // The ordinary acquired Result reader uses the policy from its accepted
       // Run. Keep the same named Result rights and do not attach the literal
       // fixture's otherwise unrelated policy CID to the Site input.
@@ -3003,7 +3022,9 @@ try {
       const sitePublication = join(root, 'effect-publication.json');
       const originalMapping = JSON.parse(await readFile(sitePublication, 'utf8')).mappings.find(
         (entry: {write: {resource: string}}) => entry.write.resource === 'Test_Record__c');
-      const cases = [
+      const cases = fileHttpPureCliOnly ? [
+        {input: 'file-http', completion: 'pure'},
+      ] as const : [
         {input: 'literal', completion: 'review'},
         {input: 'site', completion: 'review'},
         {input: 'literal', completion: 'allow'},
@@ -3016,7 +3037,8 @@ try {
       const observeCase = async (testCase: typeof cases[number]) => {
         const name = caseName(testCase);
         childBoundary = {source: name, protocol: transport};
-        const site = testCase.input === 'site', pure = testCase.completion === 'pure';
+        const fileHttp = testCase.input === 'file-http';
+        const site = testCase.input !== 'literal', pure = testCase.completion === 'pure';
         const content = 'content' in testCase && testCase.content;
         let publication = sitePublication, mapping = originalMapping, profile = coinstalledProfile;
         let account = original.accountConfiguration;
@@ -3042,7 +3064,9 @@ try {
         }}] : pure ? [classifiedResult] : site ? [classifiedResult, updatesResult] :
           [{name: 'answer', rows: modelEffectRows}];
         let document: object;
-        if (!site) {
+        if (fileHttp) {
+          document = fileHttpPureApprovalProgram(mapping.mapping_ref, name);
+        } else if (!site) {
           document = modelEffectProgram({target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref});
         } else {
           const composed = siteApprovalProgram(mapping.mapping_ref);
@@ -3061,7 +3085,7 @@ try {
         }
         cliModelAdoption = undefined;
         const adopted = await adoptPackedEffect(environment, profile, publication, account, undefined,
-          undefined, site ? siteOnlyModelPolicy() : undefined, undefined,
+          undefined, site ? siteModelPolicy(fileHttp) : undefined, undefined,
           {input: testCase.input, resultNames: results.map(result => result.name)});
         assert(cliModelAdoption);
         const providerStart = server.seen.length;
@@ -3073,7 +3097,8 @@ try {
           artifactDirectory: sourceAdoption.artifactDirectory, document, expectedModelInputs,
           expectedClassified: expectations.classified, expectedUpdates,
           expectedWrites: caseWrites,
-          scenario: {name, completion: testCase.completion, sourceCount: site ? 1 : 0, results},
+          scenario: {name, completion: testCase.completion, sourceCount: fileHttp ? 2 : site ? 1 : 0, results,
+            ...(fileHttp ? {fileInput: join(environment.ACTQL_LOCAL_STATE_DIR, 'rows.json')} : {})},
           siteOnlyQueries: site ? queries : undefined,
           requests: () => server.seen.length, modelRequests: server.modelRequests,
           writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
@@ -3100,7 +3125,7 @@ try {
       const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
       rceEnvironment = await adoptPackedEffect({...rceEnvironment, PACKED_MODEL_SITE_ONLY: '1'}, coinstalledProfile,
         join(root, 'effect-publication.json'), authorization.accountConfiguration, undefined,
-        undefined, siteOnlyModelPolicy());
+        undefined, siteModelPolicy());
     } else if (composed && !immediateAfterApprovalOnly) {
       rceEnvironment = await adoptComposition(rceEnvironment, {storeObjects: graphStoreObjects});
     }
@@ -3217,7 +3242,7 @@ try {
       // The original eight-object fixture is a separate capacity control.
       const direct = modelApproval
         ? await adoptPackedEffect(directInput, originalProfile, publication, allowed, 32, undefined,
-          siteImmediateModelApproval ? siteOnlyModelPolicy() : undefined, undefined,
+          siteImmediateModelApproval ? siteModelPolicy() : undefined, undefined,
           siteImmediateModelApproval ? {input: 'site', resultNames: ['classified', 'updates']} : undefined)
         : await adoptDuckDbComposition(directInput, {delegateSource: true, profile: originalProfile, publication});
       const writes = () => server.seen.filter(item => item.method === 'PATCH').length;
