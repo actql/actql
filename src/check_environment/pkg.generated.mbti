@@ -314,8 +314,6 @@ pub fn emit_lookup_execution_policy(LookupExecutionPolicy, @encode_core.Writer) 
 
 pub fn emit_member(Member, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn emit_model_prompt_payload(ModelDependency, @encode_core.Writer) -> Bool raise @encode_core.EncodeFailure
-
 pub fn emit_model_provider_handling(ModelProviderHandling, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_model_provider_handling_original(ModelProviderHandling, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
@@ -639,8 +637,6 @@ pub fn normalized_public_mock_model_task_matches_prompt(NormalizedPublicModelTas
 pub fn normalized_public_mock_model_task_matches_task(NormalizedPublicModelTask, PublicModelTaskDeclaration, ModelMockProfile, ModelTaskContract) -> Bool
 
 pub fn normalized_public_mock_model_task_original_for(NormalizedPublicModelTask, PublicModelTaskDeclaration, ModelMockProfile) -> Bool
-
-pub fn normalized_public_model_task_connector(NormalizedPublicModelTask) -> String
 
 pub fn normalized_public_model_task_matches_response_profile(NormalizedPublicModelTask, ModelResponseProfile, String) -> Bool
 

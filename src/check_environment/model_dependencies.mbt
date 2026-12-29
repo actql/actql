@@ -631,20 +631,6 @@ pub fn model_dependency_payload(value : ModelDependency) -> @decode.Cursor? {
 }
 
 ///|
-pub fn emit_model_prompt_payload(
-  value : ModelDependency,
-  writer : @encode.Writer,
-) -> Bool raise @encode.EncodeFailure {
-  match value.payload {
-    Some(payload) => {
-      emit_cursor(payload, writer, false)
-      true
-    }
-    None => false
-  }
-}
-
-///|
 pub fn model_dependency_usage(value : ModelDependency) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.work)
 }

@@ -423,10 +423,3 @@ pub fn normalized_public_model_task_model_selector(
 ) -> String {
   value.resolved.model
 }
-
-///|
-pub fn normalized_public_model_task_connector(
-  value : NormalizedPublicModelTask,
-) -> String {
-  value.provider
-}
