@@ -5,7 +5,7 @@ priv struct ResidentBroadSourceWork {
   started : ResidentStartedSourceInput
   scan : @duckdb_native.BroadSourceScan
   residual : @broad_source.ClientBroadResidual
-  workspace : @compute_local.QueryResidualWorkspace
+  workspace : @strategy.QueryResidualWorkspace
 }
 
 ///|
@@ -34,7 +34,7 @@ fn prepare_resident_broad_source(
     Ok(_) => ()
     Err(issue) => return Err((Capacity(issue), close))
   }
-  let workspace = @compute_local.query_residual_workspace(
+  let workspace = @strategy.query_residual_workspace(
     started.ledger,
     started.reservation,
     measurement,

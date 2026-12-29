@@ -16,7 +16,7 @@ pub(all) enum ClientBroadResidualPreparationIssue {
 pub fn prepare_client_broad_residual(
   run : @acquisition_host.BroadHostRun,
   max_name_bytes : Int32,
-  workspace~ : @local.QueryResidualWorkspace,
+  workspace~ : @strategy.QueryResidualWorkspace,
 ) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue] {
   let (query, receipt, live, guards, limits) = match
     @acquisition_host.prepare_broad_host_residual_input(run) {

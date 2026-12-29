@@ -24,7 +24,13 @@ fn broad_attempt_fixture(
 }
 
 ///|
-fn broad_attempt_receive(attempt : @duckdb_query.DuckDBBroadAttempt) -> Unit {
+fn broad_attempt_receive(
+  attempt : @duckdb_query.DuckDBBroadAttempt,
+  column~ : Array[String] = [
+    "4008000000000000", "3ff0000000000000", "4000000000000000",
+  ],
+) -> Unit {
+  let count = column.length()
   @duckdb_query.admit_duckdb_broad_metadata(
     attempt,
     1,
@@ -34,15 +40,18 @@ fn broad_attempt_receive(attempt : @duckdb_query.DuckDBBroadAttempt) -> Unit {
   @duckdb_query.begin_duckdb_broad_receipt(
     attempt,
     [("id", @duckdb.Float64)],
-    { max_rows: 3, max_cells: 3, max_nodes: 3, max_text_bytes: 0, },
+    { max_rows: count, max_cells: count, max_nodes: count, max_text_bytes: 0, },
     100,
     run_limits().input_values,
   ).unwrap()
-  @duckdb_query.accept_duckdb_broad_chunk(attempt, 3, [
-    input_cursor(
-      "[\"4008000000000000\",\"3ff0000000000000\",\"4000000000000000\"]",
-    ),
-  ]).unwrap()
+  for offset = 0; offset < count; offset = offset + 100 {
+    let chunk = Array::makei(Int32::min(100, count - offset), i => {
+      Json::string(column[offset + i]).stringify()
+    })
+    @duckdb_query.accept_duckdb_broad_chunk(attempt, chunk.length(), [
+      input_cursor("[" + chunk.join(",") + "]"),
+    ]).unwrap()
+  }
   @duckdb_query.finish_duckdb_broad_receipt(attempt).unwrap()
 }
 

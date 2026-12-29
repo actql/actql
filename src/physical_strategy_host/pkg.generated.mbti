@@ -950,6 +950,8 @@ pub fn project_captured_effect_checked_proposal_row(CapturedEffectProposalPlan, 
 
 pub fn project_captured_effect_proposal_row(CapturedEffectProposalPlan, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32, Int32, before_encode? : ((Int32, Int32, Int32, Int32) -> Bool)?) -> Result[(String, String), CapturedEffectProposalIssue]
 
+pub fn query_residual_workspace(@physical_resources.Ledger, @physical_resources.Reservation, Int64) -> QueryResidualWorkspace
+
 pub fn rank_operational_candidates(PolicyCandidateSet, OperationalEstimateSidecar, Int32, String, Int64, quantity? : String) -> Result[EmpiricalRanking, SearchIssue]
 
 pub fn read_captured_paused_materialized_dependency_cell(CapturedPausedMaterializedDependency, Int32, Int32) -> Result[@execution_relation.Value?, CapturedPausedDependencyIssue]
@@ -1848,6 +1850,12 @@ pub(all) struct PolicyResponse {
   policy_revision : String
   explanation : String
 }
+
+type QueryResidualWorkspace
+pub fn QueryResidualWorkspace::bind_sequence(Self, @execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, () -> Bool) -> Result[@execution_relation.GeneratedSequence, @execution_relation.SequenceRunIssue]
+pub fn QueryResidualWorkspace::charged(Self) -> Int64
+pub fn QueryResidualWorkspace::refusal(Self) -> (@physical_resources.LedgerIssue, @physical_resources.PublicationByteRefusal?)?
+pub fn QueryResidualWorkspace::reserve_input_roots(Self, Int64, () -> Bool) -> Result[Unit, @execution_relation.WorkspaceGrowthIssue]
 
 type ResidentEnvironment
 

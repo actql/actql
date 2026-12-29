@@ -436,7 +436,7 @@ test "live value refusal is preserved by both installed Query readers" {
 
 ///|
 #cfg(target="js")
-test "CSV HTTP and DuckDB preserve the same residual one-byte shortfall through return" {
+test "File HTTP and Broad readers preserve the same residual one-byte shortfall through return" {
   let roots = @execution.execution_capacity_inventory_add(
     0L,
     CursorRootSlots,
@@ -452,9 +452,7 @@ test "CSV HTTP and DuckDB preserve the same residual one-byte shortfall through 
     execution_bytes: roots,
   }).unwrap()
   let reservation = @resources.reserve_attempt(ledger, 1L, 1L, 1L).unwrap()
-  let workspace = @compute_local.query_residual_workspace(
-    ledger, reservation, 0L,
-  )
+  let workspace = @strategy.query_residual_workspace(ledger, reservation, 0L)
   let before = @resources.ledger_usage(ledger)
   assert_true(
     workspace.reserve_input_roots(roots, () => true)

@@ -617,7 +617,7 @@ test "query residual completion uses the product producer boundary without claim
 }
 
 ///|
-fn residual_test_workspace() -> @local_connector.QueryResidualWorkspace {
+fn residual_test_workspace() -> @strategy.QueryResidualWorkspace {
   let ledger = @resources.create_ledger({
     planning_work: 0,
     attempts: 1,
@@ -626,7 +626,7 @@ fn residual_test_workspace() -> @local_connector.QueryResidualWorkspace {
     retained_bytes: 0L,
     execution_bytes: 536870912L,
   }).unwrap()
-  @local_connector.query_residual_workspace(
+  @strategy.query_residual_workspace(
     ledger,
     @resources.reserve_attempt(ledger, 0L, 0L, 0L).unwrap(),
     0L,

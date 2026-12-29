@@ -171,19 +171,36 @@ test "broad bounded residual handoff preserves exact authority and scan custody"
 }
 
 ///|
+fn settled_broad_input(
+  f : BroadIssuerFixture,
+  column? : Array[String],
+) -> (@query.QueryReceipt, () -> Bool, () -> Bool, () -> Unit) {
+  let attempt = broad_issued_attempt(f)
+  match column {
+    None => broad_attempt_receive(attempt)
+    Some(values) => broad_attempt_receive(attempt, column=values)
+  }
+  f.transport.push(attempt)
+  let receipt = @duckdb_query.prepare_duckdb_broad_capture_input(
+    f.issuer,
+    attempt,
+  ).unwrap()
+  let live = fn() {
+    @duckdb_query.duckdb_broad_capture_input_live(f.issuer, attempt, receipt)
+  }
+  (
+    receipt,
+    live,
+    () => @duckdb_query.duckdb_broad_attempt_row_count(attempt) is None,
+    () => @duckdb_query.abort_duckdb_broad_attempt(attempt),
+  )
+}
+
+///|
 test "settled broad scan runs through bounded Local without granting capture" {
   for cancel in [false, true] {
     let f = broad_issuer_fixture()
-    let attempt = broad_issued_attempt(f)
-    broad_attempt_receive(attempt)
-    f.transport.push(attempt)
-    let receipt = @duckdb_query.prepare_duckdb_broad_capture_input(
-      f.issuer,
-      attempt,
-    ).unwrap()
-    let live = fn() {
-      @duckdb_query.duckdb_broad_capture_input_live(f.issuer, attempt, receipt)
-    }
+    let (receipt, live, uncaptured, stop) = settled_broad_input(f)
     let limits = dispatch_test_limits()
     let residual = @local_connector.prepare_client_query_residual(
       workspace=residual_test_workspace(),
@@ -267,7 +284,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
     }
     assert_true(terminal)
     assert_true(@local_connector.managed_provider_stopped(active))
-    assert_true(@duckdb_query.duckdb_broad_attempt_row_count(attempt) is None)
+    assert_true(uncaptured())
     let before = @local_connector.managed_provider_cumulative_work(active)
     for _ in 0..<2 {
       assert_eq(residual.release_completed_workspace().unwrap(), !cancel)
@@ -299,7 +316,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
       )
       is None,
     )
-    @duckdb_query.abort_duckdb_broad_attempt(attempt)
+    stop()
     assert_false(live())
   }
 }
@@ -596,52 +613,20 @@ test "configured broad Host uses owned consumer binding with no acquisition data
 }
 
 ///|
-test "DuckDB Query residual grows only the original settled reservation and returns it after stop" {
+test "Broad Query residual grows only the original settled reservation and returns it after stop" {
   let count = 2156
   let mut required = 0L
   for trial in 0..<3 {
     let short = trial != 0
     let f = broad_issuer_fixture(input_rows=count, output_rows=220)
-    let attempt = broad_issued_attempt(f)
-    @duckdb_query.admit_duckdb_broad_metadata(
-      attempt,
-      1,
-      [("table_type", @duckdb.Varchar)],
-      [input_cursor("[\"BASE TABLE\"]")],
-    ).unwrap()
-    @duckdb_query.begin_duckdb_broad_receipt(
-      attempt,
-      [("id", @duckdb.Float64)],
-      {
-        max_rows: count,
-        max_cells: count,
-        max_nodes: count,
-        max_text_bytes: 0,
-      },
-      100,
-      run_limits().input_values,
-    ).unwrap()
-    for offset = 0; offset < count; offset = offset + 100 {
-      let column = Array::makei(Int32::min(100, count - offset), i => {
-        if (offset + i + 1) % 128 < 13 {
-          "\"4000000000000000\""
-        } else {
-          "\"3ff0000000000000\""
-        }
-      })
-      @duckdb_query.accept_duckdb_broad_chunk(attempt, column.length(), [
-        input_cursor("[" + column.join(",") + "]"),
-      ]).unwrap()
-    }
-    @duckdb_query.finish_duckdb_broad_receipt(attempt).unwrap()
-    f.transport.push(attempt)
-    let receipt = @duckdb_query.prepare_duckdb_broad_capture_input(
-      f.issuer,
-      attempt,
-    ).unwrap()
-    let live = () => {
-      @duckdb_query.duckdb_broad_capture_input_live(f.issuer, attempt, receipt)
-    }
+    let column = Array::makei(count, i => {
+      if (i + 1) % 128 < 13 {
+        "4000000000000000"
+      } else {
+        "3ff0000000000000"
+      }
+    })
+    let (receipt, live, uncaptured, stop) = settled_broad_input(f, column~)
     let budget = 536870912L
     let ledger = @resources.create_ledger({
       planning_work: 0,
@@ -662,9 +647,7 @@ test "DuckDB Query residual grows only the original settled reservation and retu
       reservation,
       remaining_execution=base,
     ).unwrap()
-    let workspace = @local_connector.query_residual_workspace(
-      ledger, reservation, 0L,
-    )
+    let workspace = @strategy.query_residual_workspace(ledger, reservation, 0L)
     let execution = compute_test_limits()
     let residual = @local_connector.prepare_client_query_residual(
       workspace~,
@@ -725,7 +708,9 @@ test "DuckDB Query residual grows only the original settled reservation and retu
       base + workspace.charged(),
     )
     assert_true(live())
-    @duckdb_query.abort_duckdb_broad_attempt(attempt)
+    assert_true(uncaptured())
+    stop()
+    assert_false(live())
     assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
     @resources.settle_reservation(ledger, reservation).unwrap()
     assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)

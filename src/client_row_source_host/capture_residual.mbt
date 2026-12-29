@@ -4,12 +4,12 @@
 priv struct RowCaptureResidual {
   receipt : @query.QueryReceipt
   execution : @local.GuardedRelationExecution
-  workspace : @local.QueryResidualWorkspace
+  workspace : @strategy.QueryResidualWorkspace
 }
 
 ///|
 fn row_residual_failure(
-  workspace : @local.QueryResidualWorkspace,
+  workspace : @strategy.QueryResidualWorkspace,
   fallback : RowHostIssue,
 ) -> RowHostIssue {
   match workspace.refusal() {
@@ -66,7 +66,7 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   // parse/hash scratch is idle until export. No retained input, response
   // allocation or pending cleanup is released or lent to another attempt.
   let (original_retained, original_execution) = row_original_input_capacity()
-  let workspace = @local.query_residual_workspace(
+  let workspace = @strategy.query_residual_workspace(
     owner.ledger,
     owner.reservation,
     original_execution - original_retained,
@@ -137,7 +137,7 @@ fn row_query_key_workspace_entries(
 ///|
 fn fund_measured_query_workspace(
   run : RowRun,
-  workspace : @local.QueryResidualWorkspace,
+  workspace : @strategy.QueryResidualWorkspace,
   receipt : @query.QueryReceipt,
   original_entries : Int32,
 ) -> Result[Int32, RowHostIssue] {
