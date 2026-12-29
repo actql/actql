@@ -2174,23 +2174,18 @@ fn check_projected_file_identity(
   if count == 18000 {
     assert_true(peak.reserved_retention_bytes > before.reserved_retention_bytes)
   }
-  @row_source_host.finish_row_run(run).unwrap()
-  @row_source_host.begin_row_capture(run).unwrap()
-  let mut complete = false
-  for _ in 0..<50000 {
-    if @row_source_host.advance_row_capture(run, 1024).unwrap().0 {
-      complete = true
-      break
-    }
-  }
-  assert_true(complete)
-  let capture = @row_source_host.capture_row_run(run).unwrap()
-  assert_true(
-    @row_source_host.retire_row_run_response_workspace(borrow)
-    is Err(Evidence(UnverifiedTransport)),
+  let (capture, _, funded, retired) = retire_query_file_capture(
+    run, borrow, ledger, returned,
   )
-  returned.val = true
-  @row_source_host.retire_row_run_response_workspace(borrow).unwrap()
+  // The projected parser and this provider have equal charges on both axes.
+  let released = funded.reserved_retention_bytes -
+    retired.reserved_retention_bytes
+  assert_true(released > 0L)
+  assert_eq(retired, {
+    ..funded,
+    reserved_retention_bytes: funded.reserved_retention_bytes - released,
+    reserved_execution_bytes: funded.reserved_execution_bytes - released,
+  })
   let read = @row_source_host.row_capture_original_read(capture).unwrap()
   assert_eq(@execution.supplied_relation_read_row_count(read), count)
   let source = @row_source_host.row_capture_source(capture).unwrap()
@@ -2254,7 +2249,7 @@ fn check_projected_file_identity(
       text == (index + 1).to_string(),
     )
   }
-  let retired = @resources.ledger_usage(ledger)
+  assert_eq(@resources.ledger_usage(ledger), retired)
   assert_true(
     retired.reserved_retention_bytes + retired.held_bytes <
     peak.reserved_retention_bytes,
@@ -2265,6 +2260,8 @@ fn check_projected_file_identity(
   assert_eq(closed.transferred_bytes, bytes)
   assert_eq(closed.held_bytes, 0L)
   assert_eq(closed.live_reservations, 0)
+  assert_eq(closed.reserved_retention_bytes, 0L)
+  assert_eq(closed.reserved_execution_bytes, 0L)
   close_installed_query_tasks_fixture(value)
 }
 
@@ -3379,4 +3376,190 @@ test "Query Compute grows its original workspace for 5005 ordered rows and relea
   assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts + 1)
   assert_true(execution.close())
   close_installed_query_tasks_fixture(value)
+}
+
+///|
+test "CSV Query retires the direct File workspace after measured wire growth" {
+  let view = @row_source_host.project_local_csv_relation_view(
+    "records",
+    ["id"],
+    [false],
+    [],
+  ).unwrap()
+  let table : @row_source_host.LocalCsvTable = {
+    path: "records.csv",
+    column_names: ["id"],
+    integer_columns: [false],
+    keys: [],
+    view,
+  }
+  let declaration = @row_source_host.generate_relation_row_declaration(
+    "pure-provider",
+    "fixture",
+    "fixture/0.1",
+    [view],
+    {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 100,
+      max_views: 1,
+      max_fields: 1,
+    },
+  ).unwrap()
+  let input = installed_materialized_row_input_policy({
+    max_bytes: 1048576,
+    max_nodes: 100000,
+    max_depth: 16,
+    max_rows: 349525,
+  })
+  let value = installed_query_tasks_fixture(
+    document=checked_file_placement_document
+      .replace(old="id > 0", new="id <> 'z'")
+      .replace(old="id > 1", new="id <> 'z'"),
+    declared=Some(declaration),
+    pending=true,
+    request_protocols=true,
+    installed_input=Some(input),
+  )
+  let acquisition = prepared_installed_managed_capture_acquisition(
+    value.plan,
+    0,
+  ).unwrap()
+  assert_true(@row_source_host.row_acquisition_file_page(acquisition) is None)
+  for count in [4000, 5000] {
+    // Each retained id costs 500 bytes incl. object and separator except
+    // six shorter rows. The final 11-byte row belongs only to the scan.
+    let keys = Array::makei(count, i => {
+      let suffix = i.to_string()
+      "x".repeat((if i < 6 { 489 } else { 490 }) - suffix.length()) + suffix
+    })
+    keys.push("z")
+    let body = @utf8.encode("id\n" + keys.join("\n"))
+    let bytes = body.length().to_int64()
+    let quote = table
+      .page_transport(bytes, 1048576L, input.max_rows.to_int64())
+      .unwrap()
+    let ledger = @resources.create_ledger({
+      planning_work: 0,
+      attempts: 1,
+      holdings: 1,
+      transfer_bytes: bytes,
+      retained_bytes: 536870912L,
+      execution_bytes: 536870912L,
+    }).unwrap()
+    let run = @row_source_host.start_accounted_provider_row_acquisition(
+      acquisition,
+      @execution.execution_capacity(0L, 0L),
+      "csv-direct-" + count.to_string(),
+      _ => true,
+      ledger,
+      bytes,
+      quote.execution_bytes,
+    ).unwrap()
+    @row_source_host.begin_row_run_with_page_limits(
+      run,
+      input.page,
+      input.max_rows,
+    ).unwrap()
+    let borrow = @row_source_host.borrow_row_run_responses(run, acquisition).unwrap()
+    let returned = Ref(false)
+    @row_source_host.bind_row_run_response_borrow_cleanup(borrow, () => {
+      returned.val
+    }).unwrap()
+    let receiver = @row_source_host.prepare_local_csv_whole_response(
+      borrow,
+      declaration,
+      table,
+      quote,
+      input.page.max_bytes,
+    ).unwrap()
+    let response = @row_source_host.new_file_row_response(borrow, body.length())
+    @row_source_host.begin_file_row_response(response).unwrap()
+    let charge = @row_source_host.accept_file_row_response(response, body).unwrap()
+    assert_eq(
+      @row_source_host.admit_charged_local_csv_rows(receiver, charge, body).unwrap(),
+      keys.length(),
+    )
+    let (capture, before, funded, retired) = retire_query_file_capture(
+      run, borrow, ledger, returned,
+    )
+    let growth = if count == 4000 { 1L } else { 1000001L }
+    assert_eq(
+      funded.held_bytes,
+      @row_source_host.row_original_input_capacity().0 + 4000000L + growth,
+    )
+    assert_eq(
+      funded.reserved_retention_bytes + funded.held_bytes,
+      before.reserved_retention_bytes + growth,
+    )
+    assert_eq(
+      funded.reserved_execution_bytes,
+      before.reserved_execution_bytes + growth,
+    )
+    assert_eq(retired, {
+      ..funded,
+      reserved_execution_bytes: @row_source_host.row_acquisition_execution_capacity(
+        acquisition,
+      ) +
+      bytes,
+    })
+    let read = @row_source_host.row_capture_original_read(capture).unwrap()
+    assert_eq(@execution.supplied_relation_read_row_count(read), keys.length())
+    for i, key in keys {
+      assert_true(
+        @execution.supplied_relation_read_cell(read, i, 0)
+        is Some(@admitted.Text(text)) &&
+        text == key,
+      )
+    }
+    assert_eq(
+      @query.captured_source_row_count(
+        @row_source_host.row_capture_source(capture).unwrap(),
+      ),
+      Some(count),
+    )
+    @row_source_host.close_accounted_row_run(run).unwrap()
+    let closed = @resources.ledger_usage(ledger)
+    assert_eq(closed.transferred_bytes, bytes)
+    assert_eq(closed.held_bytes, 0L)
+    assert_eq(closed.reserved_retention_bytes, 0L)
+    assert_eq(closed.reserved_execution_bytes, 0L)
+    assert_eq(closed.live_reservations, 0)
+  }
+  close_installed_query_tasks_fixture(value)
+}
+
+///|
+fn retire_query_file_capture(
+  run : @row_source_host.RowRun,
+  borrow : @row_source_host.RowRunResponseBorrow,
+  ledger : @resources.Ledger,
+  returned : Ref[Bool],
+) -> (
+  @row_source_host.RowSourceCapture,
+  @resources.LedgerUsage,
+  @resources.LedgerUsage,
+  @resources.LedgerUsage,
+) raise {
+  @row_source_host.finish_row_run(run).unwrap()
+  @row_source_host.begin_row_capture(run).unwrap()
+  let mut complete = false
+  for _ in 0..<50000 {
+    if @row_source_host.advance_row_capture(run, 1024).unwrap().0 {
+      complete = true
+      break
+    }
+  }
+  assert_true(complete)
+  let before = @resources.ledger_usage(ledger)
+  let capture = @row_source_host.capture_row_run(run).unwrap()
+  let funded = @resources.ledger_usage(ledger)
+  assert_true(
+    @row_source_host.retire_row_run_response_workspace(borrow)
+    is Err(Evidence(UnverifiedTransport)),
+  )
+  assert_eq(@resources.ledger_usage(ledger), funded)
+  returned.val = true
+  @row_source_host.retire_row_run_response_workspace(borrow).unwrap()
+  (capture, before, funded, @resources.ledger_usage(ledger))
 }
