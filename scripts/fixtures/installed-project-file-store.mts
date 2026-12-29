@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
 import {generateKeyPairSync} from 'node:crypto';
+import {readdirSync} from 'node:fs';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import type {RunReference, RunState} from '../../packages/sdk/index.mjs';
@@ -341,8 +342,13 @@ export async function checkInstalledProjectFileStore(
       const competitor = await observeFile(destination, 'existing.txt');
       const recordInitialFailure = (phase: string) => {
         if (!splitListingEntry) return;
+        let destinationFiles: number | null = null;
+        try {
+          const present = new Set(readdirSync(destination));
+          destinationFiles = authored.expectedFiles.filter(file => present.has(file.path)).length;
+        } catch {}
         options.report.push({case: authored.name, entry, stage: 'initial-failure', phase,
-          journal: observeProjectFileStoreInitialRecords(directory)});
+          destinationFiles, journal: observeProjectFileStoreInitialRecords(directory)});
       };
       const run = (label: string, args: string[], cwd: string, refused = false) => {
         const child = spawnSync(process.execPath, args, {cwd, env,

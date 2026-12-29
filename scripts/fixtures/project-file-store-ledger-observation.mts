@@ -107,20 +107,42 @@ export function observeProjectFileStoreInitialRecords(stateDir: string) {
     database = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly: true, timeout: 100});
     // A fresh installation holds at most the single Run of this fixture.
     // Read its public identity and the saved phase counts in one SQLite cut.
-    const records = database.prepare(`SELECT namespace, COUNT(*) AS records, MAX(revision) AS revision,
-      MAX(CASE WHEN namespace = 'client_runs'
-        THEN json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id')
-        END) AS runId
+    const records = database.prepare(`WITH originals AS (
+      SELECT namespace, revision, body,
+        CASE WHEN namespace = 'client_submitted_intents'
+        THEN json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') END AS saved
       FROM actql_records WHERE namespace IN (
         'client_submitted_intents', 'client_runs', 'client_task_run_materials', 'captured_content',
         'effect_capture_custody', 'effect_preview_custody', 'effect_review_custody',
         'client_effect_ledger_entries', 'client_effect_response_meta', 'client_effect_row_receipt'
-      ) GROUP BY namespace ORDER BY namespace`).all();
+      )
+    )
+    SELECT namespace, COUNT(*) AS records, MAX(revision) AS revision,
+      MAX(CASE WHEN namespace = 'client_runs'
+        THEN json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id')
+        END) AS runId,
+      MAX(json_extract(saved, '$.run_id')) AS savedRunId,
+      MAX(json_extract(saved, '$.status')) AS status,
+      MAX(json_extract(saved, '$.control.physical_stop')) AS stop,
+      MAX(json_extract(saved, '$.control.revision')) AS controlRevision,
+      MAX(json_extract(saved, '$.result_available')) AS resultAvailable
+      FROM originals GROUP BY namespace ORDER BY namespace`).all();
     const owner = records.find(record => record.namespace === 'client_runs');
     if (owner && (owner.records !== 1 || typeof owner.runId !== 'string' ||
       !/^sha256:[0-9a-f]{64}$/u.test(owner.runId))) return {available: false} as const;
+    const submitted = records.find(record => record.namespace === 'client_submitted_intents');
+    const saved = owner && submitted?.records === 1 && submitted.savedRunId === owner.runId &&
+      typeof submitted.status === 'string' &&
+      /^(preparing|running|waiting_checkpoint|resuming|needs_reconciliation|succeeded|failed|cancelled)$/u.test(submitted.status) &&
+      (submitted.stop === 'confirmed' || submitted.stop === 'unknown') &&
+      Number.isSafeInteger(submitted.controlRevision) &&
+      (submitted.resultAvailable === 0 || submitted.resultAvailable === 1)
+      ? {status: submitted.status, stop: submitted.stop,
+        controlRevision: submitted.controlRevision, resultAvailable: submitted.resultAvailable === 1}
+      : null;
     return {available: true as const,
       runId: owner?.runId ?? null,
+      saved,
       counts: records.map(({namespace, records, revision}) => ({namespace, records, revision}))};
   } catch {
     return {available: false} as const;
