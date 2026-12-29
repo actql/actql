@@ -229,10 +229,19 @@ for (const [outcome, name] of [
     const saved = Object.freeze({}), bytes = new Uint8Array(reply.raw.body);
     assert.equal(call.readDecoded(saved, bytes), undefined);
     assert.equal(Buffer.from(bytes).toString(), responseWire);
+    const changed = bytes.slice();
+    changed[0] = 0x20;
+    await call.confirmSaved(saved, changed);
+    assert.equal(call.readDecoded(saved, bytes), undefined);
+    assert.deepEqual(reply.raw.body, bytes);
     await call.confirmSaved(saved, bytes);
+    const foreign = {code: 'SdkSavedResponseBindingRefused'};
+    assert.throws(() => call.readDecoded(Object.freeze({}), bytes), foreign);
+    assert.throws(() => call.readDecoded(saved, bytes.slice()), foreign);
     const report = call.readDecoded(saved, bytes);
     assert.deepEqual([report?.text, report?.inputTokens, report?.outputTokens],
       ['{"assessment":"ok"}', 3n, 4n]);
+    assert.throws(() => call.readDecoded(saved, bytes), {code: 'SdkDecodedResultUnavailable'});
     if (reply.stopPending) await untilReleased(reply.stopPending);
     await untilReleased(call.cleanup);
     assert.deepEqual(calls, [['POST', '/v1/chat/completions', 'Bearer ' + secret,
