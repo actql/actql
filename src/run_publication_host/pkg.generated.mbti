@@ -5215,11 +5215,9 @@ pub fn ClientClosedModelCheckpointOriginal::effect_capture_from_local_original(S
 pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(Self, ClientModelResumeLease, Int64, ClientModelResumePreparationOriginal, ClientEffectRunMaterials, ClientLocalNodeValuesPublicationBinding, ClientLocalNodeValuesInstalledPolicy) -> ClientEffectCaptureOriginal?
 pub fn ClientClosedModelCheckpointOriginal::model_recovery_authority_cid(Self, @checkpoint_runtime.ModelInvocationGrant, ClientCompiledRun) -> Result[String, ClientEffectResolutionOriginalIssue]
 pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(Self, ClientModelResumeLease, String, Int64) -> (ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumedApproval)?
-pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(Self, ClientModelResumeLease, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
 pub fn ClientClosedModelCheckpointOriginal::prepare_resume(Self, @checkpoint_runtime.ModelInvocationGrant, @checkpoint_runtime.ResumeBinding, String, Int64, String, () -> Bool, () -> Bool, FixedArray[ClientModelProviderSelection], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], current_account? : @execution_authorization.AdmittedAccountConfiguration?, terminal_storage~ : (() -> Result[ClientSavedSubmissionSnapshot, ClientEffectResolutionOriginalIssue], (Int64, Int64) -> Bool)) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue]
 pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(Self, ClientModelResumeLease, String, Bool, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], evidence? : ClientModelResumeStopEvidence) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectResolutionOriginalIssue]
 pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop_observation(Self, ClientModelResumeLease, String, Bool, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], evidence~ : ClientModelResumeStopEvidence) -> Result[(ClientJournalPhysicalWritePlan, String)?, ClientEffectResolutionOriginalIssue]
-pub fn ClientClosedModelCheckpointOriginal::publication_original(Self, ClientModelResumeLease, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, @run_publication.PublicationContract, Int64, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn[E, Input] ClientClosedModelCheckpointOriginal::read_approved_input(Self, String, String, String, (@checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.WireLimits) -> Result[(@checkpoint_runtime.ModelCheckpointBinding, Input), E], E, (@checkpoint_runtime.ResolutionIssue) -> E) -> Result[(@checkpoint_runtime.ModelInvocationGrant, Input), E]
 pub fn[E] ClientClosedModelCheckpointOriginal::read_predecessor_approval(Self, ClientCompiledRun, @run_publication.BoundModelInvocationScope, (String, String) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, E], E) -> Result[ClientModelPredecessorApproval?, E]
 pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(Self, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int64) -> Result[Unit, E]) -> Result[ClientModelResumePreparationOriginal, E]
@@ -7887,15 +7885,12 @@ type ClientLocalNodeValuesObservedStartStep
 pub fn ClientLocalNodeValuesObservedStartStep::revision(Self) -> Int64
 
 type ClientLocalNodeValuesPendingStart
-pub fn ClientLocalNodeValuesPendingStart::retained_values_publication(Self, ClientLocalSavedRunOriginal) -> ClientLocalNodeValuesPublicationOriginal?
 
 type ClientLocalNodeValuesPublicationBinding
 
 pub struct ClientLocalNodeValuesPublicationOriginal {
   // private fields
 }
-pub fn ClientLocalNodeValuesPublicationOriginal::matches_model_definition(Self, @run_publication.PublicationContract) -> Bool
-pub fn ClientLocalNodeValuesPublicationOriginal::model_journal_original(Self, ClientLocalNodeValuesPublicationBinding) -> ClientLocalNodeModelJournalOriginal?
 
 pub(all) enum ClientLocalNodeValuesReadyIssue {
   ChangedOriginal
@@ -8170,7 +8165,6 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : Bool) -> Result[String?, ClientCheckpointJournalIssue]
 pub fn ClientLocalSavedRunOriginal::claimed_effect_without_checkpoint(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
-pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String, @run_publication.PublicationContract?)?
 pub fn ClientLocalSavedRunOriginal::effect_input_retirement_is_unsent(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(Self) -> ClientEffectInputRetirementState?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]

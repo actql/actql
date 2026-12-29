@@ -445,72 +445,6 @@ pub fn ClientClosedModelCheckpointOriginal::renew_resume(
 }
 
 ///|
-/// Recover the publisher's accepted identity from the still-current Run.
-/// The old first Write is not recreated or issued again.
-pub fn ClientClosedModelCheckpointOriginal::publication_original(
-  self : Self,
-  lease : ClientModelResumeLease,
-  installed : ClientLocalNodeValuesInstalledPolicy,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  now : Int64,
-  fund : (Int32, Int32, Int32) -> Bool,
-) -> (
-  ClientLocalNodeValuesPublicationOriginal,
-  @publication.PublicationContract,
-  String,
-)? {
-  guard self.current is Some((_, (run, Some(policy), _))) &&
-    self.approval is Some(approval) &&
-    !run.cancellation_requested() &&
-    lease.matches_current_claim(self.checkpoint, approval, lease.scope_cid, now) &&
-    installed.authority_scope_cid ==
-    client_request_authority_scope_cid(run.request) &&
-    run.publication_binding is Some(binding) &&
-    @publication.publication_contract_identity(run.definition) ==
-    @publication.publication_contract_identity(definition) &&
-    client_compiled_run_has_infers(compiled) &&
-    validate_client_run_binding(
-      run.request,
-      compiled.owner,
-      compiled,
-      definition,
-    )
-    is Ok(_) &&
-    @sha.text_hex(policy) is Ok(policy_digest) &&
-    client_saved_run_retention(@utf8.encode(policy), run.request, definition)
-    is Ok(retention) &&
-    client_compiled_run_infer_observation_policy(compiled) is Some(policy_cid) &&
-    @publication.result_retention_policy_construction_geometry(
-      retention, policy_cid, 8192, 512, 8,
-    )
-    is Ok(geometry) &&
-    geometry
-    .map(value => fund(value.bytes, value.nodes, value.depth))
-    .unwrap_or(true) &&
-    @publication.issue_result_retention_for_data_policy(
-      retention, policy_cid, 8192, 512, 8,
-    )
-    is Ok(retention) else {
-    return None
-  }
-  Some(
-    (
-      {
-        request: run.request,
-        definition,
-        binding,
-        account: installed.account,
-        policy_digest,
-        model_compiled: Some(compiled),
-      },
-      retention,
-      policy_cid,
-    ),
-  )
-}
-
-///|
 fn client_resume_reconciliation_wire(
   run_id : String,
   at : String,
@@ -709,55 +643,6 @@ fn ClientCheckpointJournalRecord::published_model_checkpoint(
     state,
     updated_at: at,
     resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
-  })
-}
-
-///|
-/// Close the exact claimed Model Run in the same Write that publishes its
-/// result. The predecessor row prevents cancellation or a newer claim from
-/// racing publication even if the payload was staged earlier.
-pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
-  self : Self,
-  lease : ClientModelResumeLease,
-  publication : @publication.PublicationCommitPreparation,
-  view : @publication.PublicationCommitReadView,
-  now : Int64,
-  before_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
-  let checkpoint = self.checkpoint
-  let limits = client_checkpoint_journal_limits()
-  guard self.current is Some((row, (run, policy, observation))) &&
-    self.approval is Some(approval) &&
-    !run.cancellation_requested() &&
-    lease.matches_current_claim(checkpoint, approval, lease.scope_cid, now) &&
-    publication.view_contract(view, 0) is Ok(definition) &&
-    @publication.publication_contract_identity(definition) ==
-    @publication.publication_contract_identity(run.definition) &&
-    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
-    publication.prepare_committed_run_state_wire(
-      view,
-      at,
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      limits.max_depth,
-    )
-    is Ok(state_wire) &&
-    checkpoint.published_model_checkpoint(state_wire, at) is Some(next) else {
-    return Err(InvalidOriginal)
-  }
-  encode_effect_checkpoint_on_run(
-    run,
-    policy,
-    observation,
-    next,
-    Some(before_encode),
-  ).map(body => {
-    effect_run_checkpoint_plan(row, body, [
-      { namespace_name: "client_runs", row, },
-    ])
   })
 }
 

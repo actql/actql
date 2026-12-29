@@ -15,7 +15,6 @@ pub struct ClientLocalNodeValuesPublicationOriginal {
   priv binding : String
   priv account : ClientLocalNodePolicyAccount
   priv policy_digest : String
-  priv model_compiled : ClientCompiledRun?
 }
 
 ///|
@@ -29,117 +28,7 @@ pub fn ClientLocalNodeValuesFirstWrite::publication_original(
     binding: self.publication.body,
     account: self.account,
     policy_digest: @sha.hex_bytes(self.policy_digest),
-    model_compiled: first.infer_materials.map(model => model.compiled),
   }
-}
-
-///|
-pub fn ClientLocalNodeValuesPendingStart::retained_values_publication(
-  self : Self,
-  saved : ClientLocalSavedRunOriginal,
-) -> ClientLocalNodeValuesPublicationOriginal? {
-  let (row, _) = saved.run()
-  guard self.is_restored_values() &&
-    self.companion is Compiled(_) &&
-    row.key == self.run.key &&
-    row.revision == self.run.revision &&
-    row.body == self.run.body else {
-    return None
-  }
-  Some({
-    request: self.request,
-    definition: self.definition,
-    binding: self.publication.body,
-    account: self.account,
-    policy_digest: @sha.hex_bytes(saved.policy.body_digest),
-    model_compiled: None,
-  })
-}
-
-///|
-pub fn ClientLocalNodeValuesPublicationOriginal::matches_model_definition(
-  self : Self,
-  definition : @publication.PublicationContract,
-) -> Bool {
-  self.model_compiled is Some(_) && physical_equal(self.definition, definition)
-}
-
-///|
-/// Recover the publisher from the already admitted Run and restored compiler.
-pub fn ClientLocalSavedRunOriginal::direct_model_publication(
-  self : Self,
-  installed : ClientLocalNodeValuesInstalledPolicy,
-  compiled : ClientCompiledRun,
-  selected : ClientLocalNodeValuesPublicationBinding,
-  fund : (Int32, Int32, Int32) -> Bool,
-) -> (
-  ClientLocalNodeModelJournalOriginal,
-  ClientLocalNodeValuesPublicationOriginal,
-  @publication.PublicationContract,
-  String,
-  @publication.PublicationContract?,
-)? {
-  let (_, run) = self.run()
-  let definition = selected.definition
-  let retention = self.policy.retention
-  let source_backed = client_request_input_cid(run.request) !=
-    source_free_caller_input_intent_cid()
-  guard self.can_recover_direct_model() is Ok(true) &&
-    prepared_client_has_checked_sources(compiled.owner) == source_backed &&
-    installed.authority_scope_cid ==
-    client_request_authority_scope_cid(run.request) &&
-    run.publication_binding == Some(selected.body) &&
-    @publication.publication_contract_identity(run.definition) ==
-    @publication.publication_contract_identity(definition) &&
-    client_compiled_run_has_infers(compiled) &&
-    validate_client_run_binding(
-      run.request,
-      compiled.owner,
-      compiled,
-      definition,
-    )
-    is Ok(_) &&
-    client_compiled_run_infer_observation_policy(compiled) is Some(policy_cid) &&
-    @publication.result_retention_policy_construction_geometry(
-      retention, policy_cid, 8192, 512, 8,
-    )
-    is Ok(geometry) &&
-    geometry
-    .map(value => fund(value.bytes, value.nodes, value.depth))
-    .unwrap_or(true) &&
-    @publication.issue_result_retention_for_data_policy(
-      retention, policy_cid, 8192, 512, 8,
-    )
-    is Ok(retention) else {
-    return None
-  }
-  // A cold compiler can restore an equivalent Definition as a separate
-  // object. The waiting Checkpoint must use that compiler original. Existing
-  // Entries and publication keep the selected Store binding and its original.
-  let waiting_definition = compiled.definition_binding.bind(waiting => {
-    guard @publication.publication_contract_identity(waiting.definition) ==
-      @publication.publication_contract_identity(definition) &&
-      client_compiled_run_has_original_definition(compiled, waiting.definition) else {
-      return None
-    }
-    Some(waiting.definition)
-  })
-  Some(
-    (
-      { compiled, request: run.request, definition, publication: selected, },
-      {
-        request: run.request,
-        definition,
-        binding: selected.body,
-        account: installed.account,
-        policy_digest: @sha.hex_bytes(self.policy.body_digest),
-        model_compiled: Some(compiled),
-      },
-      retention,
-      policy_cid,
-      waiting_definition,
-    ),
-  )
 }
 
 ///|

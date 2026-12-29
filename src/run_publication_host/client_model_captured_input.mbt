@@ -120,26 +120,6 @@ pub fn client_model_journal_original(
 }
 
 ///|
-/// Use the restored Run's accepted publisher with the same Model journal
-/// original used by initial execution.
-pub fn ClientLocalNodeValuesPublicationOriginal::model_journal_original(
-  self : Self,
-  publication : ClientLocalNodeValuesPublicationBinding,
-) -> ClientLocalNodeModelJournalOriginal? {
-  guard self.model_compiled is Some(compiled) &&
-    physical_equal(self.definition, publication.definition) &&
-    self.binding == publication.body else {
-    return None
-  }
-  Some({
-    compiled,
-    request: self.request,
-    definition: self.definition,
-    publication,
-  })
-}
-
-///|
 /// The Effect companion of the physical start already owns the admitted
 /// Definition and compiler. Borrow them for the same Model storage path.
 pub fn ClientLocalNodeValuesStartStep::effect_model_journal_original(
