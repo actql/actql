@@ -2179,7 +2179,7 @@ fn check_projected_file_identity(
   if count == 18000 {
     assert_true(peak.reserved_retention_bytes > before.reserved_retention_bytes)
   }
-  let (capture, _, funded, retired) = retire_query_file_capture(
+  let (capture, _, _, funded, retired) = retire_query_file_capture(
     run, borrow, ledger, returned,
   )
   // The projected parser and this provider have equal charges on both axes.
@@ -3486,9 +3486,18 @@ test "CSV Query retires the direct File workspace after measured wire growth" {
       @row_source_host.admit_charged_local_csv_rows(receiver, charge, body).unwrap(),
       keys.length(),
     )
-    let (capture, before, funded, retired) = retire_query_file_capture(
+    let (capture, scan, before, funded, retired) = retire_query_file_capture(
       run, borrow, ledger, returned,
     )
+    // The bound residual retains its own measured workspace until close.
+    // Isolate it before any wire growth or response retirement can occur.
+    let residual = before.reserved_execution_bytes -
+      scan.reserved_execution_bytes
+    assert_true(residual > 0L)
+    assert_eq(before, {
+      ..scan,
+      reserved_execution_bytes: scan.reserved_execution_bytes + residual,
+    })
     let growth = if count == 4000 { 1L } else { 1000001L }
     assert_eq(
       funded.held_bytes,
@@ -3507,7 +3516,8 @@ test "CSV Query retires the direct File workspace after measured wire growth" {
       reserved_execution_bytes: @row_source_host.row_acquisition_execution_capacity(
         acquisition,
       ) +
-      bytes,
+      bytes +
+      residual,
     })
     let read = @row_source_host.row_capture_original_read(capture).unwrap()
     assert_eq(@execution.supplied_relation_read_row_count(read), keys.length())
@@ -3546,8 +3556,10 @@ fn retire_query_file_capture(
   @resources.LedgerUsage,
   @resources.LedgerUsage,
   @resources.LedgerUsage,
+  @resources.LedgerUsage,
 ) raise {
   @row_source_host.finish_row_run(run).unwrap()
+  let scan = @resources.ledger_usage(ledger)
   @row_source_host.begin_row_capture(run).unwrap()
   let mut complete = false
   for _ in 0..<50000 {
@@ -3567,5 +3579,5 @@ fn retire_query_file_capture(
   assert_eq(@resources.ledger_usage(ledger), funded)
   returned.val = true
   @row_source_host.retire_row_run_response_workspace(borrow).unwrap()
-  (capture, before, funded, @resources.ledger_usage(ledger))
+  (capture, scan, before, funded, @resources.ledger_usage(ledger))
 }
