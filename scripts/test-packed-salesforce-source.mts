@@ -127,6 +127,7 @@ const modelApprovalOnly = modelApprovalCliOnly || siteModelApprovalSdkOnly || pr
 assert(!modelApprovalCliOnly || !immediateAfterApprovalOnly);
 const modelEntryUnknownOnly = process.argv.includes('--model-approval-entry-unknown');
 const modelResponseTimeout = process.argv.includes('--model-approval-response-timeout');
+const settledFailures = ['infer-rate-limit-pure', 'infer-rate-limit-effect'];
 assert(!(modelResponseTimeout && modelEntryUnknownOnly));
 assert(!(modelEntryUnknownOnly || modelResponseTimeout) || (modelApprovalOnly && !modelApprovalCliOnly && !siteModelApprovalSdkOnly &&
   !immediateAfterApprovalOnly), 'Select the independent Local and HTTPS SDK Model approval first');
@@ -138,7 +139,7 @@ const optionalCases = ordinaryLocalOnly || graphRawCapacityOnly || effectRefusal
 const selectedCompositionCases = ordinaryLocalOnly ? ['infer'] : effectRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
   : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
-  : modelResponseTimeout ? ['infer-timeout-pure', 'infer-timeout-effect']
+  : modelResponseTimeout ? ['infer-timeout-pure', 'infer-timeout-effect', ...settledFailures]
   : modelApprovalOnly ? ['infer-model-approval']
   : process.argv.includes('--optional-effect-only') ? []
   : graphRawCapacityOnly || process.argv.includes('--composed-graph-node') ? ['infer-graph-node']
@@ -237,6 +238,10 @@ const server = await (async () => {
         await appendFile(join(root, 'model-calls.jsonl'), JSON.stringify({score}) + '\n');
         // Consume the actual request and let the installed transport's own
         // operation deadline expire. No process or socket is killed here.
+        if (settledFailures.includes(childBoundary.source)) {
+          response.writeHead(429, {'content-type': 'application/json'}).end(JSON.stringify({error: {message: 'rate limit'}}));
+          return;
+        }
         if (modelResponseTimeout) return;
         response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({
           id: 'graph-model-' + score, model, object: 'chat.completion', created: 1,
@@ -896,7 +901,8 @@ const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const siteOnlyModelApproval = process.env.PACKED_MODEL_SITE_ONLY === '1';
 const twoApprovals = process.env.PACKED_MODEL_APPROVAL_TWICE === '1';
 const modelEntryUnknown = process.env.PACKED_MODEL_ENTRY_UNKNOWN === '1';
-const timeoutProgram = process.env.PACKED_MODEL_RESPONSE_TIMEOUT;
+const terminalProgram = process.env.PACKED_MODEL_RESPONSE_TERMINAL;
+const rateLimited = process.env.PACKED_MODEL_RATE_LIMIT === '1';
 const settlementCapacity = process.env.PACKED_MODEL_APPROVAL_CAPACITY === '1';
 const revokeSiteModelWrite = process.env.PACKED_MODEL_SITE_REVOKE_WRITE === '1';
 let revokedAfterModelSlots;
@@ -940,7 +946,7 @@ if ((independentModelApproval && step === 'model-resume') ||
     (immediateAfterModel && step === 'finish-immediate-after-approval')) {
   mock.timers.enable({apis: ['Date'], now: Date.now()});
 } else if ((independentModelApproval && step === 'answer') ||
-    (modelApproval && (step === 'rce-resume' || (step === 'model-observe-unknown' && !timeoutProgram)))) {
+    (modelApproval && (step === 'rce-resume' || (step === 'model-observe-unknown' && !terminalProgram)))) {
   const afterModelClaim = Number(readFileSync('model-resume-clock', 'utf8'));
   assert.ok(Number.isSafeInteger(afterModelClaim));
   mock.timers.enable({apis: ['Date'], now: Math.max(Date.now(), afterModelClaim)});
@@ -1205,6 +1211,7 @@ async function reconcileModelApproval(execution) {
 async function observeModelEntryState(execution, ref) {
   const state = await execution.status();
   if (settlementCapacity) assertModelStoreCapacityState(state);
+  if (rateLimited) assert.equal(state.terminal_error?.code, 'ACTQL_E_MODEL_RATE_LIMIT');
   assert.deepEqual((await client.checkpoints()).items, []);
   console.log(JSON.stringify({ref, runId: state.run_id, revision: state.revision, status: state.status,
     physicalStop: state.control?.physical_stop, resultAvailable: state.result_available, pid: process.pid}));
@@ -1601,14 +1608,14 @@ try {
     const signer = {keyId: model_reviewer.key_id, reviewerId: model_reviewer.reviewer_id,
       authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)};
     const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
-    if (timeoutProgram || settlementCapacity) {
+    if (terminalProgram || settlementCapacity) {
       const execution = await client.attach(ref);
       const answer = await client.resolveCheckpoints([signed]);
       assert.deepEqual(answer.results.map(item => item.status), ['committed']);
       const observed = await waitFor(async () => {
         const state = await execution.status();
         assert.equal(state.run_id, checkpoint.subject.runId);
-        return state.status === (settlementCapacity ? 'failed' : 'needs_reconciliation') &&
+        return state.status === (settlementCapacity || rateLimited ? 'failed' : 'needs_reconciliation') &&
           state.control?.physical_stop === 'confirmed' ? state : undefined;
       });
       assert.equal(observed.result_available, false);
@@ -2004,12 +2011,12 @@ try {
           mapping: mapping.mapping_ref, from: {result: 'updates'}, id: 'Id',
           set: {Name: {field: 'next_name'}}}}}},
     ], results: {updates: {from: {stage: 'compute', result: 'updates'}}}};
-    if (timeoutProgram) {
+    if (terminalProgram) {
       const classify = program.stages.find(stage => stage.id === 'classify');
       classify.steps.splice(1, 0, {filter: 'id = 1'});
       const apply = program.stages.find(stage => stage.id === 'apply');
       assert.ok(apply.effects.save);
-      if (timeoutProgram === 'infer-timeout-pure') delete apply.effects;
+      if (terminalProgram.endsWith('-pure')) delete apply.effects;
     }
     let installedSourceProfiles = adoptedSource ? 1 : 0;
     if (composed) {
@@ -2125,7 +2132,7 @@ try {
     if (composed) await terminate('capture-waiting', execution.ref);
     console.log('held');
   } else if (step === 'model-observe-unknown' || step === 'model-observe-capacity') {
-    assert.ok(step === 'model-observe-capacity' ? settlementCapacity : modelEntryUnknown || timeoutProgram);
+    assert.ok(step === 'model-observe-capacity' ? settlementCapacity : modelEntryUnknown || terminalProgram);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
     const lookup = await client.lookupSubmission(submission.submissionRef);
@@ -3610,8 +3617,9 @@ try {
     let normalResult;
     if (modelApproval) {
       if (modelEntryUnknownOnly || modelResponseTimeout || modelStoreCapacity) {
+        const settledFailure = settledFailures.includes(compositionKind);
         const environment = {...rceEnvironment, ...(modelStoreCapacity ? {PACKED_MODEL_APPROVAL_CAPACITY: '1'} : modelResponseTimeout
-          ? {PACKED_MODEL_RESPONSE_TIMEOUT: compositionKind} : {PACKED_MODEL_ENTRY_UNKNOWN: '1'})};
+          ? {PACKED_MODEL_RESPONSE_TERMINAL: compositionKind, PACKED_MODEL_RATE_LIMIT: settledFailure ? '1' : '0'} : {PACKED_MODEL_ENTRY_UNKNOWN: '1'})};
         const readLines = async (name: string) => (await readFile(join(root, name), 'utf8'))
           .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
         const calls = async () => (await readLines('model-calls.jsonl')).slice(modelCallsBefore).map(row => row.score);
@@ -3626,7 +3634,7 @@ try {
           const live = JSON.parse((await runChild('effect-run.mjs', environment, ['model-answer'])).trim());
           assert.equal(live.runId, checkpoint.subject.runId);
           assert.deepEqual(live.ref, JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8')));
-          assert.equal(live.status, modelStoreCapacity ? 'failed' : 'needs_reconciliation');
+          assert.equal(live.status, modelStoreCapacity || settledFailure ? 'failed' : 'needs_reconciliation');
           assert.equal(live.physicalStop, 'confirmed');
           assert.equal(live.resultAvailable, false);
           assert.deepEqual(await calls(), [100]);
@@ -3648,8 +3656,16 @@ try {
               ).all(namespace, live.ref.runDefinitionCid);
               const entries = rows('client_model_call_originals');
               assert.deepEqual(entries.map(row => row.slot), [0]);
-              assert.deepEqual(rows('client_model_call_settlements'), []);
-              return entries;
+              const settlements = rows('client_model_call_settlements');
+              assert.deepEqual(settlements.map(row => row.record_key), settledFailure ? [entries[0].record_key] : []);
+              for (const row of settlements) {
+                assert.equal(row.slot, 0);
+                const original = JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8'));
+                assert.equal(original.attempt_cid, entries[0].record_key);
+                assert.equal(original.entry_digest, 'sha256:' +
+                  createHash('sha256').update(entries[0].body as Uint8Array).digest('hex'));
+              }
+              return {entries, settlements};
             } finally {
               journal.close();
             }
@@ -3662,7 +3678,7 @@ try {
           assert.deepEqual(await calls(), [100]);
           assert.equal(patches().length, 0);
           assert.deepEqual(savedEntry(), entry);
-          const label = modelStoreCapacity ? 'settlement capacity' : 'response timeout';
+          const label = modelStoreCapacity ? 'settlement capacity' : settledFailure ? 'settled failure' : 'response timeout';
           console.log('packed approved Model ' + label + ' ' + JSON.stringify({
             sourceRevision, transport, compositionKind, ...cold, livePid: live.pid, sends: 1, addedStarts: 0, patches: 0,
           }));
