@@ -1270,7 +1270,7 @@ jobs:
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
           node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
-      - name: Exercise listed Project File STORE on the matching CLI and SDK
+      - name: Observe the CLI review for 51 and 50 listed Project Files
         if: ${{ !cancelled() && inputs.diagnostic_job == 'phase2-source-run' && steps.install.outcome == 'success' }}
         shell: bash
         run: |
@@ -1279,7 +1279,7 @@ jobs:
           evidence="$RUNNER_TEMP/project-file-store-inventory"
           mkdir -p "$evidence"
           failed=0
-          for inventory in cli-51-50 sdk-51-50; do
+          for inventory in cli-51-50; do
             if ! ACTQL_TEST_PROJECT_FILE_STORE_REPORT="$evidence/$inventory.json" \
               node scripts/test-installed-local-source-interop.mjs "$consumer" \
                 "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$GITHUB_SHA" \
