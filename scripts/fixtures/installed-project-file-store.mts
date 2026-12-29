@@ -322,7 +322,7 @@ export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases>[number]} |
   {kind: 'split-listing'} |
-  {kind: 'single-listing'; count: 82 | 101}
+  {kind: 'single-listing'; count: 82 | 101; publicationLimit?: '64-kib'}
 );
 
 export async function checkInstalledProjectFileStore(
@@ -333,13 +333,16 @@ export async function checkInstalledProjectFileStore(
 ) {
   const one = projectFileStoreMember1();
   const {entry} = selected;
-  const capacityCase = selected.kind === 'capacity' ? selected : undefined;
+  const listingCapacityRefusal = selected.kind === 'single-listing' && selected.publicationLimit === '64-kib';
+  const capacityBoundary = selected.kind === 'capacity' ? selected.boundary
+    : listingCapacityRefusal ? 'listing-64-kib' : undefined;
   const splitListing = selected.kind === 'split-listing';
   const standardStore = splitListing || selected.kind === 'single-listing';
-  const claimCut = capacityCase?.boundary === 'claim-cut';
-  const capacityRefusal = capacityCase !== undefined && capacityCase.boundary !== 'exact';
+  const claimCut = capacityBoundary === 'claim-cut';
+  const capacityRefusal = capacityBoundary !== undefined && capacityBoundary !== 'exact';
   // The existing one-row generated result has 1,626 bytes in its public codec.
-  const resultBytes = capacityCase ? (capacityRefusal ? 1625 : 1626) : undefined;
+  const resultBytes = listingCapacityRefusal ? 64 * 1024
+    : capacityBoundary !== undefined ? (capacityRefusal ? 1625 : 1626) : undefined;
   const authored = selected.kind === 'ordinary' ? selected.authored
     : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
     : splitListing ? projectFileStoreRows101(true) : one;
@@ -350,7 +353,7 @@ export async function checkInstalledProjectFileStore(
   const {directory, configuration, destination, sourceDirectory, env, key} =
     await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
       sourceFiles: authored.inputs, splitListing, standardStore,
-      resultBytes: standardStore ? nativeSourceResultStore.capacityBytes : resultBytes});
+      resultBytes: resultBytes ?? (standardStore ? nativeSourceResultStore.capacityBytes : undefined)});
   const sql = authored.format === 'sql';
   const input = join(root, sql ? 'store.sql' : 'store.json');
   const handoff = join(root, 'original.json');
@@ -424,12 +427,25 @@ export async function checkInstalledProjectFileStore(
   assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
     authored.inputs.map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
   const beforeApproval = await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+  if (listingCapacityRefusal) {
+    assert(resultBytes !== undefined);
+    const [sealedBytes, ...otherPayloads] = observeProjectFileStoreSealedPayloadBytes(directory);
+    assert.equal(otherPayloads.length, 0);
+    assert(Number.isSafeInteger(sealedBytes) && sealedBytes > resultBytes);
+    const run = JSON.parse(await readFile(join(configuration, 'run-installation.json'), 'utf8')).native.run;
+    const read = JSON.parse(await readFile(join(configuration, 'read-installation.json'), 'utf8')).native.result_read;
+    assert.equal(run.result_payload_bytes, resultBytes);
+    assert.equal(read.max_bytes, resultBytes);
+    options.report.push({case: authored.name, entry, runId: waiting.run_id, phase: 'publication-capacity',
+      sealedBytes, publicationLimitBytes: resultBytes});
+  }
   options.report.push({case: authored.name, entry, runId: waiting.run_id, phase: 'before-approval',
     acquisitions: attempts.sources.length, executionAttempts: attempts.execution.length,
     physicalStarts: attempts.physicalStarts, observedStarts: submitted.starts,
     writerAttempts: beforeApproval.snapshot.dispatch.length});
   await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
-    checkpoint: waiting.checkpoint.checkpoint_id, conflict, ...(capacityCase ? {capacityRefusal} : {})}), {flag: 'wx'});
+    checkpoint: waiting.checkpoint.checkpoint_id, conflict,
+    ...(capacityBoundary ? {capacityRefusal} : {})}), {flag: 'wx'});
   await rename(input, input + '.withheld');
   for (const file of authored.inputs) {
     await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
@@ -571,7 +587,7 @@ export async function checkInstalledProjectFileStore(
     const additionalAttempts = observeColdAttempts(entry === 'sdk' ? observed.starts : undefined);
     assert.deepEqual(await readdir(destination), ['existing.txt']);
     assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-    options.report.push({case: authored.name, entry, publicationCapacityCase: capacityCase.boundary,
+    options.report.push({case: authored.name, entry, publicationCapacityCase: capacityBoundary,
       resultBytes, ref, runId: terminal.run_id,
       terminal, ...(interruptedPid ? {interruptedPid, claimedRevision} : {}),
       successfulStores: 0, additionalWrites: 0, additionalAttempts});
@@ -657,7 +673,7 @@ export async function checkInstalledProjectFileStore(
     assert(observeProjectFileStoreSealedPayloadBytes(directory).includes(resultBytes));
   }
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
-    ...(capacityCase ? {publicationCapacityCase: capacityCase.boundary, resultBytes} : {}),
+    ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),
     ...(splitListing ? {resultRows: rows?.length} : {}),
     successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts});
 }

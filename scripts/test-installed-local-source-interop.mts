@@ -62,7 +62,7 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 const storeCase = selection === '--project-file-store' && extra.length === 1 &&
   (extra[0] === 'split-51-50' || extra[0] === 'keyed-1' || extra[0] === 'cli-82' || extra[0] === 'cli-101' ||
-    extra[0] === 'publication-capacity')
+    extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity')
   ? extra[0] : undefined;
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
@@ -5222,6 +5222,11 @@ try {
     } else if (storeCase === 'cli-82' || storeCase === 'cli-101') {
       const count = storeCase === 'cli-82' ? 82 : 101;
       await check({kind: 'single-listing', entry: 'cli', count}, storeCase, storeCase);
+    } else if (storeCase === 'listing-publication-capacity') {
+      for (const count of [82, 101] as const) {
+        const name = `cli-${count}-publication-capacity`;
+        await check({kind: 'single-listing', entry: 'cli', count, publicationLimit: '64-kib'}, name, name);
+      }
     }
     if (storeCase === undefined || storeCase === 'publication-capacity') {
       for (const entry of entries) {
