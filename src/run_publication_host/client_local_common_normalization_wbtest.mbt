@@ -4,43 +4,53 @@ let common_local_empty_journal : String =
 
 ///|
 test "same preparation restores its admitted journal without rebuilding typed evidence" {
-  let owner = local_completed_sort_original()
-  let original = issue_prepared_client_local_normalization(owner).unwrap()
-  let evidence = prepared_client_local_normalization_evidence(owner, original).unwrap()
-  let wire = @publication.run_evidence_value_json(evidence)
-  let catalog = local_normalization_catalog_cid(original.audit)
-  for _ in 0..<100 {
-    let issued = issue_prepared_client_local_normalization(owner).unwrap()
-    assert_true(physical_equal(original, issued))
-    let restored = restore_prepared_client_local_normalization(
-      owner, issued, wire, catalog,
-    ).unwrap()
-    assert_true(physical_equal(evidence, restored))
+  for
+    (owner, expected_wire) in [
+      (local_completed_sort_original(), common_local_sort_journal),
+      (
+        local_explicit_cast_original(
+          text="SELECT ABS(CAST(-3 AS NUMBER)) AS value",
+        ),
+        common_local_empty_journal,
+      ),
+    ] {
+    let original = issue_prepared_client_local_normalization(owner).unwrap()
+    let evidence = prepared_client_local_normalization_evidence(owner, original).unwrap()
+    let wire = @publication.run_evidence_value_json(evidence)
+    let catalog = local_normalization_catalog_cid(original.audit)
+    for _ in 0..<100 {
+      let issued = issue_prepared_client_local_normalization(owner).unwrap()
+      assert_true(physical_equal(original, issued))
+      let restored = restore_prepared_client_local_normalization(
+        owner, issued, wire, catalog,
+      ).unwrap()
+      assert_true(physical_equal(evidence, restored))
+    }
+    assert_eq(wire, expected_wire)
+    let copy = { ..owner, }
+    assert_true(
+      restore_prepared_client_local_normalization(copy, original, wire, catalog)
+      is Err(ForeignPreparation),
+    )
+    assert_true(
+      restore_prepared_client_local_normalization(
+        owner,
+        original,
+        wire + " ",
+        catalog,
+      )
+      is Err(SubstitutedJournal),
+    )
+    assert_true(
+      restore_prepared_client_local_normalization(
+        owner,
+        original,
+        wire,
+        client_local_completion_free_catalog_cid(),
+      )
+      is Err(ForeignCatalog),
+    )
   }
-  assert_eq(wire, common_local_sort_journal)
-  let copy = { ..owner, }
-  assert_true(
-    restore_prepared_client_local_normalization(copy, original, wire, catalog)
-    is Err(ForeignPreparation),
-  )
-  assert_true(
-    restore_prepared_client_local_normalization(
-      owner,
-      original,
-      wire + " ",
-      catalog,
-    )
-    is Err(SubstitutedJournal),
-  )
-  assert_true(
-    restore_prepared_client_local_normalization(
-      owner,
-      original,
-      wire,
-      client_local_completion_free_catalog_cid(),
-    )
-    is Err(ForeignCatalog),
-  )
 }
 
 ///|

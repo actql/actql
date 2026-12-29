@@ -45,24 +45,3 @@ pub fn local_run_normalization_evidence(
     value.original,
   ).map_err(issue => Normalization(issue))
 }
-
-///|
-/// Match saved journal bytes only against retained original preparation,
-/// reusing its admitted typed evidence after exact correspondence checks.
-/// Cross-process adoption of durable materials remains a separate Owner path.
-pub fn restore_local_run_normalization_evidence(
-  plan : LocalRunPlan,
-  value : LocalRunNormalization,
-  wire : String,
-  catalog_cid : String,
-) -> Result[@publication.RunEvidenceValue, LocalRunNormalizationIssue] {
-  if !physical_equal(plan, value.plan) {
-    return Err(ForeignPlan)
-  }
-  @host.restore_prepared_client_local_normalization(
-    plan.prepared,
-    value.original,
-    wire,
-    catalog_cid,
-  ).map_err(issue => Normalization(issue))
-}
