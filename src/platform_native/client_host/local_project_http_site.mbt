@@ -249,31 +249,13 @@ fn NativeLocalJournalCapture::prepare_standard_project_source_account(
 ///|
 pub struct NativeLocalProjectHttpSources {
   originals : Array[NativeLocalHttpSourceOriginal]
-  check : @host.ClientProjectReadCheck
   selection_cid : String
   priv aliases : Array[(String, NativeLocalHttpSourceOriginal)]
 }
 
 ///|
-/// Prepare the selected HTTP Site and the existing Catalog read publication
-/// together. Both refer to the same declaration and Account connection.
-pub fn NativeLocalJournalCapture::prepare_project_http_sources_in_original_read(
-  self : Self,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue] {
-  let selection = match self.project_source_selection_in_original_read() {
-    Ok(None) => return Ok(None)
-    Ok(Some(value)) => value
-    Err(issue) => return Err(issue)
-  }
-  self.prepare_selected_project_http_sources_in_original_read(
-    selection, environment, principal,
-  )
-}
-
-///|
-/// Restore one already selected Project under the same adopted Store.
+/// Opening validates the original publication before the ports are installed.
+/// Each request later checks these same declarations with its current Account.
 pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_original_read(
   self : Self,
   selection : NativeLocalProjectSourceSelection,
@@ -281,6 +263,35 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_origi
   principal : String,
   decode_page~ : (String) -> @list.RestPageTransform? = _ => None,
 ) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue] {
+  self
+  .project_http_originals_in_original_read(
+    Some(selection),
+    principal,
+    decode_page~,
+  )
+  .bind(original => {
+    guard original is Some(ports) else { return Ok(None) }
+    ports
+    .prepare_request_check_in_original_read(
+      self,
+      environment,
+      principal,
+      CurrentAccount,
+    )
+    .map(_ => original)
+  })
+}
+
+///|
+/// Borrow only the selected Site originals. File declarations and HTTP
+/// aliases must be composed against the same final request Environment.
+pub fn NativeLocalJournalCapture::project_http_originals_in_original_read(
+  self : Self,
+  selected : NativeLocalProjectSourceSelection?,
+  principal : String,
+  decode_page~ : (String) -> @list.RestPageTransform? = _ => None,
+) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue] {
+  guard selected is Some(selection) else { return Ok(None) }
   guard self.opening is JournalAcquired(host) &&
     selection.adoption_cid == host.adoption_cid else {
     return Err(CustodyLost)
@@ -320,78 +331,84 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_origi
   if inputs.is_empty() {
     return Ok(None)
   }
-  self
-  .prepare_project_http_check(inputs, environment, account, principal)
-  .map(check => {
-    let originals = inputs.map(entry => entry.1)
+  Ok(
     Some({
-      originals,
-      check,
+      originals: inputs.map(entry => entry.1),
       selection_cid: selection.selection_cid,
       aliases: inputs,
-    })
-  })
+    }),
+  )
 }
 
 ///|
-/// Compose the request's Project HTTP declarations after the installed and
-/// Project File declarations. A new Read reconstructs the selected Sites.
+/// Absence of a delegated Account is distinct from a delegated subject
+/// without a visible Account. Only the former may borrow the local Account.
+pub(all) enum NativeProjectReadAccount {
+  CurrentAccount
+  SubjectAccount(@authorization.AdmittedAccountConfiguration?)
+}
+
+///|
+fn NativeLocalRunPolicyBinding::project_read_account(
+  self : Self,
+  subject : NativeLocalConfiguredHttpsCheckSubject?,
+) -> NativeProjectReadAccount {
+  match (subject, self.https_write) {
+    (Some(original), _) => SubjectAccount(original.account)
+    (None, Some(write)) =>
+      SubjectAccount(write.authority.configured_https_write_account())
+    (None, None) => CurrentAccount
+  }
+}
+
+///|
 fn NativeLocalJournalCapture::prepare_project_request_http_check(
   self : Self,
+  selection : NativeLocalProjectSourceSelection?,
   environment : @checked.CheckEnvironment,
   policy : NativeLocalRunPolicyBinding,
 ) -> Result[@host.ClientProjectReadCheck?, NativeLocalAdoptionIssue] {
   self
-  .prepare_project_http_sources_in_original_read(environment, policy.principal)
+  .project_http_originals_in_original_read(selection, policy.principal)
   .bind(original => {
-    guard original is Some(original) else { return Ok(None) }
-    if policy.https_write is None {
-      return Ok(Some(original.check))
-    }
-    original
-    .prepare_request_check_in_original_read(self, environment, policy, None)
+    guard original is Some(ports) else { return Ok(None) }
+    ports
+    .prepare_request_check_in_original_read(
+      self,
+      environment,
+      policy.principal,
+      policy.project_read_account(None),
+    )
     .map(check => Some(check))
   })
 }
 
 ///|
-/// SDK and HTTPS reuse the selected Site originals from their opening Read.
-/// An explicit adoption cannot give that connection different physical ports.
-pub fn NativeLocalProjectHttpSources::prepare_request_check_in_original_read(
+fn NativeLocalProjectHttpSources::prepare_request_check_in_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
   environment : @checked.CheckEnvironment,
-  policy : NativeLocalRunPolicyBinding,
-  https_subject : NativeLocalConfiguredHttpsCheckSubject?,
+  principal : String,
+  current : NativeProjectReadAccount,
 ) -> Result[@host.ClientProjectReadCheck, NativeLocalAdoptionIssue] {
-  let current = match (https_subject, policy.https_write) {
-    (Some(subject), _) => Ok(subject.account)
-    (None, Some(write)) => Ok(write.authority.configured_https_write_account())
-    (None, None) =>
-      capture.configuration_in_original_read().map(account => Some(account))
+  let account = match current {
+    SubjectAccount(Some(account)) => account
+    _ =>
+      match capture.configuration_in_original_read() {
+        Ok(account) => account
+        Err(issue) => return Err(issue)
+      }
   }
-  current.bind(account => {
-    match account {
-      Some(account) =>
-        capture.prepare_project_http_check(
-          self.aliases,
-          environment,
-          account,
-          policy.principal,
-        )
-      None =>
-        capture
-        .configuration_in_original_read()
-        .bind(account => {
-          capture.prepare_project_http_check(
-            [],
-            environment,
-            account,
-            policy.principal,
-          )
-        })
-    }
-  })
+  capture.prepare_project_http_check(
+    if current is SubjectAccount(None) {
+      []
+    } else {
+      self.aliases
+    },
+    environment,
+    account,
+    principal,
+  )
 }
 
 ///|

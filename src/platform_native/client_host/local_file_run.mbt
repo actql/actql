@@ -283,8 +283,8 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     .map(sources => sources.allows_project_directory())
     .unwrap_or(true)
   })
-  let preselect = directory is Some(_) &&
-    (checking || context.source is Some(_))
+  let preselect = project_http is Some(_) ||
+    (directory is Some(_) && (checking || context.source is Some(_)))
   let selected = if preselect {
     match journal.project_source_selection_in_original_read() {
       Ok(value) => value
@@ -292,12 +292,6 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     }
   } else {
     None
-  }
-  let expected = project_http.map(original => original.selection_cid)
-  if preselect &&
-    expected is Some(cid) &&
-    selected.map(selection => selection.selection_cid) != Some(cid) {
-    return Err(Authority(CustodyLost))
   }
   let base = match
     self.prepare_input_environment(
@@ -320,7 +314,8 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     scope,
     directory.filter(_ => context.source is None || selected is Some(_)),
     selected,
-    AdoptedProject(project_http, policy, https_subject),
+    project_http,
+    policy.project_read_account(https_subject),
     checking~,
     static_request=checking,
     https_visibility~,
@@ -328,16 +323,6 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     registered=context.registered_effect.map(effect => (effect, runtime)),
   )
   .map(result => result.0)
-}
-
-///|
-pub(all) enum NativeLocalRequestHttpInput {
-  SelectedProject
-  AdoptedProject(
-    NativeLocalProjectHttpSources?,
-    NativeLocalRunPolicyBinding,
-    NativeLocalConfiguredHttpsCheckSubject?,
-  )
 }
 
 ///|
@@ -353,7 +338,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   scope : String,
   directory : NativeLocalProjectFiles?,
   selected : NativeLocalProjectSourceSelection?,
-  http_input : NativeLocalRequestHttpInput,
+  project_http : NativeLocalProjectHttpSources?,
+  current_account : NativeProjectReadAccount,
   checking~ : Bool = false,
   static_request~ : Bool = false,
   physical_workspace~ : Int64 = 0L,
@@ -372,9 +358,9 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   ),
   NativeLocalFilePreparationIssue,
 ] {
-  let expected = match http_input {
-    AdoptedProject(Some(original), _, _) => Some(original.selection_cid)
-    _ => None
+  let expected = selected.map(selection => selection.selection_cid)
+  if project_http is Some(original) && expected != Some(original.selection_cid) {
+    return Err(Authority(CustodyLost))
   }
   let file = if directory is Some(open_directory) {
     let result = if static_request && selected is Some(selection) {
@@ -393,10 +379,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         open_directory,
         visibility=https_visibility,
         physical_workspace~,
-        expected_selection=match selected {
-          Some(value) => Some(value.selection_cid)
-          None => expected
-        },
+        expected_selection=expected,
       )
     }
     match result {
@@ -407,32 +390,18 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     None
   }
   let environment = file.map(value => value.0).unwrap_or(base)
-  let authored = match (http_input, selected) {
-    (SelectedProject, Some(selection)) =>
-      journal.prepare_selected_project_http_sources_in_original_read(
-        selection, environment, principal,
-      )
-    (AdoptedProject(original, _, _), _) => Ok(original)
-    _ => Ok(None)
-  }
-  let http = match authored {
-    Err(issue) => return Err(Authority(issue))
-    Ok(None) => None
-    Ok(Some(original)) => {
-      let check = match http_input {
-        SelectedProject => original.check
-        AdoptedProject(_, policy, subject) =>
-          match
-            original.prepare_request_check_in_original_read(
-              journal, environment, policy, subject,
-            ) {
-            Ok(check) => check
-            Err(issue) => return Err(Authority(issue))
-          }
-      }
-      self.retain_project_source_selection(original)
-      Some((check.environment, check.prepared, check.publication))
+  let http = if project_http is Some(original) {
+    let check = match
+      original.prepare_request_check_in_original_read(
+        journal, environment, principal, current_account,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Authority(issue))
     }
+    self.retain_project_source_selection(original)
+    Some((check.environment, check.prepared, check.publication))
+  } else {
+    None
   }
   if http is None &&
     (

@@ -1416,10 +1416,25 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       .map_err(issue => {
         NativeLocalModelApprovalIssue::ModelAuthorizationAdoption(issue)
       })
+      .bind(context => {
+        if saved.effect is Some(effect) {
+          guard @host.client_request_identity_relation(
+              effect.request,
+              saved.request,
+            )
+            is SameRequest &&
+            effect.materials.run_definition_cid ==
+            @publication.publication_contract_identity(saved.definition) &&
+            context.registered_effect is Some(_) else {
+            return Err(ModelAuthorizationSourceBindingRequired)
+          }
+        }
+        Ok(context)
+      })
     }
-    let prepare_project_environment = environment => {
+    let prepare_project_environment = (selection, environment) => {
       self
-      .prepare_project_request_http_check(environment, policy)
+      .prepare_project_request_http_check(selection, environment, policy)
       .map(project => {
         project.map(check => check.environment).unwrap_or(environment)
       })
@@ -1443,7 +1458,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
             Ok((context.environment, Some(sources)))
           })
         },
-        prepare_environment=prepare_project_environment,
+        prepare_project_environment,
       )
     }
     if settings.source_file is None {
@@ -1474,32 +1489,21 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         check
         .map_err(_ => ModelAuthorizationBindingUnavailable)
         .bind(project => {
-          prepare_project_environment(project.unwrap_or(environment)).bind(check => {
-            self.model_approval_for_input_in_original_read(
-              settings,
-              authorization,
-              check,
-              WithoutInstallation,
-            )
-          })
+          prepare_project_environment(selected, project.unwrap_or(environment)).bind(check => {
+              self.model_approval_for_input_in_original_read(
+                settings,
+                authorization,
+                check,
+                WithoutInstallation,
+              )
+            },
+          )
         })
       })
     }
     request_environment().bind(context => {
       guard context.source is Some(sources) else {
         return Err(ModelAuthorizationSourceBindingRequired)
-      }
-      if saved.effect is Some(effect) {
-        guard @host.client_request_identity_relation(
-            effect.request,
-            saved.request,
-          )
-          is SameRequest &&
-          effect.materials.run_definition_cid ==
-          @publication.publication_contract_identity(saved.definition) &&
-          context.registered_effect is Some(_) else {
-          return Err(ModelAuthorizationSourceBindingRequired)
-        }
       }
       let bind = (environment, files) => {
         // Claim validation needs the current descriptions, never a physical port.

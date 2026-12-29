@@ -147,6 +147,48 @@ test "source-free resume prepares the adopted Project File before any saved sele
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
+  // A declaration-only listing can still be checked, but it cannot stand
+  // in for a missing selection retained by a previous request or answer.
+  let stale = NativeLocalProjectHttpSources::{
+    originals: [],
+    aliases: [],
+    selection_cid: "sha256:" + "1".repeat(64),
+  }
+  let refused = capture
+    .with_original_read(_ => {
+      let expected = capture.current_model_project_selection(
+        stale.selection_cid,
+      )
+      guard expected is Err(ModelAuthorizationAdoption(CustodyLost)) else {
+        return false
+      }
+      let selected = capture
+        .project_source_selection_in_original_read()
+        .unwrap()
+      for checking in [true, false] {
+        for account in [CurrentAccount, SubjectAccount(None)] {
+          guard NativeLocalFileRun::new().prepare_adopted_source_context(
+              capture,
+              base,
+              None,
+              "operator",
+              "local",
+              "sha256:" + "a".repeat(64),
+              None,
+              selected,
+              Some(stale),
+              account,
+              checking~,
+            )
+            is Err(Authority(CustodyLost)) else {
+            return false
+          }
+        }
+      }
+      true
+    })
+    .unwrap()
+  assert_true(refused)
   let (before, after, submitted, resumed) = capture
     .with_original_read(_ => {
       let before = capture.project_source_selection_in_original_read().unwrap()

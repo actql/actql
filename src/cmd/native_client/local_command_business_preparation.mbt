@@ -587,7 +587,13 @@ fn LocalCommandPreparationOriginal::command_source_context(
         None
       },
       selected,
-      SelectedProject,
+      local_host_result(
+        capture.project_http_originals_in_original_read(
+          selected,
+          settings.principal,
+        ),
+      ),
+      CurrentAccount,
       checking~,
       static_request~,
       describe_site~,

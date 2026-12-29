@@ -433,10 +433,10 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
     (@checked.CheckEnvironment, NativeLocalInstalledSources?),
     NativeLocalModelApprovalIssue,
   ],
-  prepare_environment~ : (@checked.CheckEnvironment) -> Result[
+  prepare_environment : (
+    NativeLocalProjectSourceSelection?,
     @checked.CheckEnvironment,
-    NativeLocalModelApprovalIssue,
-  ] = environment => Ok(environment),
+  ) -> Result[@checked.CheckEnvironment, NativeLocalModelApprovalIssue],
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
   .current_model_project_selection(expected)
@@ -469,7 +469,7 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
         guard project is Some((environment, _, _)) else {
           return Err(ModelAuthorizationSourceBindingRequired)
         }
-        prepare_environment(environment).bind(checked => {
+        prepare_environment(Some(selection), environment).bind(checked => {
           self.model_approval_on_selected_configuration(
             settings,
             original,
