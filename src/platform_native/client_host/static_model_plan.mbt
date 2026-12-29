@@ -58,6 +58,25 @@ pub fn NativeLocalModelRegistrations::select(
 }
 
 ///|
+/// No Model is selected for an Effect that has no INFER. An absent count
+/// cannot establish a conflict in a checked Program.
+pub fn NativeLocalModelRegistrations::effect_route(
+  self : Self,
+  count : Int32?,
+) -> Result[NativeLocalModelRoute?, NativeLocalEffectCompilationIssue] {
+  guard count is Some(size) && size >= 0 else {
+    return Err(PreparationRequired)
+  }
+  if size == 0 {
+    return Ok(None)
+  }
+  match self.select(@local.Effect) {
+    ConflictingRegistrations => Err(ModelRegistrationConflict)
+    route => Ok(Some(route))
+  }
+}
+
+///|
 /// Only a dispatching operator claim needs a fresh provider. Settled
 /// completion uses the saved provider evidence without acquiring that claim.
 fn NativeLocalModelRegistrations::resume_http(
@@ -98,7 +117,7 @@ pub fn NativeLocalModelRegistrations::static_settings(
 ///|
 pub(all) enum NativeStaticModelIssue {
   StaticUnavailable
-  StaticConflict
+  StaticConflict(NativeLocalEffectCompilationIssue)
   StaticPortable
   StaticKeyed
   StaticBounds
@@ -129,7 +148,7 @@ fn StaticModelRead::select(
   let limits = @host.client_local_model_task_limits()
   let effect = kind == @local.Effect
   if route is ConflictingRegistrations {
-    return Err(StaticConflict)
+    return Err(StaticConflict(ModelRegistrationConflict))
   }
   if route is MockRoute {
     guard (settings.mock)(task) is Some(execution) else {

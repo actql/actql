@@ -230,13 +230,23 @@ async fn InstalledLocalSubmission::run_file_effect(
         inputs
       }
     }
-    let route = journal.model_registrations(configured).select(@client.Effect)
-    let mock = route is MockRoute
-    let models = if @host.prepared_client_effect_infer_count(prepared) ==
-      Some(0) {
+    let route = match
+      journal
+      .model_registrations(configured)
+      .effect_route(@host.prepared_client_effect_infer_count(prepared)) {
+      Ok(route) => route
+      Err(issue) if origin is SubmittedEffect(submitted, original) &&
+        issue.submission_refusal() is Some(problem) =>
+        return installed_local_record_preparation_refusal(
+          journal, policy, original, submitted, scope, problem,
+        )
+      Err(_) => return Err(UnsupportedProfile)
+    }
+    let mock = route is Some(MockRoute)
+    let models = if route is None {
       []
     } else if !mock {
-      guard route is OperatorRoute && runtime.has_model_http_transport() else {
+      guard route is Some(OperatorRoute) && runtime.has_model_http_transport() else {
         return Err(UnsupportedProfile)
       }
       require_installed_local_submission(

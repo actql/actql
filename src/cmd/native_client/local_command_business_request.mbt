@@ -440,15 +440,14 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   let registrations = self.original.model_registrations(
     http_installations.unwrap_or([])[:],
   )
-  let need_models = @run_host.prepared_client_effect_infer_count(prepared) !=
-    Some(0)
-  let route = registrations.select(@local_values.Effect)
-  if need_models && route is ConflictingRegistrations {
-    stop("LocalOriginalModelHttpEffectUnavailable")
+  let route = match
+    registrations.effect_route(
+      @run_host.prepared_client_effect_infer_count(prepared),
+    ) {
+    Ok(route) => route
+    Err(issue) => return Err(issue)
   }
-  let http = if need_models &&
-    route is OperatorRoute &&
-    !registrations.http.is_empty() {
+  let http = if route is Some(OperatorRoute) && !registrations.http.is_empty() {
     let declared = self.original.project.bind(project => {
       project.mock_declarations
     })
@@ -501,10 +500,10 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   let models : Array[@local_host.NativeLocalEffectModelInput] = if http
     is Some(selected) {
     selected
-  } else if !need_models {
+  } else if route is None {
     []
   } else {
-    guard route is MockRoute &&
+    guard route is Some(MockRoute) &&
       self.original.project is Some(project) &&
       project.mock_declarations is Some(mock) else {
       stop("LocalOriginalModelUnavailable")

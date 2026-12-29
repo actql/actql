@@ -18,7 +18,7 @@ fn[T] local_effect_compilation_result(
         match issue {
           PreparationRequired => "LocalEffectPreparationRequired"
           RequestUnavailable => "LocalEffectRequestIdentityUnavailable"
-          NormalizationProfileNotInstalled =>
+          NormalizationProfileNotInstalled | ModelRegistrationConflict =>
             issue.submission_refusal().unwrap().0
           NormalizationUnavailable => "LocalOriginalNormalizationNotInstalled"
           CompilationUnavailable => "LocalEffectCompilationNotReady"

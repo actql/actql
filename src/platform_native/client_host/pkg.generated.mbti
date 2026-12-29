@@ -2297,6 +2297,7 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   PreparationRequired
   RequestUnavailable
   NormalizationProfileNotInstalled
+  ModelRegistrationConflict
   NormalizationUnavailable
   CompilationUnavailable
   RunUnavailable
@@ -3732,6 +3733,7 @@ pub struct NativeLocalModelRegistrations {
   http : ArrayView[LocalModelHttpInstallationSettings]
   // private fields
 }
+pub fn NativeLocalModelRegistrations::effect_route(Self, Int32?) -> Result[NativeLocalModelRoute?, NativeLocalEffectCompilationIssue]
 pub fn NativeLocalModelRegistrations::select(Self, @client_local_host.ClientRequestComputationKind) -> NativeLocalModelRoute
 pub fn NativeLocalModelRegistrations::static_settings(Self, runtime~ : NativeLocalPackagedRuntime?, mock~ : (@check_environment.ModelTaskContract) -> @check_environment.ModelExecutionContract?, listings~ : Array[LocalProjectMockFileSource]?, registered~ : ((String) -> String?)?, portable~ : (() -> Array[NativeModelHttpConfiguration]?)?) -> NativeStaticModelSettings
 
@@ -5663,7 +5665,7 @@ type NativeSettledModelCompletion
 
 pub(all) enum NativeStaticModelIssue {
   StaticUnavailable
-  StaticConflict
+  StaticConflict(NativeLocalEffectCompilationIssue)
   StaticPortable
   StaticKeyed
   StaticBounds

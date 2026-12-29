@@ -427,7 +427,16 @@ fn InstalledLocalCheckWork::prepare_static_model_graphs(
     return Err(pending)
   }
   guard self.enter_static_preparation(journal) else { return Err(pending) }
-  outcome.map_err(_ => refused)
+  outcome.map_err(issue => {
+    match issue {
+      StaticConflict(conflict) =>
+        conflict
+        .submission_refusal()
+        .map(problem => problem.0)
+        .unwrap_or(refused)
+      _ => refused
+    }
+  })
 }
 
 ///|

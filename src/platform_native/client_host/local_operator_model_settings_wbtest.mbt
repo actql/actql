@@ -225,6 +225,22 @@ test "one submitted Model Program selects the adopted route before dispatch and 
       ] {
       let current = native_local_model_registrations(tasks, live[:])
       assert_eq(current.select(start), expected)
+      if start == @local.Effect {
+        let selection = current.effect_route(Some(1))
+        if expected is ConflictingRegistrations {
+          guard selection is Err(ModelRegistrationConflict as issue) else {
+            fail("expected a registration conflict")
+          }
+          assert_eq(
+            issue.submission_refusal(),
+            Some(("ClientProgramUnsupported", "implementation_limit")),
+          )
+        } else {
+          assert_eq(selection.unwrap(), Some(expected))
+        }
+        assert_true(current.effect_route(Some(0)) is Ok(None))
+        assert_true(current.effect_route(None) is Err(PreparationRequired))
+      }
       let recover = native_local_model_registrations(tasks, reopened[:])
       assert_eq(recover.select(restored), expected)
       match expected {

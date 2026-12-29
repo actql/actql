@@ -660,14 +660,13 @@ async fn InstalledLocalSubmission::prepare(
       let model_http = owner.runtime is Some(runtime) &&
         runtime.has_model_http_transport()
       let count = @host.prepared_client_effect_infer_count(effect)
+      // Leave the actual choice to the checked Effect after the original
+      // submission and its selected write have been validated.
       let selected_models = count is Some(size) &&
         (
           size == 0 ||
-          (match owner.model_registrations(journal).select(@client.Effect) {
-            MockRoute => true
-            OperatorRoute => model_http
-            ConflictingRegistrations => false
-          })
+          model_http ||
+          owner.model_registrations(journal).select(@client.Effect) is MockRoute
         )
       let selected_write = @host.prepared_client_effect_published_store_selected(
           effect,

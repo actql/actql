@@ -3,6 +3,7 @@ pub(all) enum NativeLocalEffectCompilationIssue {
   PreparationRequired
   RequestUnavailable
   NormalizationProfileNotInstalled
+  ModelRegistrationConflict
   NormalizationUnavailable
   CompilationUnavailable
   RunUnavailable
@@ -12,12 +13,14 @@ pub(all) enum NativeLocalEffectCompilationIssue {
 }
 
 ///|
-/// A missing normalization profile is a confirmed refusal of the checked
-/// Program before admission. Runtime and custody failures remain distinct.
+/// Definite profile conflicts precede admission. Runtime and custody failures
+/// do not establish that the checked Program is unsupported.
 pub fn NativeLocalEffectCompilationIssue::submission_refusal(
   self : Self,
 ) -> (String, String)? {
-  guard self is NormalizationProfileNotInstalled else { return None }
+  guard self is (NormalizationProfileNotInstalled | ModelRegistrationConflict) else {
+    return None
+  }
   let code = "ClientProgramUnsupported"
   Some((code, @host.client_submit_problem_classification(code)))
 }
