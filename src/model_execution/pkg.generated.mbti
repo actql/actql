@@ -59,8 +59,6 @@ pub fn admit_structured_model_provider(StructuredModelCapability, ResolvedStruct
 
 pub fn admitted_model_http_chat_provider(AdmittedStructuredModelProvider, @check_environment.ModelExecutionContract, @check_environment.ModelResponseProfileInstallation) -> ModelProvider?
 
-pub fn admitted_model_invocation_provider_binding(AdmittedStructuredModelProvider) -> @run_publication.RunEvidenceValue
-
 pub fn admitted_model_provider_for(AdmittedModelProvider, @check_environment.ModelExecutionContract) -> ModelProvider?
 
 pub fn admitted_structured_model_provider_for(AdmittedStructuredModelProvider, StructuredModelCapability, @run_publication.RunEvidenceValue, ResolvedStructuredModel, @check_environment.ModelExecutionContract) -> ModelProvider?
@@ -484,8 +482,6 @@ pub fn project_model_call_entry_journal(ModelCallEntry, ModelPreparedCallSet, @r
 pub fn project_native_decision_answers(NativeDecisionRequest, AdmittedModelProvider, ModelRequest, @decode_core.Cursor, Int32, Int32, Int32, Int32) -> Result[(String, Int32), NativeDecisionAnswerIssue]
 
 pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int32, Int64, Int64, Int32) -> Result[(String, Int64, Int64), ModelExecutionIssue]
-
-pub fn project_prepared_model_invocation_scope(@run_publication.PublicationContract, ModelPreparedCallSet, @run_publication.RunEvidenceValue, @run_publication.ModelInvocationBoundary, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, PreparedModelInvocationScopeIssue]
 
 pub fn project_saved_sdk_response(@check_environment.ModelResponseProfile, (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)) -> ModelSavedStructuredDecoded
 
@@ -1307,12 +1303,6 @@ pub(all) enum PortableModelHttpExecutionIssue {
 
 pub struct PreparedModelHttpChatRequest {
   // private fields
-}
-
-pub(all) enum PreparedModelInvocationScopeIssue {
-  ForeignOriginal
-  Encoding
-  Evidence(@run_publication.RunEvidenceValueIssue)
 }
 
 #derive(Eq, @debug.Debug)
