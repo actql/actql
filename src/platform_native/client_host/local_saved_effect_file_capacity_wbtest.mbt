@@ -227,6 +227,106 @@ test "registered target Preview keeps the original output through transport retu
 }
 
 ///|
+test "registered physical phases retain fixed live backing at the credential and receive boundaries" {
+  let sizing : NativeSavedCreateTransportSizing = {
+    secret_bytes: 65536,
+    response_header_bytes: 16384,
+    response_read_quantum: 16384,
+  }
+  let command = @execution.execution_capacity(0L, 129591985L).unwrap()
+  let physical = @execution.execution_capacity(13112188L, 29711955L).unwrap()
+  let coheld = @execution.add_execution_capacity(physical, command).unwrap()
+  let staged = registered_mutation_command_capacity(
+    physical, 4000000, 8001192L, command, sizing,
+  ).unwrap()
+  assert_eq(coheld.execution_bytes, 159303940L)
+  assert_eq(staged.retained_bytes, coheld.retained_bytes)
+  assert_eq(staged.execution_bytes, 130182027L)
+  let limits : @resources.LedgerLimits = {
+    planning_work: 0,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 4000001L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }
+  let ledger = @resources.create_ledger(limits).unwrap()
+  let prior = @resources.reserve_capacity(ledger, 0L, 400316872L).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      4000001L,
+      coheld.retained_bytes,
+      coheld.execution_bytes,
+    )
+    is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  let remaining = limits.execution_bytes - before.reserved_execution_bytes
+  let one_short = @resources.reserve_capacity(
+    ledger,
+    0L,
+    remaining - staged.execution_bytes + 1L,
+  ).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      4000001L,
+      staged.retained_bytes,
+      staged.execution_bytes,
+    )
+    is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  @resources.settle_capacity(ledger, one_short).unwrap()
+  let exact = @resources.reserve_capacity(
+    ledger,
+    0L,
+    remaining - staged.execution_bytes,
+  ).unwrap()
+  let child = @resources.reserve_attempt(
+    ledger,
+    4000001L,
+    staged.retained_bytes,
+    staged.execution_bytes,
+  ).unwrap()
+  @resources.mark_cleanup_pending(ledger, child).unwrap()
+  assert_eq(
+    @resources.reservation_capacity_amounts(ledger, child).unwrap(),
+    (staged.retained_bytes, staged.execution_bytes),
+  )
+  @resources.settle_reservation(ledger, child).unwrap()
+  @resources.settle_capacity(ledger, exact).unwrap()
+  @resources.settle_capacity(ledger, prior).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+
+  // A request backing owned by the same child survives both stages. Only
+  // the proved receive/decoder workspace can cease coexisting with command.
+  let target = @execution.execution_capacity(13112225L, 29711992L).unwrap()
+  let staged_target = registered_mutation_command_capacity(
+    target, 4000000, 8001192L, command, sizing,
+  ).unwrap()
+  assert_eq(staged_target.retained_bytes, 13112225L)
+  assert_eq(staged_target.execution_bytes, 130182064L)
+  let write = @execution.execution_capacity(13112188L, 21710763L).unwrap()
+  let staged_write = registered_mutation_command_capacity(
+    write, 4000000, 0L, command, sizing,
+  ).unwrap()
+  assert_eq(staged_write.retained_bytes, 13112188L)
+  assert_eq(staged_write.execution_bytes, 130182027L)
+  let unstaged = registered_mutation_command_capacity(
+    physical,
+    4000000,
+    physical.execution_bytes,
+    command,
+    sizing,
+  ).unwrap()
+  assert_eq(unstaged.execution_bytes, coheld.execution_bytes)
+}
+
+///|
 test "saved HTTP checks retain the ordered slot and claim in the request identity" {
   let request : NativeOperatorEffectHttpRequest = {
     operation: "catalog:properties",
