@@ -4,10 +4,8 @@ import {open} from 'node:fs/promises';
 type Method = (...args: unknown[]) => unknown;
 interface ReadFileOriginal {
   read(buffer: Buffer, offset: number, length: number, position: number | null): Promise<{bytesRead: number}>;
-  stat(): Promise<{size: number; mtimeMs?: number; ctimeMs?: number}>;
   close: Method;
 }
-type ReadFileSelection = Pick<ReadFileOriginal, 'read' | 'stat'>;
 interface ReadOptions {
   maxBytes?: number; openFile?: unknown;
 }
@@ -27,7 +25,7 @@ export async function readBoundedConfigurationUtf8(path: unknown, {maxBytes, ope
     readConfigurationBody(original, maxBytes!));
 }
 
-async function readConfigurationBody(original: ReadFileSelection, maxBytes: number) {
+async function readConfigurationBody(original: ReadFileOriginal, maxBytes: number) {
   const chunks: Buffer[] = [];
   let bytes = 0;
   let used = 0;
@@ -64,13 +62,8 @@ async function readConfigurationBody(original: ReadFileSelection, maxBytes: numb
 }
 
 // A failed close retains the originally opened handle for the caller's retry.
-export function withOriginalFile<T, Original extends {close(): unknown}>(
-  path: string, openFile: (path: string, flags: 'r') => Original | PromiseLike<Original>,
-  consume: (selected: Original) => T | Promise<T>): Promise<Awaited<T>>;
-export function withOriginalFile<T>(path: unknown, openFile: unknown,
-  consume: (selected: ReadFileSelection) => T | Promise<T>): Promise<Awaited<T>>;
-export async function withOriginalFile<T, Original extends object = ReadFileSelection>(
-  path: unknown, openFile: unknown, consume: (selected: Original) => T | Promise<T>) {
+async function withOriginalFile<T>(path: unknown, openFile: unknown,
+  consume: (selected: ReadFileOriginal) => T | Promise<T>) {
   let original: ReadFileOriginal | undefined, originalClose: Method | undefined;
   const captureClose = () => {
     const observed = original!.close;
@@ -89,7 +82,7 @@ export async function withOriginalFile<T, Original extends object = ReadFileSele
   try {
     original = await (openFile as (path: unknown, flags: string) => Promise<ReadFileOriginal>)(path, 'r');
     captureClose();
-    return await consume(original as unknown as Original);
+    return await consume(original);
   } catch (cause) {
     readFailed = true;failure = cause;throw cause;
   } finally {

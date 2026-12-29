@@ -12,7 +12,7 @@ type SinkProgress = Readonly<{
   possibleUnconfirmedMaxBytes?: number;
 }>;
 type SinkObservation = Readonly<{confirmedBytes: number}> | null | undefined;
-export class ResultDeliveryError extends Error {
+class ResultDeliveryError extends Error {
   declare readonly code: string;
   declare readonly primaryFailure: unknown;
 

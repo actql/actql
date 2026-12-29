@@ -66,7 +66,7 @@ type JournalPort = Readonly<{
 type ManagedResourceReader = () => SynchronousRuntimeData;
 
 const profile: HostObservationProfile = hostObservationProfile(ledgerResourceObservationAttributes);
-export const observationVersion = profile.version;
+const observationVersion = profile.version;
 function observationLimitSnapshot(entries: typeof profile.limits) {
   return Object.freeze(Object.fromEntries(entries.map(({name, value}) => [name, value]))) as Readonly<ObservationLimits>;
 }
@@ -100,7 +100,7 @@ function managedRunResources(wire: unknown) {
   return snapshot;
 }
 
-export function validObservationContext(value: unknown): value is ObservationContext {
+function validObservationContext(value: unknown): value is ObservationContext {
   return value !== null && typeof value === 'object' &&
     typeof (value as Partial<ObservationContext>).traceId === 'string' && /^[a-f0-9]{32}$/u.test((value as ObservationContext).traceId) && !/^0+$/u.test((value as ObservationContext).traceId) &&
     typeof (value as Partial<ObservationContext>).spanId === 'string' && /^[a-f0-9]{16}$/u.test((value as ObservationContext).spanId) && !/^0+$/u.test((value as ObservationContext).spanId) &&

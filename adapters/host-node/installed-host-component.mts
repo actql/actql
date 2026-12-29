@@ -31,7 +31,7 @@ function readCachedData(path: string, componentCid: string) {
   }
 }
 
-export async function loadInstalledHostComponent<Runtime>() {
+async function loadInstalledHostComponent<Runtime>() {
   const original = packageCustody.ordinaryInstalledHostComponent();
   if (original !== undefined) {
     return {module: original.module as Runtime, componentCid: original.componentCid, assertCurrent: original.assertCurrent};

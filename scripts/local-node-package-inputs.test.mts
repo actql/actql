@@ -251,7 +251,7 @@ test('Host execution and component CID use the same bytes across processes and c
     const body = source(v);
     put(root, component, body);
     const output = execFileSync(process.execPath, ['--input-type=module', '-e', `
-      import {loadInstalledHostComponent} from './${loader}';
+      import {instantiateInstalledNodeHost} from './${loader}';
       import {createRequire, syncBuiltinESMExports} from 'node:module';
       import assert from 'node:assert/strict';
       let cacheLookups = 0;
@@ -264,8 +264,7 @@ test('Host execution and component CID use the same bytes across processes and c
         };
         syncBuiltinESMExports();
       }
-      const {module, componentCid, saveCache} = await loadInstalledHostComponent();
-      const value = module.instantiate();
+      const {host: value, componentCid, saveCache} = await instantiateInstalledNodeHost();
       if (${JSON.stringify(interruptWrite)}) {
         const fs = createRequire(import.meta.url)('node:fs');
         fs.writeFileSync = fd => {
