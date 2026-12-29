@@ -196,31 +196,75 @@ fn persist_scheduled_model_entry(
 }
 
 ///|
-// The cooperative transport already records its own stop acknowledgement.
-// A native pre-start refusal still owes the original Client's cleanup.
+priv enum NativeUnsentModelDispatch {
+  UnsentNative(NativeClientModelHttpCall, @local.LocalModelDispatchRefusal)
+  UnsentCooperative(@local.LocalModelDispatchRefusal)
+}
+
+///|
+// Start refusal alone does not prove that the selected Entry was unsent.
+// A started call or a transport without its stop acknowledgement never
+// supplies dispatch-refusal evidence.
+fn NativeClientMockModelWork::original_unsent_model_dispatch(
+  self : Self,
+) -> NativeUnsentModelDispatch? {
+  guard self.entry_recorded &&
+    self.entry is Some(entry) &&
+    self.provider_role is PortableHttp(http) else {
+    return None
+  }
+  if http.installation.cooperative is Some(_) {
+    for saved in http.cooperative_calls {
+      if saved is Some(call) &&
+        call.entry is Some(original) &&
+        physical_equal(entry, original) &&
+        call.io is Stopped &&
+        call.dispatch_refusal is Some(reason) {
+        return Some(UnsentCooperative(reason))
+      }
+    }
+    return None
+  }
+  guard self.entered_model_http_call(Some(http.installation.runtime))
+    is Ok(Some(call)) &&
+    !call.started &&
+    !call.stop_scope_pending &&
+    call.start_refusal is Some(cause) &&
+    NativeClientMockModelIssue::Transport(cause).native_http_dispatch_refusal()
+    is Some(reason) else {
+    return None
+  }
+  Some(UnsentNative(call, reason))
+}
+
+///|
+// Finish the same physical refusal for first and resumed Work before
+// classifying it. A returned cooperative call needs no additional stop.
 pub fn NativeClientMockModelWork::finish_returned_model_dispatch(
   self : Self,
   refusal : @local.LocalModelDispatchRefusal?,
   observe_terminal : () -> Unit,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
 ) -> Result[Unit, @local.LocalValuesExecutionIssue] {
-  guard refusal is Some(reason) else { return Ok(()) }
-  if self.resumption is Some(_) &&
-    self.provider_role is PortableHttp(http) &&
-    http.installation.cooperative is None {
-    guard self.entered_model_http_call(Some(http.installation.runtime))
-      is Ok(Some(call)) &&
-      !call.started &&
-      call.start_refusal is Some(_) &&
-      !call.stop_scope_pending &&
-      call.close_in_original_cleanup() is Ok(_) else {
-      return Err(@local.Fenced)
+  guard refusal is Some(_) else { return Ok(()) }
+  match self.original_unsent_model_dispatch() {
+    Some(UnsentNative(call, _)) => {
+      guard call.close_in_original_cleanup() is Ok(_) else {
+        return Err(@local.Fenced)
+      }
     }
-    if self.stop_unsent_model_execution(observe_terminal) is Err(issue) {
-      return Err(model_issue(issue))
-    }
+    Some(UnsentCooperative(_)) => ()
+    None => return Err(@local.Fenced)
   }
-  Err(@local.ModelDispatchRefused(reason))
+  self
+  .stop_unsent_model_execution(observe_terminal)
+  .map_err(model_issue)
+  .bind(_ => {
+    match self.closed_http_dispatch_refusal() {
+      Some(reason) => Err(@local.ModelDispatchRefused(reason))
+      None => Err(@local.Fenced)
+    }
+  })
 }
 
 ///|
@@ -587,6 +631,9 @@ fn NativeClientMockModelWork::stop_unsent_model_execution(
   observe_terminal : () -> Unit,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.active is Some(active) else { return Err(ForeignOriginal) }
+  if @infer.execution_stopped(active) {
+    return Ok(())
+  }
   @infer.cancel(active) |> ignore
   @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS)
   .map(_ => if @infer.execution_stopped(active) { observe_terminal() })

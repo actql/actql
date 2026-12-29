@@ -1072,26 +1072,11 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             if pending is Some(work) &&
               work.claimed_model_resume() is Some(original) &&
               physical_equal(claim, original) &&
-              work.matches_model_publisher(publisher) &&
-              operation.receiver.run_stop_after_return is None &&
-              work.stopped_file_model_entry(publisher) is Some(entry) {
+              operation.defer_unknown_http_stop(
+                work, start, publisher, reference,
+              ) {
               // Retain the original waiting-producer proof until the same
               // File and Model children have returned.
-              let saved = work
-                .retain_stopped_file_model_evidence(entry)
-                .map(evidence => {
-                  work.file_model_terminal(
-                    publisher,
-                    reference,
-                    UnknownModel(start, evidence),
-                  )
-                })
-                .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-              operation.receiver.run_stop_after_return = Some(() => {
-                saved
-                .bind(terminal => terminal.retain_after_file_return())
-                .map(_ => None)
-              })
               return Ok(DeferredOriginalFileModelRefusal)
             }
           }
@@ -1099,7 +1084,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             failure.failed_initial_model is Some(start) &&
             works.length() == 1 {
             works[0].file_stop_notice = Some({
-              file: self,
+              operation,
               start,
               publisher,
               reference,
@@ -1118,16 +1103,14 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             if self.model_terminal is None &&
               failure.failed_initial_model is Some(start) &&
               joined_unfinished_file_model(works.length(), reads.completions())
-              is Some(index) {
-              self.defer_unknown_http_stop(
+              is Some(index) &&
+              operation.defer_unknown_http_stop(
                 works[index],
-                start,
+                FirstValuesStart(start),
                 publisher,
                 reference,
-              )
-              if self.model_terminal is Some(Ok(_)) {
-                return Ok(DeferredOriginalFileModelRefusal)
-              }
+              ) {
+              return Ok(DeferredOriginalFileModelRefusal)
             }
             for work in works {
               if failure.failed_initial_model is Some(start) &&

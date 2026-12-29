@@ -395,19 +395,17 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
       }
     }
     call.dispatch_refusal = refusal
-    if self.resumption is Some(_) &&
-      (accepted_stop || refusal is Some(_)) &&
-      call.io is Stopped {
+    if refusal is Some(_) {
+      return self.finish_returned_model_dispatch(
+        refusal, observe_terminal, model_issue,
+      )
+    }
+    if accepted_stop && call.io is Stopped {
       if self.stop_unsent_model_execution(observe_terminal) is Err(issue) {
         return Err(model_issue(issue))
       }
     }
-    return Err(
-      match refusal {
-        Some(reason) => @local.ModelDispatchRefused(reason)
-        None => @local.Fenced
-      },
-    )
+    return Err(@local.Fenced)
   }
   // A committed cancellation fences Raw capture. The entered call still
   // needs its real transport return before Core can retire the attempt.

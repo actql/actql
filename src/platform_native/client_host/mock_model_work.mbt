@@ -1623,12 +1623,13 @@ pub fn NativeClientMockModelWork::close(
       return Err(ForeignOriginal)
     }
     if self.file_stop_notice is Some(notice) {
-      notice.file.defer_unknown_http_stop(
+      notice.operation.defer_unknown_http_stop(
         self,
-        notice.start,
+        FirstValuesStart(notice.start),
         notice.publisher,
         notice.reference,
       )
+      |> ignore
       self.file_stop_notice = None
     }
     self.closing = true

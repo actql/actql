@@ -921,104 +921,27 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 Err(issue) => return Err(issue)
               }
             }
-            let stage_receipt = fn(
-              scope : @publication.BoundModelInvocationScope,
-              slot : Int32,
-              read_entry : () -> Result[
-                (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
-                NativeClientRunJournalIssue,
-              ],
-            ) -> Result[Unit, NativeClientRunJournalIssue] {
-              guard stopped.receipt is Some(receipt) else { return Ok(()) }
-              guard write is Some(write) else { return Err(CustodyLost) }
-              if !current() {
-                return Err(AuthorizationDenied)
+            if stopped.entry is DependentEntry(_) && resumed_scope is None {
+              guard original.run_state_original is None &&
+                original.run_state_observation == Some((0L, None)) else {
+                return Err(CustodyLost)
               }
-              read_entry().bind(original_entry => {
-                self.stage_stopped_model_receipt(
-                  host,
-                  publisher.store,
-                  run.definition,
-                  operations.reads,
-                  write,
-                  scope,
-                  slot,
-                  receipt,
-                  original_entry,
-                )
-              })
             }
-            match stopped.entry {
-              OriginalEntry(scope, slot, attempt) => {
-                if resumed_scope is Some(claimed) &&
-                  @publication.model_invocation_scope_cid(claimed) !=
-                  @publication.model_invocation_scope_cid(scope) {
-                  return Err(CustodyLost)
-                }
-                match
-                  confirm_unsettled_file_model_entry(
-                    run,
-                    scope,
-                    slot,
-                    attempt,
-                    self.max_snapshot_bytes,
-                    operations.reads,
-                    resumed_scope~,
-                  ).bind(original_entry => {
-                    stage_receipt(scope, slot, () => Ok(original_entry))
-                  }) {
-                  Ok(_) => ()
-                  Err(issue) => return Err(issue)
-                }
-              }
-              DependentEntry(entry) => {
-                guard run.publication_binding == Some(publisher.store_binding) else {
-                  return Err(CustodyLost)
-                }
-                match resumed_scope {
-                  Some(claimed) if @publication.model_invocation_scope_cid(
-                      claimed,
-                    ) ==
-                    @publication.model_invocation_scope_cid(entry.scope) => ()
-                  None if original.run_state_original is None &&
-                    original.run_state_observation == Some((0L, None)) => ()
-                  _ => return Err(CustodyLost)
-                }
-                match
-                  require_unsettled_model_ordinal(
-                    operations.reads,
-                    @publication.model_invocation_scope_cid(entry.scope),
-                    entry.entry.slot,
-                    entry.attempt_cid,
-                  )
-                  .bind(_ => {
-                    journal.read_confirmed_dependent_model_entry(
-                      entry,
-                      operations.reads,
-                    )
-                  })
-                  .bind(body => {
-                    stage_receipt(entry.scope, entry.entry.slot, () => {
-                      read_native_saved_model_entry(
-                        run,
-                        operations.reads,
-                        body,
-                        entry.attempt_cid,
-                        @publication.model_invocation_scope_cid(entry.scope),
-                        entry.entry.slot,
-                        true,
-                        None,
-                        resumed_scope~,
-                      ).map(values => (values.1, values.2))
-                    })
-                  }) {
-                  Ok(_) =>
-                    model_unknown = Some(
-                      (entry.attempt_cid, entry.entry_digest),
-                    )
-                  Err(issue) => return Err(issue)
-                }
-              }
+            if stopped.receipt is Some(_) && !current() {
+              return Err(AuthorizationDenied)
+            }
+            match
+              stopped.retain_in_terminal_write(
+                self,
+                host,
+                publisher,
+                run,
+                operations.reads,
+                write,
+                resumed_scope,
+              ) {
+              Ok(locator) => model_unknown = locator
+              Err(issue) => return Err(issue)
             }
             if !supersede_producer_stop &&
               original.run_state_original is Some(_) {
@@ -1657,11 +1580,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       .map(proof => Some(proof))
     _ => Ok(None)
   }
-  let stopped_entry = unfinished.bind(work => {
-    work
-    .stopped_file_model_entry(publisher)
-    .map(entry => { entry, receipt: None, })
-  })
+  let stopped_entry = match unfinished {
+    Some(work) => work.stopped_single_file_model_entry(publisher)
+    None => Ok(None)
+  }
   let returned = targets_returned &&
     (ports.with_request(journal, () => {
       self.close_request(
@@ -1678,7 +1600,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   if !returned && start is ResumedModelValuesStart(_) {
     return Err(Journal(CustodyLost))
   }
-  let stopped_http_entry = if returned { stopped_entry } else { None }
   let model_failure = match model_failure {
     _ if execution_unknown => None
     Ok(value) => value
@@ -1690,6 +1611,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     if @host.prepared_client_effect_result_name(prepared, index) is Some(name) {
       names.push(name)
     }
+  }
+  let stopped_http_entry = match (returned, stopped_entry) {
+    (false, _) => None
+    (true, Ok(entry)) => entry
+    (true, Err(issue)) => return Err(Journal(Journal(issue)))
   }
   journal
   .retain_original_work_failure_in_original_read(

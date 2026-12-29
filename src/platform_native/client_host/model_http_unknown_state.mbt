@@ -125,7 +125,7 @@ priv enum NativeFileModelTerminalObservation {
 
 ///|
 priv struct NativeFileModelStopNotice {
-  file : NativeLocalFileRun
+  operation : NativeLocalStoreOperation
   start : NativeClientWorkFirstStart
   publisher : NativeLocalPublisherBinding
   reference : NativeClientSubmissionReference
@@ -490,60 +490,72 @@ fn NativeClientMockModelWork::http_unknown_observed(
 fn NativeClientMockModelWork::stopped_file_model_entry(
   self : Self,
   publisher : NativeLocalPublisherBinding,
-) -> NativeStoppedFileModelEntry? {
+) -> Result[NativeStoppedFileModelEvidence?, NativeClientRunJournalIssue] {
   guard self.http_unknown_observed() &&
-    self.active is Some(active) &&
-    @infer.stopped_attempt_count(active) == Some(1) &&
-    self.scope is Some(scope) &&
-    self.entry_attempt is Some((slot, attempt)) &&
-    @infer.stopped_attempt_slot(active, 0) == Some(slot) &&
-    self.provider_role is PortableHttp(http) &&
-    physical_equal(http.store, publisher.store) else {
-    return None
+    self.matches_model_publisher(publisher) &&
+    self.provider_role is PortableHttp(http) else {
+    return Ok(None)
   }
-  match http.installation.run_policy.egress {
+  guard self.scope is Some(scope) && self.entry_attempt is Some((slot, attempt)) else {
+    return Err(CustodyLost)
+  }
+  let entry = match http.installation.run_policy.egress {
     NativeEgressPending(_) => {
       guard self.closed_dependent_model_entry() is Some(original) &&
         original.attempt_cid == attempt &&
-        original.entry.slot == slot &&
-        self.matches_model_publisher(publisher) else {
-        return None
+        original.entry.slot == slot else {
+        return Err(CustodyLost)
       }
-      Some(DependentEntry(original))
+      DependentEntry(original)
     }
-    NativeEgressReady(_) => Some(OriginalEntry(scope, slot, attempt))
+    NativeEgressReady(_) => OriginalEntry(scope, slot, attempt)
   }
+  self
+  .stopped_registered_model_receipt()
+  .map(receipt => Some({ entry, receipt, }))
 }
 
 ///|
-fn NativeClientMockModelWork::retain_stopped_file_model_evidence(
+// The combined File Work can lend the stopped observation only when it has
+// identified its one entered occurrence. Standalone Work already owns its slot.
+fn NativeClientMockModelWork::stopped_single_file_model_entry(
   self : Self,
-  entry : NativeStoppedFileModelEntry,
-) -> Result[NativeStoppedFileModelEvidence, NativeClientRunJournalIssue] {
-  self.stopped_registered_model_receipt().map(receipt => { entry, receipt, })
+  publisher : NativeLocalPublisherBinding,
+) -> Result[NativeStoppedFileModelEvidence?, NativeClientRunJournalIssue] {
+  guard self.active is Some(active) &&
+    @infer.stopped_attempt_count(active) == Some(1) &&
+    self.entry_attempt is Some((slot, _)) &&
+    @infer.stopped_attempt_slot(active, 0) == Some(slot) else {
+    return Ok(None)
+  }
+  self.stopped_file_model_entry(publisher)
 }
 
 ///|
-fn NativeLocalFileRun::defer_unknown_http_stop(
+fn NativeLocalStoreOperation::defer_unknown_http_stop(
   self : Self,
   work : NativeClientMockModelWork,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
-) -> Unit {
-  guard self.model_terminal is None &&
-    work.stopped_file_model_entry(publisher) is Some(stopped) else {
-    return
+) -> Bool {
+  guard self.receiver.run_stop_after_return is None else { return false }
+  let terminal = match work.stopped_single_file_model_entry(publisher) {
+    Ok(None) => return false
+    Ok(Some(stopped)) =>
+      Ok(
+        work.file_model_terminal(
+          publisher,
+          reference,
+          UnknownModel(start, stopped),
+        ),
+      )
+    Err(issue) => Err(NativeLocalAdoptionIssue::Journal(issue))
   }
-  self.model_terminal = Some(
-    Ok(
-      work.file_model_terminal(
-        publisher,
-        reference,
-        UnknownModel(FirstValuesStart(start), { entry: stopped, receipt: None, }),
-      ),
-    ),
-  )
+  self.receiver.run_stop_after_return = Some(() => {
+    terminal.bind(saved => saved.retain_after_file_return()).map(_ => None)
+  })
+  true
 }
 
 ///|
@@ -675,6 +687,92 @@ fn NativeClientMockModelWork::stopped_registered_model_receipt(
   @infer.prepare_stopped_unknown_model_original(active, entry)
   .map(proof => Some(proof))
   .map_err(_ => CustodyLost)
+}
+
+///|
+// Both saved-state writers enter this with the original Journal transaction
+// open. A dependent locator and any private receipt name that same Entry.
+fn NativeStoppedFileModelEvidence::retain_in_terminal_write(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  host : NativeLocalHostConnection,
+  publisher : NativeLocalPublisherBinding,
+  run : NativeClientRunRecord,
+  reads : NativeClientJournalReadAccess,
+  write : NativeClientBorrowedJournalWrite?,
+  resumed_scope : @publication.BoundModelInvocationScope?,
+) -> Result[(String, String)?, NativeClientRunJournalIssue] {
+  let (scope, slot, attempt) = match self.entry {
+    OriginalEntry(scope, slot, attempt) => (scope, slot, attempt)
+    DependentEntry(original) =>
+      (original.scope, original.entry.slot, original.attempt_cid)
+  }
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
+  if resumed_scope is Some(claimed) &&
+    @publication.model_invocation_scope_cid(claimed) != scope_cid {
+    return Err(CustodyLost)
+  }
+  let stage = fn(
+    read_entry : () -> Result[
+      (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+      NativeClientRunJournalIssue,
+    ],
+  ) -> Result[Unit, NativeClientRunJournalIssue] {
+    guard self.receipt is Some(receipt) else { return Ok(()) }
+    guard write is Some(write) else { return Err(CustodyLost) }
+    read_entry().bind(original_entry => {
+      capture.stage_stopped_model_receipt(
+        host,
+        publisher.store,
+        run.definition,
+        reads,
+        write,
+        scope,
+        slot,
+        receipt,
+        original_entry,
+      )
+    })
+  }
+  match self.entry {
+    OriginalEntry(_) =>
+      confirm_unsettled_file_model_entry(
+        run,
+        scope,
+        slot,
+        attempt,
+        capture.max_snapshot_bytes,
+        reads,
+        resumed_scope~,
+      )
+      .bind(original_entry => stage(() => Ok(original_entry)))
+      .map(_ => None)
+    DependentEntry(original) => {
+      guard run.publication_binding == Some(publisher.store_binding) else {
+        return Err(CustodyLost)
+      }
+      require_unsettled_model_ordinal(reads, scope_cid, slot, attempt)
+      .bind(_ => {
+        host.journal.read_confirmed_dependent_model_entry(original, reads)
+      })
+      .bind(body => {
+        stage(() => {
+          read_native_saved_model_entry(
+            run,
+            reads,
+            body,
+            attempt,
+            scope_cid,
+            slot,
+            true,
+            None,
+            resumed_scope~,
+          ).map(values => (values.1, values.2))
+        })
+      })
+      .map(_ => Some((attempt, original.entry_digest)))
+    }
+  }
 }
 
 ///|
@@ -836,25 +934,11 @@ fn NativeClientMockModelWork::closed_http_dispatch_refusal(
     @infer.stopped_calls_resolved_except_unsent(active, entry) else {
     return None
   }
-  for saved in http.cooperative_calls {
-    if saved is Some(call) &&
-      call.entry is Some(original) &&
-      physical_equal(entry, original) &&
-      call.io is Stopped &&
-      call.dispatch_refusal is Some(reason) {
-      return Some(reason)
-    }
+  match self.original_unsent_model_dispatch() {
+    Some(UnsentNative(call, reason)) if call.client is None => Some(reason)
+    Some(UnsentCooperative(reason)) => Some(reason)
+    _ => None
   }
-  if http.installation.cooperative is None &&
-    self.entered_model_http_call(Some(http.installation.runtime))
-    is Ok(Some(call)) &&
-    !call.started &&
-    call.client is None &&
-    !call.stop_scope_pending &&
-    call.start_refusal is Some(cause) {
-    return NativeClientMockModelIssue::Transport(cause).native_http_dispatch_refusal()
-  }
-  None
 }
 
 ///|
@@ -955,17 +1039,17 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
         Ok(_) => return Err(Journal(CustodyLost))
         Err(issue) => return Err(Journal(issue))
       }
-      let stopped_receipt = if physical_stop_confirmed &&
+      let stopped = if physical_stop_confirmed &&
         !strict_failure &&
         dispatch_refusal is None {
-        match self.stopped_registered_model_receipt() {
-          Ok(receipt) => receipt
+        match self.stopped_file_model_entry(publisher) {
+          Ok(value) => value
           Err(issue) => return Err(Journal(issue))
         }
       } else {
         None
       }
-      let stopped_write = if stopped_receipt is Some(_) {
+      let stopped_write = if stopped is Some({ receipt: Some(_), .. }) {
         guard borrowed is Some(write) else { return Err(Journal(CustodyLost)) }
         Some(write)
       } else {
@@ -1110,7 +1194,22 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           } else {
             None
           }
-          let model_unknown = if strict_failure || dispatch_refusal is Some(_) {
+          let model_unknown = if stopped is Some(stopped) {
+            let scope = self.scope
+            match
+              stopped.retain_in_terminal_write(
+                capture,
+                host,
+                publisher,
+                run,
+                operations.reads,
+                stopped_write,
+                scope,
+              ) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+          } else if strict_failure || dispatch_refusal is Some(_) {
             None
           } else {
             match
@@ -1168,40 +1267,6 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           }
           guard run.work_control(physical_stop_confirmed) is Some(control) else {
             return Err(CustodyLost)
-          }
-          if stopped_receipt is Some(receipt) && stopped_write is Some(write) {
-            guard self.scope is Some(scope) &&
-              self.entry_attempt is Some((slot, attempt)) else {
-              return Err(CustodyLost)
-            }
-            let original_entry = match
-              confirm_unsettled_file_model_entry(
-                run,
-                scope,
-                slot,
-                attempt,
-                capture.max_snapshot_bytes,
-                operations.reads,
-                resumed_scope=Some(scope),
-              ) {
-              Ok(value) => value
-              Err(issue) => return Err(issue)
-            }
-            match
-              capture.stage_stopped_model_receipt(
-                host,
-                publisher.store,
-                run.definition,
-                operations.reads,
-                write,
-                scope,
-                slot,
-                receipt,
-                original_entry,
-              ) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
           }
           match
             journal.retain_run_state_locked(

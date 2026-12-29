@@ -700,7 +700,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       withoutInfer: installedClientEffect?.withoutInfer}) : null;
   assert(!(joined && (terminal || referenceControl)));
   assert(!(effect && referenceControl));
-  assert(!missingCredentialValue || !(joined || effect || terminal || referenceControl));
+  assert(!missingCredentialValue || !(joined || terminal || referenceControl || installedClientEffect));
   const unusedProvider = missingCredentialValue || installedClientEffect?.withoutInfer;
   const expectedSends = unusedProvider ? 0 : joined || effect ? selections.length : terminal ? 1 : 3;
   const calls: ObservedRequest[] = [];
@@ -1006,6 +1006,48 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       requireSends(0);
       return {image: modelImage, fixture: 'controlled-loopback-provider-kind-mismatch', phases, calls, connections};
     }
+    if (missingCredentialValue) {
+      const file = effect?.document ?? 'missing-credential-value.json';
+      const format = effect?.format ?? 'json';
+      const target = effect === null ? undefined : join(project, 'mock/data.json');
+      const before = target === undefined ? undefined : await effectTargetSnapshot(target);
+      if (effect === null) {
+        await write(join(project, file), program(selections[0].taskId, 1, decision));
+      } else {
+        assert.equal(before?.bytes, effect.before);
+        const checked = JSON.parse((await cli('check-missing-effect-credential',
+          ['check', file, '--format', format, '--json'])).stdout);
+        assert.equal(checked.outcome, 'completed');
+        assert.equal(checked.report.runnable.verdict, 'yes');
+      }
+      const selected = await prepareReference('mk1-missing-model-credential');
+      requireSends(0);
+      const attempted = await cli('run-missing-credential-value',
+        ['run', file, '--format', format, ...selected.options, '--json'], {expectedCode: 1});
+      const state = JSON.parse(attempted.stdout);
+      assert.equal(state.version, 'actql-run-state/0.1');
+      assert.equal(state.status, 'failed');
+      assert.equal(state.control.physical_stop, 'confirmed');
+      assert.equal(state.result_available, false);
+      assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
+        message: 'The configured Model credential is unavailable'});
+      requireSends(0);
+      const lookup = await recoverReference(selected);
+      const cold = await cli('status-missing-credential-value', referenceArgs('run-ref.json'));
+      const saved = JSON.parse(cold.stdout) as SavedReference;
+      assert.equal(saved.kind, 'local_saved_run_state');
+      assert.deepEqual(saved.ref, lookup.ref);
+      assert.deepEqual(saved.submissionRef, selected.submission);
+      assert.equal(saved.controlRevision, lookup.controlRevision);
+      assert.deepEqual(saved.state, state);
+      assert.deepEqual(cold.events, []);
+      assert.notEqual(cold.pid, attempted.pid);
+      requireSends(0);
+      if (target !== undefined) assert.deepEqual(await effectTargetSnapshot(target), before);
+      return {image: modelImage,
+        fixture: effect === null ? 'controlled-loopback-missing-credential-value' : 'controlled-file-effect-missing-credential-value',
+        submissionRef: selected.submission, ref: lookup.ref, state, phases, calls, connections};
+    }
     if (effect) {
       assert(custodyOptions && effectPolicy);
       const policy = effectPolicy;
@@ -1108,36 +1150,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       await write(join(project, 'run-ref.json'), lookup.ref);
       return lookup;
     }
-    const referenceArgs = (file: string) =>
-      ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
-    if (missingCredentialValue) {
-      const file = 'missing-credential-value.json';
-      await write(join(project, file), program(selections[0].taskId, 1, decision));
-      const selected = await prepareReference('mk1-missing-model-credential');
-      requireSends(0);
-      const attempted = await cli('run-missing-credential-value',
-        ['run', file, '--format', 'json', ...selected.options, '--json'], {expectedCode: 1});
-      const state = JSON.parse(attempted.stdout);
-      assert.equal(state.version, 'actql-run-state/0.1');
-      assert.equal(state.status, 'failed');
-      assert.equal(state.control.physical_stop, 'confirmed');
-      assert.equal(state.result_available, false);
-      assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
-        message: 'The configured Model credential is unavailable'});
-      requireSends(0);
-      const lookup = await recoverReference(selected);
-      const cold = await cli('status-missing-credential-value', referenceArgs('run-ref.json'));
-      const saved = JSON.parse(cold.stdout) as SavedReference;
-      assert.equal(saved.kind, 'local_saved_run_state');
-      assert.deepEqual(saved.ref, lookup.ref);
-      assert.deepEqual(saved.submissionRef, selected.submission);
-      assert.equal(saved.controlRevision, lookup.controlRevision);
-      assert.deepEqual(saved.state, state);
-      assert.deepEqual(cold.events, []);
-      assert.notEqual(cold.pid, attempted.pid);
-      requireSends(0);
-      return {image: modelImage, fixture: 'controlled-loopback-missing-credential-value',
-        submissionRef: selected.submission, ref: lookup.ref, state, phases, calls, connections};
+    function referenceArgs(file: string) {
+      return ['status', '--ref-file', file, '--submission-ref-file', 'submission.json', '--json'];
     }
     async function referenceStatus(lookup: Lookup) {
       await write(join(project, 'foreign-run-ref.json'), {
