@@ -8,6 +8,7 @@ async fn with_named_result_delivery_store(
     String,
     String,
   ) -> Unit,
+  payload_capacity~ : Int64 = 65536L,
 ) -> Unit {
   let (_, _, prepared) = source_policy_preparation()
   let connection = "actql-remote-host"
@@ -57,9 +58,9 @@ async fn with_named_result_delivery_store(
         Some(route.sqlite_original().unwrap()),
         host.session.parent_path + "/" + name,
         authority,
-        65536L,
+        payload_capacity,
         8L,
-        65536L,
+        payload_capacity,
         root_ownership=Some(owner),
         root_primitives=@node_filesystem.node_local_filesystem(),
       ).unwrap()
@@ -208,6 +209,84 @@ async test "saved Result frames preserve an oversized UTF-8 row on its original 
     (lease.release)().unwrap()
     assert_false(route.pending_scope().unwrap())
   })
+}
+
+///|
+#cfg(target="js")
+async test "saved Result grows the same physical Read above one and sixteen MiB" {
+  let mib = 1048576
+  with_named_result_delivery_store(
+    (capture, store, route, authority, wire) => {
+      let first = "{\"n\":\"" + "a".repeat(mib) + "\"}"
+      let second = "{\"n\":\"" + "b".repeat(16 * mib) + "\"}"
+      let expected = @utf8.encode(first + "\n" + second + "\n")
+      let (evidence, base) = saved_result_chunk_inputs(
+        capture,
+        store,
+        authority,
+        field_type="text",
+        max_body_bytes=expected.length() + 1,
+        rows=[first, second],
+      )
+      let request = {
+        ..base,
+        chunk_bytes: 65536,
+        max_output_bytes: Some(expected.length().to_int64()),
+      }
+      capture
+      .with_original_read(_ => {
+        capture.admit_configured_https_result_read_in_original_read(
+          request.principal_id,
+          @utf8.encode(wire.replace(old="\"delegate\"", new="\"allow\"")),
+          request.result_name,
+        )
+      })
+      .unwrap()
+      .unwrap()
+      |> ignore
+      let (_, port) = saved_result_chunk_ports(
+        store,
+        evidence,
+        request,
+        max_row_bytes=second.length() + 1,
+      )
+      let lease = (port.open)(evidence.selected, request.format, evidence).unwrap()
+      defer @async.protect_from_cancel(() => {
+        (lease.release)().unwrap()
+        assert_false(route.pending_scope().unwrap())
+      })
+      let original = route.receiver.original.unwrap()
+      let mut offset = 0
+      let mut rows = 0L
+      while true {
+        let chunk = match (lease.read)(offset.to_int64(), request.chunk_bytes) {
+          Ok(Some(chunk)) => chunk
+          Ok(None) => break
+          Err(issue) => {
+            let reason = match issue {
+              SavedResultNativeStore(@publication_store.Delivery(issue)) =>
+                @debug.to_string(issue)
+              SavedResultNativeStore(@publication_store.RowFrame(issue)) =>
+                @debug.to_string(issue)
+              SavedResultNativeStore(@publication_store.Database(_)) =>
+                "Store workspace or physical read refused"
+              _ => "Saved Result read refused"
+            }
+            fail(reason + " at byte " + offset.to_string())
+          }
+        }
+        let end = offset + chunk.bytes.length()
+        assert_true(end > offset && end <= expected.length())
+        assert_true(chunk.bytes[:] == expected[offset:end])
+        offset = end
+        rows += chunk.rows
+        assert_true(physical_equal(route.receiver.original.unwrap(), original))
+      }
+      assert_eq(rows, 2L)
+      assert_eq(offset, expected.length())
+    },
+    payload_capacity=18L * 1048576L,
+  )
 }
 
 ///|
