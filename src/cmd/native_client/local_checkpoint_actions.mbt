@@ -159,6 +159,9 @@ async fn LocalCommandPreparationOriginal::observe_waited_registered_effect(
     return state.wire()
   }
   command_preparation_result(self.close_publication_entrance())
+  // The applied state was only an intermediate reply. Reopen the same
+  // command's Journal Read before presenting the authorized observation.
+  self.reply_outcome = None
   command_preparation_result(self.prepare_run_observation_operation())
   let failure : Ref[String?] = Ref(None)
   let selected = match
