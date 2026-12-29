@@ -87,7 +87,7 @@ type NativeRunState = {version: string; status: string; run_id: string; result_a
   control?: {physical_stop: string}};
 type NativeNamedFileReport = {version: string; run: NativeRunState; delivery_status: string;
   deliveries: {delivery_id: string; status: string; request: {result: string; result_cid: string};
-    receipt?: {delivered_byte_count: number; delivered_sha256: string}; error?: {code: string}}[]};
+    receipt?: {delivered_byte_count: number; delivered_sha256: string; egress_admission_cid: string}; error?: {code: string}}[]};
 type NativeCheck = {outcome: string; version: string; report: {verdict: string; runnable: {verdict: string}}};
 type NativePlanSummary = {version: string};
 type ProcessReport = {header: {glibcVersionRuntime?: string}};
@@ -444,14 +444,31 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
     assert.equal(reservations.length, 1);
     const {reservation_key: key, reserved_bytes: bytes, reserved_objects: objects} = reservations[0]!;
     assert.equal(typeof key, 'string');
-    assert.equal(bytes, 65_536);
-    assert.equal(objects, 1);
+    const evidence = database.prepare(
+      'SELECT record_key, revision, body FROM actql_records WHERE namespace = ? ORDER BY record_key');
+    const originals = evidence.all(namespace);
+    const fileReceipt = JSON.parse(await readFile(join(project, receipt), 'utf8')) as {egress_admission_cid: string};
+    const admissions = [...fresh.deliveries.map(entry => entry.receipt!.egress_admission_cid), fileReceipt.egress_admission_cid];
+    const saved: string[] = [];
+    let measured = 0;
+    for (const row of originals) {
+      assert.equal(row.revision, 0);
+      assert(row.body instanceof Uint8Array);
+      const packet = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      assert.equal(JSON.parse(packet.request).logical_request_scope_cid, key);
+      saved.push('sha256:' + createHash('sha256').update(packet.egress_admission).digest('hex'));
+      measured += row.body.byteLength;
+    }
+    assert.deepEqual(saved.sort(), admissions.sort());
+    assert.equal(bytes, measured);
+    assert.equal(objects, originals.length);
     assert.equal(database.prepare('DELETE FROM actql_capacity WHERE namespace = ? AND reservation_key = ?').run(namespace, key).changes, 1);
     try {
       const refusedReceipt = 'refused-result.receipt.json';
       const refused = await cli([...fileArgs, '--receipt', refusedReceipt], project, 1);
       assert.equal(refused.stdout, '');
       assert.match(refused.stderr, /\bLocalReadStartRefused\b/u);
+      assert.deepEqual(evidence.all(namespace), originals);
       await assert.rejects(lstat(join(project, refusedReceipt)), {code: 'ENOENT'});
       assert.deepEqual(await readFile(join(project, output)), body);
       const unchanged = await lstat(join(project, output), {bigint: true});

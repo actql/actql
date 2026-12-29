@@ -394,8 +394,9 @@ pub fn Database::apply_read_evidence_charge(
   let previous = plan.previous
   let maximum = plan.maximum
   let amount = plan.amount
-  let original = match self.read_capacity(key.namespace_name, key.key) {
-    Err(NotFound) if previous.reserved_objects == 0L => None
+  match self.read_capacity(key.namespace_name, key.key) {
+    Err(NotFound) if previous.reserved_objects == 0L &&
+      previous.reserved_bytes == 0L => ()
     Err(NotFound) => return Err(Collision)
     Err(issue) => return Err(issue)
     Ok(charge) => {
@@ -405,34 +406,27 @@ pub fn Database::apply_read_evidence_charge(
       }) else {
         return Err(Collision)
       }
-      Some(charge)
     }
   }
-  if original is None ||
-    (
-      original is Some(old) &&
-      old.reserved_objects == previous.reserved_objects &&
-      old.reserved_bytes == previous.reserved_bytes
-    ) {
-    if self.grow_pinned_capacity(
-        @host.SharedNamespace,
-        key,
-        previous,
-        amount,
-        maximum,
-      )
-      is Some(result) {
-      return result
-    }
+  if self.grow_pinned_capacity(
+      @host.SharedNamespace,
+      key,
+      previous,
+      amount,
+      maximum,
+    )
+    is Some(result) {
+    return result
   }
-  // Replace the exact prepaid legacy reservation only within this Write.
-  if original is Some(old) {
+  // Native SQLite requires an absent key for a larger reservation.
+  // Release the measured charge and reserve the total in the caller's Write.
+  if previous.reserved_objects > 0L {
     match
       self.release_capacity_in_transaction(
         key.namespace_name,
         key.key,
-        old.reserved_bytes,
-        old.reserved_objects,
+        previous.reserved_bytes,
+        previous.reserved_objects,
       ) {
       Ok(true) => ()
       Ok(false) => return Err(Collision)

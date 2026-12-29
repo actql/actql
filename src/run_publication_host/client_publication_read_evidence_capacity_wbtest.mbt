@@ -59,17 +59,25 @@ test "first evidence reservation preserves exact scope inventory and profile bou
     .unwrap()
   assert_eq(result.key.key, scope)
   assert_eq(calls.val, 1)
-  let legacy : ClientJournalPhysicalCapacity = {
-    reserved_bytes: 65536L,
-    reserved_objects: 1L,
-  }
-  assert_true(client_read_evidence_charge_matches(result.previous, legacy))
-  assert_true(
-    client_read_evidence_charge_matches(result.previous, result.previous),
-  )
-  assert_false(client_read_evidence_charge_matches(maximum, legacy))
+  let measured = result.previous
+  assert_true(client_read_evidence_charge_matches(measured, measured))
   assert_false(
-    client_read_evidence_charge_matches(result.previous, result.amount),
+    client_read_evidence_charge_matches(measured, {
+      ..measured,
+      reserved_bytes: 65536L,
+    }),
+  )
+  assert_false(
+    client_read_evidence_charge_matches(measured, {
+      ..measured,
+      reserved_objects: 1L,
+    }),
+  )
+  assert_false(
+    client_read_evidence_charge_matches(measured, {
+      reserved_bytes: 65536L,
+      reserved_objects: 1L,
+    }),
   )
   assert_true(
     prepare_client_publication_read_evidence_reservation(scope, maximum, 1L, (

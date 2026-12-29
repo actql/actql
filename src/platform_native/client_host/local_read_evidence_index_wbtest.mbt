@@ -77,8 +77,7 @@ test "authorized bounded evidence migration preserves prior originals and permit
     host.database.capacity_usage("client_local_read_evidence").unwrap().reserved_objects,
     0L,
   )
-  // Assemble two new prior-format originals through the same checked codecs and
-  // real transaction. The index is absent, as in the earlier implementation.
+  // Only the index is absent. Both packets already have their measured charge.
   let bodies = binding
     .read_admission_originals(original, facts, policy)
     .unwrap()
@@ -91,16 +90,17 @@ test "authorized bounded evidence migration preserves prior originals and permit
     )
     .unwrap()
   let second_packet = local_read_evidence_packet(original, second_bodies).unwrap()
+  let capacity = evidence_test_capacity()
   host.database.begin_immediate().unwrap()
   assert_true(
     host.database
     .reserve_capacity_in_transaction(
       "client_local_read_evidence",
       @host.client_request_scope_cid(original),
-      65536L,
-      1L,
-      host.journal.max_records.to_int64() * 65536L,
-      host.journal.max_records.to_int64(),
+      (packet.length() + second_packet.length()).to_int64(),
+      2L,
+      capacity.reserved_bytes,
+      capacity.reserved_objects,
     )
     .unwrap(),
   )

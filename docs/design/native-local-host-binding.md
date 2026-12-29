@@ -3089,10 +3089,10 @@ falling back to a scan. A foreign named format refuses the entry check.
 The usage port returns only bounded entry and body-byte totals for that exact
 request, including the same connection's uncommitted rows. It stops when the supplied
 object or byte budget is exceeded, copies no row body, and starts or completes
-no transaction. A legacy prepaid reservation for one nonempty scope remains
-readable. The next append replaces it with the measured reservation for all
-original packets and the new packet in the same Write. The caller retains the original reservation,
-insertion, issued-counter CAS, rollback and sticky Unknown responsibilities.
+no transaction. The reservation must match both the measured byte total and
+the number of original packets for the request. A mismatch refuses the read
+or append. The caller reserves the additional packet in the same Write as
+insertion and the issued-counter CAS, and owns rollback and sticky Unknown handling.
 Fresh setup or explicit maintenance installs the index inside its original
 transaction after a complete finite table-work prepass. No ordinary read
 performs DDL, migration, repair or a global evidence audit.

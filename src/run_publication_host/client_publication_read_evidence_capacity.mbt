@@ -12,25 +12,14 @@ pub struct ClientPublicationReadEvidenceReservation {
 }
 
 ///|
-/// Before measured charging a nonempty request prepaid a single 64 KiB
-/// reservation. Accept it only with the original inventory in hand.
 pub fn client_read_evidence_charge_matches(
   used : ClientJournalPhysicalCapacity,
   charge : ClientJournalPhysicalCapacity,
 ) -> Bool {
   used.reserved_objects > 0L &&
   used.reserved_bytes >= used.reserved_objects &&
-  (
-    (
-      charge.reserved_objects == used.reserved_objects &&
-      charge.reserved_bytes == used.reserved_bytes
-    ) ||
-    (
-      charge.reserved_objects == 1L &&
-      charge.reserved_bytes == 65536L &&
-      used.reserved_bytes <= charge.reserved_bytes
-    )
-  )
+  charge.reserved_objects == used.reserved_objects &&
+  charge.reserved_bytes == used.reserved_bytes
 }
 
 ///|
