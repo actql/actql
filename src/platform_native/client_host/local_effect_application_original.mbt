@@ -161,6 +161,16 @@ fn native_effect_ordered_row_original(
 }
 
 ///|
+/// Lend the original after-value without parsing or copying the saved row.
+fn native_effect_row_after_value(
+  row : @canonical.CanonicalValue,
+) -> @canonical.CanonicalValue? {
+  @canonical.object_field(row, "after").bind(after => {
+    @canonical.object_field(after, "value")
+  })
+}
+
+///|
 /// Execution order and raw admission order are different inventories. Join
 /// once through the original row CID; never index the raw key vector by an
 /// execution ordinal or recompute an already checked key.
@@ -669,6 +679,196 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original
   self.prepare_application_row_in_original_read(
     member_index, row_ordinal, canonical_request_cid, retention,
   )
+}
+
+///|
+priv struct NativeLocalSavedEffectCommandContent {
+  reference : @values.ReferenceValue
+  custody : @publication_store.CapturedContentCustody
+  original : @publication_store.NativeEffectContentOriginal
+}
+
+///|
+/// Borrow a Content input of the saved Command occurrence through its original
+/// approved Read. The connector receives only the issued Reference and its
+/// existing physical custody. No producer or Source is reentered here.
+fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_read(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  ledger : @resources.Ledger,
+  member_index : Int32,
+  ordinal : Int32,
+  input_name : String,
+  input_wire : String,
+  current : () -> Bool,
+  retain_cleanup : (() -> Bool) -> Unit,
+) -> NativeLocalSavedEffectCommandContent? {
+  let approved = self.with_approved_effect_read(
+    () => {
+      guard self.authority_current() &&
+        self.application_original_in_original_read() is Ok(original) &&
+        @publication.effect_preview_member_kind(original.preview, member_index)
+        is Some("command") &&
+        original.ordered_row_original(member_index, ordinal) is Some(row) &&
+        native_effect_row_after_value(row) is Some(inputs) &&
+        @canonical.object_field(inputs, input_name) is Some(content) &&
+        @canonical.object_field(content, "content_ref_cid")
+        is Some(@canonical.String(expected_reference)) &&
+        @canonical.object_field(content, "metadata") is Some(metadata) &&
+        @canonical.object_field(metadata, "content_cid")
+        is Some(@canonical.String(expected_content)) &&
+        @canonical.object_field(metadata, "size_bytes")
+        is Some(@canonical.Number(expected_bytes)) else {
+        return Err(HostAttestationUnavailable)
+      }
+      Ok((original, expected_reference, expected_content, expected_bytes))
+    },
+    controlled=operation,
+  )
+  guard approved
+    is Ok((original, expected_reference, expected_content, expected_bytes)) &&
+    current() else {
+    return None
+  }
+  let definition = original.materials.run_definition
+  guard @publication.run_definition_namespace(definition) is Some(namespace_id) &&
+    store.custody_location() is Ok((store_authority, device, inode)) &&
+    self.record.publication_binding is Some(original_store) &&
+    installed_publication_binding(namespace_id, store_authority, device, inode)
+    is Ok(current_store) &&
+    current_store == original_store else {
+    return None
+  }
+  let wire = original.wire_limits
+  let limits : @values.ReferenceLimits = {
+    max_bytes: wire.max_wire_bytes,
+    max_nodes: wire.max_nodes,
+    max_depth: wire.max_depth,
+    max_text_units: wire.max_wire_bytes,
+  }
+  let restored : (@publication_store.NativeEffectContentOriginal, String) = match
+    @host.prepare_recovered_client_effect_command_capture(
+      definition,
+      namespace_id,
+      store_authority,
+      @host.client_request_authority_scope_cid(self.request),
+      input_wire,
+      limits,
+    ) {
+    Ok(Some((captured, saved_holding))) => {
+      let (_, _, digest, size) = @publication.captured_content_reference_storage(
+        captured,
+      )
+      guard @publication.captured_content_reference_identity(captured) ==
+        expected_reference &&
+        digest == expected_content &&
+        size.to_double() == expected_bytes else {
+        return None
+      }
+      (Captured(captured), saved_holding)
+    }
+    Ok(None) => {
+      guard @host.client_effect_allowed_serialization_run(
+          original.materials.allowed,
+        )
+        is Ok(compiled) &&
+        native_generated_content_binding(
+          compiled,
+          definition,
+          self.request,
+          namespace_id,
+          store_authority,
+        )
+        is Ok(binding) &&
+        @host.client_serialization_byte_holding_cid(
+          compiled, definition, store_authority,
+        )
+        is Some(derived_holding) &&
+        @publication.captured_content_generation_storage_fixed(
+          original.captured,
+          definition,
+          store_authority,
+          0,
+        )
+        is Some((saved_holding, saved_reference, saved_digest, saved_size, _)) &&
+        derived_holding == saved_holding &&
+        @publication.prepare_stored_generated_content_reference(
+          input_wire, binding, limits,
+        )
+        is Ok(saved) &&
+        @publication.stored_generated_content_reference_storage(saved)
+        is (reference, _, _, digest, size) &&
+        reference == expected_reference &&
+        reference == saved_reference &&
+        digest == expected_content &&
+        digest == saved_digest &&
+        size.to_double() == expected_bytes &&
+        size.to_int64() == saved_size else {
+        return None
+      }
+      (SavedGenerated(saved), saved_holding)
+    }
+    Err(_) => return None
+  }
+  let (candidate, holding) = restored
+  let layout = match candidate {
+    Captured(saved) =>
+      store.captured_content_custody_construction_inventory(
+        terminal_content_read_bytes,
+        candidate=Some(saved),
+      )
+    SavedGenerated(saved) =>
+      store.saved_generated_content_custody_construction_inventory(
+        terminal_content_read_bytes, saved,
+      )
+    Generated(_) => return None
+  }
+  guard layout is Some(layout) &&
+    @execution.preparation_representation_cost(layout) is Some(bytes) &&
+    @resources.reserve_capacity(ledger, bytes, bytes) is Ok(reservation) else {
+    return None
+  }
+  retain_cleanup(() => @resources.settle_capacity(ledger, reservation) is Ok(_))
+  let prepared = match candidate {
+    Captured(saved) => store.prepare_captured_content_custody(saved, holding)
+    SavedGenerated(saved) =>
+      store.prepare_saved_generated_content_custody(saved, holding)
+    Generated(_) => return None
+  }
+  guard prepared is Ok(custody) else { return None }
+  retain_cleanup(() => custody.retry_cleanup() is Ok(true))
+  guard custody.restore() is Ok(_) &&
+    current() &&
+    custody.confirm(terminal_content_read_bytes) is Ok(_) &&
+    current() else {
+    return None
+  }
+  let available = () => {
+    current() &&
+    (match candidate {
+      Captured(saved) => custody.matches_confirmed(saved)
+      SavedGenerated(saved) => custody.matches_saved_generated_confirmed(saved)
+      Generated(_) => false
+    })
+  }
+  let issuer = @values.bind_reference_issuer(
+    (_, wire) => wire == input_wire && available(),
+    _ => available(),
+  )
+  let issued = match candidate {
+    Captured(saved) =>
+      @publication.issue_captured_content_reference(saved, issuer, limits)
+    SavedGenerated(saved) =>
+      @publication.issue_stored_generated_content_reference(
+        saved, issuer, limits,
+      )
+    Generated(_) => return None
+  }
+  guard issued is Ok({ value: @values.Reference(reference), .. }) else {
+    return None
+  }
+  Some({ reference, custody, original: candidate, })
 }
 
 ///|

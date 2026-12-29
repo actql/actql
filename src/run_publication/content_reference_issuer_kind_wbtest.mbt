@@ -13,7 +13,7 @@ test "stored Content issuer family requires complete canonical envelope and both
     Ok("content_derivation"),
   )
   assert_true(
-    prepare_saved_store_captured_content_reference(
+    prepare_recovered_captured_content_reference(
       wire,
       binding.content_store_id,
       binding.content_store_cid,

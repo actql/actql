@@ -559,11 +559,10 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_member(
     guard reserved &&
       current() &&
       native_effect_ordered_row_original(preview, value, member_index, ordinal)
-      is Some(change) &&
-      @canonical.object_field(change, "after") is Some(after) else {
+      is Some(change) else {
       return None
     }
-    @canonical.object_field(after, "value")
+    native_effect_row_after_value(change)
   }
   let input : NativeRegisteredEffectRecoveryRead = {
     selected_effect,

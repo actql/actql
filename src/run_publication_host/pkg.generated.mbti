@@ -3669,8 +3669,6 @@ pub fn[E] prepare_client_saved_run_locators(ClientSubmissionReferenceRecord, Cli
 
 pub fn prepare_client_saved_run_state_update(ClientSavedSubmissionSnapshot, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, String, original_read? : (ClientJournalOriginalDataStamp, Int64)?) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue]
 
-pub fn prepare_client_saved_store_content_capture(@run_publication.PublicationContract, String, String, String, String, @value_admission.ReferenceLimits) -> Result[(@run_publication.CapturedContentReference, String)?, @run_publication.GeneratedContentReferenceIssue]
-
 pub fn[Plan] prepare_client_saved_submission_point_facts(ClientJournalOriginalDataStamp, ClientSavedSubmissionSnapshot, ClientJournalPhysicalRow, String, Bytes, ClientTaskMaterialsOriginal[Plan]?) -> ClientSavedSubmissionPointFacts?
 
 pub fn prepare_client_serialization(PreparedClientProgram, Int32, Int32, max_work~ : Int32) -> Result[@lowering_relation.PreparedSerialization, ClientSerializationPreparationIssue]
@@ -3748,6 +3746,8 @@ pub fn prepare_prepared_client_full_sequence(PreparedClientProgram, Int32, @lowe
 pub fn prepare_publication_output_export(@execution_relation.CompletedOutput, PublicationOutputExportLimits) -> Result[PublicationOutputExport, PublicationOutputExportIssue]
 
 pub fn prepare_recorded_client_retained_receiver_cleanup_from_plan(ClientRecordedSourceCleanup, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.RemoteRetainedInputIntent, @remote_site_protocol.RemoteRetainedInputResult, @remote_site_protocol.DispatchRequest, @remote_site_protocol.DispatchRecord, Int32, Int32, Int32, Int64) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]
+
+pub fn prepare_recovered_client_effect_command_capture(@run_publication.PublicationContract, String, String, String, String, @value_admission.ReferenceLimits) -> Result[(@run_publication.CapturedContentReference, String)?, @run_publication.GeneratedContentReferenceIssue]
 
 pub fn prepare_result_publication_export(@execution_relation.CompletedOutput, @execution_relation.ManagedResultOccurrence, @run_publication.PublicationContract, PublicationOutputExportLimits) -> Result[PublicationOutputExport, PublicationOutputExportIssue]
 

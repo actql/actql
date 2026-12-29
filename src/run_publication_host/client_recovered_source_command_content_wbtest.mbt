@@ -386,7 +386,7 @@ test "saved STORE capture retains the original Content and holding under the sam
     capture_authority_cid: authority,
   }
   let wire = client_captured_content_wire(prepared)
-  let (saved, holding) = prepare_client_saved_store_content_capture(
+  let (saved, holding) = prepare_recovered_client_effect_command_capture(
       original.definition,
       namespace_id,
       store,
@@ -405,7 +405,7 @@ test "saved STORE capture retains the original Content and holding under the sam
       (store, scope, wire + " "),
     ] {
     assert_true(
-      prepare_client_saved_store_content_capture(
+      prepare_recovered_client_effect_command_capture(
         original.definition,
         namespace_id,
         checked_store,

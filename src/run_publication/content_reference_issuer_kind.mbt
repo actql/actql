@@ -15,9 +15,9 @@ pub fn recovered_content_issuer_kind(
 }
 
 ///|
-/// Select the provenance of the already authenticated STORE row. The sealed
+/// Select the provenance of the already authenticated Command input. The sealed
 /// holding and the current original Read still have to confirm the result.
-pub fn prepare_saved_store_captured_content_reference(
+pub fn prepare_recovered_captured_content_reference(
   original_wire : String,
   namespace_id : String,
   store : String,
