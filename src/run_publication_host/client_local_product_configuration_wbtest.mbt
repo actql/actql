@@ -472,14 +472,12 @@ test "finite Mock product originals retain the closed selected Account and Resul
   )
   let max_result_bytes = @publication.LOCAL_SDK_RESULT_STREAM_BYTES.to_string()
   let expected_run = product_test_original(baseline, "run.json")
-    .replace(
-      old="\"result_payload_bytes\":65536",
-      new="\"result_payload_bytes\":" + max_result_bytes,
-    )
-    .replace(
-      old="\"store_capacity_bytes\":1048576",
-      new="\"store_capacity_bytes\":" + max_result_bytes,
-    )
+  assert_true(
+    expected_run.contains("\"result_payload_bytes\":" + max_result_bytes + ","),
+  )
+  assert_true(
+    expected_run.contains("\"store_capacity_bytes\":" + max_result_bytes + ","),
+  )
   assert_eq(product_test_original(selected, "run.json"), expected_run)
   for name in ["read.json", "material-read.json", "file-read.json"] {
     let read = product_test_original(selected, name)
@@ -497,6 +495,11 @@ test "finite Mock product originals retain the closed selected Account and Resul
       is None,
     )
     let unchanged = product_asset_value(product_test_original(baseline, name)).unwrap()
+    assert_true(
+      product_test_original(baseline, name).contains(
+        "\"max_bytes\":" + max_result_bytes + ",",
+      ),
+    )
     assert_true(
       @canonical.object_field(
         product_test_field(unchanged, ["native", "result_read"]),
@@ -520,8 +523,8 @@ test "finite Mock product originals retain the closed selected Account and Resul
       is None,
     )
   }
-  // The fresh Mock selection has its own Account, Result capacity and read
-  // originals. It keeps the same deadlines, retention and compiler assets.
+  // The Mock selection has its own Account and read authority. It keeps the
+  // same Result capacity, deadlines, retention and compiler assets.
   for (name, bytes) in baseline {
     if name != "account.json" &&
       name != "run.json" &&

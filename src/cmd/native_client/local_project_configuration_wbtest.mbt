@@ -1546,9 +1546,9 @@ test "Native finite Store profile retains explicit and legacy object quotas" {
   let selected = local_run_installation(text(run_bytes(finite)))
   assert_eq(selected.store_objects, 100000L)
   // The byte/item/Result ceilings are independent of the object inventory.
-  assert_eq(selected.store_capacity_bytes, 1048576L)
+  assert_eq(selected.store_capacity_bytes, 536870912L)
   assert_eq(selected.store_record_bytes, 1048576L)
-  assert_eq(selected.result_payload_bytes, 65536L)
+  assert_eq(selected.result_payload_bytes, 536870912L)
   assert_eq(original.installation.store_objects, 8L)
   assert_eq(
     original.select("run.json", run_bytes(legacy)).unwrap().store_objects,

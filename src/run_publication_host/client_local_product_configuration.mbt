@@ -644,7 +644,7 @@ fn product_stdout_read_wire(
   original_result_read : Bool,
   sink~ : String = "stdout",
   purpose~ : String = "cli-read",
-  max_bytes~ : Int64 = 65536L,
+  max_bytes~ : Int64,
 ) -> Result[String, ClientLocalProductConfigurationIssue] {
   let fields = [
     ("enabled", Json::boolean(true)),
@@ -743,7 +743,7 @@ fn product_installed_read_original(
         PRODUCT_DEFAULT_LOCAL_CONNECTION,
         true,
         false,
-        65536L,
+        @publication.LOCAL_SDK_RESULT_STREAM_BYTES,
       )
     Some(read) => {
       let (principal, connection, _, _, _, max_bytes, _) = @publication.local_sdk_result_read_selection_parameters(
@@ -844,11 +844,7 @@ fn product_assemble_originals(
   if assets.ordered is Some(wire) && source_free is Object(fields) {
     fields["ordered"] = Json::string(wire)
   }
-  let result_payload_bytes = if finite_run_profile && mock is Some(_) {
-    @publication.LOCAL_SDK_RESULT_STREAM_BYTES
-  } else {
-    65536L
-  }
+  let result_payload_bytes = @publication.LOCAL_SDK_RESULT_STREAM_BYTES
   let run = product_require(
     product_wire(
       product_object([
@@ -864,9 +860,7 @@ fn product_assemble_originals(
                 ("store_authority_cid", Json::string(product_cid(common.store))),
                 (
                   "store_capacity_bytes",
-                  Json::number(
-                    Int64::max(1048576L, result_payload_bytes).to_double(),
-                  ),
+                  Json::number(result_payload_bytes.to_double()),
                 ),
                 (
                   "store_objects",

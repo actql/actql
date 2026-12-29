@@ -3493,8 +3493,11 @@ complete actual work and concurrent holdings.
 
 The fresh finite Native Product Store profile selects the ordinary Local
 100,000-object allowance before initialization signs or stages `run.json`.
-Its total-byte and per-record ceilings remain 1 MiB, and the Result ceiling
-remains 64 KiB. Object count is independent of byte occupancy: a Model call
+Its Result payload and Result read ceilings are 512 MiB with or without Mock.
+The Store capacity is 512 MiB and its per-record ceiling is 1 MiB. These
+ceilings do not reserve bytes at installation or Run start. The existing Store
+and execution accounting reserve the actual required extents. Object count is
+independent of byte occupancy: a Model call
 retains its original proof, response and attachment cells separately, alongside
 captured Content and later review evidence. This count is neither an allocation
 of every maximum nor a multiplication of objects by record size for RAM.
