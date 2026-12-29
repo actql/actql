@@ -4678,6 +4678,7 @@ pub enum NativeLocalSourceReadFailure {
   HttpIdentityMismatch
   HttpCredentialDenied
   SourceUnavailable
+  RegisteredReadRefused
   HttpRetryWaitFailed
   ComputeRowLimit
   ComputeSigned64SumOutOfRange

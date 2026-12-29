@@ -740,6 +740,14 @@ test "original Source response refusal gives the command the saved diagnostic" {
     Some(("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its duration limit")),
   )
   let run_id = "original-source-duration-refusal"
+  check_saved_source_diagnostic(run_id, Some((code, message)))
+}
+
+///|
+fn check_saved_source_diagnostic(
+  run_id : String,
+  diagnostic : (String, String)?,
+) -> Unit raise {
   let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
     run_id,
   )
@@ -764,8 +772,8 @@ test "original Source response refusal gives the command the saved diagnostic" {
     8192,
     64,
     observed_terminal_outcome=Some(Failed),
-    failure_code=Some(code),
-    failure_message=Some(message),
+    failure_code=diagnostic.map(pair => pair.0),
+    failure_message=diagnostic.map(pair => pair.1),
   ).unwrap()
   let saved = journal
     .transaction_with_reads(
@@ -803,7 +811,11 @@ test "original Source response refusal gives the command the saved diagnostic" {
   assert_eq(recovered.wire(), saved.wire())
   assert_true(recovered.is_unpublished_terminal())
   assert_eq(recovered.control_revision(), saved.control_revision())
+  let (code, message) = diagnostic.unwrap_or(
+    @publication.unpublished_run_diagnostic(),
+  )
   let expected_diagnostic : Json = { "code": code, "message": message }
+  assert_false(database.transaction_fenced())
   guard @json.parse(recovered.wire()) is Object(body) else {
     fail("expected the original saved Run")
   }
@@ -850,6 +862,9 @@ test "registered Source and Effect keep the same confirmed acquisition diagnosti
     assert_true(file_effect_terminal_failure(failure, resumed=true) is None)
   }
   let pending : Array[@resident.ResidentSourceComputeIssue] = [
+    CooperativeAcquisition(
+      Read({ primary: Runtime(Query("private")), rollback: Some(Closed), }),
+    ),
     CooperativeAcquisition(ReturnPending),
     CooperativeAcquisition(SourceNotCurrent),
     CooperativeAcquisition(TransportFailure(ReplyUnavailable)),
@@ -898,6 +913,42 @@ test "binding and Local residual refusals are not physical Source read failures"
         NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause),
       )
       is None,
+    )
+  }
+}
+
+///|
+test "Whole and registered acquisition agree on declined transport, receipt, Rows and database refusal" {
+  let cases : Array[(@resident.ResidentSourceComputeIssue, String?)] = [
+    (CooperativeAcquisition(Transport), None),
+    (
+      CooperativeAcquisition(TransportFailure(Observed(Some("ReceiptRefused")))),
+      None,
+    ),
+    (
+      CooperativeAcquisition(TransportFailure(Observed(Some("Rows")))),
+      Some("ACTQL_E_SOURCE_ROW_LIMIT"),
+    ),
+    (
+      CooperativeAcquisition(
+        Read({ primary: Runtime(Query("private")), rollback: None, }),
+      ),
+      Some("ACTQL_E_SOURCE_READ_UNAVAILABLE"),
+    ),
+  ]
+  for index, entry in cases {
+    let (cause, code) = entry
+    let whole = registered_acquisition_refusal(cause)
+    let saved = whole.map(issue => issue.diagnostic())
+    assert_eq(saved.map(pair => pair.0), code)
+    assert_eq(site_read_work_issue(whole).response_diagnostic(), saved)
+    assert_eq(
+      NativeClientSourceWorkIssue::Work(cause).response_diagnostic(),
+      saved,
+    )
+    check_saved_source_diagnostic(
+      "original-whole-refusal-" + index.to_string(),
+      saved,
     )
   }
 }

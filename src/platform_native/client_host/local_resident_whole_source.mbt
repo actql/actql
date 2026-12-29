@@ -85,8 +85,10 @@ async fn NativeLocalResidentWholeSource::read(
   )
   let result = { ..refused, close: stopped.val, stopped: transport.returned, }
   if transport.failure is Some(issue) {
-    let failure = registered_read_refusal(issue.observed_row_limit())
-    return { ..result, failure: Some(failure), }
+    return {
+      ..result,
+      failure: registered_acquisition_refusal(CooperativeAcquisition(issue)),
+    }
   }
   if responses.consume_observation() is Err(_) || !current() {
     return result

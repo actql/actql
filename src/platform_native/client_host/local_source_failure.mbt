@@ -20,6 +20,7 @@ pub enum NativeLocalSourceReadFailure {
   HttpIdentityMismatch
   HttpCredentialDenied
   SourceUnavailable
+  RegisteredReadRefused
   HttpRetryWaitFailed
   ComputeRowLimit
   ComputeSigned64SumOutOfRange
@@ -81,15 +82,6 @@ fn site_read_work_issue(
 }
 
 ///|
-fn registered_read_refusal(row_limit : Bool) -> NativeLocalSourceReadFailure {
-  if row_limit {
-    RowLimit("The Source read exceeded its row limit")
-  } else {
-    SourceUnavailable
-  }
-}
-
-///|
 // Acquisition also covers binding, receipt construction and Local residuals.
 // Only a database refusal or an observed physical row limit proves a read
 // failure. A transport error alone may precede the first database operation.
@@ -99,13 +91,13 @@ fn registered_acquisition_refusal(
   match cause {
     Acquisition(Database(DatabaseOpen(_) | Query(_)))
     | CooperativeAcquisition(Binding(Database(DatabaseOpen(_) | Query(_)))) =>
-      Some(SourceUnavailable)
+      Some(RegisteredReadRefused)
     Execution(failure) | CooperativeAcquisition(Read(failure)) if failure.rollback
       is None &&
       failure.primary is Runtime(Query(_) | CapacityExceeded) =>
-      Some(SourceUnavailable)
+      Some(RegisteredReadRefused)
     CooperativeAcquisition(issue) if issue.observed_row_limit() =>
-      Some(registered_read_refusal(true))
+      Some(RowLimit("The Source read exceeded its row limit"))
     _ => None
   }
 }
@@ -208,7 +200,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       (
         "ACTQL_E_SOURCE_CREDENTIAL_DENIED", "The Source read credential was refused",
       )
-    SourceUnavailable =>
+    SourceUnavailable | RegisteredReadRefused =>
       ("ACTQL_E_SOURCE_READ_UNAVAILABLE", "The Source read could not complete")
     ProjectDecodePageRequired(connection) =>
       (
