@@ -217,7 +217,7 @@ pub fn[Projection, Cause] recover_effect_response_projection(Bool, () -> Bool, (
 
 pub fn recover_effect_target_guards(@run_publication.EffectPreviewIdentity, Array[Array[@logical_request_scope.LogicalRequestScope]], Array[Array[LogicalItemLocator]], Array[Array[EffectDispatchKey]], Array[Array[EffectLedgerBasis]], Array[Array[EffectLedgerEntry?]], Array[Array[Bool]], Int32, Int32, Int32, selected_member? : Int32) -> Result[RecoveredEffectTargetGuards, EffectSetProgressIssue]
 
-pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, EffectDispatchKey, String, String, String, String, Int32, Int32, String, String, Int32) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), Unit]
+pub fn retained_effect_application_row_basis(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, EffectDispatchKey, String, String, String, String, Int32, Int32, String, String, Int32) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), InstalledEffectRowBasisIssue]
 
 pub async fn[Ticket, Retained, Response, Cause, Recorded, Issue] send_effect_once(() -> Result[EffectSendClaim[Ticket, Retained], Issue], async (Ticket) -> Result[Response, EffectSendFailure[Cause]] noraise, (Ticket, Response) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue], (Ticket, Cause) -> Result[Recorded, Issue]) -> Result[EffectSendClaim[Recorded, Retained], Issue]
 
@@ -684,6 +684,15 @@ pub(all) enum EffectUnknownReconciliation {
   ExactReconciliation
   ManualReconciliation
   NoReconciliation
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstalledEffectRowBasisIssue {
+  Preview
+  Locator(EffectIdentityIssue)
+  Admission(EffectCollectionBatchIssue)
+  RecoveryEncoding
+  Ledger(EffectLedgerIssue)
 }
 
 pub struct LogicalItemLocator {

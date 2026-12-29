@@ -1,4 +1,14 @@
 ///|
+#derive(Eq, Debug)
+pub(all) enum InstalledEffectRowBasisIssue {
+  Preview
+  Locator(EffectIdentityIssue)
+  Admission(EffectCollectionBatchIssue)
+  RecoveryEncoding
+  Ledger(EffectLedgerIssue)
+}
+
+///|
 // The existing installed row owner's dispatch/recovery preimages. This is
 // deliberately not a RemoteDispatch issuer and does not recompute the already
 // checked Preview capability, key or original source/request ordering.
@@ -15,7 +25,10 @@ pub fn retained_effect_application_row_basis(
   canonical_request_cid : String,
   retention_contract_cid : String,
   max_name_bytes : Int32,
-) -> Result[(LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis), Unit] {
+) -> Result[
+  (LogicalItemLocator, EffectDispatchKey, EffectLedgerBasis),
+  InstalledEffectRowBasisIssue,
+] {
   guard @publication.effect_preview_member_effect_id(preview, member_index)
     is Some(effect_id) &&
     @publication.effect_preview_member_kind(preview, member_index) is Some(kind) &&
@@ -28,13 +41,12 @@ pub fn retained_effect_application_row_basis(
     @publication.effect_preview_ordered_row_identity(
       preview, member_index, row_ordinal,
     )
-    is Some(row) &&
-    @publication.effect_preview_ordered_row_correlation_wire(
-      preview, member_index, row_ordinal,
-    )
-    is Some(correlation) else {
-    return Err(())
+    is Some(row) else {
+    return Err(Preview)
   }
+  // The retained key owns the dispatch correlation. For a multirow Command
+  // its row CID distinguishes arguments sent to the same physical target.
+  let correlation = effect_dispatch_key_correlation_wire(key)
   let (item_bytes, item_nodes, item_depth) = effect_dispatch_key_codec_limits()
   let locator = match
     prepare_logical_item_locator(
@@ -42,13 +54,13 @@ pub fn retained_effect_application_row_basis(
       item_nodes, item_depth,
     ) {
     Ok(value) => value
-    Err(_) => return Err(())
+    Err(issue) => return Err(Locator(issue))
   }
   if admit_effect_single_row(
       preview, member_index, row_ordinal, kind, scope, row, locator, key,
     )
-    is Err(_) {
-    return Err(())
+    is Err(issue) {
+    return Err(Admission(issue))
   }
   let recovery = try {
     let writer = @encode.hashing_writer(1024 + effect_id.length() * 6, 8, 3)
@@ -70,7 +82,7 @@ pub fn retained_effect_application_row_basis(
     @encode.end_object(writer)
     "sha256:" + @encode.finish_hash(writer)
   } catch {
-    _ => return Err(())
+    _ => return Err(RecoveryEncoding)
   }
   match
     prepare_effect_ledger_basis(
@@ -78,6 +90,6 @@ pub fn retained_effect_application_row_basis(
       recovery, "unavailable", capability, retention_contract_cid,
     ) {
     Ok(basis) => Ok((locator, key, basis))
-    Err(_) => Err(())
+    Err(issue) => Err(Ledger(issue))
   }
 }

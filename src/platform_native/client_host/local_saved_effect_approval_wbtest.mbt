@@ -416,7 +416,8 @@ test "restoring STORE input cannot lend a replaced Project to a new dispatch" {
   assert_true(
     capture
     .with_original_read(_ => original.current_in_original_read(capture))
-    .unwrap(),
+    .unwrap()
+    is Ok(true),
   )
   let replacement = install("/replacement")
   let attempts = Ref(0)
@@ -426,7 +427,7 @@ test "restoring STORE input cannot lend a replaced Project to a new dispatch" {
         attempts.val += 1
         Err(HostAttestationUnavailable)
       })
-      result is Err(HostAttestationUnavailable) &&
+      result is Err(HostAttestationRow(ProjectChanged)) &&
       host.database.scan_after(effect_ledger_entry_table, "")
       is Err(@sqlite.NotFound)
     })
@@ -436,6 +437,7 @@ test "restoring STORE input cannot lend a replaced Project to a new dispatch" {
   assert_true(
     capture
     .with_original_read(_ => replacement.current_in_original_read(capture))
-    .unwrap(),
+    .unwrap()
+    is Ok(true),
   )
 }

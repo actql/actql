@@ -43,17 +43,118 @@ test "installed row basis preserves exact ordered key and recovery preimages" {
     )
   }
   for
-    (row, key, canonical) in [
-      (0, keys[0][0], request),
-      (2, keys[0][1], request),
-      (0, keys[0][1], "invalid-request"),
+    (row, key, canonical, issue) in [
+      (0, keys[0][0], request, Admission(ForeignKey(0))),
+      (2, keys[0][1], request, Preview),
+      (0, keys[0][1], "invalid-request", Ledger(InvalidIdentity)),
     ] {
     assert_true(
       retained_effect_application_row_basis(
         preview, scope, key, "ProgramOriginal", "UnitOriginal", unit, invocation,
         0, row, canonical, retention, 64,
       )
-      is Err(_),
+      is Err(actual) &&
+      actual == issue,
     )
+  }
+}
+
+///|
+test "installed Command row basis follows the retained key even when targets repeat" {
+  let scope = prepare_logical_request_scope(
+    preview_footprint_test_cid("a"),
+    "command-request",
+    32,
+  ).unwrap()
+  let authority = preview_footprint_test_cid("a")
+  let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"
+  let request = preview_footprint_test_cid("c")
+  let retention = preview_footprint_test_cid("d")
+  let unit = preview_footprint_test_cid("e")
+  let invocation = preview_footprint_test_cid("f")
+  for multi in [false, true] {
+    let (wire, semantic) = command_dispatch_fixture(multi)
+    let count = @publication.effect_preview_row_count(semantic, 0).unwrap()
+    let keys = Array::makei(count, index => {
+      prepare_effect_preview_row_dispatch_key(
+        semantic, scope, 0, index, 4096, 64, 8,
+      ).unwrap()
+    })
+    let completed = @publication.complete_effect_preview_dispatch_keys(
+      wire,
+      [keys.map(effect_dispatch_key_cid)],
+      authority,
+      authoring,
+      16384,
+      1024,
+      16,
+    ).unwrap()
+    let preview = admit_effect_preview_apply_identity(
+      completed,
+      authority,
+      authoring,
+      scope,
+      [keys],
+      16384,
+      1024,
+      16,
+    ).unwrap()
+    let recovered = prepare_effect_recovery_bindings_from_keys(
+      preview,
+      scope,
+      "program",
+      "unit",
+      [keys],
+      2,
+      3,
+    ).unwrap()
+    for ordinal in 0..<count {
+      let row = @publication.effect_preview_ordered_row_identity(
+        preview, 0, ordinal,
+      ).unwrap()
+      let source = @publication.effect_preview_row_index(preview, 0, row).unwrap()
+      let key = keys[source]
+      let (locator, retained, basis) = retained_effect_application_row_basis(
+        preview, scope, key, "program", "unit", unit, invocation, 0, ordinal, request,
+        retention, 64,
+      ).unwrap()
+      assert_true(physical_equal(retained, key))
+      assert_eq(locator.cid, recovered[0][ordinal].locator.cid)
+      assert_eq(basis.intent_fingerprint_cid, row)
+      let target = @publication.effect_preview_ordered_row_correlation_wire(
+        preview, 0, ordinal,
+      ).unwrap()
+      if multi {
+        assert_true(locator.item_correlation_wire != target)
+        let target_locator = prepare_logical_item_locator(
+          scope, "program", "unit", "write", target, 64, 4096, 64, 8,
+        ).unwrap()
+        assert_true(
+          admit_effect_single_row(
+            preview, 0, ordinal, "command", scope, row, target_locator, key,
+          )
+          is Err(ForeignLocator(0)),
+        )
+        assert_true(
+          retained_effect_application_row_basis(
+            preview,
+            scope,
+            keys[1 - source],
+            "program",
+            "unit",
+            unit,
+            invocation,
+            0,
+            ordinal,
+            request,
+            retention,
+            64,
+          )
+          is Err(Admission(ForeignKey(0))),
+        )
+      } else {
+        assert_eq(locator.item_correlation_wire, target)
+      }
+    }
   }
 }

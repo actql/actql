@@ -2588,6 +2588,29 @@ pub(all) enum NativeLocalEffectReviewerIssue {
 #derive(Eq)
 type NativeLocalEffectReviewerSelection
 
+pub(all) enum NativeLocalEffectRowIssue {
+  Basis(@effect_application.InstalledEffectRowBasisIssue)
+  BasisOriginalUnavailable
+  BasisKeyUnavailable
+  BasisRetentionUnavailable
+  ContentAuthorityDenied
+  ContentAuthorityRead(NativeLocalAdoptionIssue)
+  ContentOriginalUnavailable
+  ContentStoreChanged
+  ContentReference(@actql/actql/run_publication.GeneratedContentReferenceIssue)
+  ContentReferenceChanged
+  ContentLayoutUnavailable
+  ContentUnavailable
+  WorkUnclaimed
+  WorkExpired
+  WorkClosed
+  WorkStore(NativeLocalStoreOperationIssue)
+  WorkStopped
+  ProjectChanged
+  ProjectRead(NativeLocalAdoptionIssue)
+  AttemptInterrupted
+}
+
 pub struct NativeLocalEffectSiteSource {
   slot : Int32
   source_ref : String
@@ -3230,6 +3253,7 @@ pub(all) enum NativeLocalInitialHostAttestationIssue {
   HostAttestationJournal(NativeClientRunJournalIssue)
   HostAttestationCredential(@credential_resource.NativeCredentialResourceIssue)
   HostAttestationPhysical(@signature.NativeSignatureIssue)
+  HostAttestationRow(NativeLocalEffectRowIssue)
 }
 
 type NativeLocalInitialHostAttestationPreparation

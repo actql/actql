@@ -1,4 +1,30 @@
 ///|
+/// Internal reasons on the shared saved-row path. Public adapters retain
+/// their existing apply-refusal projection.
+pub(all) enum NativeLocalEffectRowIssue {
+  Basis(@effect.InstalledEffectRowBasisIssue)
+  BasisOriginalUnavailable
+  BasisKeyUnavailable
+  BasisRetentionUnavailable
+  ContentAuthorityDenied
+  ContentAuthorityRead(NativeLocalAdoptionIssue)
+  ContentOriginalUnavailable
+  ContentStoreChanged
+  ContentReference(@publication.GeneratedContentReferenceIssue)
+  ContentReferenceChanged
+  ContentLayoutUnavailable
+  ContentUnavailable
+  WorkUnclaimed
+  WorkExpired
+  WorkClosed
+  WorkStore(NativeLocalStoreOperationIssue)
+  WorkStopped
+  ProjectChanged
+  ProjectRead(NativeLocalAdoptionIssue)
+  AttemptInterrupted
+}
+
+///|
 pub(all) enum NativeLocalInitialHostAttestationIssue {
   HostAttestationUnavailable
   HostAttestationOriginal(NativeLocalAdoptionIssue)
@@ -10,6 +36,7 @@ pub(all) enum NativeLocalInitialHostAttestationIssue {
   HostAttestationJournal(NativeClientRunJournalIssue)
   HostAttestationCredential(@credential_resource.NativeCredentialResourceIssue)
   HostAttestationPhysical(@crypto.NativeSignatureIssue)
+  HostAttestationRow(NativeLocalEffectRowIssue)
 }
 
 ///|

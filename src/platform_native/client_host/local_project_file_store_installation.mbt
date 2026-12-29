@@ -57,11 +57,10 @@ fn NativeLocalFileStoreProjectOriginal::current(
 fn NativeLocalFileStoreProjectOriginal::current_in_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
-) -> Bool {
+) -> Result[Bool, NativeLocalAdoptionIssue] {
   capture.with_current_adoption_material_in_original_read((host, _, operations) => {
     Ok(self.current(capture, host, operations.reads))
   })
-  is Ok(true)
 }
 
 ///|
@@ -78,10 +77,11 @@ fn NativeLocalFileStoreProjectOriginal::dispatch_in_original_read(
 ] {
   // Restoring Content left the previous Read. Only the current Project
   // can enter dispatch in this Read, before a Writer can start.
-  guard self.current_in_original_read(capture) else {
-    return Err(HostAttestationUnavailable)
+  match self.current_in_original_read(capture) {
+    Ok(true) => dispatch()
+    Ok(false) => Err(HostAttestationRow(ProjectChanged))
+    Err(issue) => Err(HostAttestationRow(ProjectRead(issue)))
   }
-  dispatch()
 }
 
 ///|
@@ -573,21 +573,30 @@ priv struct NativeLocalProjectFileStoreWriter {
 ///|
 /// Physical staging uses the original continuation and its own descriptor
 /// checks. Only entry and the atomic rename reopen the full write authority.
-fn NativeLocalEffectResumeOriginal::file_store_work_live(
+fn NativeLocalEffectResumeOriginal::require_file_store_work_live(
   self : Self,
   controlled : NativeLocalStoreOperation,
-) -> Bool {
+) -> Result[Unit, NativeLocalEffectRowIssue] {
   let receiver = controlled.receiver
-  self.action is Some(Claimed(claim)) &&
-  @env.now().reinterpret_as_int64() < claim.acknowledged_expiry_ms &&
-  !self.retired &&
-  !self.host.closed &&
-  !self.host.journal.fenced &&
-  !receiver.closing &&
-  !receiver.closed &&
-  !receiver.cleanup &&
-  receiver.primary is None &&
-  !(receiver.source_control is Some(control) && control.stop_requested)
+  guard self.action is Some(Claimed(claim)) else { return Err(WorkUnclaimed) }
+  if @env.now().reinterpret_as_int64() >= claim.acknowledged_expiry_ms {
+    return Err(WorkExpired)
+  }
+  if self.retired ||
+    self.host.closed ||
+    self.host.journal.fenced ||
+    receiver.closing ||
+    receiver.closed ||
+    receiver.cleanup {
+    return Err(WorkClosed)
+  }
+  if receiver.primary is Some(issue) {
+    return Err(WorkStore(issue))
+  }
+  if receiver.source_control is Some(control) && control.stop_requested {
+    return Err(WorkStopped)
+  }
+  Ok(())
 }
 
 ///|
@@ -609,7 +618,7 @@ fn NativeLocalEffectResumeOriginal::open_approved_project_file_writer(
   NativeLocalProjectFileStoreWriter,
   NativeLocalFileWriteInstallationIssue,
 ] {
-  let live = () => self.file_store_work_live(controlled)
+  let live = () => self.require_file_store_work_live(controlled) is Ok(_)
   let write_current = () => {
     live() &&
     self.authority_current(dispatch=Some(dispatch), require_uncancelled=true) &&
@@ -1130,17 +1139,17 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
         self.with_approved_effect_read(
           () => {
             let capture = controlled.receiver.capture
-            if capture.with_current_adoption_material_in_original_read((
+            match
+              capture.with_current_adoption_material_in_original_read((
                 host,
                 material,
                 _,
               ) => {
                 Ok(installation.account_allows_write(capture, host, material))
-              })
-              is Ok(true) {
-              Ok(())
-            } else {
-              Err(HostAttestationUnavailable)
+              }) {
+              Ok(true) => Ok(())
+              Ok(false) => Err(HostAttestationRow(ContentAuthorityDenied))
+              Err(issue) => Err(HostAttestationRow(ContentAuthorityRead(issue)))
             }
           },
           controlled~,
@@ -1152,9 +1161,11 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_project_file_store_row(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      guard @values.reference_wire(input.reference) == request.content_wire &&
-        @values.reference_available(input.reference) else {
-        return Err(HostAttestationUnavailable)
+      guard @values.reference_wire(input.reference) == request.content_wire else {
+        return Err(HostAttestationRow(ContentReferenceChanged))
+      }
+      guard @values.reference_available(input.reference) else {
+        return Err(HostAttestationRow(ContentUnavailable))
       }
       let action = self.with_approved_effect_read(
         () => {
@@ -1523,7 +1534,7 @@ fn NativeLocalProjectFileStorePlan::select_in_original_read(
   NativeLocalProjectFileStoreInstallation?,
   NativeLocalFileWriteInstallationIssue,
 ] {
-  let current = () => self.project.current_in_original_read(capture)
+  let current = () => self.project.current_in_original_read(capture) is Ok(true)
   capture
   .select_project_file_store_target_in_original_read(
     self.catalog,
@@ -1796,7 +1807,7 @@ async fn NativeLocalSavedEffectFileWork::drive_registered_store_attempt(
         ordinal,
         "content",
         request.content_wire,
-        () => continuation.file_store_work_live(operation),
+        () => continuation.require_file_store_work_live(operation),
         release => cleanup.retain(release),
       )
     },
@@ -1807,7 +1818,7 @@ async fn NativeLocalSavedEffectFileWork::drive_registered_store_attempt(
     },
     retain_response => cleanup.retain(retain_response),
   ) catch {
-    _ => Err(HostAttestationUnavailable)
+    _ => Err(HostAttestationRow(AttemptInterrupted))
   }
   if !return_child() {
     return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))

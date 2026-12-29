@@ -247,11 +247,15 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
 ] {
   let original = match self.application_original_in_original_read() {
     Ok(value) => value
+    Err(HostAttestationUnavailable) =>
+      return Err(HostAttestationRow(BasisOriginalUnavailable))
     Err(issue) => return Err(issue)
   }
-  guard self.subject is Some(SavedSigningSubject(read)) &&
-    original.ordered_row_key(member_index, row_ordinal) is Some(key) else {
-    return Err(HostAttestationUnavailable)
+  guard self.subject is Some(SavedSigningSubject(read)) else {
+    return Err(HostAttestationRow(BasisOriginalUnavailable))
+  }
+  guard original.ordered_row_key(member_index, row_ordinal) is Some(key) else {
+    return Err(HostAttestationRow(BasisKeyUnavailable))
   }
   read.owner.capture.prepare_effect_application_row_basis(
     original.materials,
@@ -313,7 +317,7 @@ fn NativeLocalJournalCapture::prepare_effect_application_row_basis(
     Err(issue) => return Err(HostAttestationOriginal(issue))
   }
   if !current() {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(BasisOriginalUnavailable))
   }
   let node = @host.client_effect_compilation_unit_id(materials.compilation)
   // The same bounded locator codec has an explicit hashing-writer prelude:
@@ -322,7 +326,7 @@ fn NativeLocalJournalCapture::prepare_effect_application_row_basis(
   // UTF8 representation without allocating an unbacked measurement buffer.
   guard @publication.effect_preview_member_effect_id(preview, member_index)
     is Some(effect_id) else {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(Basis(Preview)))
   }
   let name_units = Int32::max(
     program.id.length(),
@@ -332,7 +336,7 @@ fn NativeLocalJournalCapture::prepare_effect_application_row_basis(
   let (item_bytes, item_nodes, item_depth) = @effect.effect_dispatch_key_codec_limits()
   let locator_bytes = item_bytes.to_int64() + 18L * name_bytes + 512L
   if name_bytes < 1L || name_bytes > 1000000L || locator_bytes > 2147483647L {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(Basis(Locator(InvalidLimits))))
   }
   match
     self.prepare_model_entry_construction(
@@ -358,9 +362,9 @@ fn NativeLocalJournalCapture::prepare_effect_application_row_basis(
   // A constructor port may observe mutable lifetime. Keep the original
   // receiver current after it returns without repeating Account/clock/IO.
   if !current() {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(BasisOriginalUnavailable))
   }
-  retained_effect_application_row_basis(
+  @effect.retained_effect_application_row_basis(
     preview,
     scope,
     key,
@@ -373,98 +377,7 @@ fn NativeLocalJournalCapture::prepare_effect_application_row_basis(
     canonical_request_cid,
     retention_contract_cid,
     name_bytes.to_int(),
-  ).map_err(_ => HostAttestationUnavailable)
-}
-
-///|
-// The existing installed row owner's dispatch/recovery preimages. This is
-// deliberately not a RemoteDispatch issuer and does not recompute the already
-// checked Preview capability, key or original source/request ordering.
-fn retained_effect_application_row_basis(
-  preview : @publication.EffectPreviewIdentity,
-  scope : @scope.LogicalRequestScope,
-  key : @effect.EffectDispatchKey,
-  program_id : String,
-  node_id : String,
-  unit_definition_cid : String,
-  invocation_cid : String,
-  member_index : Int32,
-  row_ordinal : Int32,
-  canonical_request_cid : String,
-  retention_contract_cid : String,
-  max_name_bytes : Int32,
-) -> Result[
-  (
-    @effect.LogicalItemLocator,
-    @effect.EffectDispatchKey,
-    @effect.EffectLedgerBasis,
-  ),
-  Unit,
-] {
-  guard @publication.effect_preview_member_effect_id(preview, member_index)
-    is Some(effect_id) &&
-    @publication.effect_preview_member_kind(preview, member_index) is Some(kind) &&
-    @publication.effect_preview_member_identity(preview, member_index)
-    is Some(member_cid) &&
-    @publication.effect_preview_member_capability_evidence_cid(
-      preview, member_index,
-    )
-    is Some(capability) &&
-    @publication.effect_preview_ordered_row_identity(
-      preview, member_index, row_ordinal,
-    )
-    is Some(row) &&
-    @publication.effect_preview_ordered_row_correlation_wire(
-      preview, member_index, row_ordinal,
-    )
-    is Some(correlation) else {
-    return Err(())
-  }
-  let (item_bytes, item_nodes, item_depth) = @effect.effect_dispatch_key_codec_limits()
-  let locator = match
-    @effect.prepare_logical_item_locator(
-      scope, program_id, node_id, effect_id, correlation, max_name_bytes, item_bytes,
-      item_nodes, item_depth,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(())
-  }
-  if @effect.admit_effect_single_row(
-      preview, member_index, row_ordinal, kind, scope, row, locator, key,
-    )
-    is Err(_) {
-    return Err(())
-  }
-  let recovery = try {
-    let writer = @encode.hashing_writer(1024 + effect_id.length() * 6, 8, 3)
-    @encode.begin_object(writer)
-    @encode.key(writer, "effect_id")
-    @encode.string_value(writer, effect_id)
-    @encode.key(writer, "run_invocation_cid")
-    @encode.string_value(writer, invocation_cid)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-installed-row-effect-dispatch/0.1")
-    @encode.end_object(writer)
-    let dispatch = "sha256:" + @encode.finish_hash(writer)
-    let writer = @encode.hashing_writer(1024, 4, 2)
-    @encode.begin_object(writer)
-    @encode.key(writer, "dispatch_request_cid")
-    @encode.string_value(writer, dispatch)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-installed-row-effect-recovery/0.1")
-    @encode.end_object(writer)
-    "sha256:" + @encode.finish_hash(writer)
-  } catch {
-    _ => return Err(())
-  }
-  match
-    @effect.prepare_effect_ledger_basis(
-      scope, locator, key, unit_definition_cid, member_cid, row, canonical_request_cid,
-      recovery, "unavailable", capability, retention_contract_cid,
-    ) {
-    Ok(basis) => Ok((locator, key, basis))
-    Err(_) => Err(())
-  }
+  ).map_err(issue => HostAttestationRow(Basis(issue)))
 }
 
 ///|
@@ -675,19 +588,23 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_file_row_in_original
 ] {
   let original = match self.application_original_in_original_read() {
     Ok(value) => value
+    Err(HostAttestationUnavailable) =>
+      return Err(HostAttestationRow(BasisOriginalUnavailable))
     Err(issue) => return Err(issue)
   }
   guard @publication.effect_preview_member_effect_id(
       original.preview,
       member_index,
     )
-    is Some(effect_id) &&
-    @publication.captured_run_effect_source_retention_cid(
+    is Some(effect_id) else {
+    return Err(HostAttestationRow(Basis(Preview)))
+  }
+  guard @publication.captured_run_effect_source_retention_cid(
       original.captured,
       effect_id,
     )
     is Some(retention) else {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(BasisRetentionUnavailable))
   }
   self.prepare_application_row_in_original_read(
     member_index, row_ordinal, canonical_request_cid, retention,
@@ -714,7 +631,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
   ordinal : Int32,
   input_name : String,
   input_wire : String,
-  current : () -> Bool,
+  current : () -> Result[Unit, NativeLocalEffectRowIssue],
   retain_cleanup : (() -> Bool) -> Unit,
 ) -> Result[
   NativeLocalSavedEffectCommandContent,
@@ -722,9 +639,17 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
 ] {
   let approved = self.with_approved_effect_read(
     () => {
-      guard self.authority_current() &&
-        self.application_original_in_original_read() is Ok(original) &&
-        @publication.effect_preview_member_kind(original.preview, member_index)
+      guard self.authority_current() else {
+        return Err(HostAttestationRow(ContentAuthorityDenied))
+      }
+      let original = match self.application_original_in_original_read() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard @publication.effect_preview_member_kind(
+          original.preview,
+          member_index,
+        )
         is Some("command") &&
         original.ordered_row_original(member_index, ordinal) is Some(row) &&
         native_effect_command_inputs(row) is Some(inputs) &&
@@ -736,7 +661,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
         is Some(@canonical.String(expected_content)) &&
         @canonical.object_field(metadata, "size_bytes")
         is Some(@canonical.Number(expected_bytes)) else {
-        return Err(HostAttestationUnavailable)
+        return Err(HostAttestationRow(ContentOriginalUnavailable))
       }
       Ok((original, expected_reference, expected_content, expected_bytes))
     },
@@ -745,9 +670,13 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
   let (original, expected_reference, expected_content, expected_bytes) = match
     approved {
     Ok(value) => value
+    Err(HostAttestationUnavailable) =>
+      return Err(HostAttestationRow(ContentOriginalUnavailable))
     Err(issue) => return Err(issue)
   }
-  guard current() else { return Err(HostAttestationUnavailable) }
+  if current() is Err(issue) {
+    return Err(HostAttestationRow(issue))
+  }
   let definition = original.materials.run_definition
   guard @publication.run_definition_namespace(definition) is Some(namespace_id) &&
     store.custody_location() is Ok((store_authority, device, inode)) &&
@@ -755,7 +684,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
     installed_publication_binding(namespace_id, store_authority, device, inode)
     is Ok(current_store) &&
     current_store == original_store else {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(ContentStoreChanged))
   }
   let wire = original.wire_limits
   let limits : @values.ReferenceLimits = {
@@ -781,7 +710,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
         expected_reference &&
         digest == expected_content &&
         size.to_double() == expected_bytes else {
-        return Err(HostAttestationUnavailable)
+        return Err(HostAttestationRow(ContentReferenceChanged))
       }
       (Captured(captured), saved_holding)
     }
@@ -822,11 +751,11 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
         digest == saved_digest &&
         size.to_double() == expected_bytes &&
         size.to_int64() == saved_size else {
-        return Err(HostAttestationUnavailable)
+        return Err(HostAttestationRow(ContentReferenceChanged))
       }
       (SavedGenerated(saved), saved_holding)
     }
-    Err(_) => return Err(HostAttestationUnavailable)
+    Err(issue) => return Err(HostAttestationRow(ContentReference(issue)))
   }
   let (candidate, holding) = restored
   let layout = match candidate {
@@ -839,11 +768,11 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
       store.saved_generated_content_custody_construction_inventory(
         terminal_content_read_bytes, saved,
       )
-    Generated(_) => return Err(HostAttestationUnavailable)
+    Generated(_) => return Err(HostAttestationRow(ContentReferenceChanged))
   }
   guard layout is Some(layout) &&
     @execution.preparation_representation_cost(layout) is Some(bytes) else {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(ContentLayoutUnavailable))
   }
   let reservation = match @resources.reserve_capacity(ledger, bytes, bytes) {
     Ok(value) => value
@@ -857,7 +786,7 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
     Captured(saved) => store.prepare_captured_content_custody(saved, holding)
     SavedGenerated(saved) =>
       store.prepare_saved_generated_content_custody(saved, holding)
-    Generated(_) => return Err(HostAttestationUnavailable)
+    Generated(_) => return Err(HostAttestationRow(ContentReferenceChanged))
   }
   let store_issue = issue => {
     HostAttestationOriginal(PublicationBootstrap(issue))
@@ -871,14 +800,18 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
     Ok(_) => ()
     Err(issue) => return Err(store_issue(issue))
   }
-  guard current() else { return Err(HostAttestationUnavailable) }
+  if current() is Err(issue) {
+    return Err(HostAttestationRow(issue))
+  }
   match custody.confirm(terminal_content_read_bytes) {
     Ok(_) => ()
     Err(issue) => return Err(store_issue(issue))
   }
-  guard current() else { return Err(HostAttestationUnavailable) }
+  if current() is Err(issue) {
+    return Err(HostAttestationRow(issue))
+  }
   let available = () => {
-    current() &&
+    current() is Ok(_) &&
     (match candidate {
       Captured(saved) => custody.matches_confirmed(saved)
       SavedGenerated(saved) => custody.matches_saved_generated_confirmed(saved)
@@ -896,10 +829,10 @@ fn NativeLocalEffectResumeOriginal::borrow_saved_command_content_in_original_rea
       @publication.issue_stored_generated_content_reference(
         saved, issuer, limits,
       )
-    Generated(_) => return Err(HostAttestationUnavailable)
+    Generated(_) => return Err(HostAttestationRow(ContentReferenceChanged))
   }
   guard issued is Ok({ value: @values.Reference(reference), .. }) else {
-    return Err(HostAttestationUnavailable)
+    return Err(HostAttestationRow(ContentUnavailable))
   }
   Ok({ reference, custody, original: candidate, })
 }

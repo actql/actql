@@ -1718,6 +1718,8 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_effect_row(
       controlled~,
     ) {
     Ok(value) => value
+    Err(HostAttestationUnavailable) =>
+      return Err(HostAttestationRow(BasisOriginalUnavailable))
     Err(issue) => return Err(issue)
   }
   let terminal = (

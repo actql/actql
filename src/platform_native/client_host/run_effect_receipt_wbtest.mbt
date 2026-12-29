@@ -313,7 +313,7 @@ fn receipt_test_dispatch(
   )
   let (locator, key, basis) = match table {
     Some(operation) =>
-      retained_effect_application_row_basis(
+      @effect.retained_effect_application_row_basis(
         preview,
         @host.client_request_logical_scope(request),
         key,

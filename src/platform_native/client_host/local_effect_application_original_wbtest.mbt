@@ -215,7 +215,7 @@ test "Native application row basis retains original key and ordered membership" 
   let unit = "sha256:" + "e".repeat(64)
   let invocation = "sha256:" + "f".repeat(64)
   let first_key = retained_effect_ordered_row_key(preview, keys, 0, 0).unwrap()
-  let (locator, key, basis) = retained_effect_application_row_basis(
+  let (locator, key, basis) = @effect.retained_effect_application_row_basis(
     preview, scope, first_key, "ProgramOriginal", "UnitOriginal", unit, invocation,
     0, 0, request, retention, 64,
   ).unwrap()
@@ -249,20 +249,20 @@ test "Native application row basis retains original key and ordered membership" 
   )
   let second_key = retained_effect_ordered_row_key(preview, keys, 0, 1).unwrap()
   assert_true(
-    retained_effect_application_row_basis(
+    @effect.retained_effect_application_row_basis(
       preview, scope, second_key, "ProgramOriginal", "UnitOriginal", unit, invocation,
       0, 0, request, retention, 64,
     )
     is Err(_),
   )
   assert_true(
-    retained_effect_application_row_basis(
+    @effect.retained_effect_application_row_basis(
       preview, scope, first_key, "ProgramOriginal", "UnitOriginal", unit, invocation,
       0, 2, request, retention, 64,
     )
     is Err(_),
   )
-  let (second_locator, same_second_key, second_basis) = retained_effect_application_row_basis(
+  let (second_locator, same_second_key, second_basis) = @effect.retained_effect_application_row_basis(
     preview, scope, second_key, "ProgramOriginal", "UnitOriginal", unit, invocation,
     0, 1, request, retention, 64,
   ).unwrap()
@@ -274,7 +274,7 @@ test "Native application row basis retains original key and ordered membership" 
   )
   assert_eq(second_basis.recovery_contract_cid, basis.recovery_contract_cid)
   assert_true(
-    retained_effect_application_row_basis(
+    @effect.retained_effect_application_row_basis(
       preview, scope, first_key, "ProgramOriginal", "UnitOriginal", unit, invocation,
       0, 0, "invalid-request-cid", retention, 64,
     )
