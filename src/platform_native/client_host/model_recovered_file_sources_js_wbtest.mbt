@@ -368,3 +368,103 @@ test "saved Model listing lends only its original Project View reference scope" 
     )
   }
 }
+
+///|
+test "Project contents lends the admitted listing and response profile only to its owning Read" {
+  let connection = @host.admit_client_project_connections(
+      (
+        #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data"}}}
+      ),
+    )
+    .unwrap()
+    .local_files(0, 100, 2)
+    .unwrap()
+  let issue = () => {
+    connection
+    .prepare_catalog_specification("/project/data", project_file_listing_limits)
+    .unwrap()
+    .issue()
+    .unwrap()
+  }
+  let original = issue()
+  let mut requested = 0L
+  assert_true(
+    original.bind_content_profile(bytes => {
+      requested = bytes
+      false
+    })
+    is None,
+  )
+  assert_true(requested > 0L)
+  let catalog = original
+    .bind_content_profile(bytes => bytes == requested)
+    .unwrap()
+  let other = issue().bind_content_profile(bytes => bytes == requested).unwrap()
+  let declaration = catalog.declaration
+  let listing = declaration.views
+    .iter()
+    .find_first(v => v.resource == "files")
+    .unwrap()
+  let content = declaration.views
+    .iter()
+    .find_first(v => v.resource == "contents")
+    .unwrap()
+  let selected : NativeRecoveredProjectListings = {
+    selection: "sha256:" + "1".repeat(64),
+    catalogs: [{ catalog, content_version: false, }],
+  }
+  let origins : NativeLocalListingOrigins = {
+    project: Some(selected),
+    declared: None,
+  }
+  let matches = effect_lookup_selection(origins).unwrap()
+  assert_true(
+    matches(
+      listing.source_ref,
+      listing.view_cid,
+      content.source_ref,
+      content.view_cid,
+    ),
+  )
+  assert_false(
+    matches(
+      listing.source_ref,
+      content.view_cid,
+      content.source_ref,
+      content.view_cid,
+    ),
+  )
+  assert_false(
+    matches(
+      listing.source_ref,
+      listing.view_cid,
+      content.source_ref,
+      listing.view_cid,
+    ),
+  )
+  let profile = @rows.row_declaration_file_read_profile(
+    declaration,
+    content.source_ref,
+  ).unwrap()
+  assert_true(
+    @rows.row_declaration_file_read_physical_source(declaration, profile)
+    is Some(_),
+  )
+  assert_true(
+    @rows.row_declaration_file_read_physical_source(other.declaration, profile)
+    is None,
+  )
+  let ambiguous : NativeLocalListingOrigins = {
+    project: Some({
+      ..selected,
+      catalogs: [
+        { catalog, content_version: false, },
+        { catalog: other, content_version: false, },
+      ],
+    }),
+    declared: None,
+  }
+  assert_true(
+    ambiguous.content_declaration(content.source_ref, content.view_cid) is None,
+  )
+}
