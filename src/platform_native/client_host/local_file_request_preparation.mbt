@@ -234,17 +234,6 @@ fn NativeLocalInputCatalog::resolve(
 }
 
 ///|
-fn NativeLocalInputCatalog::effect_input(
-  self : Self,
-  reference : String,
-  cid : String,
-) -> NativeLocalInputSelection? {
-  self
-  .resolve(reference, cid)
-  .filter(input => !(input.view is Some({ owner: Project, .. })))
-}
-
-///|
 /// Use checked Direct views only. Matching a description neither prepares a
 /// physical reader nor admits an acquisition on behalf of another occurrence.
 fn checked_direct_inputs_match(

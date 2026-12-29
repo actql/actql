@@ -342,6 +342,26 @@ pub fn select_native_local_registered_effect_inputs(
     return Ok({ prepared, protocols: None, direct: None, ordered: [], })
   }
   guard query_contracts is Some(bodies) else { return Err(Unsupported) }
+  readers
+  .registered_effect_rows(direct, bodies, contracts)
+  .map(ordered => {
+    prepared,
+    protocols: Some(bodies),
+    direct: Some(direct),
+    ordered,
+  })
+}
+
+///|
+fn NativeLocalRequestSourceReaders::registered_effect_rows(
+  readers : Self,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  bodies : (String, String),
+  contracts : @local.ClientInstalledSequenceContracts,
+) -> Result[
+  Array[(NativeRegisteredEffectInput, ModelApprovalSelection)],
+  @local.ClientInstalledManagedRunIssue,
+] {
   let protocols : Ref[@planning.QueryEvidenceContracts?] = Ref(None)
   let ordered = []
   for slot in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
@@ -349,10 +369,7 @@ pub fn select_native_local_registered_effect_inputs(
       return Err(ForeignOriginal)
     }
     let facts = occurrence.facts
-    guard readers.catalog.effect_input(
-        facts.source_ref,
-        facts.source_contract_cid,
-      )
+    guard readers.catalog.resolve(facts.source_ref, facts.source_contract_cid)
       is Some(input) else {
       let (stage, ordinal, _) = occurrence.coordinates
       return Err(SourceInputUnavailable(stage, ordinal))
@@ -374,7 +391,7 @@ pub fn select_native_local_registered_effect_inputs(
           Err(issue) => return Err(issue)
         }
       }
-      Some({ owner: Registered, profile, port, }) =>
+      Some({ profile, port, .. }) =>
         match
           select_native_local_effect_site_source(
             occurrence,
@@ -384,10 +401,6 @@ pub fn select_native_local_registered_effect_inputs(
           Ok(row) => ordered.push((SiteRows(row), input.position))
           Err(issue) => return Err(issue)
         }
-      Some({ owner: Project, .. }) => {
-        let (stage, ordinal, _) = occurrence.coordinates
-        return Err(SourceInputUnavailable(stage, ordinal))
-      }
       None =>
         match
           readers.select_effect_borrowed_query(
@@ -403,7 +416,7 @@ pub fn select_native_local_registered_effect_inputs(
         }
     }
   }
-  Ok({ prepared, protocols: Some(bodies), direct: Some(direct), ordered, })
+  Ok(ordered)
 }
 
 ///|

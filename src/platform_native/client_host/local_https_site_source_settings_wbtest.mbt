@@ -654,22 +654,60 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       project: None,
       site: sites,
       adopted: Some(foreign),
-    }.effect_input(view.source_ref, view.view_cid)
+    }.resolve(view.source_ref, view.view_cid)
     is None,
   )
   let request = NativeLocalFileRun::new()
   request.project_site = combine_native_local_site_sources([selected])
   let shadowed = request.input_catalog(None, sites, Some(overlapping))
-  assert_true(shadowed.effect_input(view.source_ref, view.view_cid) is None)
-  assert_true(
-    checked_effect_approval_sources(prepared, shadowed)
-    is Err(ModelAuthorizationSourceBindingRequired),
-  )
+  let direct = @host.select_client_direct_acquisition_occurrences(
+    prepared,
+    @host.client_standard_effect_computation_limits().effects.max_work,
+  ).unwrap()
+  let assets = @host.client_local_product_assets()
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    None,
+  ).unwrap()
+  let rows = shadowed
+    .request_readers(_ => _ => panic())
+    .registered_effect_rows(
+      direct,
+      (
+        relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+      ),
+      contracts,
+    )
+    .unwrap()
+  guard rows is [(SiteRows(row), NoInput)] else {
+    fail("missing original Project row")
+  }
+  assert_true(physical_equal(row.port.unwrap(), selected))
+  assert_true(physical_equal(row.profile.declaration, declaration))
+  assert_eq(row.source_ref, view.source_ref)
+  assert_eq(row.slot, 0)
+  let start = shadowed.model_inputs(prepared).unwrap()
+  let (restored, _) = shadowed.recovered_model_inputs(prepared).unwrap()
+  let effect = checked_effect_approval_sources(prepared, shadowed).unwrap()
+  for position in [start.approval, restored.approval, effect] {
+    assert_true(position is NoInput)
+  }
   assert_true(shadowed.direct_engine(prepared) is None)
-  assert_true(
-    shadowed.resolve(view.source_ref, view.view_cid)
-    is Some({ view: Some({ owner: Project, .. }), .. }),
-  )
+  for
+    input in [
+      shadowed.resolve(view.source_ref, view.view_cid).unwrap(),
+      start.inputs[0].2,
+      restored.inputs[0].2,
+    ] {
+    guard input.view is Some({ owner: Project, profile, port: Some(port), }) else {
+      fail("missing selected Project reader")
+    }
+    assert_true(physical_equal(port, selected))
+    assert_true(physical_equal(profile.declaration, declaration))
+    assert_true(input.position is NoInput)
+  }
   let duplicate = NativeLocalFileRun::new().input_catalog(
     None,
     combine_native_local_site_sources([selected, selected]),
@@ -682,7 +720,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     is Err(ModelAuthorizationSourceBindingRequired),
   )
   assert_true(duplicate.direct_engine(prepared) is None)
-  assert_true(duplicate.effect_input(view.source_ref, view.view_cid) is None)
+  assert_true(duplicate.resolve(view.source_ref, view.view_cid) is None)
   let ordinary = NativeLocalFileRun::new()
     .input_catalog(None, sites, Some(overlapping))
     .request_readers(_ => _ => panic())
@@ -710,7 +748,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       ports,
       Some(sources),
     )
-    let input = catalog.effect_input(view.source_ref, view.view_cid).unwrap()
+    let input = catalog.resolve(view.source_ref, view.view_cid).unwrap()
     let profile = input.view.map(row => row.profile)
     let effect = checked_effect_approval_sources(prepared, catalog).unwrap()
     assert_true(

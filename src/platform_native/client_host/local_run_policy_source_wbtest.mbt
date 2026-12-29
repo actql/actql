@@ -285,7 +285,7 @@ test "Model Source selection borrows the same classified Site View" {
     let cold = NativeLocalFileRun::new()
       .input_catalog(None, sites, Some(engine))
       .recovered_model_inputs(prepared)
-    let effect = inputs.effect_input(view.source_ref, view.view_cid)
+    let effect = inputs.resolve(view.source_ref, view.view_cid)
     assert_true(inputs.direct_engine(prepared) is None)
     if physical_equal(candidates[0], candidates[1]) {
       assert_true(initial is None)

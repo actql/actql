@@ -265,18 +265,25 @@ fn NativeLocalJournalCapture::effect_input_positions(
 ) -> Result[ModelApprovalSelection, NativeLocalModelApprovalIssue] {
   ordered_effect_approval_sources(inputs.ordered.length(), slot => {
     let (row, selected) = inputs.ordered[slot]
-    guard installed is Some(sources) &&
-      inputs.direct is Some(direct) &&
+    guard inputs.direct is Some(direct) &&
       native_effect_input_occurrence(direct, slot) is Some(occurrence) else {
       return Err(ModelAuthorizationSourceBindingRequired)
     }
     let facts = occurrence.facts
     guard (match row {
-        DeclaredFile(file) => file._retained_slot == slot
-        ResidentQuery(query) =>
-          query.slot == slot && query.source_ref == facts.source_ref
-        SiteRows(row) => row.slot == slot && row.source_ref == facts.source_ref
-      }) &&
+      DeclaredFile(file) => file._retained_slot == slot
+      ResidentQuery(query) =>
+        query.slot == slot && query.source_ref == facts.source_ref
+      SiteRows(row) => row.slot == slot && row.source_ref == facts.source_ref
+    }) else {
+      return Err(ModelAuthorizationSourceBindingRequired)
+    }
+    // A resolved row may have no operator document. Its slot and checked
+    // reference still have to match before it can participate.
+    if selected is NoInput {
+      return Ok(selected)
+    }
+    guard installed is Some(sources) &&
       selected is Selected(index, source) &&
       sources.originals.get(index) is Some(current) &&
       current.original_configuration() == source.original_configuration() else {
@@ -556,7 +563,7 @@ fn ordered_effect_approval_sources(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    guard input is Selected(_, _) else {
+    if input is MissingOriginal {
       return Err(ModelAuthorizationSourceBindingRequired)
     }
     selected = selected.participating(input)
@@ -586,7 +593,7 @@ fn checked_effect_approval_sources(
       }
       let reference = input.facts.source_ref
       let cid = input.facts.source_contract_cid
-      guard catalog.effect_input(reference, cid) is Some({ position, .. }) else {
+      guard catalog.resolve(reference, cid) is Some({ position, .. }) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
       Ok(position)
