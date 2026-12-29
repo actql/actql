@@ -419,9 +419,21 @@ fn installed_query_tasks_fixture(
         after_capture.live_reservations,
         before_capture.live_reservations,
       )
+      // Both fixture pages deliver two rows before residual filtering.
+      // Their roots stay on the same reservation through cleanup.
+      let roots = @execution.execution_capacity_inventory_add(
+        0L,
+        CursorRootSlots,
+        2L,
+        1,
+      ).unwrap()
       assert_eq(
         after_capture.reserved_execution_bytes,
-        before_capture.reserved_execution_bytes,
+        before_capture.reserved_execution_bytes + roots,
+      )
+      assert_eq(
+        after_capture.reserved_retention_bytes + after_capture.held_bytes,
+        before_capture.reserved_retention_bytes + before_capture.held_bytes,
       )
     }
     capture
