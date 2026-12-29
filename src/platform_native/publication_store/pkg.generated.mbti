@@ -218,7 +218,6 @@ pub(all) struct NativePublicationPayloadInfo {
 
 type NativePublicationRead
 pub fn NativePublicationRead::confirm_effect_preview_custody(Self, EffectCheckpointCustody, EffectPreviewCustody) -> Result[(@checkpoint_runtime.PersistedCheckpoint, @run_publication.EffectPreviewIdentity, String), NativePublicationStoreIssue]
-pub fn NativePublicationRead::effect_checkpoint_restore_construction(Self, @checkpoint_runtime.SealedCheckpoint) -> Result[(@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn NativePublicationRead::effect_preview_restore_construction(Self, @checkpoint_runtime.PersistedCheckpoint, String, String) -> Result[(EffectPreviewReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn NativePublicationRead::inspect_committed_publication(Self, String, String, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract?, NativePublicationStoreIssue]
 pub fn NativePublicationRead::inspect_committed_result_manifest(Self, String, String, String, @run_publication.CommittedPublicationLimits) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract)?, NativePublicationStoreIssue]

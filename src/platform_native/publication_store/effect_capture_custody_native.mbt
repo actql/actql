@@ -1732,7 +1732,7 @@ fn Store::restore_effect_checkpoint_custody_in_scope(
 /// mandatory. Unlike an unfinished-persist continuation, missing/retired
 /// records cannot produce a confirmed handle. This grants no disclosure or
 /// resume permission and makes no Store write or capacity reservation.
-pub fn NativePublicationRead::effect_checkpoint_restore_construction(
+fn NativePublicationRead::effect_checkpoint_restore_construction(
   read : NativePublicationRead,
   checkpoint : @checkpoint.SealedCheckpoint,
 ) -> Result[

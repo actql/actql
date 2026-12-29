@@ -319,17 +319,6 @@ pub fn EffectCheckpointCustody::reobserve_saved_pair(
 }
 
 ///|
-pub fn NativePublicationRead::effect_checkpoint_restore_construction(
-  _self : NativePublicationRead,
-  _checkpoint : @checkpoint.SealedCheckpoint,
-) -> Result[
-  (@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction),
-  NativePublicationStoreIssue,
-] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn EffectCheckpointCustody::persist(
   _self : EffectCheckpointCustody,
 ) -> Result[Unit, NativePublicationStoreIssue] {

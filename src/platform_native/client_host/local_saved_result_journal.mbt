@@ -55,7 +55,7 @@ fn plan_native_saved_result_write_clock(
 ///|
 /// Reuse the Native Journal's exact guards, conditional writes and return
 /// classification. Only a physically issued COMMIT can lend its attempt.
-pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
+fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
   with_read : (
     (NativeLocalJournalCapture) -> Result[
       NativeJournalCommitReceipt,
@@ -143,7 +143,7 @@ pub fn[Mark, Issue, Cause] compare_exchange_native_saved_result_plan(
 }
 
 ///|
-pub fn[Mark, Evidence, Cause] read_native_saved_result_attempt(
+fn[Mark, Evidence, Cause] read_native_saved_result_attempt(
   store : @publication_store.Store,
   attempt : NativeSavedResultWriteAttempt,
   plan : @host.ClientSavedResultReadPlan[Mark],
