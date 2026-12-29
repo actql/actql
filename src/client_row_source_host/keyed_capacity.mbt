@@ -110,30 +110,3 @@ fn keyed_row_reservation_capacity(limits : RowKeyedLimits) -> (Int64, Int64) {
 pub fn keyed_row_capacity_bytes(capacity : RowKeyedCapacity) -> (Int64, Int64) {
   keyed_row_reservation_capacity(capacity.limits)
 }
-
-///|
-pub fn keyed_row_capacity_target(
-  capacity : RowKeyedCapacity,
-  declaration : RowDeclaration,
-) -> Result[(String, Array[String]), RowHostIssue] {
-  guard @planning.keyed_source_evidence_facts(capacity.facts) is Some(source) &&
-    row_declaration_view(declaration, source.source_ref) is Some(view) else {
-    return Err(Source(UndeclaredSource))
-  }
-  let schema = match
-    @query.keyed_response_port_schema(
-      capacity.owner,
-      @sourcequery.keyed_source_join(capacity.facts),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Source(KeyedOwner(issue)))
-  }
-  Ok(
-    (
-      view.resource,
-      Array::makei(@schema.field_count(schema), i => {
-        @schema.field_reference_name(@schema.field_at(schema, i).unwrap())
-      }),
-    ),
-  )
-}

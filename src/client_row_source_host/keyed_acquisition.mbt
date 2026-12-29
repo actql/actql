@@ -660,19 +660,6 @@ pub fn keyed_row_capture_read(
 }
 
 ///|
-/// Return the existing measured ordered-row identity only while its original
-/// request, transport evidence and holding remain live. This is not whole-set
-/// Source evidence, a physical byte digest or a replacement input owner.
-pub fn keyed_row_capture_identity(
-  capture : RowKeyedSourceCapture,
-) -> Result[@execution.RowWireIdentity, RowHostIssue] {
-  if !keyed_retention_live(capture.run, capture.retention) {
-    return Err(InvalidState)
-  }
-  Ok(capture.retention.measured)
-}
-
-///|
 /// The assembly accepts only a successful capture of this exact opaque
 /// Request, not another key with the same declared response schema.
 pub fn keyed_row_capture_matches_request(

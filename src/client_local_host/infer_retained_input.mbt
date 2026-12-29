@@ -319,17 +319,6 @@ pub fn client_infer_retained_input_export_rows(
 }
 
 ///|
-pub fn client_infer_retained_input_export_rows_fixed(
-  value : ClientInferRetainedInputExport,
-) -> FixedArray[String] {
-  let rows = FixedArray::make(value.rows.length(), "")
-  for index, row in value.rows {
-    rows[index] = row
-  }
-  rows
-}
-
-///|
 /// Additional receiving-proof transport overlaps the original Content output.
 /// Use the export owner's exact fixed limits, and retain the row text plus
 /// binding/descriptor until the existing Model input custody finishes cleanup.

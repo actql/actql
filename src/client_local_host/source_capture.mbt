@@ -914,13 +914,6 @@ pub fn retain_accounted_client_source_capture_task(
 }
 
 ///|
-pub fn accounted_client_source_capture_usage(
-  value : ClientAccountedSourceCapture,
-) -> @resources.LedgerUsage {
-  @resources.ledger_usage(value.ledger)
-}
-
-///|
 pub fn accounted_client_source_capture_cleanup_pending(
   value : ClientAccountedSourceCapture,
 ) -> Bool {
