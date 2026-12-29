@@ -382,10 +382,34 @@ async fn check_wide_query(
       fail("Query input \{size}: \{code} \{message}")
     }
   }
+  check_wide_query_rows(rows, size, [13])
+  let short = installed_acquisition_rows(
+    journal,
+    site,
+    environment,
+    publication,
+    sql,
+    1,
+    result_column="id",
+    short=true,
+  )
+  guard short is Err(reason) else { fail("accepted an unfunded response") }
+  reason
+}
+
+///|
+#cfg(target="js")
+fn check_wide_query_rows(
+  rows : Array[String],
+  size : Int32,
+  bounds : Array[Int32],
+) -> Unit raise {
   let expected = []
   for id in 1..<(size + 1) {
-    if id % 128 < 13 {
-      expected.push("\{id}:tag:\{id * 8}")
+    for bound in bounds {
+      if id % 128 < bound {
+        expected.push("\{id}:tag:\{id * 8}")
+      }
     }
   }
   let actual = rows.map(row => {
@@ -401,19 +425,6 @@ async fn check_wide_query(
   actual.sort()
   expected.sort()
   assert_eq(actual, expected)
-
-  let short = installed_acquisition_rows(
-    journal,
-    site,
-    environment,
-    publication,
-    sql,
-    1,
-    result_column="id",
-    short=true,
-  )
-  guard short is Err(reason) else { fail("accepted an unfunded response") }
-  reason
 }
 
 ///|
