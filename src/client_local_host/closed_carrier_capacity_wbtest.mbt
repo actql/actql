@@ -360,14 +360,44 @@ test "two captured Sources retain every Event task under the original execution 
   println(
     "MULTI_EVENT tasks=\{@strategy.graph_task_count(capture.graph)} nodes=\{plan.values.max_nodes} retained=\{capture.limits.retained_bytes} execution=\{capture.limits.execution_bytes} proof=\{plan.value_node_demand is Some(_)}",
   )
+  // Runtime admission grows transfer on each measured import. Compare
+  // the same graph's prepaid quote to expose missing or extra row ports.
+  let configured = capture.configuration.unwrap()
+  assert_true(plan.runtime_admission)
+  let (_, prepaid) = prepare_local_compute_dispatch(
+    capture.graph,
+    plan.sequences,
+    plan.execution,
+    plan.measurement,
+    configured.capacity,
+    100,
+    inputs=Some((plan.imports, Some(0L))),
+    metadata=Some(plan.metadata),
+    output=Some((plan.exports, Some(0L))),
+    meter_input_transfers=false,
+  ).unwrap()
+  // Join reads both captures. Edges 4→5 and 5→6 pass Carrier views,
+  // so neither consumer has a row importer. Borrowed rows cost nothing
+  // at execution unless the driver actually copies them.
+  let row_ports = [2, 1, 1, 0, 0, 1, 1, 1]
+  let wire = plan.imports.wire.max_bytes.to_int64()
+  assert_eq(@strategy.graph_captured_prefix(capture.graph), 2)
+  assert_eq(@strategy.graph_data_count(capture.graph), 9)
   let mut all_tasks = 0L
   let mut all_retained = 0L
   let mut largest_task = 0L
   for task in 2..<@strategy.graph_task_count(capture.graph) {
     let envelope = @local_driver.local_dispatch_preparation_managed_task_capacity(
-      capture.configuration.unwrap().dispatch,
+      configured.dispatch,
       task,
     ).unwrap()
+    let fixed = @local_driver.local_dispatch_preparation_managed_task_capacity(
+      prepaid, task,
+    ).unwrap()
+    assert_eq(envelope.transfer_bytes, 0L)
+    assert_eq(fixed.transfer_bytes, row_ports[task - 2].to_int64() * wire)
+    assert_eq(envelope.retained_bytes, fixed.retained_bytes)
+    assert_eq(envelope.execution_bytes, fixed.execution_bytes)
     all_tasks += envelope.execution_bytes
     all_retained += envelope.retained_bytes
     largest_task = Int64::max(largest_task, envelope.execution_bytes)
@@ -400,13 +430,13 @@ test "two captured Sources retain every Event task under the original execution 
   )
   assert_eq(plan.values.max_text_bytes, 20000000)
   assert_eq(plan.execution.rows.max_rows, 100)
-  // Nine original data edges: seven row transfers and two Carrier views.
-  // Carrier views never construct the row wire importer at runtime.
   assert_eq(
-    @local_driver.local_dispatch_preparation_transfer_bytes(
-      capture.configuration.unwrap().dispatch,
-    ),
-    Some(7L * plan.imports.wire.max_bytes.to_int64()),
+    @local_driver.local_dispatch_preparation_transfer_bytes(configured.dispatch),
+    Some(0L),
+  )
+  assert_eq(
+    @local_driver.local_dispatch_preparation_transfer_bytes(prepaid),
+    Some(7L * wire),
   )
   assert_eq(capture.captures.length(), 2)
   assert_eq(
