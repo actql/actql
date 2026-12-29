@@ -827,8 +827,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       // Recovery borrows descriptions only. No Site reader is attached to
       // the Work, and every occurrence must have a signed holding.
       let readers = file.request_source_readers(
-        context.source,
-        self,
+        context.source.map(sources => (sources, self)),
         file.recovered_request_sites(sites),
         declarations=files,
         cooperative~,

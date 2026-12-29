@@ -2204,7 +2204,13 @@ fn native_pure_file_capture_plan(
     facility.input,
     prepared,
     request,
-    @local_host.native_local_project_file_sources(original.sources, None).request_source_readers(),
+    @local_host.NativeLocalFileRun::new().request_source_readers(
+      None,
+      None,
+      declarations=Some(
+        @local_host.native_local_project_file_sources(original.sources, None),
+      ),
+    ),
     contracts,
     direct,
     [source],

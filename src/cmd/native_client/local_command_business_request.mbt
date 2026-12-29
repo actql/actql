@@ -316,8 +316,7 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
     None => stop("PackagedLocalRuntimeChanged")
   }
   let readers = business.file.request_source_readers(
-    Some(self.configuration.sources),
-    self.capture,
+    Some((self.configuration.sources, self.capture)),
     self.site,
     declarations=self.file_source,
     compute_engine=self.run_installation.compute_engine,

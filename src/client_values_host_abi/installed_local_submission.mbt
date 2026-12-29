@@ -1610,8 +1610,7 @@ async fn InstalledLocalSubmission::run_computation(
         let site = physical.site.filter(_ => original is None)
         let (_, contracts) = runtime_assets
         let readers = self.file.request_source_readers(
-          adopted_sources,
-          journal,
+          adopted_sources.map(sources => (sources, journal)),
           site,
           declarations=self.file.declared_sources(),
           cooperative=Some(cooperative_read),

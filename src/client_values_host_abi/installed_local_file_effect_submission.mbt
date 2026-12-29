@@ -192,8 +192,7 @@ async fn InstalledLocalSubmission::run_file_effect(
     )
     let registered_inputs = if registered_plan is Some(_) {
       let readers = self.file.request_source_readers(
-        adopted_sources,
-        journal,
+        adopted_sources.map(sources => (sources, journal)),
         effect_site,
         declarations=sources,
         cooperative=Some(registration => {

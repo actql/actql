@@ -710,7 +710,11 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   // Both consuming plans must select the same declaration for this slot.
   // Supplying two identical originals cannot silently choose either owner.
   for originals in [[file], [file, file]] {
-    let readers = native_local_project_file_sources(originals, None).request_source_readers()
+    let readers = NativeLocalFileRun::new().request_source_readers(
+      None,
+      None,
+      declarations=Some(native_local_project_file_sources(originals, None)),
+    )
     let plain = readers.catalog.declared_effect_rows(direct)
     let registered = readers.registered_effect_rows(
       direct, query_contracts, contracts,

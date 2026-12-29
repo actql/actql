@@ -108,8 +108,7 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
       .bind(original => original.active_source_declarations())
   }
   let readers = self.original.file.request_source_readers(
-    Some(self.configuration.sources),
-    self.capture,
+    Some((self.configuration.sources, self.capture)),
     site,
     declarations~,
   )

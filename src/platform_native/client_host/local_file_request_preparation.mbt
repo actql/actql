@@ -363,42 +363,11 @@ pub struct NativeLocalRequestSourceReaders {
 }
 
 ///|
-pub fn NativeLocalDeclaredFileSources::request_source_readers(
-  self : Self,
-) -> NativeLocalRequestSourceReaders {
-  native_local_declared_request_readers(Some(self), None)
-}
-
-///|
-fn native_local_declared_request_readers(
-  file_sources : NativeLocalDeclaredFileSources?,
-  site : NativeLocalSiteSources?,
-  compute~ : Result[NativeLocalFileCompute?, NativeLocalFilePreparationIssue] = Ok(
-    None,
-  ),
-) -> NativeLocalRequestSourceReaders {
-  {
-    selected: None,
-    catalog: {
-      files: file_sources,
-      declared: file_sources.bind(files => files.declared_inventory()),
-      project_selection: None,
-      project_http: None,
-      installed_environment: None,
-      project: site.bind(port => combine_native_local_site_sources([port])),
-      site: None,
-      adopted: None,
-    },
-    engine: _ => None,
-    compute,
-  }
-}
-
-///|
+/// The installation and its Journal are a single loan. A request with
+/// no installed sources cannot borrow a managed root or a resident reader.
 pub fn NativeLocalFileRun::request_source_readers(
   self : Self,
-  adopted : NativeLocalInstalledSources?,
-  journal : NativeLocalJournalCapture,
+  installation : (NativeLocalInstalledSources, NativeLocalJournalCapture)?,
   site : NativeLocalSiteInventory?,
   declarations~ : NativeLocalDeclaredFileSources?,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
@@ -425,13 +394,14 @@ pub fn NativeLocalFileRun::request_source_readers(
   }
   // Suspension ends access to the Journal. Only the physical request may
   // borrow its root, and opening remains deferred until the view matches.
-  let root = if adopted is Some(selected) && selected.resident() is Some(_) {
+  let root = if installation is Some((selected, journal)) &&
+    selected.resident() is Some(_) {
     journal.managed_root_path_in_original_read()
   } else {
     Ok(None)
   }
   self
-  .input_catalog(declarations, site, adopted)
+  .input_catalog(declarations, site, installation.map(pair => pair.0))
   .request_readers(
     original => registered_request_reader(original, root, cooperative),
     compute~,

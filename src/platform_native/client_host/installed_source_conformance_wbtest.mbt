@@ -248,7 +248,9 @@ async fn installed_acquisition_rows(
       (site.read)(input)
     },
   }
-  let readers = native_local_declared_request_readers(None, Some(tracked))
+  let file_run = NativeLocalFileRun::new()
+  file_run.project_site = combine_native_local_site_sources([tracked])
+  let readers = file_run.request_source_readers(None, None, declarations=None)
   let sources = prepare_native_local_file_request_module(
     parent,
     intent,
