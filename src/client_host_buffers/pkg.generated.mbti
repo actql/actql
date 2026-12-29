@@ -44,8 +44,6 @@ pub fn fill_buffer(BufferPool, BufferSlot, Int32, Int32, (Int32) -> Byte?) -> Re
 
 pub fn filled_payload_input_bytes(BufferPool, BufferBorrow) -> Bytes?
 
-pub fn filled_raw_input_available(BufferPool, BufferSlot, Int32) -> Bool
-
 pub fn[T] issue_workspace_original_read(@physical_resources.FundedReadClaim[T], T, WorkspaceLoan) -> Result[OriginalWorkspaceRead[T], @physical_resources.OriginalReadIssue]
 
 pub fn lookup_buffer(BufferPool, Int32) -> BufferSlot?

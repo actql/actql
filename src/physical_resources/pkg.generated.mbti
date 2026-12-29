@@ -373,8 +373,6 @@ pub fn managed_text_reference_placement(Int64, reference_slots? : Int64) -> Int6
 
 pub fn mark_cleanup_pending(Ledger, Reservation) -> Result[Unit, LedgerIssue]
 
-pub fn mark_preparation_io_transfer_uncertain(PreparationIo) -> Result[Unit, PreparationCapacityIssue]
-
 pub fn mark_quantities_uncertain(Ledger, Reservation) -> Result[Unit, LedgerIssue]
 
 pub fn mark_transfer_uncertain(Ledger, Reservation, Int64) -> Result[Unit, LedgerIssue]

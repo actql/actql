@@ -584,29 +584,6 @@ pub fn borrow_buffer(
 }
 
 ///|
-/// Inspect the filled original before a synchronous typed field projection.
-pub fn filled_raw_input_available(
-  pool : BufferPool,
-  slot : BufferSlot,
-  max_bytes : Int32,
-) -> Bool {
-  physical_equal(pool, slot.owner) &&
-  slot.published &&
-  !pool.closing &&
-  !slot.retired &&
-  !slot.cleaned &&
-  !slot.output_only &&
-  !slot.input_complete &&
-  slot.written == slot.wire_length &&
-  slot.bytes.length() == slot.wire_length &&
-  slot.wire_length <= max_bytes &&
-  slot.wire is None &&
-  slot.parser_working is None &&
-  slot.parser_preflight is None &&
-  slot.parser is None
-}
-
-///|
 /// Borrow the original filled delivery input while its bytes remain unavailable
 /// through the structured input and generic wire accessors.
 pub fn borrow_filled_payload_input(

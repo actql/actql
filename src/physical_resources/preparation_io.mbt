@@ -90,22 +90,6 @@ pub fn charge_preparation_io(
 }
 
 ///|
-/// A dispatched operation without a confirmed extent retains its remaining
-/// reserved upper bound as uncertainty. Cleanup cannot erase that history.
-pub fn mark_preparation_io_transfer_uncertain(
-  operation : PreparationIo,
-) -> Result[Unit, PreparationCapacityIssue] {
-  if operation.retired {
-    return Err(Retired)
-  }
-  mark_transfer_uncertain(
-    operation.reservation.owner,
-    operation.reservation,
-    operation.reservation.transfer,
-  ).map_err(issue => PreparationCapacityIssue::Resource(issue))
-}
-
-///|
 /// Only after this original operation's physical cleanup acknowledgement.
 /// Settlement failure retains the SAME reservation and parent borrow for
 /// retry. A later parent-retirement failure stays with that original parent;
