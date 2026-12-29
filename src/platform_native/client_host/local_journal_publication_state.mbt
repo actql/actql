@@ -159,7 +159,7 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     )
   }
   let retained = if after_store_return {
-    self.return_content_stop_journal_route().bind(_ => retain())
+    self.return_business_journal_route().bind(_ => retain())
   } else {
     self.with_returned_business_stop_read(retain)
   }
@@ -180,9 +180,9 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
 }
 
 ///|
-/// Return the idle route of the exact Content Store. The already open Journal
+/// Return the idle route of the acknowledged business Store. The already open Journal
 /// remains with its Host and admits a fresh Read without reviving the Store.
-fn NativeLocalStoreOperation::return_content_stop_journal_route(
+fn NativeLocalStoreOperation::return_business_journal_route(
   self : Self,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let receiver = self.receiver

@@ -1350,18 +1350,19 @@ fn native_business_journal_loan_case(
     let bridge = operation.sqlite_original().unwrap()
     let host = capture.original_host().unwrap()
     assert_true(
-      operation.return_content_stop_journal_route()
-      is Err(OriginalResourceScopePending),
+      operation.return_captured_observation_store()
+      is Err(StoreOperationCapture(OriginalResourceScopePending)),
     )
     bridge.enter_cleanup().unwrap()
     assert_true(
-      operation.return_content_stop_journal_route()
-      is Err(OriginalResourceScopePending),
+      operation.return_captured_observation_store()
+      is Err(StoreOperationCapture(OriginalResourceScopePending)),
     )
     assert_true(host.database.matches_original_store_operation(bridge))
     bridge.leave_store().unwrap()
-    operation.return_content_stop_journal_route().unwrap()
-    operation.return_content_stop_journal_route().unwrap()
+    operation.return_captured_observation_store().unwrap()
+    assert_false(host.database_closed)
+    assert_true(operation.receiver.closed)
     assert_false(operation.receiver.ready)
     assert_false(host.database.matches_original_store_operation(bridge))
     capture

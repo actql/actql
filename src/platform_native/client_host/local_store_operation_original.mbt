@@ -1228,14 +1228,20 @@ pub fn NativeLocalStoreOperation::combined_journal_original(
 }
 
 ///|
-/// Return the finished observation Store without closing the Journal owned by
-/// the command that is about to resume its saved Checkpoint.
+/// Leave the command Journal open across a handoff in either direction.
+/// Business Store return requires the execution and Store acknowledgements
+/// already required for a deferred publication stop.
 pub fn NativeLocalStoreOperation::return_captured_observation_store(
   self : NativeLocalStoreOperation,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
-  guard receiver.domain is StoreRunObservationDomain &&
-    !receiver.capture.read_operation.is_entered() else {
+  if receiver.domain is StoreBusinessDomain(_) {
+    return self
+      .return_business_journal_route()
+      .map_err(issue => StoreOperationCapture(issue))
+      .bind(_ => self.close_checked())
+  }
+  guard !receiver.capture.read_operation.is_entered() else {
     return Err(StoreOperationUnavailable)
   }
   guard self.bridge is Some(bridge) else { return Ok(()) }

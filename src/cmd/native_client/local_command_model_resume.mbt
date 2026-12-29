@@ -191,7 +191,7 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
 fn LocalCommandPreparationOriginal::return_model_writer_before_observation(
   self : Self,
 ) -> Unit raise ClientStop {
-  command_preparation_result(self.close_business_operation())
+  command_preparation_result(self.close_business_operation(operation => operation.return_captured_observation_store()))
   command_preparation_result(self.close_business_execution())
 }
 

@@ -230,15 +230,15 @@ test "published Content returns its pinned Store before reading the same SQLite 
         })
         .unwrap()
       assert_true(
-        route.return_content_stop_journal_route()
+        route.return_business_journal_route()
         is Err(OriginalResourceScopePending),
       )
       return_terminal_content_generation(content, true).unwrap()
       assert_true(store.close().unwrap())
       assert_true(host.database.matches_original_store_operation(bridge))
       assert_false(route.receiver.ready)
-      route.return_content_stop_journal_route().unwrap()
-      route.return_content_stop_journal_route().unwrap()
+      route.return_business_journal_route().unwrap()
+      route.return_business_journal_route().unwrap()
       assert_false(host.database.matches_original_store_operation(bridge))
       assert_false(route.receiver.ready)
       capture

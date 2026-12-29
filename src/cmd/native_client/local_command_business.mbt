@@ -493,6 +493,7 @@ fn LocalCommandPreparationOriginal::prepare_business_operation(
 // existing original bridge refuses metadata retirement while they remain live.
 fn LocalCommandPreparationOriginal::close_business_operation(
   self : LocalCommandPreparationOriginal,
+  finish : (@local_host.NativeLocalStoreOperation) -> Result[Unit, @local_host.NativeLocalStoreOperationIssue],
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   native_timing_begin(29)
   defer native_timing_end(29)
@@ -507,7 +508,7 @@ fn LocalCommandPreparationOriginal::close_business_operation(
         }
       Ok(false) => ()
     }
-    match operation.close_captured_journal_database() {
+    match finish(operation) {
       Err(issue) => return Err(CommandStoreOperation(issue))
       Ok(_) => {
         business.operation = None
