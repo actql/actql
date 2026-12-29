@@ -3572,6 +3572,12 @@ fn request_captured_models_original_case(
   if whole_position is Some(position) {
     assert_eq(sources.length(), 2)
     assert_eq(selected_positions.val, 2)
+    let authored_graph = @publication_host.prepared_client_graph(prepared)
+    let authored = @publication_host.select_client_direct_acquisition_occurrences(
+      prepared, 1000000,
+    ).unwrap()
+    let selected_whole = []
+    let selected_queries = []
     for index, route in sources {
       assert_eq(route is @sourceviews.WholeInputRoute(_), index == position)
       guard @publication_host.client_direct_acquisition_occurrence_subject(
@@ -3585,7 +3591,74 @@ fn request_captured_models_original_case(
         selected_installed_source_input_ref(route),
         Some(facts.source_ref),
       )
+      guard @publication_host.client_direct_acquisition_occurrence_at(
+          direct, index,
+        )
+        is Some((stage, _, task)) else {
+        fail("the selected route must retain its original task")
+      }
+      assert_eq(
+        @publication_host.client_direct_acquisition_occurrence_at(
+          authored, index,
+        ),
+        @publication_host.client_direct_acquisition_occurrence_at(direct, index),
+      )
+      assert_true(authored_graph.is_capture_task(task))
+      match route {
+        @sourceviews.QueryRoute(query) => {
+          assert_eq(
+            @publication_host.client_direct_acquisition_binding_at(
+              direct, index,
+            ),
+            Some(@publication_host.CaptureTask(task)),
+          )
+          selected_queries.push((query, stage))
+        }
+        @sourceviews.WholeInputRoute(whole) => {
+          guard @sourceviews.source_acquisition_input(whole)
+            is @pipeline.Input(port) else {
+            fail("Whole must supply the original input port")
+          }
+          assert_eq(
+            @publication_host.client_direct_acquisition_binding_at(
+              direct, index,
+            ),
+            Some(@publication_host.SupplyPort(task, port)),
+          )
+          selected_whole.push(whole)
+        }
+      }
     }
+    let physical = @strategy.prepare_source_inputs_dag(
+      authored_graph,
+      selected_whole,
+      captures=selected_queries,
+    ).unwrap()
+    for index in 0..<2 {
+      guard @publication_host.client_direct_acquisition_occurrence_at(
+          direct, index,
+        )
+        is Some((_, _, task)) else {
+        fail("missing original task")
+      }
+      assert_eq(physical.is_capture_task(task), index != position)
+    }
+    assert_true(
+      @publication_host.bind_client_direct_model_source_routes(
+        authored,
+        [sources[1], sources[0]],
+        _ => true,
+      )
+      is Err(ForeignRequest),
+    )
+    assert_true(
+      @publication_host.bind_client_direct_model_source_routes(
+        authored,
+        sources,
+        _ => false,
+      )
+      is Err(WorkLimit),
+    )
     assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)

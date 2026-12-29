@@ -641,11 +641,15 @@ pub fn installed_model_captures_match_run(
     guard @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
       )
-      is Some((_, input, task)) else {
+      is Some((_, _, task)) else {
       return false
     }
     match prepared_installed_managed_whole_source_capacity(plan, index) {
-      Some(capacity) =>
+      Some(capacity) => {
+        guard @sourceviews.source_acquisition_input(capacity.original)
+          is @pipeline.Input(port) else {
+          return false
+        }
         if !@query.captured_source_matches_input_acquisition(
             source,
             capacity.original,
@@ -653,12 +657,13 @@ pub fn installed_model_captures_match_run(
           !@strategy.captured_source_input_original_matches(
             run,
             task,
-            input,
+            port,
             source,
             after_completion~,
           ) {
           return false
         }
+      }
       None =>
         if installed_plan_query_capacity(plan, index) is None ||
           !@strategy.captured_task_source_matches(run, task, source) {

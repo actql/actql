@@ -956,6 +956,47 @@ pub fn[I] request_model_recovery_direct_occurrences(
 }
 
 ///|
+/// Lend the same mixed Model bindings at the saved Run's recovery frontier.
+pub fn[I] bind_request_model_recovery_source_routes(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
+  routes : Array[@sourceviews.SourceAcquisitionRoute],
+) -> @publication_host.ClientDirectAcquisitionOccurrences raise ClientRequestProgramPlanIssue {
+  let failure = Ref(None)
+  match
+    @publication_host.bind_client_direct_model_source_routes(
+      occurrences,
+      routes,
+      count => {
+        match
+          reserve_request_model_recovery_construction(
+            owner,
+            input,
+            request,
+            definition,
+            () => {
+              model_source_binding_bytes(count).bind(bytes => {
+                @execution.execution_capacity(bytes, bytes)
+              })
+            },
+          ) {
+          Ok(_) => true
+          Err(issue) => {
+            failure.val = Some(issue)
+            false
+          }
+        }
+      },
+    ) {
+    Ok(value) => value
+    Err(_) => raise Preparation(failure.val.unwrap_or(ForeignOriginal))
+  }
+}
+
+///|
 /// Original Effect compiler construction DATA after its checker/Model graph
 /// preparation and before artifact emission. This borrows the same geometry;
 /// it never issues a Request, compiler, ledger, currentness or physical grant.

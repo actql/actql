@@ -974,6 +974,38 @@ pub fn[I] reserve_request_model_file_source_inputs(
       reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
         issue => return Err(issue)
       }
+      let (direct, reserve_issue) = if count > 0L &&
+        count < sources.length().to_int64() {
+        let failure : Ref[ClientRequestProgramPlanIssue?] = Ref(None)
+        let bound = @publication_host.bind_client_direct_model_source_routes(
+          direct,
+          sources,
+          count => {
+            guard model_source_binding_bytes(count) is Some(bytes) else {
+              failure.val = Some(Preparation(Policy))
+              return false
+            }
+            reserve_request_domain_graph_construction(
+              owner, input, prepared, bytes,
+            ) catch {
+              issue => {
+                failure.val = Some(issue)
+                return false
+              }
+            }
+            true
+          },
+        )
+        (bound, failure.val)
+      } else {
+        (Ok(direct), None)
+      }
+      let direct = match direct {
+        Ok(value) => value
+        Err(_) =>
+          return Err(reserve_issue.unwrap_or(Preparation(ForeignOriginal)))
+      }
+      owner.program_model_direct = Some(direct)
       owner.program_domain_quote = None
       owner.phase = ModelPlanReserved
       Ok((direct, sources))
@@ -984,6 +1016,23 @@ pub fn[I] reserve_request_model_file_source_inputs(
     Ok(sources) => sources
     Err(issue) => raise issue
   }
+}
+
+///|
+// A replacement reuses the checked owners and subjects. Only the binding
+// vector, its changed entries, and the containing inventory are new.
+fn model_source_binding_bytes(count : Int32) -> Int64? {
+  let entries = count.to_int64()
+  guard @execution.preparation_array_representation(entries, 0L, false)
+    is Some(array) else {
+    return None
+  }
+  @execution.preparation_representation_cost({
+    ..array,
+    record_headers: array.record_headers + entries + 1L,
+    reference_slots: array.reference_slots + 3L,
+    scalar_words: array.scalar_words + 3L * entries,
+  })
 }
 
 ///|

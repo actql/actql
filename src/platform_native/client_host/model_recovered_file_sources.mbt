@@ -414,10 +414,23 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     }
     originals.push(route)
   }
+  let query_count = originals
+    .iter()
+    .filter(route => route is @sourceviews.QueryRoute(_))
+    .count()
+  let occurrences = if query_count > 0 && query_count < count {
+    @local.bind_request_model_recovery_source_routes(
+      parent, input, request, definition, occurrences, originals,
+    ) catch {
+      issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
+    }
+  } else {
+    occurrences
+  }
   let selected : Result[
     (NativeLocalManagedFileSources, @local.ClientInstalledCapturePlanSources),
     NativeRecoveredWholeModelFileIssue,
-  ] = if originals.any(route => route is @sourceviews.QueryRoute(_)) {
+  ] = if query_count > 0 {
     guard query_contracts is Some((query, evidence)) else {
       return Err(RecoveredFilePreparation(MissingQueryContracts))
     }

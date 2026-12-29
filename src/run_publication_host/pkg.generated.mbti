@@ -365,6 +365,8 @@ pub fn bind_client_committed_read_context(ClientLocalPublicationStoreOriginal, C
 
 pub fn bind_client_committed_run_write_context(ClientLocalPublicationStoreOriginal, ClientRequestIdentity, @run_publication.PublicationContract, String, String?, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 
+pub fn bind_client_direct_model_source_routes(ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], (Int32) -> Bool) -> Result[ClientDirectAcquisitionOccurrences, ClientDirectAcquisitionOccurrenceIssue]
+
 pub fn bind_client_effect_compiled_run(PreparedClientEffectComputation, ClientEffectAllowedRun, @run_publication.PublicationContract) -> Result[PreparedClientEffectRun, ClientEffectCompiledRunIssue]
 
 pub fn bind_client_effect_keyed_original(PreparedClientEffectComputation, ClientEffectCompilation, ClientCompiledRun, @run_publication.PublicationContract, ClientRequestIdentity, ClientEffectKeyedPlanGraph, ClientKeyedAcquisition, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity) -> Result[ClientEffectKeyedOriginal, ClientKeyedRequestIssue]
