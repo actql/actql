@@ -101,6 +101,35 @@ export function observeProjectFileStoreSealedPayloadBytes(stateDir: string) {
   }
 }
 
+export function observeProjectFileStoreInitialRecords(stateDir: string) {
+  let database: DatabaseSync | undefined;
+  try {
+    database = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly: true, timeout: 100});
+    // A fresh installation holds at most the single Run of this fixture.
+    // Read its public identity and the saved phase counts in one SQLite cut.
+    const records = database.prepare(`SELECT namespace, COUNT(*) AS records, MAX(revision) AS revision,
+      MAX(CASE WHEN namespace = 'client_runs'
+        THEN json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id')
+        END) AS runId
+      FROM actql_records WHERE namespace IN (
+        'client_submitted_intents', 'client_runs', 'client_task_run_materials', 'captured_content',
+        'effect_capture_custody', 'effect_preview_custody', 'effect_review_custody',
+        'client_effect_ledger_entries', 'client_effect_response_meta', 'client_effect_row_receipt'
+      ) GROUP BY namespace ORDER BY namespace`).all();
+    const owner = records.find(record => record.namespace === 'client_runs');
+    if (owner && (owner.records !== 1 || typeof owner.runId !== 'string' ||
+      !/^sha256:[0-9a-f]{64}$/u.test(owner.runId))) return {available: false} as const;
+    return {available: true as const,
+      runId: owner?.runId ?? null,
+      counts: records.map(({namespace, records, revision}) => ({namespace, records, revision}))};
+  } catch {
+    return {available: false} as const;
+  } finally {
+    // A diagnostic handle failure must not replace the original start failure.
+    try { database?.close(); } catch {}
+  }
+}
+
 export function observeProjectFileStoreClaim(stateDir: string, ref: Definition) {
   const database = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly: true, timeout: 100});
   try {
