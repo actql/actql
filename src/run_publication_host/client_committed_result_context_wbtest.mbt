@@ -4,6 +4,7 @@ fn verify_node_values_committed_context(
   installed : ClientLocalNodeValuesInstalledPolicy,
   namespace_name : String,
   store_authority : String,
+  original_binding : String,
 ) -> Unit raise {
   let account = local_scope_test_account()
   let installation = select_client_local_journal_installation(
@@ -68,7 +69,7 @@ fn verify_node_values_committed_context(
     first.original.request,
     first.original.definition,
     policy_wire,
-    Some(first.publication.body),
+    Some(original_binding),
     request,
     limits,
   ).unwrap()

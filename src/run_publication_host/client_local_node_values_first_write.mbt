@@ -17,7 +17,6 @@ fn ClientFirstRunKey::material_slots(self : Self) -> Array[String] {
 priv struct ClientFirstRunControlWrites {
   issued : ClientJournalPhysicalRow
   by_id : ClientJournalPhysicalMutation
-  max_records : Int32
 }
 
 ///|
@@ -34,8 +33,6 @@ priv struct ClientFirstRunOwnedWrites {
 /// The public Submission owner still holds Preparing after this Write.
 struct ClientLocalNodeValuesFirstWrite {
   original : ClientLocalNodeValuesAdmission
-  publication : ClientLocalNodeValuesPublicationBinding
-  // The pending-start reader also holds these original Run and locator rows.
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
   control : ClientFirstRunControlWrites
@@ -302,10 +299,9 @@ pub fn[E] prepare_client_local_node_values_first_write(
   }
   Ok({
     original,
-    publication,
     run,
     locator,
-    control: { issued, by_id, max_records, },
+    control: { issued, by_id, },
     owned: {
       key: run_key,
       materials: task_materials,
@@ -363,144 +359,4 @@ pub fn visit_client_local_node_values_first_writes(
   value.owned.materials.all(row => {
     write("client_task_run_materials", row.0, None, row.1)
   })
-}
-
-///|
-pub fn client_local_node_values_first_write_matches_reference(
-  value : ClientLocalNodeValuesFirstWrite,
-  reference : ClientSubmissionReferenceRecord,
-) -> Bool {
-  client_submission_reference_record_wire(value.original.reference) ==
-  client_submission_reference_record_wire(reference)
-}
-
-///|
-fn[E] confirm_node_values_exact_row(
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  namespace_name : String,
-  key : String,
-  revision : Int64,
-  expected : Bytes,
-  custody_lost : E,
-) -> Result[ClientJournalPhysicalRow, E] {
-  match read(namespace_name, key, expected.length().to_int64()) {
-    Ok(Some(row)) if row.key == key &&
-      row.revision == revision &&
-      row.body == expected => Ok(row)
-    Err(issue) => Err(issue)
-    _ => Err(custody_lost)
-  }
-}
-
-///|
-/// The live dispatch may separately observe its outer Ready transition.
-/// The exact first Run, locator and issuance keep their original checks.
-fn[E] confirm_node_values_first_run_rows(
-  value : ClientLocalNodeValuesFirstWrite,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  custody_lost : E,
-) -> Result[Unit, E] {
-  let (_, body, revision, issued) = client_run_journal_append_rows(value.run)
-  let record = value.owned.key.record()
-  match
-    confirm_node_values_exact_row(
-      read,
-      record.namespace_name,
-      record.key,
-      0L,
-      body,
-      custody_lost,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  match
-    confirm_node_values_exact_row(
-      read,
-      value.locator.target.namespace_name,
-      value.locator.target.key,
-      0L,
-      value.locator.body,
-      custody_lost,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  match
-    confirm_node_values_exact_row(
-      read,
-      value.control.by_id.target.namespace_name,
-      value.control.by_id.target.key,
-      0L,
-      value.control.by_id.body,
-      custody_lost,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  for
-    original in [
-      value.owned.explanation,
-      value.owned.source_original,
-      value.owned.lookup_deadline,
-    ] {
-    if original is Some(row) {
-      match
-        confirm_node_values_exact_row(
-          read,
-          row.target.namespace_name,
-          row.target.key,
-          0L,
-          row.body,
-          custody_lost,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-    }
-  }
-  if !value.owned.materials.is_empty() {
-    for index, chunk_key in value.owned.key.material_slots() {
-      if index < value.owned.materials.length() {
-        let (expected_key, expected_body) = value.owned.materials[index]
-        if expected_key != chunk_key {
-          return Err(custody_lost)
-        }
-        match
-          confirm_node_values_exact_row(
-            read, "client_task_run_materials", chunk_key, 0L, expected_body, custody_lost,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
-        }
-      } else {
-        match read("client_task_run_materials", chunk_key, 0L) {
-          Ok(None) => ()
-          Ok(Some(_)) => return Err(custody_lost)
-          Err(issue) => return Err(issue)
-        }
-      }
-    }
-  }
-  let (target, bound) = client_local_node_values_first_write_issued_point(
-    value.control.max_records,
-  ).unwrap()
-  let observed = match read(target.namespace_name, target.key, bound) {
-    Ok(Some(row)) if row.key == target.key &&
-      row.revision > revision &&
-      row.body.length().to_int64() <= bound => row
-    Err(issue) => return Err(issue)
-    _ => return Err(custody_lost)
-  }
-  if observed.revision == revision + 1L {
-    return if observed.body == issued { Ok(()) } else { Err(custody_lost) }
-  }
-  guard client_journal_issuance_count(issued, value.control.max_records)
-    is Ok(expected) &&
-    client_journal_issuance_count(observed.body, value.control.max_records)
-    is Ok(count) &&
-    (count - expected).to_int64() == observed.revision - (revision + 1L) else {
-    return Err(custody_lost)
-  }
-  Ok(())
 }

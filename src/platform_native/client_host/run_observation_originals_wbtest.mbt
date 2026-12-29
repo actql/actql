@@ -55,6 +55,11 @@ test "original Run evidence commits with first Submission and reopens without re
     database.read(point.namespace_name, point.key) is Err(@sqlite.NotFound),
   )
   let accepted = accept({ ..access, reads: fund, }).unwrap()
+  let ready = database
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
+  assert_eq(ready.revision, accepted.revision)
+  assert_eq(accepted.run_state_observation, Some((0L, None)))
   let facts = database.read(point.namespace_name, point.key).unwrap()
   assert_eq(facts.revision, 0L)
   let saved = journal.retained(request).unwrap().unwrap()
@@ -87,13 +92,63 @@ test "original Run evidence commits with first Submission and reopens without re
   )
   database.close_checked().unwrap()
   let reopened = epoch_test_database("observation-first-accept")
-  let restored = open_native_client_run_journal(reopened, 8)
-    .unwrap()
-    .retained(request)
-    .unwrap()
-    .unwrap()
+  let journal = open_native_client_run_journal(reopened, 8).unwrap()
+  let restored = journal.retained(request).unwrap().unwrap()
   assert_eq(restored.run_observation_originals, Some(wire))
   assert_false(restored.physical_start_claimed)
+  let operations = standalone_journal_access(reopened)
+  assert_eq(
+    journal
+    .reserve_dispatch_with_operations(request, true, operations~)
+    .unwrap(),
+    @host.ReserveDispatch,
+  )
+  let run_key = @host.client_request_scope_cid(request)
+  let reserved = reopened.read("client_runs", run_key).unwrap()
+  assert_eq(reserved.revision, restored.revision + 1L)
+  assert_eq(
+    journal
+    .reserve_dispatch_with_operations(request, true, operations~)
+    .unwrap(),
+    @host.ReconcileReservedDispatch,
+  )
+  let retained = reopened.read("client_runs", run_key).unwrap()
+  assert_eq(
+    (retained.revision, retained.body),
+    (reserved.revision, reserved.body),
+  )
+  let start = claim_native_client_retained_work_first_start_with_operations(
+    journal,
+    request,
+    () => Ok(()),
+    operations~,
+  ).unwrap()
+  assert_eq(start.first_physical_start_revision(), Some(reserved.revision + 1L))
+  let claimed = start
+    .observe_original_claim(
+      journal,
+      request,
+      () => Ok(()),
+      reads=Some(operations.reads),
+    )
+    .unwrap()
+  assert_true(claimed.physical_start_claimed)
+  assert_eq(
+    claimed.run_observation_originals,
+    restored.run_observation_originals,
+  )
+  assert_eq(
+    claimed.local_run_policy_originals,
+    restored.local_run_policy_originals,
+  )
+  assert_eq(claimed.publication_binding, restored.publication_binding)
+  let retained_ready = reopened
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
+  assert_eq(
+    (retained_ready.revision, retained_ready.body),
+    (ready.revision, ready.body),
+  )
   let restored_facts = reopened.read(point.namespace_name, point.key).unwrap()
   assert_eq(restored_facts.revision, facts.revision)
   assert_eq(restored_facts.body, facts.body)

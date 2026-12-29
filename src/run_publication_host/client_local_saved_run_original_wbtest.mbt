@@ -2,7 +2,6 @@
 fn verify_local_saved_run_original(
   first : ClientLocalNodeValuesAdmission,
   installed : ClientLocalNodeValuesInstalledPolicy,
-  publication : ClientLocalNodeValuesPublicationBinding,
   first_rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
   let (preparing, reference, request, definition, intent, source) = client_local_node_values_admission_originals(
@@ -129,80 +128,39 @@ fn verify_local_saved_run_original(
     (submitted.key, submitted.revision, submitted.body),
     (preparing.key, preparing.revision + 1L, ready),
   )
-  let restored_rows = settled.copy()
-  let acquisition = client_source_acquisition_original_point(
-    request, definition,
+  // Seed the persisted reservation for the cold Debug and historical
+  // cancellation readers. The first physical start is tested by the Journal.
+  let (row, _) = observed.run()
+  let (unstarted, run_policy, run_observation) = decode_client_run_journal_row_with_observation_originals(
+    row.body,
+  ).unwrap()
+  let body = client_run_journal_row_body(
+    { ..unstarted, dispatch_reserved: true, },
+    local_run_policy_originals=run_policy,
+    run_observation_originals=run_observation,
+  ).unwrap()
+  let reserved_rows = settled.copy()
+  reserved_rows[1] = (
+    "client_runs",
+    { ..row, revision: row.revision + 1L, body, },
   )
-  let source_rows : Ref[ClientJournalPhysicalRow?] = Ref(None)
-  fn read_restored(table, key, limit) {
-    if table == acquisition.namespace_name && key == acquisition.key {
-      guard limit == CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES.to_int64() else {
-        return Err("wrong acquisition limit")
-      }
-      Ok(source_rows.val)
-    } else {
-      inventory_read(restored_rows, table, key)
-    }
-  }
-  fn restore(saved) {
-    restore_client_local_node_values_start(
-      saved,
-      first.compiled,
-      definition,
-      request,
-      publication,
-      installed,
-      None,
-      Some(saved.policy.retention),
-      read_restored,
-      (_, _, _) => Ok(()),
-      "foreign",
-    )
-  }
-  let fresh = restore(observed).unwrap()
-  source_rows.val = Some(
-    inventory_row(acquisition.key, b"unexpected acquisition"),
+  verify_original_debug_observation(observe(reserved_rows).unwrap())
+  let accepted = prepare_client_first_run_ready_mutation(
+    reference,
+    intent,
+    (request, definition_cid, row.revision),
+    preparing.revision,
+    InitializeSavedObservation,
+  ).unwrap()
+  reserved_rows[3] = (
+    accepted.target.namespace_name,
+    inventory_row(
+      accepted.target.key,
+      accepted.body,
+      revision=accepted.successor_revision(),
+    ),
   )
-  assert_true(restore(observed) is Err(Observation("foreign")))
-  source_rows.val = None
-  fn reserve(pending) {
-    prepare_client_local_node_values_start_step(
-      pending,
-      request,
-      true,
-      publication,
-      read_restored,
-      _ => Ok(()),
-      _ => Ok(()),
-      (_, _, _) => Ok(()),
-      "foreign",
-    ).unwrap()
-  }
-  let reservation = reserve(fresh)
-  assert_false(reservation.retained_reservation())
-  let (_, before, body) = client_local_node_values_start_step_rows(reservation)
-  let reserved_row = { ..before, revision: before.revision + 1L, body, }
-  restored_rows[1] = ("client_runs", reserved_row)
-  let cold_original = observe(restored_rows).unwrap()
-  let cold = restore(cold_original).unwrap()
-  let same_reservation = reserve(cold)
-  assert_true(
-    observe_client_local_node_values_start_step(
-      same_reservation,
-      reference,
-      read_restored,
-      _ => Ok(()),
-      "foreign",
-    )
-    is Ok(_),
-  )
-  verify_original_debug_observation(cold_original)
-  assert_true(same_reservation.retained_reservation())
-  let (_, unchanged_row, unchanged_body) = client_local_node_values_start_step_rows(
-    same_reservation,
-  )
-  assert_eq(unchanged_row.revision, reserved_row.revision)
-  assert_eq(unchanged_body, reserved_row.body)
+  verify_saved_request_cancellation_transfer(first, reserved_rows)
   assert_true(observed.support() is None)
   assert_true(observed.model_original_retirement_preimage() is None)
   assert_true(task_funding.is_empty())

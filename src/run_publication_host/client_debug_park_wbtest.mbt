@@ -29,20 +29,6 @@ fn verify_original_debug_observation(
     "{\"executionProfile\":\"debug\",\"input\":{\"text\":\"SELECT 1\"},\"kind\":\"aql\",\"parameters\":null}",
     4096, 64, 8,
   ).unwrap()
-  let record = { ..reserved.snapshot.record, intent, }
-  let submission = {
-    ..reserved.snapshot.submission,
-    body: client_submitted_intent_journal_row_body(
-      client_submission_reference_record_wire(reference),
-      intent,
-      run_admission=record.run_admission,
-    ).unwrap(),
-  }
-  let saved = {
-    ..reserved,
-    snapshot: { ..reserved.snapshot, record, submission, },
-  }
-  assert_true(client_local_saved_values_resume(saved) is None)
   let deadline = prepare_client_request_lookup_deadline(
     reference,
     run.request,
@@ -124,15 +110,6 @@ fn verify_original_debug_observation(
     )
     is Err(CombinedDebugResumeExpired),
   )
-  let saved_park = {
-    ..saved,
-    original: { ..saved.original, run: parked, },
-    snapshot: {
-      ..saved.snapshot,
-      run: Some({ ..row, revision: parked_revision, body, }),
-    },
-  }
-  assert_true(client_local_saved_values_resume(saved_park) is None)
   let clock_reads = Ref(0)
   let at = client_debug_park_timestamp(created).unwrap()
   let expires = client_debug_park_timestamp(original_park.expires_at).unwrap()
