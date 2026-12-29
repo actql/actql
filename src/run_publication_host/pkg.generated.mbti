@@ -3901,6 +3901,8 @@ pub fn restore_client_effect_run_target_selections(ClientEffectRunMaterials) -> 
 
 pub fn restore_client_infer_call_scope(ClientInferSavedCallScope, @execution_relation.CompletedOutput, @execution_relation.CompletedRelationExportReceipt, sources? : ClientInferComposedSources?, result_inputs? : Array[ClientInferResultArtifactInput]) -> Result[ClientInferCallScope, ClientInferCallScopeIssue]
 
+pub fn restore_client_invocation_source_evidence(String, Int32, Int32, Int32, (Int64) -> Bool raise?) -> @run_publication.RunEvidenceValue? raise?
+
 pub fn restore_client_native_local_historical_scalar_runtime_pair_metadata(Bytes, ClientNativeLocalRuntime, ClientNativeLocalRuntime) -> Result[ClientNativeLocalScalarRuntimePair, ClientNativeLocalScalarRuntimePairIssue]
 
 pub fn restore_client_native_local_scalar_runtime_pair(Bytes, ClientNativeLocalRuntime, ClientNativeLocalRuntime, ClientLocalProductAssets, ClientLocalProductAssets) -> Result[ClientNativeLocalScalarRuntimePair, ClientNativeLocalScalarRuntimePairIssue]

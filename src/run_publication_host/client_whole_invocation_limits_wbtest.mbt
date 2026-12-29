@@ -100,6 +100,16 @@ test "Whole invocation reuses the same sealed 256 report bytes from its original
   let source = original_source_listing_fixture(original, logical)
   let needed = client_invocation_source_metadata_growth([source], 65536, 8192).unwrap()
   assert_true(needed > 0L)
+  let wire = @publication.run_evidence_value_json(source)
+  let restore = (budget, depth) => {
+    restore_client_invocation_source_evidence(wire, 65536, 8192, depth, extra => {
+      extra == needed && extra <= budget
+    })
+  }
+  let saved = restore(needed, 64).unwrap()
+  assert_eq(@publication.run_evidence_value_json(saved), wire)
+  assert_true(restore(needed - 1L, 64) is None)
+  assert_true(restore(needed, 1) is None)
   let policy = prepared_client_publication_data_policy_cid(prepared).unwrap()
   let issue = (evidence, retained) => {
     issue_client_compiled_whole_source_invocation(
@@ -120,7 +130,7 @@ test "Whole invocation reuses the same sealed 256 report bytes from its original
       retained_source_metadata=retained,
     )
   }
-  let (observation, _) = issue(source, needed).unwrap()
+  let (observation, _) = issue(saved, needed).unwrap()
   assert_true(
     @publication.run_evidence_value_json(observation).contains(
       @publication.run_evidence_value_identity(source),

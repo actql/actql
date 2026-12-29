@@ -275,17 +275,17 @@ fn NativeLocalFileEffectWork::prepare_model_effect_row_source(
 ///|
 // The Model's existing Read retains the sealed Source alongside its other
 // admitted evidence. It stays charged through the source-Unit handoff.
-fn NativeLocalEffectModelRead::retain_source_metadata(
+fn NativeLocalEffectModelRead::reserve_source_metadata(
   self : Self,
   work : NativeLocalFileEffectWork,
+  additional : Int64,
 ) -> Unit raise NativeLocalFileEffectModelIssue {
-  let wire = work.first._retained_models[0]._retained_limits.identity.wire
-  guard @host.client_invocation_source_metadata_growth(
-      self.observations,
-      wire.max_bytes,
-      wire.max_nodes,
+  guard @execution.checked_preparation_add_product(
+      self.retained_source_metadata,
+      additional,
+      1L,
     )
-    is Some(additional) &&
+    is Some(total) &&
     @execution.checked_preparation_add_product(self.retained, additional, 1L)
     is Some(retained) &&
     @execution.checked_preparation_add_product(self.execution, additional, 1L)
@@ -293,5 +293,5 @@ fn NativeLocalEffectModelRead::retain_source_metadata(
     refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   }
   self.grow(work, retained, execution)
-  self.retained_source_metadata = additional
+  self.retained_source_metadata = total
 }

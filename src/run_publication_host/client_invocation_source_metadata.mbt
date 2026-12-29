@@ -17,13 +17,8 @@ pub fn client_invocation_source_metadata_growth(
       is Some((bytes, nodes, _)) else {
       return None
     }
-    let extra_bytes = Int32::max(bytes - max_wire_bytes, 0)
-    let extra_nodes = Int32::max(nodes - max_nodes, 0)
-    guard client_protocol_metadata_construction_bytes(
-        extra_bytes,
-        extra_nodes.to_int64(),
-      )
-      is Some((additional, _)) &&
+    guard invocation_source_growth(bytes, nodes, max_wire_bytes, max_nodes)
+      is Some(additional) &&
       @execution.checked_preparation_add_product(total, additional, 1L)
       is Some(next) else {
       return None
@@ -50,4 +45,55 @@ fn client_invocation_source_metadata_fits(
       input, max_wire_bytes, max_nodes, max_depth,
     )
   })
+}
+
+///|
+fn invocation_source_growth(
+  bytes : Int32,
+  nodes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+) -> Int64? {
+  client_protocol_metadata_construction_bytes(
+    Int32::max(bytes - max_bytes, 0),
+    Int32::max(nodes - max_nodes, 0).to_int64(),
+  ).map(cost => cost.0)
+}
+
+///|
+/// The original Store has already admitted the bounded Source holding. Scan
+/// its sealed wire without constructing the tree, then charge the same Read
+/// for the excess over the live issuer's allowance before admitting its CID.
+pub fn restore_client_invocation_source_evidence(
+  wire : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  reserve : (Int64) -> Bool raise?,
+) -> @publication.RunEvidenceValue? raise? {
+  let limit = @publication.SourceCapture.limit()
+  guard max_bytes > 0 &&
+    max_nodes > 0 &&
+    max_depth > 0 &&
+    client_journal_nested_json_preflight(
+      wire,
+      max_input_bytes=limit,
+      max_nodes=limit,
+      max_depth~,
+    )
+    is Some((bytes, _, nodes, _)) &&
+    invocation_source_growth(bytes, nodes, max_bytes, max_nodes) is Some(extra) &&
+    reserve(extra) &&
+    @publication.admit_run_evidence_value(
+      "source_evidence",
+      wire,
+      Int32::max(bytes, max_bytes),
+      Int32::max(nodes, max_nodes),
+      max_depth,
+    )
+    is Ok(value) &&
+    @publication.run_evidence_value_json(value) == wire else {
+    return None
+  }
+  Some(value)
 }

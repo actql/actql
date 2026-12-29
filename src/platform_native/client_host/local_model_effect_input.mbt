@@ -162,6 +162,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
     @host.prepared_client_effect_computation_graph(prepared),
   )
   let originals : Array[@host.ClientInferSourceOriginal] = []
+  let limits = self.first._retained_models[0]._retained_limits.identity.wire
   let mut borrowed = 0
   for index in 0..<count {
     guard @host.client_direct_acquisition_occurrence_at(direct, index)
@@ -169,7 +170,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
       refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
     }
     if restored.get(index) is Some(saved) {
-      let limits = self.first._retained_models[0]._retained_limits.identity.wire
       guard saved.task == task &&
         physical_equal(saved.ledger, ledger) &&
         saved.matches_plan(plan, index) &&
@@ -201,14 +201,17 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
         .map_err(issue => NativeLocalEffectSourceIdentityIssue::Logical(issue))
         .require_model_effect_source_identity()
       guard @publication.run_evidence_value_json(logical) == saved.logical &&
-        @publication.admit_run_evidence_value(
-          "source_evidence",
+        @host.restore_client_invocation_source_evidence(
           saved.evidence,
           limits.max_bytes,
           limits.max_nodes,
           limits.max_depth,
+          extra => {
+            held.reserve_source_metadata(self, extra)
+            true
+          },
         )
-        is Ok(observation) else {
+        is Some(observation) else {
         refuse_model_effect_input("LocalOriginalModelSourceEvidenceUnavailable")
       }
       held.logicals.push(logical)
@@ -315,7 +318,17 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   guard borrowed == catalog.length() else {
     refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
   }
-  held.retain_source_metadata(self)
+  if restored.is_empty() {
+    guard @host.client_invocation_source_metadata_growth(
+        held.observations,
+        limits.max_bytes,
+        limits.max_nodes,
+      )
+      is Some(extra) else {
+      refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+    }
+    held.reserve_source_metadata(self, extra)
+  }
   let keyed = self.lookup.map(lookup => {
     @host.issue_client_keyed_lookup_observation(lookup, authority, completed_at).unwrap_or_else(() => {
         refuse_model_effect_input(
