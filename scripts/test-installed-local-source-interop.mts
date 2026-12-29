@@ -60,7 +60,8 @@ const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra]
 const splitListing =
   selection === '--project-file-store-inventory' && (extra[0] === 'cli-51-50' || extra[0] === 'sdk-51-50')
     ? extra[0] : undefined;
-assert(duckdbLibrary && (splitListing ? extra.length === 1 : extra.length === 0) &&
+const queryCapture = selection === '--project-file-store-inventory' && extra[0] === 'cli-query-capture';
+assert(duckdbLibrary && (splitListing || queryCapture ? extra.length === 1 : extra.length === 0) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' ||
@@ -68,7 +69,8 @@ assert(duckdbLibrary && (splitListing ? extra.length === 1 : extra.length === 0)
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
-    selection === '--project-file-store' || splitListing || selection === '--adopted-dependent-model-reply-loss' ||
+    selection === '--project-file-store' || splitListing || queryCapture ||
+    selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
@@ -4633,10 +4635,11 @@ try {
     await checkTerminalSerializationCapacity();
   } else if (selection === '--initial-fragment-work-refusal') {
     await checkInitialFragmentWorkRefusal();
-  } else if (splitListing) {
+  } else if (splitListing || queryCapture) {
     await checkInstalledProjectFileStore({artifact, consumer, platformPackage, cli, report,
-      root: join(scratch.path, splitListing),
-      splitListingEntry: splitListing === 'cli-51-50' ? 'cli' : 'sdk'});
+      root: join(scratch.path, splitListing ?? 'cli-query-capture'),
+      splitListingEntry: splitListing ? (splitListing === 'cli-51-50' ? 'cli' : 'sdk') : undefined,
+      queryCapture});
   } else if (selection === '--project-file-store') {
     const root = join(scratch.path, 'project-file-store');
     const installed = {artifact, consumer, platformPackage, cli, report};
@@ -4677,6 +4680,6 @@ try {
   const evidence = JSON.stringify(report, null, 2) + '\n';
   await writeFile(join(scratch.path, 'report.json'), evidence);
   const inventoryReport = process.env.ACTQL_TEST_PROJECT_FILE_STORE_REPORT;
-  if (splitListing && inventoryReport) await writeFile(inventoryReport, evidence, {flag: 'wx'});
+  if ((splitListing || queryCapture) && inventoryReport) await writeFile(inventoryReport, evidence, {flag: 'wx'});
   console.log(join(scratch.path, 'report.json'));
 }

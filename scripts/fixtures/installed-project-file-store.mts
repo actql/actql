@@ -13,13 +13,15 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSource
   from './native-local-adoption.mjs';
 import {
   projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance,
-  projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17, projectFileStoreRows101,
+  projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17, projectFileStoreQueryCapture,
+  projectFileStoreRows101,
 } from './project-file-store-inventory-cases.mjs';
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
   observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreLedger,
   observeProjectFileStoreSealedPayloadBytes,
 } from './project-file-store-ledger-observation.mjs';
+import {observeProjectEffectDependencies} from './project-effect-dependency-observation.mjs';
 
 const sdkStorePhase = String.raw`
 import assert from 'node:assert/strict';
@@ -309,12 +311,14 @@ export async function checkInstalledProjectFileStore(
     consumer: string; cli: string; report: object[];
     publicationCapacityCase?: {entry: 'cli' | 'sdk'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'};
     splitListingEntry?: 'cli' | 'sdk';
+    queryCapture?: boolean;
   },
 ) {
   const one = projectFileStoreMember1();
   const capacityCase = options.publicationCapacityCase;
   const splitListingEntry = options.splitListingEntry;
-  assert(!(capacityCase && splitListingEntry));
+  const queryCapture = options.queryCapture;
+  assert([capacityCase, splitListingEntry, queryCapture].filter(Boolean).length <= 1);
   const claimCut = capacityCase?.boundary === 'claim-cut';
   const capacityRefusal = capacityCase !== undefined && capacityCase.boundary !== 'exact';
   // The existing one-row generated result has 1,626 bytes in its public codec.
@@ -322,9 +326,10 @@ export async function checkInstalledProjectFileStore(
   const ordinary = [one, projectFileStoreMembers2(), projectFileStoreMembers17(),
     projectFileStoreEmptyContent(), {...one, name: one.name + '-conflict', conflict: true},
     {...one, name: one.name + '-without-write', refuse: true}];
-  const cases = splitListingEntry ? [projectFileStoreRows101(true)] : capacityCase ? [one] : ordinary;
+  const cases = queryCapture ? [projectFileStoreQueryCapture()] : splitListingEntry ? [projectFileStoreRows101(true)]
+    : capacityCase ? [one] : ordinary;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
-  const selectedEntry = capacityCase?.entry ?? splitListingEntry;
+  const selectedEntry = queryCapture ? 'cli' : capacityCase?.entry ?? splitListingEntry;
   for (const entry of selectedEntry ? [selectedEntry] : ['cli', 'sdk'] as const) {
     for (const authored of cases) {
       const conflict = 'conflict' in authored;
@@ -409,6 +414,24 @@ export async function checkInstalledProjectFileStore(
       if (listing) options.report.push({case: authored.name, entry, stage: 'before-approval',
         runId: waiting.run_id, successfulStores: beforeApproval.successfulStores,
         publicationBytes: observeProjectFileStoreSealedPayloadBytes(directory)});
+      if (queryCapture) {
+        const {snapshot} = await observeProjectEffectDependencies(directory, ref, nativeSourceResultStore.capacityBytes);
+        assert(snapshot.entries.some(({kind}) => kind === 'acquisition_attempt_receipt'));
+        const listingEvidence = snapshot.entries.filter(({kind}) => kind === 'source_evidence')
+          .map(({wire}) => JSON.parse(wire)).filter(body =>
+            body.version === 'actql-source-evidence/0.1' && body.read_mode === 'snapshot' &&
+            body.source_ref === 'connector://source/files#records');
+        assert.equal(listingEvidence.length, 1);
+        const [original] = listingEvidence;
+        assert.equal(original.ordering_evidence.stable, false);
+        assert.match(original.snapshot_ref, /^sha256:[0-9a-f]{64}$/u);
+        assert.match(original.input_logical_cid, /^sha256:[0-9a-f]{64}$/u);
+        // The unordered Whole route uses the logical input itself as the
+        // snapshot ref. The Query route uses its completed query observation.
+        assert.notEqual(original.snapshot_ref, original.input_logical_cid);
+        options.report.push({case: authored.name, entry, stage: 'query-capture',
+          queryCaptures: 1, wholeInputs: 0, runId: waiting.run_id});
+      }
       await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
         checkpoint: waiting.checkpoint.checkpoint_id, conflict, ...(capacityCase ? {capacityRefusal} : {})}), {flag: 'wx'});
       await rename(input, input + '.withheld');

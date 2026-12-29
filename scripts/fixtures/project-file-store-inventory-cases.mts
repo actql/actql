@@ -33,6 +33,22 @@ export function projectFileStoreRows101(split = false) {
     expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});
 }
 
+export function projectFileStoreQueryCapture() {
+  const original = projectFileStoreRows101();
+  const file = original.expectedFiles[0];
+  const prefix = 'WITH input_files AS (FROM LIST_FILES(source) ' +
+    "|> WHERE path = 'input-000.jsonl' |> SELECT path, size_bytes, resource, version) ";
+  return Object.freeze({
+    ...original,
+    name: 'project-file-store-query-capture',
+    source: prefix + original.source.replace('FROM LIST_FILES(source) AS f ', 'FROM input_files AS f '),
+    inputs: Object.freeze([file]),
+    expectedWrites: 1,
+    expectedFiles: Object.freeze([file]),
+    expectedProjection: Object.freeze([{path: file.path, size_bytes: Buffer.byteLength(file.body)}]),
+  });
+}
+
 function projectFileStoreMembers(count: 1 | 2 | 17, empty = false) {
   const rows = empty ? [] : [{id: 1}];
   const body = empty ? '' : '{"id":1}\n';
