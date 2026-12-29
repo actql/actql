@@ -5560,7 +5560,7 @@ fn PayloadDelivery::fund_saved_jsonl_peak(
   row : Int32,
   additional : Int64,
   byte_span : Int64,
-  nodes : Int32,
+  references : Int64,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let store = self.reader.store
   guard store.operation_original is Some(original) &&
@@ -5569,8 +5569,10 @@ fn PayloadDelivery::fund_saved_jsonl_peak(
     is Some(peak) &&
     @resources.managed_text_reference_placement(
       4L * (Int64::max(row.to_int64(), byte_span) + 1L),
-      reference_slots=2L *
-        (Int32::max(nodes, self.input_chunk_bytes).to_int64() + 1L),
+      reference_slots=Int64::max(
+        references,
+        2L * (self.input_chunk_bytes.to_int64() + 1L),
+      ),
     )
     is Some(text_span) else {
     return Err(InvalidConfiguration)
@@ -5625,14 +5627,15 @@ fn PayloadDelivery::fund_observed_jsonl_row(
       workspace.row_bytes,
       controls,
       workspace.row_bytes.to_int64(),
-      0,
+      0L,
     )
     is Err(issue) {
     return Err(issue)
   }
   guard @source.preflight_json_source_with_width(row, limits, data_keys=true)
     is Some((shape, _)) &&
-    @local.saved_jsonl_observed_row_cost(shape, limits) is Some((cost, output)) else {
+    @local.saved_jsonl_observed_row_cost(shape, limits)
+    is Some((cost, output, references)) else {
     return Err(Delivery(DeliverySerializationInvalidRow))
   }
   self.fund_saved_jsonl_peak(
@@ -5640,7 +5643,7 @@ fn PayloadDelivery::fund_observed_jsonl_row(
     workspace.row_bytes,
     cost,
     output,
-    shape.node_upper,
+    references,
   )
 }
 
@@ -5665,7 +5668,7 @@ fn PayloadDelivery::grow_delivery_row_in_scope(
           desired,
           workspace.row_bytes.to_int64(),
           desired.to_int64(),
-          0,
+          0L,
         )
       DeclaredRowNodes(nodes) =>
         self.reader.store.prepare_result_read_workspace_in_scope(

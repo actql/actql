@@ -5,7 +5,7 @@
 pub fn saved_jsonl_observed_row_cost(
   shape : @source.JsonSourceGeometry,
   limits : @source.ParseLimits,
-) -> (Int64, Int64)? {
+) -> (Int64, Int64, Int64)? {
   let nodes = Int32::min(shape.node_upper, limits.max_nodes)
   let depth = Int32::min(shape.depth_upper, limits.max_depth)
   let fields = Int32::min(shape.fields, nodes)
@@ -77,15 +77,23 @@ pub fn saved_jsonl_observed_row_cost(
       source,
       canonical.tree,
       canonical.temporary,
-    ]).bind(@execution.preparation_representation_cost)
+    ])
     is Some(decode) &&
     @execution.compose_preparation_representation([
       canonical.tree,
       writer_units,
       emitter,
-    ]).bind(@execution.preparation_representation_cost)
-    is Some(encode) else {
+    ])
+    is Some(encode) &&
+    @execution.preparation_representation_cost(decode) is Some(decode_bytes) &&
+    @execution.preparation_representation_cost(encode) is Some(encode_bytes) else {
     return None
   }
-  Some((Int64::max(decode, encode), output_bytes.to_int64() + 1L))
+  Some(
+    (
+      Int64::max(decode_bytes, encode_bytes),
+      output_bytes.to_int64() + 1L,
+      Int64::max(decode.reference_slots, encode.reference_slots),
+    ),
+  )
 }
