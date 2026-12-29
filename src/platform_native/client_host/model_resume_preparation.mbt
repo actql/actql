@@ -1488,23 +1488,17 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         authorization,
         cid,
         () => {
-          request_environment().bind(context => {
-            if settings.source_file is None && context.source is None {
-              return Ok((context.environment, None))
-            }
-            guard settings.source_file is Some(_) &&
-              context.source is Some(sources) else {
-              return Err(ModelAuthorizationSourceBindingRequired)
-            }
-            Ok((context.environment, Some(sources)))
+          request_environment().map(context => {
+            (context.environment, context.source)
           })
         },
         prepare_project_environment,
       )
     }
-    if settings.source_file is None {
-      return request_environment().bind(context => {
-        let environment = context.environment
+    request_environment().bind(context => {
+      // An unused Project still contributes declarations to Check. Only a
+      // selected Project contributes a document to the approval binding.
+      let checked_environment = environment => {
         let selected = match self.project_source_selection_in_original_read() {
           Ok(value) => value
           Err(issue) => return Err(ModelAuthorizationAdoption(issue))
@@ -1528,48 +1522,49 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
             )
             .map(project => project.map(value => value.check.environment))
         }
-        check
-        .map_err(_ => ModelAuthorizationBindingUnavailable)
-        .bind(project => {
-          let base = project.unwrap_or(environment)
-          prepare_project_environment(selected, base).bind(http => {
-            let check = http.unwrap_or(base)
+        return check
+          .map_err(_ => ModelAuthorizationBindingUnavailable)
+          .bind(project => {
+            let base = project.unwrap_or(environment)
+            prepare_project_environment(selected, base).map(http => {
+              http.unwrap_or(base)
+            })
+          })
+      }
+      let bind = (environment, files) => {
+        let selection = if !@host.prepared_client_has_checked_sources(prepared) {
+          Ok(NoInput)
+        } else {
+          let sites = match self.recovered_model_site_descriptions(context) {
+            Ok(value) => value
+            Err(issue) => return Err(ModelAuthorizationAdoption(issue))
+          }
+          let catalog = file.input_catalog(files, sites, context.source)
+          if saved.effect is Some(_) {
+            checked_effect_approval_sources(prepared, catalog)
+          } else {
+            guard catalog.model_inputs(prepared) is Some(input) else {
+              return Err(ModelAuthorizationSourceBindingRequired)
+            }
+            Ok(input.approval)
+          }
+        }
+        selection
+        .bind(input => input.approval_origin(None))
+        .bind(origin => {
+          let checked = match origin {
+            WithoutInstallation => checked_environment(environment)
+            InstalledSelection(_) | ProjectModelSelection(_) => Ok(environment)
+          }
+          checked.bind(check => {
             self.model_approval_for_input_in_original_read(
-              settings,
-              authorization,
-              check,
-              WithoutInstallation,
+              settings, authorization, check, origin,
             )
           })
         })
-      })
-    }
-    request_environment().bind(context => {
-      guard context.source is Some(sources) else {
-        return Err(ModelAuthorizationSourceBindingRequired)
       }
-      let bind = (environment, files) => {
-        let sites = match self.recovered_model_site_descriptions(context) {
-          Ok(value) => value
-          Err(issue) => return Err(ModelAuthorizationAdoption(issue))
-        }
-        let catalog = file.input_catalog(files, sites, Some(sources))
-        let input = if saved.effect is Some(_) {
-          match checked_effect_approval_sources(prepared, catalog) {
-            Ok(value) => value.effect_origin(None)
-            Err(issue) => return Err(issue)
-          }
-        } else {
-          guard catalog.model_inputs(prepared) is Some(selection) else {
-            return Err(
-              NativeLocalModelApprovalIssue::ModelAuthorizationSourceBindingRequired,
-            )
-          }
-          ModelApprovalOrigin::InstalledSelection(selection.approval)
-        }
-        self.model_approval_for_input_in_original_read(
-          settings, authorization, environment, input,
-        )
+      guard context.source is Some(sources) else {
+        return bind(context.environment, None)
       }
       self.with_model_declarations(
         sources,

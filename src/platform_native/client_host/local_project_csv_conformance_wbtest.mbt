@@ -596,11 +596,43 @@ async fn check_project_csv_acquisition(
         @checked.checking_environment_cid(actual),
       )
     }
-    let catalog = request.input_catalog(files, None, None)
-    let saved = restored.input_catalog(files, None, None)
-    let only = catalog
-      .model_inputs(prepare("SELECT id FROM fixture.records"))
-      .unwrap()
+    // A physical reader alone cannot supply an approval original.
+    let file_only = prepare("SELECT id FROM fixture.records")
+    let missing = request
+      .input_catalog(files, None, None)
+      .model_inputs(file_only)
+    assert_true(missing is Some({ approval: MissingOriginal, .. }))
+    assert_true(
+      request.model_approval_input(missing, submitted)
+      is Err(ModelAuthorizationSourceBindingRequired),
+    )
+    let original = declared.declarations[0]
+    let installation = model_conformance_file_installation(
+      original,
+      "source.json",
+      "fixture",
+      path + "/records.json",
+    )
+    let installed = {
+      ..NativeLocalInstalledSources::empty(),
+      originals: [installation],
+    }
+    let selected_files = native_local_project_file_sources(
+      [{ ..original, installation: Some(installation), }],
+      None,
+    )
+    defer selected_files.retire()
+    let catalog = request.input_catalog(
+      Some(selected_files),
+      None,
+      Some(installed),
+    )
+    let saved = restored.input_catalog(
+      Some(selected_files),
+      None,
+      Some(installed),
+    )
+    let only = catalog.model_inputs(file_only).unwrap()
     let (single, origin) = request
       .model_approval_input(Some(only), submitted)
       .unwrap()
@@ -649,7 +681,7 @@ async fn check_project_csv_acquisition(
       )
       request.project_file_selection = Some(cid)
       let initial = request
-        .model_request_readers(Some(live), None, journal)
+        .model_request_readers(Some(live), Some(installed), journal)
         .unwrap()
         .unwrap()
       assert_true(

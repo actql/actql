@@ -385,7 +385,16 @@ test "adopted HTTPS inventory retains both exact Site selections" {
   )
   assert_eq(
     combined.model_approval_configuration(reversed_settings, no_direct),
-    Some(site_configuration),
+    None,
+  )
+  assert_true(no_direct.approval_origin(None) is Ok(WithoutInstallation))
+  assert_true(
+    no_direct.approval_origin(Some("unexpected"))
+    is Err(ModelAuthorizationSourceBindingRequired),
+  )
+  assert_true(
+    ordered_effect_approval_sources(1, _ => Ok(NoInput))
+    is Err(ModelAuthorizationSourceBindingRequired),
   )
   let both = ordered_effect_approval_sources(2, i => {
     Ok(Selected(1 - i, combined.originals[1 - i]))
@@ -574,34 +583,15 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   }
 
   let sites = combine_native_local_site_sources([unused, selected])
-  let file_config = (name : String, connection : String) => {
-    let connections : Json = {
-      "version": "actql-connectors/0.1",
-      "connections": Json::object(
-        Map([(connection, { "connector": "local-file" })]),
-      ),
-    }
-    let catalog : Json = {
-      "connections": Json::object(Map([(connection, file._retained_entry)])),
-    }
-    let value : Json = {
-      "version": "actql-config/0.1",
-      "native": {
-        "source": {
-          "kind": "declared_file",
-          "connections": Json::string(connections.stringify()),
-          "catalog": Json::string(catalog.stringify()),
-          "data_file": "/test/local/records.json",
-        },
-      },
-    }
-    admit_native_local_source_installation(name, value.stringify())
-  }
   let documents = {
     ..installed,
     originals: [
-      file_config("source.json", "unused"),
-      file_config("config.json", "fixture"),
+      model_conformance_file_installation(
+        file, "source.json", "unused", "/test/local/records.json",
+      ),
+      model_conformance_file_installation(
+        file, "config.json", "fixture", "/test/local/records.json",
+      ),
     ],
   }
   let declared = native_local_project_file_sources(
@@ -759,7 +749,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       contracts,
     )
     .unwrap()
-  guard rows is [(SiteRows(row), NoInput)] else {
+  guard rows is [(SiteRows(row), ProjectInput)] else {
     fail("missing original Project row")
   }
   assert_true(physical_equal(row.port.unwrap(), selected))
@@ -770,7 +760,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   let (restored, _) = shadowed.recovered_model_inputs(prepared).unwrap()
   let effect = checked_effect_approval_sources(prepared, shadowed).unwrap()
   for position in [start.approval, restored.approval, effect] {
-    assert_true(position is NoInput)
+    assert_true(position is ProjectInput)
   }
   for binding in [start, restored] {
     assert_eq(
@@ -787,7 +777,6 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   let submitted = ordered_effect_approval_sources(rows.length(), slot => {
     Ok(rows[slot].1)
   }).unwrap()
-  let standalone = { ..settings, source_file: None, source_configurations: [], }
   for catalog in [shadowed, request.input_catalog(None, None, None)] {
     let (saved, ports) = catalog.effect_sites(rows)
     assert_eq(saved, Some(project_cid))
@@ -804,8 +793,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       is Err(WholeModelFile(RecoveredFileSelection)),
     )
     for binding in [submitted, effect] {
-      guard binding.effect_origin(saved).checked(settings)
-        is Ok(ProjectModelSelection(cid)) else {
+      guard binding.approval_origin(saved) is Ok(ProjectModelSelection(cid)) else {
         fail("lost selected Project")
       }
       assert_eq(cid, project_cid)
@@ -813,11 +801,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   }
   for position in [submitted, effect] {
     assert_true(
-      position.effect_origin(None).checked(standalone)
-      is Ok(WithoutInstallation),
-    )
-    assert_true(
-      position.effect_origin(None).checked(settings)
+      position.approval_origin(None)
       is Err(ModelAuthorizationSourceBindingRequired),
     )
   }
@@ -833,7 +817,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     }
     assert_true(physical_equal(port, selected))
     assert_true(physical_equal(profile.declaration, declaration))
-    assert_true(input.position is NoInput)
+    assert_true(input.position is ProjectInput)
   }
   let duplicate = NativeLocalFileRun::new().input_catalog(
     None,
@@ -859,6 +843,11 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   assert_true(reader.effect is None)
   assert_eq(reader.scratch_bytes, 1000L)
   let original_environment = source_policy_environment(declaration~)
+  let (empty_environment, empty_origin) = request
+    .model_approval_input(None, original_environment)
+    .unwrap()
+  assert_true(physical_equal(empty_environment, original_environment))
+  assert_true(empty_origin is WithoutInstallation)
   let offered_environment = native_local_file_check_environment(
     original_environment,
     [],
@@ -896,7 +885,8 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       .model_approval_input(Some(restored), original_environment)
       .unwrap()
     let approved = effect
-      .effect_origin(None)
+      .approval_origin(None)
+      .unwrap()
       .environment(offered_environment, catalog.installed_environment)
     for selected_environment in [initial, resumed, approved] {
       assert_true(physical_equal(selected_environment, original_environment))
@@ -909,8 +899,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     for input in [start.approval, restored.approval, effect] {
       assert_true(input is Selected(1, _))
       assert_true(
-        input.effect_origin(None).checked(settings)
-        is Ok(InstalledSelection(Selected(1, _))),
+        input.approval_origin(None) is Ok(InstalledSelection(Selected(1, _))),
       )
       let (name, body) = sources
         .model_approval_configuration(settings, input)
@@ -940,15 +929,9 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       sources.input_position(view.source_ref, "foreign", profile).0
       is MissingOriginal,
     )
-    assert_eq(
-      sources.model_approval_configuration(settings, NoInput),
-      Some(sources.originals[0].original_configuration()),
-    )
+    assert_eq(sources.model_approval_configuration(settings, NoInput), None)
   }
-  assert_eq(
-    installed.model_approval_configuration(settings, NoInput),
-    Some(("source.json", primary)),
-  )
+  assert_eq(installed.model_approval_configuration(settings, NoInput), None)
   assert_true(
     NativeLocalFileRun::new()
     .input_catalog(
@@ -1104,4 +1087,35 @@ test "one installed engine document selects a unique checked contract before app
       assert_true(approval is Err(ModelAuthorizationSourceBindingRequired))
     }
   }
+}
+
+///|
+#cfg(target="js")
+fn model_conformance_file_installation(
+  file : LocalProjectMockSourceDeclaration,
+  name : String,
+  connection : String,
+  data : String,
+) -> NativeLocalSourceInstallation raise {
+  let connections : Json = {
+    "version": "actql-connectors/0.1",
+    "connections": Json::object(
+      Map([(connection, { "connector": "local-file" })]),
+    ),
+  }
+  let catalog : Json = {
+    "connections": Json::object(Map([(connection, file._retained_entry)])),
+  }
+  let value : Json = {
+    "version": "actql-config/0.1",
+    "native": {
+      "source": {
+        "kind": "declared_file",
+        "connections": Json::string(connections.stringify()),
+        "catalog": Json::string(catalog.stringify()),
+        "data_file": Json::string(data),
+      },
+    },
+  }
+  admit_native_local_source_installation(name, value.stringify())
 }

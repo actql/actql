@@ -194,7 +194,7 @@ async fn check_registered_rest_pages(
     ] {
     let catalog = request.input_catalog(None, inventory, installed)
     let approval = checked_effect_approval_sources(owner, catalog).unwrap()
-    assert_true(approval is NoInput)
+    assert_true(approval is ProjectInput)
     let direct = @host.select_client_direct_acquisition_occurrences(
       owner,
       @host.client_standard_effect_computation_limits().effects.max_work,
@@ -204,7 +204,7 @@ async fn check_registered_rest_pages(
         Some((row, position))
       })
       .unwrap()
-    guard rows is [(SiteRows(row), NoInput)] else {
+    guard rows is [(SiteRows(row), ProjectInput)] else {
       fail("expected Project REST slot")
     }
     assert_eq(row.slot, 0)
@@ -215,7 +215,7 @@ async fn check_registered_rest_pages(
     let (selection, _) = catalog.effect_sites(rows)
     assert_eq(selection, Some(cid))
     assert_true(
-      approval.effect_origin(selection) is ProjectModelSelection(actual) &&
+      approval.approval_origin(selection) is Ok(ProjectModelSelection(actual)) &&
       actual == cid,
     )
     let (binding, _) = catalog.recovered_model_inputs(owner).unwrap()

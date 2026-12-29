@@ -535,23 +535,13 @@ fn NativeLocalFileRun::model_approval_input(
   (@checked.CheckEnvironment, ModelApprovalOrigin),
   NativeLocalModelApprovalIssue,
 ] {
-  guard source is Some(input) else {
-    return Ok((environment, WithoutInstallation))
-  }
-  let origin = if input.project is Some(_) {
-    guard self.selected_project_model_source(source) is Some(cid) else {
-      return Err(ModelAuthorizationSourceBindingRequired)
-    }
-    ModelApprovalOrigin::ProjectModelSelection(cid)
-  } else {
-    InstalledSelection(input.approval)
-  }
-  Ok(
-    (
-      origin.environment(environment, input.catalog.installed_environment),
-      origin,
-    ),
-  )
+  let selected = source.map(input => input.approval).unwrap_or(NoInput)
+  selected
+  .approval_origin(self.selected_project_model_source(source))
+  .map(origin => {
+    let installed = source.bind(input => input.catalog.installed_environment)
+    (origin.environment(environment, installed), origin)
+  })
 }
 
 ///|

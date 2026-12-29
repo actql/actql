@@ -368,7 +368,7 @@ fn NativeLocalInputCatalog::effect_sites(
   self : Self,
   ordered : Array[(NativeRegisteredEffectInput, ModelApprovalSelection)],
 ) -> (String?, NativeLocalSiteInventory?) {
-  if ordered.any(input => input is (SiteRows(_), NoInput)) {
+  if ordered.any(input => input is (SiteRows(_), ProjectInput)) {
     (
       self.project_selection,
       join_native_local_site_sources(self.project, self.site),

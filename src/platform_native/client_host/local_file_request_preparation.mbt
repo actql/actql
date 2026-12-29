@@ -238,7 +238,7 @@ fn NativeLocalInputCatalog::resolve(
     }
   }
   let (position, binding) = if view is Some({ owner: Project, .. }) {
-    (NoInput, None)
+    (ProjectInput, None)
   } else {
     self.adopted
     .map(sources => {

@@ -192,23 +192,6 @@ pub(all) enum NativeLocalModelApprovalIssue {
 }
 
 ///|
-/// Use the original Account, environment and registered answering authorities
-/// of an installed source-free Run.
-fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
-  self : Self,
-  settings : LocalHostSettings,
-  original : NativeLocalModelAuthorizationOriginal,
-  environment : @checked.CheckEnvironment,
-) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
-  self.model_approval_on_selected_configuration(
-    settings,
-    original,
-    environment,
-    None,
-  )
-}
-
-///|
 /// Use the already checked SDK environment and the installed Model authority.
 /// Bind the Source selected by this Read, including an adopted Project file
 /// selection when an independent operator Source is also installed.
@@ -255,11 +238,14 @@ pub fn NativeLocalJournalCapture::submitted_effect_model_approval_in_original_re
   self
   .effect_input_positions(inputs, sources)
   .bind(selected => {
-    let origin = selected.effect_origin(inputs.project_selection)
-    self.model_submission_approval_in_original_read(
-      origin.environment(environment, inputs.installed_environment),
-      origin,
-    )
+    selected
+    .approval_origin(inputs.project_selection)
+    .bind(origin => {
+      self.model_submission_approval_in_original_read(
+        origin.environment(environment, inputs.installed_environment),
+        origin,
+      )
+    })
   })
 }
 
@@ -286,7 +272,7 @@ fn NativeLocalJournalCapture::effect_input_positions(
     }
     // A resolved row may have no operator document. Its slot and checked
     // reference still have to match before it can participate.
-    if selected is NoInput {
+    if selected is ProjectInput {
       return Ok(selected)
     }
     guard installed is Some(sources) &&
@@ -326,18 +312,17 @@ fn NativeLocalJournalCapture::model_submission_approval_in_original_read(
 }
 
 ///|
-/// A Project row does not select an installed operator document. Only an
-/// original Project policy can supply the independent Project selection.
-fn ModelApprovalSelection::effect_origin(
+/// Fold only resolved input occurrences. An empty selection has no Source
+/// document. A Project occurrence always needs its original selection.
+fn ModelApprovalSelection::approval_origin(
   self : Self,
   project : String?,
-) -> ModelApprovalOrigin {
-  if project is Some(cid) {
-    return ProjectModelSelection(cid)
-  }
-  match self {
-    NoInput => WithoutInstallation
-    Selected(_, _) | MissingOriginal => InstalledSelection(self)
+) -> Result[ModelApprovalOrigin, NativeLocalModelApprovalIssue] {
+  match (self, project) {
+    (NoInput, None) => Ok(WithoutInstallation)
+    (ProjectInput, Some(cid)) => Ok(ProjectModelSelection(cid))
+    (Selected(_, _), None) => Ok(InstalledSelection(self))
+    _ => Err(ModelAuthorizationSourceBindingRequired)
   }
 }
 
@@ -361,17 +346,6 @@ fn ModelApprovalOrigin::environment(
 }
 
 ///|
-fn ModelApprovalOrigin::checked(
-  self : Self,
-  settings : LocalHostSettings,
-) -> Result[Self, NativeLocalModelApprovalIssue] {
-  if self is WithoutInstallation && settings.source_file is Some(_) {
-    return Err(ModelAuthorizationSourceBindingRequired)
-  }
-  Ok(self)
-}
-
-///|
 fn NativeLocalJournalCapture::model_approval_for_input_in_original_read(
   self : Self,
   settings : LocalHostSettings,
@@ -379,24 +353,23 @@ fn NativeLocalJournalCapture::model_approval_for_input_in_original_read(
   environment : @checked.CheckEnvironment,
   input : ModelApprovalOrigin,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
-  input
-  .checked(settings)
-  .bind(origin => {
-    match origin {
-      ProjectModelSelection(cid) =>
-        self.project_file_model_approval_in_original_read(
-          settings, authorization, environment, cid,
-        )
-      WithoutInstallation =>
-        self.source_free_model_approval_in_original_read(
-          settings, authorization, environment,
-        )
-      InstalledSelection(input) =>
-        self.selected_source_model_approval_in_original_read(
-          settings, authorization, environment, input,
-        )
-    }
-  })
+  match input {
+    ProjectModelSelection(cid) =>
+      self.project_file_model_approval_in_original_read(
+        settings, authorization, environment, cid,
+      )
+    WithoutInstallation =>
+      self.model_approval_on_selected_configuration(
+        settings,
+        authorization,
+        environment,
+        NoDocument,
+      )
+    InstalledSelection(input) =>
+      self.selected_source_model_approval_in_original_read(
+        settings, authorization, environment, input,
+      )
+  }
 }
 
 ///|
@@ -416,8 +389,7 @@ fn NativeLocalJournalCapture::project_file_model_approval_in_original_read(
       settings,
       original,
       environment,
-      None,
-      project=Some(selection),
+      ProjectDocument(selection),
     )
   })
 }
@@ -494,8 +466,7 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
             settings,
             original,
             checked,
-            None,
-            project=Some(selection),
+            ProjectDocument(selection),
           )
         })
       })
@@ -539,6 +510,7 @@ fn[T] NativeLocalJournalCapture::with_model_declarations(
 ///|
 priv enum ModelApprovalSelection {
   NoInput
+  ProjectInput
   MissingOriginal
   Selected(Int32, NativeLocalSourceInstallation)
 }
@@ -611,6 +583,7 @@ fn NativeLocalInstalledSources::unique_input_position(
 fn ModelApprovalSelection::participating(self : Self, next : Self) -> Self {
   match (self, next) {
     (MissingOriginal, _) | (_, MissingOriginal) => MissingOriginal
+    (ProjectInput, _) | (_, ProjectInput) => ProjectInput
     (NoInput, value) | (value, NoInput) => value
     (Selected(i, _), Selected(j, _)) => if i <= j { self } else { next }
   }
@@ -627,7 +600,7 @@ fn ordered_effect_approval_sources(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    if input is MissingOriginal {
+    if input is (MissingOriginal | NoInput) {
       return Err(ModelAuthorizationSourceBindingRequired)
     }
     selected = selected.participating(input)
@@ -697,8 +670,7 @@ fn NativeLocalInstalledSources::model_positions_match(
 }
 
 ///|
-/// Keep installation order among participating originals. Effects without
-/// a direct Model input keep their original installation binding.
+/// Keep installation order among participating originals only.
 fn NativeLocalInstalledSources::model_approval_configuration(
   self : Self,
   settings : LocalHostSettings,
@@ -710,9 +682,7 @@ fn NativeLocalInstalledSources::model_approval_configuration(
     return None
   }
   match selected {
-    NoInput =>
-      self.originals.get(0).map(source => source.original_configuration())
-    MissingOriginal => None
+    NoInput | ProjectInput | MissingOriginal => None
     Selected(position, source) => {
       let original = source.original_configuration()
       guard self.originals.get(position) is Some(current) &&
@@ -747,9 +717,16 @@ fn NativeLocalJournalCapture::selected_source_model_approval_in_original_read(
       settings,
       authorization,
       environment,
-      Some(body),
+      InstalledDocument(body),
     )
   })
+}
+
+///|
+priv enum ModelApprovalDocument {
+  NoDocument
+  ProjectDocument(NativeLocalProjectSourceSelection)
+  InstalledDocument(Bytes)
 }
 
 ///|
@@ -758,8 +735,7 @@ fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
   settings : LocalHostSettings,
   original : NativeLocalModelAuthorizationOriginal,
   environment : @checked.CheckEnvironment,
-  source_body : Bytes?,
-  project~ : NativeLocalProjectSourceSelection? = None,
+  document : ModelApprovalDocument,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   guard settings.model_authorization_file == Some(original.name) else {
     return Err(ModelAuthorizationOriginalChanged)
@@ -769,12 +745,6 @@ fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
     Ok(_) => return Err(ModelAuthorizationOriginalChanged)
     Err(issue) => return Err(ModelAuthorizationAdoption(issue))
   }
-  let selected = if project is Some(_) {
-    source_body is None
-  } else {
-    (settings.source_file is None) == (source_body is None)
-  }
-  guard selected else { return Err(ModelAuthorizationSourceBindingRequired) }
   let account = match self.configuration_in_original_read() {
     Ok(account) => account
     Err(issue) => return Err(ModelAuthorizationAdoption(issue))
@@ -787,13 +757,12 @@ fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
     Ok(scope) => scope
     Err(issue) => return Err(ModelAuthorizationAdoption(issue))
   }
-  let (source_configuration_cid, realization_key) = match
-    (project, source_body) {
-    (Some(selection), _) =>
+  let (source_configuration_cid, realization_key) = match document {
+    ProjectDocument(selection) =>
       (Some(selection.selection_cid), "project-file-values")
-    (_, Some(body)) =>
+    InstalledDocument(body) =>
       (Some("sha256:" + @sha.hex(body)), "declared-file-values")
-    _ => (None, "source-free-values")
+    NoDocument => (None, "source-free-values")
   }
   guard @host.client_checkpoint_installation_resume_binding({
       owner_principal: settings.principal,
