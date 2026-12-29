@@ -585,6 +585,62 @@ pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_re
 }
 
 ///|
+fn[A] NativeLocalJournalCapture::with_original_model_http_task(
+  self : Self,
+  configuration : NativeModelHttpConfiguration,
+  task : @environment.ModelTaskContract,
+  read : (NativeLocalSelectedFile, NativeClientJournalOperationAccess) -> Result[
+    Result[A, NativeClientModelHttpIssue],
+    NativeLocalAdoptionIssue,
+  ],
+) -> Result[A, NativeClientModelHttpIssue] {
+  guard physical_equal(configuration.capture, self) &&
+    @environment.model_task_identity(task).2 == configuration.task_cid() &&
+    configuration.execution_file is Some(name) else {
+    return Err(ForeignOriginal)
+  }
+  self
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard physical_equal(host.session.settings, configuration.settings) &&
+      configuration.settings.files.iter().find_first(file => file.name == name)
+      is Some(materials) else {
+      return Err(CustodyLost)
+    }
+    read(materials, operations)
+  })
+  .map_err(issue => NativeClientModelHttpIssue::Original(issue))
+  .bind(value => value)
+}
+
+///|
+/// Check the selected Task's adopted execution and dependencies before any
+/// transport or credential is opened.
+pub fn NativeLocalJournalCapture::check_original_model_http_task_in_original_read(
+  self : Self,
+  task : @environment.ModelTaskContract,
+  configurations : Array[NativeModelHttpConfiguration],
+  limits : @environment.ModelTaskLimits,
+) -> Bool {
+  guard select_native_model_http_task_configuration(task, configurations)
+    is Some(index) else {
+    return false
+  }
+  self.with_original_model_http_task(configurations[index], task, (
+    materials,
+    operations,
+  ) => {
+    read_original_model_execution_materials(
+      materials,
+      task,
+      limits,
+      operations,
+      None,
+    ).map(result => result.map(_ => ()))
+  })
+  is Ok(_)
+}
+
+///|
 /// Bind nonsecret material from this same adoption to the checked occurrence.
 /// The existing Common readers own Task identity and dependency verification.
 pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
@@ -595,17 +651,13 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
   original~ : NativeModelHttpExecution? = None,
   saved~ : @environment.ModelExecutionContract? = None,
 ) -> Result[NativeModelHttpExecution, NativeClientModelHttpIssue] {
-  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) &&
-    physical_equal(configuration.capture, self) &&
-    @environment.model_task_identity(task).2 == configuration.task_cid() &&
-    configuration.execution_file is Some(name) else {
+  guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
     return Err(ForeignOriginal)
   }
-  self
-  .with_current_adoption_material_in_original_read((host, _, operations) => {
-    if !physical_equal(host.session.settings, configuration.settings) {
-      return Err(CustodyLost)
-    }
+  self.with_original_model_http_task(configuration, task, (
+    materials,
+    operations,
+  ) => {
     if original is Some(original) {
       if !physical_equal(original.configuration, configuration) {
         return Ok(Err(NativeClientModelHttpIssue::ForeignOriginal))
@@ -660,12 +712,6 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       }
       return Ok(Ok({ ..original, occurrence, contract, dependencies, }))
     }
-    guard configuration.settings.files
-      .iter()
-      .find_first(file => file.name == name)
-      is Some(materials) else {
-      return Err(CustodyLost)
-    }
     read_original_model_execution_materials(
       materials, task, limits, operations, saved,
     ).map(result => {
@@ -675,8 +721,6 @@ pub fn NativeLocalJournalCapture::prepare_model_http_execution_in_original_read(
       })
     })
   })
-  .map_err(issue => NativeClientModelHttpIssue::Original(issue))
-  .bind(value => value)
 }
 
 ///|
@@ -780,7 +824,7 @@ pub fn select_native_model_http_configuration(
 ///|
 /// Select the installed configuration for the same checked Task before any
 /// execution or transport admission.
-pub fn select_native_model_http_task_configuration(
+fn select_native_model_http_task_configuration(
   task : @environment.ModelTaskContract,
   configurations : Array[NativeModelHttpConfiguration],
 ) -> Int32? {

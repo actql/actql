@@ -637,8 +637,6 @@ pub fn select_native_local_registered_effect_inputs(NativeLocalPackagedRuntime, 
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
-pub fn select_native_model_http_task_configuration(@check_environment.ModelTaskContract, Array[NativeModelHttpConfiguration]) -> Int32?
-
 pub fn validate_registered_sdk_configuration(RegisteredSdkGenerationOptions, RegisteredSdkBudgetOptions, (Int32, Int32, Int32, Int32)) -> Result[Unit, RegisteredSdkConfigurationIssue]
 
 pub fn validate_registered_sdk_generation_overrides(Int32, Int64, (Int32) -> RegisteredSdkGenerationOverride) -> Bool
@@ -3346,6 +3344,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(Self,
 pub fn NativeLocalJournalCapture::cancel_installed_request_in_original_read(Self, String, (String, () -> Bytes?)?, retain_review? : (NativeCancelledCheckpoint, @client_local_host.ClientLocalRunInstallationData) -> Unit) -> Result[String?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::check_current(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::check_current_in_original_read(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::check_original_model_http_task_in_original_read(Self, @check_environment.ModelTaskContract, Array[NativeModelHttpConfiguration], @check_environment.ModelTaskLimits) -> Bool
 pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(Self, @run_publication_host.ClientRequestIdentity, String, String, () -> Bool, (NativeClientWorkFirstStart) -> Unit, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
 pub fn[Work, Issue] NativeLocalJournalCapture::claim_original_model_work(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, () -> String, (@run_publication_host.ClientModelResumePreparationOriginal) -> Result[NativeOriginalModelResumeSelection[Work], Issue], (NativeLocalAdoptionIssue) -> Issue, lease_ms? : Int64, configured_reviewer? : (String, () -> Bytes?)?) -> Result[(Work, NativeOriginalModelContinuation), Issue]
 pub fn NativeLocalJournalCapture::close(Self) -> NativeLocalJournalCaptureReply

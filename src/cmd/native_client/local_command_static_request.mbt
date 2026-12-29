@@ -363,8 +363,9 @@ fn LocalCheckContext::check_static_model_tasks(
         models
       }
     }
-    @local_host.select_native_model_http_task_configuration(task, selected)
-    is Some(_)
+    capture.check_original_model_http_task_in_original_read(
+      task, selected, limits,
+    )
   })
 }
 

@@ -569,8 +569,9 @@ fn InstalledLocalCheckWork::check_static_model_tasks(
         read
       }
     }
-    @installed_host.select_native_model_http_task_configuration(task, selected)
-    is Some(_)
+    journal.check_original_model_http_task_in_original_read(
+      task, selected, limits,
+    )
   })
   guard journal.suspend_original_read_for_preparation() is Ok(_) &&
     self.scope.enter() is Ok(_) else {
