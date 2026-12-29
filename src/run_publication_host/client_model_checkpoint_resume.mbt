@@ -982,7 +982,6 @@ fn retain_model_resume_pre_dispatch_refusal(
       update,
       run: row,
       run_revision: revision,
-      owner: None,
     })
     guard write.mutations is [checkpoint] && plan.mutations is [_, terminal] else {
       return Err(InvalidOriginal)

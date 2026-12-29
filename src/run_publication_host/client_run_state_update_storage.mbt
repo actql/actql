@@ -4,7 +4,6 @@ struct ClientRunStateStorageUpdate {
   update : ClientSavedRunStateUpdate
   run : ClientJournalPhysicalRow
   run_revision : Int64
-  owner : ClientJournalPhysicalExactRow?
 }
 
 ///|
@@ -18,10 +17,6 @@ pub fn prepare_client_run_state_storage_update(
   manifest : @publication.PublicationContract?,
   state_wire : String,
   fund : (Int64, Int64) -> Bool,
-  settle~ : ((ClientSavedSubmissionSnapshot) -> Result[
-    ClientLocalNodeValuesSettledOwner,
-    ClientSavedRunStateUpdateIssue,
-  ])? = None,
   project_control~ : Bool = false,
   confirm_unclaimed_start~ : Bool = false,
   observe_current_time~ : Bool = false,
@@ -33,13 +28,6 @@ pub fn prepare_client_run_state_storage_update(
   }
   guard current.run is Some(run) && current.inspection is Some(original) else {
     return Err(OriginalUnavailable)
-  }
-  if settle is Some(observe_stop) {
-    return observe_stop(current).bind(stopped => {
-      prepare_client_run_state_storage_stop(
-        current, stopped, manifest, state_wire, fund,
-      ).map(update => Some(update))
-    })
   }
   guard client_saved_status_update_construction_capacity(current, state_wire)
     is Some((retained, working)) &&
@@ -86,9 +74,7 @@ pub fn prepare_client_run_state_storage_update(
     fund_submitted_row=Some(fund_saved_run_state_row(current, fund)),
     observe_current_time~,
     control~,
-  ).map(update => {
-    Some({ update, run, run_revision: run.revision, owner: None, })
-  })
+  ).map(update => Some({ update, run, run_revision: run.revision, }))
 }
 
 ///|
@@ -141,61 +127,8 @@ fn client_run_state_storage_retained_control(
 }
 
 ///|
-/// A first confirmed stop uses the same canonical state encoder, together
-/// with the exact unchanged Run bytes and its next physical control revision.
-pub fn prepare_client_run_state_storage_stop(
-  current : ClientSavedSubmissionSnapshot,
-  stopped : ClientLocalNodeValuesSettledOwner,
-  manifest : @publication.PublicationContract?,
-  state_wire : String,
-  fund : (Int64, Int64) -> Bool,
-) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
-  guard current.run is Some(run) &&
-    run.key == stopped.run.key &&
-    run.revision == stopped.run.revision &&
-    run.body == stopped.run.body &&
-    current.submission.key == stopped.submission.key &&
-    current.submission.revision == stopped.submission.revision &&
-    current.submission.body == stopped.submission.body &&
-    current.inspection is Some(original) &&
-    run.revision <= 2147483647L else {
-    return Err(OriginalUnavailable)
-  }
-  guard client_saved_status_update_construction_capacity(current, state_wire)
-    is Some((retained, working)) &&
-    fund(retained, working) else {
-    return Err(Encoding(CapacityExceeded))
-  }
-  if stopped.advance && run.revision == 2147483647L {
-    return Err(RevisionExhausted)
-  }
-  let revision = if stopped.advance { run.revision + 1L } else { run.revision }
-  let control : @publication.RunControlFacts = {
-    revision: revision.to_int(),
-    cancellation_requested: original.cancellation_head is Some(_),
-    physically_unstarted: false,
-    pre_dispatch_failure_confirmed: false,
-    physical_close_confirmed: true,
-  }
-  prepare_client_run_state_update_body(
-    current,
-    original.request,
-    original.definition,
-    manifest,
-    state_wire,
-    fund_submitted_row=Some(fund_saved_run_state_row(current, fund)),
-    control=Some(control),
-  ).bind(update => {
-    if stopped.advance && update.revision == update.prior_revision {
-      return Err(OriginalUnavailable)
-    }
-    Ok({ update, run, run_revision: revision, owner: stopped.owner, })
-  })
-}
-
-///|
-/// A regular state observation guards the Run. A first confirmed local
-/// stop advances the Run and state together and leaves the owner immutable.
+/// A regular state observation guards the Run and Submission. A writer that
+/// has confirmed an execution outcome can advance both in the same plan.
 pub fn client_run_state_storage_update_plan(
   value : ClientRunStateStorageUpdate,
 ) -> ClientJournalPhysicalWritePlan {
@@ -211,10 +144,6 @@ pub fn client_run_state_storage_update_plan(
       revision: update.prior_revision,
       body: update.prior_body,
     },
-  }
-  let guards : FixedArray[ClientJournalPhysicalExactRow] = match value.owner {
-    Some(owner) => [run, submitted, owner]
-    None => [run, submitted]
   }
   let advance_run : ClientJournalPhysicalMutation? = if value.run_revision >
     value.run.revision {
@@ -245,7 +174,7 @@ pub fn client_run_state_storage_update_plan(
     (Some(change), None) | (None, Some(change)) => [change]
     (None, None) => []
   }
-  { guards, mutations, exact_replacement: None, }
+  { guards: [run, submitted], mutations, exact_replacement: None, }
 }
 
 ///|
@@ -254,7 +183,6 @@ pub fn client_run_state_storage_update_plan(
 pub fn confirm_client_run_state_storage_update(
   value : ClientRunStateStorageUpdate,
   read_current : () -> ClientSavedSubmissionSnapshot,
-  confirm_owner~ : ((ClientJournalPhysicalExactRow) -> Bool)? = None,
 ) -> Result[String, ClientSavedRunStateUpdateIssue] {
   let current = read_current()
   guard current.run is Some(run) &&
@@ -262,11 +190,6 @@ pub fn confirm_client_run_state_storage_update(
     run.revision == value.run_revision &&
     run.body == value.run.body else {
     return Err(OriginalUnavailable)
-  }
-  if value.owner is Some(owner) {
-    guard confirm_owner is Some(confirm) && confirm(owner) else {
-      return Err(OriginalUnavailable)
-    }
   }
   confirm_client_saved_run_state_update(value.update, current)
 }
@@ -389,7 +312,6 @@ fn prepare_client_unstarted_run_failure_state(
             update,
             run: row,
             run_revision: revision,
-            owner: None,
           }),
         ),
       )

@@ -49,23 +49,12 @@ pub(all) enum ClientStatusIssue[Cause] {
 }
 
 ///|
-/// Stop preparation reads the original receipt inside the current Read. A
-/// successor Read matches its exact owner row when the COMMIT stamp is absent
-/// or changed.
+/// Read the original status, revalidate it for a Write, or observe the
+/// successor after the Write returns.
 pub(all) enum ClientStatusReadPurpose[Mark] {
   ReadStatusOriginal
   ReadStatusUpdate
-  ReadStatusSuccessor(ClientJournalPhysicalExactRow?, Mark?)
-}
-
-///|
-pub(all) struct ClientSavedStatusOriginal {
-  snapshot : ClientSavedSubmissionSnapshot
-  stopped : Result[
-    ClientLocalNodeValuesSettledOwner,
-    ClientSavedRunStateUpdateIssue,
-  ]?
-  matched_owner : Bool
+  ReadStatusSuccessor(Mark?)
 }
 
 ///|

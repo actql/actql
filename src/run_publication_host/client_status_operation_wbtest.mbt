@@ -104,16 +104,12 @@ async fn StatusContractFixture::status(
   at~ : String = "2026-10-21T00:00:02.000Z",
 ) -> Result[String, ClientStatusIssue[String]] {
   let read = () => {
-    original: {
-      snapshot: selected_original(self.original()),
-      stopped: None,
-      matched_owner: false,
-    },
+    original: selected_original(self.original()),
     stamp: None,
   }
   let journal : ClientOperationJournal[
     ClientStatusReadPurpose[Unit],
-    ClientSavedStatusOriginal,
+    ClientSavedSubmissionSnapshot,
     Unit,
     Unit,
     Int32,

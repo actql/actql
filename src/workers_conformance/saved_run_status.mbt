@@ -206,35 +206,28 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
     .unwrap()
     .unwrap()
   }
-  let read = (
-    purpose : @publication_host.ClientStatusReadPurpose[WorkersStatusMark],
-  ) => {
+  let read = () => {
     let stamp = (workers_status_port.observe_read_stamp)(store).unwrap()
-    let matched_owner = purpose is ReadStatusSuccessor(Some(owner), _) &&
-      store.matches(owner)
     let reply : @publication_host.ClientJournalReadReply[
-      @publication_host.ClientSavedStatusOriginal,
+      @publication_host.ClientSavedSubmissionSnapshot,
       WorkersStatusMark,
-    ] = {
-      original: { snapshot: snapshot(), stopped: None, matched_owner, },
-      stamp: Some(stamp),
-    }
+    ] = { original: snapshot(), stamp: Some(stamp), }
     reply
   }
   let issued = @async.Cond()
   let return_reply = @async.Cond()
   let journal : @publication_host.ClientOperationJournal[
     @publication_host.ClientStatusReadPurpose[WorkersStatusMark],
-    @publication_host.ClientSavedStatusOriginal,
+    @publication_host.ClientSavedSubmissionSnapshot,
     WorkersStatusMark,
     Unit,
     Int32,
     String,
     @publication_host.ClientStatusIssue[String],
   ] = {
-    read_original: purpose => {
+    read_original: _ => {
       store.trace.push("read")
-      Ok(read(purpose))
+      Ok(read())
     },
     compare_exchange: (plan, _) => {
       store.trace.push("cas")
@@ -259,12 +252,12 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
       }
       OutcomeUnknown(Some(1), Some("COMMIT reply lost"))
     },
-    read_attempt: (attempt, purpose, confirm) => {
+    read_attempt: (attempt, _, confirm) => {
       store.trace.push("read-attempt")
       guard attempt == 1 else {
         return Err(StatusJournalFailure("foreign attempt"))
       }
-      let confirmed = confirm(read(purpose))
+      let confirmed = confirm(read())
       store.trace.push(if confirmed { "matched" } else { "mismatched" })
       if commit is LostReplyReadInterrupted {
         return Err(StatusJournalFailure("Read return failed"))

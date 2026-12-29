@@ -314,7 +314,6 @@ fn verify_node_values_pending_start(
   assert_eq(claim_guards[0].row.key, confirmed_ready.key)
   assert_eq(claim_guards[0].row.revision, confirmed_ready.revision)
   assert_eq(claim_guards[0].row.body, confirmed_ready.body)
-  verify_node_values_execution_owner(step, claim, request, definition)
   let (_, reserved_before, claimed) = client_local_node_values_start_step_rows(
     claim,
   )
@@ -342,7 +341,6 @@ fn verify_node_values_pending_start(
   assert_true(physical.dispatch_reserved)
   assert_true(physical.physical_start_claimed)
   rows[1] = ("client_runs", { ..reserved_before, revision: 2L, body: claimed, })
-  verify_node_values_settled_control(claim, rows)
   let claimed_observed = observe_client_local_node_values_start_step(
     claim,
     reference,

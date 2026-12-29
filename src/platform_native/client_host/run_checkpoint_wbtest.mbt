@@ -173,28 +173,36 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
     )
     .unwrap()
   let producer = waiting_effect_test_producer(start, waiting)
-  let retain = current => {
+  let retain = (returned, current) => {
     journal.retain_waiting_checkpoint_stop(
       reference,
-      producer,
+      returned,
       current,
       operations,
       [],
     )
   }
-  assert_true(retain(() => false) is Err(AuthorizationDenied))
+  assert_true(retain(producer, () => false) is Err(AuthorizationDenied))
+  for
+    foreign in [
+      { ..producer, store_binding: "foreign-effect-store", },
+      { ..producer, checkpoint_cid: "sha256:" + "f".repeat(64), },
+      { ..producer, revision: producer.revision + 1L, },
+    ] {
+    assert_true(retain(foreign, () => true) is Err(CustodyLost))
+  }
   assert_true(
     journal.retained_submission(reference).unwrap().unwrap().run_state_original
     is None,
   )
-  retain(() => true).unwrap()
+  retain(producer, () => true).unwrap()
   let saved = journal.retained_submission(reference).unwrap().unwrap()
   assert_true(
     saved.restored_state_original
     is Some({ control: Some((revision, true)), .. }) &&
     revision == waiting.revision,
   )
-  retain(() => true).unwrap()
+  retain(producer, () => true).unwrap()
   assert_eq(
     journal.retained_submission(reference).unwrap().unwrap().revision,
     saved.revision,

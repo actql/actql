@@ -44,11 +44,11 @@ pub(all) struct NativeLocalStatusPorts {
       NativeLocalPolicyAuthority,
       NativeClientOriginalRunSelection,
     ) -> Result[
-      @host.ClientSavedStatusOriginal,
+      @host.ClientSavedSubmissionSnapshot,
       @host.ClientStatusIssue[NativeClientStatusCause],
     ],
   ) -> Result[
-    @host.ClientSavedStatusOriginal,
+    @host.ClientSavedSubmissionSnapshot,
     @host.ClientStatusIssue[NativeClientStatusCause],
   ]
   write : (
@@ -107,7 +107,7 @@ pub async fn native_local_status_saved_run(
   }
   let journal : @host.ClientOperationJournal[
     @host.ClientStatusReadPurpose[Unit],
-    @host.ClientSavedStatusOriginal,
+    @host.ClientSavedSubmissionSnapshot,
     Unit,
     NativeClientStatusEvidence,
     Unit,
@@ -128,7 +128,7 @@ pub async fn native_local_status_saved_run(
           Err(issue) =>
             return Err(@host.StatusJournalFailure(StatusAdoption(issue)))
         }
-        Ok({ snapshot, stopped: None, matched_owner: false, })
+        Ok(snapshot)
       }).map(original => { original, stamp: None, })
     },
     compare_exchange: (plan, evidence) => {

@@ -1,7 +1,7 @@
 ///|
 type ClientSavedStatusJournal[Mark, Evidence, Attempt, Cause] = ClientOperationJournal[
   ClientStatusReadPurpose[Mark],
-  ClientSavedStatusOriginal,
+  ClientSavedSubmissionSnapshot,
   Mark,
   Evidence,
   Attempt,
@@ -74,7 +74,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
       }
       let before = match (journal.read_original)(ReadStatusOriginal) {
         Err(issue) => return Err(issue)
-        Ok(before) => before.original.snapshot
+        Ok(before) => before.original
       }
       let at = match (clock.read)(UnixMilliseconds) {
         Err(issue) => return Err(issue)
@@ -137,18 +137,16 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   if (observer.authorize)() is Err(issue) {
     return Err(issue)
   }
-  let current = match (journal.read_original)(ReadStatusUpdate) {
+  let original = match (journal.read_original)(ReadStatusUpdate) {
     Err(issue) => return Err(issue)
     Ok(current) => current.original
   }
-  let original = current.snapshot
   let check = () => (observer.current)(observed.evidence)
   if check() is Err(issue) {
     return Err(issue)
   }
   // A checkpoint transition already owns the saved Run state and its revision.
-  if current.stopped is None &&
-    observed.manifest is None &&
+  if observed.manifest is None &&
     (
       observed.basis is RestoredStatus ||
       before.inspection is Some({ checkpoint: Some(_), .. })
@@ -179,7 +177,6 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
       observed.manifest,
       observed.value,
       fund,
-      settle=current.stopped.map(proof => _ => proof),
       project_control~,
       confirm_unclaimed_start~,
       observe_current_time~,
@@ -196,7 +193,6 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   }
   if access is ReadSavedStatus {
     if observed.manifest is None &&
-      current.stopped is None &&
       client_submitted_intent_execution_profile(original.record.intent) == Debug {
       // Inspect needs the exact Run revision in the projected control. Its
       // current-only read must not persist a pending Debug observation.
@@ -235,7 +231,7 @@ async fn[Mark, Evidence, Attempt, Cause] confirm_saved_status_commit(
   same_mark : (Mark, Mark) -> Bool,
 ) -> Result[String, ClientStatusIssue[Cause]] {
   let confirm = (
-    successor : ClientJournalReadReply[ClientSavedStatusOriginal, Mark],
+    successor : ClientJournalReadReply[ClientSavedSubmissionSnapshot, Mark],
     acknowledged : Mark?,
   ) => {
     check().bind(_ => {
@@ -244,16 +240,15 @@ async fn[Mark, Evidence, Attempt, Cause] confirm_saved_status_commit(
         same_mark(written, current) {
         return Ok(client_saved_run_state_update_candidate_wire(update.update))
       }
-      confirm_client_run_state_storage_update(
-        update,
-        () => successor.original.snapshot,
-        confirm_owner=Some(_ => successor.original.matched_owner),
-      ).map_err(issue => StatusStateFailure(issue))
+      confirm_client_run_state_storage_update(update, () => successor.original).map_err(issue => {
+          StatusStateFailure(issue)
+        },
+      )
     })
   }
   match committed {
     Committed(stamp) =>
-      (journal.read_original)(ReadStatusSuccessor(update.owner, stamp)).bind(successor => {
+      (journal.read_original)(ReadStatusSuccessor(stamp)).bind(successor => {
         confirm(successor, stamp)
       })
     Conflict(issue) | DefinitelyNotCommitted(issue) | Unavailable(issue) =>
@@ -262,18 +257,14 @@ async fn[Mark, Evidence, Attempt, Cause] confirm_saved_status_commit(
       let unknown = StatusCommitUnknown(cause)
       guard attempt is Some(attempt) else { return Err(unknown) }
       let confirmed : Ref[String?] = Ref(None)
-      guard (journal.read_attempt)(
-          attempt,
-          ReadStatusSuccessor(update.owner, None),
-          successor => {
-            if confirm(successor, None) is Ok(wire) {
-              confirmed.val = Some(wire)
-              true
-            } else {
-              false
-            }
-          },
-        )
+      guard (journal.read_attempt)(attempt, ReadStatusSuccessor(None), successor => {
+          if confirm(successor, None) is Ok(wire) {
+            confirmed.val = Some(wire)
+            true
+          } else {
+            false
+          }
+        })
         is Ok(true) &&
         confirmed.val is Some(wire) else {
         return Err(unknown)

@@ -4781,7 +4781,7 @@ pub struct NativeLocalStandardProjectAccount {
 }
 
 pub(all) struct NativeLocalStatusPorts {
-  read : ((NativeLocalJournalCapture, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection) -> Result[@run_publication_host.ClientSavedStatusOriginal, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]) -> Result[@run_publication_host.ClientSavedStatusOriginal, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
+  read : ((NativeLocalJournalCapture, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection) -> Result[@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]) -> Result[@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
   write : ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
   observe : ((NativeLocalJournalCapture, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, @publication_store.Store, NativeLocalStoreOperation) -> Result[@run_publication_host.ClientStatusObservation[NativeClientStatusEvidence], @run_publication_host.ClientStatusIssue[NativeClientStatusCause]], Int64) -> Result[@run_publication_host.ClientStatusObservation[NativeClientStatusEvidence], @run_publication_host.ClientStatusIssue[NativeClientStatusCause]]
   store : () -> @publication_store.Store?
