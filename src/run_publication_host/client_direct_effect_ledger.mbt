@@ -1401,27 +1401,6 @@ pub fn ClientDirectEffectLedgerPlan::install_publisher(
 }
 
 ///|
-pub fn ClientDirectEffectLedgerPlan::committed_publication_context(
-  self : Self,
-  store : ClientLocalPublicationStoreOriginal,
-  request : @publication.PublicationContract,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[CommittedReadContext, @publication.CommittedPublicationIssue] {
-  guard self.policy is Some(policy) else {
-    return Err(CommittedPublicationOriginal)
-  }
-  bind_client_committed_run_write_context(
-    store,
-    self.run.request,
-    self.run.definition,
-    policy,
-    Some(self.binding),
-    request,
-    limits,
-  )
-}
-
-///|
 pub fn ClientDirectEffectLedgerPlan::captured_result_retention(
   self : Self,
   rows : @publication.PublicationCommitStoreRows,

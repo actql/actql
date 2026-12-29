@@ -574,36 +574,19 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   }
   assert_eq(replacement.revision, 3L)
   assert_eq(replacement.original.row.key, run_key)
-  let final_outcome = original
-    .hold_final_catalog_outcome([terminal], Some(plan))
-    .unwrap()
+  guard plan.guards is [expected] else {
+    fail("the terminal write needs the original Run comparison")
+  }
+  assert_eq(expected.namespace_name, "client_runs")
+  assert_eq(expected.row.key, run_row.key)
+  assert_eq(expected.row.revision, run_row.revision)
+  assert_eq(expected.row.body, run_row.body)
+  assert_eq(plan.mutations[0].expected_revision, Some(run_row.revision))
+  assert_eq(replacement.original.row.revision, custody.revision)
   let receipt_key : ClientJournalPhysicalKey = {
     namespace_name: "client_effect_row_receipt",
     key: receipt_cid,
   }
-  assert_true(records.get(receipt_key) is None)
-  let projected = original
-    .read_catalog_dispatch_receipt_set(
-      preview,
-      claims,
-      Some(final_outcome),
-      read,
-      (_, _, _) => Ok(()),
-    )
-    .unwrap()
-  assert_eq(
-    @publication.effect_set_apply_receipt_disposition(projected.outcomes),
-    0,
-  )
-  let final_write = projected.terminal_plan(run_row, b"terminal Checkpoint")
-  assert_eq(final_write.mutations.length(), 3)
-  assert_eq(final_write.mutations[0].expected_revision, Some(run_row.revision))
-  assert_eq(final_write.mutations[0].body, b"terminal Checkpoint")
-  guard final_write.exact_replacement is Some(final_witness) else {
-    fail("the terminal Run needs the original custody comparison")
-  }
-  assert_eq(final_witness.original.row.revision, custody.revision)
-  assert_eq(final_witness.body, replacement.body)
   assert_true(records.get(receipt_key) is None)
   for mutation in plan.mutations {
     records[mutation.target] = inventory_row(
