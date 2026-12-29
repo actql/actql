@@ -273,8 +273,6 @@ pub fn model_http_chat_installation_profile_matches(AdmittedStructuredModelProvi
 
 pub fn model_http_chat_preflight_capacity(@check_environment.ModelResponseProfile, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn model_http_chat_preflight_scope_capacity(@check_environment.ModelResponseProfile, Int32, Int32, scope? : @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
-
 pub fn model_http_original_credential_reference(AdmittedStructuredModelProvider, String) -> String?
 
 pub fn model_http_rejected_response_failure(Int32) -> ModelProviderFailure

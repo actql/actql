@@ -350,65 +350,6 @@ pub fn start_original_generated(
 }
 
 ///|
-// The Local producer has already completed this exact checked edge. Model
-// input allocation still requires its own original consumer entry first.
-pub fn start_original_generated_inputs(
-  compiled : @publication_host.ClientCompiledRun,
-  generation : @publication_host.ClientSerializationGeneration,
-  plan : @publication_host.ClientInferPlanGraph,
-  inputs : Array[@local.ManagedProviderInput],
-  provider : @model.ModelProvider,
-  limits : Limits,
-  definition : @publication.PublicationContract,
-  consumer : @publication_host.ClientModelReadConsumer,
-  read_retained_bytes : Int64,
-  read_execution_bytes : Int64,
-  model_retained_bytes : Int64,
-  model_execution_bytes : Int64,
-) -> Result[Execution, Issue] {
-  guard @publication_host.client_serialization_generation_infer_occurrence(
-      generation, compiled, plan,
-    )
-    is Some(occurrence) &&
-    @publication_host.client_serialization_generation_output_for(
-      generation, compiled,
-    )
-    is Some(_) &&
-    inputs.length() == 1 &&
-    inputs[0] is @local.RelationInput(read) else {
-    return Err(CallScope(ForeignInput))
-  }
-  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
-  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    occurrence,
-  )
-  guard @relation.infer_completed_producer_input(owner, step, read) is Some(_) else {
-    return Err(CallScope(ForeignInput))
-  }
-  match
-    enter_original_model_preparation(
-      occurrence, compiled, definition, plan, consumer, read_retained_bytes, read_execution_bytes,
-      model_retained_bytes, model_execution_bytes,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  start_generated_inputs(compiled, generation, plan, inputs, provider, limits).map(active => {
-      retain_original_model_preparation(
-        active,
-        compiled,
-        definition,
-        consumer,
-        model_retained_bytes,
-        model_execution_bytes,
-        shared_mock=true,
-      )
-      active
-    },
-  )
-}
-
-///|
 fn start_serialized_occurrence(
   prepared : @publication_host.PreparedClientProgram,
   occurrence : @publication_host.ClientInferOccurrence,
@@ -884,36 +825,6 @@ pub fn start_composed(
     composed_sources=sources,
     prior_input_work~,
     root=root.map(value => (prefix, value.0, value.1)),
-  )
-}
-
-///|
-/// Open the original keyed input as one installed Model root, not a Local
-/// component or a caller-supplied dense Relation. The same Source closure and
-/// input owner enforce the original lookup and both capture observations.
-pub fn start_keyed(
-  occurrence : @publication_host.ClientInferOccurrence,
-  plan : @publication_host.ClientInferPlanGraph,
-  prefix : @relation.GeneratedSequence,
-  provider : @model.ModelProvider,
-  limits : Limits,
-  sources : @publication_host.ClientInferComposedSources,
-  suffix : @relation.GeneratedSequence?,
-  ledger : @resources.Ledger,
-) -> Result[Execution, Issue] {
-  if @publication_host.client_infer_composed_keyed_lookup(sources, occurrence)
-    is None {
-    return Err(CallScope(ForeignInput))
-  }
-  start_composed(
-    occurrence,
-    plan,
-    prefix,
-    [],
-    provider,
-    limits,
-    sources=Some(sources),
-    root=Some((suffix, ledger)),
   )
 }
 

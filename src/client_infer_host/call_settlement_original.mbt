@@ -117,68 +117,6 @@ pub fn prepare_call_settlement_original(
 }
 
 ///|
-pub fn prepare_stopped_call_settlement_original(
-  active : Execution,
-  prepared : @model.ModelPreparedCallSet,
-  scope : @publication.BoundModelInvocationScope,
-  slot : Int32,
-) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue] {
-  guard active.model is Some(model) &&
-    @model.prepared_model_matches(prepared, model) &&
-    @model.prepared_model_scope(prepared) is Some(bound) &&
-    physical_equal(bound, scope) &&
-    stopped_attempt_count(active) is Some(_) &&
-    @model.prepared_model_call_count(prepared) is Some(count) &&
-    @publication.model_invocation_scope_slot(scope, slot)
-    is Some((slot_cid, _, _)) &&
-    @model.prepared_model_call_at(prepared, slot) is Some(call) &&
-    @publication.run_evidence_value_identity(call) == slot_cid else {
-    return Err(ForeignOriginal)
-  }
-  let proof = match attempt_evidence(active, slot) {
-    Ok(value) => value
-    Err(issue) => return Err(Capture(issue))
-  }
-  let attempt = @model.model_attempt_identity(proof)
-  let accounting = @model.model_attempt_accounting(proof)
-  let outcome = @model.model_attempt_outcome(proof)
-  let authority = @model.model_attempt_authority(proof)
-  let attachment = match issued_attachment_admission(active, slot) {
-    Ok(value) => value
-    Err(issue) => return Err(Capture(issue))
-  }
-  guard @publication.check_stopped_model_attempt(
-      scope,
-      slot,
-      attempt,
-      accounting,
-      outcome,
-      authority,
-      attachment~,
-    )
-    is Ok(_) else {
-    return Err(ForeignOriginal)
-  }
-  let leaves = [attempt, accounting, outcome, authority]
-  if attachment is Some(leaf) {
-    leaves.push(leaf)
-  }
-  Ok({
-    settlement: None,
-    prepared,
-    scope,
-    slot,
-    count,
-    scope_cid: @publication.model_invocation_scope_cid(scope),
-    slot_cid,
-    attempt_cid: @publication.run_evidence_value_identity(attempt),
-    outcome: Failed,
-    call,
-    leaves,
-  })
-}
-
-///|
 struct StoppedUnknownModelOriginal {
   authority_cid : String
   scope_cid : String

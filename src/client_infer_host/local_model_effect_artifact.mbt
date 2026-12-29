@@ -447,22 +447,3 @@ pub fn preconsumer_model_unit_dependency_bodies(
   }
   Some(bodies)
 }
-
-///|
-/// Attach the already retained local observation to the real final issuer.
-/// The binding must own the SAME original Model; no receipt/body/issuer is
-/// reissued and no preconsumer token can stand in for the whole Run proof.
-pub fn bind_preconsumer_model_unit_observation(
-  binding : InvocationBinding,
-  value : PreconsumerModelUnitEvidence,
-) -> LocalModelObservation? {
-  guard preconsumer_model_unit_acquired_evidence(value) is Some(_) &&
-    binding.issuance is Some(issued) &&
-    physical_equal(binding.output_use.owner, value.held.owner) &&
-    physical_equal(issued.state.compiled, value.compiled) &&
-    physical_equal(issued.state.definition, value.definition) &&
-    original_local_model_observation_current(value.held, issued) else {
-    return None
-  }
-  Some({ held: value.held, issued, body: value.body, })
-}
