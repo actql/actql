@@ -960,8 +960,8 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   if declaration is Some(SelectedProjectFileDeclaration(selection, project)) {
     return self
       .bind_selected_project_files(
-        journal, environment, principal, scope, open_directory, physical_workspace,
-        selection, project,
+        journal, principal, scope, open_directory, physical_workspace, selection,
+        project,
       )
       .map(value => Some(value))
   }
@@ -1012,7 +1012,6 @@ fn project_file_media_type(name : String) -> String {
 fn NativeLocalFileRun::bind_selected_project_files(
   self : Self,
   journal : NativeLocalJournalCapture,
-  environment : @checked.CheckEnvironment,
   principal : String,
   scope : String,
   open_directory : NativeLocalProjectDirectoryOpen,
@@ -1065,9 +1064,6 @@ fn NativeLocalFileRun::bind_selected_project_files(
       selection: selection.selection_cid,
       catalogs: project.catalogs,
     })
-    if self.declared_sources() is Some(_) {
-      self.declared_model_environment = Some(environment)
-    }
     let check = project.check
     // Return the original Project publication. The final request combines
     // it with declarations and any selected REST publication exactly once.

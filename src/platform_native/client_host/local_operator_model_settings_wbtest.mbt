@@ -309,6 +309,7 @@ test "no approval loan cannot bypass conflicting HTTP and Mock Effect registrati
   let inputs : NativeRegisteredEffectInputs = {
     prepared: first.materials.prepared,
     project_selection: None,
+    installed_environment: None,
     sites: None,
     protocols: None,
     direct: None,

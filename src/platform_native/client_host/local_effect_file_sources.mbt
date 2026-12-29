@@ -226,6 +226,7 @@ priv enum NativeRegisteredEffectInput {
 /// The original checked inputs, selected before Model or Effect preparation.
 /// Both capture and cold recovery consume the same installed View selection.
 pub struct NativeRegisteredEffectInputs {
+  priv installed_environment : @checked.CheckEnvironment?
   priv project_selection : String?
   priv sites : NativeLocalSiteInventory?
   priv prepared : @host.PreparedClientEffectComputation
@@ -313,6 +314,7 @@ pub fn select_native_local_registered_effect_inputs(
       protocols: None,
       direct: None,
       ordered: [],
+      installed_environment: None,
       project_selection: None,
       sites: None,
     })
@@ -323,6 +325,7 @@ pub fn select_native_local_registered_effect_inputs(
   .map(ordered => {
     let (project_selection, sites) = readers.catalog.effect_sites(ordered)
     {
+      installed_environment: readers.catalog.installed_environment,
       project_selection,
       sites,
       prepared,
@@ -745,6 +748,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       }
       {
         prepared: materials.prepared,
+        installed_environment: None,
         project_selection: None,
         sites: None,
         protocols: None,

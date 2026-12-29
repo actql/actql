@@ -255,9 +255,10 @@ pub fn NativeLocalJournalCapture::submitted_effect_model_approval_in_original_re
   self
   .effect_input_positions(inputs, sources)
   .bind(selected => {
+    let origin = selected.effect_origin(inputs.project_selection)
     self.model_submission_approval_in_original_read(
-      environment,
-      selected.effect_origin(inputs.project_selection),
+      origin.environment(environment, inputs.installed_environment),
+      origin,
     )
   })
 }
@@ -345,6 +346,18 @@ priv enum ModelApprovalOrigin {
   ProjectModelSelection(String)
   InstalledSelection(ModelApprovalSelection)
   WithoutInstallation
+}
+
+///|
+fn ModelApprovalOrigin::environment(
+  self : Self,
+  checked : @checked.CheckEnvironment,
+  installed : @checked.CheckEnvironment?,
+) -> @checked.CheckEnvironment {
+  match self {
+    InstalledSelection(_) => installed.unwrap_or(checked)
+    ProjectModelSelection(_) | WithoutInstallation => checked
+  }
 }
 
 ///|

@@ -498,7 +498,7 @@ async fn check_project_csv_acquisition(
     }
     let request = selection_test_project(Some(site))
     request.project_file_selection = Some("original-selection")
-    request.declared_model_environment = Some(base)
+    request.installed_model_environment = Some(base)
     let missing_owner = NativeLocalFileRun::new()
     missing_owner.project_file_selection = request.project_file_selection
     let catalog = request.input_catalog(files, None, None)

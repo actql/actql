@@ -651,6 +651,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     NativeLocalInputCatalog::{
       project_selection: None,
       project_http: None,
+      installed_environment: None,
       files: None,
       declared: None,
       project: None,
@@ -811,6 +812,17 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   )
   assert_true(reader.effect is None)
   assert_eq(reader.scratch_bytes, 1000L)
+  let original_environment = source_policy_environment(declaration~)
+  let offered_environment = native_local_file_check_environment(
+    original_environment,
+    [],
+    None,
+    registered=[(source_policy_declaration(), [])],
+  ).unwrap()
+  assert_not_eq(
+    @checked.checking_environment_cid(original_environment),
+    @checked.checking_environment_cid(offered_environment),
+  )
   for
     (sources, files, ports) in [
       (installed, None, sites),
@@ -819,22 +831,30 @@ test "Model start and resume bind the selected second File, Site or Engine docum
       (documents, Some(declared), None),
       (engines, None, None),
     ] {
-    let start = NativeLocalFileRun::new()
-      .input_catalog(files, ports, Some(sources))
-      .model_inputs(prepared)
-      .unwrap()
+    let offered = NativeLocalFileRun::new()
+    offered.project_file_selection = Some(project_cid)
+    offered.installed_model_environment = Some(original_environment)
+    let catalog = offered.input_catalog(files, ports, Some(sources))
+    let start = catalog.model_inputs(prepared).unwrap()
     let (restored, _) = NativeLocalFileRun::new()
       .input_catalog(files, ports, Some(sources))
       .recovered_model_inputs(prepared)
       .unwrap()
-    let catalog = NativeLocalFileRun::new().input_catalog(
-      files,
-      ports,
-      Some(sources),
-    )
     let input = catalog.resolve(view.source_ref, view.view_cid).unwrap()
     let profile = input.view.map(row => row.profile)
     let effect = checked_effect_approval_sources(prepared, catalog).unwrap()
+    let (initial, _) = offered
+      .model_approval_input(Some(start), offered_environment)
+      .unwrap()
+    let (resumed, _) = NativeLocalFileRun::new()
+      .model_approval_input(Some(restored), original_environment)
+      .unwrap()
+    let approved = effect
+      .effect_origin(None)
+      .environment(offered_environment, catalog.installed_environment)
+    for selected_environment in [initial, resumed, approved] {
+      assert_true(physical_equal(selected_environment, original_environment))
+    }
     assert_true(
       ordered_effect_approval_sources(2, _ => Ok(input.position))
       is Ok(Selected(1, _)),

@@ -259,8 +259,8 @@ fn NativeLocalFileRun::restore_model_project_in_original_read(
           }
           self
           .bind_selected_project_files(
-            journal, environment, principal, scope, open_directory, project_workspace,
-            selected, original,
+            journal, principal, scope, open_directory, project_workspace, selected,
+            original,
           )
           .map(value => Some(value))
         })

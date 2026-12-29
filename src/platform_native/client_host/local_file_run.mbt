@@ -51,7 +51,7 @@ pub struct NativeLocalFileRun {
   mut project_site : NativeLocalSiteInventory?
   priv mut project_file_selection : String?
   priv mut recovered_project_listings : NativeRecoveredProjectListings?
-  priv mut declared_model_environment : @checked.CheckEnvironment?
+  priv mut installed_model_environment : @checked.CheckEnvironment?
   priv mut project_source_selection : NativeLocalProjectHttpSources?
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
@@ -73,7 +73,7 @@ pub fn NativeLocalFileRun::new() -> Self {
     project_site: None,
     project_file_selection: None,
     recovered_project_listings: None,
-    declared_model_environment: None,
+    installed_model_environment: None,
     project_source_selection: None,
     declarations: None,
     sources: None,
@@ -399,6 +399,13 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   } else {
     None
   }
+  // An installed input must bind the Environment that recovery reconstructs
+  // without an unused Project extension. Borrow it from the same Check.
+  self.installed_model_environment = if self.selected_project_cid() is Some(_) {
+    Some(base)
+  } else {
+    None
+  }
   if http is None &&
     (file is Some(_) || (selected is Some(_) && declarations is Some(_))) {
     return merge_adopted_project_file_check(
@@ -515,8 +522,8 @@ fn NativeLocalFileRun::selected_project_cid(self : Self) -> String? {
 }
 
 ///|
-/// Select the Environment together with its approval origin. The File-only
-/// preimage is valid only if the Program did not select the offered Project.
+/// Resolve the original Project before binding a Model approval. A changed
+/// selection must not fall back to an installed Source.
 fn NativeLocalFileRun::model_approval_input(
   self : Self,
   source : NativeLocalModelSource?,
@@ -528,18 +535,20 @@ fn NativeLocalFileRun::model_approval_input(
   guard source is Some(input) else {
     return Ok((environment, WithoutInstallation))
   }
-  if input.project is Some(_) {
+  let origin = if input.project is Some(_) {
     guard self.selected_project_model_source(source) is Some(cid) else {
       return Err(ModelAuthorizationSourceBindingRequired)
     }
-    return Ok((environment, ProjectModelSelection(cid)))
-  }
-  let checked = if input.declarations is Some(_) && input.site is None {
-    self.declared_model_environment.unwrap_or(environment)
+    ModelApprovalOrigin::ProjectModelSelection(cid)
   } else {
-    environment
+    InstalledSelection(input.approval)
   }
-  Ok((checked, InstalledSelection(input.approval)))
+  Ok(
+    (
+      origin.environment(environment, input.catalog.installed_environment),
+      origin,
+    ),
+  )
 }
 
 ///|
@@ -1000,7 +1009,7 @@ pub fn NativeLocalFileRun::retire_declarations(self : Self) -> Unit {
   self.project_site = None
   self.project_file_selection = None
   self.recovered_project_listings = None
-  self.declared_model_environment = None
+  self.installed_model_environment = None
   self.project_source_selection = None
   if self.declarations is Some(declarations) {
     declarations.retire()
