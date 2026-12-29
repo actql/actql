@@ -40,10 +40,6 @@ export function interfaceGenerationFreshness(root: string) {
     'generate-local-native-shim-bindings.py'];
   for (const name of localGenerators) execFileSync('python3', ['-B', join(root, 'scripts', name), '--check'], {
     cwd: root, timeout: 15000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']});
-  const pythonInitialABI = 'generate-local-native-shim-bindings.py --python-initial';
-  execFileSync('python3', ['-B', join(root, 'scripts/generate-local-native-shim-bindings.py'),
-    '--python-initial', '--check'], {
-    cwd: root, timeout: 15000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']});
   const assemblies = ['check-duckdb-environment-contract.mjs', 'connector-node-bundles.mjs', 'workers-composition.mjs'];
   // Complete target compositions include adapter graphs and generated bridge formatting.
   for (const name of assemblies) execFileSync(process.execPath, [join(root, 'scripts', name)], {
@@ -59,5 +55,5 @@ export function interfaceGenerationFreshness(root: string) {
   Object.freeze(generated);
   checkedBindings.set(generated, realpathSync(root));
   return {qualification: 'read-only-generation-freshness; not-target-or-artifact-admission', generated,
-    checked: ['compiler-bindings', 'credential-headers', ...generators, ...localGenerators, pythonInitialABI, ...assemblies]};
+    checked: ['compiler-bindings', 'credential-headers', ...generators, ...localGenerators, ...assemblies]};
 }

@@ -2997,23 +2997,11 @@ and partial capture retain the original cleanup carrier.
 The installed Native control component's named C shim definitions are the
 authority for the private scalar transport signatures. The existing headers
 and MoonBit registration roots retain the opaque callback types and calling
-convention. `scripts/generate-local-native-shim-bindings.py` derives the Python
-ctypes signatures and a C redeclaration header from those definitions; its
-read-only `--check` is part of the private provider producer. The generated
-`PARAMETERS` and `ORIGINS` entries retain parameter roles and source locations,
-so a same-width argument reorder changes the binding even when its machine
-signature is unchanged.
-
-The generated binder only configures an operation on an already selected
-library. It cannot load or adopt a provider, create custody, authorize a call,
-retry a physical operation, or determine whether cleanup completed. The
-existing Control, Backing, Domain, Parent Read, SQLite, Database, Lookup,
-Live Channel, Worker Selection and Packaged Product custody classes continue
-to enforce original-library identity, thread/reentry rules, persistent output
-slots, Unknown outcomes and same-carrier cleanup. UTF-16 parameters carry code
-unit counts; byte buffers and their byte capacities remain separate. Their
-per-operation bounds and refusal classifications stay in the existing shims
-and owners rather than in a second generated policy table.
+convention. `scripts/generate-local-native-shim-bindings.py` derives a C
+redeclaration header from those definitions. The read-only `--check` validates
+the parameter types, names and order, including reordered parameters of the
+same width. UTF-16 parameters carry code unit counts. The shims and their
+callers enforce the separate byte buffer capacities and operation bounds.
 
 The generated C header is compiled against the original shim headers and
 definitions. The independent signature fixture preserves the existing
