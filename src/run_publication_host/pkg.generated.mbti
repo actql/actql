@@ -3135,8 +3135,6 @@ pub fn lower_client_source_input_query(ClientSourceInput, @client_source_publica
 
 pub fn[Record] match_client_journal_run_row(ClientJournalRunRowObservation[Record]?, Bool, String, Bytes, Int64) -> ClientJournalRunRowObservation[Record]?
 
-pub fn measure_client_allowed_run_evidence_bodies(@run_publication.RunEvidenceValue, @run_publication.PublicationContract, String, String, String, Int32, Int32, Int32, body_work? : ((Int32) -> Bool)?) -> Result[(@encode_core.EncodingConstructionGeometry, @encode_core.EncodingConstructionGeometry), ClientAllowedRunEvidenceIssue]
-
 pub fn measure_client_compiled_explanation_facts(ClientCompiledRun, PreparedClientProgram, Int32, Int32, Int32) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue]
 
 pub fn measure_client_compiled_run_static_plan_view(ClientCompiledRun, PreparedClientProgram, Int32, Int32, Int32, inspect_installed? : Bool, debug_entry? : Bool, entry_breakpoint_profile? : Bool, before_carrier_measurement? : ((@carrier_contract.Carrier) -> Bool)?) -> Result[ClientStaticPlanViewConstruction, ClientCompiledRunPlanIssue]

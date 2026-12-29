@@ -151,12 +151,7 @@ fn[I] prepare_request_models_plan_owned(
     }
     _ => return Err(ForeignOriginal)
   }
-  guard request_model_module_invocation_matches(
-      owner.phase,
-      request,
-      compiled,
-      definition,
-    ) &&
+  guard owner.phase == ModelPlanReserved &&
     owner.input is Some(same_input) &&
     physical_equal(same_input, input) &&
     owner.program_capacity is Some(capacity) &&
@@ -701,7 +696,7 @@ pub fn[I] reserve_request_models_plan_projection(
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   let array_count = if node_physical { 4L } else { 3L }
   let phase = owner.phase
-  guard (phase == ModelPlanReserved || phase is PortableModelModuleReady(_)) &&
+  guard phase == ModelPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.program_capacity is Some(capacity) &&

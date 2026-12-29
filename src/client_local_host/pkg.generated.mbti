@@ -1212,8 +1212,6 @@ pub fn issue_program_whole_sources_publication_invocation(ClientInstalledManaged
 
 pub fn[I] issue_request_model_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> @run_publication_host.ClientCapturedInferRunMaterials raise ClientRequestProgramPlanIssue
 
-pub fn[I] issue_request_portable_model_run_metadata(ClientRequestPreparation[I], I, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Unit raise ClientRequestPortableModelMetadataIssue
-
 pub fn[I] issue_request_serialization_journal_materials(ClientRequestPreparation[I], I, ClientInstalledManagedSerializationPreparation, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
 pub fn[I] issue_request_whole_file_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
@@ -1311,10 +1309,6 @@ pub fn pin_installed_effect_model_unit_results(ClientInstalledManagedRun, Client
 pub fn pin_installed_effect_sources(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[@physical_strategy_host.CapturedEffectInputs, ClientInstalledManagedRunIssue]
 
 pub fn plan_installed_coordinator_file_placement(ClientInstalledManagedRun, @run_publication_host.ClientCapturedTaskRunMaterials, @run_publication.PublicationContract, Int32, @connector_sdk.ManagedFixedComputeRequest[Int32], ArrayView[@run_publication_host.ClientRemoteTaskPlacementOffer], (String, Int32, String) -> Bool, (@run_publication_host.ClientCapturedSiteRegistration) -> @remote_site_protocol.RemoteDispatchBudget?, (@run_publication_host.ClientCapturedSiteRegistration) -> Bool) -> Result[InstalledCapturedSitePlacement, InstalledCapturedSiteDispatchIssue]
-
-pub fn portable_file_model_scope_inventory(ClientInstalledManagedCapturePlan, Int64, Int64) -> (Int32, Int32, Int32)?
-
-pub fn portable_model_scope_inventory(ClientInstalledManagedSourceFreePreparation, Int64, Int64) -> (Int32, Int32, Int32)?
 
 pub fn preflight_installed_effect_compute_steps(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @run_publication.RunEvidenceValue, String, Int32) -> Result[String?, ClientInstalledManagedRunIssue]
 
@@ -1648,12 +1642,6 @@ pub fn[I] prepare_request_original_computation_check(ClientRequestPreparation[I]
 
 pub fn[I] prepare_request_original_explanation(ClientRequestPreparation[I], I, Int32, Int32, Int32, debug_entry_installed? : Bool) -> Result[ClientRequestOriginalExplanation[I]?, ClientOriginalExplanationCaptureIssue]
 
-pub fn[P, C, I] prepare_request_portable_model_read_scope(ClientRequestPreparation[I], I, ClientInstalledManagedModelPlan, @physical_resources.BackedExecutionLiveAccess[P, C, I], @physical_resources.QuantityAmounts) -> Result[@run_publication_host.ClientModelReadScope, ClientInstalledManagedRunIssue]
-
-pub fn[I] prepare_request_portable_model_run_materials(ClientRequestPreparation[I], I, (String, String)) -> Unit raise ClientRequestProgramPlanIssue
-
-pub fn[I] prepare_request_portable_model_whole_source_capacity(ClientRequestPreparation[I], I, ClientRequestWholeFileInput[I], @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
-
 pub fn[I] prepare_request_program_authoring_context(ClientRequestPreparation[I], I) -> @run_publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue
 
 pub fn[I] prepare_request_program_check_preparation(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], @program_check.CheckLimits, source_catalog? : @program_check.PreparedSourceCatalog?, source_preparation? : @stage_parameters.Source?) -> Result[ClientProgramCheckPreparation[I, Unit], ClientRequestPreparationIssue]
@@ -1894,8 +1882,6 @@ pub fn request_policy_subject_prelude_inventory(@program_check.CheckedProgram, @
 
 pub fn request_policy_subject_work_limit(Int32, @program_check.CompileLimits) -> Int64?
 
-pub fn[I] request_portable_model_run_original(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientTaskCompilation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String), ClientRequestPreparationIssue]
-
 pub fn[I] request_preparation_accounting(ClientRequestPreparation[I]) -> (Int64, Int64, Int64, Int64, Int64, Int64)
 
 pub fn[I] request_preparation_parameters_original(ClientRequestPreparation[I], I) -> Result[@decode_core.Cursor?, ClientRequestPreparationIssue]
@@ -2005,10 +1991,6 @@ pub fn[I] reserve_request_models_plan_projection(ClientRequestPreparation[I], I,
 pub fn[I] reserve_request_native_intake_wire(ClientRequestPreparation[I], I, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_native_static_observation(ClientRequestPreparation[I], I, String, Int64) -> Result[Unit, ClientRequestPreparationIssue]
-
-pub fn[I] reserve_request_portable_model_run_metadata(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, String, String, String, String, String) -> Unit raise ClientRequestProgramPlanIssue
-
-pub fn[I] reserve_request_portable_model_whole_file(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> ClientRequestWholeFileInput[I] raise ClientRequestProgramPlanIssue
 
 pub fn[I] reserve_request_program_plan(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -2362,11 +2344,6 @@ pub suberror ClientRequestModelRecoveryMaterialsIssue {
 pub suberror ClientRequestNormalizationIssue {
   Preparation(ClientRequestPreparationIssue)
   Normalization(@run_publication_host.ClientLocalNormalizationIssue)
-}
-
-pub suberror ClientRequestPortableModelMetadataIssue {
-  MetadataPreparation(ClientRequestPreparationIssue)
-  MetadataIssuance(@run_publication_host.ClientCompiledRunIssue)
 }
 
 pub suberror ClientRequestProgramPlanIssue {

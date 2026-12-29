@@ -1018,7 +1018,6 @@ fn[I] prepare_request_compilation_owned(
   prepared : @publication_host.PreparedClientProgram,
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
-  reserve_invocation_metadata~ : Bool = true,
 ) -> @publication_host.ClientRunCompilation raise ClientRequestProgramPlanIssue {
   if owner.program_compilation is Some(original) {
     return original
@@ -1346,13 +1345,10 @@ fn[I] prepare_request_compilation_owned(
     Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
-  if reserve_invocation_metadata &&
-    (
-      domain is Some(RequestModelCompilation(_, _, _, _)) ||
-      domain is Some(RequestModelsCompilation(_, _, _, _)) ||
-      domain is Some(RequestSerializationCompilation(_, _, _, _)) ||
-      domain is Some(RequestKeyedSerializationCompilation(_, _, _, _))
-    ) {
+  if domain is Some(RequestModelCompilation(_, _, _, _)) ||
+    domain is Some(RequestModelsCompilation(_, _, _, _)) ||
+    domain is Some(RequestSerializationCompilation(_, _, _, _)) ||
+    domain is Some(RequestKeyedSerializationCompilation(_, _, _, _)) {
     // These actual callers issue their first compiled Run/Definition just
     // after receiving this artifact. Back that co-held metadata NOW, rather
     // than treating a raw TaskCompilation as constructor funding.

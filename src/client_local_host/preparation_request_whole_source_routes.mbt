@@ -148,7 +148,7 @@ fn[I, Route] reserve_request_source_routes(
   owner.phase = Selecting
   reserve_request_domain_graph_construction(owner, input, prepared, additional)
   let direct = match
-    (if phase == ModelPlanReserved || phase is PortableModelMetadataIssued(_) {
+    (if phase == ModelPlanReserved {
       request_model_direct_occurrences_owned(owner, input)
     } else {
       installed_direct_occurrences_owned(Pure(prepared))

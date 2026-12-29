@@ -78,11 +78,7 @@ pub fn[I] prepare_request_serialization_output_limits(
   terminal~ : Bool = false,
 ) -> Result[ClientSerializationOutputDemand, ClientRequestPreparationIssue] {
   let previous = owner.phase
-  guard (
-      previous == ContentPlanReserved ||
-      previous == ModelPlanReserved ||
-      previous is PortableModelMetadataIssued(_)
-    ) &&
+  guard (previous == ContentPlanReserved || previous == ModelPlanReserved) &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) &&

@@ -12,8 +12,6 @@ fn request_model_module_container_bytes(
   input_segments~ : Int32 = 0,
   model_components~ : Int32 = 0,
   whole_inputs~ : Bool = false,
-  portable_invocation~ : Bool = false,
-  portable_single_plan~ : Bool = false,
 ) -> Int64? {
   // A captured Stage can also own the serialized Model continuation. Its
   // Compute tail is then empty, but the module's fixed containers still exist.
@@ -77,44 +75,6 @@ fn request_model_module_container_bytes(
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
       },
-      // The issued metadata remains live while its new phase takes the same
-      // reference. No additional Run, Definition or module field is allocated.
-      {
-        record_headers: if portable_invocation {
-          1L
-        } else {
-          0L
-        },
-        reference_slots: if portable_invocation {
-          1L
-        } else {
-          0L
-        },
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
-      // The single Portable Plan's Some carrier is retained before the
-      // ticket grows. The grouped Plan funds its carrier in its own quote.
-      {
-        record_headers: if portable_single_plan {
-          1L
-        } else {
-          0L
-        },
-        reference_slots: if portable_single_plan {
-          1L
-        } else {
-          0L
-        },
-        scalar_words: if portable_single_plan {
-          1L
-        } else {
-          0L
-        },
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
       closed_values_program_arrays(6L, 6L * tasks.to_int64(), true),
       closed_values_program_arrays(
         if captures == 0 {
@@ -174,18 +134,7 @@ fn[I] begin_request_model_module(
   }
   guard retained_graphs.length() > 0 else { raise Preparation(ForeignOriginal) }
   let graph = retained_graphs[0]
-  let module_ready = match owner.phase {
-    ModelPlanReserved => true
-    PortableModelMetadataIssued(original) =>
-      (captures == 0 || (captures == 1 && whole_inputs)) &&
-      query_time is None &&
-      original.materials is Some(_) &&
-      physical_equal(original.request, request) &&
-      physical_equal(original.compiled, compiled) &&
-      physical_equal(original.definition, definition)
-    _ => false
-  }
-  guard module_ready &&
+  guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) &&
@@ -262,7 +211,6 @@ fn[I] begin_request_model_module(
   if input_segments > 2147483647L {
     raise Preparation(Policy)
   }
-  let portable_invocation = owner.phase is PortableModelMetadataIssued(_)
   let captured_tasks = @strategy.graph_captured_prefix(dag)
   // Whole inputs can supply distinct original ports of the same checked
   // task. Query captures still occupy one task each.
@@ -285,8 +233,6 @@ fn[I] begin_request_model_module(
       } else {
         0
       },
-      portable_invocation~,
-      portable_single_plan=portable_invocation && retained_graphs.length() == 1,
     )
     is Some(bytes) else {
     raise Installed(Unsupported)
@@ -546,7 +492,6 @@ pub fn[I] prepare_request_model_source_free_module(
   } else {
     installed_providers
   }
-  let selected_phase = owner.phase
   let result : Result[
     ClientInstalledManagedSourceFreePreparation,
     ClientRequestProgramPlanIssue,
@@ -637,11 +582,7 @@ pub fn[I] prepare_request_model_source_free_module(
         return Err(Preparation(ForeignOriginal))
       }
       owner.program_domain_quote = None
-      owner.phase = match selected_phase {
-        PortableModelMetadataIssued(original) =>
-          PortableModelModuleReady(original)
-        _ => ModelPlanReserved
-      }
+      owner.phase = ModelPlanReserved
       Ok(original)
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
@@ -838,10 +779,6 @@ pub fn[I] prepare_request_model_capture_module(
     )
     is Some(installed_providers) else {
     raise Installed(InsufficientCapacity)
-  }
-  let portable = match owner.phase {
-    PortableModelMetadataIssued(original) => Some(original)
-    _ => None
   }
   let result : Result[
     ClientInstalledManagedCapturePlan,
@@ -1245,10 +1182,7 @@ pub fn[I] prepare_request_model_capture_module(
         return Err(Preparation(ForeignOriginal))
       }
       owner.program_domain_quote = None
-      owner.phase = match portable {
-        Some(issued) => PortableModelModuleReady(issued)
-        None => ModelPlanReserved
-      }
+      owner.phase = ModelPlanReserved
       Ok(original)
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },

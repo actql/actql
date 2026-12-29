@@ -33,11 +33,6 @@ priv enum ClientRequestPreparationPhase {
   ProgramPlanQuoted
   ProgramPlanReserved
   ModelPlanReserved
-  PortableModelArtifactReady
-  PortableModelMetadataQuoted(PortableModelMetadataInputs, Int64, Int64, Int64)
-  PortableModelMetadataReserved(PortableModelMetadataInputs, Int64)
-  PortableModelMetadataIssued(PortableModelRunOriginal)
-  PortableModelModuleReady(PortableModelRunOriginal)
   ModelScopeQuoted
   ContentPlanReserved
   ProgramBodyReady

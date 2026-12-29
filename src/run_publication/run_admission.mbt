@@ -472,99 +472,22 @@ pub fn measure_run_definition_body(
   if created_at >= valid_until || valid_until > admission.expires_at {
     return Err(RunAdmissionInvalidLifetime)
   }
-  measure_run_definition_body_inputs(
-    admission.template,
-    admission.compiled_plan,
-    admission.authorization_context_cid,
-    scope_id,
-    run_id,
-    input_artifact_set_cid,
-    created_at,
-    valid_until,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
-/// Measure a fresh source-free Definition before the allow evidence exists.
-/// Requires the actual selected template, Plan and admitted Host context
-/// values. Measurement cannot grant authority or issue a Definition.
-pub fn measure_fresh_source_free_run_definition_body(
-  template : RunEvidenceValue,
-  plan : PublicationContract,
-  authorization_context_cid : String,
-  host_policy_cid : String,
-  scope_id : String,
-  run_id : String,
-  created_at : String,
-  valid_until : String,
-  body_work~ : ((Int32) -> Bool)? = None,
-) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
-  if template.name != "bound_invocation_template" ||
-    plan.name != "compiled_plan" ||
-    publication_contract_effect_target_selections_cid(plan) is Some(_) ||
-    !valid_contract_cid(authorization_context_cid) ||
-    !valid_contract_cid(host_policy_cid) {
-    return Err(RunAdmissionWrongEvidence)
-  }
-  if !valid_timestamp(created_at) ||
-    !valid_timestamp(valid_until) ||
-    created_at >= valid_until {
-    return Err(RunAdmissionInvalidLifetime)
-  }
-  // The policy fixes the empty input-set CID. Borrow an admitted CID of the
-  // same ASCII width for geometry, without constructing the actual hash.
-  measure_run_definition_body_inputs(
-    template,
-    plan,
-    authorization_context_cid,
-    scope_id,
-    run_id,
-    plan.identity,
-    created_at,
-    valid_until,
-    100000,
-    10000,
-    100,
-    body_work~,
-  )
-}
-
-///|
-fn measure_run_definition_body_inputs(
-  template : RunEvidenceValue,
-  plan : PublicationContract,
-  authorization_context_cid : String,
-  scope_id : String,
-  run_id : String,
-  input_artifact_set_cid : String,
-  created_at : String,
-  valid_until : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  body_work~ : ((Int32) -> Bool)? = None,
-) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
-  let writer = try {
-    match body_work {
-      Some(work) =>
-        @encode.work_construction_measuring_writer(
-          max_wire_bytes, max_nodes, max_depth, work,
-        )
-      None =>
-        @encode.construction_measuring_writer(
-          max_wire_bytes, max_nodes, max_depth,
-        )
-    }
-  } catch {
+  let writer = @encode.construction_measuring_writer(
+    max_wire_bytes, max_nodes, max_depth,
+  ) catch {
     _ => return Err(RunAdmissionEncoding)
   }
   try {
     emit_run_definition_body(
-      template, plan, authorization_context_cid, scope_id, run_id, input_artifact_set_cid,
-      created_at, valid_until, writer,
+      admission.template,
+      admission.compiled_plan,
+      admission.authorization_context_cid,
+      scope_id,
+      run_id,
+      input_artifact_set_cid,
+      created_at,
+      valid_until,
+      writer,
     )
     Ok(@encode.finish_construction_measurement(writer))
   } catch {

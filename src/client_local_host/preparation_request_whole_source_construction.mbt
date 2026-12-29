@@ -623,125 +623,6 @@ pub fn[I] client_request_whole_file_source(
 }
 
 ///|
-/// Select the physical Source from the same issued Portable Model Request.
-/// The checked occurrence is retained for the existing Whole acquisition.
-pub fn[I] reserve_request_portable_model_whole_file(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  request : @publication_host.ClientRequestIdentity,
-) -> ClientRequestWholeFileInput[I] raise ClientRequestProgramPlanIssue {
-  let phase = owner.phase
-  guard phase is PortableModelMetadataIssued(issued) &&
-    physical_equal(issued.request, request) &&
-    issued.materials is Some(_) &&
-    owner.program_compilation is Some(@publication_host.Tasks(_)) &&
-    owner.program_domain_compilation_inputs
-    is Some(RequestModelCompilation(_, _, _, _)) &&
-    owner.program_source_free is None &&
-    owner.program_captured is None &&
-    owner.program_model is None else {
-    raise Preparation(ForeignOriginal)
-  }
-  let result : Result[
-    ClientRequestWholeFileInput[I],
-    ClientRequestProgramPlanIssue,
-  ] = preparation_module_call(
-    () => {
-      let (_, sources) = reserve_request_whole_source_routes(
-        owner,
-        input,
-        request,
-        phase~,
-      ) catch {
-        issue => return Err(issue)
-      }
-      guard sources is [source] &&
-        @environment.source_request_file_listing(
-          @sourceviews.selected_contract(
-            @sourceviews.mode_input(
-              @sourceviews.source_acquisition_mode(source),
-            ),
-          ),
-        )
-        is None else {
-        return Err(Installed(Unsupported))
-      }
-      reserve_request_selected_whole_source_inputs(
-        owner,
-        input,
-        sources,
-        phase~,
-      ) catch {
-        issue => return Err(issue)
-      }
-      Ok({ owner, request, source, })
-    },
-    () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
-  )
-  match result {
-    Err(issue) => raise issue
-    Ok(value) => value
-  }
-}
-
-///|
-/// Prove that a Portable Whole Source borrow still belongs to its issued
-/// Request. No Source body or permission is granted by this predicate.
-fn[I] request_portable_model_whole_file_current(
-  owner : ClientRequestPreparation[I],
-  selected : ClientRequestWholeFileInput[I],
-) -> Bool {
-  owner.phase is PortableModelMetadataIssued(issued) &&
-  physical_equal(issued.request, selected.request) &&
-  issued.materials is Some(_) &&
-  owner.program_model is None &&
-  owner.program_captured is None &&
-  owner.program_source_free is None
-}
-
-///|
-/// Prepare the same paid row-input capacity for the selected Portable Model
-/// Source. The File Model module will consume it under that Request.
-pub fn[I] prepare_request_portable_model_whole_source_capacity(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  selected : ClientRequestWholeFileInput[I],
-  declaration : @row_source_host.RowDeclaration,
-  contracts : ClientInstalledSequenceContracts,
-  limits : @row_source_host.RowInputLimits,
-) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
-  guard physical_equal(selected.owner, owner) &&
-    owner.input is Some(original) &&
-    physical_equal(original, input) &&
-    !owner.program_body_attempted &&
-    owner.program_domain_quote is None &&
-    request_portable_model_whole_file_current(owner, selected) &&
-    owner.compiled_program is Some(prepared) else {
-    return Err(ForeignOriginal)
-  }
-  reserve_request_whole_file_provider_selection(owner, input, selected, {
-    // An empty checked input sequence, its array/option, and lowerer controls.
-    record_headers: 9L,
-    reference_slots: 15L,
-    scalar_words: 16L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }) catch {
-    Preparation(Capacity(issue)) => return Err(Preparation(issue))
-    _ => return Err(ForeignOriginal)
-  }
-  prepare_installed_whole_source_capacity_original(
-    prepared,
-    selected.source,
-    Row(declaration),
-    contracts,
-    limits,
-    None,
-    input_only=true,
-  )
-}
-
-///|
 /// Fund a provider's retained choice on this exact selected Whole Request.
 /// The owner must still be in the pre-module phase on the same input.
 pub fn[I] reserve_request_whole_file_provider_selection(
@@ -751,10 +632,7 @@ pub fn[I] reserve_request_whole_file_provider_selection(
   units : @execution.PreparationRepresentationUnits,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard physical_equal(selected.owner, owner) &&
-    (
-      owner.phase == ProgramPlanReserved ||
-      request_portable_model_whole_file_current(owner, selected)
-    ) &&
+    owner.phase == ProgramPlanReserved &&
     !owner.program_body_attempted &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
