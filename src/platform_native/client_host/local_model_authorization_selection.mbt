@@ -222,9 +222,11 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
   self
   .model_submission_approval_in_original_read(
     file.model_approval_environment(source, environment),
-    source is Some(_) && project is None,
-    project_selection=project,
-    selected=source.map(value => value.approval).unwrap_or(NoInput),
+    match (project, source) {
+      (Some(cid), _) => ProjectModelSelection(cid)
+      (None, Some(input)) => InstalledSelection(input.approval)
+      (None, None) => WithoutInstallation
+    },
   )
   .bind(approval => {
     match approval {
@@ -251,8 +253,7 @@ pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_orig
   .bind(selected => {
     self.model_submission_approval_in_original_read(
       environment,
-      selected is Selected(_, _),
-      selected~,
+      selected.effect_origin(),
     )
   })
 }
@@ -304,37 +305,74 @@ fn NativeLocalJournalCapture::effect_input_positions(
 fn NativeLocalJournalCapture::model_submission_approval_in_original_read(
   self : Self,
   environment : @checked.CheckEnvironment,
-  requires_source_installation : Bool,
-  project_selection~ : String? = None,
-  selected~ : ModelApprovalSelection,
+  origin : ModelApprovalOrigin,
 ) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
   self
   .adopted_sdk_model_authorization_in_original_read()
   .map_err(issue => ModelAuthorizationAdoption(issue))
   .bind(original => {
     guard original is Some((settings, authorization)) else { return Ok(None) }
-    if project_selection is Some(cid) {
-      return self
-        .project_file_model_approval_in_original_read(
+    self
+    .model_approval_for_input_in_original_read(
+      settings, authorization, environment, origin,
+    )
+    .map(value => Some(value))
+  })
+}
+
+///|
+/// A Project row does not select an installed operator document. Only an
+/// original Project policy can supply the independent Project selection.
+fn ModelApprovalSelection::effect_origin(self : Self) -> ModelApprovalOrigin {
+  match self {
+    NoInput => WithoutInstallation
+    Selected(_, _) | MissingOriginal => InstalledSelection(self)
+  }
+}
+
+///|
+priv enum ModelApprovalOrigin {
+  ProjectModelSelection(String)
+  InstalledSelection(ModelApprovalSelection)
+  WithoutInstallation
+}
+
+///|
+fn ModelApprovalOrigin::checked(
+  self : Self,
+  settings : LocalHostSettings,
+) -> Result[Self, NativeLocalModelApprovalIssue] {
+  if self is WithoutInstallation && settings.source_file is Some(_) {
+    return Err(ModelAuthorizationSourceBindingRequired)
+  }
+  Ok(self)
+}
+
+///|
+fn NativeLocalJournalCapture::model_approval_for_input_in_original_read(
+  self : Self,
+  settings : LocalHostSettings,
+  authorization : NativeLocalModelAuthorizationOriginal,
+  environment : @checked.CheckEnvironment,
+  input : ModelApprovalOrigin,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  input
+  .checked(settings)
+  .bind(origin => {
+    match origin {
+      ProjectModelSelection(cid) =>
+        self.project_file_model_approval_in_original_read(
           settings, authorization, environment, cid,
         )
-        .map(value => Some(value))
-    }
-    if !requires_source_installation && settings.source_file is None {
-      return self
-        .source_free_model_approval_in_original_read(
+      WithoutInstallation =>
+        self.source_free_model_approval_in_original_read(
           settings, authorization, environment,
         )
-        .map(value => Some(value))
-    }
-    if requires_source_installation {
-      return self
-        .selected_source_model_approval_in_original_read(
-          settings, authorization, environment, selected,
+      InstalledSelection(input) =>
+        self.selected_source_model_approval_in_original_read(
+          settings, authorization, environment, input,
         )
-        .map(value => Some(value))
     }
-    Err(ModelAuthorizationSourceBindingRequired)
   })
 }
 

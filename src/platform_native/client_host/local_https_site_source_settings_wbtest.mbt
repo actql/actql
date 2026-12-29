@@ -659,6 +659,8 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   )
   let request = NativeLocalFileRun::new()
   request.project_site = combine_native_local_site_sources([selected])
+  let project_cid = "sha256:" + @sha.hex(@utf8.encode("project-original"))
+  request.project_file_selection = Some(project_cid)
   let shadowed = request.input_catalog(None, sites, Some(overlapping))
   let direct = @host.select_client_direct_acquisition_occurrences(
     prepared,
@@ -693,6 +695,31 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   let effect = checked_effect_approval_sources(prepared, shadowed).unwrap()
   for position in [start.approval, restored.approval, effect] {
     assert_true(position is NoInput)
+  }
+  for binding in [start, restored] {
+    assert_eq(
+      request.selected_project_model_source(Some(binding)),
+      Some(project_cid),
+    )
+    assert_eq(
+      NativeLocalFileRun::new().selected_project_model_source(Some(binding)),
+      None,
+    )
+  }
+  // A Project row has a reader but no installed document. Neither a second
+  // source nor the primary document may become its approval on replay.
+  let submitted = ordered_effect_approval_sources(rows.length(), slot => {
+    Ok(rows[slot].1)
+  }).unwrap()
+  let standalone = { ..settings, source_file: None, source_configurations: [], }
+  for position in [submitted, effect] {
+    assert_true(
+      position.effect_origin().checked(standalone) is Ok(WithoutInstallation),
+    )
+    assert_true(
+      position.effect_origin().checked(settings)
+      is Err(ModelAuthorizationSourceBindingRequired),
+    )
   }
   assert_true(shadowed.direct_engine(prepared) is None)
   for
@@ -758,6 +785,10 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     let expected = sources.originals[1].original_configuration()
     for input in [start.approval, restored.approval, effect] {
       assert_true(input is Selected(1, _))
+      assert_true(
+        input.effect_origin().checked(settings)
+        is Ok(InstalledSelection(Selected(1, _))),
+      )
       let (name, body) = sources
         .model_approval_configuration(settings, input)
         .unwrap()

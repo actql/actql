@@ -1455,8 +1455,11 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         .map_err(_ => ModelAuthorizationBindingUnavailable)
         .bind(project => {
           prepare_project_environment(project.unwrap_or(environment)).bind(check => {
-            self.source_free_model_approval_in_original_read(
-              settings, authorization, check,
+            self.model_approval_for_input_in_original_read(
+              settings,
+              authorization,
+              check,
+              WithoutInstallation,
             )
           })
         })
@@ -1504,7 +1507,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
               prepared,
               file.input_catalog(files, sites, Some(sources)),
             ) {
-            Ok(value) => value
+            Ok(value) => value.effect_origin()
             Err(issue) => return Err(issue)
           }
         } else {
@@ -1516,9 +1519,9 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
               NativeLocalModelApprovalIssue::ModelAuthorizationSourceBindingRequired,
             )
           }
-          selection.approval
+          ModelApprovalOrigin::InstalledSelection(selection.approval)
         }
-        self.selected_source_model_approval_in_original_read(
+        self.model_approval_for_input_in_original_read(
           settings, authorization, environment, input,
         )
       }
