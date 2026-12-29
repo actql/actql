@@ -57,13 +57,6 @@ pub fn client_values_compilation_plan_node_id(
 }
 
 ///|
-pub fn client_values_compilation_output_contract_cid(
-  value : ClientValuesCompilation,
-) -> String {
-  client_values_fragment_output_contract_cid(value.fragment)
-}
-
-///|
 pub fn client_values_compilation_result_names(
   value : ClientValuesCompilation,
 ) -> Array[String] {

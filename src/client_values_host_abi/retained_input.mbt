@@ -39,44 +39,6 @@ pub fn client_values_host_retained_input_producer(
 }
 
 ///|
-#export_name("clientValuesHostRetainedInputProducerAvailable")
-pub fn client_values_host_retained_input_producer_available(
-  producer : @host.ClientRetainedInputProducer,
-) -> Bool {
-  @host.client_retained_input_producer_available(producer)
-}
-
-///|
-/// Canonical evidence projection is not material access or execution authority.
-pub fn client_values_host_retained_input_producer_facts(
-  producer : @host.ClientRetainedInputProducer,
-) -> Result[Array[String], @remote.DispatchIssue] {
-  let request = @host.client_retained_input_producer_dispatch(producer)
-  let evidence = @host.client_retained_input_producer_evidence(producer)
-  let subject = @host.client_retained_input_producer_subject(producer)
-  let request_wire = match @remote.dispatch_request_json(request) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let evidence_wire = match @remote.remote_execution_evidence_json(evidence) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let subject_wire = match @remote.remote_managed_output_subject_json(subject) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok([
-    @remote.dispatch_request_identity(request),
-    request_wire,
-    @remote.remote_execution_evidence_cid(evidence),
-    evidence_wire,
-    @remote.remote_managed_output_subject_cid(subject),
-    subject_wire,
-  ])
-}
-
-///|
 #export_name("clientValuesHostRetainedInputEdgeFacts")
 pub fn client_values_host_retained_input_edge_facts__js(
   js_arg_0 : @host.ClientRetainedInputEdge,
@@ -105,19 +67,4 @@ pub fn client_values_host_retained_input_producer__js(
     },
   )
   js_boundary_export_result
-}
-
-///|
-#export_name("clientValuesHostRetainedInputProducerFacts")
-pub fn client_values_host_retained_input_producer_facts__js(
-  js_arg_0 : @host.ClientRetainedInputProducer,
-) -> Result[FixedArray[String], @remote.DispatchIssue] {
-  let js_boundary_export_result = client_values_host_retained_input_producer_facts(
-    js_arg_0,
-  )
-  match js_boundary_export_result {
-    Ok(js_boundary_success_0) =>
-      Ok(FixedArray::from_array(js_boundary_success_0[:]))
-    Err(js_boundary_error_1) => Err(js_boundary_error_1)
-  }
 }

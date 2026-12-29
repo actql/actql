@@ -23,27 +23,11 @@ pub fn client_values_host_inspect_task_progress(
 }
 
 ///|
-#export_name("clientValuesHostTaskProgressNext")
-pub fn client_values_host_task_progress_next(
-  value : @host.ClientRemoteTaskProgress,
-) -> Int32 {
-  @host.client_remote_task_progress_next_task(value).unwrap_or(-1)
-}
-
-///|
 #export_name("clientValuesHostTaskProgressExecutionComplete")
 pub fn client_values_host_task_progress_execution_complete(
   value : @host.ClientRemoteTaskProgress,
 ) -> Bool {
   @host.client_remote_task_progress_execution_complete(value)
-}
-
-///|
-#export_name("clientValuesHostTaskProgressCleanupComplete")
-pub fn client_values_host_task_progress_cleanup_complete(
-  value : @host.ClientRemoteTaskProgress,
-) -> Bool {
-  @host.client_remote_task_progress_cleanup_complete(value)
 }
 
 ///|
@@ -58,13 +42,6 @@ pub fn client_values_host_task_progress_fields(
   value : @host.ClientRemoteTaskProgress,
 ) -> Array[Array[String]] {
   @host.client_remote_task_progress_fields(value)
-}
-
-///|
-pub fn client_values_host_task_progress_scopes(
-  value : @host.ClientRemoteTaskProgress,
-) -> Array[Array[String]] {
-  @host.client_remote_task_progress_scopes(value)
 }
 
 ///|
@@ -105,20 +82,6 @@ pub fn client_values_host_task_progress_fields__js(
   js_arg_0 : @host.ClientRemoteTaskProgress,
 ) -> FixedArray[FixedArray[String]] {
   let js_boundary_export_result = client_values_host_task_progress_fields(
-    js_arg_0,
-  )
-  let js_boundary_collection_0 = js_boundary_export_result
-  FixedArray::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
-    FixedArray::from_array(js_boundary_collection_0[js_boundary_index_1][:])
-  })
-}
-
-///|
-#export_name("clientValuesHostTaskProgressScopes")
-pub fn client_values_host_task_progress_scopes__js(
-  js_arg_0 : @host.ClientRemoteTaskProgress,
-) -> FixedArray[FixedArray[String]] {
-  let js_boundary_export_result = client_values_host_task_progress_scopes(
     js_arg_0,
   )
   let js_boundary_collection_0 = js_boundary_export_result

@@ -2079,17 +2079,11 @@ pub fn client_relation_sample_adoption_extent(Bytes, ClientRelationSamplePayload
 
 pub fn client_relation_sample_start_write(ClientRequestIdentity, @run_publication.PublicationContract, ClientSubmittedIntent, Int64, String, String, (Int32, Int32, Int32) -> Bool) -> ClientJournalPhysicalMutation?
 
-pub fn client_remote_effect_task_progress_computation_complete(ClientRemoteEffectTaskProgress) -> Bool
-
 pub fn client_remote_effect_task_progress_fields(ClientRemoteEffectTaskProgress) -> Array[Array[String]]
-
-pub fn client_remote_effect_task_progress_next_task(ClientRemoteEffectTaskProgress) -> Int32?
 
 pub fn client_remote_effect_task_progress_result_tasks(ClientRemoteEffectTaskProgress) -> Array[Int32]
 
 pub fn client_remote_effect_task_progress_scopes(ClientRemoteEffectTaskProgress) -> Array[Array[String]]
-
-pub fn client_remote_effect_task_progress_task_cleanup_complete(ClientRemoteEffectTaskProgress) -> Bool
 
 pub fn client_remote_effect_task_run_projection_fields(ClientRemoteEffectTaskRunProjection) -> Array[String]
 
@@ -2584,8 +2578,6 @@ pub fn client_values_aoa_identity_cid(ClientValuesAoAIdentity) -> String
 pub fn client_values_aoa_identity_wire(ClientValuesAoAIdentity) -> String
 
 pub fn client_values_compilation_compiled_plan(ClientValuesCompilation) -> @run_publication.PublicationContract
-
-pub fn client_values_compilation_output_contract_cid(ClientValuesCompilation) -> String
 
 pub fn client_values_compilation_plan(ClientValuesCompilation) -> ClientValuesExecutablePlan
 
@@ -4354,8 +4346,6 @@ pub fn validate_client_retained_input_plan_for_send(ClientRetainedInputProducer,
 pub fn validate_client_retained_input_transfer_current(ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
 
 pub fn validate_client_retained_input_transfer_for_send(ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
-
-pub fn validate_client_retained_task_handoff(ClientRetainedTaskHandoff) -> Result[Unit, ClientRetainedTaskInputIssue]
 
 pub fn validate_client_retained_task_input_current(ClientRetainedTaskInput, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
 

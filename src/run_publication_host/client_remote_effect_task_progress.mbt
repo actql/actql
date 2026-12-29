@@ -52,29 +52,6 @@ pub fn inspect_client_remote_effect_task_progress(
 }
 
 ///|
-pub fn client_remote_effect_task_progress_next_task(
-  value : ClientRemoteEffectTaskProgress,
-) -> Int32? {
-  client_remote_task_progress_next_task(value.progress)
-}
-
-///|
-pub fn client_remote_effect_task_progress_computation_complete(
-  value : ClientRemoteEffectTaskProgress,
-) -> Bool {
-  client_remote_task_progress_execution_complete(value.progress)
-}
-
-///|
-/// Only the task dispatch custody is observed. Checkpoint, Effect Ledger,
-/// Transfer, borrower and rereadable Result obligations remain separate.
-pub fn client_remote_effect_task_progress_task_cleanup_complete(
-  value : ClientRemoteEffectTaskProgress,
-) -> Bool {
-  client_remote_task_progress_cleanup_complete(value.progress)
-}
-
-///|
 pub fn client_remote_effect_task_progress_result_tasks(
   value : ClientRemoteEffectTaskProgress,
 ) -> Array[Int32] {

@@ -105,6 +105,56 @@ fn remote_evidence_observation_fixture(
 }
 
 ///|
+test "a saved start claim with no Site observation remains unknown" {
+  let (prepared, compilation, admission, definition) = retained_input_run(
+    "unobserved-dispatch-original",
+  )
+  let run = @publication.publication_contract_identity(definition)
+  let authority = retained_input_cid("c")
+  let task = compilation.standard_progress_keys.unwrap()[0]
+  let observed = remote_evidence_observation_fixture(
+    authority, run, task, false, false,
+  )
+  let original_intent = @remote.prepare_coordinator_dispatch_intent(
+    @remote.create_coordinator_dispatch_journal(authority).unwrap(),
+    @remote.durable_coordinator_dispatch_record_request(observed),
+  ).unwrap()
+  let saved = @remote.admit_durable_coordinator_dispatch_record(
+    @utf8.encode(
+      @remote.coordinator_dispatch_admission_durable_json(original_intent).unwrap(),
+    ),
+  ).unwrap()
+  let progress = inspect_client_remote_task_progress(
+    prepared,
+    compilation,
+    admission,
+    definition,
+    authority,
+    [saved],
+  ).unwrap()
+  let observation = progress.observations[0].unwrap()
+  assert_eq(observation.execution, None)
+  assert_false(observation.cleanup_complete)
+  let projection = project_client_remote_task_run(
+    progress,
+    "2026-10-05T00:01:00.000Z",
+    false,
+    [task],
+  ).unwrap()
+  let fields = client_remote_task_run_projection_fields(projection)
+  let state = @json.parse(fields[0]) catch { _ => abort("Expected Run state") }
+  guard state is Object(state) else { abort("Expected Run state object") }
+  assert_eq(state.get("status"), Some(Json::string("needs_reconciliation")))
+  assert_eq(state.get("result_available"), Some(Json::boolean(false)))
+  assert_eq(fields[1], "unknown")
+  assert_eq(fields[2], "-1")
+  assert_eq(fields[4], "0")
+  assert_eq(client_remote_task_run_projection_work(projection), [
+    "reconcile", "none",
+  ])
+}
+
+///|
 test "settled rejected evidence reaches original Run failure without physical cleanup" {
   let (prepared, compilation, admission, definition) = retained_input_run(
     "refused-evidence-original",

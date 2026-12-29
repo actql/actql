@@ -76,14 +76,6 @@ pub fn client_values_host_match_saved_retained_task_input(
 }
 
 ///|
-#export_name("clientValuesHostValidateRetainedTaskInput")
-pub fn client_values_host_validate_retained_task_input(
-  value : ClientValuesHostRetainedTaskInput,
-) -> Result[Unit, @host.ClientRetainedTaskInputIssue] {
-  @host.validate_client_retained_task_handoff(value)
-}
-
-///|
 /// Historical binding wire is not authorization or a borrow/start claim.
 pub fn client_values_host_retained_task_input_facts(
   value : ClientValuesHostRetainedTaskInput,
@@ -136,56 +128,6 @@ pub fn client_values_host_prepare_retained_task_dispatch(
       grant_cid,
     },
     value,
-  )
-}
-
-///|
-#export_name("clientValuesHostPrepareRetainedTaskDispatchWithSource")
-pub fn client_values_host_prepare_retained_task_dispatch_with_source(
-  prepared : @host.PreparedClientProgram,
-  compilation : @host.ClientTaskCompilation,
-  admission : @publication.RunPublicationAdmission,
-  definition : @publication.PublicationContract,
-  request : @host.ClientRequestIdentity,
-  task : Int32,
-  task_attempt : Int32,
-  dispatch_id : String,
-  site_key : String,
-  site_generation : Int32,
-  runtime_bundle_cid : String,
-  connector_registration : String,
-  connector_revision : String,
-  strategy_revision : String,
-  obligations_cid : String,
-  budget_cid : String,
-  evidence_issuer_capability_cid : String,
-  grant_cid : String,
-  value : ClientValuesHostRetainedTaskInput,
-  source : @host.ClientSourcePreparation,
-) -> Result[@remote.DispatchRequest, @host.ClientRetainedTaskDispatchIssue] {
-  @host.prepare_client_retained_task_handoff_dispatch(
-    prepared,
-    compilation,
-    admission,
-    definition,
-    request,
-    task,
-    task_attempt,
-    dispatch_id,
-    {
-      site_key,
-      site_generation,
-      runtime_bundle_cid,
-      connector_registration,
-      connector_revision,
-      strategy_revision,
-      obligations_cid,
-      budget_cid,
-      evidence_issuer_capability_cid,
-      grant_cid,
-    },
-    value,
-    source=Some(source),
   )
 }
 

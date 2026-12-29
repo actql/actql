@@ -293,13 +293,6 @@ pub fn match_saved_client_retained_task_handoff(
 }
 
 ///|
-pub fn validate_client_retained_task_handoff(
-  value : ClientRetainedTaskHandoff,
-) -> Result[Unit, ClientRetainedTaskInputIssue] {
-  read_client_retained_task_handoff(value).map(_ => ())
-}
-
-///|
 /// Historical binding wire is not authorization or a borrow/start claim.
 pub fn client_retained_task_handoff_facts(
   value : ClientRetainedTaskHandoff,

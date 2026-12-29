@@ -532,8 +532,6 @@ pub fn derive_effect_preview_row_identities(String, Int32, Int32, Int32) -> Resu
 
 pub fn describe_committed_result(PublicationContract, PublicationContract, String, Array[PublicationContract], PublicationContract, String, String, Int32, Int32, Int32) -> Result[String, DeliveryIssuanceIssue]
 
-pub async fn[Contract] drive_configured_result_delivery(ResultDeliveryPublicationIO[Contract], ResultDeliveryStoreIO[Contract]) -> ResultDeliveryCompletion[Contract]
-
 pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, () -> Bool, (PublicationPublisherAuthorization) -> Bool, (PublicationPublisherIssue) -> E, () -> Result[(PublicationContract, PublicationContract, T)?, E], () -> Result[PublicationContract, E], (PublicationPublisherPort, PublicationContract) -> Result[T, E]) -> Result[T, E]
 
 pub async fn[Selected, Started, Prepared, Receipt, Issue] drive_result_delivery_publication(async () -> Result[ResultDeliveryEntry[Selected, Receipt], Issue], async (Selected) -> Result[ResultDeliveryEntry[Started, Receipt], Issue], async (Started) -> Result[Int64, Issue], async (Started, Int64) -> Result[Unit, Issue], async (Started, Int64) -> Result[Prepared, Issue], async (Started, Issue) -> Issue, async (Started, Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
@@ -1854,17 +1852,6 @@ pub suberror DeliveryRecordCleanupIssue {
   DeliveryRecordChildPending
 }
 
-pub suberror ResultDeliveryPublicationIssue {
-  DeliveryAuthorizationDenied
-  DeliveryGrantExpired
-  DeliveryByteLimit
-  DeliveryInvalidDigest
-  DeliveryInvalidAttempt
-  DeliveryAttemptReissueFailed(Error)
-  DeliveryUnresolvedAttempt
-  DeliveryTerminalAttempt
-}
-
 pub suberror ResultDeliveryRowsIssue {
   InvalidDeliveryWorkspace
   DeliveryRowSerialization(DeliverySerializationIssue)
@@ -2257,11 +2244,6 @@ pub(all) enum ControlOperationHistory {
 pub(all) struct ControlRevision(Int64)
 pub impl Compare for ControlRevision
 
-pub(all) enum DeliveryAttemptClaim[Contract] {
-  NewAttempt(DeliveryAttemptOriginal[Contract])
-  RetainedAttempt(DeliveryAttemptOriginal[Contract])
-}
-
 #derive(Eq, @debug.Debug)
 pub(all) struct DeliveryAttemptLookupScope {
   namespace_id : String
@@ -2271,11 +2253,6 @@ pub(all) struct DeliveryAttemptLookupScope {
   purpose : String
   result_name : String
   attempt_id : String
-}
-
-pub(all) enum DeliveryAttemptOriginal[Contract] {
-  IssuedAttempt
-  StoredAttempt(Contract, String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -2424,7 +2401,6 @@ pub(all) enum DeliverySinkWriteReport {
 
 pub(all) enum DeliveryStartObservation[Original] {
   ReadStart(Original?)
-  ClaimedFirstStart(Original)
 }
 
 pub(all) enum DeliveryStartSelection {
@@ -2441,11 +2417,6 @@ pub(all) enum DeliveryTransitionIssue {
   DeliveryPriorRecordMismatch
   DeliveryStateMismatch
   ConfirmedBytesDecreased
-}
-
-pub(all) enum DeliveryWriteFailure {
-  DeliveryUnconfirmed
-  DeliveryInterrupted
 }
 
 #derive(Eq, @debug.Debug)
@@ -3569,21 +3540,6 @@ pub(all) enum ResultDeliveryEntry[Original, Receipt] {
   ReturnResultDelivery(Receipt)
 }
 
-pub(all) struct ResultDeliveryPublicationIO[Contract] {
-  resolve : async () -> Bool
-  clock : () -> String raise
-  authorize_attempt : async (String) -> Bool
-  transfer : async (Contract, async (Bytes) -> Unit) -> Unit
-  write : async (Bytes, Int32) -> Unit
-  finish : async () -> Unit
-  grant_valid_at : (String) -> Bool raise
-  grant_allows_bytes : (Int64) -> Bool raise
-  hash : (Bytes) -> Unit raise
-  digest : async () -> String
-  check_cancellation : () -> Unit raise
-  cancellation_observed : () -> Bool raise
-}
-
 pub(all) struct ResultDeliveryRowAdmission {
   units : Double
   window : Double
@@ -3622,22 +3578,6 @@ pub(all) struct ResultDeliverySerializerExtent {
   schema : @canonical_json.CanonicalRepresentationExtent
   field_backing_slots : Int64
   field_text_utf16_units : Int64
-}
-
-pub(all) struct ResultDeliveryStoreIO[Contract] {
-  issue_attempt : (String) -> Contract raise
-  claim : async (Contract, Contract) -> DeliveryAttemptClaim[Contract]
-  same_contract : (Contract, Contract) -> Bool raise
-  same_wire : (Contract, Contract) -> Bool raise
-  latest : async (Contract) -> (Contract, PublicationContract)?
-  confirm : async (Contract) -> Unit
-  read_receipt : async (String) -> Contract
-  issue_streaming : (Contract, String) -> Contract raise
-  issue_failure : (Contract, Contract, DeliveryFailureTerminalAction, Int64, String) -> Contract raise
-  issue_success : (Contract, Contract, String, String, Int64) -> (Contract, Contract) raise
-  append : async (Contract) -> Unit
-  append_completion : async (Contract, Contract, Contract) -> Unit
-  retain_failure : (DeliveryWriteFailure, Error, FixedArray[Contract], Error, async (Contract) -> Unit) -> Error raise
 }
 
 pub(all) enum ResultDeliveryTerminal[Confirmed, Issue] {

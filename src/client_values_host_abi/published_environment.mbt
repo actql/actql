@@ -1,20 +1,4 @@
 ///|
-/// Static installation facts only. Query values, current permission and Run
-/// admission remain with their existing operation owners.
-#export_name("clientValuesHostPreparePublishedEnvironment")
-pub fn client_values_host_prepare_published_environment(
-  environment : @checked.CheckEnvironment,
-  publication : String,
-) -> Result[
-  @source_publication.PreparedPublishedQueryEnvironment,
-  @source_publication.PublicationIssue,
-] {
-  @source_publication.prepare_published_query_environment(
-    environment, publication,
-  )
-}
-
-///|
 fn client_values_host_published_catalog(
   prepared : @source_publication.PreparedPublishedQueryEnvironment?,
   environment : @checked.CheckEnvironment,

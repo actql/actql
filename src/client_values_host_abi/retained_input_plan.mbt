@@ -125,8 +125,7 @@ pub fn client_values_host_admit_retained_input_plan(
 }
 
 ///|
-#export_name("clientValuesHostValidateRetainedInputPlan")
-pub fn client_values_host_validate_retained_input_plan(
+fn client_values_host_validate_retained_input_plan(
   value : ClientValuesHostRetainedInputPlan,
 ) -> Result[Unit, @host.ClientRetainedTaskInputIssue] {
   @host.validate_client_retained_input_plan(

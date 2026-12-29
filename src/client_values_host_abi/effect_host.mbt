@@ -122,26 +122,6 @@ pub fn client_values_host_effect_shape(
 }
 
 ///|
-#export_name("clientValuesHostEffectTemplateWire")
-pub fn client_values_host_effect_template_wire(
-  compilation : @host.ClientEffectCompilation,
-) -> String {
-  @publication.run_evidence_value_json(
-    @host.client_effect_compilation_template(compilation),
-  )
-}
-
-///|
-#export_name("clientValuesHostEffectCompiledPlanWire")
-pub fn client_values_host_effect_compiled_plan_wire(
-  compilation : @host.ClientEffectCompilation,
-) -> String {
-  @publication.publication_contract_json(
-    @host.client_effect_compilation_compiled_plan(compilation),
-  )
-}
-
-///|
 /// The Host must authorize the current policy context before issuing a Run.
 /// Run admission is distinct from a signed Effect approval or apply permit.
 #export_name("clientValuesHostIssueAllowedEffectRun")
@@ -214,71 +194,6 @@ pub fn client_values_host_issue_effect_run_materials(
     client_values_host_effect_limits(),
     request~,
   )
-}
-
-///|
-/// Original checked preparation only: the issuer supplies normalization from
-/// its actual retained completion inventory, not caller wire or Program shape.
-#export_name("clientValuesHostIssuePreparedEffectRunMaterials")
-pub fn client_values_host_issue_prepared_effect_run_materials(
-  prepared : @host.PreparedClientEffectComputation,
-  allowed : @host.ClientEffectAllowedRun,
-  definition : @publication.PublicationContract,
-  request : @host.ClientRequestIdentity?,
-) -> Result[
-  @host.ClientEffectIssuedNormalizationMaterials,
-  @host.ClientEffectRunMaterialsIssue,
-] {
-  match @host.bind_client_effect_compiled_run(prepared, allowed, definition) {
-    Ok(_) => ()
-    Err(issue) => return Err(Binding(issue))
-  }
-  let normalization = match
-    @host.issue_prepared_client_effect_selected_normalization(prepared) {
-    Ok(value) => value
-    Err(issue) => return Err(Normalization(issue))
-  }
-  @host.issue_prepared_client_effect_normalization_materials(
-    allowed,
-    definition,
-    normalization,
-    request~,
-  )
-}
-
-///|
-#export_name("clientValuesHostIssuedEffectRunMaterialsWire")
-pub fn client_values_host_issued_effect_run_materials_wire(
-  issued : @host.ClientEffectIssuedNormalizationMaterials,
-) -> String {
-  @host.client_effect_issued_normalization_materials_wire(issued)
-}
-
-///|
-/// Bind the already-issued live originals without preparing or compiling again.
-/// Current Host authority, durable custody and Effect approval stay separate.
-#export_name("clientValuesHostBindPreparedEffectRunMaterials")
-pub fn client_values_host_bind_prepared_effect_run_materials(
-  allowed : @host.ClientEffectAllowedRun,
-  definition : @publication.PublicationContract,
-  issued : @host.ClientEffectIssuedNormalizationMaterials,
-  request : @host.ClientRequestIdentity,
-) -> Result[@host.ClientEffectRunMaterials, @host.ClientEffectRunMaterialsIssue] {
-  @host.bind_prepared_client_effect_original_materials(
-    allowed,
-    definition,
-    issued,
-    request=Some(request),
-  )
-}
-
-///|
-/// Restore through the actual admitted material Owner without journal issuance.
-#export_name("clientValuesHostRestoreEffectRunNormalization")
-pub fn client_values_host_restore_effect_run_normalization(
-  materials : @host.ClientEffectRunMaterials,
-) -> Result[@publication.RunEvidenceValue, @host.ClientEffectNormalizationIssue] {
-  @host.restore_client_effect_run_normalization(materials)
 }
 
 ///|
@@ -365,37 +280,4 @@ pub fn client_values_host_restored_effect_definition(
   restored : @host.ClientEffectRunMaterials,
 ) -> @publication.PublicationContract {
   restored.run_definition
-}
-
-///|
-pub fn client_values_host_restored_effect_request(
-  restored : @host.ClientEffectRunMaterials,
-) -> Array[@host.ClientRequestIdentity] {
-  // Explicit cardinality avoids depending on optimized optional-struct
-  // representations at the generated JavaScript boundary.
-  match restored.request {
-    None => []
-    Some(request) => [request]
-  }
-}
-
-///|
-#export_name("clientValuesHostEffectStartCurrent")
-pub fn client_values_host_effect_start_current(
-  allowed : @host.ClientEffectAllowedRun,
-  definition : @publication.PublicationContract,
-  at : String,
-) -> Bool {
-  @host.client_effect_run_start_current(allowed, definition, at)
-}
-
-///|
-#export_name("clientValuesHostRestoredEffectRequest")
-pub fn client_values_host_restored_effect_request__js(
-  js_arg_0 : @host.ClientEffectRunMaterials,
-) -> FixedArray[@host.ClientRequestIdentity] {
-  let js_boundary_export_result = client_values_host_restored_effect_request(
-    js_arg_0,
-  )
-  FixedArray::from_array(js_boundary_export_result[:])
 }
