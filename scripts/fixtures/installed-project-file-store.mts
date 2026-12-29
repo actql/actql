@@ -492,10 +492,29 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(await readdir(destination), ['existing.txt']);
     await wait(Math.max(0, expires - Date.now()) + 1);
   }
-  const approved = claimCut
-    ? (entry === 'cli' ? cli('reconcile', 'reconcile', waiting.run_id) : sdk('reconcile'))
-    : (entry === 'cli'
-      ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve'));
+  let approved: ReturnType<typeof run>;
+  try {
+    approved = claimCut
+      ? (entry === 'cli' ? cli('reconcile', 'reconcile', waiting.run_id) : sdk('reconcile'))
+      : (entry === 'cli'
+        ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve'));
+  } catch (issue) {
+    // Keep the first public failure. Reading the existing Journal after the
+    // child exits can still establish whether approval saved a claim or wrote.
+    const phase = {case: authored.name, entry, runId: waiting.run_id, phase: 'approval-process-failed'};
+    try {
+      const claim = observeProjectFileStoreClaim(directory, ref);
+      assert.equal(claim.runId, waiting.run_id);
+      const saved = observeProjectFileStoreAttempts(directory, ref);
+      options.report.push({...phase, revision: claim.revision, resolutionSaved: Boolean(claim.resolution),
+        lease: claim.lease && {state: claim.lease.state, generation: claim.lease.generation},
+        writerAttempts: claim.dispatched, receiptRecords: claim.receipts,
+        ...projectFileStoreAttemptDelta(attempts, saved)});
+    } catch {
+      options.report.push({...phase, savedProgress: 'unavailable'});
+    }
+    throw issue;
+  }
   const approval = JSON.parse(approved.stdout);
   const terminal: RunState = entry === 'cli' ? approval : approval.state;
   assert.equal(terminal.run_id, waiting.run_id);
