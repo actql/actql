@@ -539,34 +539,20 @@ fn installed_local_file_effect_issue(
     InstalledLocalSubmissionStop(issue) => issue
     @installed_host.NativeLocalFileEffectUnrecordedFailure(_, _) as failure =>
       EffectFailureUnrecorded(failure)
-    @installed_host.NativeLocalFileEffectAcceptanceIssue::Journal(issue)
-    | @installed_host.NativeLocalFileEffectAcceptanceIssue::Publication(
-      Binding(issue),
-    ) => Journal(issue)
-    @installed_host.NativeLocalFileEffectAcceptanceIssue::Materials(issue) =>
-      EffectAcceptance(issue)
-    @installed_host.NativeLocalFileEffectAcceptanceIssue::Publication(
-      Installation(issue),
-    ) => Reference(issue)
-    @installed_host.NativeLocalDirectFileEffectIssue::Journal(issue) =>
-      Journal(issue)
-    @installed_host.NativeLocalDirectFileEffectIssue::Authority(issue) =>
-      SourceWork(issue)
-    @installed_host.NativeLocalDirectFileEffectIssue::Host(issue) =>
-      Managed(issue)
-    @installed_host.NativeLocalDirectFileEffectIssue::Store(issue) =>
-      StoreOperation(issue)
-    @installed_host.NativeLocalDirectFileEffectIssue::Target(Managed(issue)) =>
-      Managed(issue)
-    @installed_host.NativeLocalDirectFileEffectIssue::Review(Persistence(issue))
-    | @installed_host.NativeLocalFileEffectModelIssue::Work(issue)
-    | @installed_host.NativeLocalFileEffectModelIssue::Start(issue)
-    | @installed_host.NativeLocalFileEffectModelIssue::Authority(issue)
-    | @installed_host.NativeLocalFileEffectModelIssue::Step(_, issue) =>
-      ModelWork(issue)
-    @installed_host.NativeLocalFileEffectModelIssue::Store(issue) =>
-      StoreOperation(issue)
-    _ =>
+    _ => {
+      if @installed_host.classify_file_effect_failure(
+          original,
+          journal=issue => InstalledLocalSubmissionIssue::Journal(issue),
+          acceptance=issue => EffectAcceptance(issue),
+          reference=issue => Reference(issue),
+          source=issue => SourceWork(issue),
+          managed=issue => Managed(issue),
+          store=issue => StoreOperation(issue),
+          model=issue => ModelWork(issue),
+        )
+        is Some((_, issue)) {
+        return issue
+      }
       match (proposal, target) {
         (Some(issue), _) => EffectProposal(issue)
         (
@@ -575,5 +561,6 @@ fn installed_local_file_effect_issue(
         ) => Managed(issue)
         _ => PublicationUnavailable
       }
+    }
   }
 }

@@ -1001,3 +1001,50 @@ test "saved Effect application reports its original closed Run Read refusal" {
     is CommandSavedFileResume(HostAttestationJournal(AuthorizationDenied)),
   )
 }
+
+///|
+test "Model Effect failures preserve the original stage and flag an unrecorded failure" {
+  let failure = @local_host.NativeLocalFileEffectModelIssue::Step(
+    "LocalOriginalModelExecutionUnavailable",
+    NotOpened,
+  )
+  assert_true(
+    local_file_effect_failure(failure)
+    is Some(
+      ("LocalOriginalModelExecutionUnavailable", CommandBusinessModel(NotOpened)
+      ),
+    ),
+  )
+  assert_true(
+    local_file_effect_failure(
+      @local_host.NativeLocalFileEffectModelIssue::Store(
+        StoreOperationUnavailable,
+      ),
+    )
+    is Some(
+      (
+        "LocalBusinessScopeUnavailable",
+        CommandStoreOperation(StoreOperationUnavailable),
+      ),
+    ),
+  )
+  let unrecorded = @local_host.NativeLocalFileEffectUnrecordedFailure(
+    failure,
+    Journal(TransactionUnknown),
+  )
+  let display = fn(issue : Error) -> String {
+    project_file_effect_failure(issue, cause => {
+      guard local_file_effect_failure(cause) is Some((code, _)) else {
+        return "missing cause"
+      }
+      stop(code)
+    }) catch {
+      ClientStop(message) => message
+    }
+  }
+  assert_eq(display(failure), "LocalOriginalModelExecutionUnavailable")
+  assert_eq(
+    display(unrecorded),
+    "LocalOriginalModelExecutionUnavailable (the Run failure could not be recorded)",
+  )
+}

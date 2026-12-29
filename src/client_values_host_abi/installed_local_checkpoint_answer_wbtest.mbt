@@ -404,3 +404,37 @@ test "configured Model denial cannot override an earlier or unconfirmed answer" 
     "ClientHostFailure",
   )
 }
+
+///|
+test "Model Effect submission keeps the typed cause and the failed recording" {
+  let issue = @installed_host.NativeLocalFileEffectModelIssue::Step(
+    "LocalOriginalModelExecutionUnavailable",
+    NotOpened,
+  )
+  assert_true(
+    installed_local_file_effect_issue(issue, None, None) is ModelWork(NotOpened),
+  )
+  assert_true(
+    installed_local_file_effect_issue(
+      @installed_host.NativeLocalFileEffectModelIssue::Store(
+        StoreOperationUnavailable,
+      ),
+      None,
+      None,
+    )
+    is StoreOperation(StoreOperationUnavailable),
+  )
+  let failed = @installed_host.NativeLocalFileEffectUnrecordedFailure(
+    issue,
+    Journal(TransactionUnknown),
+  )
+  assert_true(
+    installed_local_file_effect_issue(failed, None, None)
+    is EffectFailureUnrecorded(
+      @installed_host.NativeLocalFileEffectUnrecordedFailure(
+        _,
+        Journal(TransactionUnknown),
+      ),
+    ),
+  )
+}

@@ -493,7 +493,10 @@ fn LocalCommandPreparationOriginal::prepare_business_operation(
 // existing original bridge refuses metadata retirement while they remain live.
 fn LocalCommandPreparationOriginal::close_business_operation(
   self : LocalCommandPreparationOriginal,
-  finish : (@local_host.NativeLocalStoreOperation) -> Result[Unit, @local_host.NativeLocalStoreOperationIssue],
+  finish : (@local_host.NativeLocalStoreOperation) -> Result[
+    Unit,
+    @local_host.NativeLocalStoreOperationIssue,
+  ],
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   native_timing_begin(29)
   defer native_timing_end(29)

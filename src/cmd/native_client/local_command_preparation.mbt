@@ -942,7 +942,9 @@ fn LocalCommandPreparationOriginal::close_run_work(
   })
   .bind(_ => {
     self.cleanup_stage = "business-operation"
-    self.close_business_operation(operation => operation.close_captured_journal_database())
+    self.close_business_operation(operation => {
+      operation.close_captured_journal_database()
+    })
   })
   .bind(_ => self.finish_registered_effect_stop())
   .map(stopped => {

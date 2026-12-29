@@ -1,5 +1,5 @@
 ///|
-fn[T] LocalCommandBusinessPreparation::stop_mock_model_effect_review(
+fn[T] LocalCommandPreparationOriginal::stop_mock_model_effect_review(
   self : Self,
   issue : Error,
 ) -> T raise ClientStop {

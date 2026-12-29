@@ -191,7 +191,11 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
 fn LocalCommandPreparationOriginal::return_model_writer_before_observation(
   self : Self,
 ) -> Unit raise ClientStop {
-  command_preparation_result(self.close_business_operation(operation => operation.return_captured_observation_store()))
+  command_preparation_result(
+    self.close_business_operation(operation => {
+      operation.return_captured_observation_store()
+    }),
+  )
   command_preparation_result(self.close_business_execution())
 }
 
@@ -667,8 +671,10 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
     )
     .map_err(issue => {
       match issue {
-        ResumeEffectConfiguration | ResumeEffectUnsupported =>
-          CommandApplication("LocalOriginalEffectContinuationUnavailable")
+        ResumeEffectConfiguration =>
+          CommandApplication("LocalOriginalModelPreparationUnavailable")
+        ResumeEffectUnsupported =>
+          CommandApplication("LocalExecutionProfileUnsupported")
         ResumeEffectJournal(cause) => CommandAdoption(cause)
         ResumeEffectFile(cause) => local_recovered_file_issue(cause)
         ResumeEffectSelection(cause) =>
@@ -694,21 +700,12 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
     business.request_parent = None
     (work, managed)
   })
-  let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
-  self.http_sources.retain(() => close_key.close())
-  guard selection.plan.bind_original_target(
-      runtime,
-      close_key,
-      self.profile.diagnostic_ceiling,
-      () => {
-        self
-        .registered_create_transport(capture, runtime, request.operation)
-        .capture_transport()
-      },
-    )
-    is Some(target) else {
-    stop("LocalOriginalEffectContinuationUnavailable")
-  }
+  let target = self.bind_file_effect_target(
+    selection.plan,
+    capture,
+    runtime,
+    request.operation,
+  )
   let ports = self.borrow_file_effect_ports(
     capture,
     work,
@@ -738,7 +735,10 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
         self.drive_original_model_io(work, store)
       },
     ) catch {
-      _ => stop("LocalOriginalEffectContinuationUnavailable")
+      issue =>
+        project_file_effect_failure(issue, failure => {
+          self.stop_mock_model_effect_review(failure)
+        })
     }
   }
 }

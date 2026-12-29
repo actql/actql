@@ -7,13 +7,10 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
   business : LocalCommandBusinessOriginal,
   arena : @initial_arena.InstalledArenaHost,
   execution : @initial_arena.InstalledArenaRetainedExecution,
-  project_body_error~ : ((Error) -> Unit raise ClientStop)? = None,
+  project_body_error~ : (Error) -> Unit raise ClientStop,
 ) -> @local_host.NativeLocalFileEffectPorts[
   @initial_arena.InstalledArenaRetainedExecutionIssue,
 ] {
-  let project = project_body_error.unwrap_or(issue => {
-    self.stop_mock_file_effect(issue)
-  })
   self.original.borrow_file_effect_ports(
     self.capture,
     state,
@@ -25,7 +22,7 @@ fn LocalCommandBusinessPreparation::file_effect_ports(
       let store = self.open_mock_effect_store(installation)
       (business.operation.unwrap(), store)
     },
-    project,
+    project_body_error,
   )
 }
 
@@ -101,76 +98,60 @@ fn LocalCommandPreparationOriginal::borrow_file_effect_ports(
 }
 
 ///|
-fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect(
+fn local_file_effect_failure(
+  issue : Error,
+) -> (String, LocalCommandPreparationIssue)? {
+  @local_host.classify_file_effect_failure(
+    issue,
+    journal=cause => LocalCommandPreparationIssue::CommandAdoption(cause),
+    acceptance=cause => CommandBusinessEffectAcceptance(cause),
+    reference=cause => {
+      CommandBusinessEffectAcceptance(@local_host.Journal(cause))
+    },
+    source=cause => CommandBusinessEffectStart(cause),
+    managed=cause => CommandBusinessEffectProposals(Managed(cause)),
+    store=cause => CommandStoreOperation(cause),
+    model=cause => CommandBusinessModel(cause),
+  )
+}
+
+///|
+fn[T] LocalCommandPreparationOriginal::stop_mock_file_effect(
   self : Self,
   issue : Error,
 ) -> T raise ClientStop {
+  if local_file_effect_failure(issue) is Some((code, cause)) {
+    self.retain_primary(cause)
+    stop(code)
+  }
   match issue {
     ClientStop(message) => stop(message)
-    @local_host.NativeLocalFileEffectAcceptanceIssue::_ =>
-      self.stop_mock_file_effect_acceptance(issue)
     @local_host.NativeLocalFileEffectModelIssue::PlanUnavailable =>
       stop("LocalOriginalEffectPlanUnavailable")
     @local_host.NativeLocalFileEffectModelIssue::WorkUnavailable =>
       stop("LocalOriginalModelWorkUnavailable")
-    @local_host.NativeLocalFileEffectModelIssue::Work(cause) => {
-      self.original.retain_primary(CommandBusinessModel(cause))
-      stop("LocalOriginalModelWorkUnavailable")
-    }
-    @local_host.NativeLocalFileEffectModelIssue::Start(cause) => {
-      self.original.retain_primary(CommandBusinessModel(cause))
-      stop("LocalOriginalEffectStartUnavailable")
-    }
-    @local_host.NativeLocalFileEffectModelIssue::Authority(cause) => {
-      self.original.retain_primary(CommandBusinessModel(cause))
-      stop("LocalSourceAuthorizationUnavailable")
-    }
     @local_host.NativeLocalFileEffectModelIssue::Input(code) => stop(code)
     @local_host.NativeLocalFileEffectModelIssue::SourceIdentity(cause) => {
-      self.original.retain_primary(CommandBusinessSourceIdentity(cause))
+      self.retain_primary(CommandBusinessSourceIdentity(cause))
       stop("LocalOriginalModelSourceIdentityUnavailable")
-    }
-    @local_host.NativeLocalFileEffectModelIssue::Step(code, cause) => {
-      self.original.retain_primary(CommandBusinessModel(cause))
-      stop(code)
     }
     @local_host.NativeLocalFileEffectContentIssue::Preparation(code) =>
       stop(code)
     @local_host.NativeLocalFileEffectContentIssue::Source(code, cause) => {
-      self.original.retain_primary(CommandBusinessSource(cause))
+      self.retain_primary(CommandBusinessSource(cause))
       stop(code)
     }
     @local_host.NativeLocalFileEffectContentIssue::Model(code, cause) => {
-      self.original.retain_primary(CommandBusinessModel(cause))
+      self.retain_primary(CommandBusinessModel(cause))
       stop(code)
     }
-    @local_host.NativeLocalDirectFileEffectIssue::Journal(cause) => {
-      self.original.retain_primary(CommandAdoption(cause))
-      stop("LocalOriginalEffectStartUnavailable")
-    }
-    @local_host.NativeLocalDirectFileEffectIssue::Authority(cause) => {
-      self.original.retain_primary(CommandBusinessEffectStart(cause))
-      stop("LocalSourceAuthorizationUnavailable")
-    }
-    @local_host.NativeLocalDirectFileEffectIssue::Host(cause) => {
-      self.original.retain_primary(
-        CommandBusinessEffectProposals(Managed(cause)),
-      )
-      stop("LocalOriginalEffectHostUnavailable")
-    }
     @local_host.NativeLocalDirectFileEffectIssue::Execution(cause) => {
-      self.original.retain_primary(
-        CommandBusinessEffectProposals(HostExecution(cause)),
-      )
+      self.retain_primary(CommandBusinessEffectProposals(HostExecution(cause)))
       stop("LocalOriginalEffectProposalsUnavailable")
     }
     @local_host.NativeLocalDirectFileEffectIssue::Evidence(cause) => {
-      self.original.retain_primary(CommandBusinessSourceIdentity(cause))
+      self.retain_primary(CommandBusinessSourceIdentity(cause))
       stop("LocalOriginalEffectSourceEvidenceUnavailable")
-    }
-    @local_host.NativeLocalDirectFileEffectIssue::Review(Persistence(cause)) => {
-      self.original.retain_primary(CommandBusinessModel(cause))
-      stop("LocalOriginalEffectReviewPersistenceUnavailable")
     }
     @local_host.NativeLocalDirectFileEffectIssue::Review(Unavailable) =>
       stop("LocalOriginalEffectReviewUnavailable")
@@ -178,7 +159,7 @@ fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect(
       self.report_file_effect_source_capture(() => raise source)
     @local_host.NativeLocalFileEffectTargetIssue::_ =>
       with_local_effect_target(() => raise issue, cause => {
-        self.original.retain_primary(cause)
+        self.retain_primary(cause)
       })
     @local_host.NativeLocalEffectPreviewIssue::Stage(stage, cause) =>
       stop_native_effect_preview(

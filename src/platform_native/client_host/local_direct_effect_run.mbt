@@ -12,6 +12,54 @@ pub(all) suberror NativeLocalDirectFileEffectIssue {
 }
 
 ///|
+/// Project the original failure once, after the Work owner has decided
+/// whether its terminal state could be recorded. Keep the stage code and
+/// the typed cause together, without inspecting transport or private data.
+pub fn[T] classify_file_effect_failure(
+  original : Error,
+  journal~ : (NativeLocalAdoptionIssue) -> T,
+  acceptance~ : (NativeClientSubmittedEffectMaterialsIssue) -> T,
+  reference~ : (NativeClientRunJournalIssue) -> T,
+  source~ : (NativeClientSourceWorkIssue) -> T,
+  managed~ : (@local.ClientInstalledManagedRunIssue) -> T,
+  store~ : (NativeLocalStoreOperationIssue) -> T,
+  model~ : (NativeClientMockModelIssue) -> T,
+) -> (String, T)? {
+  match original {
+    NativeLocalFileEffectAcceptanceIssue::Journal(issue) =>
+      Some(("LocalEffectOriginalAcceptanceUnavailable", journal(issue)))
+    NativeLocalFileEffectAcceptanceIssue::Materials(issue) =>
+      Some(("LocalEffectOriginalAcceptanceUnavailable", acceptance(issue)))
+    NativeLocalFileEffectAcceptanceIssue::Publication(Binding(issue)) =>
+      Some(("LocalPublicationBindingUnavailable", journal(issue)))
+    NativeLocalFileEffectAcceptanceIssue::Publication(Installation(issue)) =>
+      Some(("LocalPublicationBindingUnavailable", reference(issue)))
+    NativeLocalDirectFileEffectIssue::Journal(issue) =>
+      Some(("LocalOriginalEffectStartUnavailable", journal(issue)))
+    NativeLocalDirectFileEffectIssue::Authority(issue) =>
+      Some(("LocalSourceAuthorizationUnavailable", source(issue)))
+    NativeLocalDirectFileEffectIssue::Host(issue) =>
+      Some(("LocalOriginalEffectHostUnavailable", managed(issue)))
+    NativeLocalDirectFileEffectIssue::Target(Managed(issue)) =>
+      Some(("LocalOriginalEffectProposalsUnavailable", managed(issue)))
+    NativeLocalDirectFileEffectIssue::Store(issue)
+    | NativeLocalFileEffectModelIssue::Store(issue) =>
+      Some(("LocalBusinessScopeUnavailable", store(issue)))
+    NativeLocalDirectFileEffectIssue::Review(Persistence(issue)) =>
+      Some(("LocalOriginalEffectReviewPersistenceUnavailable", model(issue)))
+    NativeLocalFileEffectModelIssue::Work(issue) =>
+      Some(("LocalOriginalModelWorkUnavailable", model(issue)))
+    NativeLocalFileEffectModelIssue::Start(issue) =>
+      Some(("LocalOriginalEffectStartUnavailable", model(issue)))
+    NativeLocalFileEffectModelIssue::Authority(issue) =>
+      Some(("LocalSourceAuthorizationUnavailable", model(issue)))
+    NativeLocalFileEffectModelIssue::Step(code, issue) =>
+      Some((code, model(issue)))
+    _ => None
+  }
+}
+
+///|
 pub(all) struct NativeLocalFileEffectSubmission {
   reference : NativeClientSubmissionReference
   preparation : NativeClientSubmittedPreparation
