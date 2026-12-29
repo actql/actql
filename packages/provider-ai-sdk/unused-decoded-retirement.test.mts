@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
 import {interceptSdkRequest,pollSdkPreparation,pollSdkDecode,
-  takeSavedSdkDecodedResult,retireSdkDecodedResult,cleanupSdkPreparation,prepareSdkTransport,
+  takeSavedSdkDecodedResult,cleanupSdkPreparation,prepareSdkTransport,
   startSdkTransport,sdkTransportRawObservation,confirmSavedSdkTransportResponse} from './_internal/intercepted-request.mjs';
 
 async function until<T>(read: () => T, accept: (value: T) => boolean) {
@@ -12,6 +12,8 @@ async function until<T>(read: () => T, accept: (value: T) => boolean) {
 async function release(handle: Preparation){await until(()=>cleanupSdkPreparation(handle),v=>v===true);}
 type Preparation = ReturnType<typeof interceptSdkRequest>;
 const endpoint='https://fixture.invalid/chat';
+const expectedDecoded = {value: 'é\r\n', unknown: 17};
+const decodedWire = JSON.stringify(expectedDecoded);
 function preparation(){return interceptSdkRequest({endpoint,maxRequestBytes:128,
   maxHeaderBytes:128,maxHeaders:4,notify(){},
   async runSdk(fetch){const response=await fetch(endpoint,{method:'POST',body:'{}'});
@@ -34,35 +36,41 @@ async function confirmResponse(handle: Preparation, wire: string) {
   assert.equal(sends, 1);
   return {receipt, bytes};
 }
-test('unused decoded alias retires only after the same SDK settles, without full cleanup',async t=>{
-  const handle=preparation();t.after(()=>release(handle));
-  await until(()=>pollSdkPreparation(handle),v=>v.kind==='ready');
-  assert.equal(retireSdkDecodedResult(handle),false);
-  const {receipt, bytes} = await confirmResponse(handle, '{"value":"é\\r\\n","unknown":17}');
-  await until(()=>pollSdkDecode(handle),v=>v.kind==='ready');
-  assert.equal(retireSdkDecodedResult(handle),true);
-  assert.equal(retireSdkDecodedResult(handle),true);
-  assert.throws(()=>takeSavedSdkDecodedResult(handle, receipt, bytes),{code:'SdkDecodedResultUnavailable'});
-  assert.deepEqual(pollSdkDecode(handle),{kind:'ready'},'retirement is not a new SDK outcome');
-  assert.throws(()=>retireSdkDecodedResult({...handle}),{code:'ForeignSdkPreparation'});
+test('cleanup returns the original preparation with an unused decoded result', async t => {
+  const handle = preparation();
+  t.after(() => release(handle));
+  await until(() => pollSdkPreparation(handle), value => value.kind === 'ready');
+  const {receipt, bytes} = await confirmResponse(handle, decodedWire);
+  await until(() => pollSdkDecode(handle), value => value.kind === 'ready');
+  assert.throws(() => cleanupSdkPreparation({...handle}), {code: 'ForeignSdkPreparation'});
+  assert.deepEqual(pollSdkDecode(handle), {kind: 'ready'});
+  await release(handle);
+  assert.equal(cleanupSdkPreparation(handle), true);
+  assert.throws(() => takeSavedSdkDecodedResult(handle, receipt, bytes), {code: 'ForeignSdkPreparation'});
 });
-test('retiring the owner alias never mutates an already transferred original SDK view',async t=>{
-  const handle=preparation();t.after(()=>release(handle));
-  await until(()=>pollSdkPreparation(handle),v=>v.kind==='ready');
-  const {receipt, bytes} = await confirmResponse(handle, '{"value":"é\\r\\n","unknown":17}');
-  await until(()=>pollSdkDecode(handle),v=>v.kind==='ready');
-  const escaped=takeSavedSdkDecodedResult(handle, receipt, bytes);
-  assert.equal(retireSdkDecodedResult(handle),true);
-  assert.deepEqual(escaped,{value:'é\r\n',unknown:17});
-  assert.throws(()=>takeSavedSdkDecodedResult(handle, receipt, bytes),{code:'SdkDecodedResultUnavailable'});
+
+test('cleanup never mutates an already transferred original SDK view', async t => {
+  const handle = preparation();
+  t.after(() => release(handle));
+  await until(() => pollSdkPreparation(handle), value => value.kind === 'ready');
+  const {receipt, bytes} = await confirmResponse(handle, decodedWire);
+  await until(() => pollSdkDecode(handle), value => value.kind === 'ready');
+  const escaped = takeSavedSdkDecodedResult(handle, receipt, bytes);
+  assert.throws(() => takeSavedSdkDecodedResult(handle, receipt, bytes), {code: 'SdkDecodedResultUnavailable'});
+  await release(handle);
+  assert.deepEqual(escaped, expectedDecoded);
 });
-test('SDK decode failure observation stays rejected after unused alias retirement',async t=>{
-  const handle=preparation();t.after(()=>release(handle));
-  await until(()=>pollSdkPreparation(handle),v=>v.kind==='ready');
-  await confirmResponse(handle, 'not JSON');
-  const before=await until(()=>pollSdkDecode(handle),v=>v.kind==='rejected');
-  assert.equal(retireSdkDecodedResult(handle),true);
-  assert.deepEqual(pollSdkDecode(handle),before);
+
+test('a rejected SDK decode cannot supply a result before original cleanup', async t => {
+  const handle = preparation();
+  t.after(() => release(handle));
+  await until(() => pollSdkPreparation(handle), value => value.kind === 'ready');
+  const {receipt, bytes} = await confirmResponse(handle, 'not JSON');
+  const rejected = await until(() => pollSdkDecode(handle), value => value.kind === 'rejected');
+  assert.throws(() => takeSavedSdkDecodedResult(handle, receipt, bytes), {code: 'SdkDecodedResultUnavailable'});
+  assert.deepEqual(pollSdkDecode(handle), rejected);
+  await release(handle);
+  assert.throws(() => pollSdkDecode(handle), {code: 'ForeignSdkPreparation'});
 });
 
 test('Saved SDK cleanup waits for the same operation after confirmed Raw is delivered',async t=>{

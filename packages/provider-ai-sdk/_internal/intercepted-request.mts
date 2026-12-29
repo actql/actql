@@ -120,7 +120,7 @@ export function projectSdkCallOptions(instructions: string, input: string, schem
     'RegisteredSdkGenerationUnsupported', providerOptions));
 }
 
-export function generateSdkLanguageModel(model: SdkLanguageModel, modelId: string, options: LanguageModelV4CallOptions, abortSignal: AbortSignal) {
+function generateSdkLanguageModel(model: SdkLanguageModel, modelId: string, options: LanguageModelV4CallOptions, abortSignal: AbortSignal) {
   if (model?.specificationVersion !== 'v4' || model.modelId !== modelId ||
       typeof model.doGenerate !== 'function' ||
       options.tools !== undefined || options.toolChoice !== undefined) {
@@ -548,22 +548,6 @@ export function readSavedSdkReportedResponse(handle: unknown, receipt: unknown, 
     metadataName: reportedText(report?.metadataName),
     metadataValue: reportedText(report?.metadataValue),
   };
-}
-
-// Retire an unused SDK projection after the original operation settles,
-// including when its raw Store cleanup is still pending. Reuse the
-// original one-time-transfer bit; do not mutate an escaped value or retire raw,
-// transport, request, reader, Promise or entered-call responsibility. This is
-// not physical GC, saved response, remote stop or capacity-release evidence.
-export function retireSdkDecodedResult(handle: unknown) {
-  const state = preparations.get(handle as object);
-  if (state === undefined) throw issue('ForeignSdkPreparation');
-  // Original preparation cleanup may finish before its parent Owner retires.
-  if (state.retired) return true;
-  if (!state.settled) return false;
-  state.taken = true;
-  state.decoded = undefined;
-  return true;
 }
 
 export function cancelSdkPreparation(handle: unknown, allowRetired = false) {
