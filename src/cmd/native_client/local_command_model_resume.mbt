@@ -787,8 +787,6 @@ fn local_original_model_resume_issue(
 }
 
 ///|
-/// Check the Project on the same registered base as submission.
-/// A declared File's own approval still uses the pre-Project Environment.
 fn local_resume_environment(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,

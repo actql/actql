@@ -692,6 +692,11 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
   const hostBaseEnvironment = JSON.parse(hostBaseEnvironmentWire);
   await writeFile(join(root, 'base-environment.json'), hostBaseEnvironmentWire);
   let duckDbComposition: DuckDbComposition | undefined;
+  if (composed) {
+    await writeFile(join(root, 'model-calls.jsonl'), '');
+    await writeFile(join(root, 'source-calls.jsonl'), '');
+    await writeFile(join(root, 'composition-custody.jsonl'), '');
+  }
   if (composed && !siteModelApprovalOnly && !modelRouteMatrixCliOnly) {
     const fixture = await loadTwoSourceFixtures(join(repository,
       'adapters/host-node/fixtures/two-source'));
@@ -757,9 +762,6 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
       'node_modules/@actql/local-node/package.json'))('@duckdb/node-api');
     const installed = await installTwoSourceFixtures({root: join(root,
       'composition-sources'), fixture, duckdb});
-    await writeFile(join(root, 'model-calls.jsonl'), '');
-    await writeFile(join(root, 'source-calls.jsonl'), '');
-    await writeFile(join(root, 'composition-custody.jsonl'), '');
     await writeFile(join(root, 'composition-databases.json'),
       JSON.stringify(installed.databases));
     if (optionalCases.length > 0) {
@@ -2286,7 +2288,8 @@ try {
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
     const graph = environment.PACKED_GRAPH_ROWS !== undefined;
-    const siteModel = siteModelApprovalOnly || modelFixture?.input === 'site';
+    // The preceding Effect publishes answer even when the next adoption uses the Site Model.
+    const siteModel = environment.PACKED_MODEL_SITE_ONLY === '1' || modelFixture?.input === 'site';
     const modelApprovalTargets = (sources !== undefined || siteModel) &&
       environment.PACKED_MODEL_APPROVAL === '1';
     const configuration = sources
