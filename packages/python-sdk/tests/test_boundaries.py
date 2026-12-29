@@ -323,7 +323,7 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_https_owned_read_refusals_keep_the_original_delivery_attempt(self):
         run = await self.client.start({}, submission_ref=reference())
-        for code in ['ResultAccessDenied', 'ClientAuthenticationDenied']:
+        for code in ['ResultAccessDenied', 'ClientAuthenticationDenied', 'ClientConnectionDenied']:
             async def refusal(operation, body):
                 self.assertEqual(operation, 'read')
                 return httpx.Response(403, json={'code': code})

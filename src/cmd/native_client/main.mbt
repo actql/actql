@@ -2101,6 +2101,9 @@ fn RemoteCliHost::exchange(
         @client_sdk.Refused(code) if submitting &&
           @client_sdk.host_operation_is_submission(route) => stop(code)
         @client_sdk.OwnedReadRefusal(code) => stop(code)
+        @client_sdk.Refused("ClientConnectionDenied") if route == "read" &&
+          result.status == 403 =>
+          stop("ClientConnectionDenied attempt-id=" + attempt_id)
         _ => ()
       }
     }

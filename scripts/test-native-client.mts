@@ -274,8 +274,14 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     return;
   }
   if (operation === 'read' && body.attemptId?.startsWith('https-refusal-')) {
-    response.writeHead(403, {'content-type': 'application/json'});
-    response.end(JSON.stringify({code: body.attemptId.slice('https-refusal-'.length)}));
+    const kind = body.attemptId.slice('https-refusal-'.length);
+    if (kind === 'disconnected') {
+      response.destroy();
+      return;
+    }
+    response.writeHead(kind === 'unavailable' ? 503 : 403, {'content-type': 'application/json'});
+    response.end(kind === 'truncated' ? '{"code":"ClientConnectionDenied"' :
+      JSON.stringify({code: kind === 'unavailable' ? 'ClientConnectionDenied' : kind}));
     return;
   }
   response.writeHead(200, {'content-type': operation === 'read'
@@ -796,18 +802,26 @@ try {
   assert.notEqual(prefix.code, 0);
   assert.match(prefix.stderr, /IncompleteResultStream attempt-id=prefix/);
   assert.doesNotMatch(prefix.stdout, /"value"/);
-  for (const [code, expected] of [
+  for (const [kind, expected] of [
     ['ResultAccessDenied', 'ResultAccessDenied'],
     ['ClientAuthenticationDenied', 'ClientAuthenticationDenied'],
-    ['ClientConnectionDenied', 'ResultReadUnknown'],
+    ['ClientConnectionDenied', 'ClientConnectionDenied'],
+    ['OtherDenied', 'ResultReadUnknown'],
+    ['truncated', 'ResultReadUnknown'],
+    ['disconnected', 'ResultReadUnknown'],
+    ['unavailable', 'ResultReadUnknown'],
   ] as const) {
     const before = requests.length;
+    const attempt = `https-refusal-${kind}`;
     const denied = await run('read', '--ref-file', 'ref.json',
-      '--result-name', 'answer', '--attempt-id', `https-refusal-${code}`);
+      '--result-name', 'answer', '--attempt-id', attempt);
     assert.equal(denied.code, 1, denied.stderr);
     assert.equal(denied.stdout, '');
-    assert.match(denied.stderr, new RegExp(`\\b${expected}\\b`, 'u'));
+    const suffix = expected === 'ClientConnectionDenied' || expected === 'ResultReadUnknown'
+      ? ` attempt-id=${attempt}` : '';
+    assert.equal(denied.stderr.trim(), `actql-native-client: ${expected}${suffix}`);
     assert.deepEqual(requests.slice(before).map(item => item.operation), ['connect', 'read']);
+    assert.equal(requests[before + 1]!.body.attemptId, attempt);
   }
   const started = await run('start', '--program-file', 'program.json',
     '--request-id', 'program-id');

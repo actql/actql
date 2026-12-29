@@ -164,6 +164,11 @@ Keep the original Submission reference if a reply is lost. Use
 
 `result` writes the named saved Result to stdout as JSON Lines by default.
 Use `--format json` or `--format csv` when the Host grants that format.
+If an HTTPS Result read returns HTTP 403 with `ClientConnectionDenied`, the
+CLI writes that code and the original attempt ID to stderr, leaves stdout
+empty and exits with status 1. A lost response still yields `ResultReadUnknown`
+with the original attempt ID.
+
 `checkpoint review` returns the original bounded review artifact as a JSON
 envelope with Base64 bytes and its content ID.
 
