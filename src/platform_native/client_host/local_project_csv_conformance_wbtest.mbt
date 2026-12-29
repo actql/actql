@@ -411,7 +411,7 @@ async fn check_project_csv_acquisition(
           account,
           "operator",
           units => journal.fund_project_read_construction(units, true),
-          _ => (),
+          _ => ConfigurationLimit,
         ).unwrap()
         {
           check,

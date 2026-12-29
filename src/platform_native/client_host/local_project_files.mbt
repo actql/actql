@@ -144,15 +144,13 @@ fn project_file_lookup_policy() -> Json {
 ///|
 fn NativeLocalJournalCapture::read_project_connections_in_original_read(
   self : Self,
-  fund : (@execution.PreparationRepresentationUnits) -> Result[Unit, Unit],
-  working : (@execution.PreparationRepresentationUnits) -> Result[Unit, Unit],
 ) -> Result[
   (@host.ClientProjectConnections, NativeLocalAdoptedProjectFiles)?,
-  Unit,
+  NativeLocalAdoptionIssue,
 ] {
   guard self.check_original_read_lifetime() is Ok(_) &&
     self.opening is JournalAcquired(host) else {
-    return Err(())
+    return Err(CustodyLost)
   }
   let installation = host.session.settings.files
   guard installation
@@ -164,7 +162,7 @@ fn NativeLocalJournalCapture::read_project_connections_in_original_read(
   guard self.owner_project_text(project_original) is Ok(project_text) &&
     native_local_select_project_metadata(project_text, None)
     is Ok((project, profile, named_profile)) else {
-    return Err(())
+    return Err(CustodyLost)
   }
   guard !named_profile &&
     profile is None &&
@@ -179,7 +177,7 @@ fn NativeLocalJournalCapture::read_project_connections_in_original_read(
     installation.iter().find_first(file => file.name == name)
     is Some(connector_original) &&
     self.owner_project_text(connector_original) is Ok(connections) else {
-    return Err(())
+    return Err(CustodyLost)
   }
   let selected : NativeLocalAdoptedProjectFiles = {
     directory: host.session.source_path,
@@ -189,14 +187,20 @@ fn NativeLocalJournalCapture::read_project_connections_in_original_read(
   guard @host.client_project_connections_admission_construction_inventory(
       connections,
     )
-    is Some(inventory) &&
-    working(inventory) is Ok(_) &&
-    @host.admit_client_project_connections(connections) is Ok(connections) &&
-    connections.retained_inventory() is Some(retained) &&
-    fund(retained) is Ok(_) else {
-    return Err(())
+    is Some(inventory) else {
+    return Err(CustodyLost)
   }
-  Ok(Some((connections, selected)))
+  self
+  .fund_project_read_construction(inventory, false)
+  .bind(_ => {
+    guard @host.admit_client_project_connections(connections) is Ok(connections) &&
+      connections.retained_inventory() is Some(retained) else {
+      return Err(CustodyLost)
+    }
+    self
+    .fund_project_read_construction(retained, true)
+    .map(_ => Some((connections, selected)))
+  })
 }
 
 ///|
@@ -217,13 +221,9 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
     })
     is Ok(@authorization.Allow(_))
   })
-  let fund_metadata = (units, retain_output) => {
-    journal.fund_project_read_construction(units, retain_output)
-  }
-  let fund = units => fund_metadata(units, true)
-  let working = units => fund_metadata(units, false)
+  let fund = units => journal.fund_project_read_construction(units, true)
   let (connections, selected) = match
-    journal.read_project_connections_in_original_read(fund, working) {
+    journal.read_project_connections_in_original_read() {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
     Err(_) => return Err(Environment)
@@ -234,6 +234,7 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
       visible(connection, "files") && current()
     }) {
     Ok(catalogs) => catalogs
+    Err(Authority(_)) => return Err(Environment)
     Err(issue) => return Err(issue)
   }
   if catalogs.is_empty() {
@@ -261,7 +262,7 @@ fn NativeLocalJournalCapture::prepare_project_listing_check(
     account,
     principal,
     fund,
-    _ => (),
+    _ => ConfigurationLimit,
     lookup_policy=Some(project_file_lookup_policy()),
     prepare_working=Some((units, placement) => {
       journal.fund_project_read_construction(
@@ -303,7 +304,7 @@ fn NativeLocalJournalCapture::prepare_project_file_catalogs(
         units => {
           journal
           .fund_project_read_construction(units, true)
-          .map_err(_ => Environment)
+          .map_err(issue => NativeLocalFilePreparationIssue::Authority(issue))
         },
         code => {
           if code is @host.LocalIcebergUnsupported &&
@@ -316,7 +317,7 @@ fn NativeLocalJournalCapture::prepare_project_file_catalogs(
         working=Some(units => {
           journal
           .fund_project_read_construction(units, false)
-          .map_err(_ => Environment)
+          .map_err(issue => NativeLocalFilePreparationIssue::Authority(issue))
         }),
       ) {
       Ok(value) => value
@@ -406,6 +407,7 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
       },
     ) {
     Ok(catalogs) => catalogs
+    Err(Authority(_)) => return Err(Environment)
     Err(issue) => return Err(issue)
   }
   if catalogs.is_empty() {
@@ -457,7 +459,7 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
     account,
     principal,
     units => journal.fund_project_read_construction(units, true),
-    _ => (),
+    _ => ConfigurationLimit,
     lookup_policy=Some(project_file_lookup_policy()),
     prepare_working=Some((units, placement) => {
       journal.fund_project_read_construction(
@@ -482,10 +484,10 @@ fn NativeLocalJournalCapture::fund_project_read_construction(
   units : @execution.PreparationRepresentationUnits,
   retain_output : Bool,
   placement~ : @execution.PreparationRepresentationUnits? = None,
-) -> Result[Unit, Unit] {
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard @execution.preparation_representation_cost(units) is Some(bytes) &&
     native_read_construction_placement(placement.unwrap_or(units)) is Some(raw) else {
-    return Err(())
+    return Err(ConfigurationLimit)
   }
   self
   .with_original_journal_queries((_, queries) => {
@@ -494,7 +496,6 @@ fn NativeLocalJournalCapture::fund_project_read_construction(
     .map_err(issue => Journal(issue))
   })
   .map(_ => ())
-  .map_err(_ => ())
 }
 
 ///|

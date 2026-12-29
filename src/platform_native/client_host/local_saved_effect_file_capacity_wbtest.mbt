@@ -29,8 +29,36 @@ test "registered effect keeps the original capacity reason separate from dispatc
     Resource(RetentionLimit),
   )
   assert_true(ledger.application_capacity_refusal())
+  let adoption : Array[
+    (NativeLocalAdoptionIssue, @wire_policy.SavedEffectApplicationRefusal),
+  ] = [
+    (
+      OriginalResources(Read(Read(Resource(ExecutionLimit)))),
+      EffectApplicationReadExecutionLimit,
+    ),
+    (
+      OriginalResources(Read(Read(Resource(RetentionLimit)))),
+      EffectApplicationReadRetentionLimit,
+    ),
+    (Journal(CapacityExceeded), EffectApplicationJournalCapacity),
+  ]
+  for (cause, expected) in adoption {
+    let refusal = saved_effect_application_funding_issue(cause)
+    assert_true(refusal.application_capacity_refusal())
+    assert_eq(
+      refusal.public_application_refusal().map(reason => reason.code()),
+      Some(expected.code()),
+    )
+    let other = NativeLocalSavedEffectAnswerIssue::SavedEffectAnswerAdoption(
+      cause,
+    )
+    assert_true(other.public_application_refusal() is None)
+  }
   let unproved : Array[NativeLocalSavedEffectAnswerIssue] = [
-    SavedEffectAnswerAdoption(TransactionUnknown),
+    saved_effect_application_funding_issue(Journal(AuthorizationDenied)),
+    saved_effect_application_funding_issue(Journal(ChangedIntent)),
+    saved_effect_application_funding_issue(Journal(Checkpoint(StaleRevision))),
+    saved_effect_application_funding_issue(TransactionUnknown),
     SavedEffectAnswerResume(HostAttestationJournal(AuthorizationDenied)),
     SavedEffectAnswerResume(HostAttestationJournal(Checkpoint(StaleRevision))),
     SavedEffectAnswerPublication(Construction),
@@ -38,6 +66,14 @@ test "registered effect keeps the original capacity reason separate from dispatc
   for issue in unproved {
     assert_false(issue.application_capacity_refusal())
   }
+  assert_true(
+    unproved[0] is SavedEffectAnswerAdoption(Journal(AuthorizationDenied)),
+  )
+  assert_true(unproved[1] is SavedEffectAnswerAdoption(Journal(ChangedIntent)))
+  assert_true(
+    unproved[2] is SavedEffectAnswerAdoption(Journal(Checkpoint(StaleRevision))),
+  )
+  assert_true(unproved[3] is SavedEffectAnswerAdoption(TransactionUnknown))
 }
 
 ///|

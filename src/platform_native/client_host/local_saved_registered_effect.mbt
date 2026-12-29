@@ -272,7 +272,7 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       retain_output=true,
     )
     is Err(issue) {
-    return Err(SavedEffectAnswerAdoption(issue))
+    return Err(saved_effect_application_funding_issue(issue))
   }
   journal.prepare_registered_effect_application(
     original.application_evidence(),
@@ -346,12 +346,12 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
       retain_output=true,
     )
     is Err(issue) {
-    return Err(SavedEffectAnswerAdoption(issue))
+    return Err(saved_effect_application_funding_issue(issue))
   }
   let store_catalogs = if file_store is Some(_) {
     match (registered_store_operation.catalogs)(journal) {
       Ok(value) => value
-      Err(issue) => return Err(SavedEffectAnswerAdoption(issue))
+      Err(issue) => return Err(saved_effect_application_funding_issue(issue))
     }
   } else {
     None

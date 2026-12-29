@@ -40,6 +40,22 @@ fn saved_effect_application_original_refusal(
 }
 
 ///|
+// Lend the original funding error to the existing application projection.
+// The callers are constructing registered application work after signing.
+fn saved_effect_application_funding_issue(
+  issue : NativeLocalAdoptionIssue,
+) -> NativeLocalSavedEffectAnswerIssue {
+  match saved_effect_application_original_refusal(issue) {
+    Some(
+      EffectApplicationReadExecutionLimit
+      | EffectApplicationReadRetentionLimit
+      | EffectApplicationJournalCapacity,
+    ) => SavedEffectAnswerResume(HostAttestationOriginal(issue))
+    _ => SavedEffectAnswerAdoption(issue)
+  }
+}
+
+///|
 // This is the cause only. The same current claim, independent witness and
 // physical return still have to prove that the Run can close as unsent.
 fn NativeLocalSavedEffectAnswerIssue::application_capacity_refusal(

@@ -1356,11 +1356,7 @@ fn NativeLocalJournalCapture::prepare_project_file_store_catalogs(
         ProjectSelection(selection.selection_cid),
       )
     Ok(None) =>
-      match
-        self.read_project_connections_in_original_read(
-          units => self.fund_project_read_construction(units, true),
-          units => self.fund_project_read_construction(units, false),
-        ) {
+      match self.read_project_connections_in_original_read() {
         Ok(Some((connections, files))) =>
           (
             connections,
@@ -1368,7 +1364,7 @@ fn NativeLocalJournalCapture::prepare_project_file_store_catalogs(
             AdoptedProjectFiles(host.adoption_cid, files),
           )
         Ok(None) => return Ok(None)
-        Err(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
       }
     Err(issue) => return Err(issue)
   }
@@ -1653,7 +1649,7 @@ fn NativeLocalJournalCapture::prepare_saved_project_file_store_member(
       true,
     ) {
     Ok(_) => ()
-    Err(_) => return Err(SavedEffectAnswerAdoption(ConfigurationLimit))
+    Err(issue) => return Err(saved_effect_application_funding_issue(issue))
   }
   let body = @utf8.encode(recovery.wire)
   guard recovery.observation_cid == "sha256:" + @sha.hex(body) &&
