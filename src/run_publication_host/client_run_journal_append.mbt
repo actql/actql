@@ -16,17 +16,10 @@ pub struct ClientRunJournalAppend {
 }
 
 ///|
-pub(all) enum ClientRunJournalAppendPlan {
-  Retained(ClientRetainedRunJournalRow)
-  Append(ClientRunJournalAppend)
-}
-
-///|
 pub(all) enum ClientRunJournalAppendIssue[E] {
   Observation(E)
   ChangedIntent
   ForeignRun
-  RequestCancelled
   CapacityExceeded
   ObservationCapacityExceeded
   InvalidOriginal
@@ -127,70 +120,6 @@ pub fn[E] read_client_retained_run_journal(
     ChangedIntent => Err(ChangedIntent)
     DifferentRequest => Err(Observation(custody_lost))
   }
-}
-
-///|
-/// Finite decision using the existing complete inventory and row codec. Ports
-/// must observe one original Store transaction; no write or execution occurs.
-/// A candidate is never accepted until the same transaction's ACK is known.
-pub fn[E] prepare_client_run_journal_append(
-  request : ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  max_records : Int32,
-  scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  validate_run : (ClientJournalPhysicalRow) -> Result[
-    ClientRunJournalInspection,
-    E,
-  ],
-  confirm_cancellation : () -> Result[Unit, E],
-  custody_lost : E,
-  local_policy_original~ : ClientLocalRunPolicyOriginal? = None,
-  run_observation_originals~ : ClientRunObservationOriginals? = None,
-  task_materials_cid~ : String? = None,
-  publication_policy_originals~ : String? = None,
-  definition_presence~ : ((String) -> Result[Bool?, E])? = None,
-  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
-  validate_cancellation_run~ : ((ClientJournalPhysicalRow) -> Result[
-    ClientCancellationRunJournalInspection,
-    E,
-  ])? = None,
-  inventory_original~ : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
-) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[E]] {
-  match
-    read_client_retained_run_journal(request, read, validate_run, custody_lost) {
-    Ok(Some(retained)) => {
-      if @publication.publication_contract_identity(
-          retained.original.definition,
-        ) !=
-        @publication.publication_contract_identity(definition) {
-        return Err(ForeignRun)
-      }
-      // Adopt the actually saved bytes, including their original policy/time.
-      return Ok(Retained(retained))
-    }
-    Ok(None) => ()
-    Err(issue) => return Err(issue)
-  }
-  project_client_run_journal_append(
-    request,
-    definition,
-    max_records,
-    scan,
-    read,
-    validate_run,
-    confirm_cancellation,
-    custody_lost,
-    local_policy_original,
-    run_observation_originals,
-    task_materials_cid,
-    publication_policy_originals,
-    None,
-    definition_presence~,
-    task_material_count~,
-    validate_cancellation_run~,
-    inventory_original~,
-  ).map(plan => Append(plan))
 }
 
 ///|
@@ -903,11 +832,6 @@ fn[E] observe_client_first_run_append_issuance(
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   definition_presence~ : ((String) -> Result[Bool?, E])? = None,
   task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
-  validate_cancellation_run~ : ((ClientJournalPhysicalRow) -> Result[
-    ClientCancellationRunJournalInspection,
-    E,
-  ])? = None,
-  inventory_original~ : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
   indexed_store~ : Bool = false,
 ) -> Result[(Int32, Int64), ClientRunJournalAppendIssue[E]] {
   if indexed_store {
@@ -923,36 +847,22 @@ fn[E] observe_client_first_run_append_issuance(
   if @publication.publication_contract_name(definition) != "run_definition" {
     return Err(InvalidOriginal)
   }
-  let (count, revision) = match inventory_original {
-    Some(observe) =>
-      match observe() {
-        Ok(proof) if proof.maximum == max_records =>
-          (proof.count, proof.revision)
-        Ok(_) => return Err(Observation(custody_lost))
-        Err(issue) => return Err(Observation(issue))
-      }
-    None => {
-      let original : ClientTaskMaterialsOriginal[Unit]? = None
-      match
-        inspect_client_run_journal_inventory_with_index_funding(
-          max_records,
-          scan,
-          read,
-          validate_run,
-          confirm_cancellation,
-          custody_lost,
-          original,
-          fund_task_indexes,
-          fund_task_read,
-          task_material_count~,
-          validate_cancellation_run=validate_cancellation_run.map(validate => {
-            (row, _) => validate(row)
-          }),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Observation(issue))
-      }
-    }
+  let original : ClientTaskMaterialsOriginal[Unit]? = None
+  let (count, revision) = match
+    inspect_client_run_journal_inventory_with_index_funding(
+      max_records,
+      scan,
+      read,
+      validate_run,
+      confirm_cancellation,
+      custody_lost,
+      original,
+      fund_task_indexes,
+      fund_task_read,
+      task_material_count~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Observation(issue))
   }
   if revision < 0L {
     return Err(Observation(custody_lost))
@@ -1024,10 +934,6 @@ fn[E] project_client_run_journal_append(
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   definition_presence~ : ((String) -> Result[Bool?, E])? = None,
   task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
-  validate_cancellation_run~ : ((ClientJournalPhysicalRow) -> Result[
-    ClientCancellationRunJournalInspection,
-    E,
-  ])? = None,
   before_observation_write~ : ((Int64, Int64) -> Result[
     Int32,
     ClientRunJournalAppendIssue[E],
@@ -1036,7 +942,6 @@ fn[E] project_client_run_journal_append(
     Unit,
     ClientRunJournalAppendIssue[E],
   ])? = None,
-  inventory_original~ : (() -> Result[ClientRunJournalInventoryOriginal, E])? = None,
   indexed_store~ : Bool = false,
   publication_binding~ : String? = None,
 ) -> Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[E]] {
@@ -1053,8 +958,6 @@ fn[E] project_client_run_journal_append(
       fund_task_read~,
       definition_presence~,
       task_material_count~,
-      validate_cancellation_run~,
-      inventory_original~,
       indexed_store~,
     ) {
     Ok(value) => value

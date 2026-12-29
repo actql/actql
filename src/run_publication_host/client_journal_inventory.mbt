@@ -127,45 +127,6 @@ pub fn[Plan, E] inspect_client_run_journal_inventory_with_task_original(
 }
 
 ///|
-/// Complete semantic validation of one observed SDK Run inventory. The Host
-/// must establish the same Store and snapshot before another use.
-pub struct ClientRunJournalInventoryOriginal {
-  count : Int32
-  revision : Int64
-  maximum : Int32
-}
-
-///|
-pub fn[E] capture_client_sdk_run_journal_inventory(
-  max_records : Int32,
-  scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  validate_run : (ClientJournalPhysicalRow) -> Result[
-    ClientRunJournalInspection,
-    E,
-  ],
-  validate_cancellation_run : (ClientJournalPhysicalRow) -> Result[
-    ClientCancellationRunJournalInspection,
-    E,
-  ],
-  task_material_count : (Int32) -> Result[Bool?, E],
-  custody_lost : E,
-) -> Result[ClientRunJournalInventoryOriginal, E] {
-  let task_original : ClientTaskMaterialsOriginal[Unit]? = None
-  inspect_client_run_journal_inventory_with_task_original(
-    max_records,
-    scan,
-    read,
-    validate_run,
-    () => Err(custody_lost),
-    custody_lost,
-    task_original,
-    task_material_count=Some(task_material_count),
-    validate_cancellation_run=Some((row, _) => validate_cancellation_run(row)),
-  ).map(pair => { count: pair.0, revision: pair.1, maximum: max_records, })
-}
-
-///|
 // The SDK File admission uses the existing Task-only Run validator. The five
 // maps below are still scanned. Only Definitions and Task chunk keys can
 // acquire entries on this SDK route, at most one and three per observed Run.

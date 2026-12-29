@@ -640,56 +640,38 @@ test "SDK issued CAS candidate keeps the same observation originals as submitted
     local_run_compiled(plan),
     local_run_definition(plan),
   ).unwrap()
-  let issued : @host.ClientJournalPhysicalRow = {
-    key: "issued",
-    revision: 23L,
-    body: b"0",
-  }
-  let append = fn(originals : @host.ClientRunObservationOriginals?) {
-    @host.prepare_client_run_journal_append(
+  let policy_body = @host.client_local_run_policy_original_body(policy)
+  @host.validate_client_local_run_policy_original_run(
+    policy_body,
+    local_run_request(plan),
+    local_run_definition(plan),
+  ).unwrap()
+  let policy_wire = @utf8.decode(policy_body)
+  fn append(originals : String?) {
+    @host.prepare_client_run_journal_initial_append(
       local_run_request(plan),
       local_run_definition(plan),
-      1024,
-      (table, cursor) => {
-        Ok(
-          if table == "client_run_custody" && cursor == "" {
-            Some(issued)
-          } else {
-            None
-          },
-        )
-      },
-      (table, key) => {
-        Ok(
-          if table == "client_run_custody" && key == "issued" {
-            Some(issued)
-          } else {
-            None
-          },
-        )
-      },
-      _ => Err("unexpected saved Run"),
-      () => Ok(()),
-      "custody",
-      local_policy_original=Some(policy),
+      (0, 23L),
+      local_run_policy_originals=Some(policy_wire),
       run_observation_originals=originals,
-    )
+    ).unwrap()
   }
-  guard append(Some(observation)) is Ok(Append(candidate)) else {
-    fail("no original SDK CAS candidate")
-  }
-  let (key, body, revision, count) = @host.client_run_journal_append_rows(
-    candidate,
-  )
-  assert_eq(key, @host.client_request_scope_cid(local_run_request(plan)))
-  assert_eq(body, submitted_run)
-  assert_eq(revision, 23L)
-  assert_eq(count, b"1")
-  guard append(None) is Ok(Append(legacy)) else { fail("no legacy candidate") }
-  let (_, old_body, _, _) = @host.client_run_journal_append_rows(legacy)
-  assert_true(old_body != submitted_run)
+  let candidate = append(Some(observation.wire().unwrap()))
+  let (issued, run) = candidate.admission_writes()
+  let issued = issued.physical()
+  let run = run.physical()
   assert_eq(
-    @host.decode_client_run_journal_row_with_observation_originals(old_body).unwrap().2,
+    run.target.key,
+    @host.client_request_scope_cid(local_run_request(plan)),
+  )
+  assert_eq(run.body, submitted_run)
+  assert_eq(issued.expected_revision, Some(23L))
+  assert_eq(issued.body, b"1")
+  let (_, legacy) = append(None).admission_writes()
+  let legacy = legacy.physical()
+  assert_true(legacy.body != submitted_run)
+  assert_eq(
+    @host.decode_client_run_journal_row_with_observation_originals(legacy.body).unwrap().2,
     None,
   )
   let other = submitted_rows_plan(
@@ -700,5 +682,15 @@ test "SDK issued CAS candidate keeps the same observation originals as submitted
     local_run_compiled(other),
     local_run_definition(other),
   ).unwrap()
-  assert_true(append(Some(foreign)) is Err(InvalidOriginal))
+  assert_true(
+    @host.restore_client_run_observation_originals_wire(
+      local_run_definition(plan),
+      foreign.wire().unwrap(),
+      65536,
+      8192,
+      64,
+      program=Some(@host.client_request_program_cid(local_run_request(plan))),
+    )
+    is Err(_),
+  )
 }

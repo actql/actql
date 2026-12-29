@@ -81,54 +81,61 @@ fn s7_memory_stage_run(
     @host.capture_client_run_observation_originals(
       plan.compiled,
       plan.definition,
-    ).unwrap()
+    )
+    .unwrap()
+    .wire()
+    .unwrap()
   })
-  let (key, body, issued_revision, issued) = match
-    @host.prepare_client_run_journal_append(
-      plan.request,
-      plan.definition,
-      1024,
-      (table, cursor) => {
-        @memory_test.read_memory_submission_point(
-          memory,
-          ReadAfter({ namespace_name: table, key: cursor, }),
-        )
-      },
-      read,
-      s7_memory_inspect_run,
-      () => Ok(()),
-      "memory Run custody",
-      local_policy_original~,
-      run_observation_originals~,
-    ) {
-    Ok(Append(append)) => @host.client_run_journal_append_rows(append)
-    _ => fail("Common did not select the first original memory Run append")
+  let policy_wire = match local_policy_original {
+    None => None
+    Some(policy) => {
+      let body = @host.client_local_run_policy_original_body(policy)
+      @host.validate_client_local_run_policy_original_run(
+        body,
+        plan.request,
+        plan.definition,
+      ).unwrap()
+      Some(@utf8.decode(body))
+    }
   }
-  assert_eq(key, @host.client_request_scope_cid(plan.request))
+  let issued = read("client_run_custody", "issued").unwrap().unwrap()
+  let count = @host.client_journal_issuance_count(issued.body, 1024).unwrap()
+  let append = @host.prepare_client_run_journal_initial_append(
+    plan.request,
+    plan.definition,
+    (count, issued.revision),
+    local_run_policy_originals=policy_wire,
+    run_observation_originals~,
+  ).unwrap()
+  let (issued, run) = append.admission_writes()
+  let issued = issued.physical()
+  let run = run.physical()
+  assert_eq(run.target.key, @host.client_request_scope_cid(plan.request))
   assert_eq(
     (port.compare_exchange)(
       memory,
-      { namespace_name: "client_run_custody", key: "issued", },
-      issued_revision,
-      issued,
+      issued.target,
+      issued.expected_revision.unwrap(),
+      issued.body,
     ).unwrap(),
     1L,
   )
-  s7_memory_insert(memory, "client_runs", key, body)
-  let ready = @host.client_submitted_intent_journal_row_body(
-    @host.client_submission_reference_record_wire(reference),
+  s7_memory_insert(memory, run.target.namespace_name, run.target.key, run.body)
+  let ready = @host.prepare_client_first_run_ready_mutation(
+    reference,
     intent,
-    run_admission=Some((plan.request, local_run_definition_cid(plan), 0L)),
-    run_state_observation=Some((0L, None)),
+    (plan.request, local_run_definition_cid(plan), 0L),
+    preparing.revision,
+    InitializeSavedObservation,
   ).unwrap()
   assert_eq(
     (port.compare_exchange)(
       memory,
-      { namespace_name: "client_submitted_intents", key: request_id, },
-      preparing.revision,
-      ready,
+      ready.target,
+      ready.expected_revision.unwrap(),
+      ready.body,
     ).unwrap(),
-    1L,
+    ready.successor_revision(),
   )
   let (locator, bytes) = @host.client_saved_run_reference_locator(
     reference,
