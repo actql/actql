@@ -606,7 +606,7 @@ test "saved upstream Raw selection rechecks the original scope, clock and Accoun
       ),
     )
   }
-  let admission = active.dispatch_admission.unwrap()
+  assert_true(active.dispatch_admission is None)
   let future = raw_registration_policy(
     active,
     prepared,
@@ -616,7 +616,7 @@ test "saved upstream Raw selection rechecks the original scope, clock and Accoun
     read(restored, future, store, expiry) is Err(@publication_host.Expired),
   )
   let proof = read(restored, policy, store, expiry).unwrap()
-  assert_true(physical_equal(admission, active.dispatch_admission.unwrap()))
+  assert_true(active.dispatch_admission is None)
   proof.check_at(account, at).unwrap()
   assert_true(proof.check_at(account, expiry) is Err(@publication_host.Expired))
   assert_true(
