@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {appendFile, readFile, stat, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {promisify} from 'node:util';
+import {isDeepStrictEqual, promisify} from 'node:util';
 import {readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import layout from '../local-sqlite-format.json' with {type: 'json'};
@@ -19,13 +19,28 @@ export type PackedCliAdoption = {
 };
 type Checkpoint = {kind: string; checkpoint_id: string; checkpoint_cid: string};
 type State = {run_id: string; status: string; result_available: boolean; checkpoint?: Checkpoint;
+  revision: number; updated_at: string;
+  result_availability: Record<string, {observed_at: string; state: string; reason: string}>;
   control?: {physical_stop: string}};
 
+function withoutObservationClock(state: State, startedAt: number, finishedAt: number) {
+  const {updated_at: observedAt, result_availability: availability, ...run} = state;
+  const timestamp = Date.parse(observedAt);
+  assert.ok(timestamp >= startedAt && timestamp <= finishedAt, 'The observation occurred in this CLI process');
+  const {classified: {observed_at: classifiedAt, ...classified},
+    updates: {observed_at: updatesAt, ...updates}, ...other} = availability;
+  assert.equal(classifiedAt, observedAt);
+  assert.equal(updatesAt, observedAt);
+  return {timestamp, facts: {...run, result_availability: {...other, classified, updates}}};
+}
+
 export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
-  expectedModelInputs, expectedUpdates, expectedWrites, requests, modelRequests, writes, initialOnly = false}: {
+  expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, requests, modelRequests, writes,
+  initialOnly = false}: {
   root: string; adoption: PackedCliAdoption; environment: NodeJS.ProcessEnv; artifactDirectory: string; document: object;
   initialOnly?: boolean;
-  expectedModelInputs: readonly number[]; expectedUpdates: readonly object[]; expectedWrites: readonly object[];
+  expectedModelInputs: readonly number[]; expectedClassified: readonly object[];
+  expectedUpdates: readonly object[]; expectedWrites: readonly object[];
   requests: () => number; modelRequests: () => number; writes: () => readonly object[];
 }) {
   const {directory, configurationDirectory, adoptionCid, accountConfigurationCid} = adoption;
@@ -80,7 +95,25 @@ export async function observePackedCliModelApproval({root, adoption, environment
     } finally { db.close(); }
   }
 
+  function sqliteSnapshot() {
+    const db = new DatabaseSync(databasePath, {readOnly: true});
+    try {
+      db.exec('BEGIN');
+      const tables = db.prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
+      return tables.map(({name, sql}) => {
+        assert(typeof name === 'string');
+        const table = '"' + name.replaceAll('"', '""') + '"';
+        const columns = db.prepare('SELECT cid FROM pragma_table_info(?) ORDER BY cid').all(name);
+        const order = columns.map((_, index) => index + 1).join(', ');
+        const rows = db.prepare(`SELECT * FROM ${table} ORDER BY ${order}`);
+        rows.setReadBigInts(true);
+        return {name, sql, rows: rows.all()};
+      });
+    } finally { db.close(); }
+  }
+
   async function cli(phase: string, args: string[]) {
+    const startedAt = Date.now();
     const child = execute(command!, ['--mode', 'local', '--config-root', configurationDirectory,
       '--config-file', 'config.json', '--input-root', root, ...args],
     {cwd: root, timeout: 30_000, env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
@@ -95,6 +128,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
       if (error.code !== 1 || error.signal !== null) throw error;
       return {code: error.code, stdout: error.stdout, stderr: error.stderr};
     });
+    const finishedAt = Date.now();
     const identity = await stat(databasePath, {bigint: true});
     assert.equal(identity.dev, originalDatabase.dev);
     assert.equal(identity.ino, originalDatabase.ino);
@@ -102,12 +136,12 @@ export async function observePackedCliModelApproval({root, adoption, environment
     const workCounts = Object.fromEntries([...new Set(saved.work.map(row => row.namespace))]
       .map(namespace => [String(namespace), saved.work.filter(row => row.namespace === namespace).length]));
     const traceStdout = phase === 'new-submission' ? undefined : response.stdout;
-    await appendFile(trace, JSON.stringify({phase, pid, code: response.code, stdout: traceStdout,
+    await appendFile(trace, JSON.stringify({phase, pid, startedAt, finishedAt, code: response.code, stdout: traceStdout,
       stderr: response.stderr, runCount: saved.runCount,
       runId: saved.definition?.run_id, runDefinitionCid: saved.definition?.run_definition_cid,
       resolutions: saved.resolutions, workCounts, modelRequests: modelRequests() - modelBefore,
       providerRequests: requests() - requestsBefore, writes: writes().length}) + '\n');
-    return {...response, pid};
+    return {...response, pid, startedAt, finishedAt};
   }
   const reveal = (reply: Awaited<ReturnType<typeof cli>>) => JSON.parse(reply.stdout) as State;
   async function observeColdBoundary(phase: string, runId: string, previousPid: number) {
@@ -145,6 +179,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(model?.kind, 'model_invocation');
   assert.match(model!.checkpoint_cid, cids);
   assert.equal(modelRequests(), modelBefore);
+  assert.equal(requests(), requestsBefore);
   assert.equal(writes().length, 0);
   if (initialOnly) return;
   const lookup = await cli('lookup-original', ['lookup-submission', '--submission-ref-file', reference]);
@@ -182,6 +217,11 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(state.run_id, waiting.run_id);
   assert.equal(state.status, 'succeeded');
   assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, true);
+  for (const name of ['classified', 'updates']) {
+    assert.equal(state.result_availability[name].state, 'available');
+    assert.equal(state.result_availability[name].reason, 'confirmed_present');
+  }
   assert.deepEqual(writes(), expectedWrites);
   assert.equal(writes().length, 1);
   assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
@@ -195,13 +235,23 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert(effectSignature && effectSignature.resolutionCid !== modelSignature.resolutionCid);
   await unlink(join(root, program));
   const provider = requests(), models = modelRequests();
+  const beforeColdStatus = sqliteSnapshot();
   const cold = await cli('cold-status', ['status', state.run_id, '--json']);
   assert.equal(cold.code, 0);
-  assert.deepEqual(reveal(cold), state);
+  const coldState = reveal(cold);
+  assert.equal(coldState.revision, state.revision);
+  const appliedObservation = withoutObservationClock(state, applied.startedAt, applied.finishedAt);
+  const coldObservation = withoutObservationClock(coldState, cold.startedAt, cold.finishedAt);
+  assert.ok(coldObservation.timestamp >= appliedObservation.timestamp);
+  assert.deepEqual(coldObservation.facts, appliedObservation.facts);
+  assert.ok(isDeepStrictEqual(sqliteSnapshot(), beforeColdStatus), 'Cold status leaves all SQLite rows unchanged');
+  const classified = await cli('cold-classified', ['result', state.run_id, '--result', 'classified', '--format', 'json']);
+  assert.equal(classified.code, 0);
+  assert.deepEqual(JSON.parse(classified.stdout), expectedClassified);
   const result = await cli('cold-result', ['result', state.run_id, '--result', 'updates', '--format', 'json']);
   assert.equal(result.code, 0);
   assert.deepEqual(JSON.parse(result.stdout), expectedUpdates);
-  assert.equal(new Set([submitted.pid, resumed.pid, applied.pid, cold.pid, result.pid]).size, 5);
+  assert.equal(new Set([submitted.pid, resumed.pid, applied.pid, cold.pid, classified.pid, result.pid]).size, 6);
   assert.equal(requests(), provider);
   assert.equal(modelRequests(), models);
   assert.deepEqual(writes(), expectedWrites);

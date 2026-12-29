@@ -2901,7 +2901,7 @@ try {
       await observePackedCliModelApproval({root, adoption: cliModelAdoption, environment: rceEnvironment,
         artifactDirectory: sourceAdoption.artifactDirectory, document: compositionProgram(mapping.mapping_ref),
         initialOnly: modelApprovalCliInitialOnly,
-        expectedModelInputs, expectedUpdates, expectedWrites,
+        expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites,
         requests: () => server.seen.length, modelRequests: server.modelRequests,
         writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
           id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
