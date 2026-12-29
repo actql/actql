@@ -243,6 +243,29 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item[0] for item in self.requests], ['connect', 'submit-intent'])
         self.assertNotIn('secret', str(error.exception))
 
+    async def test_only_a_matching_https_start_denial_is_definite(self):
+        for options, route in [({'submission_ref': reference()}, 'submit-intent'),
+                               ({'request_id': 'named-refusal'}, 'submit-named-intent')]:
+            for status, raw, expected in [
+                (403, b'{"code":"ClientRunStartDenied"}', 'ClientRunStartDenied'),
+                (403, b'{"code":"ClientConnectionDenied"}', 'SubmissionUnknown'),
+                (503, b'{"code":"ClientRunStartDenied"}', 'SubmissionUnknown'),
+                (403, b'{"code":"ClientRunStartDenied"', 'SubmissionUnknown'),
+            ]:
+                with self.subTest(route=route, status=status, expected=expected):
+                    async def response(operation, body):
+                        return httpx.Response(status, content=raw)
+                    self.next_reply = response
+                    before = len(self.requests)
+                    with self.assertRaises(ClientError) as error:
+                        await self.client.start({}, attempt_id='original-refusal', **options)
+                    self.assertEqual(error.exception.code, expected)
+                    self.assertEqual(error.exception.attempt_ref['attemptId'], 'original-refusal')
+                    self.assertIsNone(error.exception.outcome)
+                    self.assertEqual([operation for operation, _ in self.requests[before:]], [route])
+                    self.assertEqual(error.exception.submission_ref, self.requests[-1][1]['submissionRef'])
+                    self.assertEqual(get_submission_input(error.exception)['input'], {})
+
     async def test_wrong_attempt_or_authority_is_unknown(self):
         async def wrong(operation, body):
             answer = ready(body)
@@ -297,6 +320,21 @@ class AsyncBoundaryTests(unittest.IsolatedAsyncioTestCase):
             await run.result('answer').all()
         self.assertEqual(error.exception.code, 'IncompleteResultStream')
         self.assertEqual(error.exception.rows_yielded, 1)
+
+    async def test_https_owned_read_refusals_keep_the_original_delivery_attempt(self):
+        run = await self.client.start({}, submission_ref=reference())
+        for code in ['ResultAccessDenied', 'ClientAuthenticationDenied']:
+            async def refusal(operation, body):
+                self.assertEqual(operation, 'read')
+                return httpx.Response(403, json={'code': code})
+            self.next_reply = refusal
+            before = len(self.requests)
+            with self.assertRaises(ClientError) as denied:
+                await run.result('answer').all()
+            self.assertEqual(denied.exception.code, code)
+            self.assertEqual(denied.exception.rows_yielded, 0)
+            self.assertEqual([operation for operation, _ in self.requests[before:]], ['read'])
+            self.assertEqual(denied.exception.attempt_id, self.requests[-1][1]['attemptId'])
 
     async def test_long_digit_object_key_survives_original_row_reader(self):
         key = '7' * 5000

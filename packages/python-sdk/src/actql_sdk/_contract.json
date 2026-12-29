@@ -20541,5 +20541,17 @@
         }
       }
     ]
-  }
+  },
+  "http_submission_refusals": [
+    [
+      "submit-intent",
+      403,
+      "ClientRunStartDenied"
+    ],
+    [
+      "submit-named-intent",
+      403,
+      "ClientRunStartDenied"
+    ]
+  ]
 }

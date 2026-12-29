@@ -115,6 +115,17 @@ export function pythonTypes(schemas: Schemas) {
       (_, wrapper, expression) => `${wrapper}[${JSON.stringify(expression)}]`)).join('\n\n') + '\n';
 }
 
+function hostHttpSubmissionRefusals(source: string) {
+  const table = /^let host_http_submission_refusals : FixedArray\[\(String, Int32, String\)\] = \[\s*\n([\s\S]*?)^\]/mu.exec(source);
+  if (!table) throw Error('MissingHostHttpSubmissionRefusals');
+  return table[1].trim().split('\n').map(line => {
+    const rule = /^\s*\("([a-z-]+)", ([45][0-9]{2}), "([A-Za-z][A-Za-z0-9_]{0,79})"\),\s*$/u.exec(line);
+    if (!rule) throw Error('InvalidHostHttpSubmissionRefusal');
+    const [, operation, status, code] = rule;
+    return [operation, Number(status), code];
+  });
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.length !== 1 || !['--write', '--check'].includes(args[0])) throw Error('Usage: generate-python-client-wire.mjs --write|--check');
@@ -124,7 +135,8 @@ async function main() {
   const contract = pythonClientContract(registry,
     protocol, await read<Publication>('spec/contracts/actql-run-publication.json'),
     readCheckReasonCatalog());
-  const outputs = {'_contract.json': JSON.stringify(contract.runtime, null, 2) + '\n', '_types.pyi': pythonTypes(contract.schemas),
+  const httpSubmissionRefusals = hostHttpSubmissionRefusals(await readFile(join(root, 'src/client_sdk/http_response.mbt'), 'utf8'));
+  const outputs = {'_contract.json': JSON.stringify({...contract.runtime, http_submission_refusals: httpSubmissionRefusals}, null, 2) + '\n', '_types.pyi': pythonTypes(contract.schemas),
     '_wire_codec.py': pythonStructuralValidatorSource() + pythonResponseValidatorSource(contract.reportRules),
     '_checkpoint_answer_codec.py': checkpointAnswerPythonSource(checkpointAnswerContract(registry, protocol))};
   for (const [file, content] of Object.entries(outputs)) {

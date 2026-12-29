@@ -184,6 +184,14 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
     }
     return;
   }
+  if ((operation === 'submit-intent' || operation === 'submit-named-intent') &&
+      requestId?.startsWith('https-refusal-')) {
+    const status = requestId.endsWith('-server') ? 503 : 403;
+    const code = requestId.endsWith('-other') ? 'ClientConnectionDenied' : 'ClientRunStartDenied';
+    response.writeHead(status, {'content-type': 'application/json'});
+    response.end(requestId.endsWith('-malformed') ? '{"code":"ClientRunStartDenied"' : JSON.stringify({code}));
+    return;
+  }
   if ((operation === 'submit-intent' || operation === 'lookup-request') &&
       heldReplies[requestId]) {
     response.writeHead(200, {'content-type': 'application/json'});
@@ -263,6 +271,11 @@ const server = createServer({key: await readFile(join(root, 'server.key')),
   if (operation === 'read' && body.attemptId === 'run-result-unavailable') {
     response.writeHead(503, {'content-type': 'application/json'});
     response.end('{}');
+    return;
+  }
+  if (operation === 'read' && body.attemptId?.startsWith('https-refusal-')) {
+    response.writeHead(403, {'content-type': 'application/json'});
+    response.end(JSON.stringify({code: body.attemptId.slice('https-refusal-'.length)}));
     return;
   }
   response.writeHead(200, {'content-type': operation === 'read'
@@ -546,6 +559,23 @@ try {
   assert.deepEqual(JSON.parse(status.stdout), {status: 'succeeded'});
   const runQuery = (nonce: string, ...args: string[]) =>
     run('run', '--program-file', 'query.sql', '--format', 'sql', '--request-id', nonce, ...args);
+  for (const named of [false, true]) {
+    for (const [suffix, refusal] of [
+      ['matching', 'ClientRunStartDenied'],
+      ['other', 'SubmissionUnknown'],
+      ['malformed', 'SubmissionUnknown'],
+      ['server', 'SubmissionUnknown'],
+    ] as const) {
+      const nonce = `https-refusal-${named ? 'named' : 'original'}-${suffix}`;
+      const before = requests.length;
+      const submitted = await runQuery(nonce, ...(named ? ['--request-name', nonce] : []));
+      assert.equal(submitted.code, 1, submitted.stderr);
+      assert.equal(submitted.stdout, '');
+      assert.match(submitted.stderr, new RegExp(`\\b${refusal}\\b`, 'u'));
+      assert.deepEqual(requests.slice(before).map(item => item.operation),
+        ['connect', named ? 'submit-named-intent' : 'submit-intent']);
+    }
+  }
   for (const [name, code] of [
     ['run-refused', 1], ['run-conflict', 1], ['run-not-accepted', 1], ['run-preparation-failed', 1], ['run-held', 0],
   ] as const) {
@@ -766,6 +796,19 @@ try {
   assert.notEqual(prefix.code, 0);
   assert.match(prefix.stderr, /IncompleteResultStream attempt-id=prefix/);
   assert.doesNotMatch(prefix.stdout, /"value"/);
+  for (const [code, expected] of [
+    ['ResultAccessDenied', 'ResultAccessDenied'],
+    ['ClientAuthenticationDenied', 'ClientAuthenticationDenied'],
+    ['ClientConnectionDenied', 'ResultReadUnknown'],
+  ] as const) {
+    const before = requests.length;
+    const denied = await run('read', '--ref-file', 'ref.json',
+      '--result-name', 'answer', '--attempt-id', `https-refusal-${code}`);
+    assert.equal(denied.code, 1, denied.stderr);
+    assert.equal(denied.stdout, '');
+    assert.match(denied.stderr, new RegExp(`\\b${expected}\\b`, 'u'));
+    assert.deepEqual(requests.slice(before).map(item => item.operation), ['connect', 'read']);
+  }
   const started = await run('start', '--program-file', 'program.json',
     '--request-id', 'program-id');
   assert.equal(started.code, 0, started.stderr);

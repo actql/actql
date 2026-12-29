@@ -6,6 +6,13 @@ pub(all) enum HostHttpFailure {
 }
 
 ///|
+// The private Python wire contract projects these same refusal rules.
+let host_http_submission_refusals : FixedArray[(String, Int32, String)] = [
+  ("submit-intent", 403, "ClientRunStartDenied"),
+  ("submit-named-intent", 403, "ClientRunStartDenied"),
+]
+
+///|
 pub fn host_operation_is_submission(operation : String) -> Bool {
   match operation {
     "submit-intent" | "submit-named-intent" | "restart-intent" => true
@@ -48,10 +55,10 @@ pub fn classify_host_http_failure(
   }
   // This refusal belongs only to the attempted call. It supplies no
   // durable outcome and cannot authorize a restart.
-  if operation is ("submit-intent" | "submit-named-intent") &&
-    status == 403 &&
-    code == "ClientRunStartDenied" {
-    return Refused(code)
+  for (route, refusal_status, refusal_code) in host_http_submission_refusals {
+    if operation == route && status == refusal_status && code == refusal_code {
+      return Refused(code)
+    }
   }
   if host_operation_is_submission(operation) {
     return SubmissionUnknown(code)

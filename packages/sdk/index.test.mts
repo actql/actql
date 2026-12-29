@@ -562,6 +562,60 @@ test('HTTP status controls SDK response admission and bounds the public failure 
   assert.equal(requests, 3);
 });
 
+test('HTTPS submission and read preserve definitive refusal without a durable outcome', async t => {
+  const operations: string[] = [];
+  let readAttemptId: string | undefined;
+  let respond = () => Response.json({code: 'ClientRunStartDenied'}, {status: 403});
+  t.mock.method(globalThis, 'fetch', async (url: URL, init?: RequestInit) => {
+    const operation = url.pathname.split('/').at(-1)!;
+    operations.push(operation);
+    if (operation === 'connect') return Response.json(profile);
+    if (operation === 'attach') return Response.json(admission);
+    if (operation === 'read') readAttemptId = JSON.parse(String(init?.body)).attemptId;
+    return respond();
+  });
+  const client = await connect(options);
+  for (const named of [false, true]) {
+    for (const [status, body, expected] of [
+      [403, '{"code":"ClientRunStartDenied"}', 'ClientRunStartDenied'],
+      [403, '{"code":"ClientConnectionDenied"}', 'SubmissionUnknown'],
+      [503, '{"code":"ClientRunStartDenied"}', 'SubmissionUnknown'],
+      [403, '{"code":"ClientRunStartDenied"', 'SubmissionUnknown'],
+    ] as const) {
+      respond = () => new Response(body, {status});
+      const before = operations.length;
+      await assert.rejects(client.startSource('SELECT 1 AS n', {format: 'sql',
+        ...(named ? {requestId: 'named-refusal'} : {submissionRef: originalSubmission('original-refusal')})}),
+      error => {
+        assert(error instanceof ClientError);
+        assert.equal(error.code, expected);
+        assert.equal(getSubmissionOutcome(error), undefined);
+        return true;
+      });
+      assert.deepEqual(operations.slice(before), [named ? 'submit-named-intent' : 'submit-intent']);
+    }
+  }
+  const execution = await client.attach(ref);
+  for (const [code, expected] of [
+    ['ResultAccessDenied', 'ResultAccessDenied'],
+    ['ClientAuthenticationDenied', 'ClientAuthenticationDenied'],
+    ['ClientConnectionDenied', 'ClientConnectionDenied'],
+  ]) {
+    respond = () => Response.json({code}, {status: 403});
+    const before = operations.length;
+    await assert.rejects(execution.result('answer').all(), error => {
+      assert(error instanceof ClientError);
+      assert.equal(error.code, expected);
+      assert.ok(readAttemptId);
+      assert.equal(error.attemptId, readAttemptId);
+      assert.equal(error.rowsYielded, 0);
+      return true;
+    });
+    assert.deepEqual(operations.slice(before), ['read']);
+  }
+  await client.close();
+});
+
 test('bounded control reads cover attach, status and error responses',
   async t => {
     const cancelled: boolean[] = [];

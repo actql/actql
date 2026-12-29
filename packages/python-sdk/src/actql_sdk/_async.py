@@ -19,6 +19,7 @@ from ._checkpoints import capture_signer, signed_answer, review_bytes_match_cid
 
 _submission_inputs = weakref.WeakKeyDictionary()
 _MISSING = object()
+_HTTP_SUBMISSION_REFUSALS = frozenset(map(tuple, wire.CONTRACT['http_submission_refusals']))
 
 
 def _submission_context(body, original=None):
@@ -40,9 +41,10 @@ def get_submission_input(result):
 
 
 class _ExchangeFailure(ClientError):
-    def __init__(self, code, sent):
+    def __init__(self, code, sent, *, submission_refused=False):
         super().__init__(code)
         self.sent = sent
+        self.submission_refused = submission_refused
 
 
 class AsyncClient:
@@ -225,9 +227,9 @@ class AsyncClient:
             raise
         except Exception:
             raise _ExchangeFailure('ClientTransportUnknown', True) from None
-        return await self._accept_response(response)
+        return await self._accept_response(operation, response)
 
-    async def _accept_response(self, response):
+    async def _accept_response(self, operation, response):
         self._responses[response] = response.aclose
         if self._closed:
             await self._close_response(response)
@@ -245,7 +247,8 @@ class AsyncClient:
                 pass
             finally:
                 await self._close_response(response)
-            raise _ExchangeFailure(code, True)
+            raise _ExchangeFailure(code, True,
+                                   submission_refused=(operation, response.status_code, code) in _HTTP_SUBMISSION_REFUSALS)
         return response
 
     async def _json(self, response, max_bytes=1048576):
@@ -421,7 +424,13 @@ class AsyncClient:
                 setattr(error, key, value)
             raise
         except ClientError as failure:
-            result = ClientError('SubmissionNotSent' if isinstance(failure, _ExchangeFailure) and not failure.sent else 'SubmissionUnknown', **context)
+            code = 'SubmissionUnknown'
+            if isinstance(failure, _ExchangeFailure):
+                if not failure.sent:
+                    code = 'SubmissionNotSent'
+                elif failure.submission_refused:
+                    code = failure.code
+            result = ClientError(code, **context)
         _submission_inputs[result] = freeze(snapshot(body))
         if isinstance(result, ClientError):
             raise result from None

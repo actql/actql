@@ -2090,7 +2090,20 @@ fn RemoteCliHost::exchange(
     None if route == "resolve" => stop("ResolutionUnknown")
     None => stop("ClientTransportUnknown")
   }
-  if result.status < 200 || result.status >= 300 {
+  if !@client_sdk.host_http_response_succeeded(result.status) {
+    if submitting || route == "read" {
+      match
+        @client_sdk.classify_host_http_failure(
+          route,
+          result.status,
+          remote_reply_code(result.body),
+        ) {
+        @client_sdk.Refused(code) if submitting &&
+          @client_sdk.host_operation_is_submission(route) => stop(code)
+        @client_sdk.OwnedReadRefusal(code) => stop(code)
+        _ => ()
+      }
+    }
     if submitting {
       stop(
         "SubmissionUnknown submission-ref-file=" +
