@@ -5,6 +5,7 @@ priv struct ResidentBroadSourceWork {
   started : ResidentStartedSourceInput
   scan : @duckdb_native.BroadSourceScan
   residual : @broad_source.ClientBroadResidual
+  workspace : @compute_local.QueryResidualWorkspace
 }
 
 ///|
@@ -26,15 +27,25 @@ fn prepare_resident_broad_source(
   // Decoded scan cells have moved to retainable rows. Only the physical
   // database and frame workspace are gone; keep residual and evidence scratch.
   guard @duckdb_host.broad_host_residual_limits(scan.run, setup)
-    is Some((record_bytes, returned_frame)) else {
+    is Some((record_bytes, returned_frame, measurement)) else {
     return Err((Capacity(InvalidCharge), close))
   }
   match started.return_transport(returned_frame~) {
     Ok(_) => ()
     Err(issue) => return Err((Capacity(issue), close))
   }
-  match @broad_source.prepare_client_broad_residual(scan.run, record_bytes) {
-    Ok(residual) => Ok({ started, scan, residual, })
+  let workspace = @compute_local.query_residual_workspace(
+    started.ledger,
+    started.reservation,
+    measurement,
+  )
+  match
+    @broad_source.prepare_client_broad_residual(
+      scan.run,
+      record_bytes,
+      workspace~,
+    ) {
+    Ok(residual) => Ok({ started, scan, residual, workspace, })
     Err(issue) => Err((BroadResidualPreparation(issue), close))
   }
 }
@@ -53,6 +64,8 @@ fn ResidentBroadSourceWork::advance(
   match @broad_source.advance_client_broad_residual(self.residual, 128) {
     Ok(false) => return Ok(None)
     Ok(true) => ()
+    Err(_) if self.workspace.refusal() is Some((issue, _)) =>
+      return Err((Capacity(issue), () => self.close()))
     Err(issue) =>
       return Err((BroadResidualExecution(issue), () => self.close()))
   }

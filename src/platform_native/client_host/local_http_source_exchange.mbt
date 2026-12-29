@@ -362,7 +362,7 @@ fn native_local_http_source_charge_failure(
         | ListingEvidence,
       ),
     ) => HttpResponseLimit
-    _ => SourceUnavailable
+    _ => native_row_residual_failure(issue)
   }
 }
 

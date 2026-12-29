@@ -95,15 +95,19 @@ fn listing_report_selection_fixture(
   }
   assert_true(complete)
   @row_source_host.finish_row_run(run).unwrap()
-  @row_source_host.begin_row_capture(run).unwrap()
-  complete = false
-  for _ in 0..<10000 {
-    if @row_source_host.advance_row_capture(run, 1).unwrap().0 {
-      complete = true
-      break
+  if accounted {
+    @row_source_host.begin_row_capture(run).unwrap()
+    complete = false
+    for _ in 0..<10000 {
+      if @row_source_host.advance_row_capture(run, 1).unwrap().0 {
+        complete = true
+        break
+      }
     }
+    assert_true(complete)
+  } else {
+    assert_true(@row_source_host.begin_row_capture(run) is Err(InvalidState))
   }
-  assert_true(complete)
   let capture = @row_source_host.capture_row_run(run).unwrap()
   { prepared, acquisition, requirement, run, capture, ledger, }
 }

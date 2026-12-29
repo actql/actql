@@ -477,7 +477,18 @@ pub fn retire_row_run_response_workspace(
         9223372036854775807L - base - provider_retained {
         return Err(Physical(InvalidLimits))
       }
-      (None, base + provider_retained + physical.execution_scratch)
+      let grown = value.run.residual
+        .map(child => child.workspace.charged())
+        .unwrap_or(0L)
+      guard @execution.checked_preparation_add_product(
+          base + provider_retained + physical.execution_scratch,
+          grown,
+          1L,
+        )
+        is Some(remaining) else {
+        return Err(Physical(InvalidLimits))
+      }
+      (None, remaining)
     }
     InputResponse(_) =>
       // The SAME token funded provider construction beside the receiver.

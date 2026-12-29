@@ -1,10 +1,34 @@
 ///|
 #cfg(target="js")
 async test "installed REST pages answer the common acquisition cases" {
+  check_registered_rest_pages(false)
+}
+
+///|
+#cfg(target="js")
+async test "installed REST Query filters all admitted pages and closes the same response" {
+  check_registered_rest_pages(true)
+}
+
+///|
+#cfg(target="js")
+async fn check_registered_rest_pages(wide : Bool) -> Unit {
   let document =
     #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}}}}
   let wire =
     #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":{"records":{"read":{"method":"GET","path":"/v1/records","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["records"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"key","type":"string","nullable":false},{"name":"id","type":"integer","nullable":false},{"name":"score","type":"integer","nullable":true}],"uniqueKey":"key"}}}
+  let wire = if wide {
+    let fields = Array::makei(16, i => {
+      "{\"name\":\"c" +
+      i.to_string() +
+      "\",\"type\":\"integer\",\"nullable\":false}"
+    }).join(",")
+    (
+      $|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":{"records":{"read":{"method":"GET","path":"/v1/records","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["records"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"key","type":"string","nullable":false},{"name":"id","type":"integer","nullable":false},{"name":"grp","type":"integer","nullable":false},{"name":"tag","type":"string","nullable":false},{"name":"amount","type":"integer","nullable":false},\{fields}],"uniqueKey":"key"}}}
+    )
+  } else {
+    wire
+  }
   let selected = prepare_native_local_project_http_configuration(
     @host.admit_client_project_connections(document).unwrap(),
     0,
@@ -74,6 +98,31 @@ async test "installed REST pages answer the common acquisition cases" {
     _ => Ok(()),
     issue => issue,
   ).unwrap()
+  if wide {
+    let size = 2156
+    let padding = Array::makei(16, i => "\"c\{i}\":\"\{98+i}\"").join(",")
+    check_adopted_http_acquisition(
+      journal,
+      original,
+      check,
+      "records",
+      22,
+      (request, page) => {
+        guard request.verb is Get else { abort("unexpected REST method") }
+        let offset = page * 100
+        let rows = Array::makei(Int32::min(100, size - offset), i => {
+          let id = offset + i + 1
+          (
+            $|{"key":"\{id}","id":"\{id}","grp":"\{id%128}","tag":"tag","amount":"\{id*8}",\{padding}}
+          )
+        })
+        let next = if page < 21 { ",\"next\":\"\{page+1}\"" } else { "" }
+        @utf8.encode("{\"records\":[" + rows.join(",") + "]" + next + "}")
+      },
+      wide_rows=Some(size),
+    )
+    return
+  }
   check_adopted_http_acquisition(journal, original, check, "records", 2, (
     request,
     ordinal,
@@ -108,6 +157,7 @@ async fn check_adopted_http_acquisition(
   input_format~ : String = "sql",
   score_type~ : String = "int64",
   whole~ : Bool = false,
+  wide_rows~ : Int32? = None,
 ) -> Unit {
   let definition = original.definition
   let view = definition.declaration.views
@@ -233,6 +283,22 @@ async fn check_adopted_http_acquisition(
       })
     }),
   )
+  if wide_rows is Some(size) {
+    assert_true(
+      check_wide_query(
+        journal,
+        site,
+        check.environment,
+        check.prepared,
+        "dock." + resource,
+        size,
+      )
+      is (Configuration, Some(SourceUnavailable)),
+    )
+    assert_eq(sent.val, requests)
+    assert_eq(closed.val, 2)
+    return
+  }
   check_installed_acquisition(
     journal,
     site,

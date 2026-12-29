@@ -275,11 +275,13 @@ test "SourceView declared key validates the complete two-page acquisition before
     }
     @row_host.finish_row_run(run).unwrap()
     if bounded {
+      let before = @resources.ledger_usage(ledger)
       @row_host.begin_row_capture(run).unwrap()
       let mut completed = false
       let mut previous_work = 0L
       for _ in 0..<10000 {
         let (done, work) = @row_host.advance_row_capture(run, 1).unwrap()
+        assert_eq(@resources.ledger_usage(ledger), before)
         assert_true(work >= previous_work)
         previous_work = work
         if done {

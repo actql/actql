@@ -109,6 +109,7 @@ fn acquired_serialization_capture(
     run_limits().input_values,
   ).unwrap()
   let residual = @local_connector.prepare_client_query_residual(
+    workspace=residual_test_workspace(),
     sequence,
     receipt,
     fn() { true },

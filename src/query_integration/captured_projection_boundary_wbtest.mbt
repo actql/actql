@@ -18,6 +18,7 @@ test "captured projection consumes the acquisition port before publishing its la
   let live = Ref(true)
   let limits = dispatch_test_limits()
   let active = @local_connector.start_client_query_residual(
+    workspace=residual_test_workspace(),
     sequence,
     receipt,
     fn() { live.val },

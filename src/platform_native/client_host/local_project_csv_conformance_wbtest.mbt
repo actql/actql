@@ -16,7 +16,30 @@ async test "CSV Query filters all rows beyond the former 100 and 256 row boundar
 
 ///|
 #cfg(target="js")
-async fn check_project_csv_acquisition(body : Bytes, count : Int32?) -> Unit {
+async test "CSV Query retains every selected value across a wide filtered scan" {
+  let extra = Array::makei(16, i => "c" + i.to_string())
+  let header = "id,grp,tag,amount," + extra.join(",")
+  let padding = Array::makei(16, i => (98 + i).to_string()).join(",")
+  for count in [1000, 2155, 2156, 100000] {
+    let records = Array::makei(count, i => {
+      let id = i + 1
+      "\{id},\{id % 128},tag,\{id * 8}," + padding
+    })
+    check_project_csv_acquisition(
+      @utf8.encode(header + "\n" + records.join("\n") + "\n"),
+      Some(count),
+      wide=Some(extra),
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+async fn check_project_csv_acquisition(
+  body : Bytes,
+  count : Int32?,
+  wide~ : Array[String]? = None,
+) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
     name="csv-conformance",
   )
@@ -29,8 +52,16 @@ async fn check_project_csv_acquisition(body : Bytes, count : Int32?) -> Unit {
   let data = root.open_child("data").unwrap()
   local_adoption_write(data, "records.csv", body).unwrap() |> ignore
   data.close().unwrap()
-  let connections =
-    #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","score":"int64"},"key":["id"]}}}}}
+  let connections = if wide is Some(names) {
+    let fields = names.map(name => "\"" + name + "\":\"int64\"").join(",")
+    (
+      $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","grp":"int64","tag":"string","amount":"int64",\{fields}},"key":["id"]}}}}}
+    )
+  } else {
+    (
+      #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","score":"int64"},"key":["id"]}}}}}
+    )
+  }
   let catalog = @host.admit_client_project_connections(connections)
     .unwrap()
     .local_files(0, project_file_listing_limits.max_path_bytes, 32)
@@ -75,6 +106,20 @@ async fn check_project_csv_acquisition(body : Bytes, count : Int32?) -> Unit {
     })
     .unwrap()
   if count is Some(size) {
+    if wide is Some(_) {
+      assert_true(
+        check_wide_query(
+          journal,
+          site,
+          check.environment,
+          check.prepared,
+          "local.records",
+          size,
+        )
+        is (SiteReadFailure(FileReadLimit(TransferLimit)), _),
+      )
+      return
+    }
     for index, start in [0, 256] {
       let rows = installed_acquisition_rows(
         journal,

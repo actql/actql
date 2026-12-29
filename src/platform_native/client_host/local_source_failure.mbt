@@ -1467,3 +1467,31 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   .map(saved => Some((saved, stopped_http_entry is Some(_))))
   .map_err(issue => Journal(issue))
 }
+
+///|
+fn native_row_residual_failure(
+  issue : @rows.RowHostIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    Residual(Execution(Rows(_, LogicalRows(LiveValueLimit)))) =>
+      ComputeCapacity("The Source residual exceeded its live value limit")
+    Residual(
+      Execution(Rows(_, RowLimit))
+      | Guard(Execution(Rows(_, RowLimit)) | InputRows | OutputRows)
+      | CommonInputRows,
+    ) => ComputeRowLimit
+    Residual(
+      Guard(
+        MeasurementWork
+        | Measurement(_, _, _, OutputLimit)
+        | ValueBytes(_, _, _),
+      ),
+    ) =>
+      ComputeCapacity(
+        "The Source residual exceeded its value measurement limit",
+      )
+    Residual(ControlWorkLimit) =>
+      ComputeCapacity("The Source residual exceeded its control work limit")
+    _ => SourceUnavailable
+  }
+}

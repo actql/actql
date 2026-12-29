@@ -19,7 +19,7 @@ pub fn complete_client_broad_query_residual(@local.ClientQueryResidual, @acquisi
 
 pub fn complete_client_broad_residual(ClientBroadResidual) -> Result[@acquisition.DuckDBBroadObservation, @host.BroadHostIssue]
 
-pub fn prepare_client_broad_residual(@host.BroadHostRun, Int32) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue]
+pub fn prepare_client_broad_residual(@host.BroadHostRun, Int32, workspace~ : @local.QueryResidualWorkspace) -> Result[ClientBroadResidual, ClientBroadResidualPreparationIssue]
 
 // Errors
 

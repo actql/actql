@@ -186,6 +186,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
     }
     let limits = dispatch_test_limits()
     let residual = @local_connector.prepare_client_query_residual(
+      workspace=residual_test_workspace(),
       max_name_bytes=10000,
       f.sequence,
       receipt,
@@ -301,6 +302,7 @@ test "bounded residual capture retains cleanup custody without repeating Compute
     }
     let guards = @planning.query_requirement_guards(f.requirement)
     let residual = @local_connector.prepare_client_query_residual(
+      workspace=residual_test_workspace(),
       f.sequence,
       receipt,
       fn() {
@@ -570,4 +572,125 @@ test "configured broad Host uses owned consumer binding with no acquisition data
     is Err(InvalidState),
   )
   assert_true(@acquisition_host.complete_broad_host(run) is Err(InvalidState))
+}
+
+///|
+test "DuckDB Query residual grows only the original settled reservation and returns it after stop" {
+  let count = 2156
+  for short in [false, true] {
+    let f = broad_issuer_fixture(input_rows=count, output_rows=220)
+    let attempt = broad_issued_attempt(f)
+    @duckdb_query.admit_duckdb_broad_metadata(
+      attempt,
+      1,
+      [("table_type", @duckdb.Varchar)],
+      [input_cursor("[\"BASE TABLE\"]")],
+    ).unwrap()
+    @duckdb_query.begin_duckdb_broad_receipt(
+      attempt,
+      [("id", @duckdb.Float64)],
+      {
+        max_rows: count,
+        max_cells: count,
+        max_nodes: count,
+        max_text_bytes: 0,
+      },
+      100,
+      run_limits().input_values,
+    ).unwrap()
+    for offset = 0; offset < count; offset = offset + 100 {
+      let column = Array::makei(Int32::min(100, count - offset), i => {
+        if (offset + i + 1) % 128 < 13 {
+          "\"4000000000000000\""
+        } else {
+          "\"3ff0000000000000\""
+        }
+      })
+      @duckdb_query.accept_duckdb_broad_chunk(attempt, column.length(), [
+        input_cursor("[" + column.join(",") + "]"),
+      ]).unwrap()
+    }
+    @duckdb_query.finish_duckdb_broad_receipt(attempt).unwrap()
+    f.transport.push(attempt)
+    let receipt = @duckdb_query.prepare_duckdb_broad_capture_input(
+      f.issuer,
+      attempt,
+    ).unwrap()
+    let live = () => {
+      @duckdb_query.duckdb_broad_capture_input_live(f.issuer, attempt, receipt)
+    }
+    let budget = 536870912L
+    let ledger = @resources.create_ledger({
+      planning_work: 0,
+      attempts: 1,
+      holdings: 0,
+      transfer_bytes: 1L,
+      retained_bytes: 1L,
+      execution_bytes: budget,
+    }).unwrap()
+    let reservation = @resources.reserve_attempt(ledger, 1L, 1L, budget).unwrap()
+    let base = if short { budget } else { 1L }
+    @resources.settle_execution_reservation(
+      ledger,
+      reservation,
+      remaining_execution=base,
+    ).unwrap()
+    let workspace = @local_connector.query_residual_workspace(
+      ledger, reservation, 0L,
+    )
+    let execution = compute_test_limits()
+    let residual = @local_connector.prepare_client_query_residual(
+      workspace~,
+      max_name_bytes=10000,
+      f.sequence,
+      receipt,
+      live,
+      {
+        ..execution,
+        rows: { ..execution.rows, max_rows: count, },
+        max_work: 10000000,
+      },
+      {
+        max_work: 1000000,
+        max_bytes: 1000000,
+        max_nodes: 100000,
+        max_depth: 100,
+      },
+      220,
+      10000,
+    ).unwrap()
+    let active = @local_connector.client_query_residual_execution(residual)
+    for _ in 0..<10000 {
+      match @local_connector.advance_managed_provider(active, 128).unwrap() {
+        @local_connector.Continue(..) => continue
+        @local_connector.Complete(output, ..) => {
+          assert_false(short)
+          assert_true(workspace.charged() > 0L)
+          assert_eq(@execution.completed_row_count(output), 220)
+          for i in 0..<220 {
+            assert_true(
+              @execution.completed_cell(output, i, 0) is Some(Number(2)),
+            )
+          }
+          break
+        }
+        @local_connector.Failed(_, ..) => {
+          assert_true(short)
+          assert_true(workspace.refusal() is Some((ExecutionLimit, _)))
+          break
+        }
+        _ => fail("expected terminal residual")
+      }
+    }
+    assert_true(@local_connector.managed_provider_stopped(active))
+    assert_eq(
+      @resources.ledger_usage(ledger).reserved_execution_bytes,
+      base + workspace.charged(),
+    )
+    assert_true(live())
+    @duckdb_query.abort_duckdb_broad_attempt(attempt)
+    assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
+    @resources.settle_reservation(ledger, reservation).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+  }
 }

@@ -161,14 +161,16 @@ fn broad_evidence_retention(l : BroadHostLimits) -> Int64? {
 pub fn broad_host_residual_limits(
   run : BroadHostRun,
   setup : BroadHostConfiguration,
-) -> (Int32, Int64)? {
+) -> (Int32, Int64, Int64)? {
   guard !run.closed && physical_equal(run.configuration, setup) else {
     return None
   }
   let limits = run.configuration.limits
-  broad_receive_frame_scratch(limits).map(frame => {
-    (limits.completion.records.max_bytes, frame)
-  })
+  guard broad_receive_frame_scratch(limits) is Some(frame) &&
+    broad_measurement_scratch(limits.completion) is Some(measurement) else {
+    return None
+  }
+  Some((limits.completion.records.max_bytes, frame, measurement))
 }
 
 ///|
@@ -180,6 +182,14 @@ fn broad_receive_frame_scratch(l : BroadHostLimits) -> Int64? {
 }
 
 ///|
+fn broad_measurement_scratch(
+  c : @duckdb_query.DuckDBBroadCompletionLimits,
+) -> Int64? {
+  let m = c.retention.measurement
+  broad_inventory_bytes([m.max_nodes, m.max_depth, m.max_columns], [m.max_bytes])
+}
+
+///|
 fn broad_receiving_scratch(l : BroadHostLimits) -> Int64? {
   let c = l.completion
   guard broad_receive_frame_scratch(l) is Some(frame) &&
@@ -187,23 +197,22 @@ fn broad_receiving_scratch(l : BroadHostLimits) -> Int64? {
       [
         c.guards.max_nodes,
         c.guards.max_depth,
-        c.retention.measurement.max_nodes,
-        c.retention.measurement.max_depth,
-        c.retention.measurement.max_columns,
         c.records.max_depth,
         c.records.max_fields,
         c.records.max_parameters,
         c.capture.max_depth,
         l.retention.max_depth,
       ],
-      [c.guards.max_bytes, c.retention.measurement.max_bytes],
+      [c.guards.max_bytes],
     )
-    is Some(later) else {
+    is Some(later) &&
+    broad_measurement_scratch(c) is Some(measurement) else {
     return None
   }
   @execution.execution_capacity_inventory_bytes([
     { unit: QuotedBytes, count: frame, copies: 1, },
     { unit: QuotedBytes, count: later, copies: 1, },
+    { unit: QuotedBytes, count: measurement, copies: 1, },
   ])
 }
 

@@ -112,6 +112,7 @@ test "bounded acquisition residual preserves demanded root ceilings" {
     let limits = dispatch_test_limits()
     let active = match
       @local_connector.start_client_query_residual(
+        workspace=residual_test_workspace(),
         max_name_bytes=10000,
         sequence,
         receipt,
@@ -179,6 +180,7 @@ test "bounded query guards share input output allowances and reject unpublished 
   // frames; two setup steps and one context binding give fifteen guard work.
   for mode in 0..<5 {
     let residual = @local_connector.prepare_client_query_residual(
+      workspace=residual_test_workspace(),
       max_name_bytes=10000,
       sequence,
       receipt,

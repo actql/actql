@@ -141,12 +141,13 @@ fn query_generated(
   owner : @lower.BoundPrepared,
   retained~ : Array[String] = ["select_1"],
   prefix_end~ : Int32? = None,
+  input_rows~ : Int64 = 10L,
 ) -> @execution.GeneratedSequence raise {
   let sequence = prepared_sequence(owner, prefix_end~)
   @execution.prepare_generated_sequence(
     registered_relation_contracts(),
     sequence,
-    [sequence_fragment_context(sequence, 0, 10L)],
+    [sequence_fragment_context(sequence, 0, input_rows)],
     retained,
     100000,
     10000,
@@ -260,6 +261,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
   let foreign = @query.prepare_query_sequence(query, prefix, 10000).unwrap()
   assert_true(
     @local_connector.start_client_query_residual(
+      workspace=residual_test_workspace(),
       max_name_bytes=10000,
       foreign,
       receipt,
@@ -273,6 +275,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
   )
   assert_true(
     @local_connector.start_client_query_residual(
+      workspace=residual_test_workspace(),
       admitted,
       receipt,
       fn() { false },
@@ -285,6 +288,7 @@ test "query capture accepts an owned prefix without evaluating its failing consu
     is Err(InputUnavailable),
   )
   let active = @local_connector.start_client_query_residual(
+    workspace=residual_test_workspace(),
     max_name_bytes=10000,
     admitted,
     receipt,
@@ -610,4 +614,21 @@ test "query residual completion uses the product producer boundary without claim
   }
   assert_eq(@execution.completed_row_count(output), 2)
   assert_true(@execution.completed_cell(output, 0, 0) is Some(Number(3)))
+}
+
+///|
+fn residual_test_workspace() -> @local_connector.QueryResidualWorkspace {
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 0L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  @local_connector.query_residual_workspace(
+    ledger,
+    @resources.reserve_attempt(ledger, 0L, 0L, 0L).unwrap(),
+    0L,
+  )
 }

@@ -1753,6 +1753,7 @@ test "query Program reaches the public main checked entry" {
 fn query_checked_sequence(
   checked : @program_check.CheckedProgram,
   prefix_end~ : Int32? = None,
+  input_rows~ : Int64 = 10L,
 ) -> @query.QuerySequence raise {
   let identity = @program_check.source_identity(checked)
   let requests = @context.program_identity_stage_requests(identity, 0).unwrap()
@@ -1794,7 +1795,7 @@ fn query_checked_sequence(
   }
   @query.prepare_query_sequence(
     query,
-    query_generated(bound, prefix_end=capture_end),
+    query_generated(bound, prefix_end=capture_end, input_rows~),
     10000,
   ).unwrap()
 }

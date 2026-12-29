@@ -148,6 +148,7 @@ async fn installed_acquisition_rows(
   index : Int32,
   input_format~ : String = "sql",
   score_type~ : String = "int64",
+  result_column~ : String = "score",
   short~ : Bool = false,
   transfer~ : Int64? = None,
   whole~ : Bool = false,
@@ -196,13 +197,17 @@ async fn installed_acquisition_rows(
     fail("expected a pure computation")
   }
   let schema = @host.issue_prepared_client_result_schema(prepared, 0, {
-    max_fields: 2,
+    max_fields: if result_column == "score" {
+      2
+    } else {
+      3
+    },
     max_bytes: 1000,
     max_nodes: 32,
     max_depth: 8,
   }).unwrap()
   guard @json.parse(@execution.relation_schema_wire(schema)) is Object(fields) &&
-    fields.get("score") is Some(Object(score)) else {
+    fields.get(result_column) is Some(Object(score)) else {
     fail("missing result column")
   }
   assert_eq(score.get("type"), Some(Json::string(score_type)))
@@ -346,4 +351,85 @@ async fn installed_acquisition_rows(
   assert_true(file.entry is None)
   runtime.close().unwrap()
   rows
+}
+
+///|
+#cfg(target="js")
+async fn check_wide_query(
+  journal : NativeLocalJournalCapture,
+  site : NativeLocalSiteSources,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  table : String,
+  size : Int32,
+) -> (NativeClientSourceWorkIssue, NativeLocalSourceReadFailure?) {
+  let sql = "SELECT id, tag, amount FROM " + table + " WHERE grp < 13"
+  let rows = match
+    installed_acquisition_rows(
+      journal,
+      site,
+      environment,
+      publication,
+      sql,
+      0,
+      result_column="id",
+    ) {
+    Ok(rows) => rows
+    Err((issue, _)) => {
+      let (code, message) = issue
+        .response_diagnostic()
+        .unwrap_or(("unknown", "missing diagnostic"))
+      fail("Query input \{size}: \{code} \{message}")
+    }
+  }
+  let expected = []
+  for id in 1..<(size + 1) {
+    if id % 128 < 13 {
+      expected.push("\{id}:tag:\{id * 8}")
+    }
+  }
+  let actual = rows.map(row => {
+    guard @json.parse(row) is Object(fields) &&
+      fields.length() == 3 &&
+      fields.get("id") is Some(String(id)) &&
+      fields.get("tag") is Some(String(tag)) &&
+      fields.get("amount") is Some(String(amount)) else {
+      abort("missing projected Query fields")
+    }
+    "\{id}:\{tag}:\{amount}"
+  })
+  actual.sort()
+  expected.sort()
+  assert_eq(actual, expected)
+
+  let short = installed_acquisition_rows(
+    journal,
+    site,
+    environment,
+    publication,
+    sql,
+    1,
+    result_column="id",
+    short=true,
+  )
+  guard short is Err(reason) else { fail("accepted an unfunded response") }
+  reason
+}
+
+///|
+#cfg(target="js")
+test "live value refusal is preserved by both installed Query readers" {
+  let issue : @rows.RowHostIssue = Residual(
+    Execution(Rows(0, LogicalRows(LiveValueLimit))),
+  )
+  for
+    failure in [
+      native_file_row_failure(issue),
+      native_local_http_source_charge_failure(issue),
+    ] {
+    guard site_read_work_issue(Some(failure)) is SiteReadFailure(original) else {
+      fail("lost residual limit")
+    }
+    assert_eq(original.diagnostic().0, "ACTQL_E_EXECUTION_LIMIT")
+  }
 }

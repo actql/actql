@@ -59,24 +59,7 @@ fn native_file_row_failure(
     Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue) =>
       FileReadLimit(issue)
     PhysicalCapacity(refusal) => FileCapacity(refusal)
-    Residual(
-      Execution(Rows(_, RowLimit))
-      | Guard(Execution(Rows(_, RowLimit)) | InputRows | OutputRows)
-      | CommonInputRows,
-    ) => ComputeRowLimit
-    Residual(
-      Guard(
-        MeasurementWork
-        | Measurement(_, _, _, OutputLimit)
-        | ValueBytes(_, _, _),
-      ),
-    ) =>
-      ComputeCapacity(
-        "The Source residual exceeded its value measurement limit",
-      )
-    Residual(ControlWorkLimit) =>
-      ComputeCapacity("The Source residual exceeded its control work limit")
-    _ => SourceUnavailable
+    _ => native_row_residual_failure(issue)
   }
 }
 

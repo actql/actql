@@ -188,7 +188,7 @@ fn sequence_fragment_context(
   }
   let request = @lower.prepare_fragment_request(
     pipeline,
-    10L,
+    Int64::max(10L, rows),
     1000L,
     row_limits=if ordered is Some(_) { Some(logical) } else { None },
   ).unwrap()

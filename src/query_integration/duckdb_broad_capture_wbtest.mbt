@@ -12,13 +12,19 @@ priv struct BroadIssuerFixture {
 }
 
 ///|
-fn broad_issuer_fixture() -> BroadIssuerFixture raise {
+fn broad_issuer_fixture(
+  input_rows~ : Int32 = 10,
+  output_rows~ : Int32 = 2,
+) -> BroadIssuerFixture raise {
   let checked = query_checked_program_fixture()
-  let sequence = query_checked_sequence(checked)
+  let sequence = query_checked_sequence(
+    checked,
+    input_rows=input_rows.to_int64(),
+  )
   let requirement = @planning.prepare_query_requirement(
     @planning.prepare_query_material(sequence, query_material_limits()).unwrap(),
     @program_check.source_identity(checked),
-    { max_rows: 2, max_value_bytes: 100, },
+    { max_rows: output_rows, max_value_bytes: 100, },
     query_material_limits(),
   ).unwrap()
   let registry = @connector.prepare_capability_registry(
@@ -32,7 +38,7 @@ fn broad_issuer_fixture() -> BroadIssuerFixture raise {
       requirement,
       "main",
       "records",
-      10,
+      input_rows,
       native_compile_limits(),
     ).unwrap(),
     [{ work_slots: [0, 1, 2, 3, 4, 5, 6, 7], milliseconds: Some(10L), }],

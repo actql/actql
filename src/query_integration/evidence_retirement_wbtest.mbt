@@ -336,21 +336,27 @@ test "accounted Row capture survives abort and retains failed cleanup until orig
 }
 
 ///|
-test "unaccounted Row captures retire after synchronous close or actual residual cleanup" {
+test "Row captures retire after unaccounted synchronous close or funded residual cleanup" {
   for bounded in [false, true] {
-    let (declaration, acquisition) = row_page_acquisition()
-    let plan = @salesforce_host.recheck_installed_salesforce_row_projection(
-      declaration,
-      acquisition,
-      row_page_observation(),
-      100,
-    ).unwrap()
-    let run = @row_host.start_row_acquisition(
-      acquisition,
-      "unaccounted-evidence-retirement",
-      _ => true,
-    ).unwrap()
-    @row_host.begin_row_run(run, 128, 10, 10).unwrap()
+    let (run, ledger, plan) = if bounded {
+      let (run, ledger, plan) = row_page_run("bounded-evidence-retirement")
+      (run, Some(ledger), plan)
+    } else {
+      let (declaration, acquisition) = row_page_acquisition()
+      let plan = @salesforce_host.recheck_installed_salesforce_row_projection(
+        declaration,
+        acquisition,
+        row_page_observation(),
+        100,
+      ).unwrap()
+      let run = @row_host.start_row_acquisition(
+        acquisition,
+        "unaccounted-evidence-retirement",
+        _ => true,
+      ).unwrap()
+      @row_host.begin_row_run(run, 128, 10, 10).unwrap()
+      (run, None, plan)
+    }
     let body = row_page_body(2)
     let charge = @row_host.charge_row_run_page(run, body).unwrap()
     @row_host.accept_charged_row_run_values(
@@ -372,6 +378,8 @@ test "unaccounted Row captures retire after synchronous close or actual residual
         }
       }
       assert_true(completed)
+    } else {
+      assert_true(@row_host.begin_row_capture(run) is Err(InvalidState))
     }
     let capture = @row_host.capture_row_run(run).unwrap()
     let source = @row_host.row_capture_source(capture).unwrap()
@@ -390,5 +398,9 @@ test "unaccounted Row captures retire after synchronous close or actual residual
     @row_host.close_row_run(run)
     assert_true(@row_host.cleanup_row_capture(run).unwrap())
     assert_true(@row_host.row_capture_source(capture) is Err(Unavailable))
+    if ledger is Some(original) {
+      @row_host.close_accounted_row_run(run).unwrap()
+      row_page_assert_closed(run, original)
+    }
   }
 }

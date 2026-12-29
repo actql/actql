@@ -4,6 +4,19 @@
 priv struct RowCaptureResidual {
   receipt : @query.QueryReceipt
   execution : @local.GuardedRelationExecution
+  workspace : @local.QueryResidualWorkspace
+}
+
+///|
+fn RowCaptureResidual::failure(
+  self : Self,
+  issue : @connector.FixedComputeIssue,
+) -> RowHostIssue {
+  match self.workspace.refusal() {
+    Some((_, Some(refusal))) => PhysicalCapacity(refusal)
+    Some((failure, None)) => Physical(failure)
+    None => Residual(issue)
+  }
 }
 
 ///|
@@ -44,8 +57,21 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   let guards = @planning.query_requirement_guards(configuration.requirement)
   let configured = configuration.limits.guards
   let execution_limits = configuration.limits.execution
-  let execution_limits = if run.physical is Some(owner) &&
-    owner.provider_capacity is Some(_) {
+  guard run.physical is Some(owner) &&
+    run.page_charge is None &&
+    owner.holding is None else {
+    return Err(InvalidState)
+  }
+  // AwaitingCleanup holds only the finished scan. Its original-input
+  // parse/hash scratch is idle until export. No retained input, response
+  // allocation or pending cleanup is released or lent to another attempt.
+  let (original_retained, original_execution) = row_original_input_capacity()
+  let workspace = @local.query_residual_workspace(
+    owner.ledger,
+    owner.reservation,
+    original_execution - original_retained,
+  )
+  let execution_limits = if owner.provider_capacity is Some(_) {
     let entries = match
       fund_measured_query_workspace(
         run,
@@ -77,13 +103,14 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
       guards.max_rows,
       guards.max_value_bytes,
       max_name_bytes=configuration.limits.records.max_bytes,
+      workspace~,
     ) {
     Ok(value) => value
     Err(Guard(issue)) => return Err(Residual(@connector.Guard(issue)))
     Err(Input(_)) => return Err(Residual(@connector.InputUnavailable))
     Err(Local(issue)) => return Err(Residual(issue))
   }
-  run.residual = Some({ receipt, execution, })
+  run.residual = Some({ receipt, execution, workspace, })
   Ok(())
 }
 
@@ -198,7 +225,7 @@ pub fn advance_row_capture(
     Ok(value) => value
     Err(issue) => {
       abort_row_run(run)
-      return Err(Residual(issue))
+      return Err(residual.failure(issue))
     }
   }
   let work = match @local.managed_provider_cumulative_work(execution) {
@@ -219,7 +246,7 @@ pub fn advance_row_capture(
     }
     @local.Failed(issue, ..) => {
       abort_row_run(run)
-      Err(Residual(issue))
+      Err(residual.failure(issue))
     }
     @local.AwaitIo(..) | @local.Stopped(..) | @local.CarrierComplete(_, ..) =>
       Err(InvalidState)
