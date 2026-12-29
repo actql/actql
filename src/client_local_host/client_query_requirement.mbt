@@ -229,7 +229,10 @@ fn prepare_local_query_requirement_owned(
   }
   let guards : @planning.QueryLogicalGuards = {
     max_rows: rows,
-    max_value_bytes: 10000,
+    // A materialized record must fit both axes. This is only a rejection
+    // bound. The original Read meters traversal work separately and pays
+    // for measured values, including any tighter physical limits.
+    max_value_bytes: Int64::min(client_local_joint_byte_ceiling(), 2147483647L).to_int(),
   }
   match (prepared, query_time) {
     (Pure(value), Some((original, request))) =>

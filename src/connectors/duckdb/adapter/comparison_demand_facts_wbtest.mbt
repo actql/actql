@@ -274,3 +274,36 @@ test "column facts cannot be applied to a started or inconsistent demand" {
   )
   assert_eq((fresh.rows, fresh_budget.work), (0, 100))
 }
+
+///|
+test "comparison charges measured operands independently of the record ceiling" {
+  let value = @admitted.checked_text_value(
+      "x".repeat(60000),
+      @contract.primitive(@contract.StringType, nullable=false),
+    ).unwrap().value
+  let physical : @execution.FixedInputGuardMeasureLimits = {
+    max_work: 2,
+    max_bytes: 120004,
+    max_nodes: 2,
+    max_depth: 1,
+  }
+  for ceiling in [60002, 2147483647] {
+    let scan = prepare_comparison_measurement(value, ceiling, physical).unwrap()
+    append_comparison_measurement(scan, value).unwrap()
+    let used = finish_comparison_measurement(scan, 1).unwrap()
+    assert_eq(used.field_bytes, 60002L)
+    assert_eq(used.rhs_bytes, Some(60002))
+    assert_eq(used.physical_bytes, 120004)
+    assert_eq(used.physical_work, 2)
+    assert_true(finish_comparison_measurement(scan, 1) is Err(InvalidState))
+  }
+  let short = prepare_comparison_measurement(value, 60002, {
+    ..physical,
+    max_bytes: 120003,
+  }).unwrap()
+  assert_true(
+    append_comparison_measurement(short, value)
+    is Err(Operand(0, true, Measurement(OutputLimit))),
+  )
+  assert_true(finish_comparison_measurement(short, 1) is Err(InvalidState))
+}

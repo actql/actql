@@ -1,5 +1,16 @@
 ///|
 #cfg(target="js")
+async test "CSV WHERE compares two text columns above 100 KB together on one row" {
+  let text = "x".repeat(60000)
+  check_project_csv_acquisition(
+    @utf8.encode("id,lhs,rhs\n1,\{text},\{text}\n"),
+    None,
+    text_pair=true,
+  )
+}
+
+///|
+#cfg(target="js")
 async test "installed project CSV answers the common acquisition cases" {
   check_project_csv_acquisition(b"id,score\n3,4\n2,-2\n1,4\n", None)
 }
@@ -281,6 +292,7 @@ async fn check_project_csv_acquisition(
   count : Int32?,
   wide~ : Array[String]? = None,
   predicates~ : CsvExpressionCheck? = None,
+  text_pair~ : Bool = false,
   mixed~ : Bool = false,
   second~ : Bytes? = None,
   sequence~ : Bool = false,
@@ -300,7 +312,11 @@ async fn check_project_csv_acquisition(
     local_adoption_write(data, "other.csv", extra).unwrap() |> ignore
   }
   data.close().unwrap()
-  let connections = if wide is Some(names) {
+  let connections = if text_pair {
+    (
+      #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","lhs":"string","rhs":"string"},"key":["id"]}}}}}
+    )
+  } else if wide is Some(names) {
     let fields = names.map(name => "\"" + name + "\":\"int64\"").join(",")
     (
       $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","grp":"int64","tag":"string","amount":"int64",\{fields}},"key":["id"]}}}}}
@@ -383,6 +399,71 @@ async fn check_project_csv_acquisition(
       )
     })
     .unwrap()
+  async fn check_read_limits(sql : String, result_column : String) -> Unit {
+    let short = installed_acquisition_rows(
+      journal,
+      site,
+      check.environment,
+      check.prepared,
+      sql,
+      2,
+      result_column~,
+      transfer=Some(body.length().to_int64() - 1L),
+    )
+    assert_true(
+      short is Err((SiteReadFailure(FileReadLimit(TransferLimit)), _)),
+    )
+    // Keep the request and selected input intact, reserving the remaining
+    // retention on its own ledger until the physical read returns.
+    let constrained = {
+      ..site,
+      read: async fn(input) noraise {
+        let ledger = input.ledger
+        let usage = @resources.ledger_usage(ledger)
+        let free = @resources.ledger_limits(ledger).retained_bytes -
+          usage.held_bytes -
+          usage.reserved_retention_bytes
+        let held = @resources.reserve_capacity(ledger, free, 0L).unwrap()
+        defer @resources.settle_capacity(ledger, held).unwrap()
+        (site.read)(input)
+      },
+    }
+    let limited = installed_acquisition_rows(
+      journal,
+      constrained,
+      check.environment,
+      check.prepared,
+      sql,
+      3,
+      result_column~,
+    )
+    assert_true(
+      limited is Err((SiteReadFailure(FileReadLimit(RetentionLimit)), _)),
+    )
+  }
+  if text_pair {
+    let sql = "SELECT id FROM local.records WHERE lhs = rhs"
+    check_read_limits(sql, "id")
+    match
+      installed_acquisition_rows(
+        journal,
+        site,
+        check.environment,
+        check.prepared,
+        sql,
+        0,
+        result_column="id",
+      ) {
+      Ok(rows) => assert_eq(rows, ["{\"id\":\"1\"}"])
+      Err((issue, _)) => {
+        let (code, detail) = issue
+          .response_diagnostic()
+          .unwrap_or(("unknown", "no diagnostic"))
+        fail("\{code} \{detail}")
+      }
+    }
+    return
+  }
   if files is Some(declared) {
     let engine = model_conformance_original(view.source_ref, view.view_cid)
     let environment = check.environment
@@ -670,44 +751,7 @@ async fn check_project_csv_acquisition(
       assert_eq(rows, expected)
     }
     let sql = "SELECT score FROM local.records WHERE score >= 0"
-    let short = installed_acquisition_rows(
-      journal,
-      site,
-      check.environment,
-      check.prepared,
-      sql,
-      2,
-      transfer=Some(body.length().to_int64() - 1L),
-    )
-    assert_true(
-      short is Err((SiteReadFailure(FileReadLimit(TransferLimit)), _)),
-    )
-    // Keep the request and selected input intact, reserving the remaining
-    // retention on its own ledger until the physical read returns.
-    let constrained = {
-      ..site,
-      read: async fn(input) noraise {
-        let ledger = input.ledger
-        let usage = @resources.ledger_usage(ledger)
-        let free = @resources.ledger_limits(ledger).retained_bytes -
-          usage.held_bytes -
-          usage.reserved_retention_bytes
-        let held = @resources.reserve_capacity(ledger, free, 0L).unwrap()
-        defer @resources.settle_capacity(ledger, held).unwrap()
-        (site.read)(input)
-      },
-    }
-    let limited = installed_acquisition_rows(
-      journal,
-      constrained,
-      check.environment,
-      check.prepared,
-      sql,
-      3,
-    )
-    assert_true(
-      limited is Err((SiteReadFailure(FileReadLimit(RetentionLimit)), _)),
-    )
+    check_read_limits(sql, "score")
     return
   }
   check_installed_acquisition(
