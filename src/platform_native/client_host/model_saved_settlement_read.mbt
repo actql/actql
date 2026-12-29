@@ -591,19 +591,12 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
             return Err(CustodyLost)
           }
           let policy = if replay && self.provider_role is PortableHttp(http) {
-            guard original.raw_policy is Some(wire) &&
-              self.account is Some(account) &&
+            guard self.account is Some(account) &&
               self.observation_time is Some(at) &&
               origin is Some(source) else {
               return Err(CustodyLost)
             }
-            let selected = match
-              admit_native_saved_model_leaf(
-                reads,
-                wire,
-                "model_raw_capture_policy",
-                nodes=128,
-              ) {
+            let selected = match original.original_raw_policy(reads) {
               Ok(value) => value
               Err(issue) => return Err(issue)
             }

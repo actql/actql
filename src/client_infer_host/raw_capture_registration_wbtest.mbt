@@ -6,6 +6,7 @@ fn raw_registration_policy(
   active : Execution,
   prepared : @model.ModelPreparedCallSet,
   changed~ : String = "",
+  selected_at~ : String = "2026-10-02T00:00:00.000Z",
   response_profile~ : @environment.ModelResponseProfile = async_response_profile(),
 ) -> @publication.BoundModelRawCapturePolicy raise {
   let originals = [
@@ -72,7 +73,7 @@ fn raw_registration_policy(
     "clock_contract_cid": Json::string(
       @publication.captured_effect_dependency_body_cid(originals[2]),
     ),
-    "selected_at": Json::string("2026-10-02T00:00:00.000Z"),
+    "selected_at": Json::string(selected_at),
     "available_until": Json::string("2026-10-02T01:00:00.000Z"),
     "delete_by": Json::string("2026-10-02T02:00:00.000Z"),
     "extension_ceiling_at": Json::string("2026-10-02T02:00:00.000Z"),
@@ -605,7 +606,17 @@ test "saved upstream Raw selection rechecks the original scope, clock and Accoun
       ),
     )
   }
+  let admission = active.dispatch_admission.unwrap()
+  let future = raw_registration_policy(
+    active,
+    prepared,
+    selected_at="2026-10-02T00:00:00.001Z",
+  )
+  assert_true(
+    read(restored, future, store, expiry) is Err(@publication_host.Expired),
+  )
   let proof = read(restored, policy, store, expiry).unwrap()
+  assert_true(physical_equal(admission, active.dispatch_admission.unwrap()))
   proof.check_at(account, at).unwrap()
   assert_true(proof.check_at(account, expiry) is Err(@publication_host.Expired))
   assert_true(

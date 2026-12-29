@@ -385,6 +385,7 @@ test "dependent Model success Journal points select the exact originating slot a
   )
   let requested = DependentSuccess(first.0, exact)
   let selected = select(store, requested, first_cap).unwrap()
+  assert_true(selected.original_raw_policy(restricted) is Err(CustodyLost))
   let recovered : NativeRecoveredModelAttempt = {
     cid: @publication.run_evidence_value_identity(selected.attempt),
     has_ordinal: true,

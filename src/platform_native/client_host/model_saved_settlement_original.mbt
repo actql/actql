@@ -165,6 +165,20 @@ fn read_native_saved_model_entry_leaf(
 }
 
 ///|
+fn NativeSavedModelSettlement::original_raw_policy(
+  self : Self,
+  reads : NativeClientJournalReadAccess,
+) -> Result[@publication.RunEvidenceValue, NativeClientRunJournalIssue] {
+  guard self.raw_policy is Some(wire) else { return Err(CustodyLost) }
+  admit_native_saved_model_leaf(
+    reads,
+    wire,
+    "model_raw_capture_policy",
+    nodes=128,
+  )
+}
+
+///|
 fn admit_native_saved_model_leaf(
   reads : NativeClientJournalReadAccess,
   wire : String,
