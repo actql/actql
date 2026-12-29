@@ -24,18 +24,21 @@ test "workspace stop and cleanup independently retain the exact root reservation
       cleaned.val
     },
   ).unwrap()
-  let pool = open_pool_on_ledger(ledger, 25L, 2, 16).unwrap()
+  let sibling = reserve_workspace(ledger, 25L, () => true, () => true).unwrap()
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 100L)
   assert_eq(close_workspace(workspace), Err(CleanupPending))
   assert_eq(stop_calls.val, 1)
   assert_eq(cleanup_calls.val, 0)
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 100L)
-  assert_true(open_pool_on_ledger(ledger, 1L, 2, 16) is Err(Resource(_)))
+  assert_true(
+    reserve_workspace(ledger, 1L, () => true, () => true)
+    is Err(Resource(@resources.ExecutionLimit)),
+  )
   stopped.val = true
   assert_eq(close_workspace(workspace), Err(CleanupPending))
   assert_eq(stop_calls.val, 2)
   assert_eq(cleanup_calls.val, 1)
-  close_pool(pool).unwrap()
+  close_workspace(sibling).unwrap()
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 75L)
   cleaned.val = true
   close_workspace(workspace).unwrap()

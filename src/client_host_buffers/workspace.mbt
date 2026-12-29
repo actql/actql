@@ -1,4 +1,11 @@
 ///|
+#derive(Eq, Debug)
+pub(all) enum BufferIssue {
+  CleanupPending
+  Resource(@resources.LedgerIssue)
+}
+
+///|
 // A borrowed view owns only its reader token, not the allocation or arena.
 enum WorkspaceBacking {
   OwnedCapacity
