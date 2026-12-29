@@ -183,52 +183,65 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
             installed_site_supplies_model_input(
               original,
               recovery.plan.compiled.owner,
-              project_listing_only=true,
+              every=true,
             ) else {
             return Err(WholeModelFile(RecoveredFileSelection))
           }
-          Ok(SiteModelSource(original))
+          Ok(
+            (
+              SiteModelSource(original),
+              recovered_request_readers(None, Some(original), None),
+            ),
+          )
         })
       })
     },
     () => {
-      let installed = match declared_source {
-        Some(source) => Ok(NativeLocalSourceInstallation::from_file(source))
+      let fund = (retained, working) => {
+        journal.fund_saved_result_read_metadata(retained, working)
+      }
+      let prepared = match declared_source {
+        Some(source) =>
+          self
+          .prepare_declarations(journal, source, principal, fund)
+          .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
+          .map(files => (Some(files), None, None))
         None =>
           journal
           .adopted_model_source_in_original_read(principal)
           .map_err(issue => WholeModelAdoption(issue))
           .bind(original => {
-            match original {
-              Some(sources) if sources.originals.length() == 1 =>
-                Ok(sources.originals[0])
-              _ => Err(WholeModelFile(RecoveredFileSelection))
-            }
-          })
-      }
-      installed.bind(source => {
-        match source.profile {
-          FileProfile(source) =>
-            self
-            .prepare_declarations(journal, source, principal, (
-              retained,
-              working,
-            ) => journal.fund_saved_result_read_metadata(retained, working))
-            .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
-            .map(declarations => DeclaredModelSource(declarations))
-          EngineProfile(source) => Ok(ResidentModelSource(source))
-          SiteProfile(_) => {
-            guard native_file_model_content(materials.compilation) is Some(_) &&
-              site is Some(original) &&
-              installed_site_supplies_model_input(
-                original,
-                recovery.plan.compiled.owner,
-              ) else {
+            guard original is Some(sources) else {
               return Err(WholeModelFile(RecoveredFileSelection))
             }
-            Ok(SiteModelSource(original))
-          }
+            self
+            .prepare_installed_declarations(journal, sources, principal, fund)
+            .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
+            .map(files => {
+              (
+                files,
+                site.filter(_ => sources.https_site() is Some(_)),
+                Some(sources),
+              )
+            })
+          })
+      }
+      prepared.bind(input => {
+        let (files, site, installed) = input
+        guard installed_model_approval_binding(
+            recovery.plan.compiled.owner,
+            files,
+            site,
+            installed,
+          )
+          is Some(binding) else {
+          return Err(WholeModelFile(RecoveredFileSelection))
         }
+        if binding is SiteModelSource(_) &&
+          native_file_model_content(materials.compilation) is None {
+          return Err(WholeModelFile(RecoveredFileSelection))
+        }
+        Ok((binding, recovered_request_readers(files, site, installed)))
       })
     },
   )
@@ -260,7 +273,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   self : Self,
   original : NativeOriginalModelResumeRequest[Input],
   recovery : NativeWholeModelRecovery,
-  source : NativeLocalModelSource,
+  source : (NativeLocalModelSource, NativeLocalRequestSourceReaders),
   component : (
     Int32,
     @execution.GeneratedSequence,
@@ -321,7 +334,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
         request,
         stage,
         source_index,
-        whole_model=source is (ResidentModelSource(_) | SiteModelSource(_)),
+        whole_model=source.0.requires_whole_input(),
       )
       is Ok(@sourceviews.WholeInputRoute(original)) else {
       return Err(RecoveredFileSelection)
@@ -330,7 +343,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   }
   let selected = collect_native_local_whole_model_inputs(
     program,
-    source.recovery_readers(),
+    source.1,
     contracts,
     occurrences,
     originals,

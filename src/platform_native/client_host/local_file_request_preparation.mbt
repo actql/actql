@@ -99,7 +99,7 @@ fn installed_site_checked_profile(
 /// physical reader nor admits an acquisition on behalf of another occurrence.
 fn checked_direct_inputs_match(
   prepared : @host.PreparedClientProgram,
-  matches : (String, String, String) -> Bool,
+  matches : (String, String) -> Bool,
   every~ : Bool,
   direct_only~ : Bool = false,
 ) -> Bool {
@@ -114,15 +114,11 @@ fn checked_direct_inputs_match(
     let subject = @checked.source_execution_subject(execution)
     if @checked.source_execution_kind(execution) is @checked.CarrierResponse &&
       subject.request is @sourceviews.Direct(_, _) {
-      let source = subject.source
-      let declaration = @sourceviews.declaration(source)
-      let reference = "connector://\{declaration.connector}/\{declaration.resource}#\{@sourceviews.selected_name(source)}"
-      if matches(
-          reference,
-          @sourceviews.selected_cid(source),
-          declaration.resource,
-        ) !=
-        every {
+      guard @planning.selected_source_evidence_facts(subject.source)
+        is Some(facts) else {
+        return false
+      }
+      if matches(facts.source_ref, facts.source_contract_cid) != every {
         return !every
       }
       found = true
@@ -135,15 +131,14 @@ fn checked_direct_inputs_match(
 fn installed_site_supplies_model_input(
   site : NativeLocalSiteSources,
   prepared : @host.PreparedClientProgram,
-  project_listing_only~ : Bool = false,
+  every~ : Bool = false,
 ) -> Bool {
   checked_direct_inputs_match(
     prepared,
-    (reference, cid, resource) => {
-      (!project_listing_only || resource == "files") &&
+    (reference, cid) => {
       installed_site_checked_profile(site, reference, cid) is Some(_)
     },
-    every=project_listing_only,
+    every~,
   )
 }
 
@@ -159,7 +154,7 @@ fn installed_engine_owns_direct_inputs(
 ) -> Bool {
   checked_direct_inputs_match(
     prepared,
-    (reference, cid, _) => {
+    (reference, cid) => {
       let supplies = candidate => {
         installed_site_checked_profile(candidate, reference, cid) is Some(_)
       }
@@ -301,26 +296,49 @@ pub fn NativeLocalFileRun::request_source_readers(
           Err(NativeLocalFilePreparationIssue::Installation)
       }
   }
-  let readers = native_local_declared_request_readers(
+  // Suspension ends access to the Journal. Only the physical request may
+  // borrow its root, and opening remains deferred until the view matches.
+  let root = if adopted is Some(selected) && selected.resident() is Some(_) {
+    journal.managed_root_path_in_original_read()
+  } else {
+    Ok(None)
+  }
+  installed_request_readers(
     declarations,
     self.project_site,
+    site,
+    adopted,
+    original => registered_request_reader(original, root, cooperative),
     compute~,
   )
-  if site is Some(adopted_site) &&
-    !(self.project_site is Some(original) &&
-    physical_equal(original, adopted_site)) {
-    readers.ports.push(installed_row_reader(adopted_site))
+}
+
+///|
+/// Use the same order and View CID selection for live and saved inputs.
+/// The recovery caller only lends engine descriptions without an opener.
+fn installed_request_readers(
+  declarations : NativeLocalDeclaredFileSources?,
+  project : NativeLocalSiteSources?,
+  site : NativeLocalSiteSources?,
+  adopted : NativeLocalInstalledSources?,
+  engine : (NativeLocalResidentSourceSettingsOriginal) -> NativeLocalRequestReadPort,
+  compute~ : Result[NativeLocalFileCompute?, NativeLocalFilePreparationIssue] = Ok(
+    None,
+  ),
+) -> NativeLocalRequestSourceReaders {
+  let readers = native_local_declared_request_readers(
+    declarations,
+    project,
+    compute~,
+  )
+  if site is Some(selected) &&
+    !(project is Some(original) && physical_equal(original, selected)) {
+    readers.ports.push(installed_row_reader(selected))
   }
-  if adopted is Some(adopted) &&
-    adopted.originals.any(source => source.profile is EngineProfile(_)) {
-    // Request preparation suspends the original Journal Read. Lend the
-    // checked root now and leave the physical opening to the selected reader.
-    let root = journal.managed_root_path_in_original_read()
-    for source in adopted.originals {
+  if adopted is Some(selected) {
+    for source in selected.originals {
       if source.profile is EngineProfile(original) {
-        readers.ports.push(
-          registered_request_reader(original, root, cooperative),
-        )
+        readers.ports.push(engine(original))
       }
     }
   }
@@ -365,33 +383,26 @@ pub fn NativeLocalFileRun::model_request_readers(
   journal : NativeLocalJournalCapture,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> Result[NativeLocalRequestSourceReaders?, NativeLocalAdoptionIssue] {
-  match source {
-    None => Ok(None)
-    Some(SiteModelSource(site)) =>
-      Ok(
-        Some(
-          self.request_source_readers(
-            adopted,
-            journal,
-            Some(site),
-            declarations=self.declared_sources(),
-            cooperative~,
-          ),
-        ),
-      )
-    Some(ResidentModelSource(original)) =>
-      journal
-      .managed_root_path_in_original_read()
-      .map(root => {
-        root.map(path => {
-          ports: [
-            registered_request_reader(original, Ok(Some(path)), cooperative),
-          ],
-          compute: Ok(None),
-        })
-      })
-    Some(DeclaredModelSource(files)) => Ok(Some(files.request_source_readers()))
+  guard source is Some(binding) else { return Ok(None) }
+  let site = match binding {
+    SiteModelSource(selected) => Some(selected)
+    _ => None
   }
+  let declarations = match binding {
+    DeclaredModelSource(files) => Some(files)
+    _ => self.declared_sources()
+  }
+  Ok(
+    Some(
+      self.request_source_readers(
+        adopted,
+        journal,
+        site,
+        declarations~,
+        cooperative~,
+      ),
+    ),
+  )
 }
 
 ///|
@@ -1123,19 +1134,19 @@ fn native_local_whole_file_inputs(
 }
 
 ///|
-fn NativeLocalModelSource::recovery_readers(
-  self : Self,
+fn NativeLocalModelSource::requires_whole_input(self : Self) -> Bool {
+  self is (ResidentModelSource(_) | SiteModelSource(_))
+}
+
+///|
+fn recovered_request_readers(
+  declarations : NativeLocalDeclaredFileSources?,
+  site : NativeLocalSiteSources?,
+  adopted : NativeLocalInstalledSources?,
 ) -> NativeLocalRequestSourceReaders {
-  match self {
-    DeclaredModelSource(files) => files.request_source_readers()
-    ResidentModelSource(original) =>
-      {
-        ports: [installed_engine_reader({ original, physical: None, })],
-        compute: Ok(None),
-      }
-    SiteModelSource(site) =>
-      native_local_declared_request_readers(None, Some(site))
-  }
+  installed_request_readers(declarations, None, site, adopted, original => {
+    installed_engine_reader({ original, physical: None, })
+  })
 }
 
 ///|
@@ -1214,7 +1225,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     parent,
     input,
     request,
-    whole_model=source is (ResidentModelSource(_) | SiteModelSource(_)),
+    whole_model=source.requires_whole_input(),
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))
   }

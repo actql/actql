@@ -176,6 +176,48 @@ test "Model Source selection borrows the same classified Site View" {
   let different_policy = { ..site, describe: describe(other), }
   assert_false(installed_site_supplies_model_input(different_policy, prepared))
   let view = original.views[0]
+  // The adopted Project includes ordinary rows as well as listing views.
+  // A saved Project has no fallback when its classified View changes.
+  assert_true(installed_site_supplies_model_input(site, prepared, every=true))
+  assert_false(
+    installed_site_supplies_model_input(different_policy, prepared, every=true),
+  )
+  let unused = native_local_project_file_sources([], None)
+  assert_true(
+    installed_model_approval_binding(prepared, Some(unused), Some(site), None)
+    is Some(SiteModelSource(_)),
+  )
+  assert_true(
+    installed_model_approval_binding(
+      prepared,
+      Some(unused),
+      Some(different_policy),
+      None,
+    )
+    is None,
+  )
+  let restored = recovered_request_readers(Some(unused), Some(site), None)
+  let live = installed_request_readers(
+    Some(unused),
+    Some(different_policy),
+    Some(site),
+    None,
+    _ => abort("unexpected Engine"),
+  )
+  for ports in [live, restored] {
+    let resolved = Some(ports.select(view.source_ref, view.view_cid)) catch {
+      FilePreparationStop(_) => None
+    }
+    assert_true(resolved is Some({ scratch_bytes: 1000L, .. }))
+    let changed = try {
+      ignore(ports.select(view.source_ref, "sha256:" + "0".repeat(64)))
+      false
+    } catch {
+      FilePreparationStop(Selection) => true
+      _ => false
+    }
+    assert_true(changed)
+  }
   let binding : NativeLocalResidentSourceBinding = {
     source_ref: view.source_ref,
     source_contract_cid: view.view_cid,

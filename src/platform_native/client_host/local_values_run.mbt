@@ -1027,18 +1027,59 @@ pub enum NativeLocalInstalledPureInputsIssue {
 }
 
 ///|
+/// This identifies the original approval environment, not a physical reader.
+/// Each occurrence still resolves its own contract on the Request.
+fn installed_model_approval_binding(
+  prepared : @host.PreparedClientProgram,
+  file : NativeLocalDeclaredFileSources?,
+  site : NativeLocalSiteSources?,
+  installed : NativeLocalInstalledSources?,
+) -> NativeLocalModelSource? {
+  if site is Some(original) &&
+    installed_site_supplies_model_input(original, prepared) {
+    return Some(SiteModelSource(original))
+  }
+  if file is Some(declarations) &&
+    installed_site_supplies_model_input(
+      declarations.site_rows(),
+      prepared,
+      every=true,
+    ) {
+    return Some(DeclaredModelSource(declarations))
+  }
+  if installed is Some(selected) {
+    for source in selected.originals {
+      if source.profile is EngineProfile(original) &&
+        checked_direct_inputs_match(
+          prepared,
+          (reference, cid) => {
+            installed_engine_binding(original.settings.sources, reference)
+            is Some(binding) &&
+            binding.source_contract_cid == cid
+          },
+          every=false,
+        ) {
+        return Some(ResidentModelSource(original))
+      }
+    }
+  }
+  None
+}
+
+///|
 // Determine the acquisition and compute path from one checked Program. File
 // and Site use the same graph constraints and the acquired originals supplied
 // by the adopted installation. The preparation does not open either Source.
 fn select_native_local_source_inputs(
   prepared : @host.PreparedClientProgram,
-  resident : NativeLocalResidentSourceSettingsOriginal?,
+  installed : NativeLocalInstalledSources?,
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   model : Bool,
   site : NativeLocalSiteSources?,
   project : NativeLocalFileRun,
 ) -> NativeLocalInstalledPureInputs? {
+  let resident = installed.bind(original => original.resident())
   if (
       file is Some(_) ||
       site is Some(_) ||
@@ -1072,25 +1113,15 @@ fn select_native_local_source_inputs(
         })
         return Some(Sources(normalization, selected))
       }
-      if site is Some(original) &&
-        installed_site_supplies_model_input(original, prepared) {
-        return Some(Model(Some(SiteModelSource(original))))
-      }
       if project.project_file_selection is Some(_) &&
         project.project_site is Some(original) &&
-        installed_site_supplies_model_input(
-          original,
-          prepared,
-          project_listing_only=true,
-        ) {
+        installed_site_supplies_model_input(original, prepared, every=true) {
         return Some(Model(Some(SiteModelSource(original))))
       }
-      if file is Some(declarations) {
-        return Some(Model(Some(DeclaredModelSource(declarations))))
-      }
-      if resident is Some(source) {
-        return Some(Model(Some(ResidentModelSource(source))))
-      }
+      return installed_model_approval_binding(prepared, file, site, installed).map(binding => {
+          Model(Some(binding))
+        },
+      )
     }
   }
   if !model &&
@@ -1137,10 +1168,9 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     return Err(ModelUnavailable)
   }
   if has_sources {
-    let resident = source.bind(original => original.resident())
     let selected = select_native_local_source_inputs(
       prepared,
-      resident,
+      source,
       file,
       normalization,
       model,
