@@ -14,6 +14,14 @@ priv struct NativeBorrowedQuery {
 }
 
 ///|
+fn installed_engine_binding(
+  bindings : Array[NativeLocalResidentSourceBinding],
+  reference : String,
+) -> NativeLocalResidentSourceBinding? {
+  bindings.iter().find_first(source => source.source_ref == reference)
+}
+
+///|
 /// Instantiate the SDK port at the original receipt type. A Whole operation
 /// returns its RowRun. A Query operation lends the approved input on the
 /// existing Ledger. Neither receipt can substitute for the other.
@@ -30,11 +38,7 @@ fn[Request, Receipt] installed_engine_source(
 ] {
   {
     collections: [],
-    describe: reference => {
-      settings.sources
-      .iter()
-      .find_first(source => source.source_ref == reference)
-    },
+    describe: reference => installed_engine_binding(settings.sources, reference),
     read,
     read_keyed: _ => {
       capture: None,

@@ -95,41 +95,83 @@ fn installed_site_checked_profile(
 }
 
 ///|
-fn installed_site_supplies_model_input(
-  site : NativeLocalSiteSources,
+/// Use checked Direct views only. Matching a description neither prepares a
+/// physical reader nor admits an acquisition on behalf of another occurrence.
+fn checked_direct_inputs_match(
   prepared : @host.PreparedClientProgram,
-  project_listing_only~ : Bool = false,
+  matches : (String, String, String) -> Bool,
+  every~ : Bool,
+  direct_only~ : Bool = false,
 ) -> Bool {
   let checked = @strategy.graph_program(@host.prepared_client_graph(prepared))
   let mut found = false
   for index in 0..<@checked.source_execution_count(checked) {
     let execution = @checked.source_execution_at(checked, index).unwrap()
+    if direct_only &&
+      @checked.source_execution_kind(execution) is @checked.KeyedResponse(_) {
+      return false
+    }
     let subject = @checked.source_execution_subject(execution)
     if @checked.source_execution_kind(execution) is @checked.CarrierResponse &&
       subject.request is @sourceviews.Direct(_, _) {
       let source = subject.source
       let declaration = @sourceviews.declaration(source)
-      if project_listing_only && declaration.resource != "files" {
-        return false
-      }
       let reference = "connector://\{declaration.connector}/\{declaration.resource}#\{@sourceviews.selected_name(source)}"
-      // The original View CID also binds its Source data-policy CID.
-      let matches = installed_site_checked_profile(
-          site,
+      if matches(
           reference,
           @sourceviews.selected_cid(source),
-        )
-        is Some(_)
-      if !project_listing_only && matches {
-        return true
+          declaration.resource,
+        ) !=
+        every {
+        return !every
       }
-      if project_listing_only && !matches {
-        return false
-      }
-      found = found || matches
+      found = true
     }
   }
-  found
+  every && found
+}
+
+///|
+fn installed_site_supplies_model_input(
+  site : NativeLocalSiteSources,
+  prepared : @host.PreparedClientProgram,
+  project_listing_only~ : Bool = false,
+) -> Bool {
+  checked_direct_inputs_match(
+    prepared,
+    (reference, cid, resource) => {
+      (!project_listing_only || resource == "files") &&
+      installed_site_checked_profile(site, reference, cid) is Some(_)
+    },
+    every=project_listing_only,
+  )
+}
+
+///|
+/// An unrelated Row installation must not suppress the engine's pre-selection
+/// reference check. Preserve the installed port order on overlapping views.
+fn installed_engine_owns_direct_inputs(
+  prepared : @host.PreparedClientProgram,
+  bindings : Array[NativeLocalResidentSourceBinding],
+  declared : NativeLocalSiteSources?,
+  project : NativeLocalSiteSources?,
+  site : NativeLocalSiteSources?,
+) -> Bool {
+  checked_direct_inputs_match(
+    prepared,
+    (reference, cid, _) => {
+      let supplies = candidate => {
+        installed_site_checked_profile(candidate, reference, cid) is Some(_)
+      }
+      !declared.map(supplies).unwrap_or(false) &&
+      !project.map(supplies).unwrap_or(false) &&
+      !site.map(supplies).unwrap_or(false) &&
+      installed_engine_binding(bindings, reference) is Some(original) &&
+      original.source_contract_cid == cid
+    },
+    every=true,
+    direct_only=true,
+  )
 }
 
 ///|

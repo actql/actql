@@ -1061,7 +1061,16 @@ fn select_native_local_source_inputs(
         })
       ) {
       if !model {
-        return Some(Sources(normalization, None))
+        let selected = resident.filter(original => {
+          installed_engine_owns_direct_inputs(
+            prepared,
+            original.settings.sources,
+            file.map(files => files.site_rows()),
+            project.project_site,
+            site,
+          )
+        })
+        return Some(Sources(normalization, selected))
       }
       if site is Some(original) &&
         installed_site_supplies_model_input(original, prepared) {

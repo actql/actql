@@ -175,6 +175,30 @@ test "Model Source selection borrows the same classified Site View" {
   assert_true(installed_site_supplies_model_input(site, prepared))
   let different_policy = { ..site, describe: describe(other), }
   assert_false(installed_site_supplies_model_input(different_policy, prepared))
+  let view = original.views[0]
+  let binding : NativeLocalResidentSourceBinding = {
+    source_ref: view.source_ref,
+    source_contract_cid: view.view_cid,
+    database_file: "records.duckdb",
+    memory_bytes: 16777216L,
+    database_schema: "main",
+    table: "records",
+    acquisition_planning: None,
+  }
+  let selected = (rows, project, installed) => {
+    installed_engine_owns_direct_inputs(
+      prepared,
+      [binding],
+      rows,
+      project,
+      installed,
+    )
+  }
+  assert_true(selected(None, None, None))
+  assert_true(selected(Some(different_policy), None, None))
+  assert_false(selected(Some(site), None, None))
+  assert_false(selected(None, Some(site), None))
+  assert_false(selected(None, None, Some(site)))
   assert_eq(physical_calls.val, 0)
 }
 
