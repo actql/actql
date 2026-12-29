@@ -25,6 +25,7 @@ import {signedMixedDealReviewFiles, signedTwoModelDealReviewFiles, twoModelDealR
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
 import {nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
+import {mockEffectInputCustody} from '../adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs';
 import {readWholeResults, checkJoinedSourceRows, readJoinedWholeResults, assertRecordWorkflowWork,
   assertRecordWorkflowSourceWork} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
 
@@ -508,6 +509,68 @@ async function scratch(t: TestContext) {
   t.after(() => rm(root, {recursive: true, force: true}));
   return {root, consumer};
 }
+
+test('README Effect custody reads the returned private original and the same committed Result after reopening', async t => {
+  const {root} = await scratch(t);
+  const path = join(root, 'client.sqlite3');
+  const db = new DatabaseSync(path);
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE actql_records (namespace TEXT, record_key TEXT, revision INTEGER, body BLOB,
+    PRIMARY KEY (namespace, record_key));
+    CREATE TABLE actql_capacity (namespace TEXT, reservation_key TEXT, reserved_bytes INTEGER, reserved_objects INTEGER,
+    PRIMARY KEY (namespace, reservation_key));`);
+  const put = db.prepare('INSERT OR REPLACE INTO actql_records VALUES (?, ?, ?, ?)');
+  const wire = (value: unknown) => Buffer.from(JSON.stringify(value));
+  const hash = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
+  const cid = (hex: string) => 'sha256:' + hex.repeat(64);
+  const [run, requestKey, checkpoint, privateKey, publicKey, definition, logical, schema, index, requestCid] =
+    '123456789a'.split('').map(cid);
+  const ref = {namespaceId: 'local', authorityScopeCid: cid('b'), runDefinitionCid: run};
+  const resultPath = (key: string) => join(root, 'payload-' + key.slice(7));
+  const encrypted = Buffer.from('sealed fixture bytes');
+  const published = wire([{id: 1}, {id: 2}]);
+  const request = {material_generation_cid: privateKey, row_count: '2', max_bytes: String(encrypted.length),
+    result_definition_cid: definition, logical_relation_cid: logical, result_schema_cid: schema};
+  const payload = {state: 'sealed', request_json: JSON.stringify(request), request_cid: requestCid,
+    actual_bytes: String(encrypted.length), physical_digest: 'sha256:' + hash(encrypted)};
+  put.run('client_runs', requestKey, 8, wire({run_definition: JSON.stringify({run_definition_cid: run})}));
+  put.run('effect_result_payload_owner', privateKey, 0,
+    wire(['actql-native-effect-result-payload-owner/0.1', run, requestKey, checkpoint, requestCid]));
+  put.run('effect_result_payload_owner', cid('c'), 1, Buffer.from('retired'));
+  put.run('publication_payload', privateKey, 4, wire(payload));
+  db.prepare('INSERT INTO actql_capacity VALUES (?, ?, ?, ?)').run('publication_payload', privateKey, encrypted.length, 1);
+  await writeFile(resultPath(privateKey), encrypted);
+  const before = mockEffectInputCustody(db, root, ref, checkpoint);
+  assert(Array.isArray(before));
+  assert.deepEqual(before.map(({key, bytes}) => [key, bytes]), [[privateKey, encrypted.length]]);
+  assert.deepEqual(mockEffectInputCustody(db, root, ref, cid('d')), []);
+
+  const publicRoot = [ref.namespaceId, ref.authorityScopeCid, run, index, cid('e'), cid('f')];
+  put.run('public_index', run, 0, wire(['committed-publication-head-v1', publicRoot]));
+  const resultKey = hash(wire([index, 'updates']));
+  const result = ['committed-result-record-v1', publicRoot, 'updates', definition, cid('e'), cid('f'), logical,
+    schema, cid('e'), cid('f'), cid('e'), cid('f'), publicKey, cid('e'), cid('f'), hash(published),
+    cid('e'), '{}', 'complete', 2, published.length, ['id']];
+  put.run('committed_result', resultKey, 0, wire(result));
+  await writeFile(resultPath(publicKey), published);
+  assert.throws(() => mockEffectInputCustody(db, root, ref, checkpoint, before), {code: 'ERR_ASSERTION'});
+  put.run('effect_result_payload_owner', privateKey, 1, Buffer.from('retired'));
+  put.run('publication_payload', privateKey, 6, wire({...payload, state: 'reclaimed'}));
+  db.prepare('DELETE FROM actql_capacity WHERE reservation_key = ?').run(privateKey);
+  await unlink(resultPath(privateKey));
+  const after = mockEffectInputCustody(db, root, ref, checkpoint, before);
+  assert(!Array.isArray(after));
+  assert.equal(after.generation, publicKey);
+  const cold = new DatabaseSync(path, {readOnly: true});
+  try {
+    assert.deepEqual(mockEffectInputCustody(cold, root, ref, checkpoint, before), after);
+    assert.throws(() => mockEffectInputCustody(cold, root, ref, cid('d'), before), {code: 'ERR_ASSERTION'});
+    result[6] = cid('d');
+    put.run('committed_result', resultKey, 0, wire(result));
+    assert.throws(() => mockEffectInputCustody(cold, root, ref, checkpoint, before), {code: 'ERR_ASSERTION'});
+  } finally {cold.close();}
+});
+
 test('required README cases use three distinct project paths and original independent phase counts', async t => {
   assert.deepEqual(packedReadmeCases, [
     {template: 'churn-risk-mock', variant: 'readme'},

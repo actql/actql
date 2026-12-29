@@ -1,7 +1,105 @@
 // Authored public Mock fixture protocol. Importing this module performs no
 // connection, source preparation, submission, publication or cleanup.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {existsSync, readFileSync} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+
+const cid = /^sha256:[0-9a-f]{64}$/u;
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const json = bytes => JSON.parse(Buffer.from(bytes).toString('utf8'));
+
+// Inspect the fixture's physical custody on the same read-only snapshot. The
+// active owner is JSON. A returned owner's revision 1 body is a tombstone.
+export function mockEffectInputCustody(db, resultsDirectory, ref, checkpointCid, before) {
+  const payloadPath = key => {
+    assert.match(key, cid);
+    return join(resultsDirectory, 'payload-' + key.slice(7));
+  };
+  if (before === undefined) {
+    const rows = db.prepare(`WITH active_owner AS MATERIALIZED (
+        SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'effect_result_payload_owner' AND revision = 0
+      ), original_run AS MATERIALIZED (
+        SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'
+      )
+      SELECT h.record_key, h.revision, h.body, p.revision AS payload_revision,
+        p.body AS payload_body, c.reserved_bytes, c.reserved_objects, r.record_key AS request_key
+      FROM active_owner h
+      JOIN actql_records p ON p.namespace = 'publication_payload' AND p.record_key = h.record_key
+      JOIN actql_capacity c ON c.namespace = p.namespace AND c.reservation_key = p.record_key
+      JOIN original_run r
+        ON json_extract(json_extract(CAST(r.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+      WHERE json_extract(CAST(h.body AS TEXT), '$[1]') = ?
+        AND json_extract(CAST(h.body AS TEXT), '$[2]') = r.record_key
+        AND json_extract(CAST(h.body AS TEXT), '$[3]') = ?
+      ORDER BY h.record_key`).all(ref.runDefinitionCid, ref.runDefinitionCid, checkpointCid);
+    return rows.map(row => {
+      const payload = json(row.payload_body);
+      const request = JSON.parse(payload.request_json);
+      assert.deepEqual(json(row.body), ['actql-native-effect-result-payload-owner/0.1',
+        ref.runDefinitionCid, row.request_key, checkpointCid, payload.request_cid]);
+      assert.equal(payload.state, 'sealed');
+      assert.equal(request.material_generation_cid, row.record_key);
+      assert.equal(Number(request.row_count), 2);
+      assert.equal(Number(request.max_bytes), row.reserved_bytes);
+      assert.equal(Number(payload.actual_bytes), row.reserved_bytes);
+      const bytes = readFileSync(payloadPath(row.record_key));
+      assert.equal(bytes.byteLength, row.reserved_bytes);
+      assert.equal('sha256:' + digest(bytes), payload.physical_digest);
+      return {key: row.record_key, revision: row.revision, bodySha: digest(row.body),
+        payloadRevision: row.payload_revision, payloadSha: digest(row.payload_body),
+        bytes: row.reserved_bytes, objects: row.reserved_objects, requestCid: payload.request_cid,
+        requestSha: digest(payload.request_json), physicalDigest: payload.physical_digest,
+        resultDefinition: request.result_definition_cid, logicalResult: request.logical_relation_cid,
+        schema: request.result_schema_cid, ref, checkpointCid};
+    });
+  }
+
+  assert.equal(before.length, 1);
+  const [original] = before;
+  assert.deepEqual(original.ref, ref);
+  assert.equal(original.checkpointCid, checkpointCid);
+  const record = db.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ? AND record_key = ?');
+  const owner = record.get('effect_result_payload_owner', original.key);
+  const payloadRow = record.get('publication_payload', original.key);
+  assert(owner && payloadRow);
+  assert.equal(owner.revision, original.revision + 1);
+  assert.equal(Buffer.from(owner.body).toString('utf8'), 'retired');
+  assert.equal(payloadRow.revision, original.payloadRevision + 2);
+  const payload = json(payloadRow.body);
+  assert.equal(payload.state, 'reclaimed');
+  assert.equal(payload.request_cid, original.requestCid);
+  assert.equal(digest(payload.request_json), original.requestSha);
+  assert.equal(payload.physical_digest, original.physicalDigest);
+  assert.equal(Number(payload.actual_bytes), original.bytes);
+  assert.equal(db.prepare(`SELECT 1 FROM actql_capacity
+    WHERE namespace = 'publication_payload' AND reservation_key = ?`).get(original.key), undefined);
+  assert(!existsSync(payloadPath(original.key)));
+
+  const heads = db.prepare(`SELECT record_key, revision, body FROM actql_records
+    WHERE namespace = 'public_index' AND json_extract(CAST(body AS TEXT), '$[1][2]') = ?`).all(ref.runDefinitionCid);
+  assert.equal(heads.length, 1);
+  const [head] = heads;
+  const [headFormat, root] = json(head.body);
+  assert.equal(headFormat, 'committed-publication-head-v1');
+  assert.deepEqual(root.slice(0, 3), [ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid]);
+  assert.match(root[3], cid);
+  const result = record.get('committed_result', digest(JSON.stringify([root[3], 'updates'])));
+  assert(result);
+  const parts = json(result.body);
+  assert.deepEqual(parts.slice(0, 4), ['committed-result-record-v1', root, 'updates', original.resultDefinition]);
+  assert.deepEqual(parts.slice(6, 8), [original.logicalResult, original.schema]);
+  const generation = parts[12];
+  assert.notEqual(generation, original.key);
+  assert.deepEqual(parts.slice(18, 20), ['complete', 2]);
+  const bytes = readFileSync(payloadPath(generation));
+  assert.equal(bytes.byteLength, parts[20]);
+  assert.equal(digest(bytes), parts[15]);
+  const snapshot = row => ({key: row.record_key, revision: row.revision, bodySha: digest(row.body)});
+  return {owner: snapshot(owner), payload: snapshot(payloadRow), head: snapshot(head), result: snapshot(result), generation};
+}
 
 export async function mockProjectWorkflowChecks({template = 'churn-risk-mock', variant = 'readme'} = {}) {
   assert.ok(['churn-risk-mock', 'deal-review-mock'].includes(template));

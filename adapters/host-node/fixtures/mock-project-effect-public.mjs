@@ -3,11 +3,10 @@
 // No internal Host port, application signer or replacement submission is used.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
 import {readFile, writeFile, stat} from 'node:fs/promises';
 import {connect} from '@actql/node';
 import {getSubmissionCheckObservation} from '@actql/sdk';
-import {mockProjectWorkflowChecks, startMockProjectSource} from './mock-project-effect-protocol.fixture.mjs';
+import {mockEffectInputCustody, mockProjectWorkflowChecks, startMockProjectSource} from './mock-project-effect-protocol.fixture.mjs';
 import {workflowWorkObservation, readWholeResults, checkJoinedSourceRows, readJoinedWholeResults} from './work-observation.fixture.mjs';
 
 const [phase, handoffPath, template = 'churn-risk-mock', variant = 'readme', workPurpose = 'workflow'] = process.argv.slice(2);
@@ -28,41 +27,11 @@ const verifyPublishedInput = process.env.ACTQL_TEST_PUBLISHED_EFFECT_INPUT === '
 if (phase === 'reconcile') assert.ok(verifyPublishedInput && dealReview && variant === 'two-models');
 const sqlite = verifyPublishedInput && phase !== 'capture' ? await import('node:sqlite') : undefined;
 
-function effectInputCustody(ref, checkpointCid) {
+function effectInputCustody(ref, checkpointCid, before) {
   const db = new sqlite.DatabaseSync('.actql/state/client.sqlite3', {readOnly: true});
   try {
-    const rows = db.prepare(`SELECT h.record_key, h.revision, h.body, p.revision AS payload_revision,
-        p.body AS payload_body, c.reserved_bytes, c.reserved_objects, r.record_key AS request_key
-      FROM actql_records h
-      JOIN actql_records p ON p.namespace = 'publication_payload' AND p.record_key = h.record_key
-      JOIN actql_capacity c ON c.namespace = p.namespace AND c.reservation_key = p.record_key
-      JOIN actql_records r ON r.namespace = 'client_runs'
-        AND json_extract(json_extract(CAST(r.body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
-      WHERE h.namespace = 'effect_result_payload_owner'
-        AND json_extract(CAST(h.body AS TEXT), '$[1]') = ?
-        AND json_extract(CAST(h.body AS TEXT), '$[2]') = r.record_key
-        AND json_extract(CAST(h.body AS TEXT), '$[3]') = ?
-      ORDER BY h.record_key`).all(ref.runDefinitionCid, ref.runDefinitionCid, checkpointCid);
-    const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-    return rows.map(row => {
-      assert.match(row.record_key, C);
-      const payload = JSON.parse(Buffer.from(row.payload_body).toString('utf8'));
-      const request = JSON.parse(payload.request_json);
-      assert.deepEqual(JSON.parse(Buffer.from(row.body).toString('utf8')),
-        ['actql-native-effect-result-payload-owner/0.1', ref.runDefinitionCid,
-          row.request_key, checkpointCid, payload.request_cid]);
-      assert.equal(payload.state, 'sealed');
-      assert.equal(request.material_generation_cid, row.record_key);
-      assert.equal(Number(request.row_count), 2);
-      assert.equal(Number(request.max_bytes), row.reserved_bytes);
-      assert.equal(Number(payload.actual_bytes), row.reserved_bytes);
-      const bytes = readFileSync('.actql/results/payload-' + row.record_key.slice(7));
-      assert.equal(bytes.byteLength, row.reserved_bytes);
-      assert.equal('sha256:' + digest(bytes), payload.physical_digest);
-      return {key: row.record_key, revision: row.revision, bodySha: digest(row.body),
-        payloadRevision: row.payload_revision, payloadSha: digest(row.payload_body),
-        bytes: row.reserved_bytes, objects: row.reserved_objects};
-    });
+    db.exec('BEGIN');
+    return mockEffectInputCustody(db, '.actql/results', ref, checkpointCid, before);
   } finally {db.close();}
 }
 
@@ -433,8 +402,7 @@ try {
         assert.equal(state.status, 'succeeded');
         assert.equal(state.run_id, captured.runId);
         if (verifyPublishedInput) {
-          publicationInputAfter = effectInputCustody(execution.ref, captured.summary.checkpointCid);
-          assert.deepEqual(publicationInputAfter, publicationInputBefore);
+          publicationInputAfter = effectInputCustody(execution.ref, captured.summary.checkpointCid, publicationInputBefore);
         }
         return state;
       });
@@ -475,7 +443,8 @@ try {
         const rows = await execution.result('updates').all();
         checkRows(rows); assert.deepEqual(rows, approved.rows);
         if (verifyPublishedInput) {
-          assert.deepEqual(effectInputCustody(execution.ref, captured.summary.checkpointCid), approved.publicationInputAfter);
+          const before = JSON.parse(await readFile(handoffPath + '.owner.json', 'utf8'));
+          assert.deepEqual(effectInputCustody(execution.ref, captured.summary.checkpointCid, before), approved.publicationInputAfter);
           assert.deepEqual(await effectHistory(execution), approved.retainedEffectHistory);
         }
         if (wholeProducer) assert.deepEqual(await (joinedWholeProducer ? readJoinedWholeResults : readWholeResults)(execution, rows), approved.allResults);

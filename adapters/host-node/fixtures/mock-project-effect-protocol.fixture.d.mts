@@ -1,6 +1,18 @@
+import type {DatabaseSync} from 'node:sqlite';
+
 type Template = 'churn-risk-mock' | 'deal-review-mock';
 type Variant = 'readme' | 'multiple-targets' | 'two-models' | 'two-models-whole' | 'two-models-mixed' | 'two-models-joined-whole' | 'two-models-joined-inputs';
 type ExpectedAnswer = {changed: boolean; stage: string; next_step: string} | {level: string; reason: string};
+type CustodyRun = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
+type CustodyStamp = {key: string; revision: number; bodySha: string};
+type SealedInput = CustodyStamp & {payloadRevision: number; payloadSha: string; bytes: number; objects: number;
+  requestCid: string; requestSha: string; physicalDigest: string; resultDefinition: string; logicalResult: string;
+  schema: string; ref: CustodyRun; checkpointCid: string};
+
+export function mockEffectInputCustody(db: DatabaseSync, directory: string, ref: CustodyRun,
+  checkpointCid: string): SealedInput[];
+export function mockEffectInputCustody(db: DatabaseSync, directory: string, ref: CustodyRun, checkpointCid: string,
+  before: readonly SealedInput[]): {owner: CustodyStamp; payload: CustodyStamp; head: CustodyStamp; result: CustodyStamp; generation: string};
 
 export function mockProjectWorkflowChecks(options?: {template?: Template; variant?: Variant}): Promise<{
   expected: Readonly<Record<string, ExpectedAnswer>>;
