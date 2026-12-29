@@ -85,7 +85,7 @@ async function restProject() {
       version: 'actql-connectors/0.1', connections,
     }), {mode: 0o600});
   const select = (alias: string, connection: SampleConnection) => selectConnections({[alias]: connection});
-  const submit = async (query: string, nonce: string, expected: typeof rows, restConnectors?: RestConnectorOptions) => {
+  const submit = async (query: string, nonce: string, expected: readonly object[], restConnectors?: RestConnectorOptions) => {
     await using client = await openLocal(restConnectors);
     const submission = client.newSubmission({nonce});
     const execution = await client.startSource(query, {format: 'sql', submissionRef: submission});
@@ -95,9 +95,8 @@ async function restProject() {
     assert.deepEqual(await execution.result('entries').all(), expected);
     return {submission, run: execution.ref, pid: process.pid};
   };
-  const submitViaCli = async (file: string, requestName?: string) => {
-    const requestId = 'independent-rest-native';
-    const submissionFile = 'native-submission.json';
+  const submitViaCli = async (file: string, requestName?: string, requestId = 'independent-rest-native') => {
+    const submissionFile = `${requestId}-submission.json`;
     const original = await native('new-submission', '--request-id', requestId);
     const submission: SubmissionReference = JSON.parse(original.stdout);
     await writeFile(join(scratch.path, submissionFile), original.stdout, {flag: 'wx'});
@@ -596,7 +595,7 @@ ${error.stderr ?? ''}`));
   project.scratch.passed();
 });
 
-test('one adopted external REST connection joins two named Sources through CLI and SDK', async t => {
+test('one adopted external REST connection supports JOIN, WHERE, ordering and aggregation through CLI and SDK', async t => {
   const project = await restProject();
   const root = project.scratch.path;
   const token = 'harbor-shared-fixture-token';
@@ -636,8 +635,13 @@ test('one adopted external REST connection joins two named Sources through CLI a
         assert(request.authorized);
         assert.equal(request.path, '/v1/inspections');
         return {body: {inspections: [
-          {id: 'two', label: 'cleared'},
+          {id: 'discard-1', label: 'discarded'},
           {id: 'unknown', label: 'unmatched'},
+          {id: 'held-1', label: 'held'},
+          {id: 'discard-2', label: 'discarded'},
+          {id: 'two', label: 'cleared'},
+          {id: 'held-2', label: 'held'},
+          {id: 'discard-3', label: 'discarded'},
         ]}};
       }},
     ],
@@ -692,6 +696,23 @@ test('one adopted external REST connection joins two named Sources through CLI a
   assert.deepEqual(await project.readCold(sdk, 'harbor-sdk-cold'), expected);
   assert.deepEqual(await project.readCold(cli, 'harbor-cli-cold'), expected);
   assert.deepEqual(provider.seen().map(request => request.path), afterRuns);
+
+  // The unfiltered payload would put discarded first. The second result
+  // depends on label ordering because cleared and unmatched tie.
+  const groupedQuery = "SELECT label, COUNT(*) AS n FROM dock.inspections WHERE label <> 'discarded' "
+    + 'GROUP BY label ORDER BY n DESC, label ASC LIMIT 2 |> RESULT entries';
+  const groupedRows = [{label: 'held', n: 2}, {label: 'cleared', n: 1}];
+  const groupFile = 'harbor-group.sql';
+  await writeFile(join(root, groupFile), groupedQuery, {flag: 'wx'});
+  const sdkGroup = await project.submit(groupedQuery, 'harbor-group-sdk', groupedRows);
+  assert.deepEqual(provider.seen().slice(afterRuns.length).map(request => request.path), ['/v1/inspections']);
+  const cliGroup = await project.submitViaCli(groupFile, 'harbor-group-cli', 'harbor-group-cli');
+  assert.notEqual(cliGroup.pid, sdkGroup.pid);
+  const afterGroupedRuns = [...afterRuns, '/v1/inspections', '/v1/inspections'];
+  assert.deepEqual(provider.seen().map(request => request.path), afterGroupedRuns);
+  assert.deepEqual(await project.readCold(sdkGroup, 'harbor-sdk-group-cold'), groupedRows);
+  assert.deepEqual(await project.readCold(cliGroup, 'harbor-cli-group-cold'), groupedRows);
+  assert.deepEqual(provider.seen().map(request => request.path), afterGroupedRuns);
   assert.equal(decoded, 0);
   project.scratch.passed();
 });
