@@ -1,6 +1,6 @@
 ///|
 fn installed_local_plan_failure(issue : InstalledLocalRuntimeIssue) -> String {
-  match issue {
+  match issue.primary_operation_issue() {
     Submission(DebugControl(CombinedDebugResumeChanged)) =>
       "ClientRunDebugEntryRevisionConflict"
     Adoption(

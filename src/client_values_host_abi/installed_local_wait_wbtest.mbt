@@ -120,9 +120,59 @@ async test "status and wait retain one answer until the original Read actually c
   contended.val = true
   assert_true(
     authorization.observe(acquire, read, _ => false)
-    is Err(("watch", Adoption(OriginalResourceScopePending))),
+    is Err(
+      (
+        "watch",
+        OperationAndReturnFailed(
+          Adoption(OriginalReadContended),
+          Adoption(OriginalResourceScopePending),
+        ),
+      ),
+    ),
   )
   assert_eq(acquired.val, 3)
+}
+
+///|
+test "return failure preserves the original refusal and never publishes success" {
+  let denied : InstalledLocalRuntimeIssue = Adoption(
+    Journal(AuthorizationDenied),
+  )
+  let returned = installed_read_return_result(false)
+  assert_true(
+    installed_operation_with_return(Ok("loaded"), returned)
+    is Err(Adoption(OriginalResourceScopePending)),
+  )
+  let failed : Result[String, InstalledLocalRuntimeIssue] = installed_operation_with_return(
+    Err(denied),
+    returned,
+  )
+  guard failed
+    is Err(
+      OperationAndReturnFailed(
+        Adoption(Journal(AuthorizationDenied)),
+        Adoption(OriginalResourceScopePending),
+      ) as both,
+    ) else {
+    fail("expected the refused observation with its separate return failure")
+  }
+  assert_eq(installed_run_status_public_issue(both).0, "ClientConnectionDenied")
+  let watch_issue : @installed_host.NativeLocalStatusWatchIssue[
+    InstalledLocalRuntimeIssue,
+  ] = Callback(both)
+  assert_eq(installed_local_wait_issue(watch_issue), "RunStateAccessDenied")
+  assert_eq(
+    installed_local_wait_diagnostic_reason(watch_issue),
+    "adoption:return_failed:original_read_pending",
+  )
+  assert_eq(installed_local_wait_issue(Interrupted), "WaitAborted")
+  assert_eq(
+    installed_local_wait_diagnostic_reason(
+      Interrupted,
+      return_issue=Adoption(OriginalResourceScopePending),
+    ),
+    "interrupted:return_failed:original_read_pending",
+  )
 }
 
 ///|

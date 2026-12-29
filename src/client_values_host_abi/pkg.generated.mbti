@@ -2235,6 +2235,7 @@ pub(all) enum InstalledLocalRuntimeIssue {
   CheckpointAnswer(@client_host.NativeLocalRegisteredModelAnswerIssue)
   EffectCheckpointAnswer(@client_host.NativeLocalSavedEffectAnswerIssue)
   CheckpointAnswerUnconfirmed(InstalledLocalRuntimeIssue)
+  OperationAndReturnFailed(InstalledLocalRuntimeIssue, InstalledLocalRuntimeIssue)
 }
 
 pub(all) struct InstalledLocalRuntimeSelection {

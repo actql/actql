@@ -407,6 +407,31 @@ pub(all) enum InstalledLocalRuntimeIssue {
   CheckpointAnswer(@installed_host.NativeLocalRegisteredModelAnswerIssue)
   EffectCheckpointAnswer(@installed_host.NativeLocalSavedEffectAnswerIssue)
   CheckpointAnswerUnconfirmed(InstalledLocalRuntimeIssue)
+  OperationAndReturnFailed(
+    InstalledLocalRuntimeIssue,
+    InstalledLocalRuntimeIssue,
+  )
+}
+
+///|
+fn[T] installed_operation_with_return(
+  reply : Result[T, InstalledLocalRuntimeIssue],
+  returned : Result[Unit, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
+  match (reply, returned) {
+    (_, Ok(_)) => reply
+    (Ok(_), Err(return_issue)) => Err(return_issue)
+    (Err(primary), Err(return_issue)) =>
+      Err(OperationAndReturnFailed(primary, return_issue))
+  }
+}
+
+///|
+fn InstalledLocalRuntimeIssue::primary_operation_issue(self : Self) -> Self {
+  match self {
+    OperationAndReturnFailed(primary, _) => primary.primary_operation_issue()
+    _ => self
+  }
 }
 
 ///|

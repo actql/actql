@@ -421,10 +421,7 @@ fn[T] InstalledLocalRuntime::return_saved_read(
   if read.terminal is Some(_) {
     return reply
   }
-  match self.return_saved_read_custody(read) {
-    Ok(_) => reply
-    Err(issue) => reply.bind(_ => Err(issue))
-  }
+  installed_operation_with_return(reply, self.return_saved_read_custody(read))
 }
 
 ///|
@@ -758,7 +755,7 @@ fn installed_saved_result_public_code(
   issue : InstalledLocalRuntimeIssue,
   operation : InstalledSavedResultOperation,
 ) -> String {
-  match issue {
+  match issue.primary_operation_issue() {
     Adoption(
       Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
       | CustodyLost

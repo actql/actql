@@ -97,7 +97,11 @@ fn installed_local_wait_issue(
     InstalledLocalRuntimeIssue,
   ],
 ) -> String {
-  match issue {
+  let primary = match issue {
+    Callback(issue) => @installed_host.Callback(issue.primary_operation_issue())
+    _ => issue
+  }
+  match primary {
     InvalidSince => "InvalidWaitRevision"
     StateUnavailable
     | CheckpointUnavailable
@@ -198,12 +202,17 @@ fn observed_installed_local_wait_issue(
   issue : @installed_host.NativeLocalStatusWatchIssue[
     InstalledLocalRuntimeIssue,
   ],
+  return_issue : InstalledLocalRuntimeIssue?,
 ) -> String {
   let code = installed_local_wait_issue(issue)
-  if code == "RunStateObservationUnavailable" &&
+  if (
+      code == "RunStateObservationUnavailable" ||
+      return_issue is Some(_) ||
+      issue is Callback(OperationAndReturnFailed(_, _))
+    ) &&
     original.run_observer is Some(observer) &&
     observer.wait_unavailable() is Some(emit) {
-    emit(stage, installed_local_wait_diagnostic_reason(issue))
+    emit(stage, installed_local_wait_diagnostic_reason(issue, return_issue?))
   }
   code
 }
@@ -213,8 +222,13 @@ fn installed_local_wait_diagnostic_reason(
   issue : @installed_host.NativeLocalStatusWatchIssue[
     InstalledLocalRuntimeIssue,
   ],
+  return_issue? : InstalledLocalRuntimeIssue,
 ) -> String {
-  match issue {
+  let reason = match issue {
+    Callback(OperationAndReturnFailed(primary, returned)) =>
+      installed_local_wait_diagnostic_reason(Callback(primary)) +
+      ":return_failed:" +
+      installed_local_wait_diagnostic_reason(Callback(returned))
     Callback(Adoption(OriginalResourceScopePending)) => "original_read_pending"
     Callback(Adoption(Closed)) => "original_closed"
     Callback(Adoption(_)) => "adoption"
@@ -245,7 +259,16 @@ fn installed_local_wait_diagnostic_reason(
     ClockUnavailable => "clock"
     ProgressFailed => "progress"
     WaitUnavailable => "delay"
+    TimedOut => "timed_out"
+    Interrupted => "interrupted"
     _ => "watch"
+  }
+  match return_issue {
+    Some(returned) =>
+      reason +
+      ":return_failed:" +
+      installed_local_wait_diagnostic_reason(Callback(returned))
+    None => reason
   }
 }
 
@@ -437,10 +460,13 @@ async fn wait_original_installed_run(
     since~,
     limits~,
   )
-  let result = match result {
-    Ok(_) if !authorization.release(InstalledLocalReadLoan::release) =>
-      Err(@installed_host.Callback(Adoption(OriginalResourceScopePending)))
-    _ => result
+  let returned = installed_read_return_result(
+    authorization.release(InstalledLocalReadLoan::release),
+  )
+  let (result, secondary) = match (result, returned) {
+    (_, Ok(_)) => (result, None)
+    (Ok(_), Err(issue)) => (Err(@installed_host.Callback(issue)), None)
+    (Err(_), Err(issue)) => (result, Some(issue))
   }
   result
   .map(sample => sample.wire)
@@ -449,6 +475,7 @@ async fn wait_original_installed_run(
       original,
       stage.val,
       interrupted().unwrap_or(issue),
+      secondary,
     )
   })
 }

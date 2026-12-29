@@ -39,6 +39,17 @@ fn InstalledLocalReadLoan::release(self : Self) -> Bool {
 }
 
 ///|
+fn installed_read_return_result(
+  returned : Bool,
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  if returned {
+    Ok(())
+  } else {
+    Err(Adoption(OriginalResourceScopePending))
+  }
+}
+
+///|
 async fn InstalledLocalRuntime::acquire_read_transfer(
   self : Self,
   connection : @host.ClientLocalConnectionLease?,
@@ -69,12 +80,12 @@ async fn InstalledLocalRuntime::acquire_read_transfer(
   match result {
     Ok(transfer) => Ok({ journal, metadata: Some(metadata), transfer, })
     Err(issue) =>
-      if !journal.return_original_read_metadata(metadata) &&
-        issue is Adoption(OriginalReadContended) {
-        Err(Adoption(OriginalResourceScopePending))
-      } else {
-        Err(issue)
-      }
+      installed_operation_with_return(
+        Err(issue),
+        installed_read_return_result(
+          journal.return_original_read_metadata(metadata),
+        ),
+      )
   }
 }
 

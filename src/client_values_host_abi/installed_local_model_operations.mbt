@@ -443,9 +443,7 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     submission.model.acknowledged_capacity_failure {
     Ok(())
   } else {
-    published
-    .bind(_ => closed)
-    .bind(_ => {
+    installed_operation_with_return(published, closed).bind(_ => {
       if driven is Ok(@installed_host.CompletedOriginalEffectModel(reply)) &&
         @installed_host.native_model_resume_observation(reply, stopped.val)
         is None {

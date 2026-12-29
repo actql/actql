@@ -281,7 +281,7 @@ async fn lookup_installed_request(
     None,
     decide,
     issue => {
-      match issue {
+      match issue.primary_operation_issue() {
         Adoption(original) => installed_local_submission_lookup_issue(original)
         _ => "ClientConnectionDenied"
       }
@@ -552,7 +552,7 @@ async fn lookup_installed_submission(
     None,
     decide,
     issue => {
-      match issue {
+      match issue.primary_operation_issue() {
         Adoption(original) => installed_local_submission_lookup_issue(original)
         _ => "ClientConnectionDenied"
       }

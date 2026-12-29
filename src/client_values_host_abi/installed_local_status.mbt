@@ -327,7 +327,7 @@ async fn read_authorized_installed_status(
     loan: None,
   }
   defer ignore(authorization.release(InstalledLocalReadLoan::release))
-  while true {
+  let reply = while true {
     match
       read_installed_status_step(
         original,
@@ -340,28 +340,29 @@ async fn read_authorized_installed_status(
         contended,
         realization~,
       ) {
-      Ok(Some(wire)) =>
-        return if authorization.release(InstalledLocalReadLoan::release) {
-          Ok(wire)
-        } else {
-          Err(Adoption(OriginalResourceScopePending))
-        }
-      Err((_, issue)) => return Err(issue)
+      Ok(Some(wire)) => break Ok(wire)
+      Err((_, issue)) => break Err(issue)
       Ok(None) => {
         let journal = contended.val.unwrap()
         let returned = original.await_installed_original_read_return(journal, () => {
           true
         }) catch {
-          _ => return Err(Adoption(OriginalReadContended))
+          _ => break Err(Adoption(OriginalReadContended))
         }
         if returned is Err(issue) {
-          return Err(issue)
+          break Err(issue)
         }
       }
     }
   } nobreak {
     Err(Adoption(Closed))
   }
+  installed_operation_with_return(
+    reply,
+    installed_read_return_result(
+      authorization.release(InstalledLocalReadLoan::release),
+    ),
+  )
 }
 
 ///|
@@ -404,8 +405,13 @@ async fn[Loan] InstalledStatusAuthorization::observe(
       }
   }
   let result = read(loan)
-  if result is Err(Adoption(OriginalReadContended)) && !self.release(release) {
-    return Err(("watch", Adoption(OriginalResourceScopePending)))
+  let result = if result is Err(Adoption(OriginalReadContended)) {
+    installed_operation_with_return(
+      result,
+      installed_read_return_result(self.release(release)),
+    )
+  } else {
+    result
   }
   result.map_err(issue => ("watch", issue))
 }
@@ -588,7 +594,7 @@ fn observe_installed_owner_fact(
 fn installed_run_status_public_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> (String, InstalledLocalRuntimeIssue) {
-  match issue {
+  match issue.primary_operation_issue() {
     Adoption(Journal(ForeignRun)) => ("RunStateAccessDenied", issue)
     _ =>
       installed_run_read_public_issue(issue, "RunStateObservationUnavailable")
@@ -600,7 +606,7 @@ fn installed_run_read_public_issue(
   issue : InstalledLocalRuntimeIssue,
   fallback : String,
 ) -> (String, InstalledLocalRuntimeIssue) {
-  let code = match issue {
+  let code = match issue.primary_operation_issue() {
     Adoption(Journal(AuthorizationDenied)) => "ClientConnectionDenied"
     _ => fallback
   }
@@ -611,7 +617,7 @@ fn installed_run_read_public_issue(
 fn installed_reconcile_public_issue(
   issue : InstalledLocalRuntimeIssue,
 ) -> (String, InstalledLocalRuntimeIssue) {
-  match issue {
+  match issue.primary_operation_issue() {
     EffectCheckpointAnswer(original) if original.public_application_refusal()
       is Some(refusal) => (refusal.code(), issue)
     _ =>

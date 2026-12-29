@@ -17,7 +17,7 @@ fn installed_local_observation_limits(
 fn installed_local_inspect_failure(
   issue : InstalledLocalRuntimeIssue,
 ) -> String {
-  match issue {
+  match issue.primary_operation_issue() {
     Adoption(
       Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
       | CustodyLost,
