@@ -84,11 +84,170 @@ concurrency:
 # Public repository validation uses only read permissions. Private/unknown
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
+  focused-cohort-regression-consumer:
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-focused-consumer-183500' && inputs.diagnostic_job == 'focused-cohort-regression-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    name: Verify fixed f5fc artifacts (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [project-file-store, model-routes, source-checks, source-free-install]
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PRODUCT_SOURCE: f5fc634b929704860ebcf7b3ed53dc2a2801fb1a
+      PRODUCER_RUN: '52495524380'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.PRODUCT_SOURCE }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          python: 'true'
+      - name: Verify and extract the original artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          gh api "repos/actql/actql/actions/runs/$PRODUCER_RUN" \
+            | jq -e --arg source "$PRODUCT_SOURCE" '.head_sha == $source and .run_attempt == 1 and .conclusion == "success"' > /dev/null
+          artifacts="$RUNNER_TEMP/fixed-cohort"
+          mkdir "$artifacts"
+          gh api "repos/actql/actql/actions/runs/$PRODUCER_RUN/artifacts?per_page=100" > "$artifacts/manifest.json"
+          for entry in "native:native-cli-linux-local-$PRODUCER_RUN-1" \
+            "runtime:actql-distribution-runtime-$PRODUCER_RUN-1-$PRODUCT_SOURCE" \
+            "node:actql-client-packages-$PRODUCER_RUN-1-$PRODUCT_SOURCE"; do
+            IFS=: read -r kind name <<< "$entry"
+            match="$(jq -ec --arg name "$name" --arg source "$PRODUCT_SOURCE" --argjson run "$PRODUCER_RUN" '
+              [.artifacts[]|select(.name == $name and .expired == false and .workflow_run.id == $run and
+                .workflow_run.head_sha == $source and (.digest|test("^sha256:[0-9a-f]{64}$")))] |
+              if length == 1 then .[0] else error("Expected one exact artifact") end' "$artifacts/manifest.json")"
+            id="$(jq -er '.id' <<< "$match")"
+            digest="$(jq -er '.digest | sub("^sha256:"; "")' <<< "$match")"
+            gh api "repos/actql/actql/actions/artifacts/$id/zip" > "$artifacts/$kind.zip"
+            printf '%s  %s\n' "$digest" "$artifacts/$kind.zip" | sha256sum --check
+            unzip -q "$artifacts/$kind.zip" -d "$artifacts/$kind"
+          done
+          jq -e --arg source "$PRODUCT_SOURCE" '.sourceSha == $source' "$artifacts/native/release/release.json" > /dev/null
+          jq -e --arg source "$PRODUCT_SOURCE" '.revision == $source' "$artifacts/node/packed-client-packages.json" > /dev/null
+      - name: Install shared packages without running package build scripts
+        if: matrix.suite != 'source-free-install'
+        run: |
+          set -euo pipefail
+          artifacts="$RUNNER_TEMP/fixed-cohort"
+          consumer="$RUNNER_TEMP/fixed-consumer"
+          mkdir "$consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$artifacts/node"/*.tgz "$artifacts/native/release"/*.tgz "@duckdb/node-api@$version"
+          local_package="$consumer/node_modules/@actql/local-node"
+          native_package="$consumer/node_modules/@actql/cli-linux-x64-gnu"
+          module="packages/local-node/_build/js/release/build/client_values_host_abi/client_values_host_abi.js"
+          cmp "$artifacts/runtime/$module" "$local_package/${module#packages/local-node/}"
+          cmp "$artifacts/runtime/packages/sdk/internal/client-observation.generated.mjs" \
+            "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+          runtime="$local_package/_build/local-runtime"
+          jq -e --arg source "$PRODUCT_SOURCE" '.sourceSha == $source' "$runtime/artifact.json" > /dev/null
+          binary_sha="$(sha256sum "$native_package/bin/actql-native-client" | cut -d ' ' -f 1)"
+          jq -e --arg digest "$binary_sha" '.binarySha256 == $digest' "$runtime/artifact.json" > /dev/null
+      - name: Verify the existing source-free installed CLI suite
+        if: matrix.suite == 'source-free-install'
+        run: >-
+          node scripts/test-native-cli-source-free-install.mjs "$RUNNER_TEMP/fixed-cohort/native/release"
+          --require-model-terminal --require-dependent-model
+      - name: Verify STORE, static Model selection, and conditional aggregates on the public entries
+        if: matrix.suite == 'project-file-store' || matrix.suite == 'source-checks'
+        env:
+          SUITE: ${{ matrix.suite }}
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/focused-cohort-evidence"
+          consumer="$RUNNER_TEMP/fixed-consumer"
+          mkdir "$evidence"
+          if test "$SUITE" = project-file-store; then
+            selected=(keyed-1 cli-82 cli-101 split-51-50)
+          else
+            selected=(project-model-approval signed64-sum)
+          fi
+          failed=0
+          for selection in "${selected[@]}"; do
+            work="$RUNNER_TEMP/focused-$selection"
+            mkdir "$work" "$evidence/$selection"
+            if test "$SUITE" = project-file-store; then
+              args=(--project-file-store "$selection")
+            else
+              args=("--$selection")
+            fi
+            if TMPDIR="$work" node scripts/test-installed-local-source-interop.mjs "$consumer" \
+              "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$PRODUCT_SOURCE" \
+              "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" "${args[@]}" \
+              2>&1 | tee "$evidence/$selection/test.log"; then
+              printf '%s success\n' "$selection" >> "$evidence/outcomes.txt"
+            else
+              printf '%s failure\n' "$selection" >> "$evidence/outcomes.txt"
+              failed=1
+            fi
+            for report in "$work"/actql-installed-source-interop-*/report.json; do
+              if test -f "$report"; then cp "$report" "$evidence/$selection/report.json"; fi
+            done
+          done
+          cat "$evidence/outcomes.txt"
+          exit "$failed"
+      - name: Verify the existing approved Model and Effect routes
+        if: matrix.suite == 'model-routes'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/focused-cohort-evidence"
+          consumer="$RUNNER_TEMP/fixed-consumer"
+          mkdir "$evidence"
+          export ACTQL_PACKED_CLIENT_PACKAGES="$RUNNER_TEMP/fixed-cohort/node"
+          export ACTQL_TEST_NPM_CACHE="$RUNNER_TEMP/actql-npm-cache"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --experimental-strip-types scripts/prepare-packed-client-install-cache.mts "$ACTQL_TEST_NPM_CACHE"
+          failed=0
+          for selection in cli-site sdk-site cli-matrix sdk-immediate sdk-revoked sdk-immediate-revoked; do
+            case "$selection" in
+              cli-site) args=(--model-approval-cli-site-only) ;;
+              sdk-site) args=(--model-approval-sdk-site-only) ;;
+              cli-matrix) args=(--model-approval-cli-route-matrix) ;;
+              sdk-immediate) args=(--model-approval-sdk-site-only --immediate-effect-after-approval) ;;
+              sdk-revoked) args=(--model-approval-sdk-site-only --model-approval-sdk-site-write-revoked) ;;
+              sdk-immediate-revoked) args=(--model-approval-sdk-site-only --immediate-effect-after-approval --model-approval-sdk-site-write-revoked) ;;
+              *) exit 2 ;;
+            esac
+            if ACTQL_TEST_CLI_APPROVAL_TRACE="$evidence/$selection.jsonl" \
+              node scripts/test-packed-salesforce-source.mjs "${args[@]}" 2>&1 | tee "$evidence/$selection.log"; then
+              printf '%s success\n' "$selection" >> "$evidence/outcomes.txt"
+            else
+              printf '%s failure\n' "$selection" >> "$evidence/outcomes.txt"
+              failed=1
+            fi
+          done
+          cat "$evidence/outcomes.txt"
+          exit "$failed"
+      - name: Retain the exact selected test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cohort-f5fc-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/focused-cohort-evidence
+            ${{ runner.temp }}/fixed-cohort/native/release/source-free-install-*.json
+            ${{ runner.temp }}/fixed-cohort/native/release/source-free-observed-*.json
+          if-no-files-found: warn
+          retention-days: 7
+
   # Admit inexpensive Source invariants before publishing the fan-out plan.
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'focused-cohort-regression-consumer' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
