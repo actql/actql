@@ -4878,8 +4878,11 @@ async function checkProjectModelApproval() {
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
-      for (const variant of ['file', 'file-rest', 'file-store', 'large-file-store'] as const) {
-        const large = variant === 'large-file-store';
+      for (const variant of ['file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
+        'declared', 'declared-file-store', 'csv', 'csv-file-store'] as const) {
+        const large = variant === 'large-file-store' || variant === 'large-file';
+        const declared = variant === 'declared' || variant === 'declared-file-store';
+        const csv = variant === 'csv' || variant === 'csv-file-store';
         const sources = large ? 'file-store' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
@@ -4891,7 +4894,7 @@ async function checkProjectModelApproval() {
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, ...runtimeArguments],
           {cwd: consumer, env, timeout: 30000});
-        const store = sources === 'file-store', format = store ? 'sql' : 'json';
+        const store = variant.endsWith('file-store'), format = store || large || declared || csv ? 'sql' : 'json';
         const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
           localSqliteFormat.storeLocation.journalDatabaseFile);
@@ -4902,14 +4905,24 @@ async function checkProjectModelApproval() {
           for (let i = 0; i < 254; i++) await writeFile(join(data, 'empty-' + i), '', {flag: 'wx'});
           assert.equal((await readdir(data)).length, 256);
         }
-        await writeFile(program, store
-          ? (large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
-            : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])") +
-            ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
-            ' |> SELECT assessment.outcome AS outcome' +
-            " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
-            ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)'
+        const select = declared ? "SELECT name AS id, name AS text FROM drive.files WHERE name = 'first'"
+          : csv ? 'SELECT name AS id, name AS text FROM local.events WHERE id = 1'
+          : large ? "SELECT path AS id, path AS text FROM LIST_FILES(local) WHERE path = 'first'"
+          : "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])";
+        await writeFile(program, format === 'sql'
+          ? select + ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
+            ' |> SELECT assessment.outcome AS outcome' + (store
+            ? " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
+              ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)'
+            : ' |> RESULT answer')
           : canonicalText(adoptedDirectModelProgram));
+        // The signing and cold processes cannot obtain the selected row again.
+        const withdrawInput = async () => {
+          if (large || declared || csv) {
+            const input = declared ? 'drive.json' : csv ? 'data/events.csv' : 'data/first';
+            await rename(join(project, input), join(project, 'held-first'));
+          }
+        };
         const destination = join(project, 'destination');
         const stored = async () => {
           assert.deepEqual(await readdir(destination), ['one.jsonl']);
@@ -4973,7 +4986,7 @@ async function checkProjectModelApproval() {
           runId = submitted.value.run_id;
           assert.equal(modelSends, before);
           if (store) assert.deepEqual(await readdir(destination), []);
-          if (large) await rename(join(project, 'data/first'), join(project, 'held-first'));
+          await withdrawInput();
           approved = await native('approve', submitted.value.checkpoint.checkpoint_id,
             '--signer', 'direct-model-reviewer', '--wait', '--json');
           assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
@@ -4985,7 +4998,7 @@ async function checkProjectModelApproval() {
           await writeFile(reference, canonicalText(submitted.value.submissionRef));
           assert.equal(modelSends, before);
           if (store) assert.deepEqual(await readdir(destination), []);
-          if (large) await rename(join(project, 'data/first'), join(project, 'held-first'));
+          await withdrawInput();
           approved = await sdk('approve', reference);
           assert.equal(approved.value.runId, runId);
           assert.deepEqual(approved.value.ref, submitted.value.ref);
@@ -5004,7 +5017,8 @@ async function checkProjectModelApproval() {
           assert.equal(cold.value.rows[0].row_count, 1);
           assert.equal(cold.value.rows[0].size_bytes, Buffer.byteLength('{"outcome":"ok"}\n'));
           assert.match(cold.value.rows[0].contentCid, /^sha256:[a-f0-9]{64}$/u);
-        } else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
+        } else if (format === 'sql') assert.deepEqual(cold.value.rows, [{outcome: 'ok'}]);
+        else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
         assert.equal(modelSends - before, 1);
