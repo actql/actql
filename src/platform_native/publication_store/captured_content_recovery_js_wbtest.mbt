@@ -1390,7 +1390,7 @@ test "private Effect Capture reopens its exact split holding across storage inte
   let holding = @publication.effect_computation_record_holding_cid(
     definition, authority,
   ).unwrap()
-  let wire = "[{\"value\":\"" + "列".repeat(299) + "\"}]"
+  let wire = "[{\"value\":\"" + "列".repeat(65536) + "\"}]"
   let semantic = captured_recovery_cid(wire)
   let envelope_bytes = @publication.private_evidence_record_bytes(
       @utf8.encode(wire).length(),
@@ -1398,6 +1398,8 @@ test "private Effect Capture reopens its exact split holding across storage inte
     .unwrap()
     .to_int64()
   let record_limit = envelope_bytes - 1L
+  let journal_limit = @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
+  assert_true(record_limit > journal_limit)
   let key = Bytes::makei(32, i => i.to_byte())
   let crypto = @signature.bind_local_crypto(
     @node_filesystem.node_local_crypto(),
@@ -1420,9 +1422,10 @@ test "private Effect Capture reopens its exact split holding across storage inte
       path,
       authority,
       initialize=true,
-      payload_bytes=65536L,
+      payload_bytes=envelope_bytes + 72L,
       max_objects=3L,
       record_bytes=record_limit,
+      journal_bytes=Some(journal_limit),
       store => {
         let child = prepare(store)
         original.val = child.envelope
@@ -1444,9 +1447,10 @@ test "private Effect Capture reopens its exact split holding across storage inte
       path,
       authority,
       initialize=false,
-      payload_bytes=65536L,
+      payload_bytes=envelope_bytes + 72L,
       max_objects=3L,
       record_bytes=record_limit,
+      journal_bytes=Some(journal_limit),
       store => {
         let child = prepare(store)
         let seen : Result[Result[String, Unit], NativePublicationStoreIssue] = store.observe_effect_capture(
@@ -1463,9 +1467,21 @@ test "private Effect Capture reopens its exact split holding across storage inte
             (used.reserved_bytes, used.reserved_objects),
             (envelope_bytes + 72L, 3L),
           )
-          let first = store.database
-            .read(effect_capture_parts_namespace, holding + ":0")
+          let first_key = holding + ":0"
+          assert_true(
+            store.database.read(effect_capture_parts_namespace, first_key)
+            is Err(@sqlite.BodyTooLarge),
+          )
+          let read_first = () => {
+            store
+            .with_read(read => {
+              read_publication_bounded_row(
+                read, effect_capture_parts_namespace, first_key, record_limit,
+              ).map_err(issue => Database(issue))
+            })
             .unwrap()
+          }
+          let first = read_first()
           let second = store.database
             .read(effect_capture_parts_namespace, holding + ":1")
             .unwrap()
@@ -1474,12 +1490,7 @@ test "private Effect Capture reopens its exact split holding across storage inte
           assert_eq(first.body + second.body, original.val)
           // A fresh owner can confirm the same holding without rewriting either part.
           store.with_write(write => child.persist(write)).unwrap()
-          assert_eq(
-            store.database
-            .read(effect_capture_parts_namespace, holding + ":0")
-            .unwrap().body,
-            first.body,
-          )
+          assert_eq(read_first().body, first.body)
           assert_eq(
             store.database
             .read(effect_capture_parts_namespace, holding + ":1")

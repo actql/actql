@@ -129,8 +129,10 @@ fn EffectCaptureRecordParts::read(
   for index in 0..<count {
     let length = self.part_bytes.min(self.reference.bytes - buffer.length())
     let key = holding + ":" + index.to_string()
+    // The Store's part width may exceed the Journal's default body bound.
     match
-      read.read_with_body_limit(
+      read_publication_bounded_row(
+        read,
         effect_capture_parts_namespace,
         key,
         length.to_int64(),
