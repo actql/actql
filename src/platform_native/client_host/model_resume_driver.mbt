@@ -428,7 +428,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
           }
           if requirements is Some(_) &&
             physical_stop_confirmed &&
-            model.http_unknown_observed(awaiting_stop=true) {
+            model.terminal_evidence() is Some(AwaitingStop) {
             publication.awaiting_http_stop = Some(model)
             return
           }

@@ -1320,13 +1320,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
   }
   if resumed &&
     effect_failure is None &&
-    !(entered is Some(work) &&
-    (
-      work.has_capacity_refusal() ||
-      work.refused_raw_capture() is Some(_) ||
-      work.http_unknown_observed() ||
-      work.http_unknown_observed(awaiting_stop=true)
-    )) {
+    entered.bind(work => work.terminal_evidence()) is None {
     raise failure
   }
   self.read_lifetime.stop()
@@ -1339,7 +1333,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
   }
   @async.protect_from_cancel(async fn() {
     for work in models {
-      if work.http_unknown_observed(awaiting_stop=true) {
+      if work.terminal_evidence() is Some(AwaitingStop) {
         work.retire_cooperative_model_http() |> ignore
       }
     }
@@ -1425,10 +1419,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }
   // A confirmed settlement refusal must not fall through to the
   // transport-unknown path if ownership or return cannot be proved.
-  let (refused, owner) = unsettled_model_owner(models, work => {
-    work.has_capacity_refusal() || work.refused_raw_capture() is Some(_)
+  let (observed, owner) = unsettled_model_owner(models, work => {
+    work.terminal_evidence() is Some(_)
   })
-  if refused {
+  let evidence = owner.bind(work => work.terminal_evidence())
+  if observed && evidence is None {
+    return Err(Journal(Journal(CustodyLost)))
+  }
+  if evidence is Some(SettlementCapacity | RawCapacity) {
     guard targets_returned &&
       owner is Some(work) &&
       self.first.model_compiled is Some(compiled) &&
@@ -1442,7 +1440,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     }
     let returned_source_credentials = self.acquisition.returned_source_credentials
     let effect = Some(self.first)
-    let deferred = if work.has_capacity_refusal() {
+    let deferred = if evidence is Some(SettlementCapacity) {
       work.owns_refused_entry() &&
       selected_model_settlement_refusal(models, operation, publisher)
       is Some(refusal) &&
@@ -1474,28 +1472,35 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     return Err(Journal(Journal(CustodyLost)))
   }
   let at = (ports.clock)()
-  let model_failure = match
-    models.iter().find_first(work => work.closed_http_failure_observed()) {
-    Some(work) =>
-      work
-      .bind_stopped_http_failure(store, self.first.definition)
-      .map(failure => Some(failure))
-    None => Ok(None)
-  }
   let (unsettled_call, unfinished) = unsettled_model_owner(models, work => {
+    // The transport proves this exact entry unsent and every other slot
+    // resolved. An unrelated unfinished Work still blocks the stopped write.
     work.entry_recorded &&
+    !(evidence is Some(DispatchRefusal(_)) &&
+    owner is Some(unsent) &&
+    physical_equal(unsent, work)) &&
     !(work.active is Some(active) &&
     @infer.execution_stopped(active) &&
     !@infer.unknown_calls(active))
   })
   // Keep the entered call alive through the same terminal transaction as
   // a standalone Model. A saved Entry alone is not physical stop evidence.
-  if unsettled_call && start is ResumedModelValuesStart(_) {
+  if start is ResumedModelValuesStart(resumed) && (observed || unsettled_call) {
     guard self.resumed_model is Some((_, group)) &&
       targets_returned &&
-      unfinished is Some(work) &&
+      owner is Some(work) &&
       physical_equal(group.claimed(), work) &&
-      work.http_unknown_observed() &&
+      resumed.owner is CheckpointOwner(claim) &&
+      work.claimed_model_resume() is Some(original) &&
+      physical_equal(claim, original) &&
+      physical_equal(resumed.journal, host.journal) &&
+      resumed.binding == publisher.store_binding &&
+      (match evidence {
+        Some(UnknownResponse) =>
+          unfinished is Some(active) && physical_equal(active, work)
+        Some(SettledFailure(_) | DispatchRefusal(_)) => !unsettled_call
+        _ => false
+      }) &&
       (ports.with_request(journal, () => {
         self.close_publication_children(Some(run)) is Ok(true)
       }) catch {
@@ -1516,9 +1521,19 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         now.to_double(),
         true,
         effect=Some(self.first),
+        returned_source_credentials=self.acquisition.returned_source_credentials,
       )
       .map(pair => Some((pair.1, true)))
       .map_err(issue => Journal(issue))
+  }
+  // Initial Effect execution must return the File children before its
+  // FirstStart writer can use the original settlement or unsent refusal.
+  let model_failure = match (owner, evidence) {
+    (Some(work), Some(SettledFailure(_))) =>
+      work
+      .bind_stopped_http_failure(store, self.first.definition)
+      .map(proof => Some(proof))
+    _ => Ok(None)
   }
   let stopped_entry = unfinished.bind(work => {
     work.stopped_file_model_entry(publisher)
@@ -1570,6 +1585,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         native_local_effect_dependency_inventory_detail(issue) +
         "]"
       })
+    },
+    values_failure=match evidence {
+      Some(DispatchRefusal(reason)) if !execution_unknown &&
+        start is FirstValuesStart(_) => Some(ModelDispatchFailure(reason))
+      _ => None
     },
     model_failure~,
     stopped_http_entry~,

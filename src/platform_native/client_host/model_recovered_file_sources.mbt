@@ -1095,7 +1095,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             }
             for work in works {
               if failure.failed_initial_model is Some(start) &&
-                work.closed_http_failure_observed() {
+                work.terminal_evidence() is Some(SettledFailure(_)) {
                 // Keep the acknowledged outcome before returning the Model
                 // and File children. Only their close permits a terminal Write.
                 self.model_terminal = Some(

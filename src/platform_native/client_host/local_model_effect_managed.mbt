@@ -170,10 +170,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         // Task rejection tries cleanup before the File owner can bind the
         // original attempt. Let close_request retire it after binding.
         models.all(work => {
-          work.effect_model_output is None &&
-          !work.closed_http_failure_observed() &&
-          !work.http_unknown_observed() &&
-          !work.http_unknown_observed(awaiting_stop=true)
+          work.effect_model_output is None && work.terminal_evidence() is None
         }) &&
         snapshots.map(ports => (ports.1)()).unwrap_or(true)
       }),
@@ -471,7 +468,7 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
         () => {
           // The managed driver erases provider failures to ComputeUnsupported.
           // Only this stopped Model's acknowledged settlement supplies a cause.
-          if self.closed_http_failure() is Some(issue) {
+          if self.terminal_evidence() is Some(SettledFailure(issue)) {
             model_issue(Model(@infer.Model(issue))) |> ignore
           }
         },

@@ -41,14 +41,12 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   physical_stop_confirmed~ : Bool = true,
 ) -> T? {
   guard publisher is Some(publisher) else { return None }
-  if self.http_unknown_observed() {
-    retain_issue(Model(@infer.Model(@model.UnknownCalls)))
-  } else if !physical_stop_confirmed ||
-    (
-      !self.closed_http_failure_observed() &&
-      self.closed_http_dispatch_refusal() is None
-    ) {
-    return None
+  match self.terminal_evidence() {
+    Some(UnknownResponse) =>
+      retain_issue(Model(@infer.Model(@model.UnknownCalls)))
+    Some(SettledFailure(_) | DispatchRefusal(_)) if physical_stop_confirmed =>
+      ()
+    _ => return None
   }
   Some(
     with_read(() => {
@@ -64,6 +62,7 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
             now.to_double(),
             physical_stop_confirmed,
             effect=None,
+            returned_source_credentials=[],
           )
           .map(pair => pair.0)
         None => Err(Encoding)
@@ -708,8 +707,40 @@ fn NativeClientMockModelWork::stage_stopped_registered_entry(
 ///|
 /// Confirm retirement of the original acknowledged strict failure. The
 /// terminal writer must also recheck the retained Run/Store and typed proof.
-fn NativeClientMockModelWork::closed_http_failure_observed(self : Self) -> Bool {
-  self.closed_http_failure() is Some(_)
+priv enum NativeModelTerminalEvidence {
+  SettlementCapacity
+  RawCapacity
+  AwaitingStop
+  UnknownResponse
+  SettledFailure(@model.ModelExecutionIssue)
+  DispatchRefusal(@local.LocalModelDispatchRefusal)
+}
+
+///|
+// A live observation, never a cached right to write. Keep the owner until
+// its exact evidence is checked again under the terminal transaction.
+fn NativeClientMockModelWork::terminal_evidence(
+  self : Self,
+) -> NativeModelTerminalEvidence? {
+  if self.has_capacity_refusal() {
+    return Some(SettlementCapacity)
+  }
+  if self.refused_raw_capture() is Some(_) {
+    return Some(RawCapacity)
+  }
+  if self.closed_http_failure() is Some(issue) {
+    return Some(SettledFailure(issue))
+  }
+  if self.closed_http_dispatch_refusal() is Some(reason) {
+    return Some(DispatchRefusal(reason))
+  }
+  if self.http_unknown_observed() {
+    return Some(UnknownResponse)
+  }
+  if self.http_unknown_observed(awaiting_stop=true) {
+    return Some(AwaitingStop)
+  }
+  None
 }
 
 ///|
@@ -825,21 +856,19 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   now : Double,
   physical_stop_confirmed : Bool,
   effect~ : NativeLocalEffectCompilation?,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
 ) -> Result[
   (@publication.BoundModelHttpFailure?, NativeClientSavedRunState),
   NativeLocalAdoptionIssue,
 ] {
-  let strict_failure = physical_stop_confirmed &&
-    self.closed_http_failure_observed()
-  let dispatch_refusal = if physical_stop_confirmed {
-    self.closed_http_dispatch_refusal()
-  } else {
-    None
-  }
-  if !strict_failure &&
-    dispatch_refusal is None &&
-    !self.http_unknown_observed() {
-    return Err(Journal(ForeignRun))
+  let (strict_failure, dispatch_refusal) = match self.terminal_evidence() {
+    Some(SettledFailure(_)) if physical_stop_confirmed => (true, None)
+    Some(DispatchRefusal(reason)) if physical_stop_confirmed =>
+      (false, Some(reason))
+    Some(UnknownResponse) => (false, None)
+    _ => return Err(Journal(ForeignRun))
   }
   guard self.matches_model_publisher(publisher) &&
     self.provider_role is PortableHttp(http) else {
@@ -871,12 +900,11 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
       let journal = host.journal
       let current_read = () => {
         authority.current_for(journal, self.request) &&
-        (if strict_failure {
-          self.closed_http_failure_observed()
-        } else if dispatch_refusal is Some(_) {
-          self.closed_http_dispatch_refusal() is Some(_)
-        } else {
-          self.http_unknown_observed()
+        (match self.terminal_evidence() {
+          Some(SettledFailure(_)) => strict_failure
+          Some(DispatchRefusal(_)) => dispatch_refusal is Some(_)
+          Some(UnknownResponse) => !strict_failure && dispatch_refusal is None
+          _ => false
         })
       }
       match
@@ -1124,7 +1152,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               model_unknown~,
               control=Some(control),
               supersede_producer_stop~,
-              returned_source_credentials=[],
+              returned_source_credentials~,
             ) {
             Ok(state) if current() => Ok((proof, state))
             Ok(_) => Err(AuthorizationDenied)
@@ -1280,7 +1308,7 @@ pub fn NativeResumedModelPublication::retain_returned_http_terminal(
   metadata : NativeLocalReadMetadata,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.awaiting_http_stop is Some(work) else { return Ok(()) }
-  guard work.http_unknown_observed() else {
+  guard work.terminal_evidence() is Some(UnknownResponse) else {
     return Err(OriginalResourceScopePending)
   }
   let retained = work.observe_original_http_terminal(
