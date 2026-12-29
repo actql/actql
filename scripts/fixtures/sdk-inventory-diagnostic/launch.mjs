@@ -7,7 +7,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const plan = JSON.parse(await readFile(join(here, 'selection.json')));
+const plan = JSON.parse(await readFile(process.env.ACTQL_TABLE111_SELECTION ?? join(here, 'selection.json')));
 if (process.argv[2] === '--plan') {
   console.log(JSON.stringify(plan, null, 2));
 } else {

@@ -7,11 +7,10 @@ import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 
-const source = '1a20ea93a223f2ef46a4b85f8c05d90663632da1';
-const nativeZipDigest = '57e9cc5707661d6961ddab4a73be4d3b6dd8c39bfbd7bd90ff53cfb85f75f339';
-const nodeZipDigest = 'cdc34984168bffa28484f484524ebee5ffdaeeaecb4fc91036e383534cfe0b20';
-const publicationBytes = 536_870_912;
-const plan = JSON.parse(await readFile(new URL('./selection.json', import.meta.url)));
+const plan = JSON.parse(await readFile(process.env.ACTQL_TABLE111_SELECTION ??
+  new URL('./selection.json', import.meta.url)));
+const {sourceSha: source, nativeZipSha256: nativeZipDigest,
+  nodeZipSha256: nodeZipDigest, publicationBytes} = plan;
 const cliCases = plan.inventory.filter(name => name.startsWith('cli-'));
 assert.deepEqual(cliCases, ['cli-82', 'cli-101']);
 const argv = process.argv.slice(2);

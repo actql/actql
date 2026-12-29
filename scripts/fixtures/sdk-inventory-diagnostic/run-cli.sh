@@ -7,7 +7,8 @@ native_zip=${3:?official Native ZIP}
 node_zip=${4:?official Node ZIP}
 output=${5:?new output dir}
 fixture=${6:?compiled inventory fixture checkout}
-test "$(git -C "$checkout" rev-parse HEAD)" = 1a20ea93a223f2ef46a4b85f8c05d90663632da1
+selection=${ACTQL_TABLE111_SELECTION:-"$here/selection.json"}
+test "$(git -C "$checkout" rev-parse HEAD)" = "$(jq -er .sourceSha "$selection")"
 test "$(uname -s)/$(uname -m)" = Linux/x86_64
 test "${RUNNER_OS:-}/${RUNNER_ARCH:-}" = Linux/X64
 # Only test modules are added, after the normal consumer was installed. The
@@ -19,7 +20,7 @@ done
 original="$fixture/scripts/fixtures"
 destination="$checkout/scripts/fixtures"
 for file in installed-project-file-store.mjs project-file-store-inventory-cases.mjs project-file-store-ledger-observation.mjs; do
-  digest="$(jq -er --arg file "$file" '.fixtureInputs[$file]' "$here/selection.json")"
+  digest="$(jq -er --arg file "$file" '.fixtureInputs[$file]' "$selection")"
   printf '%s  %s\n' "$digest" "$original/$file" | sha256sum --check --status
 done
 cp "$original/project-file-store-inventory-cases.mjs" "$destination/project-file-store-cli-inventory-cases.mjs"

@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-plan = json.loads((root / "selection.json").read_text())
+plan = json.loads(Path(os.environ.get("ACTQL_TABLE111_SELECTION", root / "selection.json")).read_text())
 archives = Path(os.environ["ACTQL_TABLE111_ARCHIVES"])
 native_name = f"native-cli-linux-local-{plan['run']}-{plan['attempt']}"
 node_name = f"actql-client-packages-{plan['run']}-{plan['attempt']}-{plan['sourceSha']}"
