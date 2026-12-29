@@ -276,7 +276,9 @@ async fn check_resident_distinct_sources(
   let run = owner.execution_graph()
   let waits : Array[(Int32, Int32?, Int32)] = []
   let resumes : Array[(Int32, Int32?, Int32)] = []
-  let capture_execution_bytes : Array[Int64] = []
+  let receipts : Array[
+    (@resources.LedgerUsage, @resources.LedgerUsage, @resources.LedgerUsage),
+  ] = []
   let scope = @local.open_local_cooperative_task_scope(
     run,
     () => true,
@@ -286,15 +288,14 @@ async fn check_resident_distinct_sources(
           Ok(value) => value
           Err(_) => return Err(Fenced)
         }
-        let before = owner.usage().reserved_execution_bytes
+        let before = owner.usage()
         let acquired = task.acquire_cooperative()
-        capture_execution_bytes.push(
-          owner.usage().reserved_execution_bytes - before,
-        )
+        let captured = owner.usage()
         waits.push(
           (index, @strategy.next_captured_task(run), owner.usage().attempts),
         )
         @async.pause()
+        receipts.push((before, captured, owner.usage()))
         resumes.push(
           (index, @strategy.next_captured_task(run), owner.usage().attempts),
         )
@@ -325,7 +326,17 @@ async fn check_resident_distinct_sources(
   if pending {
     assert_eq(waits, [(0, Some(0), 1), (1, Some(1), 2)])
     assert_eq(resumes, waits)
-    assert_eq(capture_execution_bytes, [0L, 0L])
+    assert_eq(receipts.length(), 2)
+    for (before, captured, resumed) in receipts {
+      assert_eq(
+        captured.reserved_execution_bytes - before.reserved_execution_bytes,
+        0L,
+      )
+      assert_eq(captured.live_reservations, before.live_reservations)
+      assert_true(captured.held_bytes > before.held_bytes)
+      assert_eq(captured.attempts, before.attempts + 1)
+      assert_eq(resumed, captured)
+    }
   } else {
     assert_eq(waits, [])
     assert_eq(resumes, [])
@@ -405,7 +416,13 @@ async fn check_resident_distinct_sources(
   )
   let (ledger, parent) = parent_control.val.unwrap()
   let reader = owner.prepare_result_export(resident_compute_limits()).unwrap()
+  let attempts = owner.usage().attempts
   assert_false(owner.close())
+  assert_true(@resources.capacity_reservation_open(parent))
+  let pending_usage = owner.usage()
+  assert_false(owner.close())
+  assert_eq(owner.usage(), pending_usage)
+  assert_eq(pending_usage.attempts, attempts)
   reader.cancel()
   assert_true(owner.close())
   assert_eq(owner.usage().held_bytes, 0L)
