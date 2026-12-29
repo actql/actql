@@ -1553,12 +1553,16 @@ test('public Source and Model local: Project files survive approval and cold reo
   }
 });
 
-async function projectListingModelFixture(t, classification, projectWithDeclaredFile = false) {
+async function projectListingModelFixture(t, classification, projectWithDeclaredFile = false, largeListing = false) {
   const {readPackedAcceptedRuns} = await import('../../scripts/fixtures/packed-query-journal.mjs');
   const filename = `model-input-${randomUUID()}.txt`;
   const f = await fixture(t, {projectFiles: true, projectWithDeclaredFile,
-    projectModelPath: filename, inputTexts: [filename]});
+    projectModelPath: filename, largeListing, inputTexts: [filename]});
   mkdirSync(join(f.root, 'data'));
+  if (largeListing) {
+    // Keep one eligible Model input and the complete 256-member Source inventory.
+    for (let i = 1; i < 256; i++) writeFileSync(join(f.root, 'data', 'unselected-' + i + '.txt'), '');
+  }
   writeFileSync(join(f.root, 'data', filename), 'Original project listing input\n');
   writeFileSync(join(f.root, 'actql.config.json'), JSON.stringify({
     version: 'actql-config/0.1', connectors: 'connectors.json',
@@ -1611,8 +1615,12 @@ for (const withDeclaredFile of [false, true]) {
   });
 }
 
-async function checkSignedProjectListingModel(t, withDeclaredFile) {
-  const {f, filename, acceptedRuns} = await projectListingModelFixture(t, 'internal', withDeclaredFile);
+test('public Source and Model local: signed INFER resumes from 256 LIST_FILES reports in another process', async t => {
+  await checkSignedProjectListingModel(t, false, true);
+});
+
+async function checkSignedProjectListingModel(t, withDeclaredFile, largeListing = false) {
+  const {f, filename, acceptedRuns} = await projectListingModelFixture(t, 'internal', withDeclaredFile, largeListing);
 
   const preview = f.phase('project-listing-policy');
   assert.match(preview.listingView, /^sha256:[a-f0-9]{64}$/);

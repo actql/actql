@@ -34,6 +34,7 @@ type FixtureArguments = {
   projectFiles?: boolean;
   projectWithDeclaredFile?: boolean;
   projectModelPath?: string;
+  largeListing?: boolean;
   projectListingView?: string;
   adopted?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
@@ -1575,7 +1576,8 @@ const execute = async () => { try {
     if (existsSync(path('run.json'))) {
       run = await client!.attach(read<RunReference>('run.json'));
     } else {
-      const source = 'FROM LIST_FILES(files) |> SELECT path AS id, path AS text ' +
+      const source = 'FROM LIST_FILES(files) ' + (options.largeListing ? '|> WHERE size_bytes > 0 ' : '') +
+        '|> SELECT path AS id, path AS text ' +
         '|> ASSERT UNIQUE BY (id) ' +
         '|> INFER `model-task:packed-risk.v1` ITEM KEY (id) INPUT (text = text) KEEP (id) AS assessment ' +
         '|> SELECT id, assessment.outcome AS outcome, assessment.value AS value |> RESULT answer';
