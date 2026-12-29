@@ -24,7 +24,6 @@ pub(all) struct NativeLocalEffectProposals {
   )?
   members : Array[NativeLocalEffectProposalMember]
   unit_results : Array[NativeLocalEffectUnitResult]
-  mut _retained_keyed_identity : @host.ClientKeyedLookupRequestIdentity?
   mut invocation : @host.ClientEffectLocalInvocation?
   mut materials : @host.ClientEffectRunMaterials?
   priv mut origin : NativeLocalEffectProposalOrigin?
@@ -75,7 +74,6 @@ pub fn native_local_effect_proposals(
     publication_context: None,
     members: [],
     unit_results: [],
-    _retained_keyed_identity: None,
     invocation: None,
     materials: None,
     origin: None,
@@ -141,7 +139,6 @@ pub fn NativeLocalEffectProposals::close(self : Self) -> Bool {
   self._retained_lookup_dependencies.clear()
   self.materials = None
   self.publication_context = None
-  self._retained_keyed_identity = None
   self.invocation = None
   self._retained_direct_evidence.clear()
   for entry in self.members {

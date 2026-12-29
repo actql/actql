@@ -55,8 +55,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::model_content_capture(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
-  scope : @host.ClientModelReadScope,
-  keyed : @host.ClientKeyedAcquisition?,
+  scopes : Array[@host.ClientModelReadScope],
   work : NativeClientMockModelWork,
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
@@ -72,13 +71,33 @@ fn[ScopeIssue] NativeLocalFileEffectWork::model_content_capture(
   adoption_cid : String,
   completed : String,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-) -> (async (@strategy.CapturedEffectRunDAG) -> Unit raise Error)? {
-  keyed.map(acquisition => {
-    async fn(host) raise Error {
+) -> (async (@strategy.CapturedEffectRunDAG) -> Unit raise Error)? raise Error {
+  guard self.model_lookups.is_empty() &&
+    effect_model_lookup_material(self.first.materials) is Ok(items) else {
+    refuse_model_effect_content("LocalOriginalModelContentUnavailable")
+  }
+  if items.is_empty() {
+    return None
+  }
+  self.model_lookups = items
+  Some(async fn(host) raise Error {
+    for offset, item in items {
+      guard scopes.get(item.model) is Some(scope) &&
+        self.first._retained_models.get(item.model) is Some(original) &&
+        physical_equal(original.graph, item.graph) &&
+        item.lookup is None else {
+        refuse_model_effect_content("LocalOriginalModelContentUnavailable")
+      }
+      let start = work.lookup_entries
+        .map(entries => entries.length())
+        .unwrap_or(0)
       self.capture_model_content_in_original_read(
-        journal, run, scope, host, acquisition, work, store, installation, record_bytes,
+        journal, run, scope, host, item, offset, work, store, installation, record_bytes,
         files, live, connection, adoption_cid, completed, ports,
       )
+      if work.lookup_entries is Some(entries) {
+        item.entries = Some((work, start, entries.length()))
+      }
     }
   })
 }
@@ -90,7 +109,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   run : @local.ClientInstalledManagedRun,
   scope : @host.ClientModelReadScope,
   host : @strategy.CapturedEffectRunDAG,
-  keyed : @host.ClientKeyedAcquisition,
+  item : NativeModelLookupOccurrence,
+  offset : Int32,
   work : NativeClientMockModelWork,
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
@@ -107,16 +127,17 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   source_completed_at : String,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
+  let keyed = item.keyed
   let first = self.first
-  let limits = first._retained_models[0]._retained_limits
+  let limits = first._retained_models[item.model]._retained_limits
   let compiled = first.model_compiled.unwrap_or_else(() => {
     refuse_model_effect_content("LocalOriginalModelContentUnavailable")
   })
   guard @host.client_infer_occurrence_keyed_source_identity(
-      self.model_graph().occurrence,
+      item.graph.occurrence,
     )
     is Some((content_ref, cid)) &&
-    @host.client_infer_plan_native_keyed_read_profile(self.model_graph())
+    @host.client_infer_plan_native_keyed_read_profile(item.graph)
     is Some(profile) else {
     refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
   }
@@ -138,7 +159,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       scope,
       compiled,
       first.definition,
-      self.model_graph(),
+      item.graph,
       keyed,
       inputs,
       host,
@@ -174,7 +195,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           scope,
           compiled,
           first.definition,
-          self.model_graph(),
+          item.graph,
           keyed,
           inputs,
           host,
@@ -184,7 +205,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           refuse_model_effect_content("LocalOriginalModelPrefixUnavailable")
         })
       })
-      self.prefix = Some(prefix)
+      item.prefix = Some(prefix)
       let mut done = false
       while !done {
         // The prefix borrows completed inputs. Retain the existing current
@@ -256,7 +277,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       ).unwrap_or_else(() => {
         refuse_model_effect_content("LocalOriginalModelKeyedLookupUnavailable")
       })
-      self.lookup = Some(lookup)
+      item.lookup = Some(lookup)
       match
         @host.prepare_client_keyed_native_left_identity(
           lookup,
@@ -361,11 +382,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     },
   )
   ports.with_request(journal, () => {
-    let profile = @host.client_infer_plan_native_keyed_read_profile(
-      self.model_graph(),
-    ).unwrap_or_else(() => {
-      refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
-    })
+    let profile = @host.client_infer_plan_native_keyed_read_profile(item.graph).unwrap_or_else(() => {
+        refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
+      },
+    )
     @host.start_client_keyed_lookup_request_plan(
       lookup,
       native_read_profile=Some(profile),
@@ -484,21 +504,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     guard issuer is Some((resource, check)) else {
       refuse_model_effect_content("LocalOriginalContentResourceUnavailable")
     }
-    self.lookup_physical = @rows.row_declaration_file_read_physical_source(
+    item.physical = @rows.row_declaration_file_read_physical_source(
       declaration, original_profile,
     )
     self.restore_model_content(
-      journal, run, work, claim, lookup, store, installation, resource, source_completed_at,
+      journal, run, work, claim, offset, lookup, store, installation, resource, source_completed_at,
       ports,
     )
     check()
-    ports.with_request(journal, () => {
-      @local.bind_installed_effect_managed_keyed_host(run, host, lookup).unwrap_or_else(() => {
-          refuse_model_effect_content("LocalOriginalContentAssemblyUnavailable")
-        },
-      )
-      |> ignore
-    })
     return
   }
   for file in files {
@@ -507,10 +520,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       view.view_cid == cid &&
       @rows.row_declaration_file_read_physical_source(declaration, profile)
       is Some(original) {
-      guard self.lookup_physical is None else {
+      guard item.physical is None else {
         refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
       }
-      self.lookup_physical = Some(original)
+      item.physical = Some(original)
     }
   }
   let site_plan = if self.acquisition.registered_site
@@ -518,7 +531,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     match sites.checked_view(content_ref, cid) {
       Ok(None) => None
       Ok(Some({ port: Some(site), profile: source, .. })) => {
-        guard self.lookup_physical is None &&
+        guard item.physical is None &&
           @rows.row_declaration_file_read_physical_source(
             source.declaration,
             profile,
@@ -528,7 +541,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           physical_equal(plan.declaration, source.declaration) else {
           refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
         }
-        self.lookup_physical = Some(original)
+        item.physical = Some(original)
         Some(plan)
       }
       _ => refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
@@ -536,7 +549,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   } else {
     None
   }
-  guard self.lookup_physical is Some(_) else {
+  guard item.physical is Some(_) else {
     refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
   }
   let live_site = if site_plan is Some(site) && rows > 0 {
@@ -693,7 +706,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           )
         })
       })
-      match work.persist_lookup_activation_in_original_read(activation) {
+      match work.persist_lookup_activation_for_graph(activation, item.graph) {
         Ok(_) => ()
         Err(issue) =>
           raise NativeLocalFileEffectContentIssue::Model(
@@ -839,7 +852,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
             work.request,
             work.compiled,
             work.definition,
-            work.graph,
+            item.graph,
           )
         })
         is Err(issue) {
@@ -1002,7 +1015,16 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
           }
         }
       })
-      match work.persist_lookup_page_in_original_read(content, page) {
+      match
+        work.persist_original_lookup_page(page, () => {
+          content.keyed_captured_page_matches(
+            page,
+            work.request,
+            work.compiled,
+            work.definition,
+            item.graph,
+          )
+        }) {
         Ok(_) => ()
         Err(issue) =>
           raise NativeLocalFileEffectContentIssue::Model(
@@ -1053,10 +1075,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       refuse_model_effect_content("LocalOriginalContentAssemblyUnavailable")
     })
     |> ignore
-    @local.bind_installed_effect_managed_keyed_host(run, host, lookup).unwrap_or_else(() => {
-        refuse_model_effect_content("LocalOriginalModelKeyedLookupUnavailable")
-      },
-    )
   })
 }
 
@@ -1117,6 +1135,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
   claim : NativeClaimedModelResume,
+  offset : Int32,
   lookup : @host.ClientKeyedLookupInput,
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
@@ -1127,7 +1146,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
   let request = self.first.request
   let definition = self.first.definition
   let scope = @host.client_request_authority_scope_cid(request)
-  let index = self.acquisition.restored_queries.length()
+  let index = self.acquisition.restored_queries.length() + offset
   let bodies = claim.source_captures()
   let limit = @publication.SourceCapture.limit()
   let depth = work._retained_limits.identity.wire.max_depth
@@ -1137,7 +1156,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
     max_text_bytes: limit,
     max_depth: depth,
   }
-  guard bodies.length() == index + 1 &&
+  guard bodies.length() ==
+    self.acquisition.restored_queries.length() + self.model_lookups.length() &&
     bodies[index].length() <= limit &&
     physical_equal(work.capture, journal) &&
     store.custody_location() is Ok((authority, _, _)) &&

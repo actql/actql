@@ -247,7 +247,7 @@ fn graph_keyed_model_direct_plan_slots(
 /// downstream keyed request before Model input. Its exact checked request and
 /// upstream key port describe a future producer, not startup CapturedRows.
 /// Never insert these requirements into the graph's live supplied inventory.
-fn graph_keyed_model_plan_input(
+fn graph_keyed_model_checked_slot(
   graph : CheckedDAG,
   consumer : Int32,
   model_step : Int32,
@@ -381,28 +381,66 @@ fn graph_keyed_model_plan_input(
       operation_input: None,
     })
   }
-  // This is the existing single-keyed producer/factory's construction scope.
-  // More requests need their own original producer connection, never a count
-  // inferred from aliases, sample rows or a caller-authored URI.
-  guard deferred is Some(slot) &&
+  deferred
+}
+
+///|
+/// Close the plan with all checked LOOKUP ports, not with synthetic reads.
+/// At execution only the selected task may install the corresponding read.
+fn graph_keyed_model_plan_input(
+  graph : CheckedDAG,
+  consumer : Int32,
+  model_step : Int32,
+) -> LocalInputSlot? {
+  guard graph_keyed_model_checked_slot(graph, consumer, model_step)
+    is Some(slot) &&
     graph_keyed_model_direct_plan_slots(graph) is Some(planned_sources) else {
     return None
   }
-  let existing = planned_sources.filter(actual => {
-    actual.consumer == slot.consumer && actual.input == slot.input
-  })
-  if existing.length() > 1 ||
-    existing.any(actual => {
-      actual.source_input != slot.source_input ||
-      actual.operation_input != slot.operation_input
-    }) {
-    return None
+  for index in 0..<@checked.source_execution_count(graph.program) {
+    let check = @checked.source_execution_at(graph.program, index).unwrap()
+    guard @checked.source_execution_kind(check)
+      is @checked.KeyedRequest(binding) else {
+      continue
+    }
+    let stage = @checked.source_execution_subject(check).stage
+    let join = @acquisition.keyed_join_step(binding.join)
+    guard graph_stage_operation_task(graph, stage, join) is Some(task) else {
+      return None
+    }
+    let selected = if task == consumer {
+      slot
+    } else {
+      let prepared = @lower.bound_preparation(graph.owners[task])
+      let mut next = None
+      for step in (join + 1)..<@pipeline.step_count(@lower.pipeline(prepared)) {
+        if @lower.node_at(prepared, step) is Some(node) &&
+          @lower.payload(node) is @lower.Infer(_) {
+          next = graph_keyed_model_checked_slot(graph, task, step)
+          break
+        }
+      }
+      guard next is Some(other) else { return None }
+      other
+    }
+    let existing = planned_sources.filter(actual => {
+      actual.consumer == selected.consumer && actual.input == selected.input
+    })
+    if existing.length() > 1 ||
+      existing.any(actual => {
+        actual.source_input != selected.source_input ||
+        actual.operation_input != selected.operation_input
+      }) {
+      return None
+    }
+    if existing.is_empty() {
+      planned_sources.push(selected)
+    }
   }
   guard ordered_data_inputs_complete(
     graph.input_counts,
     graph.data,
     supplied_slots=planned_sources,
-    deferred_slot=if existing.is_empty() { deferred } else { None },
     captured_prefix=graph_captured_prefix(graph),
     captures=Some(graph),
   ) else {

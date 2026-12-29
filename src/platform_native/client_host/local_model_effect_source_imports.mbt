@@ -4,10 +4,10 @@
 fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
   self : Self,
   held : NativeLocalEffectProposals,
+  occurrence : @host.ClientInferOccurrence,
   lookup : @host.ClientKeyedLookupInput,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> Unit raise Error {
-  let occurrence = self.model_graph().occurrence
   let program = @checked.effect_program_static_checked_computation(
     @host.prepared_client_effect_computation_candidate(self._retained_prepared),
   )

@@ -1041,19 +1041,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       "LocalOriginalModelContentUnavailable",
     )
   }
-  let keyed = ports.with_request(journal, () => {
-    @host.select_client_effect_composed_model_keyed_acquisition(
-      self._retained_prepared,
-      self.model_graph(),
-    ).unwrap_or_else(() => {
-      refuse_model_effect_content("LocalOriginalModelContentUnavailable")
-    })
-  })
   let capture_keyed = self.model_content_capture(
     journal,
     run,
-    scope,
-    keyed,
+    scopes,
     work,
     store,
     installation,
@@ -1189,11 +1180,6 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     claim.selected.reference().wire == reference.wire &&
     saved.retention is Some(retention) &&
     physical_equal(saved.definition, self.first.definition) &&
-    @host.select_client_effect_composed_model_keyed_acquisition(
-      self._retained_prepared,
-      self.model_graph(),
-    )
-    is Ok(keyed) &&
     (ports.owner_current)() else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
@@ -1216,8 +1202,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
   let capture_keyed = self.model_content_capture(
     journal,
     run,
-    scope,
-    keyed,
+    scopes,
     work,
     store,
     installation,

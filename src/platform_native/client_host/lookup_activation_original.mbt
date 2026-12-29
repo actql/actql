@@ -46,6 +46,15 @@ pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(
   self : Self,
   original : @host.ClientKeyedNativeActivation,
 ) -> Result[Unit, NativeClientMockModelIssue] {
+  self.persist_lookup_activation_for_graph(original, self.graph)
+}
+
+///|
+fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
+  self : Self,
+  original : @host.ClientKeyedNativeActivation,
+  graph : @host.ClientInferPlanGraph,
+) -> Result[Unit, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
@@ -159,7 +168,7 @@ pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(
         self.request,
         self.compiled,
         self.definition,
-        self.graph,
+        graph,
       ) &&
       @values.timestamp_epoch_milliseconds((self.current_time)()) is Some(now) &&
       now < original.deadline_epoch_ms &&
@@ -206,7 +215,7 @@ pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(
             self.request,
             self.compiled,
             self.definition,
-            self.graph,
+            graph,
           ) {
           return Err(ForeignRun)
         }

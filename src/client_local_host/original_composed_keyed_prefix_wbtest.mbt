@@ -3500,7 +3500,12 @@ fn original_composed_keyed_consumer(
         ),
       )
       assert_true(
-        bind_installed_effect_managed_keyed_host(owner, other, lookup)
+        bind_installed_effect_managed_keyed_host(
+          owner,
+          other,
+          lookup,
+          model.graph,
+        )
         is Err(ForeignOriginal),
       )
       let other_dag = @strategy.captured_effect_run_dag(other)
@@ -3510,7 +3515,7 @@ fn original_composed_keyed_consumer(
     assert_true(
       @publication_host.client_composed_keyed_lookup_matches_host(lookup, host),
     )
-    bind_installed_effect_managed_keyed_host(owner, host, lookup).unwrap()
+    bind_installed_effect_managed_keyed_host(owner, host, lookup, model.graph).unwrap()
     for slot, source in sources {
       assert_eq(
         @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(

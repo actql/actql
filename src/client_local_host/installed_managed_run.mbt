@@ -25,6 +25,7 @@ struct ClientInstalledManagedRun {
   mut cleanup_observer : ((@resources.Ledger) -> Unit)?
   reads : Array[ClientInstalledSourceRead?]
   mut content : ClientInstalledContentPreparation
+  model_prefixes : Array[((Int32, Int32, Int32), ClientSerializationPrefix)]
   mut serialization_prefix : ClientSerializationPrefix?
   keyed_reads : Array[ClientInstalledKeyedSourceRead]
   effect_operations : Array[ClientInstalledEffectOperationBorrow?]
@@ -1017,6 +1018,7 @@ fn new_installed_managed_run_owned(
     ),
     content: NoContent,
     serialization_prefix: None,
+    model_prefixes: [],
     keyed_reads: [],
     effect_operations: [],
     effect_operation_opening: false,
@@ -1597,6 +1599,15 @@ pub fn quiesce_installed_managed_run(
   if value.ledger is None {
     return Ok(())
   }
+  for (_, prefix) in value.model_prefixes {
+    if !prefix.released {
+      match cleanup_client_serialization_prefix(prefix) {
+        Ok(true) => ()
+        _ => return Err(CleanupPending)
+      }
+    }
+  }
+  value.model_prefixes.clear()
   if value.serialization_prefix is Some(prefix) && !prefix.released {
     guard value.content is SerializationContent(plan) &&
       plan.terminal_output is Some(_) else {

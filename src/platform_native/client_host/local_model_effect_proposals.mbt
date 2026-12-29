@@ -16,6 +16,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     raise NativeLocalEffectProposalStop::Unavailable
   }
   let report = ports.report_proposal
+  let selected = self.model_lookup(work.graph)
+  let own_lookup = selected.bind(item => item.lookup)
   let has_result_imports = @host.client_infer_occurrence_result_import_count(
       work.graph.occurrence,
     ) >
@@ -181,9 +183,12 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       )
     }
     held.construction = Some(construction)
-    if self.lookup is Some(lookup) {
+    for item in self.model_lookups {
+      guard item.lookup is Some(lookup) else {
+        refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
+      }
       // Borrow the original checked requests once for the shared capture.
-      held._retained_keyed_identity = Some(
+      item.identity = Some(
         @host.client_keyed_lookup_request_identity(lookup, 16384, 1024, 20)
         .map_err(issue => NativeLocalEffectProposalIssue::Keyed(issue))
         .require_native_local_effect_proposal(report),
@@ -228,11 +233,15 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         // The completed native Lookup owns its typed request evidence. Keep
         // that original only for the consumer whose graph opened the lookup.
         if has_result_imports &&
-          self.lookup is Some(lookup) &&
-          physical_equal(work.graph, self.model_graph()) &&
+          own_lookup is Some(lookup) &&
           @host.client_infer_plan_native_keyed_read_profile(work.graph)
           is Some(_) {
-          self.prepare_keyed_model_effect_source_imports(held, lookup, report)
+          self.prepare_keyed_model_effect_source_imports(
+            held,
+            work.graph.occurrence,
+            lookup,
+            report,
+          )
         }
         held.measured_model_capture = true
         construction
@@ -307,8 +316,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           acquired,
         )
 
-        if self.lookup is Some(lookup) {
-          let physical_source = self.lookup_physical
+        for item in self.model_lookups {
+          guard item.lookup is Some(lookup) else {
+            refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
+          }
+          let physical_source = item.physical
           guard physical_source is Some(_) else {
             refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
           }
@@ -380,7 +392,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             )
             .map_err(issue => NativeLocalEffectProposalIssue::Dependency(issue))
             .require_native_local_effect_proposal(report)
-          held._retained_lookup_dependencies = dependencies
+          item.dependencies = Some(dependencies)
           if !construction.retain_lookup_dependency_array(
               report,
               dependencies.capacity(),

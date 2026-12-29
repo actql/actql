@@ -742,8 +742,28 @@ fn open_installed_effect_managed_host_original(
       source_results~,
       deferred_keyed=if deferred_keyed {
         guard plan.model is Some(model) else { return Err(ForeignOriginal) }
+        let graph = if @publication_host.client_infer_plan_native_keyed_read_profile(
+            model.graph,
+          )
+          is Some(_) {
+          model.graph
+        } else {
+          guard model.components is Some(components) &&
+            components
+            .iter()
+            .find_first(component => {
+              @publication_host.client_infer_plan_native_keyed_read_profile(
+                component.graph,
+              )
+              is Some(_)
+            })
+            is Some(selected) else {
+            return Err(ForeignOriginal)
+          }
+          selected.graph
+        }
         let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
-          model._occurrence,
+          graph.occurrence,
         )
         Some((task, step))
       } else {
@@ -893,10 +913,12 @@ pub fn bind_installed_effect_managed_keyed_host(
   owner : ClientInstalledManagedRun,
   host : @strategy.CapturedEffectRunDAG,
   lookup : @publication_host.ClientKeyedLookupInput,
+  graph : @publication_host.ClientInferPlanGraph,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard !owner.source_free_opening &&
     owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
     plan.model is Some(model) &&
+    prepared_installed_effect_model_sequence(plan, graph) is Ok(_) &&
     owner.source_free_captured is Some(run) &&
     physical_equal(run, @strategy.captured_effect_run_dag(host)) &&
     require_installed_managed_run(owner) is Ok(ledger) &&
@@ -905,14 +927,14 @@ pub fn bind_installed_effect_managed_keyed_host(
       lookup,
       model.compiled,
       model.definition,
-      model.graph,
+      graph,
       ledger,
     ) &&
     @publication_host.finish_client_keyed_lookup_input(lookup) is Ok(read) else {
     return Err(ForeignOriginal)
   }
   let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    model._occurrence,
+    graph.occurrence,
   )
   @strategy.bind_captured_effect_completed_keyed_input(host, task, step, read).map_err(_ => {
       ForeignOriginal

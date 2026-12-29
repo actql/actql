@@ -31,7 +31,7 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
     is Ok(ledger) else {
     return Err(ForeignOriginal)
   }
-  let total = count + (if self.lookup is Some(_) { 1 } else { 0 })
+  let total = count + self.model_lookups.length()
   guard @execution.preparation_array_representation(1L, total.to_int64(), true)
     is Some(array) &&
     @execution.preparation_representation_cost(array) is Some(controls) &&
@@ -130,21 +130,33 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
     captures.push(capture)
   }
   guard borrowed == originals.length() else { return Err(ForeignOriginal) }
-  if self.lookup is Some(lookup) {
-    guard self.first._retained_models.get(0) is Some(first) &&
-      physical_equal(first.graph, work.graph) else {
+  let mut previous = 0
+  for offset, item in self.model_lookups {
+    guard item.lookup is Some(lookup) &&
+      item.entries is Some((owner, start, end)) &&
+      physical_equal(owner.capture, work.capture) &&
+      physical_equal(owner.definition, work.definition) &&
+      owner.request == work.request &&
+      owner.first_start is Some(_) &&
+      owner.lookup_entries is Some(entries) &&
+      (offset + 1 < self.model_lookups.length() || end == entries.length()) &&
+      start == previous &&
+      end >= start else {
       return Err(ForeignOriginal)
     }
     match
-      work.prepare_waiting_lookup_capture(
+      owner.prepare_waiting_lookup_capture(
         lookup,
-        domain + "/" + count.to_string(),
+        start,
+        end,
+        domain + "/" + (count + offset).to_string(),
         completed,
         held.completed_at,
       ) {
       Ok(capture) => captures.push(capture)
       Err(issue) => return Err(issue)
     }
+    previous = end
   }
   Ok(captures)
 }
@@ -484,6 +496,8 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
 fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
   self : Self,
   lookup : @host.ClientKeyedLookupInput,
+  start : Int32,
+  end : Int32,
   binding : String,
   direct_completed : String,
   model_completed : String,
@@ -499,12 +513,13 @@ fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
     is Some((started, recorded)) &&
     @publication.trusted_clock_not_before(Some(direct_completed), started) &&
     @publication.trusted_clock_not_before(Some(recorded), model_completed) &&
-    @publication.model_lookup_attempt_original(done.receipt, entries.length())
+    @publication.model_lookup_attempt_original(done.receipt, end - start)
     is None else {
     return Err(ForeignOriginal)
   }
-  for index, entry in entries {
-    guard entry.recorded &&
+  for index in 0..<(end - start) {
+    guard entries.get(start + index) is Some(entry) &&
+      entry.recorded &&
       entry.page_recorded &&
       entry.activation_revision is Some(_) &&
       @publication.model_lookup_attempt_original(done.receipt, index)

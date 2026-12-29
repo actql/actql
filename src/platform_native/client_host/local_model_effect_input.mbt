@@ -20,6 +20,7 @@ fn[T] require_model_effect_step(
 
 ///|
 priv struct NativePreparedEffectModelInput {
+  started_at : String
   sequence : @execution.GeneratedSequence
   sources : @host.ClientInferComposedSources?
   consumer : @host.ClientModelReadConsumer
@@ -56,10 +57,12 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   })
   guard effect_model_capture_completion(
       source_completed_at,
-      self.lookup
+      self.model_lookups
+      .last()
+      .bind(item => item.lookup)
       .bind(@host.client_model_lookup_replayed_at)
       .unwrap_or(entered_at),
-      keyed=self.lookup is Some(_),
+      keyed=!self.model_lookups.is_empty(),
     )
     is Some(completed_at) else {
     refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
@@ -125,7 +128,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   )
   // Enter this SAME late Read once. Both source metadata and the actual
   // producer-read vector stay on its grown original extent through input.
-  { sequence, sources, consumer, held, plan, }
+  { sequence, sources, consumer, held, plan, started_at, }
 }
 
 ///|
@@ -139,6 +142,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   started_at : String,
   completed_at : String,
 ) -> @host.ClientInferComposedSources? raise NativeLocalFileEffectModelIssue {
+  let own_lookup = self
+    .model_lookup(self.model_graph())
+    .bind(item => item.lookup)
   let captures = self.acquisition.captured_inputs
   let catalog = self.acquisition.catalog_captures
   let restored = self.acquisition.restored_queries
@@ -181,7 +187,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
         refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
       }
       held.captures.push(source)
-      if self.lookup is Some(lookup) {
+      if own_lookup is Some(lookup) {
         guard @host.client_keyed_native_source_evidence(lookup, index)
           is Some(evidence) &&
           saved.logical ==
@@ -305,7 +311,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
         originals.push(Query(requirement))
       }
     }
-    match self.lookup {
+    match own_lookup {
       Some(lookup) => {
         // The keyed path retains its existing identities and backing.
         let evidence = @host.client_keyed_native_source_evidence(lookup, index).unwrap_or_else(() => {
@@ -335,7 +341,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   guard borrowed == catalog.length() else {
     refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
   }
-  if restored.is_empty() || self.lookup is Some(_) {
+  if restored.is_empty() || own_lookup is Some(_) {
     guard @host.client_invocation_source_metadata_growth(
         held.observations,
         limits.max_bytes,
@@ -346,7 +352,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
     }
     held.reserve_source_metadata(self, extra)
   }
-  let keyed = self.lookup.map(lookup => {
+  let keyed = own_lookup.map(lookup => {
     @host.issue_client_keyed_lookup_observation(lookup, authority, completed_at).unwrap_or_else(() => {
         refuse_model_effect_input(
           "LocalOriginalModelKeyedObservationUnavailable",

@@ -296,7 +296,7 @@ pub fn admit_client_infer_composed_sources_owned(
   let keyed_input = match keyed {
     None => {
       // A Direct capture cannot silently discharge a keyed Source obligation.
-      match select_client_single_keyed_acquisition(owner) {
+      match checked_keyed_source_coordinates(owner, Some(occurrence)) {
         Ok(None) => ()
         _ => return Err(ForeignInput)
       }
@@ -569,7 +569,8 @@ pub fn client_infer_composed_sources_matches(
   }
   match value.keyed {
     None =>
-      match select_client_single_keyed_acquisition(occurrence.owner) {
+      match
+        checked_keyed_source_coordinates(occurrence.owner, Some(occurrence)) {
         Ok(None) => ()
         _ => return false
       }
@@ -615,6 +616,54 @@ pub fn client_infer_composed_sources_matches(
     }
   }
   true
+}
+
+///|
+/// A Result import borrows its producer. Independent consumers must instead
+/// prove their own receiving ports against the original captured inventory.
+pub fn bind_client_infer_effect_sibling(
+  original : ClientInferComposedSources,
+  occurrence : ClientInferOccurrence,
+  captures : Array[@query.CapturedInputSource],
+  identities : Array[@query.CapturedSourceRelationIdentity],
+  logicals : Array[@publication.RunEvidenceValue],
+  evidence : Array[@publication.RunEvidenceValue],
+  authority : String,
+  started : String,
+  completed : String,
+  keyed : ClientKeyedLookupObservation?,
+) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
+  guard physical_equal(original.occurrence.owner, occurrence.owner) &&
+    client_infer_occurrence_coordinates(original.occurrence) !=
+    client_infer_occurrence_coordinates(occurrence) else {
+    return Err(ForeignInput)
+  }
+  if keyed is None &&
+    (
+      original.keyed is None ||
+      (
+        original.keyed is Some((_, observed, _)) &&
+        model_effect_keyed_sibling_import_matches(
+          original.occurrence,
+          occurrence,
+          observed.lookup.left.acquisition,
+        )
+      )
+    ) {
+    return bind_client_infer_composed_sibling(original, occurrence)
+  }
+  admit_client_infer_composed_sources_owned(
+    occurrence,
+    captures,
+    identities,
+    original.inputs.map(input => input.original),
+    logicals,
+    evidence,
+    authority,
+    started,
+    completed,
+    keyed~,
+  )
 }
 
 ///|

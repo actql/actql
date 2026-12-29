@@ -198,7 +198,9 @@ pub fn start_installed_original_composed_keyed_input_prefix(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue] {
-  if owner.source_free_opening || owner.serialization_prefix is Some(_) {
+  if owner.source_free_opening ||
+    owner.serialization_prefix is Some(_) ||
+    !owner.model_prefixes.is_empty() {
     return Err(Unavailable)
   }
   owner.source_free_opening = true
@@ -209,11 +211,11 @@ pub fn start_installed_original_composed_keyed_input_prefix(
         selected.model is Some(model) &&
         physical_equal(model.compiled, compiled) &&
         physical_equal(model.definition, definition) &&
-        physical_equal(model.graph, plan) else {
+        prepared_installed_effect_model_sequence(selected, plan) is Ok(_) else {
         return Err(Unavailable)
       }
       let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-        model._occurrence,
+        plan.occurrence,
       )
       guard selected.sequences.get(task) is Some(input_prefix) else {
         return Err(Unavailable)
@@ -789,7 +791,10 @@ pub fn start_installed_original_composed_keyed_host_prefix(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue] {
-  if owner.source_free_opening || owner.serialization_prefix is Some(_) {
+  guard !owner.source_free_opening &&
+    owner.serialization_prefix is None &&
+    @publication_host.client_keyed_acquisition_coordinates(keyed) is Some(at) &&
+    !owner.model_prefixes.any(held => held.0 == at) else {
     return Err(Unavailable)
   }
   owner.source_free_opening = true
@@ -800,15 +805,15 @@ pub fn start_installed_original_composed_keyed_host_prefix(
         selected.model is Some(model) &&
         physical_equal(model.compiled, compiled) &&
         physical_equal(model.definition, definition) &&
-        physical_equal(model.graph, plan) &&
+        prepared_installed_effect_model_sequence(selected, plan) is Ok(_) &&
         owner.source_free_captured is Some(run) &&
         physical_equal(run, @strategy.captured_effect_run_dag(host)) else {
         return Err(Unavailable)
       }
-      let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-        model._occurrence,
+      let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+        plan.occurrence,
       )
-      guard @strategy.next_captured_task(run) == Some(task) &&
+      guard @strategy.captured_effect_keyed_inputs_ready(host, task, step) &&
         selected.sequences.get(task) is Some(input_prefix) &&
         @publication_host.client_keyed_acquisition_coordinates(keyed)
         is Some((_, _, join)) &&
@@ -842,7 +847,14 @@ pub fn start_installed_original_composed_keyed_host_prefix(
       }
       let (prefix, provider, capacity, control) = match
         reserve_original_composed_keyed_host_prefix(
-          owner, ledger, sequence, execution, measurement,
+          owner,
+          ledger,
+          sequence,
+          execution,
+          measurement,
+          occurrence=@publication_host.client_keyed_acquisition_coordinates(
+            keyed,
+          ),
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -921,6 +933,7 @@ fn reserve_original_composed_keyed_host_prefix(
   sequence : @execution.GeneratedSequence,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
+  occurrence~ : (Int32, Int32, Int32)? = None,
 ) -> Result[
   (
     ClientSerializationPrefix,
@@ -975,7 +988,10 @@ fn reserve_original_composed_keyed_host_prefix(
   }
   let prefix = serialization_prefix_reservation(ledger, reservation)
   prefix.pending_start = true
-  owner.serialization_prefix = Some(prefix)
+  match occurrence {
+    None => owner.serialization_prefix = Some(prefix)
+    Some(at) => owner.model_prefixes.push((at, prefix))
+  }
   Ok((prefix, provider, capacity, control))
 }
 
@@ -997,7 +1013,10 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
   @publication_host.ClientKeyedLeftRead?,
   @publication_host.ClientKeyedRequestIssue,
 ] {
-  if owner.source_free_opening || owner.serialization_prefix is Some(_) {
+  guard !owner.source_free_opening &&
+    owner.serialization_prefix is None &&
+    @publication_host.client_keyed_acquisition_coordinates(keyed) is Some(at) &&
+    !owner.model_prefixes.any(held => held.0 == at) else {
     return Err(@publication_host.ForeignLeft)
   }
   guard require_installed_managed_run(owner) is Ok(_) &&

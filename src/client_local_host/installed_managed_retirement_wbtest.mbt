@@ -35,6 +35,7 @@ test "installed managed retirement tombstone rejects new borrows" {
     reads: [],
     content: NoContent,
     serialization_prefix: None,
+    model_prefixes: [],
     keyed_reads: [],
     effect_operations: [],
     effect_operation_opening: false,

@@ -248,6 +248,10 @@ pub fn captured_effect_inputs_share_view(CapturedEffectInputs, Int32, Int32) -> 
 
 pub fn captured_effect_inputs_shared_capacity_current(CapturedEffectInputs, @physical_resources.SharedCapacity) -> Bool
 
+pub fn captured_effect_keyed_edge_input(CapturedEffectRunDAG, Int32, Int32, Int32, input_index~ : Int32, model_step~ : Int32, data_index? : Int32, borrow_managed? : ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?) -> Result[@execution_relation.ProducerRead, RunIssue]
+
+pub fn captured_effect_keyed_inputs_ready(CapturedEffectRunDAG, Int32, Int32) -> Bool
+
 pub fn captured_effect_keyed_prefix_input_matches(CapturedEffectRunDAG, Int32, Int32, Int32, @execution_relation.ProducerRead) -> Bool
 
 pub fn captured_effect_keyed_supplied_input_matches(CapturedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Bool

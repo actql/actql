@@ -1918,6 +1918,67 @@ pub fn captured_task_input(
   if next_captured_task(run) != Some(task) {
     return Err(NotReady)
   }
+  borrow_completed_task_input(
+    run, task, max_entries, max_name_bytes, input_index, data_index, borrow_managed,
+  )
+}
+
+///|
+/// Only the original ready consumer may prepare its lookup keys. This does
+/// not grant task activation or advance the scheduler to a later task.
+pub fn captured_effect_keyed_inputs_ready(
+  host : CapturedEffectRunDAG,
+  task : Int32,
+  model_step : Int32,
+) -> Bool {
+  let run = host.captured
+  next_captured_task(run) is Some(next) &&
+  (
+    next == task ||
+    graph_keyed_model_plan_inputs_complete(run.graph, task, model_step)
+  ) &&
+  task >= 0 &&
+  task < run.graph.owners_count() &&
+  !task_done(run, task) &&
+  run.managed_selections[task] is None &&
+  dependency_task_ready(run.graph, index => task_done(run, index), task)
+}
+
+///|
+pub fn captured_effect_keyed_edge_input(
+  host : CapturedEffectRunDAG,
+  task : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  input_index~ : Int32,
+  model_step~ : Int32,
+  data_index~ : Int32 = -1,
+  borrow_managed~ : CapturedManagedRelationRead? = None,
+) -> Result[@execution.ProducerRead, RunIssue] {
+  guard captured_effect_keyed_inputs_ready(host, task, model_step) else {
+    return Err(NotReady)
+  }
+  borrow_completed_task_input(
+    host.captured,
+    task,
+    max_entries,
+    max_name_bytes,
+    input_index,
+    data_index,
+    borrow_managed,
+  )
+}
+
+///|
+fn borrow_completed_task_input(
+  run : CapturedDAG,
+  task : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  input_index : Int32,
+  data_index : Int32,
+  borrow_managed : CapturedManagedRelationRead?,
+) -> Result[@execution.ProducerRead, RunIssue] {
   if input_index < 0 || input_index >= run.inputs[task].length() {
     return Err(NotReady)
   }

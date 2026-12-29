@@ -133,8 +133,13 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   for body in retention {
     retain(body)
   }
-  for body in proposals._retained_lookup_dependencies {
-    retain(body)
+  for item in self.model_lookups {
+    guard item.identity is Some(_) && item.dependencies is Some(dependencies) else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    for body in dependencies {
+      retain(body)
+    }
   }
   // The imported producer's complete original Artifact/Manifest closure is
   // additional to the Model observation and Lookup protocol, never replaced

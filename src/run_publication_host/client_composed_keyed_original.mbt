@@ -1383,7 +1383,11 @@ pub fn prepare_client_original_composed_keyed_inputs(
           plan.owner.graph,
         ) &&
         physical_equal(@strategy.captured_dag_ledger(run), scope.ledger) &&
-        @strategy.next_captured_task(run) == Some(plan.task) else {
+        @strategy.captured_effect_keyed_inputs_ready(
+          host,
+          plan.task,
+          plan.source_ordinal,
+        ) else {
         return Err(ForeignLeft)
       }
       @strategy.captured_dag_graph(run)
@@ -1425,12 +1429,13 @@ pub fn prepare_client_original_composed_keyed_inputs(
       // A Whole Source in this task has a supplied port, not a producer edge.
       if host is Some(host) && edge_index is Some(index) {
         guard target is @pipeline.Input(input) &&
-          borrow_composed_keyed_edge_input(
+          @strategy.captured_effect_keyed_edge_input(
             host,
             plan.task,
-            input,
             max_entries,
             max_name_bytes,
+            input_index=input,
+            model_step=plan.source_ordinal,
             data_index=index,
           )
           is Ok(read) else {
@@ -1961,9 +1966,10 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
   }
   let run = @strategy.captured_effect_run_dag(host)
   let read = match
-    @strategy.captured_task_input(
-      run,
+    @strategy.captured_effect_keyed_edge_input(
+      host,
       task,
+      model_step=plan.source_ordinal,
       max_entries,
       max_name_bytes,
       input_index=input,
@@ -1983,9 +1989,7 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
     return Err(ForeignLeft)
   }
   let graph = @strategy.captured_dag_graph(run)
-  let mut output = @strategy.captured_pending_task_input_output(
-    run, task, input,
-  )
+  let mut output = @execution.producer_read_original_output(read)
   let mut matched = false
   for index in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, index).unwrap()

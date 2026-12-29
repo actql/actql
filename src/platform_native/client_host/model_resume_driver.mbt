@@ -47,13 +47,37 @@ fn effect_model_resume_inputs_match(
 }
 
 ///|
+priv struct NativeModelLookupOccurrence {
+  at : (Int32, Int32, Int32)
+  model : Int32
+  graph : @host.ClientInferPlanGraph
+  keyed : @host.ClientKeyedAcquisition
+  mut lookup : @host.ClientKeyedLookupInput?
+  mut physical : (String, String)?
+  mut prefix : @local.ClientOriginalComposedKeyedPrefix?
+  mut entries : (NativeClientMockModelWork, Int32, Int32)?
+  mut dependencies : Array[@publication.CapturedEffectDependencyBody]?
+  mut identity : @host.ClientKeyedLookupRequestIdentity?
+}
+
+///|
+fn NativeLocalFileEffectWork::model_lookup(
+  self : Self,
+  graph : @host.ClientInferPlanGraph,
+) -> NativeModelLookupOccurrence? {
+  self.model_lookups
+  .iter()
+  .find_first(item => physical_equal(item.graph, graph))
+}
+
+///|
 /// One holding per acquisition, independent of the number of consumers.
 /// A Result edge does not acquire the producer's source a second time.
 fn effect_model_lookup_material(
   materials : @host.ClientEffectRunMaterials,
-) -> Result[Int32, Unit] {
-  let mut count = 0
-  for graph in materials.compilation.compiled.infers {
+) -> Result[Array[NativeModelLookupOccurrence], Unit] {
+  let occurrences : Array[NativeModelLookupOccurrence] = []
+  for index, graph in materials.compilation.compiled.infers {
     match
       @host.select_client_effect_composed_model_keyed_acquisition(
         materials.prepared,
@@ -64,13 +88,29 @@ fn effect_model_lookup_material(
           graph,
         )
         is Some(_) &&
-        @host.client_keyed_acquisition_coordinates(keyed) is Some((_, owner, _)) &&
-        @host.client_infer_occurrence_coordinates(graph.occurrence).0 == owner =>
-        count += 1
+        @host.client_keyed_acquisition_coordinates(keyed)
+        is Some((stage, owner, step)) &&
+        @host.client_infer_occurrence_coordinates(graph.occurrence).0 == owner => {
+        let at = (stage, owner, step)
+        if !occurrences.any(previous => previous.at == at) {
+          occurrences.push({
+            at,
+            model: index,
+            graph,
+            keyed,
+            lookup: None,
+            physical: None,
+            prefix: None,
+            entries: None,
+            dependencies: None,
+            identity: None,
+          })
+        }
+      }
       _ => return Err(())
     }
   }
-  Ok(count)
+  Ok(occurrences)
 }
 
 ///|
@@ -80,7 +120,7 @@ fn effect_model_capture_count_matches(
   actual : Int32,
 ) -> Bool {
   match effect_model_lookup_material(materials) {
-    Ok(extra) => actual >= direct && actual - direct == extra
+    Ok(extra) => actual >= direct && actual - direct == extra.length()
     Err(_) => false
   }
 }

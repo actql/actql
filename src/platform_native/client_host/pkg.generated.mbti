@@ -2490,7 +2490,6 @@ pub(all) struct NativeLocalEffectProposals {
   mut publication_context : (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract)?
   members : Array[NativeLocalEffectProposalMember]
   unit_results : Array[NativeLocalEffectUnitResult]
-  mut _retained_keyed_identity : @run_publication_host.ClientKeyedLookupRequestIdentity?
   mut invocation : @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation]?
   mut materials : @run_publication_host.ClientEffectRunMaterials?
   mut model_result_import : (@run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientEffectImportedEvidence)?
@@ -2812,8 +2811,6 @@ pub(all) struct NativeLocalFileEffectWork {
   mut source_start : NativeClientWorkFirstStart?
   mut resumed_model : (@run_publication_host.ClientModelResumePreparationOriginal, NativeEffectModelResume)?
   mut scopes : Array[@run_publication_host.ClientModelReadScope]?
-  mut prefix : @client_local_host.ClientOriginalComposedKeyedPrefix?
-  mut lookup_physical : (String, String)?
   mut lookup : @run_publication_host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
   model_source_units : Array[NativeLocalEffectModelSourceUnit]

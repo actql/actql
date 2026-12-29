@@ -54,8 +54,10 @@ fn NativeClientMockModelWork::persist_original_lookup_page(
     !self.advancing &&
     self.first_start is Some(_) &&
     self.lookup_entries is Some(entries) &&
-    entries.get(page.batch_index) is Some(entry) &&
-    entry.slot_cid == page.call_slot_cid &&
+    entries.iter().find_first(e => e.slot_cid == page.call_slot_cid)
+    is Some(entry) &&
+    entry._retained_original is Some(activation) &&
+    activation.batch_index == page.batch_index &&
     entry.recorded &&
     !entry.page_attempted &&
     !entry.page_recorded &&

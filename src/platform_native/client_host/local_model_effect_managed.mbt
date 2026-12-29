@@ -85,16 +85,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   guard models.get(0) is Some(first) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  // Establish the checked Result links before the first paid Model call.
-  if capture_keyed is Some(_) &&
-    models.get(1) is Some(_) &&
-    !@host.client_effect_keyed_model_sibling_imports_supported(
-      self._retained_prepared,
-      first.graph,
-      models.iter().drop(1).map(work => work.graph),
-    ) {
-    require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
-  }
   require_model_effect_step(
     journal.select_mock_model_output_policy_in_original_read(models),
   )
@@ -269,7 +259,26 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             if capture_keyed is Some(capture) {
               capture(captured)
             }
-          } else {
+          }
+          // Only the current Task can borrow its own completed lookup. The
+          // immutable holdings for later Tasks precede the first Checkpoint.
+          if self.model_lookup(work.graph) is Some(item) {
+            ports.with_request(journal, () => {
+              guard item.lookup is Some(lookup) &&
+                @local.bind_installed_effect_managed_keyed_host(
+                  run,
+                  captured,
+                  lookup,
+                  work.graph,
+                )
+                is Ok(_) else {
+                refuse_model_effect_content(
+                  "LocalOriginalContentAssemblyUnavailable",
+                )
+              }
+            })
+          }
+          if index != 0 {
             let input = first_input.require_original_effect_model_source_input()
             self.retain_completed_effect_model_unit(
               journal,
@@ -533,10 +542,33 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       refuse_model_effect_input("LocalOriginalNextModelScopeUnavailable")
     }
     let sources = first.sources.map(original => {
+      let authority = @host.client_request_authority_scope_cid(work.request)
+      let keyed = self
+        .model_lookup(work.graph)
+        .bind(item => item.lookup)
+        .map(lookup => {
+          @host.issue_client_keyed_lookup_observation(
+            lookup,
+            authority,
+            first.held.completed_at,
+          ).unwrap_or_else(() => {
+            refuse_model_effect_input(
+              "LocalOriginalModelKeyedObservationUnavailable",
+            )
+          })
+        })
       require_model_effect_sibling_sources(
-        @host.bind_client_infer_composed_sibling(
+        @host.bind_client_infer_effect_sibling(
           original,
           work.graph.occurrence,
+          first.held.captures,
+          first.held.identities,
+          first.held.logicals,
+          first.held.observations,
+          authority,
+          first.started_at,
+          first.held.completed_at,
+          keyed,
         ),
       )
     })
@@ -551,6 +583,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
       sources,
       consumer,
       held: first.held,
+      started_at: first.started_at,
       plan: first.plan,
     }
     work.effect_model_input = Some(inputs => {

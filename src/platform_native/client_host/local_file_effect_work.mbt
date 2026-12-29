@@ -13,8 +13,7 @@ pub(all) struct NativeLocalFileEffectWork {
   priv mut store_content : NativeFileEffectContent?
   priv mut keyed_file : NativeLocalEffectKeyedFileOriginal?
   mut scopes : Array[@host.ClientModelReadScope]?
-  mut prefix : @local.ClientOriginalComposedKeyedPrefix?
-  mut lookup_physical : (String, String)?
+  priv mut model_lookups : Array[NativeModelLookupOccurrence]
   mut lookup : @host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
@@ -74,9 +73,8 @@ pub fn NativeLocalFileEffectWork::new(
     store_content: None,
     keyed_file: None,
     scopes: None,
-    prefix: None,
+    model_lookups: [],
     lookup: None,
-    lookup_physical: None,
     model_read: None,
     model_source_units: [],
     model_source_positions: Map([]),
@@ -676,7 +674,8 @@ pub fn NativeLocalFileEffectWork::close_request(
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  if self.prefix is Some(prefix) {
+  for item in self.model_lookups {
+    guard item.prefix is Some(prefix) else { continue }
     let original = @local.client_original_composed_keyed_prefix_execution(
       prefix,
     )
@@ -684,7 +683,7 @@ pub fn NativeLocalFileEffectWork::close_request(
     match @local.cleanup_client_serialization_prefix(original) {
       Err(_) => return Ok(false)
       Ok(false) => return Ok(false)
-      Ok(true) => self.prefix = None
+      Ok(true) => item.prefix = None
     }
   }
   for read in self.keyed_reads {
@@ -808,6 +807,11 @@ pub fn finish_file_effect_keyed_lookup_cleanup(
 fn NativeLocalFileEffectWork::close_effect_source_captures(
   self : Self,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  for item in self.model_lookups {
+    if item.lookup is Some(lookup) {
+      @host.stop_client_keyed_lookup_input(lookup)
+    }
+  }
   // Stop new assembly work without returning its backing. Raw envelopes
   // stay funded by this lookup until the original physical children return.
   if self.lookup is Some(lookup) {
@@ -817,6 +821,14 @@ fn NativeLocalFileEffectWork::close_effect_source_captures(
     Err(issue) => return Err(Source(issue))
     Ok(false) => return Ok(false)
     Ok(true) => ()
+  }
+  for item in self.model_lookups {
+    if item.lookup is Some(lookup) {
+      match finish_file_effect_keyed_lookup_cleanup(lookup) {
+        Err(_) | Ok(false) => return Ok(false)
+        Ok(true) => item.lookup = None
+      }
+    }
   }
   if self.lookup is Some(lookup) {
     match finish_file_effect_keyed_lookup_cleanup(lookup) {

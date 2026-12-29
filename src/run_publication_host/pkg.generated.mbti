@@ -381,6 +381,8 @@ pub fn bind_client_effect_unit_artifact_run_context(PreparedClientEffectComputat
 
 pub fn bind_client_infer_composed_sibling(ClientInferComposedSources, ClientInferOccurrence) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
+pub fn bind_client_infer_effect_sibling(ClientInferComposedSources, ClientInferOccurrence, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
+
 pub fn bind_client_journal_fact_generation(ClientJournalPhysicalConnection) -> ClientJournalFactGeneration
 
 pub fn bind_client_journal_physical_connection(ClientJournalPhysicalDatabaseIdentity) -> ClientJournalPhysicalConnection

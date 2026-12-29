@@ -167,6 +167,7 @@ fn client_keyed_plan_test_inputs(
   imported_left~ : Bool = false,
   joined_producer~ : Bool = false,
   inline_listing~ : Bool = false,
+  independent~ : (Bool, Bool)? = None,
 ) -> (
   ClientInferOccurrence,
   ClientKeyedAcquisition,
@@ -220,7 +221,27 @@ fn client_keyed_plan_test_inputs(
   } else {
     document
   }
-  let document = if plural {
+  let document = if independent is Some((left, right)) {
+    guard @json.parse(document) is Object(fields) &&
+      fields["stages"] is Array(stages) else {
+      fail("original stages")
+    }
+    let keyed = stages[1].stringify()
+    let direct =
+      #|{"id":"main","inputs":{"left_rows":{"result":{"stage":"capture","result":"rows"}}},"from":"left_rows","steps":[{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}
+    stages[1] = @json.parse(if left { keyed } else { direct })
+    stages.push(
+      @json.parse(
+        (if right { keyed } else { direct }).replace(old="main", new="confirm"),
+      ),
+    )
+    fields["results"] = @json.parse(
+      (
+        #|{"answer":{"from":{"stage":"main","result":"rows"}},"other":{"from":{"stage":"confirm","result":"rows"}}}
+      ),
+    )
+    Json::object(fields).stringify()
+  } else if plural {
     guard @json.parse(document) is Object(fields) &&
       fields["stages"] is Array(stages) else {
       fail("original keyed authored stages")
@@ -259,14 +280,21 @@ fn client_keyed_plan_test_inputs(
     Err(NeedsInputs(_)) => fail("original keyed missing input")
     Err(_) => fail("original keyed compiler preparation")
   }
-  let occurrence = if plural {
+  let occurrence = if plural || independent is Some(_) {
     let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
     assert_eq(occurrences.length(), 2)
-    occurrences[0]
+    if independent is Some((false, true)) {
+      occurrences[1]
+    } else {
+      occurrences[0]
+    }
   } else {
     prepared_client_composed_infer_occurrence(prepared).unwrap()
   }
-  let (stage, input, step) = client_composed_keyed_source_coordinates(prepared)
+  let (stage, input, step) = checked_keyed_source_coordinates(
+      prepared,
+      Some(occurrence),
+    )
     .unwrap()
     .unwrap()
   let keyed = prepare_client_keyed_acquisition(
@@ -706,4 +734,44 @@ test "a later INFER importing the result borrows no second lookup" {
       lookup=Some((_, _, _, _) => true),
     ),
   )
+}
+
+///|
+test "independent Model stages retain just their own checked lookup ports in either order" {
+  for shape in [(false, true), (true, false), (true, true)] {
+    let (model, _, _) = client_keyed_plan_test_inputs(
+      plural=true,
+      independent=Some(shape),
+    )
+    let occurrences = prepared_client_composed_infer_occurrences(model.owner).unwrap()
+    let coordinates : Array[(Int32, Int32, Int32)] = []
+    for index, current in occurrences {
+      let expected = if index == 0 { shape.0 } else { shape.1 }
+      let selected = checked_keyed_source_coordinates(
+        model.owner,
+        Some(current),
+      ).unwrap()
+      assert_eq(selected is Some(_), expected)
+      if selected is Some((stage, _, step)) {
+        assert_true(stage == current.stage && step < current.step)
+        assert_true(
+          @strategy.graph_keyed_model_plan_inputs_complete(
+            model.owner.graph,
+            current.task,
+            current.step,
+          ),
+        )
+        let at = (stage, current.task, step)
+        assert_false(coordinates.contains(at))
+        coordinates.push(at)
+      }
+    }
+    assert_eq(coordinates.length(), if shape == (true, true) { 2 } else { 1 })
+    assert_true(
+      client_model_sources_fit_direct_capture(
+        occurrences[:],
+        lookup=Some((_, _, _, _) => true),
+      ),
+    )
+  }
 }
