@@ -1103,6 +1103,7 @@ fn check_recovered_query_before_snapshot(
         selected,
         declaration.connector_registration,
         protocols,
+        read_limits=None,
       ).unwrap()
       installed_row_capture_capacity(acquisition).unwrap()
     })
