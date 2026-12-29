@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {setTimeout as sleep} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
@@ -17,30 +16,8 @@ type ReadError = ClientError & {rowsYielded?: number};
 type Receipt = {
   omitted: Permission; computes: number; denials: {operation: string; code: string; rowsYielded?: number}[];
   clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean;
-  pendingResultReads?: {attempt: number; code: string; rowsYielded?: number}[];
   resultReadAttempts?: number; ref?: RunReference; rows?: DynamicRow[];
 };
-
-async function readReadyResult(execution: Execution, receipt: Receipt) {
-  const signal = AbortSignal.timeout(30_000);
-  const result = execution.result('main');
-  receipt.pendingResultReads = [];
-  receipt.resultReadAttempts = 0;
-  for (let attempt = 1; attempt <= 300; attempt++) {
-    signal.throwIfAborted();
-    receipt.resultReadAttempts = attempt;
-    try {return await result.all({signal});}
-    catch (error) {
-      // A not-yet-committed Result also returns this zero-row refusal. Poll
-      // only that original Result; no Run observation or new submission is
-      // authorized here. Eventual rows prove the separate permission works.
-      if ((error as ReadError | null)?.code !== 'ResultAccessDenied' || (error as ReadError).rowsYielded !== 0 ||
-          signal.aborted || attempt === 300) throw error;
-      receipt.pendingResultReads.push({attempt, code: (error as ReadError).code, rowsYielded: (error as ReadError).rowsYielded});
-      await sleep(100, undefined, {signal});
-    }
-  }
-}
 
 const root = process.cwd(), receipts: Receipt[] = [];
 const tls = {key: await readFile('remote.key'), cert: await readFile('remote.crt')};
@@ -89,7 +66,8 @@ async function exercise(omitted: Permission) {
         ['lookup-submission', () => client!.lookupSubmission(submissionRef)],
        ] as const) await denied(operation, action, 'ClientConnectionDenied');
       // The separate Result permission remains usable on that same Run.
-      receipt.rows = await readReadyResult(execution, receipt);
+      receipt.resultReadAttempts = 1;
+      receipt.rows = await execution.result('main').all({signal: AbortSignal.timeout(30_000)});
       assert.deepEqual(receipt.rows, [{id: 1}, {id: 2}]);
     } else {
       assert.equal(omitted, 'result-main-read');

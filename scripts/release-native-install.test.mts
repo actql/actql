@@ -205,18 +205,16 @@ type TrialPorts = {
   read?: (options: {signal: AbortSignal}) => unknown;
   selectResult?: () => void;
   afterDeniedLookup?: () => void;
-  sleep?: (milliseconds: number, value: unknown, options: {signal: AbortSignal}) => unknown;
 };
 type TrialReceipt = {
   omitted: Permission; computes: number; rows?: {id: number}[];
   clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean;
   denials: {operation: string; code: string; rowsYielded?: number}[];
-  resultReadAttempts?: number; pendingResultReads?: unknown[];
+  resultReadAttempts?: number;
 };
 const resultDenied = () => Object.assign(Error('ResultAccessDenied'), {code: 'ResultAccessDenied', rowsYielded: 0});
 
-function authorizationTrial({start, closeClient, read, selectResult, afterDeniedLookup,
-  sleep = () => assert.fail('Unselected retry delay')}: TrialPorts = {}) {
+function authorizationTrial({start, closeClient, read, selectResult, afterDeniedLookup}: TrialPorts = {}) {
   const permissions: {omitted: Permission; authorization: Authorization}[] = [], closed: string[] = [];
   let receipts: TrialReceipt[] = [], omitted: Permission, observe: Authorization['observe'];
   const ref = {namespaceId: 'local-example', authorityScopeCid: 'sha256:' + '1'.repeat(64),
@@ -248,7 +246,6 @@ function authorizationTrial({start, closeClient, read, selectResult, afterDenied
         receipts = JSON.parse(body).receipts;
       },
     },
-    'node:timers/promises': {setTimeout: sleep},
     'node:https': {createServer: () => ({
       listen(_port: number, _host: string, ready: () => void) {ready();},
       address: () => ({port: 1234}),
@@ -327,58 +324,24 @@ test('Native public consumer: authorization exercise preserves rejection presenc
   }
 });
 
-test('Native public consumer: Result readiness polls only the original Result under one finite deadline', async t => {
-  const abort = Error('fixture deadline'), nextPermission = Error('first permission case completed');
+test('Native public consumer: an unclassified Result denial is returned after one attempt', async t => {
+  const failure = resultDenied();
   const originalTimeout = AbortSignal.timeout;
-  let selectDeadline = false, signal = {aborted: false, throwIfAborted() {if (this.aborted) throw abort;}};
-  let deadlines = 0, sleeps = 0, reads = 0, selected = 0;
+  let selectDeadline = false, deadlines = 0, reads = 0, selected = 0;
+  const signal = new AbortController().signal;
   t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => {
     if (!selectDeadline) return originalTimeout(milliseconds);
     assert.equal(milliseconds, 30_000);
     deadlines++;
     return signal;
   });
-  const reset = () => {
-    selectDeadline = false;
-    signal = {...signal, aborted: false};
-    deadlines = 0; sleeps = 0; reads = 0; selected = 0;
-  };
-  const trial = (read: () => unknown) => authorizationTrial({
-    start(permission) {if (permission === 'result-main-read') throw nextPermission;},
+  const trial = authorizationTrial({
     afterDeniedLookup() {selectDeadline = true;},
     selectResult() {selected++;},
-    sleep(milliseconds, value, options) {
-      assert.equal(milliseconds, 100); assert.equal(value, undefined); assert.equal(options.signal, signal); sleeps++;
-    },
-    read(options) {assert.equal(options.signal, signal); reads++; return read();},
+    read(options) {assert.equal(options.signal, signal); reads++; throw failure;},
   });
-
-  const rows = [{id: 1}, {id: 2}];
-  const accepted = trial(() => {if (reads < 3) throw resultDenied(); return rows;});
-  await assert.rejects(accepted.run(), error => error === nextPermission);
-  const [receipt] = accepted.receipts();
-  assert.deepEqual(receipt.rows, rows);
-  assert.deepEqual({deadlines, sleeps, reads, selected}, {deadlines: 1, sleeps: 2, reads: 3, selected: 1});
-  assert.equal(receipt.resultReadAttempts, 3);
-  assert.deepEqual(receipt.pendingResultReads, [1, 2].map(attempt =>
-    ({attempt, code: 'ResultAccessDenied', rowsYielded: 0})));
-  assert.deepEqual(receipt.denials.map(row => row.operation), ['wait', 'status', 'attach', 'lookup-submission']);
-
-  for (const error of [Object.assign(resultDenied(), {code: 'ResultUnavailable'}),
-    Object.assign(resultDenied(), {rowsYielded: 1}), Error('unexpected')]) {
-    reset();
-    await assert.rejects(trial(() => {throw error;}).run(), actual => actual === error);
-    assert.deepEqual({reads, sleeps}, {reads: 1, sleeps: 0});
-  }
-  reset();
-  const failure = resultDenied(), exhausted = trial(() => {throw failure;});
-  await assert.rejects(exhausted.run(), error => error === failure);
-  assert.deepEqual({deadlines, sleeps, reads, selected}, {deadlines: 1, sleeps: 299, reads: 300, selected: 1});
-  assert.equal(exhausted.receipts()[0].resultReadAttempts, 300);
-  reset();
-  await assert.rejects(trial(() => {signal.aborted = true; throw failure;}).run(), error => error === failure);
-  assert.deepEqual({reads, sleeps}, {reads: 1, sleeps: 0});
-  reset(); signal.aborted = true;
-  await assert.rejects(trial(() => assert.fail('expired deadline cannot read')).run(), error => error === abort);
-  assert.deepEqual({reads, sleeps}, {reads: 0, sleeps: 0});
+  await assert.rejects(trial.run(), error => error === failure);
+  assert.deepEqual({deadlines, reads, selected}, {deadlines: 1, reads: 1, selected: 1});
+  assert.equal(trial.receipts()[0].resultReadAttempts, 1);
+  assert.deepEqual(trial.receipts()[0].denials.map(row => row.operation), ['wait', 'status', 'attach', 'lookup-submission']);
 });

@@ -22,7 +22,7 @@ type CommandRecord = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandOptions = Partial<NonNullable<Parameters<typeof runNativeInstallCommand>[2]>>;
 type AuthorizationReceipt = {version: string; receipts: AuthorizationCase[]};
 type AuthorizationCase = {omitted: string; computes: number; ref: unknown; denials: unknown;
-  rows?: unknown; resultReadAttempts?: number; pendingResultReads?: unknown;
+  rows?: unknown; resultReadAttempts?: number;
   clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean};
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -53,11 +53,7 @@ export function requireNativeHostAuthorizationReceipt(value: AuthorizationReceip
       assert.deepEqual(receipt.denials, ['wait', 'status', 'attach', 'lookup-submission']
         .map(operation => ({operation, code: 'ClientConnectionDenied'})));
       assert.deepEqual(receipt.rows, [{id: 1}, {id: 2}]);
-      assert(Number.isSafeInteger(receipt.resultReadAttempts) &&
-        receipt.resultReadAttempts! >= 1 && receipt.resultReadAttempts! <= 300);
-      assert.deepEqual(receipt.pendingResultReads, Array.from(
-        {length: receipt.resultReadAttempts! - 1}, (_, index) =>
-          ({attempt: index + 1, code: 'ResultAccessDenied', rowsYielded: 0})));
+      assert.equal(receipt.resultReadAttempts, 1);
     } else {
       assert.deepEqual(receipt.denials, [
         {operation: 'read', code: 'ResultAccessDenied', rowsYielded: 0},

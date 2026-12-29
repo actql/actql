@@ -112,13 +112,13 @@ test('private CI cohort retains ordinary release validation without proposing a 
 type AuthorizationCase = {omitted: string; computes?: number; ref?: object;
   clientCloseReturned?: boolean; serverCloseReturned?: boolean; hostCloseReturned?: boolean;
   denials?: {operation: string; code: string; rowsYielded?: number}[]; rows?: {id: number}[];
-  resultReadAttempts?: number; pendingResultReads?: {attempt: number; code: string; rowsYielded: number}[]};
+  resultReadAttempts?: number};
 const authorizationReceipt = (): {version: string; receipts: AuthorizationCase[]} => ({version: 'actql-native-release-host-authorization/0.1', receipts: [
   {omitted: 'run-read', computes: 1, ref: {original: 'run'},
     clientCloseReturned: true, serverCloseReturned: true, hostCloseReturned: true,
     denials: ['wait', 'status', 'attach', 'lookup-submission'].map(operation =>
       ({operation, code: 'ClientConnectionDenied'})), rows: [{id: 1}, {id: 2}],
-    resultReadAttempts: 2, pendingResultReads: [{attempt: 1, code: 'ResultAccessDenied', rowsYielded: 0}]},
+    resultReadAttempts: 1},
   {omitted: 'result-main-read', computes: 1, ref: {original: 'run'},
     clientCloseReturned: true, serverCloseReturned: true, hostCloseReturned: true,
     denials: [{operation: 'read', code: 'ResultAccessDenied', rowsYielded: 0},
@@ -128,9 +128,6 @@ const authorizationReceipt = (): {version: string; receipts: AuthorizationCase[]
 test('installed authorization receipt requires both complete cases, counts, independent denials and close returns', () => {
   const original = authorizationReceipt();
   assert.equal(requireNativeHostAuthorizationReceipt(original as Parameters<typeof requireNativeHostAuthorizationReceipt>[0]), original);
-  const firstRead = authorizationReceipt();
-  firstRead.receipts[0].resultReadAttempts = 1; firstRead.receipts[0].pendingResultReads = [];
-  assert.equal(requireNativeHostAuthorizationReceipt(firstRead as Parameters<typeof requireNativeHostAuthorizationReceipt>[0]), firstRead);
   for (const value of [undefined, {}, {version: original.version}, {...original, receipts: []},
     {...original, receipts: [original.receipts[0]]}, {...original, receipts: [original.receipts[0], original.receipts[0]]}])
     assert.throws(() => requireNativeHostAuthorizationReceipt(value as Parameters<typeof requireNativeHostAuthorizationReceipt>[0]));
@@ -148,10 +145,7 @@ test('installed authorization receipt requires both complete cases, counts, inde
   }
   reject(value => {value.receipts[0].rows = [];});
   reject(value => {delete value.receipts[0].rows;});
-  for (const attempts of [undefined, 0, 1.5, 301]) reject(value => {value.receipts[0].resultReadAttempts = attempts;});
-  reject(value => {delete value.receipts[0].pendingResultReads;});
-  reject(value => {value.receipts[0].pendingResultReads = [];});
-  reject(value => {value.receipts[0].pendingResultReads![0].rowsYielded = 1;});
+  for (const attempts of [undefined, 0, 1.5, 2]) reject(value => {value.receipts[0].resultReadAttempts = attempts;});
   reject(value => {value.receipts[1].denials![0].rowsYielded = 1;});
 });
 
