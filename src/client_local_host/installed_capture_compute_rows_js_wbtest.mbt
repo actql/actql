@@ -18,17 +18,20 @@ test "captured Source row bounds survive into the same Compute configuration" {
     Some(source_query_original_fragment),
     None,
   ).unwrap()
+  let domain = installed_capture_rows(prepared, [capture], [], true)
   let sequences = prepare_client_local_sequences_owned(
     Pure(prepared),
     contracts,
     source_query_original_values,
     Some(source_query_original_fragment),
     None,
+    compute_input_rows=Some(domain.input),
   ).unwrap()
   let compute = prepare_installed_compute_preparation(
     Pure(prepared),
     None,
     sequences,
+    domain,
     [capture],
     [0L],
     [0L],

@@ -18,28 +18,19 @@ async test "CSV Query filters all rows beyond the former 100 and 256 row boundar
 #cfg(target="js")
 async test "CSV Query retains every selected value across a wide filtered scan" {
   for count in [1000, 2155, 2156, 100000] {
-    check_wide_csv_input(count, [])
+    check_wide_csv_input(count)
   }
 }
 
 ///|
 #cfg(target="js")
 async test "CSV Sequence preserves both filtered branches and repeated rows on the same input" {
-  let left = "SELECT id, tag, amount FROM local.records WHERE grp < 13"
-  let right = "SELECT id, tag, amount FROM local.records WHERE grp < 2"
-  check_wide_csv_input(2000, [
-    (left, [13], 207),
-    (right, [2], 31),
-    (left + " UNION ALL " + right, [13, 2], 238),
-  ])
+  check_wide_csv_input(2000, sequence=true)
 }
 
 ///|
 #cfg(target="js")
-async fn check_wide_csv_input(
-  count : Int32,
-  queries : Array[(String, Array[Int32], Int32)],
-) -> Unit {
+async fn check_wide_csv_input(count : Int32, sequence~ : Bool = false) -> Unit {
   let extra = Array::makei(16, i => "c" + i.to_string())
   let header = "id,grp,tag,amount," + extra.join(",")
   let padding = Array::makei(16, i => (98 + i).to_string()).join(",")
@@ -51,7 +42,7 @@ async fn check_wide_csv_input(
     @utf8.encode(header + "\n" + records.join("\n") + "\n"),
     Some(count),
     wide=Some(extra),
-    queries~,
+    sequence~,
   )
 }
 
@@ -68,7 +59,7 @@ async fn check_project_csv_acquisition(
   count : Int32?,
   wide~ : Array[String]? = None,
   mixed~ : Bool = false,
-  queries~ : Array[(String, Array[Int32], Int32)] = [],
+  sequence~ : Bool = false,
 ) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
     name="csv-conformance",
@@ -302,37 +293,40 @@ async fn check_project_csv_acquisition(
     return
   }
   if count is Some(size) {
-    if !queries.is_empty() {
-      for index, query in queries {
-        let (sql, bounds, expected_count) = query
-        let rows = match
-          installed_acquisition_rows(
-            journal,
-            site,
-            check.environment,
-            check.prepared,
-            sql,
-            index,
-            result_column="id",
-          ) {
-          Ok(rows) => rows
-          Err((LocalExecution(Driver(driver)), _)) => {
-            let step = @local_driver.local_managed_failure_row_step(driver)
-            let cause = @local_driver.local_managed_failure_cause(driver).unwrap_or(
-              "unclassified",
-            )
-            fail("CSV query \{index} failed at Sequence step \{step}: \{cause}")
-          }
-          Err((issue, _)) => {
-            let (code, message) = issue
-              .response_diagnostic()
-              .unwrap_or(("unknown", "missing diagnostic"))
-            fail("CSV query \{index}: \{code} \{message}")
-          }
-        }
-        assert_eq(rows.length(), expected_count)
-        check_wide_query_rows(rows, size, bounds)
+    if sequence {
+      let bounded = (max_rows : Int32) => {
+        ..site,
+        describe: source => {
+          (site.describe)(source).map(profile => {
+            ..profile,
+            input_limits: {
+              ..profile.input_limits,
+              max_rows,
+              page: { ..profile.input_limits.page, max_rows, },
+            },
+          })
+        },
       }
+      check_wide_sequence(
+        journal,
+        bounded(size),
+        check.environment,
+        check.prepared,
+        "local.records",
+      )
+      let over = installed_acquisition_rows(
+        journal,
+        bounded(size - 1),
+        check.environment,
+        check.prepared,
+        wide_sequence_queries("local.records")[2].0,
+        4,
+        result_column="id",
+      )
+      guard over is Err((SiteReadFailure(failure), _)) else {
+        fail("expected source row refusal")
+      }
+      assert_eq(failure.diagnostic().0, "ACTQL_E_SOURCE_ROW_LIMIT")
       return
     }
     if wide is Some(_) {

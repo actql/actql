@@ -590,7 +590,7 @@ fn prepare_client_local_sequences_owned(
   selected_task~ : Int32? = None,
   acquisition_source~ : (Int32, Int32)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
-  whole_input_rows~ : Int32? = None,
+  compute_input_rows~ : Int32? = None,
   retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
@@ -759,7 +759,8 @@ fn prepare_client_local_sequences_owned(
     }
     let acquiring = acquisition is Some(_)
     // Apply the admitted retained row domain only to its original consumer.
-    // Whole Source input continues to provide the domain for downstream tasks.
+    // Capture guards remain per Source. Only downstream fragments consume the
+    // installed Compute domain. This does not change lowering or output limits.
     let fragment_rows = match acquisition {
       Some(query) =>
         match
@@ -771,7 +772,7 @@ fn prepare_client_local_sequences_owned(
         match retained_consumer_rows {
           Some((consumer, rows)) if consumer == task => rows
           _ =>
-            whole_input_rows
+            compute_input_rows
             .map(rows => rows.to_int64())
             .unwrap_or(owner_fragment_rows)
         }

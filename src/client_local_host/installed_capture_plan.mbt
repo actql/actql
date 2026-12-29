@@ -253,6 +253,9 @@ fn prepare_installed_managed_capture_plan_owned(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
+  let rows = installed_capture_rows(
+    prepared, captures, whole_sources, runtime_admission,
+  )
   let sequences = match
     prepare_client_local_sequences_owned(
       Pure(prepared),
@@ -261,11 +264,7 @@ fn prepare_installed_managed_capture_plan_owned(
       fragment_body,
       ordered_body,
       query_time=query_time.map(original => (original, request)),
-      whole_input_rows=if whole {
-        Some(installed_whole_source_input_rows(whole_sources))
-      } else {
-        None
-      },
+      compute_input_rows=Some(rows.input),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -275,6 +274,7 @@ fn prepare_installed_managed_capture_plan_owned(
       Pure(prepared),
       None,
       sequences,
+      rows,
       captures,
       transport_bytes,
       transport_execution_bytes,

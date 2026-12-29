@@ -103,6 +103,19 @@ pub fn prepare_installed_effect_managed_source_plan(
 }
 
 ///|
+// Whole inputs bind to the generated producer. Keep their checked route
+// until all Query guards are known and the common Sequence has been built.
+priv struct InstalledWholeBinding {
+  stage : Int32
+  ordinal : Int32
+  original : @sourceviews.SourceAcquisition
+  declaration : @row_source_host.RowDeclaration
+  row_capacity : ClientInstalledEffectRowCapacity
+  input_limits : @row_source_host.RowInputLimits
+  projected : Bool
+}
+
+///|
 // Prepare each checked Query once. Row arrays remain compact and preserve
 // their old order; captures retain the complete checked occurrence order.
 fn prepare_installed_effect_source_inputs(
@@ -116,7 +129,6 @@ fn prepare_installed_effect_source_inputs(
   ordered : String?,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences?,
   transport_execution : Array[Int64],
-  sequences : Array[@execution.GeneratedSequence],
   invocation : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -126,9 +138,7 @@ fn prepare_installed_effect_source_inputs(
     Array[@row_source_host.RowDeclaration],
     Array[@row_source_host.RowAcquisition],
     Array[ClientInstalledCaptureCapacity],
-    Array[
-      (@row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity)?,
-    ],
+    Array[InstalledWholeBinding?],
   ),
   ClientInstalledManagedRunIssue,
 ] {
@@ -179,24 +189,17 @@ fn prepare_installed_effect_source_inputs(
         ) else {
         return Err(Unsupported)
       }
-      let capacity = match
-        prepare_installed_effect_whole_source_capacity(
-          prepared,
+      whole_sources.push(
+        Some({
           stage,
           ordinal,
           original,
           declaration,
-          contracts,
           row_capacity,
           input_limits,
-          transport_execution[index],
-          sequences,
-          projected_document=file_page is Some(_),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      whole_sources.push(Some((declaration, capacity)))
+          projected: file_page is Some(_),
+        }),
+      )
       continue
     }
     whole_sources.push(None)

@@ -237,7 +237,15 @@ async fn installed_acquisition_rows(
     "1970-01-01T00:00:01.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let readers = native_local_declared_request_readers(None, Some(site))
+  let ledgers = []
+  let tracked = {
+    ..site,
+    read: async fn(input) noraise {
+      ledgers.push(input.ledger)
+      (site.read)(input)
+    },
+  }
+  let readers = native_local_declared_request_readers(None, Some(tracked))
   let sources = prepare_native_local_file_request_module(
     parent,
     intent,
@@ -350,7 +358,74 @@ async fn installed_acquisition_rows(
   file.close_request_scope(request, managed, () => managed = None).unwrap()
   assert_true(file.entry is None)
   runtime.close().unwrap()
+  for ledger in ledgers {
+    assert_false(
+      @resources.ledger_usage_has_pending_resources(
+        @resources.ledger_usage(ledger),
+      ),
+    )
+  }
   rows
+}
+
+///|
+#cfg(target="js")
+fn wide_sequence_queries(
+  table : String,
+) -> Array[(String, Array[Int32], Int32)] {
+  let prefix = "SELECT id, tag, amount FROM " + table + " WHERE grp < "
+  let left = prefix + "13"
+  let right = prefix + "2"
+  [
+    (left, [13], 207),
+    (right, [2], 31),
+    (left + " UNION ALL " + right, [13, 2], 238),
+    (right + " UNION ALL " + left, [2, 13], 238),
+  ]
+}
+
+///|
+#cfg(target="js")
+async fn check_wide_sequence(
+  journal : NativeLocalJournalCapture,
+  site : NativeLocalSiteSources,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  table : String,
+) -> Unit {
+  let queries = wide_sequence_queries(table)
+  for index, query in queries {
+    let (sql, bounds, expected_count) = query
+    let rows = match
+      installed_acquisition_rows(
+        journal,
+        site,
+        environment,
+        publication,
+        sql,
+        index,
+        result_column="id",
+      ) {
+      Ok(rows) => rows
+      Err((LocalExecution(Driver(driver)), _)) => {
+        let step = @local_driver.local_managed_failure_row_step(driver)
+        let cause = @local_driver.local_managed_failure_cause(driver).unwrap_or(
+          "unclassified",
+        )
+        fail(
+          "Sequence query \{index} failed at Sequence step \{step}: \{cause}",
+        )
+      }
+      Err((issue, _)) => {
+        let (code, message) = issue
+          .response_diagnostic()
+          .unwrap_or(("unknown", "missing diagnostic"))
+        fail("Sequence query \{index}: \{code} \{message}")
+      }
+    }
+    assert_eq(rows.length(), expected_count)
+    check_wide_query_rows(rows, 2000, bounds)
+  }
 }
 
 ///|

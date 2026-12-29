@@ -37,10 +37,77 @@ fn installed_whole_source_input_rows(
 }
 
 ///|
+// The initial quote may cover only a page. Fragments consuming captured
+// relations need the admitted execution domain, including later pages.
+priv struct InstalledComputeRows {
+  quote : Int32
+  input : Int32
+  metered : Int32?
+}
+
+///|
+fn installed_compute_row_limits(
+  owner : ClientLocalSequenceOwner,
+  captures : Array[ClientInstalledCaptureCapacity],
+  whole : Iter[@row_source_host.RowInputLimits],
+  runtime_admission : Bool,
+) -> InstalledComputeRows {
+  let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
+  for capture in captures {
+    if capture.acquisition is Some(original) {
+      max_rows = Int32::max(
+        max_rows,
+        @row_source_host.row_acquisition_max_rows(original),
+      )
+    } else if !capture.original_input {
+      max_rows = Int32::max(
+        max_rows,
+        @planning.query_requirement_guards(capture.requirement).max_rows,
+      )
+    }
+  }
+  let mut input = max_rows
+  let mut meter = false
+  for limits in whole {
+    input = Int32::max(input, limits.max_rows)
+    if runtime_admission {
+      meter = true
+      max_rows = Int32::max(
+        max_rows,
+        Int32::min(limits.page.max_rows, limits.max_rows),
+      )
+    } else {
+      max_rows = input
+    }
+  }
+  { quote: max_rows, input, metered: if meter { Some(input) } else { None }, }
+}
+
+///|
+fn installed_capture_rows(
+  prepared : @publication_host.PreparedClientProgram,
+  captures : Array[ClientInstalledCaptureCapacity],
+  whole : Array[ClientInstalledWholeSourceCapacity],
+  runtime_admission : Bool,
+) -> InstalledComputeRows {
+  installed_compute_row_limits(
+    Pure(prepared),
+    captures,
+    whole
+    .iter()
+    .map(source => {
+      @row_source_host.row_input_acquisition_limits(source.acquisition)
+    }),
+    runtime_admission,
+  )
+}
+
+///|
 fn prepare_installed_compute_preparation(
   owner : ClientLocalSequenceOwner,
   source_free : ClientInstalledManagedSourceFreePreparation?,
   sequences : Array[@execution.GeneratedSequence],
+  rows : InstalledComputeRows,
   captures : Array[ClientInstalledCaptureCapacity],
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
@@ -73,36 +140,7 @@ fn prepare_installed_compute_preparation(
       for task in first..<sequences.length() {
         tail.push(sequences[task])
       }
-      let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
-      let meter_whole_inputs = runtime_admission && !whole_capacities.is_empty()
-      // The same Source policy also bounds its receiving Compute. Preserve
-      // that original input envelope before quoting and configuring this Plan.
-      for capture in captures {
-        if capture.acquisition is Some(original) {
-          max_rows = Int32::max(
-            max_rows,
-            @row_source_host.row_acquisition_max_rows(original),
-          )
-        } else if !capture.original_input {
-          max_rows = Int32::max(
-            max_rows,
-            @planning.query_requirement_guards(capture.requirement).max_rows,
-          )
-        }
-      }
-      for source in whole_capacities {
-        let limits = @row_source_host.row_input_acquisition_limits(
-          source.acquisition,
-        )
-        if meter_whole_inputs {
-          // A physical page bounds the initial quote. The original Run
-          // reserves its materialized inputs as rows arrive.
-          let window = Int32::min(limits.page.max_rows, limits.max_rows)
-          max_rows = Int32::max(max_rows, window)
-        } else {
-          max_rows = Int32::max(max_rows, limits.max_rows)
-        }
-      }
+      let max_rows = rows.quote
       let configuration = client_local_capacity_plan(
         tail,
         max_rows,
@@ -115,16 +153,7 @@ fn prepare_installed_compute_preparation(
         // The original Run funds measured growth for every captured input.
         // Only the Whole page quote needs its full row bound restored here.
         runtime_admission~,
-        metered_rows=if meter_whole_inputs {
-          Some(
-            Int32::max(
-              max_rows,
-              installed_whole_source_input_rows(whole_capacities),
-            ),
-          )
-        } else {
-          None
-        },
+        metered_rows=rows.metered,
       )
       let inputs = Array::make(tail.length(), 0)
       for task in first..<sequences.length() {

@@ -802,30 +802,13 @@ fn prepare_installed_effect_managed_plan_owned(
       },
     )
   }
-  let sequences = match source_free {
-    Some(value) => value.sequences
-    None =>
-      match
-        prepare_client_local_sequences_owned(
-          Effect(prepared),
-          installed_contracts,
-          values_body,
-          fragment_body,
-          ordered_body,
-          query_time=invocation,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-  }
-  let (declarations, acquisitions, captures, whole_sources) = match
-    source_inputs {
+  let (declarations, acquisitions, captures, bindings) = match source_inputs {
     Some(inputs) =>
       match
         prepare_installed_effect_source_inputs(
           prepared, inputs, query_contract_body, evidence_contract_body, installed_contracts,
           values_body, fragment_body, ordered_body, direct_occurrences, transport_execution_bytes,
-          sequences, invocation,
+          invocation,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -868,6 +851,56 @@ fn prepare_installed_effect_managed_plan_owned(
       )
     }
   }
+  let rows = installed_compute_row_limits(
+    Effect(prepared),
+    captures,
+    bindings
+    .iter()
+    .filter_map(value => value.map(binding => binding.input_limits)),
+    runtime_admission,
+  )
+  let sequences = match source_free {
+    Some(value) => value.sequences
+    None =>
+      match
+        prepare_client_local_sequences_owned(
+          Effect(prepared),
+          installed_contracts,
+          values_body,
+          fragment_body,
+          ordered_body,
+          compute_input_rows=Some(rows.input),
+          query_time=invocation,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+  }
+  let whole_sources = []
+  for index, selected in bindings {
+    guard selected is Some(binding) else {
+      whole_sources.push(None)
+      continue
+    }
+    let capacity = match
+      prepare_installed_effect_whole_source_capacity(
+        prepared,
+        binding.stage,
+        binding.ordinal,
+        binding.original,
+        binding.declaration,
+        installed_contracts,
+        binding.row_capacity,
+        binding.input_limits,
+        transport_execution_bytes[index],
+        sequences,
+        projected_document=binding.projected,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    whole_sources.push(Some((binding.declaration, capacity)))
+  }
   let whole_capacities = whole_sources.filter_map(value => {
     value.map(pair => pair.1)
   })
@@ -883,6 +916,7 @@ fn prepare_installed_effect_managed_plan_owned(
       Effect(prepared),
       source_free,
       sequences,
+      rows,
       captures,
       transport_bytes,
       transport_execution_bytes,

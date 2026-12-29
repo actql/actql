@@ -12,7 +12,16 @@ async test "installed REST Query filters all admitted pages and closes the same 
 
 ///|
 #cfg(target="js")
-async fn check_registered_rest_pages(wide : Bool) -> Unit {
+async test "REST Sequence preserves both filtered branches and repeated rows on the same input" {
+  check_registered_rest_pages(true, sequence=true)
+}
+
+///|
+#cfg(target="js")
+async fn check_registered_rest_pages(
+  wide : Bool,
+  sequence~ : Bool = false,
+) -> Unit {
   let document =
     #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}}}}
   let wire =
@@ -100,14 +109,15 @@ async fn check_registered_rest_pages(wide : Bool) -> Unit {
     issue => issue,
   ).unwrap()
   if wide {
-    let size = 2156
+    let size = if sequence { 2000 } else { 2156 }
+    let pages = (size + 99) / 100
     let padding = Array::makei(16, i => "\"c\{i}\":\"\{98+i}\"").join(",")
     check_adopted_http_acquisition(
       journal,
       original,
       check,
       "records",
-      22,
+      pages,
       (request, page) => {
         guard request.verb is Get else { abort("unexpected REST method") }
         let offset = page * 100
@@ -117,10 +127,11 @@ async fn check_registered_rest_pages(wide : Bool) -> Unit {
             $|{"key":"\{id}","id":"\{id}","grp":"\{id%128}","tag":"tag","amount":"\{id*8}",\{padding}}
           )
         })
-        let next = if page < 21 { ",\"next\":\"\{page+1}\"" } else { "" }
+        let next = if page + 1 < pages { ",\"next\":\"\{page+1}\"" } else { "" }
         @utf8.encode("{\"records\":[" + rows.join(",") + "]" + next + "}")
       },
       wide_rows=Some(size),
+      sequence~,
     )
     return
   }
@@ -159,6 +170,7 @@ async fn check_adopted_http_acquisition(
   score_type~ : String = "int64",
   whole~ : Bool = false,
   wide_rows~ : Int32? = None,
+  sequence~ : Bool = false,
 ) -> Unit {
   let definition = original.definition
   let view = definition.declaration.views
@@ -284,6 +296,18 @@ async fn check_adopted_http_acquisition(
       })
     }),
   )
+  if sequence {
+    check_wide_sequence(
+      journal,
+      site,
+      check.environment,
+      check.prepared,
+      "dock." + resource,
+    )
+    assert_eq(sent.val, requests * 4)
+    assert_eq(closed.val, 4)
+    return
+  }
   if wide_rows is Some(size) {
     assert_true(
       check_wide_query(
