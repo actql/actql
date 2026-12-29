@@ -75,7 +75,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
-    selection === '--project-model-approval' || selection === '--joined-https-model-lease' || selection === '--local-file-predicates'),
+    selection === '--project-model-approval' || selection === '--joined-https-model-lease' ||
+    selection === '--saved-result-read-geometry' || selection === '--local-file-predicates'),
   'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -2902,10 +2903,11 @@ const [directory, mode, phase, program, result, selection] = process.argv.slice(
 const reference = name => join(directory, 'terminal-reference-' + name + '.json');
 const epochCase = 'submission-epoch';
 const epochPhase = selection === epochCase;
+const geometryCase = selection === 'saved-result-geometry';
 const observed = epochPhase && phase === 'read' ? JSON.parse(await readFile(reference(selection), 'utf8')) : undefined;
 const realNow = Date.now;
 if (observed) Date.now = () => Math.max(realNow(), observed.submissionRef.epoch.expiresAt + 1);
-let server, host, starts = 0, client;
+let server, host, starts = 0, client, denyResult = false;
 const observe = operation => {if (operation === 'physical_start_reserved') starts++;};
 const open = async () => {
   if (mode === 'local') {
@@ -2915,10 +2917,13 @@ const open = async () => {
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
     const [account, key, cert] = await Promise.all(['source/account.json', 'host.key', 'host.crt']
       .map(name => readFile(join(directory, name))));
+    const originalAccount = JSON.parse(account);
+    const withoutResult = Buffer.from(JSON.stringify({...originalAccount,
+      entries: originalAccount.entries.filter(entry => entry.entry_id !== 'result-main-read')}));
     host = await openInstalledRemoteHttpHost({directory,
       authenticate: header => header === 'Bearer terminal-test' ? 'operator' : undefined,
       authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
-        currentAccount: principal => principal === 'operator' ? account : undefined, observe}});
+        currentAccount: principal => principal === 'operator' ? (denyResult ? withoutResult : account) : undefined, observe}});
     server = createServer({key, cert}, host.handler);
     await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
     client = await connect({mode, endpoint: 'https://127.0.0.1:' + server.address().port + '/',
@@ -2981,6 +2986,36 @@ const run = async () => {
   }
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded');
+  if (geometryCase) {
+    assert.equal(state.control.physical_stop, 'confirmed');
+    assert.equal(starts, phase === 'submit' ? 1 : 0);
+    const summary = {ref: execution.ref, runId: state.run_id, starts};
+    if (phase === 'submit') {
+      console.log(JSON.stringify(summary));
+      return;
+    }
+    const expected = JSON.parse(await readFile(join(directory, 'expected-results.json'), 'utf8'));
+    const row = expected[result];
+    assert(row);
+    const selected = execution.result(result);
+    const bytes = Buffer.byteLength(JSON.stringify(row));
+    if (result === 'boundary') {
+      await assert.rejects(selected.all({maxRowWireBytes: bytes - 1}),
+        {code: 'ResultRowWireLimit', rowsYielded: 0});
+    }
+    assert.deepEqual(await selected.all({maxRowWireBytes: bytes}), [row]);
+    const artifact = (await selected.describe()).resultArtifactCid;
+    if (mode === 'remote' && result === 'small') {
+      denyResult = true;
+      try {
+        await assert.rejects(selected.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+        assert.equal((await execution.status()).run_id, state.run_id);
+      } finally { denyResult = false; }
+      assert.deepEqual(await selected.all(), [expected.small]);
+    }
+    console.log(JSON.stringify({...summary, artifact}));
+    return;
+  }
   const rows = await execution.result(result).all();
   if (damaged) {
     // A successful read from the neighboring Run must not repair the damaged index.
@@ -3015,7 +3050,10 @@ try {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
     }
-    await host?.close();
+    if (host) {
+      const closed = await host.close();
+      if (geometryCase) assert.deepEqual(closed, {pending: false});
+    }
     Date.now = realNow;
   }
 }
@@ -3046,6 +3084,88 @@ async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: st
     child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program, input.result, selection],
       consumer, env, `${label}-${mode}-${phase}`);
   return {directory, configurationDirectory, program, run, env};
+}
+
+async function checkSavedResultReadGeometry() {
+  const directory = join(scratch.path, 'saved-result-geometry');
+  const payloads = {
+    small: [true],
+    many: Array.from({length: 4096}, (_, index) => index % 2),
+    boundary: {text: '界'.repeat(2048)},
+  };
+  const names = Object.keys(payloads).sort();
+  const expected = Object.fromEntries(Object.entries(payloads).map(([name, payload]) => [name,
+    {payload: {$json: payload}}]));
+  const stages = Object.entries(payloads).map(([id, payload]) => ({id, inputs: {}, steps: [
+    {as: 'seed', values: {schema: {unit: {type: 'boolean', nullable: false}}, rows: [{unit: true}]}},
+    {as: 'derived', derive: {payload: {typed_literal: {type: 'json', value: JSON.stringify(payload)}}}},
+  ], results: {out: {from: 'derived', fields: ['payload']}}}));
+  const results = Object.fromEntries(names.map(stage => [stage, {from: {stage, result: 'out'}}]));
+  const program = join(directory, 'program.json');
+  // Retain three saved bodies, one delivery per reader and name, three
+  // one-byte refusals, and the HTTPS retry after restoring authorization.
+  const storeObjects = names.length + names.length * 3 + 4;
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
+    directory, resultName: 'small', resultNames: names, resultBytes: 65536, storeObjects});
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  const env: NodeJS.ProcessEnv = {...process.env, HOME: join(directory, 'home'),
+    ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+  const native = (label: string, args: string[], status = 0) =>
+    child([cli, '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+      '--input-root', directory, ...args], directory, env, `geometry-cli-${label}`, status);
+  await writeFile(program, JSON.stringify({version: 'actql/0.1', id: 'saved-result-geometry', stages, results}));
+  await writeFile(join(directory, 'expected-results.json'), JSON.stringify(expected));
+  native('adopt', ['adopt', '--json']);
+  const sdk = (mode: 'local' | 'remote', phase: 'submit' | 'read', name: string) =>
+    child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program,
+      name, 'saved-result-geometry'], consumer, env, `geometry-${mode}-${phase}-${name}`);
+  const submitted = sdk('local', 'submit', 'small');
+  const original = JSON.parse(submitted.stdout) as {ref: RunReference; runId: string; starts: number};
+  assert.equal(original.starts, 1);
+  await rename(program, program + '.withheld');
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const manifest = inspectNamedResultManifest(journal, original.ref.runDefinitionCid);
+  const artifacts = Object.fromEntries(names.map(name => [name, manifest.results[name].result_artifact_cid]));
+  const retained = inspectCommittedSourceRun(journal);
+  const handoff = JSON.parse(await readFile(join(directory, 'terminal-reference-saved-result-geometry.json'), 'utf8'));
+  await writeFile(join(directory, 'ref.json'), JSON.stringify(handoff.ref));
+  await writeFile(join(directory, 'submission.json'), JSON.stringify(handoff.submissionRef));
+  for (const [name, row] of Object.entries(expected)) {
+    const args = ['read', '--ref-file', 'ref.json', '--submission-ref-file', 'submission.json',
+      '--result-name', name, '--purpose', 'inspection', '--format', 'jsonl'];
+    const wire = JSON.stringify(row) + '\n';
+    const bytes = Buffer.byteLength(wire);
+    if (name === 'boundary') {
+      const refused = native('one-byte-short', [...args, '--attempt-id', 'geometry-row-short',
+        '--max-output-bytes', String(bytes - 2)], 1);
+      assert.match(refused.stderr, /LocalReadPreparationRefused cause=RowFrame/u);
+      assert.equal(refused.stdout, '');
+    }
+    const delivered = native(name, [...args, '--attempt-id', 'geometry-' + name,
+      '--max-output-bytes', String(name === 'boundary' ? bytes : 65536)]);
+    assert.equal(delivered.stdout, wire);
+    assert.notEqual(delivered.pid, submitted.pid);
+  }
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+    '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: directory, stdio: 'ignore', timeout: 15000});
+  env.NODE_EXTRA_CA_CERTS = join(directory, 'host.crt');
+  const failures: Error[] = [];
+  for (const name of Object.keys(payloads)) {
+    for (const mode of ['local', 'remote'] as const) {
+      try {
+        const read = sdk(mode, 'read', name);
+        assert.notEqual(read.pid, submitted.pid);
+        assert.deepEqual(JSON.parse(read.stdout), {...original, starts: 0, artifact: artifacts[name]});
+      } catch (cause) {
+        failures.push(new Error(`Saved ${name} Result through ${mode}`, {cause}));
+      }
+    }
+  }
+  assertColdSourceRun(retained, inspectCommittedSourceRun(journal), names, true);
+  assert.deepEqual(inspectNamedResultManifest(journal, original.ref.runDefinitionCid), manifest);
+  if (failures.length > 0) throw new AggregateError(failures, 'Saved Result geometry comparisons failed');
 }
 
 async function checkTerminalSerializationCapacity() {
@@ -5254,6 +5374,8 @@ try {
     if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
   } else if (selection === '--joined-https-model-lease') {
     await checkJoinedHttpsSecondLease(modelContext);
+  } else if (selection === '--saved-result-read-geometry') {
+    await checkSavedResultReadGeometry();
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval();
   } else if (selection === '--project-csv-bindings') {

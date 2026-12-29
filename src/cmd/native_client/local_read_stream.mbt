@@ -36,7 +36,10 @@ fn local_saved_delivery_request(
   format : String,
   purpose : String?,
   max_output_bytes : Int64?,
-) -> (@run_host.ClientSavedResultReadRequest, Int32) raise ClientStop {
+) -> (
+  @run_host.ClientSavedResultReadRequest,
+  @local_host.NativeLocalResultDeliveryGeometry,
+) raise ClientStop {
   match
     binding.saved_result_delivery_request(
       principal,
@@ -146,7 +149,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
       namespace_id,
       result_name,
     )
-    let (request, max_row_bytes) = local_saved_delivery_request(
+    let (request, geometry) = local_saved_delivery_request(
       binding, principal, result_name, attempt_id, format, purpose, max_output,
     )
     command_preparation_result(
@@ -165,7 +168,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_reference_read(
       store,
       namespace_id,
       request,
-      max_row_bytes,
+      geometry,
     }
   })
 }
@@ -304,7 +307,7 @@ fn prepare_local_saved_read(
     selected.namespace_id,
     result_name,
   )
-  let (request, max_row_bytes) = local_saved_delivery_request(
+  let (request, geometry) = local_saved_delivery_request(
     binding,
     settings.principal,
     result_name,
@@ -320,7 +323,7 @@ fn prepare_local_saved_read(
     store,
     namespace_id: selected.namespace_id,
     request,
-    max_row_bytes,
+    geometry,
   }
 }
 
@@ -449,7 +452,7 @@ fn local_admitted_result_stream(
     geometry.limits.wire_bytes,
     geometry.limits.nodes,
     geometry.limits.depth,
-    geometry.row_bytes,
+    geometry.row.wire_bytes,
     geometry.chunk_bytes,
   ).unwrap_or_else(() => stop("LocalReadServiceUnavailable"))
   retained.result_service = Some(service)

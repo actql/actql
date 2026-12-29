@@ -193,7 +193,7 @@ priv struct InstalledLocalSavedReadSelection {
   store : @local_store.Store
   namespace_id : String
   request : @host.ClientSavedResultReadRequest
-  row_bytes : Int32
+  geometry : @installed_host.NativeLocalResultDeliveryGeometry
 }
 
 ///|
@@ -288,14 +288,14 @@ fn InstalledLocalRuntime::prepare_saved_read_in_original(
         .saved_result_delivery_request(principal, name, _ => attempt, format)
         .map_err(issue => SavedRead(Binding(issue)))
         .map(projected => {
-          let (request, row_bytes) = projected
+          let (request, geometry) = projected
           {
             original,
             binding,
             store,
             namespace_id: run_ref.namespace_id,
             request,
-            row_bytes,
+            geometry,
           }
         })
       })
@@ -319,7 +319,7 @@ async fn InstalledLocalSavedReadSelection::deliver(
   let (journal, material) = @installed_host.bind_native_saved_result_ports(
     self.store,
     self.request,
-    self.row_bytes,
+    self.geometry,
     at => {
       capture
       .with_original_read(
@@ -369,11 +369,6 @@ async fn InstalledLocalSavedReadSelection::deliver(
     },
     () => Ok(()),
     cause => Native(cause),
-    material_nodes=if https_account is Some(_) {
-      Some(self.row_bytes)
-    } else {
-      None
-    },
   )
   let sink : @host.ClientSavedResultSink[InstalledLocalSavedReadIssue] = {
     write: bytes => {

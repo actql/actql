@@ -113,7 +113,11 @@ fn saved_result_chunk_ports(
   bind_native_saved_result_ports(
     store,
     request,
-    64,
+    {
+      row: @publication.durable_result_row_limits(64, request.limits.depth),
+      chunk_bytes: request.chunk_bytes,
+      limits: request.limits,
+    },
     _ => Err(@host.SavedResultOriginalMismatch),
     write => {
       capture

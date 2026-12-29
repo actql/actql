@@ -45,6 +45,17 @@ pub(all) struct DurableResultRowFrameSummary {
 }
 
 ///|
+/// The shortest JSON tree with N value nodes takes at least 2N-1
+/// wire bytes. Keep the selected depth ceiling independent of its wire size.
+pub fn durable_result_row_limits(
+  wire_bytes : Int32,
+  depth : Int32,
+) -> CommittedPublicationLimits {
+  let nodes = wire_bytes / 2 + wire_bytes % 2
+  { wire_bytes, nodes, depth, }
+}
+
+///|
 pub fn prepare_durable_result_row_frames(
   max_bytes : Int64,
   max_rows : Int64,

@@ -78,6 +78,41 @@ test "durable Result row frames reject structure and capacity violations" {
 }
 
 ///|
+test "saved Result row geometry keeps the original byte and depth refusals" {
+  let material = b"[{\"a\":[0,1,2]}]"
+  let row_bytes = material.length() - 2
+  let exact = @run_publication.durable_result_row_limits(row_bytes, 2)
+  let one_short = @run_publication.durable_result_row_limits(row_bytes - 1, 2)
+  let too_shallow = @run_publication.durable_result_row_limits(row_bytes, 1)
+  let frame = (geometry : @run_publication.CommittedPublicationLimits) => {
+    @run_publication.prepare_durable_result_row_frames(
+      material.length().to_int64(),
+      1,
+      geometry.wire_bytes,
+      geometry.depth,
+      material.length(),
+    ).unwrap()
+  }
+  assert_eq(
+    @run_publication.feed_durable_result_row_frames(frame(exact), material),
+    Ok(["{\"a\":[0,1,2]}"]),
+  )
+  assert_true(
+    @run_publication.feed_durable_result_row_frames(frame(one_short), material)
+    is Err(DurableRowFrameRowSizeLimit),
+  )
+  assert_true(
+    @run_publication.feed_durable_result_row_frames(
+      frame(too_shallow),
+      material,
+    )
+    is Err(DurableRowFrameDepthLimit),
+  )
+  assert_eq(@run_publication.durable_result_row_limits(16384, 64).nodes, 8192)
+  assert_eq(@run_publication.durable_result_row_limits(16385, 64).nodes, 8193)
+}
+
+///|
 test "durable Result row frames reject invalid UTF-8 and incomplete input" {
   let invalid = @run_publication.prepare_durable_result_row_frames(
     8, 1, 6, 2, 8,

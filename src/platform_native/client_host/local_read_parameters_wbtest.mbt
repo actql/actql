@@ -125,14 +125,17 @@ test "selected Native Result output ceiling backs complete long rows without wea
     "read-parameters-geometry", local_read_original_wire,
   )
   assert_eq(
-    binding.saved_result_delivery_geometry(16777216L).row_bytes,
+    binding.saved_result_delivery_geometry(16777216L).row.wire_bytes,
     16777216,
   )
   assert_eq(
-    binding.saved_result_delivery_geometry(33554432L).row_bytes,
+    binding.saved_result_delivery_geometry(33554432L).row.wire_bytes,
     33554432,
   )
-  assert_eq(binding.saved_result_delivery_geometry(32768L).row_bytes, 32768)
+  assert_eq(
+    binding.saved_result_delivery_geometry(32768L).row.wire_bytes,
+    32768,
+  )
   let row = "{\"text\":\"" + "a".repeat(524288) + "\"}"
   let payload = @utf8.encode("[" + row + "]")
   for admitted in [true, false] {
@@ -142,7 +145,7 @@ test "selected Native Result output ceiling backs complete long rows without wea
     let frames = @publication.prepare_durable_result_row_frames(
       payload.length().to_int64(),
       1,
-      geometry.row_bytes,
+      geometry.row.wire_bytes,
       8,
       geometry.chunk_bytes,
     ).unwrap()
@@ -194,7 +197,10 @@ test "selected Native Result output ceiling backs complete long rows without wea
     .unwrap()
   assert_eq(request.attempt_id, "attempt-inspection")
   assert_eq(request.max_output_bytes, Some(32768L))
-  assert_eq(rows, 32768)
+  assert_eq(rows.row.wire_bytes, 32768)
+  assert_eq(rows.row.nodes, 16384)
+  assert_eq(rows.row.depth, 64)
+  assert_eq(rows.limits.nodes, 8192)
   assert_true(
     binding.saved_result_delivery_request(
       "operator",

@@ -137,7 +137,7 @@ pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(Str
 
 pub fn bind_native_local_effect_dependency_source(NativeLocalEffectProposals, NativeLocalEffectPreview, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], String, Int32, Int32, Int32, (NativeLocalEffectProposalIssue) -> Unit) -> Unit raise NativeLocalEffectPreviewIssue
 
-pub fn[Cause] bind_native_saved_result_ports(@publication_store.Store, @run_publication_host.ClientSavedResultReadRequest, Int32, (String) -> Result[@run_publication_host.ClientJournalReadReply[@run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultReadIssue[Cause]], ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, @run_publication_host.ClientSavedResultReadIssue[Cause]], () -> Result[Unit, NativeClientRunJournalIssue], (NativeSavedResultCause) -> Cause, material_nodes? : Int32?) -> (@run_publication_host.ClientOperationJournal[@run_publication_host.ClientSavedResultReadPlan[@run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp, NativeSavedResultEvidence, NativeSavedResultWriteAttempt, Cause, @run_publication_host.ClientSavedResultReadIssue[Cause]], @run_publication_host.ClientSavedResultMaterialPort[NativeSavedResultEvidence, Cause])
+pub fn[Cause] bind_native_saved_result_ports(@publication_store.Store, @run_publication_host.ClientSavedResultReadRequest, NativeLocalResultDeliveryGeometry, (String) -> Result[@run_publication_host.ClientJournalReadReply[@run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultReadIssue[Cause]], ((NativeLocalJournalCapture) -> Result[NativeJournalCommitReceipt, NativeLocalAdoptionIssue]) -> Result[NativeJournalCommitReceipt, @run_publication_host.ClientSavedResultReadIssue[Cause]], () -> Result[Unit, NativeClientRunJournalIssue], (NativeSavedResultCause) -> Cause) -> (@run_publication_host.ClientOperationJournal[@run_publication_host.ClientSavedResultReadPlan[@run_publication_host.ClientJournalOriginalDataStamp], @run_publication_host.ClientSavedResultOriginal[NativeSavedResultEvidence], @run_publication_host.ClientJournalOriginalDataStamp, NativeSavedResultEvidence, NativeSavedResultWriteAttempt, Cause, @run_publication_host.ClientSavedResultReadIssue[Cause]], @run_publication_host.ClientSavedResultMaterialPort[NativeSavedResultEvidence, Cause])
 
 pub fn[I] borrow_native_client_content_plan_input(@client_local_host.ClientRequestPreparation[I], I) -> Result[NativeClientSubmittedRequestBody, @client_local_host.ClientRequestPreparationIssue]
 
@@ -4021,7 +4021,7 @@ pub fn NativeLocalReadPolicyBinding::require_external_file_output_location(Self,
 pub fn NativeLocalReadPolicyBinding::resolve_policy_original(Self, @run_publication_host.ClientRequestIdentity, @publication_store.Store, @result_access.NativeResultReadFacts) -> Result[@actql/actql/run_publication.CapturedEffectDependencyBody, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::resolve_submitted_result_in_original_read(Self, NativeClientOriginalRunSelection, @result_access.NativeResultAccessService, @result_access.NativeResultAccessRequest, String, Double) -> Result[NativeClientSubmittedRunAdmission, NativeLocalReadBindingIssue]
 pub fn NativeLocalReadPolicyBinding::saved_result_delivery_geometry(Self, Int64) -> NativeLocalResultDeliveryGeometry
-pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(Self, String, String, (String) -> String raise?, String, purpose? : String?, max_output_bytes? : Int64?) -> Result[(@run_publication_host.ClientSavedResultReadRequest, Int32), NativeLocalReadBindingIssue] raise?
+pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(Self, String, String, (String) -> String raise?, String, purpose? : String?, max_output_bytes? : Int64?) -> Result[(@run_publication_host.ClientSavedResultReadRequest, NativeLocalResultDeliveryGeometry), NativeLocalReadBindingIssue] raise?
 pub fn[Cause] NativeLocalReadPolicyBinding::saved_result_file_sink(Self, (NativeLocalReadBindingIssue) -> Cause) -> @run_publication_host.ClientSavedResultSink[Cause]
 pub fn NativeLocalReadPolicyBinding::verify_saved_result_file(Self, @actql/actql/run_publication.ResultDeliveryCompletion[@actql/actql/run_publication.PublicationContract]) -> Result[String, NativeLocalReadBindingIssue]
 
@@ -4182,7 +4182,7 @@ pub struct NativeLocalResourcePeekRefusal {
 }
 
 pub(all) struct NativeLocalResultDeliveryGeometry {
-  row_bytes : Int32
+  row : @actql/actql/run_publication.CommittedPublicationLimits
   chunk_bytes : Int32
   limits : @actql/actql/run_publication.CommittedPublicationLimits
 }

@@ -2363,7 +2363,7 @@ async test "native publication commit is unique durable and restart-visible" {
       "jsonl",
       fixture.schema_wire,
       64,
-      64,
+      @publication.durable_result_row_limits(64, limits.depth),
       limits,
       512L,
     )
@@ -2384,7 +2384,7 @@ async test "native publication commit is unique durable and restart-visible" {
       "jsonl",
       fixture.schema_wire,
       64,
-      64,
+      @publication.durable_result_row_limits(64, limits.depth),
       limits,
       512L,
     )

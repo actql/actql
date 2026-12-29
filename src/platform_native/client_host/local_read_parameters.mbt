@@ -26,13 +26,15 @@ pub fn NativeLocalReadPolicyBinding::disclosure_parameters(
 
 ///|
 pub(all) struct NativeLocalResultDeliveryGeometry {
-  row_bytes : Int32
+  row : @publication.CommittedPublicationLimits
   chunk_bytes : Int32
   limits : @publication.CommittedPublicationLimits
 }
 
 ///|
-/// Project physical framing from the selected disclosure and transport.
+/// Project the saved row ceiling and metadata limits from the selected
+/// disclosure. The Store applies the same framed body decoder on every
+/// delivery route; transport affects only the chunk window.
 pub fn NativeLocalReadPolicyBinding::saved_result_delivery_geometry(
   self : Self,
   max_output_bytes : Int64,
@@ -54,7 +56,8 @@ pub fn NativeLocalReadPolicyBinding::saved_result_delivery_geometry(
         depth: 64,
       }
   }
-  { row_bytes, chunk_bytes, limits, }
+  let row = @publication.durable_result_row_limits(row_bytes, limits.depth)
+  { row, chunk_bytes, limits, }
 }
 
 ///|
@@ -69,7 +72,7 @@ pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(
   purpose~ : String? = None,
   max_output_bytes~ : Int64? = None,
 ) -> Result[
-  (@host.ClientSavedResultReadRequest, Int32),
+  (@host.ClientSavedResultReadRequest, NativeLocalResultDeliveryGeometry),
   NativeLocalReadBindingIssue,
 ] raise? {
   let parameters = match self.disclosure_parameters() {
@@ -94,7 +97,7 @@ pub fn NativeLocalReadPolicyBinding::saved_result_delivery_request(
         max_output_bytes,
         limits: geometry.limits,
       },
-      geometry.row_bytes,
+      geometry,
     ),
   )
 }

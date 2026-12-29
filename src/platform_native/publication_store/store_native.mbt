@@ -5062,8 +5062,16 @@ pub fn Store::open_payload_delivery(
 ) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
   self.with_read(fn(store_read) {
     self.open_payload_delivery_in_scope(
-      store_read, material_generation_cid, format, schema_wire, fields, input_chunk_bytes,
-      max_row_bytes, max_nodes, max_depth, max_delivery_bytes,
+      store_read,
+      material_generation_cid,
+      format,
+      schema_wire,
+      fields,
+      input_chunk_bytes,
+      @publication.durable_result_row_limits(max_row_bytes, max_depth),
+      max_nodes,
+      max_depth,
+      max_delivery_bytes,
     )
   })
 }
@@ -5104,7 +5112,7 @@ fn Store::open_payload_delivery_in_scope(
   schema_wire : String,
   fields : Array[String],
   input_chunk_bytes : Int32,
-  max_row_bytes : Int32,
+  body : @publication.CommittedPublicationLimits,
   max_nodes : Int32,
   max_depth : Int32,
   max_delivery_bytes : Int64,
@@ -5115,6 +5123,7 @@ fn Store::open_payload_delivery_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  let max_row_bytes = body.wire_bytes
   if input_chunk_bytes < 1 ||
     input_chunk_bytes > 16777216 ||
     max_row_bytes < 1 ||
@@ -5150,13 +5159,17 @@ fn Store::open_payload_delivery_in_scope(
   // single row only for the eager paths, including Arrow's IPC window.
   let arrow = format == "arrow" && selected is Some(_)
   let incremental = !arrow && self.operation_original is Some(_)
-  // Metadata retains its own codec limit. The sealed JSONL row decoder is
-  // bounded by the existing row byte ceiling, and its backing grows with
-  // the already admitted frames.
+  // Metadata retains its own codec limit. The saved row's wire and nesting
+  // limits bound the actual body independently of the transport chunk.
   let row_nodes_from_wire = incremental &&
     selected is Some(_) &&
     format == "jsonl" &&
-    max_nodes < max_row_bytes
+    max_nodes < body.nodes
+  let text_row_nodes = if row_nodes_from_wire {
+    body.nodes
+  } else {
+    Int32::min(max_nodes, body.nodes)
+  }
   let row_bound = Int64::max(
     1L,
     Int64::min(
@@ -5185,7 +5198,10 @@ fn Store::open_payload_delivery_in_scope(
   let initial_nodes = if row_nodes_from_wire {
     // A complete value of N nodes uses at least 2N-1 bytes. The initial
     // frame can use this existing admission without scanning its small rows.
-    Int32::max(max_nodes, 1 + initial_row / 2)
+    Int32::max(
+      max_nodes,
+      @publication.durable_result_row_limits(initial_row, body.depth).nodes,
+    )
   } else {
     max_nodes
   }
@@ -5216,7 +5232,7 @@ fn Store::open_payload_delivery_in_scope(
         max_row_bytes,
         max_nodes,
         max_depth,
-        row_nodes=if row_nodes_from_wire { Some(max_row_bytes) } else { None },
+        row_nodes=Some(text_row_nodes),
       ) {
       Ok(value) => value
       Err(issue) => return Err(Delivery(issue))
@@ -5236,7 +5252,7 @@ fn Store::open_payload_delivery_in_scope(
       info.generation.size,
       info.row_count,
       max_row_bytes,
-      max_depth,
+      body.depth,
       input_chunk_bytes,
     ) {
     Ok(value) => value
@@ -5259,13 +5275,13 @@ fn Store::open_payload_delivery_in_scope(
           ObservedJsonl(
             {
               max_input_bytes: max_row_bytes,
-              max_nodes: max_row_bytes,
-              max_depth,
+              max_nodes: body.nodes,
+              max_depth: body.depth,
             },
             initial_row,
           )
         } else {
-          DeclaredRowNodes(max_nodes)
+          DeclaredRowNodes(text_row_nodes)
         },
         row_bytes: initial_row,
         funded_peak: 0L,
@@ -5314,7 +5330,7 @@ pub fn Store::open_saved_result_material(
   format : String,
   schema_wire : String,
   chunk_bytes : Int32,
-  max_row_bytes : Int32,
+  row : @publication.CommittedPublicationLimits,
   limits : @publication.CommittedPublicationLimits,
   max_delivery_bytes : Int64,
 ) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue] {
@@ -5330,7 +5346,7 @@ pub fn Store::open_saved_result_material(
       schema_wire,
       selected.result_fields,
       chunk_bytes,
-      max_row_bytes,
+      row,
       limits.nodes,
       limits.depth,
       max_delivery_bytes,
@@ -5441,7 +5457,7 @@ fn Store::open_confirmed_payload_delivery_in_scope(
       schema_wire,
       fields,
       input_chunk_bytes,
-      max_row_bytes,
+      @publication.durable_result_row_limits(max_row_bytes, max_depth),
       max_nodes,
       max_depth,
       max_delivery_bytes,

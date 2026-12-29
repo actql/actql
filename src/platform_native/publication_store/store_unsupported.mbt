@@ -319,7 +319,7 @@ pub fn Store::open_saved_result_material(
   _format : String,
   _schema_wire : String,
   _chunk_bytes : Int32,
-  _max_row_bytes : Int32,
+  _row : @publication.CommittedPublicationLimits,
   _limits : @publication.CommittedPublicationLimits,
   _max_delivery_bytes : Int64,
 ) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue] {

@@ -234,7 +234,7 @@ pub type NativeSavedResultReadReply = @host.ClientJournalReadReply[
 pub fn[Cause] bind_native_saved_result_ports(
   store : @publication_store.Store,
   request : @host.ClientSavedResultReadRequest,
-  max_row_bytes : Int32,
+  geometry : NativeLocalResultDeliveryGeometry,
   read : (String) -> Result[
     NativeSavedResultReadReply,
     @host.ClientSavedResultReadIssue[Cause],
@@ -250,7 +250,6 @@ pub fn[Cause] bind_native_saved_result_ports(
   ],
   current : () -> Result[Unit, NativeClientRunJournalIssue],
   cause : (NativeSavedResultCause) -> Cause,
-  material_nodes~ : Int32? = None,
 ) -> (
   @host.ClientSavedResultJournal[
     @host.ClientJournalOriginalDataStamp,
@@ -311,11 +310,8 @@ pub fn[Cause] bind_native_saved_result_ports(
             format,
             evidence.schema,
             request.chunk_bytes,
-            max_row_bytes,
-            {
-              ..request.limits,
-              nodes: material_nodes.unwrap_or(request.limits.nodes),
-            },
+            geometry.row,
+            request.limits,
             Int64::min(
               evidence.max_bytes,
               request.max_output_bytes.unwrap_or(evidence.max_bytes),

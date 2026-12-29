@@ -173,7 +173,7 @@ fn LocalCommandResultOriginal::deliver(
     captured_selection=original,
     geometry~,
     table=if table {
-      Some(LocalTableDisplay::new(self.owner, geometry.row_bytes))
+      Some(LocalTableDisplay::new(self.owner, geometry.row.wire_bytes))
     } else {
       None
     },

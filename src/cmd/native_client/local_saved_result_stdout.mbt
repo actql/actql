@@ -6,7 +6,7 @@ priv struct LocalSavedResultRead {
   store : @local_store.Store
   namespace_id : String
   request : @run_host.ClientSavedResultReadRequest
-  max_row_bytes : Int32
+  geometry : @local_host.NativeLocalResultDeliveryGeometry
 }
 
 ///|
@@ -160,7 +160,7 @@ fn LocalCommandResultOriginal::select_saved_result(
   selected~ : (@local_host.NativeLocalReadPolicyBinding, String)? = None,
 ) -> LocalSavedResultRead raise ClientStop {
   let (binding, name) = selected.unwrap_or((self.binding, self.result_name))
-  let (request, max_row_bytes) = binding.saved_result_delivery_request(
+  let (request, geometry) = binding.saved_result_delivery_request(
       principal, name, select_attempt, format,
     )
     |> local_result_read_value
@@ -171,7 +171,7 @@ fn LocalCommandResultOriginal::select_saved_result(
     store: self.store,
     namespace_id: self.namespace_id,
     request,
-    max_row_bytes,
+    geometry,
   }
 }
 
@@ -191,7 +191,7 @@ async fn LocalCommandPreparationOriginal::deliver_saved_result(
   let (journal, material) = @local_host.bind_native_saved_result_ports(
     selected.store,
     request,
-    selected.max_row_bytes,
+    selected.geometry,
     at => {
       self
       .with_command_journal_read(
