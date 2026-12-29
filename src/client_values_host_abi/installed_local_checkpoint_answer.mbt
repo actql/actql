@@ -404,6 +404,8 @@ async fn answer_configured_checkpoint(
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] noraise {
+  let end_item = @installed_host.begin_configured_checkpoint_timing("item")
+  defer end_item()
   if original.active_run_control_store() is Some(_) {
     // A foreground Effect control Read only lends its current target during
     // the synchronous operation. It cannot be kept across a turn.
@@ -425,9 +427,15 @@ async fn answer_configured_checkpoint(
   } else {
     Some(item.approvalEvidenceWire)
   }
+  let end_read_entry = @installed_host.begin_configured_checkpoint_timing(
+    "read-entry",
+  )
+  let entered = Ref(false)
   let reply = journal
     .with_original_read_async(
       _ => {
+        entered.val = true
+        end_read_entry()
         work.yielding_checkpoint_answer = true
         defer {
           work.yielding_checkpoint_answer = false
@@ -438,7 +446,11 @@ async fn answer_configured_checkpoint(
           is Err(issue) {
           return Err(Adoption(issue))
         }
-        match
+        let selected = {
+          let end_select = @installed_host.begin_configured_checkpoint_timing(
+            "select",
+          )
+          defer end_select()
           resolve_installed_checkpoint_in_original_read(
             original,
             AnswerWork(work),
@@ -450,7 +462,9 @@ async fn answer_configured_checkpoint(
             now(),
             may_have_answered,
             configured_reviewer=reviewer,
-          ) {
+          )
+        }
+        match selected {
           Ok(CheckpointReply(reply)) => Ok(reply)
           Ok(CheckpointModel(model)) => {
             let answer = model.journal.resolve_signed_model_checkpoint_cooperatively(
@@ -466,6 +480,10 @@ async fn answer_configured_checkpoint(
                 if !await_installed_local_turn(yield_turn) {
                   return Err(@installed_host.OriginalResourceScopePending)
                 }
+                let end_recheck = @installed_host.begin_configured_checkpoint_timing(
+                  "policy-recheck",
+                )
+                defer end_recheck()
                 guard reviewer is Some((principal, current_account)) else {
                   return Err(@installed_host.Journal(AuthorizationDenied))
                 }
@@ -498,7 +516,16 @@ async fn answer_configured_checkpoint(
     )
     .map_err(issue => Adoption(issue))
     .bind(value => value)
-  let returned = original.close_checkpoint_answer()
+  if !entered.val {
+    end_read_entry()
+  }
+  let returned = {
+    let end_return = @installed_host.begin_configured_checkpoint_timing(
+      "return",
+    )
+    defer end_return()
+    original.close_checkpoint_answer()
+  }
   let completed = match reply {
     Err(issue) => Err(issue)
     Ok(value) => returned.map(_ => value)

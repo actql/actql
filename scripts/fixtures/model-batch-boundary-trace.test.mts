@@ -18,7 +18,11 @@ test('Model batch boundary marks survive termination before the answer returns',
     const trace = startModelBatchBoundaryTrace(process.argv[1]);
     const peer = createServer();
     trace.observeProvider(peer, 12345);
+    const time = globalThis[Symbol.for('actql.test.checkpoint-answer-timing')];
+    time('read')();
     trace.mark('answer-2-start');
+    time('fixture-value')();
+    time('read')();
     const request = {origin: 'https://localhost:12345', path: '/v1/chat/completions'};
     const unrelated = {...request, origin: 'https://localhost:12346'};
     channel('undici:request:create').publish({request: unrelated});
@@ -39,12 +43,18 @@ test('Model batch boundary marks survive termination before the answer returns',
   assert.equal(child.signal, 'SIGKILL', child.stderr);
   const rows = readFileSync(file, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(rows.map(row => row.event), [
-    'child-start', 'provider-listening', 'answer-2-start', 'model-request-created',
+    'child-start', 'provider-listening', 'answer-2-start', 'checkpoint-answer-stage', 'model-request-created',
     'model-connect-start', 'model-original-deadline', 'model-connected',
     'model-headers-sent', 'provider-headers-received',
   ]);
   rows.forEach((row, index) => {
-    assert.deepEqual(Object.keys(row), ['event', 'elapsedMs']);
+    if (row.event === 'checkpoint-answer-stage') {
+      assert.deepEqual(Object.keys(row), ['event', 'stage', 'elapsedMs', 'durationMs']);
+      assert.equal(row.stage, 'read');
+      assert.ok(Number.isFinite(row.durationMs) && row.durationMs >= 0);
+    } else {
+      assert.deepEqual(Object.keys(row), ['event', 'elapsedMs']);
+    }
     assert.ok(Number.isFinite(row.elapsedMs));
     assert.ok(row.elapsedMs >= (rows[index - 1]?.elapsedMs ?? 0));
   });

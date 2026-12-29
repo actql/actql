@@ -566,6 +566,8 @@ fn NativeLocalRegisteredModelReview::admit_signed_model_reviewer_answer(
   NativeLocalRegisteredModelReviewerAnswer,
   NativeLocalRegisteredModelAnswerIssue,
 ] {
+  let end_verify = begin_configured_checkpoint_timing("reviewer-verify")
+  defer end_verify()
   guard @checkpoint.read_checkpoint_resolution_proof_input(
       resolution_wire, limits,
     )
@@ -644,6 +646,8 @@ fn NativeLocalRegisteredModelReviewerAnswer::adopt_registered_host_answer(
   NativeLocalAdoptedModelHostAnswer,
   NativeLocalRegisteredModelAnswerIssue,
 ] {
+  let end_host_grant = begin_configured_checkpoint_timing("host-grant")
+  defer end_host_grant()
   let reviewer = self.materials.reviewer
   let host = reviewer.host
   guard reviewer.approval_scope is ModelApproval(model) &&
@@ -906,6 +910,8 @@ fn NativeLocalAdoptedModelHostAnswer::registered_signing_current(
 fn NativeLocalAdoptedModelHostAnswer::sign_registered_host_answer(
   self : Self,
 ) -> Result[(String, String), NativeLocalRegisteredModelAnswerIssue] {
+  let end_host_sign = begin_configured_checkpoint_timing("host-sign")
+  defer end_host_sign()
   guard self.original.grant is SigningGrant(grant) else {
     return Err(RegisteredModelAnswerUnavailable)
   }
@@ -919,7 +925,11 @@ fn NativeLocalAdoptedModelHostAnswer::sign_registered_host_answer(
     Ok(value) => value
     Err(issue) => return Err(RegisteredModelAnswerSigning(issue))
   }
-  let signed = signing.sign_original_once()
+  let signed = {
+    let end_use = begin_configured_checkpoint_timing("host-sign-use")
+    defer end_use()
+    signing.sign_original_once()
+  }
   let signature = signing.signature
   let closed = signing.close_checked()
   match (signed, signature, closed) {
@@ -969,6 +979,8 @@ fn NativeLocalRegisteredModelReviewerAnswer::commit_model_answer(
   @host.ClientConfiguredCheckpointReply,
   NativeLocalRegisteredModelAnswerIssue,
 ] {
+  let end_commit = begin_configured_checkpoint_timing("commit")
+  defer end_commit()
   let materials = self.materials
   let reviewer = materials.reviewer
   let limits = native_checkpoint_limits()
@@ -1396,7 +1408,9 @@ fn NativeLocalJournalCapture::stage_registered_model_answer(
     return Err(RegisteredModelAnswerUnavailable)
   }
   let (fund, fund_task_read) = self.model_review_funding()
-  let original = match
+  let original = {
+    let end_read = begin_configured_checkpoint_timing("read")
+    defer end_read()
     self.read_registered_model_review(
       selected,
       principal,
@@ -1408,7 +1422,9 @@ fn NativeLocalJournalCapture::stage_registered_model_answer(
       fund,
       fund_task_read,
       input is ResolveSignedModelAnswer(_, _),
-    ) {
+    )
+  }
+  let original = match original {
     Ok(value) => value
     Err(issue) => return Err(RegisteredModelAnswerOriginal(issue))
   }
@@ -1670,6 +1686,8 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
   @host.ClientConfiguredCheckpointReply,
   NativeLocalRegisteredModelAnswerIssue,
 ] {
+  let end_replay = begin_configured_checkpoint_timing("replay")
+  defer end_replay()
   let limits = native_checkpoint_limits()
   let (signer, key_id) = match input {
     SignRegisteredModelAnswer(signer, _) => (signer, None)
@@ -1837,6 +1855,8 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
             @host.ConflictingAnswer
           }
         ResolveSignedModelAnswer(resolution_wire, approval_wire) => {
+          let end_verify = begin_configured_checkpoint_timing("reviewer-verify")
+          defer end_verify()
           guard external_reviewer is Some(_) else {
             return Err(Journal(CustodyLost))
           }

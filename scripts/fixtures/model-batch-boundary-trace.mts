@@ -18,6 +18,11 @@ type TransportEvent = {
   connectParams?: {port?: string | number};
 };
 
+const checkpointAnswerStages: ReadonlySet<string> = new Set([
+  'item', 'read-entry', 'select', 'read', 'replay', 'policy-recheck',
+  'reviewer-verify', 'host-grant', 'host-sign', 'host-sign-use', 'commit', 'return',
+]);
+
 // This fixture process can be stopped by its parent at any point. Write each
 // closed label synchronously, with no exit handler or buffered timing report.
 export function startModelBatchBoundaryTrace(file: string) {
@@ -25,6 +30,19 @@ export function startModelBatchBoundaryTrace(file: string) {
   const mark = (event: Boundary) => appendFileSync(file, JSON.stringify({
     event, elapsedMs: performance.now() - start,
   }) + '\n');
+  let observingAnswer = false;
+  Reflect.defineProperty(globalThis, Symbol.for('actql.test.checkpoint-answer-timing'), {
+    value(stage: string) {
+      if (!observingAnswer || !checkpointAnswerStages.has(stage)) return () => {};
+      const entered = performance.now();
+      return () => {
+        const ended = performance.now();
+        appendFileSync(file, JSON.stringify({
+          event: 'checkpoint-answer-stage', stage, elapsedMs: ended - start, durationMs: ended - entered,
+        }) + '\n');
+      };
+    },
+  });
   mark('child-start');
 
   function observeProvider(server: Server, port: number) {
@@ -69,5 +87,9 @@ export function startModelBatchBoundaryTrace(file: string) {
     mark('provider-listening');
   }
 
-  return {mark, observeProvider};
+  return {mark(event: Boundary) {
+    if (event === 'answer-2-start') observingAnswer = true;
+    if (event === 'answer-2-end') observingAnswer = false;
+    mark(event);
+  }, observeProvider};
 }
