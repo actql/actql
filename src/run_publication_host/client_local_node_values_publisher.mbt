@@ -15,7 +15,6 @@ pub struct ClientLocalNodeValuesPublicationOriginal {
   priv binding : String
   priv account : ClientLocalNodePolicyAccount
   priv policy_digest : String
-  priv retained_source : PreparedClientProgram?
   priv model_compiled : ClientCompiledRun?
 }
 
@@ -24,20 +23,12 @@ pub fn ClientLocalNodeValuesFirstWrite::publication_original(
   self : Self,
 ) -> ClientLocalNodeValuesPublicationOriginal {
   let first = self.original
-  let prepared = match (first.captured_task_materials, first.infer_materials) {
-    (Some(task), _) => Some(task.compiled.owner)
-    (_, Some(model)) if prepared_client_has_checked_sources(
-        model.compiled.owner,
-      ) => Some(model.compiled.owner)
-    _ => None
-  }
   {
     request: first.request,
     definition: first.definition,
     binding: self.publication.body,
     account: self.account,
     policy_digest: @sha.hex_bytes(self.policy_digest),
-    retained_source: prepared,
     model_compiled: first.infer_materials.map(model => model.compiled),
   }
 }
@@ -49,7 +40,7 @@ pub fn ClientLocalNodeValuesPendingStart::retained_values_publication(
 ) -> ClientLocalNodeValuesPublicationOriginal? {
   let (row, _) = saved.run()
   guard self.is_restored_values() &&
-    self.companion is Compiled(compiled) &&
+    self.companion is Compiled(_) &&
     row.key == self.run.key &&
     row.revision == self.run.revision &&
     row.body == self.run.body else {
@@ -61,7 +52,6 @@ pub fn ClientLocalNodeValuesPendingStart::retained_values_publication(
     binding: self.publication.body,
     account: self.account,
     policy_digest: @sha.hex_bytes(saved.policy.body_digest),
-    retained_source: self.source_original.map(_ => compiled.owner),
     model_compiled: None,
   })
 }
@@ -143,11 +133,6 @@ pub fn ClientLocalSavedRunOriginal::direct_model_publication(
         binding: selected.body,
         account: installed.account,
         policy_digest: @sha.hex_bytes(self.policy.body_digest),
-        retained_source: if source_backed {
-          Some(compiled.owner)
-        } else {
-          None
-        },
         model_compiled: Some(compiled),
       },
       retention,
@@ -414,46 +399,6 @@ pub fn ClientEffectCaptureOriginal::install_publisher(
     current,
     fact => fact.stage == "request" && authorize(fact),
   ).map(@publication.PublicationPublisherPort::for_retained_effect_capture)
-}
-
-///|
-/// Use the same publisher and live Account with the resumed Run's accepted
-/// Store binding.
-pub fn ClientEffectDispatchReceiptSet::install_resumed_effect_publisher(
-  self : Self,
-  installed : ClientLocalNodeValuesInstalledPolicy,
-  store : ClientLocalPublicationStoreOriginal,
-  request : @publication.PublicationContract,
-  attempt : @publication.PublicationContract,
-  principal : String,
-  connection : String,
-  read_account : () -> @authorization.AdmittedAccountConfiguration?,
-  current : () -> Bool,
-) -> Result[
-  @publication.PublicationPublisherPort,
-  @publication.PublicationPublisherIssue,
-] {
-  guard self.original.current is Some((_, (run, _, _))) &&
-    installed.authority_scope_cid ==
-    client_request_authority_scope_cid(run.request) &&
-    run.publication_binding is Some(binding) else {
-    return Err(@publication.ForeignRequest)
-  }
-  install_client_local_node_publisher(
-    run.request,
-    run.definition,
-    binding,
-    installed.account,
-    store,
-    request,
-    attempt,
-    principal,
-    connection,
-    read_account,
-    current,
-    // The resume receipt binds the request. The publisher's current check enforces the live grant.
-    _ => true,
-  )
 }
 
 ///|

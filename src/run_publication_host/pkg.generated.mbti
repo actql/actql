@@ -5474,9 +5474,7 @@ pub struct ClientDirectEffectLedgerPlan {
   // private fields
 }
 pub fn ClientDirectEffectLedgerPlan::bind_original_file_account(Self, ClientEffectAllowedRun, String) -> Result[Self, ClientEffectRowDispatchIssue]
-pub fn ClientDirectEffectLedgerPlan::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows, (ClientTaskPolicyConstructionStage) -> Bool) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
 pub async fn[Issue, Cause] ClientDirectEffectLedgerPlan::drive_http_row(Self, ClientEffectDispatchClaim, ClientDirectEffectHttpJournal[Issue], async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32) -> Result[@effect_application.EffectSendClaim[(Self, ClientDirectEffectHttpOutcome[Cause]), @effect_application.EffectRowAction], ClientDirectEffectHttpIssue[Issue]]
-pub fn ClientDirectEffectLedgerPlan::install_publisher(Self, ClientLocalNodeValuesInstalledPolicy, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 pub fn ClientDirectEffectLedgerPlan::matches_continuation(Self, String) -> Bool
 pub fn ClientDirectEffectLedgerPlan::matches_first_start(Self, ClientRequestIdentity, String, Int64) -> Bool
 pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(Self, String) -> Bool
@@ -5794,10 +5792,7 @@ pub(all) struct ClientEffectDispatchOutcome {
 pub struct ClientEffectDispatchReceiptSet {
   members : Array[@run_publication.PublicationContract]
   outcomes : @run_publication.EffectSetApplyReceiptEvidence
-  // private fields
 }
-pub fn ClientEffectDispatchReceiptSet::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows, (ClientTaskPolicyConstructionStage) -> Bool) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
-pub fn ClientEffectDispatchReceiptSet::install_resumed_effect_publisher(Self, ClientLocalNodeValuesInstalledPolicy, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
 pub(all) enum ClientEffectDispatchWriteIssue[E] {
   DispatchRead(E)
@@ -7899,7 +7894,6 @@ type ClientLocalNodeValuesPublicationBinding
 pub struct ClientLocalNodeValuesPublicationOriginal {
   // private fields
 }
-pub fn ClientLocalNodeValuesPublicationOriginal::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalNodeValuesPublicationOriginal::matches_model_definition(Self, @run_publication.PublicationContract) -> Bool
 pub fn ClientLocalNodeValuesPublicationOriginal::model_journal_original(Self, ClientLocalNodeValuesPublicationBinding) -> ClientLocalNodeModelJournalOriginal?
 

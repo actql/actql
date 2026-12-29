@@ -494,11 +494,6 @@ pub fn ClientClosedModelCheckpointOriginal::publication_original(
     is Ok(retention) else {
     return None
   }
-  let retained_source = if prepared_client_has_checked_sources(compiled.owner) {
-    Some(compiled.owner)
-  } else {
-    None
-  }
   Some(
     (
       {
@@ -507,7 +502,6 @@ pub fn ClientClosedModelCheckpointOriginal::publication_original(
         binding,
         account: installed.account,
         policy_digest,
-        retained_source,
         model_compiled: Some(compiled),
       },
       retention,

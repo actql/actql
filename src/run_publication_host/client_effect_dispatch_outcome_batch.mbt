@@ -548,7 +548,6 @@ fn[E] prepare_effect_ledger_outcomes(
 pub struct ClientEffectDispatchReceiptSet {
   members : Array[@publication.PublicationContract]
   outcomes : @publication.EffectSetApplyReceiptEvidence
-  priv original : ClientEffectClosedOriginal
 }
 
 ///|
@@ -578,7 +577,7 @@ pub fn[E] ClientEffectClosedOriginal::read_dispatch_receipt_set(
     fund,
   ).map(collected => {
     let (members, outcomes, _) = collected
-    { members, outcomes, original: self, }
+    { members, outcomes, }
   })
 }
 

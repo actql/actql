@@ -6,7 +6,6 @@ pub struct ClientDirectEffectLedgerPlan {
   write : ClientJournalPhysicalWritePlan
   priv run_row : ClientJournalPhysicalRow
   priv run : ClientRunJournalEncoding
-  priv policy : String?
   priv binding : String
   priv owner : ClientEffectLedgerOwner
   priv preview_cid : String
@@ -88,7 +87,7 @@ pub fn ClientDirectEffectLedgerPlan::prepare_original_start(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
-  let (run, policy, _) = match
+  let (run, _, _) = match
     read_claimed_effect_waiting_run(
       request,
       definition,
@@ -103,7 +102,7 @@ pub fn ClientDirectEffectLedgerPlan::prepare_original_start(
     return Err(InvalidEffectDispatch)
   }
   prepare_direct_effect_ledger_for_run(
-    before, run, policy, binding, preview, continuation_cid, claims, before_encode,
+    before, run, binding, preview, continuation_cid, claims, before_encode,
   )
 }
 
@@ -111,7 +110,6 @@ pub fn ClientDirectEffectLedgerPlan::prepare_original_start(
 fn prepare_direct_effect_ledger_for_run(
   before : ClientJournalPhysicalRow,
   run : ClientRunJournalEncoding,
-  policy : String?,
   binding : String,
   preview : @publication.EffectPreviewIdentity,
   continuation_cid : String,
@@ -170,7 +168,6 @@ fn prepare_direct_effect_ledger_for_run(
     anchor_cid: owner_cid,
     run_row: before,
     run,
-    policy,
     binding,
     owner,
     preview_cid: subject,
@@ -354,7 +351,7 @@ fn ClientDirectEffectPredecessor::stage_direct_effect_ledger(
   }
   let after_row = { key: before.key, revision: before.revision + 1L, body, }
   prepare_direct_effect_ledger_for_run(
-    after_row, after, policy, binding, preview, continuation_cid, claims, fund,
+    after_row, after, binding, preview, continuation_cid, claims, fund,
   ).map(prepared => {
     let mutations = Array::from_iter(prepared.write.mutations.iter())
     mutations.push(archived_locator)
@@ -887,7 +884,6 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
           anchor_cid,
           run_row,
           run,
-          policy: Some(self.run_policy_wire),
           binding,
           owner,
           preview_cid,
@@ -1363,53 +1359,6 @@ fn[E] read_direct_effect_capture_identity(
     }
     Ok((anchor, original.effect_preview_cid))
   })
-}
-
-///|
-pub fn ClientDirectEffectLedgerPlan::install_publisher(
-  self : Self,
-  installed : ClientLocalNodeValuesInstalledPolicy,
-  store : ClientLocalPublicationStoreOriginal,
-  request : @publication.PublicationContract,
-  attempt : @publication.PublicationContract,
-  principal : String,
-  connection : String,
-  read_account : () -> @authorization.AdmittedAccountConfiguration?,
-  current : () -> Bool,
-) -> Result[
-  @publication.PublicationPublisherPort,
-  @publication.PublicationPublisherIssue,
-] {
-  guard installed.authority_scope_cid ==
-    client_request_authority_scope_cid(self.run.request) else {
-    return Err(@publication.ForeignRequest)
-  }
-  install_client_local_node_publisher(
-    self.run.request,
-    self.run.definition,
-    self.binding,
-    installed.account,
-    store,
-    request,
-    attempt,
-    principal,
-    connection,
-    read_account,
-    current,
-    _ => true,
-  )
-}
-
-///|
-pub fn ClientDirectEffectLedgerPlan::captured_result_retention(
-  self : Self,
-  rows : @publication.PublicationCommitStoreRows,
-  fund : (ClientTaskPolicyConstructionStage) -> Bool,
-) -> Result[
-  ClientJournalPhysicalMutation?,
-  @publication.CommittedPublicationIssue,
-] {
-  captured_effect_result_retention(self.run, self.policy, rows, fund)
 }
 
 ///|
