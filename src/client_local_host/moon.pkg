@@ -91,6 +91,7 @@ import {
 } for "wbtest"
 
 options(
+  "native-stub": [ "inventory_diagnostic_only.c" ],
   targets: {
     "preparation_request_whole_source_js_wbtest.mbt": [ "js" ],
     "whole_serialization_row_bounds_js_wbtest.mbt": [ "js" ],

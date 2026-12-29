@@ -49,6 +49,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     preview._retained_sources.length() == proposals.members.length() &&
     preview._retained_local_sources.is_empty() &&
     preview._retained_captured_sources.is_empty() else {
+    @local.inventory_decision_probe({
+      "stage": "guard-L52",
+      "closedType": "DependencyInventoryUnavailable",
+    })
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
   let prepared = first.materials.prepared
@@ -62,6 +66,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
       ) &&
       direct._retained_values_publication is Some(publication) &&
       !proposals.members.is_empty() else {
+      @local.inventory_decision_probe({
+        "stage": "guard-L65",
+        "closedType": "DependencyInventoryUnavailable",
+      })
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     let mut selected = None
@@ -71,6 +79,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
           artifact, publication,
         )
         is Some(scope) else {
+        @local.inventory_decision_probe({
+          "stage": "guard-L74",
+          "closedType": "DependencyInventoryUnavailable",
+        })
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
       selected = Some(scope)
@@ -83,6 +95,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     limits.max_admission_nodes,
     limits.max_admission_depth,
   ).unwrap_or_else(() => {
+    @local.inventory_decision_probe({
+      "stage": "guard-L86",
+      "closedType": "DependencyInventoryUnavailable",
+    })
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   })
   construction
@@ -96,6 +112,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   // already owns the one policy body retained at original Run acceptance.
   let values_policy = if values_scope is Some(_) {
     guard values_installation is Some(_) else {
+      @local.inventory_decision_probe({
+        "stage": "guard-L99",
+        "closedType": "DependencyInventoryUnavailable",
+      })
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     values_installation
@@ -148,6 +168,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     guard !units.is_empty() &&
       proposals._retained_direct_source_manifests.length() == units.length() &&
       proposals.import_observations.length() == units.length() else {
+      @local.inventory_decision_probe({
+        "stage": "guard-L151",
+        "closedType": "DependencyInventoryUnavailable",
+      })
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     // One combined scope plus a Manifest, observation and at most one
@@ -161,10 +185,18 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
           entry.index,
         )
         is Some(result) else {
+        @local.inventory_decision_probe({
+          "stage": "guard-L164",
+          "closedType": "DependencyInventoryUnavailable",
+        })
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
       if is_producer(result) {
         guard entry._retained_dependency is Some(capture) else {
+          @local.inventory_decision_probe({
+            "stage": "guard-L168",
+            "closedType": "DependencyInventoryUnavailable",
+          })
           raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
         }
         entries += @host.client_effect_dependency_capture_body_count(capture).to_int64()
@@ -175,6 +207,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     guard entry._retained_artifact is Some(artifact) &&
       entry._retained_dependency is Some(capture) &&
       @host.client_effect_dependency_capture_matches_artifact(capture, artifact) else {
+      @local.inventory_decision_probe({
+        "stage": "guard-L178",
+        "closedType": "DependencyInventoryUnavailable",
+      })
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     entries += @host.client_effect_dependency_capture_body_count(capture).to_int64()
@@ -206,6 +242,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   // The existing group owns the parallel Host vectors plus admission, graph
   // and envelope geometry. Count the actual candidates before copying them.
   if entries > 2147483647L - proposals.members.length().to_int64() {
+    @local.inventory_decision_probe({
+      "stage": "guard-L209",
+      "closedType": "DependencyInventoryUnavailable",
+    })
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
   let request = first.request
@@ -220,6 +260,11 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     ) {
     Ok(_) => ()
     Err(issue) => {
+      @local.inventory_decision_probe({
+        "stage": "initial_reservation",
+        "closedType": "DependencyReservationUnavailable",
+        "managed": native_local_effect_dependency_inventory_detail(issue),
+      })
       report(Managed(issue))
       raise NativeLocalEffectPreviewIssue::DependencyReservationUnavailable
     }
@@ -329,11 +374,19 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
           entry.index,
         )
         is Some(result) else {
+        @local.inventory_decision_probe({
+          "stage": "guard-L332",
+          "closedType": "DependencyInventoryUnavailable",
+        })
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
       if is_producer(result) {
         guard entry.artifact is Some(artifact) &&
           entry._retained_dependency is Some(capture) else {
+          @local.inventory_decision_probe({
+            "stage": "guard-L337",
+            "closedType": "DependencyInventoryUnavailable",
+          })
           raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
         }
         originals.push(artifact)
@@ -373,6 +426,17 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     ) {
     Ok(inventory) => preview._retained_dependency_inventory = Some(inventory)
     Err(issue) => {
+      let (retained, execution) = @local.inventory_probe_ledger_remaining(run)
+      @local.inventory_decision_probe({
+        "stage": "final_prepare",
+        "closedType": "DependencyInventoryPreparation",
+        "managed": native_local_effect_dependency_inventory_detail(issue),
+        "entries": Json::number(entries.to_double()),
+        "wires": Json::number(wires.length().to_double()),
+        "roots": Json::number(roots.length().to_double()),
+        "retainedRemaining": Json::number(retained.to_double()),
+        "executionRemaining": Json::number(execution.to_double()),
+      })
       report(Managed(issue))
       raise NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(issue)
     }

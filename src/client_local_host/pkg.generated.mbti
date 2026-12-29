@@ -1186,6 +1186,10 @@ pub fn installed_whole_source_read_capacity_matches(ClientInstalledSourceRead, C
 
 pub fn installed_whole_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, Int32) -> ClientInstalledPendingSourceSlot?
 
+pub fn inventory_decision_probe(@json.Json) -> Unit
+
+pub fn inventory_probe_ledger_remaining(ClientInstalledManagedRun) -> (Int64, Int64)
+
 pub fn issue_funded_capture_authoring_context(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32, (Int64, Int64) -> Bool) -> Result[@run_publication.RunEvidenceValue, @run_publication_host.ClientAuthoringContextIssue]?
 
 pub fn issue_installed_effect_captured_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @execution_query.CapturedInputSource, String, String, String, String, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]

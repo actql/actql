@@ -456,7 +456,26 @@ fn prepare_funded_effect_dependency_inventory(
           bodies, roots, 2147483647, max_depth, work,
         ) {
         Ok(value) => Ok(Prepared(value))
-        Err(_) => Err(Unsupported)
+        Err(issue) => {
+          let name = match issue {
+            InvalidLimits => "InvalidLimits"
+            EntryLimit => "EntryLimit"
+            ByteLimit => "ByteLimit"
+            ReferenceLimit => "ReferenceLimit"
+            DepthLimit => "DepthLimit"
+            DuplicateIdentity => "DuplicateIdentity"
+            MissingDependency => "MissingDependency"
+            WrongDependencyKind => "WrongDependencyKind"
+            DependencyCycle => "DependencyCycle"
+            UnusedDependency => "UnusedDependency"
+            InvalidBody => "InvalidBody"
+          }
+          inventory_decision_probe({
+            "stage": "dependency_graph",
+            "closedType": name,
+          })
+          Err(Unsupported)
+        }
       }
     }) {
     Ok(Prepared(value)) => value
