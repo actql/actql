@@ -132,39 +132,6 @@ pub fn open_source_free_local_retained_host(
 }
 
 ///|
-/// The same installed compute Host can receive a verified physical capture.
-/// The caller must retain the acquisition owner through the last consumer.
-pub fn open_captured_local_host(
-  prepared : @publication_host.PreparedClientProgram,
-  source : @query.CapturedInputSource,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fixed_ms : Int64,
-  per_row_ms : Int64,
-  per_wire_byte_ms : Int64,
-  per_pair_ms : Int64,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ] = _ => [],
-) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
-  open_checked_local_host(
-    prepared,
-    Some(source),
-    installed_contracts,
-    values_body,
-    fixed_ms,
-    per_row_ms,
-    per_wire_byte_ms,
-    per_pair_ms,
-    fragment_body~,
-    ordered_body~,
-    provider_factory~,
-  )
-}
-
-///|
 /// Keep a verified acquisition bound to the checked retained Compute Host.
 /// The acquisition owner must outlive every consumer of its captured source.
 pub fn open_captured_local_retained_host(
@@ -197,36 +164,6 @@ pub fn open_captured_local_retained_host(
     provider_factory~,
     retained_output=true,
     requirements~,
-  )
-}
-
-///|
-/// Keep single captured input and Compute on their original acquisition ledger.
-pub fn open_captured_local_host_on_ledger(
-  prepared : @publication_host.PreparedClientProgram,
-  source : @query.CapturedInputSource,
-  ledger : @resources.Ledger,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ] = _ => [],
-) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
-  open_checked_local_host(
-    prepared,
-    Some(source),
-    installed_contracts,
-    values_body,
-    1L,
-    0L,
-    0L,
-    0L,
-    fragment_body~,
-    ordered_body~,
-    provider_factory~,
-    acquisition_ledger=Some(ledger),
   )
 }
 
@@ -310,7 +247,6 @@ fn open_checked_local_host(
     @local.ManagedProvider,
   ] = _ => [],
   retained_output~ : Bool = false,
-  captured_sources~ : Array[(Int32, @query.CapturedInputSource)] = [],
   acquisition_ledger~ : @resources.Ledger? = None,
   opened_run~ : @strategy.CapturedDAG? = None,
   requirements~ : ClientLocalRequirements? = None,
@@ -336,7 +272,6 @@ fn open_checked_local_host(
   if opened_run is Some(run) &&
     (
       source is Some(_) ||
-      !captured_sources.is_empty() ||
       acquisition_ledger is Some(_) ||
       !physical_equal(
         @strategy.captured_dag_graph(run),
@@ -354,7 +289,6 @@ fn open_checked_local_host(
         ) ||
         (original.capacity_plan.graph_offset == 0 && source is Some(_)) ||
         (original.capacity_plan.graph_offset == 1 && source is None) ||
-        !captured_sources.is_empty() ||
         opened_run is Some(_) ||
         !retained_output {
         return None
@@ -363,7 +297,6 @@ fn open_checked_local_host(
     }
     (None, Some(value)) => {
       if source is Some(_) ||
-        !captured_sources.is_empty() ||
         opened_run is Some(_) ||
         !installed_source_free_preparation_matches(
           value,
@@ -392,16 +325,6 @@ fn open_checked_local_host(
   }
   let first_compute = if opened_run is Some(run) {
     @strategy.graph_captured_prefix(@strategy.captured_dag_graph(run))
-  } else if !captured_sources.is_empty() {
-    if source is Some(_) ||
-      captured_sources.length() !=
-      @strategy.graph_captured_prefix(
-        @publication_host.prepared_client_graph(prepared),
-      ) ||
-      acquisition_ledger is None {
-      return None
-    }
-    captured_sources.length()
   } else if source is None {
     0
   } else {
@@ -490,12 +413,6 @@ fn open_checked_local_host(
   }
   let opened = if opened_run is Some(run) {
     Ok(run)
-  } else if !captured_sources.is_empty() {
-    @strategy.open_multi_captured_dag(
-      @publication_host.prepared_client_graph(prepared),
-      captured_sources,
-      acquisition_ledger.unwrap(),
-    ).map_err(issue => @publication_host.ClientRunOpenIssue::Run(issue))
   } else {
     match source {
       None =>
@@ -777,70 +694,5 @@ fn configure_client_local_run(
   }
   bind_client_local_configuration(
     run, original, fixed_ms, per_row_ms, per_wire_byte_ms, per_pair_ms,
-  )
-}
-
-///|
-/// Two independent captures enter the same existing Local Compute owner.
-/// Their exact NativePhysical holdings remain in the supplied Run ledger.
-pub fn open_multi_captured_local_host(
-  prepared : @publication_host.PreparedClientProgram,
-  sources : Array[(Int32, @query.CapturedInputSource)],
-  ledger : @resources.Ledger,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ] = _ => [],
-) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
-  open_checked_local_host(
-    prepared,
-    None,
-    installed_contracts,
-    values_body,
-    1L,
-    0L,
-    0L,
-    0L,
-    fragment_body~,
-    ordered_body~,
-    provider_factory~,
-    captured_sources=sources,
-    acquisition_ledger=Some(ledger),
-  )
-}
-
-///|
-/// Two captured inputs use their original ledger and retained Relation output.
-/// No second acquisition or Compute owner is created for the output mode.
-pub fn open_multi_captured_local_retained_host(
-  prepared : @publication_host.PreparedClientProgram,
-  sources : Array[(Int32, @query.CapturedInputSource)],
-  ledger : @resources.Ledger,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ] = _ => [],
-) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
-  open_checked_local_host(
-    prepared,
-    None,
-    installed_contracts,
-    values_body,
-    1L,
-    0L,
-    0L,
-    0L,
-    fragment_body~,
-    ordered_body~,
-    provider_factory~,
-    retained_output=true,
-    captured_sources=sources,
-    acquisition_ledger=Some(ledger),
   )
 }

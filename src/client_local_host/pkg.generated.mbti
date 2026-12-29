@@ -424,8 +424,6 @@ pub fn client_content_local_provider(@run_publication_host.PreparedClientProgram
 
 pub fn client_effect_content_local_provider(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, recovery? : ClientRetainedContentOutput?, buffer_output? : Bool) -> @local.ManagedProvider?
 
-pub fn client_effect_family_ledger_limits(@run_publication_host.PreparedClientEffectComputation, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Array[@local.ManagedProvider]) -> @physical_resources.LedgerLimits?
-
 pub fn client_effect_local_ledger_limits(@run_publication_host.PreparedClientEffectComputation, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.LedgerLimits?
 
 pub fn client_effect_model_evidence_copy_capacity(Int32, Int32, Int32, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -1236,10 +1234,6 @@ pub fn observe_installed_original_dispatch_failure(ClientOriginalExplanationCapt
 
 pub fn[I] observe_request_capture_transfer(ClientRequestCaptureTransfer[I]) -> Result[ClientInstalledManagedRun?, ClientInstalledManagedRunIssue]
 
-pub fn open_captured_local_host(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, fragment_body? : String?, ordered_body? : String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
-
-pub fn open_captured_local_host_on_ledger(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
-
 pub fn open_captured_local_retained_host(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, fragment_body? : String?, ordered_body? : String?, requirements? : ClientLocalRequirements?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn open_captured_local_retained_host_on_ledger(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, requirements? : ClientLocalRequirements?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
@@ -1269,10 +1263,6 @@ pub fn open_installed_model_whole_source_compute(ClientInstalledManagedRun, Clie
 pub fn[Output] open_local_cooperative_task_scope(@physical_strategy_host.CapturedDAG, () -> Bool, async (Int32) -> Result[Unit, LocalValuesExecutionIssue] noraise, () -> Output, () -> Bool, execute_immediate? : (Int32) -> Result[Unit, LocalValuesExecutionIssue], prepare_advance? : (Int32) -> Result[((Int32) -> Result[LocalValuesComputeTurn, LocalValuesExecutionIssue])?, LocalValuesExecutionIssue]) -> LocalValuesTaskExecutionScope[Output]
 
 pub fn open_local_materializing_tasks(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool) -> LocalValuesTaskExecutionScope[() -> Bool]
-
-pub fn open_multi_captured_local_host(@run_publication_host.PreparedClientProgram, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
-
-pub fn open_multi_captured_local_retained_host(@run_publication_host.PreparedClientProgram, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, ClientInstalledSequenceContracts, String, String?, String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn open_retained_effect_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32, () -> Bool, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
@@ -1311,8 +1301,6 @@ pub fn prepare_client_acquired_serialization_prefix(@run_publication_host.Prepar
 pub fn prepare_client_composed_infer_prefix(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
 
 pub fn prepare_client_composed_infer_suffix(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
-
-pub fn prepare_client_effect_family_capture_ledger(@run_publication_host.PreparedClientEffectComputation, ClientInstalledCaptureCapacity, Int64, Int64, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Array[@local.ManagedProvider]) -> @physical_resources.Ledger?
 
 pub fn prepare_client_effect_infer_prefix(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
 
@@ -1665,8 +1653,6 @@ pub fn[I] prepare_request_terminal_serialization_plan(ClientRequestPreparation[I
 pub fn[I, E] prepare_request_whole_file_first_journal_rows(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientLocalRunPolicyOriginal, Double, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalBodyTarget) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64, Int64) -> Result[Unit, E], @run_publication_host.ClientRunPolicyCollectionFunding, (Int64, Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], (Int64, Int64) -> Result[Unit, E], stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])?, definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, indexed_store? : Bool) -> Result[@run_publication_host.ClientCapturedTaskFirstRunRows, @run_publication_host.ClientRunJournalAppendIssue[E]]
 
 pub fn[I] prepare_request_whole_file_module(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I], @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, Int64, Int64, manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], dispatch_materials? : ClientCapturedTaskMaterialsSelection?) -> Result[ClientInstalledWholeSourceCapacity, ClientRequestWholeFileModuleIssue]
-
-pub fn prepare_serialization_captured_ledger(@run_publication_host.PreparedClientProgram, Int32, ClientInstalledCaptureCapacity, Int64, Int64, Int64, Int64, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 
 pub fn prepare_single_captured_local_installed_ledger(@run_publication_host.PreparedClientProgram, ClientInstalledCaptureCapacity, Int64, Int64, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 

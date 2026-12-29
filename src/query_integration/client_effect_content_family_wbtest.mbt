@@ -67,10 +67,57 @@ test "Content family advances actual generation inside the original Relation cha
       let cancelled = Ref(false)
       let closes = Ref(0)
       let enter_attempt : Ref[() -> Bool] = Ref(fn() { false })
-      let family = @client_local_host.client_effect_content_local_provider(
+      let manifests = @publication_host.admit_client_compilation_manifests(
+        @environment.compiler_grammar_manifest_wire(),
+        @environment.compiler_barrier_contract_manifest_wire(),
+        100000,
+        10000,
+        100,
+      ).unwrap()
+      let policy = @publication_host.admit_source_free_result_policy_body(
+        "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563",
+        "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
+        10000, 1000, 20,
+      ).unwrap()
+      let compilation = @publication_host.issue_prepared_client_effect_compilation(
         prepared,
-        1,
-        serialization_step,
+        manifests,
+        @publication_host.client_standard_values_sequence_limits(),
+        1000,
+        10000,
+        1000000,
+        100000,
+        100,
+        source_free_policy=Some(policy),
+      ).unwrap()
+      let authority_scope = native_publication_cid(
+        "effect-content-family-authority",
+      )
+      let intent = native_publication_cid("effect-content-family-intent")
+      let execution_context = native_publication_cid(
+        "effect-content-family-context",
+      )
+      let host_policy = native_publication_cid("effect-content-family-policy")
+      let request_id = "effect-content-family"
+      let expires = "2027-01-01T00:00:00.000Z"
+      let allowed = @publication_host.issue_client_effect_allowed_run(
+        compilation, execution_context, host_policy, expires,
+      ).unwrap()
+      let definition = @publication_host.issue_client_effect_run_definition(
+        allowed, request_id, "original", "2026-10-26T00:00:00.000Z", expires,
+      ).unwrap()
+      let compiled = @publication_host.client_effect_allowed_serialization_run(
+        allowed,
+      ).unwrap()
+      let component = @publication_host.client_compiled_run_serialization(
+        compiled,
+      ).unwrap()
+      let content = @client_local_host.prepare_installed_effect_content(
+        prepared,
+        compiled,
+        compilation,
+        definition,
+        component,
         registry,
         values,
         fragment,
@@ -112,7 +159,7 @@ test "Content family advances actual generation inside the original Relation cha
         dispatch.local_execution,
         dispatch.guards,
         sequences[1],
-        family=[family],
+        family=[@client_local_host.installed_effect_content_provider(content)],
       ).unwrap()
       let capacity = @local_connector.managed_provider_capacity(
         provider,
@@ -120,52 +167,63 @@ test "Content family advances actual generation inside the original Relation cha
       ).unwrap()
       let retained = @execution.execution_capacity_retained_bytes(capacity)
       let executing = @execution.execution_capacity_execution_bytes(capacity)
-      let inventory = @client_local_host.client_effect_family_ledger_limits(
-        prepared,
-        registry,
-        values,
-        fragment,
-        ordered,
-        dispatch.local_execution,
-        dispatch.guards,
-        [family],
-      ).unwrap()
-      assert_eq(inventory.attempts, 2)
-      assert_eq(inventory.holdings, 2)
-      assert_true(inventory.retained_bytes > retained)
-      assert_true(inventory.execution_bytes >= executing)
+      let prepare_plan = (
+        owner : @publication_host.PreparedClientEffectComputation,
+        selection : @client_local_host.ClientInstalledEffectContentPreparation?,
+      ) => {
+        let request = @publication_host.prepare_client_effect_request_identity(
+          owner, authority_scope, request_id, intent,
+        ).unwrap()
+        let demand = @client_local_host.prepare_installed_effect_operation_demand(
+          owner,
+          1,
+          "save",
+          [
+            @client_local_host.prepare_installed_effect_operation_extent(
+              "content-family-fixture",
+              @execution.execution_capacity(1L, 1L).unwrap(),
+              0L,
+              false,
+            ).unwrap(),
+          ],
+          [],
+        ).unwrap()
+        @client_local_host.prepare_installed_effect_managed_source_plan(
+          owner,
+          request,
+          [],
+          "",
+          "",
+          [],
+          [],
+          registry,
+          values,
+          fragment,
+          ordered,
+          [demand],
+          provider_factory=_ => [],
+          content=selection,
+          runtime_admission=true,
+        )
+      }
+      let plan = prepare_plan(prepared, Some(content)).unwrap()
+      let inventory = @client_local_host.prepared_installed_effect_managed_requirements(
+        plan,
+      )
+      assert_eq(inventory[1], 2L)
+      assert_eq(inventory[2], 2L)
+      assert_true(inventory[4] > retained)
+      assert_true(inventory[5] >= executing)
+      assert_true(prepare_plan(prepared, None) is Err(Unsupported))
+      let foreign = effect_serialization_prefix_fixture(preserve~)
+      assert_true(
+        prepare_plan(foreign, Some(content)) is Err(ForeignOriginal),
+        msg="equal serialized Programs do not share their checked owner",
+      )
       assert_eq(
         selected.length(),
         0,
         msg="capacity preparation must not enter Compute or allocate a Store",
-      )
-      assert_true(
-        @client_local_host.client_effect_family_ledger_limits(
-          prepared,
-          registry,
-          values,
-          fragment,
-          ordered,
-          dispatch.local_execution,
-          dispatch.guards,
-          [],
-        )
-        is None,
-      )
-      let foreign = effect_serialization_prefix_fixture()
-      assert_true(
-        @client_local_host.client_effect_family_ledger_limits(
-          foreign,
-          registry,
-          values,
-          fragment,
-          ordered,
-          dispatch.local_execution,
-          dispatch.guards,
-          [family],
-        )
-        is None,
-        msg="equal serialized Programs do not share their checked owner",
       )
       let short = @resources.create_ledger({
         planning_work: 0,
