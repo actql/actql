@@ -294,13 +294,14 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.deepEqual(journal(), finished);
   };
   assertNoAdditionalWork();
-  const classified = await cli('cold-classified', ['result', state.run_id, '--result', 'classified', '--format', 'json']);
+  // The adopted stdout selection admits JSON Lines for these Results.
+  const classified = await cli('cold-classified', ['result', state.run_id, '--result', 'classified', '--format', 'jsonl']);
   assert.equal(classified.code, 0);
-  assert.deepEqual(JSON.parse(classified.stdout), expectedClassified);
+  assert.deepEqual(classified.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expectedClassified);
   assertNoAdditionalWork();
-  const result = await cli('cold-result', ['result', state.run_id, '--result', 'updates', '--format', 'json']);
+  const result = await cli('cold-result', ['result', state.run_id, '--result', 'updates', '--format', 'jsonl']);
   assert.equal(result.code, 0);
-  assert.deepEqual(JSON.parse(result.stdout), expectedUpdates);
+  assert.deepEqual(result.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expectedUpdates);
   assert.equal(new Set([submitted.pid, resumed.pid, applied.pid, cold.pid, classified.pid, result.pid]).size, 6);
   assertNoAdditionalWork();
 }
