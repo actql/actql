@@ -8,14 +8,14 @@ priv struct RowCaptureResidual {
 }
 
 ///|
-fn RowCaptureResidual::failure(
-  self : Self,
-  issue : @connector.FixedComputeIssue,
+fn row_residual_failure(
+  workspace : @local.QueryResidualWorkspace,
+  fallback : RowHostIssue,
 ) -> RowHostIssue {
-  match self.workspace.refusal() {
-    Some((_, Some(refusal))) => PhysicalCapacity(refusal)
+  match workspace.refusal() {
+    Some((_, Some(refusal))) => ResidualCapacity(refusal)
     Some((failure, None)) => Physical(failure)
-    None => Residual(issue)
+    None => fallback
   }
 }
 
@@ -71,22 +71,19 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
     owner.reservation,
     original_execution - original_retained,
   )
-  let execution_limits = if owner.provider_capacity is Some(_) {
-    let entries = match
-      fund_measured_query_workspace(
-        run,
-        receipt,
-        execution_limits.rows.operation_entries,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    {
-      ..execution_limits,
-      rows: { ..execution_limits.rows, operation_entries: entries, },
-    }
-  } else {
-    execution_limits
+  let entries = match
+    fund_measured_query_workspace(
+      run,
+      workspace,
+      receipt,
+      execution_limits.rows.operation_entries,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let execution_limits = {
+    ..execution_limits,
+    rows: { ..execution_limits.rows, operation_entries: entries, },
   }
   let execution = match
     @local.prepare_query_residual_execution(
@@ -108,7 +105,8 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
     Ok(value) => value
     Err(Guard(issue)) => return Err(Residual(@connector.Guard(issue)))
     Err(Input(_)) => return Err(Residual(@connector.InputUnavailable))
-    Err(Local(issue)) => return Err(Residual(issue))
+    Err(Local(issue)) =>
+      return Err(row_residual_failure(workspace, Residual(issue)))
   }
   run.residual = Some({ receipt, execution, workspace, })
   Ok(())
@@ -139,19 +137,23 @@ fn row_query_key_workspace_entries(
 ///|
 fn fund_measured_query_workspace(
   run : RowRun,
+  workspace : @local.QueryResidualWorkspace,
   receipt : @query.QueryReceipt,
   original_entries : Int32,
 ) -> Result[Int32, RowHostIssue] {
-  guard run.physical is Some(physical) &&
-    physical.provider_capacity is Some(_) &&
-    physical.cleanup_confirmed is Some(_) else {
-    return Err(InvalidState)
-  }
   let rows = @query.query_receipt_rows(receipt)
   let count = @execution.captured_row_count(rows)
   // Validation and residual binding reuse this workspace. Binding holds a
   // logical root per admitted row beside the ordinary operation cursors.
-  guard count <= 2147483647 - original_entries &&
+  // Only roots borrowed from the same bound response overlap its cleanup.
+  // Key validation always uses the actual receipt, even without a provider.
+  let borrowed = if run.response_borrowed &&
+    run.physical is Some({ cleanup_confirmed: Some(_), .. }) {
+    count
+  } else {
+    0
+  }
+  guard borrowed <= 2147483647 - original_entries &&
     row_query_key_workspace_entries(
       count,
       @execution.captured_input_validation_key_width(rows),
@@ -160,7 +162,7 @@ fn fund_measured_query_workspace(
     is Some(validation) else {
     return Err(Physical(InvalidLimits))
   }
-  let entries = Int32::max(validation, original_entries + count)
+  let entries = Int32::max(validation, original_entries + borrowed)
   if entries == original_entries {
     return Ok(entries)
   }
@@ -170,41 +172,14 @@ fn fund_measured_query_workspace(
       (entries - original_entries).to_int64(),
       1,
     )
-    is Some(extra) &&
-    @execution.checked_preparation_add_product(
-      physical.execution_scratch,
-      extra,
-      1L,
-    )
-    is Some(scratch) else {
+    is Some(extra) else {
     return Err(Physical(InvalidLimits))
   }
-  let (retained, execution) = match
-    @resources.reservation_capacity_amounts(
-      physical.ledger,
-      physical.reservation,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Physical(issue))
-  }
-  guard @execution.checked_preparation_add_product(execution, extra, 1L)
-    is Some(execution) else {
-    return Err(Physical(InvalidLimits))
-  }
-  // This is construction workspace on the current reader's reservation.
-  // Retain it through the existing response and cleanup acknowledgement.
-  match
-    grow_row_run_memory(
-      physical.ledger,
-      physical.reservation,
-      retained,
-      execution,
-    ) {
-    Ok(_) => physical.execution_scratch = scratch
-    Err(issue) => return Err(issue)
-  }
-  if !row_capture_input_live(run, receipt) {
-    return Err(InvalidState)
+  if workspace.reserve_input_roots(extra, () => {
+      row_capture_input_live(run, receipt)
+    })
+    is Err(_) {
+    return Err(row_residual_failure(workspace, InvalidState))
   }
   Ok(entries)
 }
@@ -225,7 +200,7 @@ pub fn advance_row_capture(
     Ok(value) => value
     Err(issue) => {
       abort_row_run(run)
-      return Err(residual.failure(issue))
+      return Err(row_residual_failure(residual.workspace, Residual(issue)))
     }
   }
   let work = match @local.managed_provider_cumulative_work(execution) {
@@ -246,7 +221,7 @@ pub fn advance_row_capture(
     }
     @local.Failed(issue, ..) => {
       abort_row_run(run)
-      Err(residual.failure(issue))
+      Err(row_residual_failure(residual.workspace, Residual(issue)))
     }
     @local.AwaitIo(..) | @local.Stopped(..) | @local.CarrierComplete(_, ..) =>
       Err(InvalidState)

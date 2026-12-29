@@ -89,7 +89,7 @@ fn source_compute_issue_code(
     Dispatch(_) => "dispatch"
     Compute(_) => "compute"
     Export(_) => "export"
-    Capacity(_) => "capacity"
+    ResidualCapacity(_) | Capacity(_) => "capacity"
     ObservationUnrecorded(_) => "observation-unrecorded"
   }
 }

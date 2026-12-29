@@ -433,3 +433,69 @@ test "live value refusal is preserved by both installed Query readers" {
     assert_eq(original.diagnostic().0, "ACTQL_E_EXECUTION_LIMIT")
   }
 }
+
+///|
+#cfg(target="js")
+test "CSV HTTP and DuckDB preserve the same residual one-byte shortfall through return" {
+  let roots = @execution.execution_capacity_inventory_add(
+    0L,
+    CursorRootSlots,
+    2156L,
+    1,
+  ).unwrap()
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 1L,
+    retained_bytes: 1L,
+    execution_bytes: roots,
+  }).unwrap()
+  let reservation = @resources.reserve_attempt(ledger, 1L, 1L, 1L).unwrap()
+  let workspace = @compute_local.query_residual_workspace(
+    ledger, reservation, 0L,
+  )
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    workspace.reserve_input_roots(roots, () => true)
+    is Err(WorkspaceBudgetUnavailable),
+  )
+  guard workspace.refusal() is Some((ExecutionLimit, Some(balance))) else {
+    fail("lost residual balance")
+  }
+  assert_eq(balance.requested, roots)
+  assert_eq(balance.available, roots - 1L)
+  assert_eq(balance.limit, roots)
+  let issue : @rows.RowHostIssue = ResidualCapacity(balance)
+  let broad : @resident.ResidentSourceComputeIssue = ResidualCapacity(balance)
+  let expected = NativeLocalSourceReadFailure::ResidualCapacity(balance).diagnostic()
+  assert_eq(expected.0, "ACTQL_E_EXECUTION_LIMIT")
+  for
+    failure in [
+      native_file_row_failure(issue),
+      native_local_http_source_charge_failure(issue),
+      registered_acquisition_refusal(broad).unwrap(),
+    ] {
+    guard failure is ResidualCapacity(original) else {
+      fail("lost residual cause")
+    }
+    assert_true(physical_equal(original, balance))
+    assert_eq(
+      site_read_work_issue(Some(failure)).response_diagnostic(),
+      Some(expected),
+    )
+  }
+  assert_eq(
+    NativeClientSourceWorkIssue::Work(broad).response_diagnostic(),
+    Some(expected),
+  )
+  assert_true(
+    native_local_http_source_charge_failure(PhysicalCapacity(balance))
+    is HttpResponseLimit,
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  @resources.settle_reservation(ledger, reservation).unwrap()
+  let after = @resources.ledger_usage(ledger)
+  assert_eq(after.reserved_execution_bytes, 0L)
+  assert_eq(after.live_reservations, 0)
+}

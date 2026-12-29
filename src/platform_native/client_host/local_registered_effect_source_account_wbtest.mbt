@@ -342,7 +342,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
   assert_true(
     refusal
     is Err(
-      PhysicalCapacity(
+      ResidualCapacity(
         { dimension: ExecutionLimit, requested, available: 0L, .. },
       ),
     ) &&

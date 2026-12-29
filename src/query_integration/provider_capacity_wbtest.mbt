@@ -485,7 +485,7 @@ test "non-file residual funds the received root on the original reader until cle
       assert_true(
         started
         is Err(
-          PhysicalCapacity(
+          ResidualCapacity(
             { dimension: ExecutionLimit, requested, available, .. },
           ),
         ) &&

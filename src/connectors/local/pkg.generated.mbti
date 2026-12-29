@@ -397,6 +397,7 @@ pub(all) enum QueryResidualPreparationIssue {
 type QueryResidualWorkspace
 pub fn QueryResidualWorkspace::charged(Self) -> Int64
 pub fn QueryResidualWorkspace::refusal(Self) -> (@physical_resources.LedgerIssue, @physical_resources.PublicationByteRefusal?)?
+pub fn QueryResidualWorkspace::reserve_input_roots(Self, Int64, () -> Bool) -> Result[Unit, @execution_relation.WorkspaceGrowthIssue]
 
 // Type aliases
 

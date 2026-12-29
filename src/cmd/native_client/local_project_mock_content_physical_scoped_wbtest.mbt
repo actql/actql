@@ -2551,6 +2551,8 @@ fn native_content_row_issue(issue : @row_host.RowHostIssue) -> String {
     @row_host.Physical(original) => "Physical: " + @debug.to_string(original)
     @row_host.PhysicalCapacity(original) =>
       "Physical capacity: " + @debug.to_string(original)
+    @row_host.ResidualCapacity(original) =>
+      "Residual capacity: " + @debug.to_string(original)
     @row_host.Residual(_) => "Residual"
     @row_host.ResidualWork(_) => "ResidualWork"
     @row_host.InputValidationWork(_) => "InputValidationWork"

@@ -598,7 +598,9 @@ test "configured broad Host uses owned consumer binding with no acquisition data
 ///|
 test "DuckDB Query residual grows only the original settled reservation and returns it after stop" {
   let count = 2156
-  for short in [false, true] {
+  let mut required = 0L
+  for trial in 0..<3 {
+    let short = trial != 0
     let f = broad_issuer_fixture(input_rows=count, output_rows=220)
     let attempt = broad_issued_attempt(f)
     @duckdb_query.admit_duckdb_broad_metadata(
@@ -650,7 +652,11 @@ test "DuckDB Query residual grows only the original settled reservation and retu
       execution_bytes: budget,
     }).unwrap()
     let reservation = @resources.reserve_attempt(ledger, 1L, 1L, budget).unwrap()
-    let base = if short { budget } else { 1L }
+    let base = match trial {
+      0 => 1L
+      1 => budget
+      _ => budget - required + 1L
+    }
     @resources.settle_execution_reservation(
       ledger,
       reservation,
@@ -697,7 +703,17 @@ test "DuckDB Query residual grows only the original settled reservation and retu
         }
         @local_connector.Failed(_, ..) => {
           assert_true(short)
-          assert_true(workspace.refusal() is Some((ExecutionLimit, _)))
+          guard workspace.refusal() is Some((ExecutionLimit, Some(balance))) else {
+            fail("missing residual amount")
+          }
+          assert_true(balance.dimension is ExecutionLimit)
+          assert_eq(balance.limit, budget)
+          if trial == 1 {
+            assert_true(balance.requested > 0L)
+            required = balance.requested
+          } else {
+            assert_eq(balance.requested, balance.available + 1L)
+          }
           break
         }
         _ => fail("expected terminal residual")

@@ -18,6 +18,7 @@ pub(all) enum RowHostIssue {
   SourceEvidence(RowSourceEvidenceIssue)
   Physical(@resources.LedgerIssue)
   PhysicalCapacity(@resources.PublicationByteRefusal)
+  ResidualCapacity(@resources.PublicationByteRefusal)
   Residual(@connector.FixedComputeIssue)
   ResidualWork(@local.ManagedProviderWorkIssue)
   InputValidationWork(@bounded.Issue)

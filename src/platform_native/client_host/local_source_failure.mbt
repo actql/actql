@@ -5,6 +5,7 @@ pub enum NativeLocalSourceReadFailure {
   FileFilesystem(@filesystem.NativeFilesystemIssue)
   FileResponse(@row_file.NativeRelationFileIssue)
   FileCapacity(@resources.PublicationByteRefusal)
+  ResidualCapacity(@resources.PublicationByteRefusal)
   FileReadLimit(@resources.LedgerIssue)
   CsvResponse(@rows.LocalCsvPageIssue)
   HttpStatus(Int32)
@@ -45,6 +46,10 @@ fn NativeClientSourceWorkIssue::file_read_failure(
 ) -> NativeLocalSourceReadFailure? {
   match self {
     RelationFile(Filesystem(issue)) => Some(FileFilesystem(issue))
+    RelationFile(
+      Row(ResidualCapacity(refusal))
+      | ManagedRead(Acquisition(ResidualCapacity(refusal))),
+    ) => Some(ResidualCapacity(refusal))
     RelationFile(Row(PhysicalCapacity(refusal))) => Some(FileCapacity(refusal))
     RelationFile(
       Row(Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue))
@@ -89,6 +94,7 @@ fn registered_acquisition_refusal(
   cause : @resident.ResidentSourceComputeIssue,
 ) -> NativeLocalSourceReadFailure? {
   match cause {
+    ResidualCapacity(refusal) => Some(ResidualCapacity(refusal))
     Acquisition(Database(DatabaseOpen(_) | Query(_)))
     | CooperativeAcquisition(
       Binding(Database(DatabaseOpen(_) | Query(_)))
@@ -130,7 +136,12 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "ACTQL_E_SOURCE_READ_UNAVAILABLE",
         native_local_file_filesystem_refusal(),
       )
-    FileCapacity(refusal) => {
+    FileCapacity(refusal) | ResidualCapacity(refusal) => {
+      let owner = if self is ResidualCapacity(_) {
+        "Source residual"
+      } else {
+        "Declared File"
+      }
       let dimension = if refusal.dimension is RetentionLimit {
         "retained_bytes"
       } else {
@@ -138,7 +149,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       }
       (
         "ACTQL_E_EXECUTION_LIMIT",
-        "Declared File capacity exceeded: \{dimension} limit (requested \{refusal.requested} additional bytes, \{refusal.available} bytes available, limit \{refusal.limit} bytes)",
+        "\{owner} capacity exceeded: \{dimension} limit (requested \{refusal.requested} additional bytes, \{refusal.available} bytes available, limit \{refusal.limit} bytes)",
       )
     }
     FileReadLimit(issue) => {
@@ -1473,6 +1484,7 @@ fn native_row_residual_failure(
   issue : @rows.RowHostIssue,
 ) -> NativeLocalSourceReadFailure {
   match issue {
+    ResidualCapacity(refusal) => ResidualCapacity(refusal)
     Residual(Execution(Rows(_, LogicalRows(LiveValueLimit)))) =>
       ComputeCapacity("The Source residual exceeded its live value limit")
     Residual(

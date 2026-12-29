@@ -67,8 +67,13 @@ fn ResidentBroadSourceWork::advance(
   match @broad_source.advance_client_broad_residual(self.residual, 128) {
     Ok(false) => return Ok(None)
     Ok(true) => ()
-    Err(_) if self.workspace.refusal() is Some((issue, _)) =>
-      return Err((Capacity(issue), () => self.close()))
+    Err(_) if self.workspace.refusal() is Some((issue, balance)) => {
+      let reason : ResidentSourceComputeIssue = match balance {
+        Some(refusal) => ResidualCapacity(refusal)
+        None => Capacity(issue)
+      }
+      return Err((reason, () => self.close()))
+    }
     Err(issue) =>
       return Err((BroadResidualExecution(issue), () => self.close()))
   }

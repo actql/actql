@@ -653,6 +653,7 @@ async fn NativeClientSourceWork::acquire_checked_slot(
       Acquisition(_)
       | BroadAcquisition(_)
       | BroadResidualExecution(Local(_))
+      | ResidualCapacity(_)
       | CooperativeAcquisition(_)
       | Execution(_) => NativeLocalSourceTaskFailure::Acquisition(Work(issue))
       _ => Progress(Work(issue))

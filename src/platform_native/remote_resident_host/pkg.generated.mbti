@@ -941,6 +941,7 @@ pub(all) enum ResidentSourceComputeIssue {
   Acquisition(@host_native.NativeReadOnlySourceIssue)
   CooperativeAcquisition(@host_native.CooperativeSourceFailure)
   BroadResidualPreparation(@broad_source.ClientBroadResidualPreparationIssue)
+  ResidualCapacity(@physical_resources.PublicationByteRefusal)
   BroadResidualExecution(@broad_source.ClientBroadResidualAdvanceIssue)
   BroadAcquisition(@host.BroadHostIssue)
   Execution(@host_native.NativeAcquisitionFailure)

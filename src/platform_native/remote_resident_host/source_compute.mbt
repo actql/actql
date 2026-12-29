@@ -27,6 +27,7 @@ pub(all) enum ResidentSourceComputeIssue {
   Acquisition(@duckdb_native.NativeReadOnlySourceIssue)
   CooperativeAcquisition(@duckdb_native.CooperativeSourceFailure)
   BroadResidualPreparation(@broad_source.ClientBroadResidualPreparationIssue)
+  ResidualCapacity(@resources.PublicationByteRefusal)
   BroadResidualExecution(@broad_source.ClientBroadResidualAdvanceIssue)
   BroadAcquisition(@duckdb_host.BroadHostIssue)
   Execution(@duckdb_native.NativeAcquisitionFailure)

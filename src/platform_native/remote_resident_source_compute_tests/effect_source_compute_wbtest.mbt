@@ -380,7 +380,7 @@ fn resident_native_effect_open(
         Dispatch(_) => "standard strategy dispatch"
         Compute(_) => "Native Compute open"
         Export(_) => "output export"
-        Capacity(_) => "reservation"
+        ResidualCapacity(_) | Capacity(_) => "reservation"
         ObservationUnrecorded(_) => "observation"
       }
       assert_true(

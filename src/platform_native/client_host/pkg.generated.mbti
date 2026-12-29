@@ -4659,6 +4659,7 @@ pub enum NativeLocalSourceReadFailure {
   FileFilesystem(@filesystem.NativeFilesystemIssue)
   FileResponse(@row_source.NativeRelationFileIssue)
   FileCapacity(@physical_resources.PublicationByteRefusal)
+  ResidualCapacity(@physical_resources.PublicationByteRefusal)
   FileReadLimit(@physical_resources.LedgerIssue)
   CsvResponse(@client_row_source_host.LocalCsvPageIssue)
   HttpStatus(Int32)
