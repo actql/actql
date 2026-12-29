@@ -41,13 +41,14 @@ fn installed_whole_source_input_rows(
 // relations need the admitted execution domain, including later pages.
 priv struct InstalledComputeRows {
   quote : Int32
-  input : Int32
+  intermediate : Int32?
   metered : Int32?
 }
 
 ///|
 fn installed_compute_row_limits(
   owner : ClientLocalSequenceOwner,
+  graph : @strategy.CheckedDAG,
   captures : Array[ClientInstalledCaptureCapacity],
   whole : Iter[@row_source_host.RowInputLimits],
   runtime_admission : Bool,
@@ -80,18 +81,43 @@ fn installed_compute_row_limits(
       max_rows = input
     }
   }
-  { quote: max_rows, input, metered: if meter { Some(input) } else { None }, }
+  // Only an edge produced by Compute can carry more than a Source read.
+  // Its rows are funded as they materialize, not from the initial quote.
+  // Keep the original Source and publication domains independent.
+  let mut intermediate = None
+  if runtime_admission && (meter || !captures.is_empty()) {
+    for index in 0..<@strategy.graph_data_count(graph) {
+      if @strategy.graph_data_at(graph, index) is Some(edge) &&
+        !graph.is_capture_task(@strategy.data_edge_producer(edge)) {
+        intermediate = client_local_materialized_row_ceiling(
+          client_local_resource_policy(),
+        ).filter(bound => bound > input)
+        break
+      }
+    }
+  }
+  {
+    quote: max_rows,
+    intermediate,
+    metered: if meter || intermediate is Some(_) {
+      Some(input)
+    } else {
+      None
+    },
+  }
 }
 
 ///|
 fn installed_capture_rows(
   prepared : @publication_host.PreparedClientProgram,
+  graph : @strategy.CheckedDAG,
   captures : Array[ClientInstalledCaptureCapacity],
   whole : Array[ClientInstalledWholeSourceCapacity],
   runtime_admission : Bool,
 ) -> InstalledComputeRows {
   installed_compute_row_limits(
     Pure(prepared),
+    graph,
     captures,
     whole
     .iter()
@@ -193,6 +219,7 @@ fn prepare_installed_compute_preparation(
       retained_output,
       provider_factory,
       compute_capabilities~,
+      intermediate_rows=rows.intermediate,
     ) {
     Some(value) => value
     None => return Err(Unsupported)

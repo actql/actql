@@ -498,6 +498,7 @@ fn prepare_client_local_configuration(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
+  intermediate_rows~ : Int32? = None,
   work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
   compute_capabilities~ : Array[@connector.CapabilityDescription] = [],
 ) -> ClientPreparedLocalConfiguration? {
@@ -510,10 +511,19 @@ fn prepare_client_local_configuration(
     ) {
     return None
   }
-  // These two existing boundary profiles are projections of the same plan,
-  // not caller-supplied alternative execution or serialization limits.
+  // The configured handoff may carry an intermediate relation. Its internal
+  // transport must never replace the original publication policy.
+  let (imports, exports) = match intermediate_rows {
+    Some(max_rows) if capacity_plan.runtime_admission =>
+      (
+        { ..capacity_plan.imports, max_rows, },
+        { ..capacity_plan.exports, max_rows, },
+      )
+    Some(_) => return None
+    None => (capacity_plan.imports, capacity_plan.exports)
+  }
   let max_rows = if capacity_plan.runtime_admission {
-    capacity_plan.imports.max_rows
+    imports.max_rows
   } else {
     match boundary_profile {
       AdmittedRows if !capacity_plan.meters_inner_join =>
@@ -544,13 +554,9 @@ fn prepare_client_local_configuration(
       compute_capabilities~,
       meter_input_transfers=capacity_plan.runtime_admission,
       managed_providers=providers,
-      inputs=Some((capacity_plan.imports, Some(0L))),
+      inputs=Some((imports, Some(0L))),
       metadata=Some(capacity_plan.metadata),
-      output=if retained_output {
-        Some((capacity_plan.exports, Some(0L)))
-      } else {
-        None
-      },
+      output=if retained_output { Some((exports, Some(0L))) } else { None },
     ) {
     Ok(value) => value
     Err(_) => return None

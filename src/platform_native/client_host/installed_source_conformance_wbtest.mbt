@@ -6,8 +6,9 @@ fn open_conformance_journal(
   root : @filesystem.Root,
   connection : String,
   resource : String,
+  additional~ : Array[String] = [],
 ) -> (NativeLocalJournalCapture, () -> Unit, @checked.CheckEnvironment) raise {
-  let resources = ["files", resource]
+  let resources = ["files", resource, ..additional]
   resources.sort_by(@canonical_value.compare_utf16)
   let names = Json::array(resources.map(Json::string)).stringify()
   let account =

@@ -30,6 +30,17 @@ async test "CSV Sequence preserves both filtered branches and repeated rows on t
 
 ///|
 #cfg(target="js")
+async test "a downstream filter consumes two complete bounded source relations" {
+  let count = 128
+  let body = sign => {
+    let lines = Array::makei(count, i => "\{i+1},\{(i+1)*sign}")
+    @utf8.encode("id,score\n" + lines.join("\n") + "\n")
+  }
+  check_project_csv_acquisition(body(1), Some(count), second=Some(body(-1)))
+}
+
+///|
+#cfg(target="js")
 async fn check_wide_csv_input(count : Int32, sequence~ : Bool = false) -> Unit {
   let extra = Array::makei(16, i => "c" + i.to_string())
   let header = "id,grp,tag,amount," + extra.join(",")
@@ -59,6 +70,7 @@ async fn check_project_csv_acquisition(
   count : Int32?,
   wide~ : Array[String]? = None,
   mixed~ : Bool = false,
+  second~ : Bytes? = None,
   sequence~ : Bool = false,
 ) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
@@ -72,6 +84,9 @@ async fn check_project_csv_acquisition(
   root.create_directory("data").unwrap() |> ignore
   let data = root.open_child("data").unwrap()
   local_adoption_write(data, "records.csv", body).unwrap() |> ignore
+  if second is Some(extra) {
+    local_adoption_write(data, "other.csv", extra).unwrap() |> ignore
+  }
   data.close().unwrap()
   let connections = if wide is Some(names) {
     let fields = names.map(name => "\"" + name + "\":\"int64\"").join(",")
@@ -79,8 +94,18 @@ async fn check_project_csv_acquisition(
       $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","grp":"int64","tag":"string","amount":"int64",\{fields}},"key":["id"]}}}}}
     )
   } else {
+    let table = name => {
+      (
+        $|"\{name}":{"path":"\{name}.csv","columns":{"id":"int64","score":"int64"},"key":["id"]}
+      )
+    }
+    let tables = if second is Some(_) {
+      table("records") + "," + table("other")
+    } else {
+      table("records")
+    }
     (
-      #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","score":"int64"},"key":["id"]}}}}}
+      $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{\{tables}}}}}
     )
   }
   let catalog = @host.admit_client_project_connections(connections)
@@ -96,7 +121,12 @@ async fn check_project_csv_acquisition(
     .find_first(v => v.resource == "records")
     .unwrap()
   let (journal, close, base) = open_conformance_journal(
-    path, opening, root, "local", "records",
+    path,
+    opening,
+    root,
+    "local",
+    "records",
+    additional=if second is Some(_) { ["other"] } else { [] },
   )
   defer close()
   let files = if mixed {
@@ -293,7 +323,7 @@ async fn check_project_csv_acquisition(
     return
   }
   if count is Some(size) {
-    if sequence {
+    if sequence || second is Some(_) {
       let bounded = (max_rows : Int32) => {
         ..site,
         describe: source => {
@@ -306,6 +336,53 @@ async fn check_project_csv_acquisition(
             },
           })
         },
+      }
+      if second is Some(_) {
+        let reads = []
+        let base = bounded(size)
+        let observed = {
+          ..base,
+          read: async fn(input) noraise {
+            reads.push(input.source)
+            (base.read)(input)
+          },
+        }
+        let sql = "WITH combined AS (SELECT id, score FROM local.records UNION ALL SELECT id, score FROM local.other) SELECT score FROM combined WHERE id <= 64"
+        let result = installed_acquisition_rows(
+          journal,
+          observed,
+          check.environment,
+          check.prepared,
+          sql,
+          0,
+          whole=true,
+        )
+        assert_eq(reads.length(), 2)
+        assert_true(reads[0] != reads[1])
+        let rows = match result {
+          Ok(rows) => rows
+          Err((LocalExecution(Driver(driver)), _)) => {
+            let step = @local_driver.local_managed_failure_row_step(driver)
+            let cause = @local_driver.local_managed_failure_cause(driver).unwrap_or(
+              "unknown",
+            )
+            fail("2N step \{step}: \{cause}")
+          }
+          Err((issue, _)) =>
+            fail(
+              "2N issue \{issue.response_diagnostic().unwrap_or(("unknown", "")).0}",
+            )
+        }
+        let expected = []
+        for i in 1..<65 {
+          for n in [i, -i] {
+            expected.push("{\"score\":\"\{n}\"}")
+          }
+        }
+        rows.sort()
+        expected.sort()
+        assert_eq(rows, expected)
+        return
       }
       check_wide_sequence(
         journal,

@@ -590,7 +590,7 @@ fn prepare_client_local_sequences_owned(
   selected_task~ : Int32? = None,
   acquisition_source~ : (Int32, Int32)? = None,
   registered_rows~ : ClientQueryRowBound? = None,
-  compute_input_rows~ : Int32? = None,
+  compute_rows~ : InstalledComputeRows? = None,
   retained_input_rows~ : (@strategy.RetainedTaskProjection, Int32)? = None,
   serialization_input~ : (Int32, @lower.PreparedSerialization)? = None,
   serialization_restore~ : (Int32, Int32, Int32)? = None,
@@ -772,8 +772,12 @@ fn prepare_client_local_sequences_owned(
         match retained_consumer_rows {
           Some((consumer, rows)) if consumer == task => rows
           _ =>
-            compute_input_rows
-            .map(rows => rows.to_int64())
+            compute_rows
+            .map(rows => {
+              rows.intermediate
+              .unwrap_or(rows.metered.unwrap_or(rows.quote))
+              .to_int64()
+            })
             .unwrap_or(owner_fragment_rows)
         }
     }

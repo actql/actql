@@ -36,7 +36,7 @@ fn installed_source_inputs_graph(
   graph : @strategy.CheckedDAG,
   direct : @publication_host.ClientDirectAcquisitionOccurrences?,
   captures : Array[ClientInstalledCaptureCapacity],
-  whole : Array[ClientInstalledWholeSourceCapacity],
+  whole : Array[@sourceviews.SourceAcquisition],
 ) -> Result[@strategy.CheckedDAG, ClientInstalledManagedRunIssue] {
   if whole.is_empty() {
     return Ok(graph)
@@ -73,11 +73,9 @@ fn installed_source_inputs_graph(
       return Err(ForeignOriginal)
     }
   }
-  @strategy.prepare_source_inputs_dag(
-    graph,
-    whole.map(value => value.original),
-    captures=queries,
-  ).map_err(_ => Unsupported)
+  @strategy.prepare_source_inputs_dag(graph, whole, captures=queries).map_err(_ => {
+    Unsupported
+  })
 }
 
 ///|
@@ -249,12 +247,17 @@ fn prepare_installed_managed_capture_plan_owned(
     return Err(ForeignOriginal)
   }
   let physical_graph = match
-    installed_source_inputs_graph(graph, Some(direct), captures, whole_sources) {
+    installed_source_inputs_graph(
+      graph,
+      Some(direct),
+      captures,
+      whole_sources.map(source => source.original),
+    ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
   let rows = installed_capture_rows(
-    prepared, captures, whole_sources, runtime_admission,
+    prepared, physical_graph, captures, whole_sources, runtime_admission,
   )
   let sequences = match
     prepare_client_local_sequences_owned(
@@ -264,7 +267,7 @@ fn prepare_installed_managed_capture_plan_owned(
       fragment_body,
       ordered_body,
       query_time=query_time.map(original => (original, request)),
-      compute_input_rows=Some(rows.input),
+      compute_rows=Some(rows),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

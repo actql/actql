@@ -851,8 +851,19 @@ fn prepare_installed_effect_managed_plan_owned(
       )
     }
   }
+  let graph = match
+    installed_source_inputs_graph(
+      graph,
+      direct_occurrences,
+      captures,
+      bindings.filter_map(slot => slot.map(binding => binding.original)),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let rows = installed_compute_row_limits(
     Effect(prepared),
+    graph,
     captures,
     bindings
     .iter()
@@ -869,7 +880,7 @@ fn prepare_installed_effect_managed_plan_owned(
           values_body,
           fragment_body,
           ordered_body,
-          compute_input_rows=Some(rows.input),
+          compute_rows=Some(rows),
           query_time=invocation,
         ) {
         Ok(value) => value
@@ -904,13 +915,6 @@ fn prepare_installed_effect_managed_plan_owned(
   let whole_capacities = whole_sources.filter_map(value => {
     value.map(pair => pair.1)
   })
-  let graph = match
-    installed_source_inputs_graph(
-      graph, direct_occurrences, captures, whole_capacities,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   let compute = match
     prepare_installed_compute_preparation(
       Effect(prepared),
