@@ -549,6 +549,7 @@ export async function checkInstalledProjectFileStore(
     return afterApproval.additionalAttempts + afterCold.additionalAttempts;
   };
   if (capacityRefusal) {
+    const refusedLedger = await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
     const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
     const observed = JSON.parse(cold.stdout);
     if (entry === 'cli') {
@@ -583,14 +584,20 @@ export async function checkInstalledProjectFileStore(
       claimedRevision = nativeClaim.revision;
     }
     compareSavedStoreState(entry === 'cli' ? observed : observed.state, terminal);
-    await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
+    const coldLedger = await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
+    assert.deepEqual(coldLedger, refusedLedger);
     const additionalAttempts = observeColdAttempts(entry === 'sdk' ? observed.starts : undefined);
     assert.deepEqual(await readdir(destination), ['existing.txt']);
     assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
     options.report.push({case: authored.name, entry, publicationCapacityCase: capacityBoundary,
       resultBytes, ref, runId: terminal.run_id,
       terminal, ...(interruptedPid ? {interruptedPid, claimedRevision} : {}),
-      successfulStores: 0, additionalWrites: 0, additionalAttempts});
+      successfulStores: refusedLedger.successfulStores,
+      writerAttempts: refusedLedger.snapshot.dispatch.length,
+      acknowledgments: refusedLedger.snapshot.acknowledgments.length,
+      receipts: refusedLedger.snapshot.receipts.length,
+      additionalWrites: coldLedger.snapshot.dispatch.length - refusedLedger.snapshot.dispatch.length,
+      additionalAttempts});
     return;
   }
   assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));

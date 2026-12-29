@@ -211,6 +211,9 @@ export async function observeProjectFileStoreLedger(stateDir: string, expectedFi
   {beforeApproval = false, conflict = false} = {}) {
   const combined = observeCombinedProjectStore(stateDir);
   const ledger = combined.ledger.map(row => JSON.parse(row.body.toString('utf8')));
+  if (beforeApproval) {
+    assert(ledger.every(entry => entry.state === 'prepared'), 'An unsent STORE must have no entered ledger rows');
+  }
   const dispatch = ledger.filter(entry => entry.state === 'dispatching');
   const finished = ledger.filter(entry => entry.state === (conflict ? 'failed' : 'applied'));
   const expectedCount = beforeApproval ? 0 : expectedFiles.length;
