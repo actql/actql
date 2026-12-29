@@ -2806,6 +2806,7 @@ jobs:
           artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/actql-client-packages
       - uses: ./.github/actions/stage-linux-local-runtime
+        id: composition-native
         with:
           artifact-id: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
           artifact-run-id: ${{ needs.native-cli-linux-local.outputs.artifact-run-id }}
@@ -2813,6 +2814,20 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
+      - name: Test packed CLI Model and Effect approval and cold Result delivery
+        id: packed-cli-model-approval
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --model-approval-cli-only --keep-artifacts
+      - name: Retain the packed CLI approval and Result observations
+        if: ${{ !cancelled() && steps.packed-cli-model-approval.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: packed-cli-model-approval-${{ github.sha }}
+          path: ../.codex-scratch/actql-packed-salesforce-*/cli-085-observations.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Test packed Graph Raw capacity refusal and cold replay
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:
