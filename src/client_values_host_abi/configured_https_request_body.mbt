@@ -56,7 +56,7 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
     // A cooperative answer still owns the same original Read. Keep other
     // HTTPS preparations outside that Read until its owner returns it.
     let answer_yielding = () => {
-      self.checkpoint_answer is Some(work) && work.yielding_model_answer
+      self.checkpoint_answer is Some(work) && work.yielding_checkpoint_answer
     }
     if answer_yielding() {
       self.https_body_turn.release()

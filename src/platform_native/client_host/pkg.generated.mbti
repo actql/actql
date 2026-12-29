@@ -3547,6 +3547,7 @@ pub async fn[T] NativeLocalJournalCapture::with_original_installation_read(Self,
 pub fn[T] NativeLocalJournalCapture::with_original_read(Self, (NativeLocalHostConnection) -> T, resume_result? : NativeLocalReadPolicyBinding?, transfer? : NativeLocalReadTransfer?, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue]
 pub async fn[T] NativeLocalJournalCapture::with_original_read_async(Self, async (NativeLocalHostConnection) -> T noraise, retained_metadata? : NativeLocalReadMetadata) -> Result[T, NativeLocalAdoptionIssue] noraise
 pub fn[T, BodyIssue, ScopeIssue] NativeLocalJournalCapture::with_original_request_execution(Self, () -> Result[Unit, ScopeIssue], () -> Result[T, BodyIssue], () -> Result[Unit, ScopeIssue]) -> Result[(Result[T, BodyIssue], Result[Unit, NativeLocalRequestPreparationScopeIssue[ScopeIssue]]), NativeLocalRequestPreparationScopeIssue[ScopeIssue]]
+pub async fn NativeLocalJournalCapture::yield_before_configured_checkpoint_selection(Self, async () -> Bool noraise) -> Result[Unit, NativeLocalAdoptionIssue] noraise
 
 pub(all) enum NativeLocalJournalCaptureIssue {
   JournalNotOpened

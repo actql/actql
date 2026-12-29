@@ -7,7 +7,7 @@ priv struct InstalledLocalCheckpointAnswerWork {
   metadata : @installed_host.NativeLocalReadMetadata
   mut effect : @installed_host.NativeLocalSavedEffectAnswer?
   mut registered_effect : InstalledRegisteredEffectWork?
-  mut yielding_model_answer : Bool
+  mut yielding_checkpoint_answer : Bool
 }
 
 ///|
@@ -127,35 +127,13 @@ fn resolve_installed_local_checkpoint_batch(
     InstalledLocalRuntimeIssue,
   ],
 ) -> Result[String, String] {
-  resolve_installed_checkpoint_batch(
-    lease.original,
-    Some(lease.connection),
-    None,
-    items,
-    now,
-    enter_work,
-  )
-}
-
-///|
-fn resolve_installed_checkpoint_batch(
-  original : InstalledLocalRuntime,
-  connection : @host.ClientLocalConnectionLease?,
-  configured_reviewer : (String, () -> Bytes?)?,
-  items : FixedArray[InstalledLocalSignedCheckpointItem],
-  now : () -> Double,
-  enter_work : (Array[InstalledLocalCheckpointTarget]) -> Result[
-    Unit,
-    InstalledLocalRuntimeIssue,
-  ],
-) -> Result[String, String] {
   run_checkpoint_answer_batch(
     items,
     item => {
       client_resolve_installed_checkpoint(
-        original,
-        connection,
-        configured_reviewer,
+        lease.original,
+        Some(lease.connection),
+        None,
         item,
         now(),
       ).map(answer => (answer.wire, answer.target))
@@ -163,17 +141,14 @@ fn resolve_installed_checkpoint_batch(
     enter_work,
   )
   .map(installed_checkpoint_resolution_batch_wire)
-  .map_err(issue => {
-    installed_checkpoint_batch_failure(issue, configured_reviewer is Some(_))
-  })
+  .map_err(installed_checkpoint_resolution_failure_code)
 }
 
 ///|
-fn installed_checkpoint_batch_failure(
+fn configured_checkpoint_batch_failure(
   issue : InstalledLocalRuntimeIssue,
-  configured : Bool,
 ) -> String {
-  if configured && issue is Adoption(Journal(AuthorizationDenied)) {
+  if issue is Adoption(Journal(AuthorizationDenied)) {
     "CheckpointAnswerDenied"
   } else {
     installed_checkpoint_resolution_failure_code(issue)
@@ -388,24 +363,14 @@ pub fn client_installed_configured_https_resolve(
         https_target=Some((realization, current_account)),
       )
     }
-    if original.submissions.iter().any(slot => slot.phase() is AwaitingModel) {
-      return resolve_configured_checkpoint_batch_during_model_wait(
-        original, reviewer, items, now, yield_turn, enter_work,
-      ).map_err(issue => installed_checkpoint_batch_failure(issue, true))
-    }
-    resolve_installed_checkpoint_batch(
-      original,
-      None,
-      reviewer,
-      items,
-      now,
-      enter_work,
-    )
+    resolve_configured_checkpoint_batch(
+      original, reviewer, items, now, yield_turn, enter_work,
+    ).map_err(configured_checkpoint_batch_failure)
   })
 }
 
 ///|
-async fn resolve_configured_checkpoint_batch_during_model_wait(
+async fn resolve_configured_checkpoint_batch(
   original : InstalledLocalRuntime,
   reviewer : (String, () -> Bytes?)?,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
@@ -421,12 +386,8 @@ async fn resolve_configured_checkpoint_batch_during_model_wait(
     targets: Array(capacity=items.length()),
   }
   for item in items {
-    let answer = answer_configured_checkpoint_during_model_wait(
-      original,
-      reviewer,
-      item,
-      now(),
-      yield_turn,
+    let answer = answer_configured_checkpoint(
+      original, reviewer, item, now, yield_turn,
     ).map(answer => (answer.wire, answer.target))
     if batch.append(answer) is Err(issue) {
       return Err(issue)
@@ -436,20 +397,22 @@ async fn resolve_configured_checkpoint_batch_during_model_wait(
 }
 
 ///|
-async fn answer_configured_checkpoint_during_model_wait(
+async fn answer_configured_checkpoint(
   original : InstalledLocalRuntime,
   reviewer : (String, () -> Bytes?)?,
   item : InstalledLocalSignedCheckpointItem,
-  now : Double,
+  now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
 ) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] noraise {
   if original.active_run_control_store() is Some(_) {
+    // A foreground Effect control Read only lends its current target during
+    // the synchronous operation. It cannot be kept across a turn.
     return client_resolve_installed_checkpoint(
       original,
       None,
       reviewer,
       item,
-      now,
+      now(),
     )
   }
   let (work, journal, runtime) = match original.open_checkpoint_answer(None) {
@@ -465,6 +428,16 @@ async fn answer_configured_checkpoint_during_model_wait(
   let reply = journal
     .with_original_read_async(
       _ => {
+        work.yielding_checkpoint_answer = true
+        defer {
+          work.yielding_checkpoint_answer = false
+        }
+        if journal.yield_before_configured_checkpoint_selection(() => {
+            await_installed_local_turn(yield_turn)
+          })
+          is Err(issue) {
+          return Err(Adoption(issue))
+        }
         match
           resolve_installed_checkpoint_in_original_read(
             original,
@@ -474,16 +447,12 @@ async fn answer_configured_checkpoint_during_model_wait(
             item.checkpointCid,
             item.resolutionWire,
             approval,
-            now,
+            now(),
             may_have_answered,
             configured_reviewer=reviewer,
           ) {
           Ok(CheckpointReply(reply)) => Ok(reply)
           Ok(CheckpointModel(model)) => {
-            work.yielding_model_answer = true
-            defer {
-              work.yielding_model_answer = false
-            }
             let answer = model.journal.resolve_signed_model_checkpoint_cooperatively(
               model.selected,
               model.authorization,
@@ -836,7 +805,7 @@ fn InstalledLocalRuntime::open_checkpoint_answer(
     metadata,
     effect: None,
     registered_effect: None,
-    yielding_model_answer: false,
+    yielding_checkpoint_answer: false,
   }
   self.checkpoint_answer = Some(work)
   Ok((work, journal, runtime))
