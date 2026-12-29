@@ -1882,9 +1882,8 @@ import {connect} from '@actql/node';
 
 const [directory, program, expectedFile, action, handoff, projectRoot, checkRunnable] = process.argv.slice(1);
 const expected = JSON.parse(await readFile(expectedFile, 'utf8'));
-const rowLimit = action === 'row-limit';
 const small = action === 'small';
-const recover = rowLimit || small || action === 'recover';
+const recover = small || action === 'recover';
 if (projectRoot) process.chdir(projectRoot);
 let starts = 0;
 const open = async () => connect({mode: 'local', durability: 'durable',
@@ -1901,7 +1900,7 @@ async function terminal(run, refused) {
   assert.equal(state.result_available, !refused);
   if (refused) {
     assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
-    assert.match(state.terminal_error?.message, rowLimit ? /row execution limit/u : /execution_bytes/u);
+    assert.match(state.terminal_error?.message, /execution_bytes/u);
     assert.equal(state.result_availability.main.reason, 'not_published');
   } else {
     assert.deepEqual(await run.result('main').all(), expected);
@@ -1944,10 +1943,10 @@ try {
     assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
     if (checkRunnable) assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
     const submissionRef = client.newSubmission();
-    const named = rowLimit || action === 'recover';
+    const named = action === 'recover';
     const requestId = 'sdk-csv-input';
     const run = await client.startSource(sql, {format: 'sql', ...(named ? {requestId} : {submissionRef})});
-    const refused = small || rowLimit;
+    const refused = small;
     const runId = await terminal(run, refused);
     if (recover) {
       const before = starts;
@@ -2393,6 +2392,7 @@ async function checkProjectCsvRecovery() {
     await mkdir(home, {mode: 0o700});
     const rows = Array.from({length: count}, (_, i) => ({id: i + (count === 4097 ? 904 : 1), score: i % 9 - 4}));
     const expected = rows.filter(row => row.id > 4996).map(row => ({id: String(row.id), score: String(row.score)}));
+    assert.equal(expected.length, count === 10001 ? 5005 : 4);
     const expectedFile = join(project, 'expected.json');
     await Promise.all([
       writeFile(configuration, canonicalText({version: 'actql-config/0.1', connectors: './connectors.json',
@@ -2410,9 +2410,9 @@ async function checkProjectCsvRecovery() {
     child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: directory})],
       project, env, 'csv-return-adopt-' + count);
     await collectCsvCheck(failures, count + ' CLI', () => checkCsvCliRecovery(project, directory, env,
-      String(count), expected, count === 10001 ? /row execution limit/u : undefined));
+      String(count), expected));
     await collectCsvCheck(failures, count + ' SDK', () => child(['--input-type=module', '-e',
-      localProjectCsvExtent, directory, program, expectedFile, count === 10001 ? 'row-limit' : 'recover',
+      localProjectCsvExtent, directory, program, expectedFile, 'recover',
       join(project, 'sdk.json')], consumer, env, 'csv-return-sdk-' + count));
     assert.deepEqual(countSourceCredentialJournalEntries(directory), {grants: 0, uses: 0, claims: 0});
   };
