@@ -1,18 +1,15 @@
 """Closed domain/carrier diagnostics retain truthful advice without private text."""
 import unittest
 from actql_sdk._diagnostics import explain_check_reason
-from actql_sdk._wire_codec import CONTRACT, check_outcome
+from actql_sdk._wire_codec import check_outcome
+from fixtures import check_report
 
 
 def outcome(reason):
-    return {'version': 'actql-check-outcome/0.1', 'outcome': 'completed',
-        'reason_schema_cid': CONTRACT['check_reason_schema_cid'],
-        'outcome_schema_cid': CONTRACT['check_outcome_schema_cid'],
-        'report': {'context_ref': 'ctx:synthetic', 'scope': {'kind': 'bound_input'},
-            'verdict': 'invalid', 'runnable': {'verdict': 'no', 'reasons': [{'code': reason['code']}]},
-            'inputs': [{'document_id': 'source', 'revision': 'rev:' + 'a' * 64,
-                        'kind': 'text', 'byte_length': 8}],
-            'coverage': {'limits': [], 'unresolved': []}, 'reasons': [reason], 'requirements': []}}
+    value = check_report(byte_length=8)
+    value['report']['runnable']['reasons'] = [{'code': reason['code']}]
+    value['report']['reasons'] = [reason]
+    return value
 
 
 class DomainCarrierPresentationTests(unittest.TestCase):

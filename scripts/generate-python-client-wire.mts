@@ -9,6 +9,7 @@ import {checkReportRules} from './client-check-report-rules.mjs';
 import {projectClientHostOptionalFields} from './generate-client-host-wire.mjs';
 import {checkpointAnswerContract} from './checkpoint-answer-wire.mjs';
 import {checkpointAnswerPythonSource} from './checkpoint-answer-wire-python.mjs';
+import {readCheckReasonCatalog, type CheckReasonCatalog} from './check-reason-catalog.mjs';
 import {clientSourceFormats, checkpointLimits, checkpointCandidateLimits, resultDescriptionLimits}
   from '../packages/client-wire/index.mjs';
 
@@ -21,28 +22,45 @@ type Registry = Parameters<typeof projectClientHostOptionalFields>[0] &
 type Protocol = Parameters<typeof checkpointAnswerContract>[1] & Readonly<{
   artifact_schemas: Readonly<Record<string, unknown>>;
   schemas: Readonly<{canonical_value_contract: Readonly<{$defs: Readonly<{value_contract: unknown}>}>}>;
-  artifact_schema_cids: Readonly<{check_reason: string; check_outcome: string}>;
+  artifact_schema_cids: Readonly<{check_outcome: string}>;
 }>;
 type Publication = Readonly<{schemas: Readonly<Record<string, unknown>>}>;
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-export function pythonClientContract(registry: Registry, protocol: Protocol, publication: Publication, reasons: unknown) {
+
+// The Python facade keeps the DTOs for the full contract. Its runtime codec
+// uses a subset of named schemas for remote request and response validation.
+const pythonTypingOnlySchemas = new Set([
+  'submitted_intent', 'installed_effect_continuation', 'request_cancellation',
+  'resource_listing', 'resource_inspection', 'resource_peek', 'submit_preparation_error',
+  'result_description', 'owner_ref', 'owner_cursor', 'owner_observations',
+]);
+
+function pythonClientContract(registry: Registry, protocol: Protocol, publication: Publication, reasons: CheckReasonCatalog) {
   if (registry.version !== 'actql-client-host/0.1') throw Error('InvalidPythonClientContract');
   const schemas = Object.fromEntries(Object.entries(registry.schemas).map(([name, schema]) => [name, project(schema)]));
   for (const name of ['run_state', 'check_outcome']) schemas[name] = project(protocol.artifact_schemas[name]);
   schemas.value_contract = project(protocol.schemas.canonical_value_contract.$defs.value_contract);
   for (const name of ['delivery_attempt', 'delivery_record']) schemas[name] = project(publication.schemas[name]);
   schemas.result_delivery_receipt = project(protocol.artifact_schemas.result_delivery_receipt);
-  return {version: registry.version, operations: registry.operations,
-    request_optional_fields: projectClientHostOptionalFields(registry), schemas,
+  const runtimeSchemas = Object.fromEntries(
+    Object.entries(schemas).filter(([name]) => !pythonTypingOnlySchemas.has(name)));
+  return {schemas, reportRules: checkReportRules(registry), runtime: {
+    operations: registry.operations,
+    request_optional_fields: projectClientHostOptionalFields(registry), schemas: runtimeSchemas,
     source_formats: clientSourceFormats, checkpoint_limits: checkpointLimits,
     checkpoint_candidate_limits: checkpointCandidateLimits,
     result_description_limits: resultDescriptionLimits,
-    response_rules: responseRules(registry), request_response_rules: requestResponseRules(registry, schemas),
-    check_report_rules: checkReportRules(registry),
-    check_reason_schema_cid: protocol.artifact_schema_cids.check_reason,
+    response_rules: responseRules(registry), request_response_rules: requestResponseRules(registry, runtimeSchemas),
     check_outcome_schema_cid: protocol.artifact_schema_cids.check_outcome,
-    reasons};
+    reasons: {entries: reasons.entries.map(({code, presentation}) => ({
+      code,
+      presentation: {
+        ...(presentation.default && {default: {english: presentation.default.english}}),
+        variants: presentation.variants.map(({when, english}) => ({when, english})),
+      },
+    }))},
+  }};
 }
 
 export function pythonTypes(schemas: Schemas) {
@@ -105,9 +123,9 @@ async function main() {
   const protocol = await read<Protocol>('spec/contracts/actql-protocol-schemas.json');
   const contract = pythonClientContract(registry,
     protocol, await read<Publication>('spec/contracts/actql-run-publication.json'),
-    await read('spec/contracts/actql-check-reason-catalog.json'));
-  const outputs = {'_contract.json': JSON.stringify(contract, null, 2) + '\n', '_types.pyi': pythonTypes(contract.schemas),
-    '_wire_codec.py': pythonStructuralValidatorSource() + pythonResponseValidatorSource(contract.check_report_rules),
+    readCheckReasonCatalog());
+  const outputs = {'_contract.json': JSON.stringify(contract.runtime, null, 2) + '\n', '_types.pyi': pythonTypes(contract.schemas),
+    '_wire_codec.py': pythonStructuralValidatorSource() + pythonResponseValidatorSource(contract.reportRules),
     '_checkpoint_answer_codec.py': checkpointAnswerPythonSource(checkpointAnswerContract(registry, protocol))};
   for (const [file, content] of Object.entries(outputs)) {
     const path = join(root, 'packages/python-sdk/src/actql_sdk', file);

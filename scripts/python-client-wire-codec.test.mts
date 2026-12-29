@@ -3,16 +3,15 @@ import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
-import type {pythonClientContract} from './generate-python-client-wire.mjs';
+import {checkReportRules} from './client-check-report-rules.mjs';
 import {pythonStructuralValidatorSource, pythonResponseValidatorSource} from './python-client-wire-codec.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 test('Python structural codec matches generated output', async () => {
   const base = new URL('../packages/python-sdk/src/actql_sdk/', import.meta.url);
-  const contract: Pick<ReturnType<typeof pythonClientContract>, 'check_report_rules'> =
-    JSON.parse(await readFile(new URL('_contract.json', base), 'utf8'));
+  const registry = JSON.parse(await readFile(new URL('../spec/contracts/actql-client-host.json', import.meta.url), 'utf8'));
   assert.equal(await readFile(new URL('_wire_codec.py', base), 'utf8'),
-    pythonStructuralValidatorSource() + pythonResponseValidatorSource(contract.check_report_rules));
+    pythonStructuralValidatorSource() + pythonResponseValidatorSource(checkReportRules(registry)));
 });
 
 test('Remote facade shares the real generated objects without Local runtime dependencies', () => {
