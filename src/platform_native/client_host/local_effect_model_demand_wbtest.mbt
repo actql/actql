@@ -48,12 +48,15 @@ fn file_model_program(
   } else {
     @host.admit_local_relation_check_environment(wire, selected).unwrap()
   }
+  // Graph identity is not key-comparable. Carry the original string key
+  // into the same uniqueness assertion, Model key and UPDATE as ordinary rows.
   let first = if graph_rows {
     (
       #|{"id":"input","inputs":{},"steps":[
-      #|{"values":{"schema":{"key":{"type":"string","nullable":false}},"rows":[{"key":"a"}]},"as":"seeds"},
-      #|{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"seeds","key":["key"],"labels":[{"name":"Person","properties":{"mode":"no_properties"}}]}],"edges":[]},"as":"g"},
-      #|{"from":"g","node_rows":true,"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
+      #|{"values":{"schema":{"seed_key":{"type":"string","nullable":false}},"rows":[{"seed_key":"a"}]},"as":"seeds"},
+      #|{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"seeds","key":["seed_key"],"labels":[{"name":"Person","properties":{"mode":"no_properties"}}]}],"edges":[]},"as":"g"},
+      #|{"from":"g","node_rows":true,"as":"nodes"},
+      #|{"select":[{"id":"seed_key"}],"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
     )
   } else {
     (
