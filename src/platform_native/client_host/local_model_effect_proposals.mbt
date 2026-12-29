@@ -8,6 +8,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  published_target_for~ : (@strategy.CapturedEffectInputs, Int32) -> @strategy.CapturedEffectCommandTarget?,
 ) -> Unit raise Error {
   guard self.effect_capture is Some(captured) &&
     self.effect_host is Some(host) &&
@@ -67,13 +68,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
-    let create_codec = @local.installed_effect_registered_capture_codec(
-      self._retained_plan,
-    )
-    let registered = create_codec is Some(_)
-    if registered && @strategy.captured_effect_inputs_count(inputs) != 1 {
-      refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-    }
+    let registered = @local.installed_effect_registered_capture_codec(
+        self._retained_plan,
+      )
+      is Some(_)
     guard @strategy.captured_effect_input_at(inputs, 0) is Some(first) else {
       refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
     }
@@ -81,81 +79,120 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       work.graph,
     )
     let effect_unit = @strategy.captured_effect_input_stage(first)
-    for entry in 0..<@strategy.captured_effect_inputs_count(inputs) {
+    let member_count = @strategy.captured_effect_inputs_count(inputs)
+    let member_inventory = @execution.preparation_array_representation(
+        1L,
+        member_count.to_int64(),
+        false,
+      )
+      .bind(array => {
+        // The Result index and the checked codec travel in one tuple per
+        // member. An adjusted registered codec owns five scalar bounds.
+        let count = member_count.to_int64()
+        @execution.preparation_representation_cost({
+          ..array,
+          record_headers: array.record_headers + 2L * count,
+          reference_slots: array.reference_slots + count,
+          scalar_words: array.scalar_words + 6L * count,
+        })
+      })
+      .bind(bytes => @execution.execution_capacity(bytes, bytes))
+      .unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+      })
+    @local.reserve_effect_unit_publication_capacity(
+      run,
+      self._retained_plan,
+      self.first.request,
+      member_inventory,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+    .require_native_local_effect_proposal(report)
+    let member_results = Array(capacity=member_count)
+    let mut projection_workspace = 0L
+    for entry in 0..<member_count {
+      guard @strategy.captured_effect_input_at(inputs, entry) is Some(input) &&
+        @strategy.captured_effect_input_stage(input) == effect_unit else {
+        refuse_model_effect_input("LocalOriginalEffectInvocationUnavailable")
+      }
+      let codec = @local.installed_effect_registered_capture_codec(
+        self._retained_plan,
+        member_index=entry,
+      )
+      if registered && codec is None {
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+      }
       let plan = @strategy.prepare_captured_effect_proposal_plan(
           inputs,
           entry,
           wire.max_columns,
           limits.output_work,
-          create_max_fields=create_codec.map(codec => codec.max_nodes),
+          published_target=published_target_for(inputs, entry),
+          create_max_fields=codec.map(codec => codec.max_nodes),
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
         .require_native_local_effect_proposal(report)
-      let staged_rows = if entry == 0 {
-        @strategy.captured_effect_proposal_plan_staged_rows(plan)
-      } else {
-        None
-      }
-      let current = native_local_effect_proposal_member(plan)
-      held.members.push(current)
-      // Retain the original member capture before its fallible semantic
-      // constructors. The existing capture recipe backs Artifact/Preview
-      // metadata; this does not consume another Model or Source allowance.
-      if registered {
-        held.construction = Some(
-          NativeLocalEffectCaptureConstruction::registered(
-            run,
-            self._retained_prepared,
-            self.first.request,
-            self._retained_plan,
-            inputs,
-          ),
+      let proposal_wire = registered_effect_proposal_wire(
+        plan, wire, codec, max_capture_bytes,
+      )
+      guard native_local_effect_proposal_projection_workspace(
+          plan, proposal_wire,
         )
-      } else {
-        let capture_operation = native_local_effect_capture_operation(
-            run,
-            self._retained_prepared,
-            self.first.request,
-            self._retained_plan,
-            entry,
-          )
-          .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-          .require_native_local_effect_proposal(report)
-        current.capture_operation = Some(capture_operation)
-        if entry == 0 {
-          guard self._retained_import_recipes.length() == 2 else {
-            refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+        is Some(workspace) else {
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+      }
+      let mut selected = None
+      for index in 0..<@strategy.captured_effect_local_result_count(inputs) {
+        if @strategy.captured_effect_local_result_matches_member(
+            inputs, index, entry,
+          ) {
+          if selected is Some(_) {
+            refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
           }
-          // The first extent is staged. Retain its original before beginning
-          // input, then enter the constructor before any metadata callback.
-          @local.prepare_installed_effect_capture_recipe_extent(
-            "native.mock.file.capture",
-            self._retained_import_recipes[0],
-          )
-          .bind(input => {
-            @local.begin_installed_effect_operation_input(
-              capture_operation, input,
-            )
-          })
-          .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-          .require_native_local_effect_proposal(report)
-          held.construction = Some(
-            NativeLocalEffectCaptureConstruction::new(
-              capture_operation,
-              self._retained_import_recipes[0],
-            ),
-          )
+          selected = Some(index)
         }
       }
-      if entry == 0 && self.lookup is Some(lookup) {
-        // The SAME completed lookup retains actual typed requests. Its key
-        // identity is shared by all members; no rows are checked or fetched
-        // again and no key/ref or static request is synthesized.
-        held._retained_keyed_identity = Some(
-          @host.client_keyed_lookup_request_identity(lookup, 16384, 1024, 20)
-          .map_err(issue => NativeLocalEffectProposalIssue::Keyed(issue))
-          .require_native_local_effect_proposal(report),
-        )
+      guard selected is Some(index) else {
+        refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
+      }
+      member_results.push((index, proposal_wire))
+      projection_workspace = Int64::max(projection_workspace, workspace)
+      held.members.push(native_local_effect_proposal_member(plan))
+    }
+    let construction = if registered {
+      NativeLocalEffectCaptureConstruction::registered(
+        run,
+        self._retained_prepared,
+        self.first.request,
+        self._retained_plan,
+        inputs,
+      )
+    } else {
+      guard self._retained_import_recipes is [recipe, _] else {
+        refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+      }
+      NativeLocalEffectCaptureConstruction::open_file(
+        run,
+        self._retained_prepared,
+        self.first.request,
+        self._retained_plan,
+        held.members[0],
+        recipe,
+        report,
+      )
+    }
+    held.construction = Some(construction)
+    if self.lookup is Some(lookup) {
+      // Borrow the original checked requests once for the shared capture.
+      held._retained_keyed_identity = Some(
+        @host.client_keyed_lookup_request_identity(lookup, 16384, 1024, 20)
+        .map_err(issue => NativeLocalEffectProposalIssue::Keyed(issue))
+        .require_native_local_effect_proposal(report),
+      )
+    }
+    for entry, current in held.members {
+      if current._retained_artifact is Some(_) {
+        continue
       }
       if held.invocation is None {
         guard held.publication_context is None &&
@@ -198,23 +235,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           is Some(_) {
           self.prepare_keyed_model_effect_source_imports(held, lookup, report)
         }
-        let construction = held.construction.unwrap()
-        let measured = staged_rows is Some(_) &&
-          (has_result_imports || registered)
-        if registered && !measured {
-          refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-        }
-        held.measured_model_capture = measured
-        if measured {
-          construction
-          .yield_source_import_workspace()
-          .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-          .require_native_local_effect_proposal(report)
-        } else if has_result_imports {
-          if !construction.finish(report, self._retained_import_recipes[1]) {
-            refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-          }
-        }
+        held.measured_model_capture = true
+        construction
+        .yield_source_import_workspace()
+        .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+        .require_native_local_effect_proposal(report)
         let saved_import_originals = if has_result_imports &&
           held.imports is None &&
           work.local_observation is Some(original) &&
@@ -231,40 +256,32 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         let acquired = {
           let mut inventory_workspace = 0L
-          let before_inventory = if measured {
-            Some(source_slots => {
-              let frame = @local.installed_effect_imported_model_evidence_frame_capacity(
-                source_slots, 1024, 20,
-              )
-              if construction.prepare_body(report, frame) {
-                let capacity = frame.unwrap()
-                inventory_workspace = @execution.execution_capacity_execution_bytes(
-                    capacity,
-                  ) -
-                  @execution.execution_capacity_retained_bytes(capacity)
-                true
-              } else {
-                false
-              }
-            })
-          } else {
-            None
-          }
-          let before_body = if measured {
-            let cid = @publication.publication_contract_identity(
-              self.first.definition,
+          let before_inventory = Some(source_slots => {
+            let frame = @local.installed_effect_imported_model_evidence_frame_capacity(
+              source_slots, 1024, 20,
             )
-            Some((kind, geometry) => {
-              construction.prepare_body(
-                report,
-                @local.installed_effect_imported_model_evidence_body_capacity(
-                  kind, geometry, cid, inventory_workspace,
-                ),
-              )
-            })
-          } else {
-            None
-          }
+            if construction.prepare_body(report, frame) {
+              let capacity = frame.unwrap()
+              inventory_workspace = @execution.execution_capacity_execution_bytes(
+                  capacity,
+                ) -
+                @execution.execution_capacity_retained_bytes(capacity)
+              true
+            } else {
+              false
+            }
+          })
+          let cid = @publication.publication_contract_identity(
+            self.first.definition,
+          )
+          let before_body = Some((kind, geometry) => {
+            construction.prepare_body(
+              report,
+              @local.installed_effect_imported_model_evidence_body_capacity(
+                kind, geometry, cid, inventory_workspace,
+              ),
+            )
+          })
           work
           .local_effect_model_acquired_evidence(
             retention,
@@ -288,17 +305,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         held._retained_direct_evidence = @host.client_effect_model_acquired_direct_sources(
           acquired,
         )
-
-        // This proposal path has its own export, row, dependency and Manifest
-        // quotes below. Keep the measured Model originals on this operation;
-        // its Preview and recovery envelope is used when Preview begins.
-        if measured && !registered && !held.uses_measured_model_proposal() {
-          let capture = self._retained_import_recipes[1].copy()
-          capture[1] = @execution.execution_capacity(0L, 0L).unwrap()
-          if !construction.finish(report, capture) {
-            refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-          }
-        }
 
         if self.lookup is Some(lookup) {
           guard selected_files is Some(files) &&
@@ -330,31 +336,27 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
           }
           let mut table_workspace = 0L
-          let before_tables = if measured {
-            Some((entries, keys, wires) => {
-              let tables = native_local_effect_lookup_table_workspace(
-                entries, keys, wires,
-              )
-              let quote = tables.bind(bytes => {
-                @execution.execution_capacity(0L, bytes)
-              })
-              // Only the first table callback enters after the entire Model
-              // census has returned. Keep its adopted bodies and reuse its
-              // absolute execution reservation for the lookup's live data.
-              let funded = construction.prepare_body(
-                report,
-                quote,
-                previous_workspace_returned=table_workspace == 0L,
-              )
-              if !funded {
-                return false
-              }
-              table_workspace = tables.unwrap()
-              true
+          let before_tables = Some((entries, keys, wires) => {
+            let tables = native_local_effect_lookup_table_workspace(
+              entries, keys, wires,
+            )
+            let quote = tables.bind(bytes => {
+              @execution.execution_capacity(0L, bytes)
             })
-          } else {
-            None
-          }
+            // Only the first table callback enters after the entire Model
+            // census has returned. Keep its adopted bodies and reuse its
+            // absolute execution reservation for the lookup's live data.
+            let funded = construction.prepare_body(
+              report,
+              quote,
+              previous_workspace_returned=table_workspace == 0L,
+            )
+            if !funded {
+              return false
+            }
+            table_workspace = tables.unwrap()
+            true
+          })
           let prepare = fn(capacity : @execution.ExecutionCapacity?) {
             let quote = capacity.bind(value => {
               @execution.execution_capacity(0L, table_workspace).bind(tables => {
@@ -363,37 +365,25 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             })
             construction.prepare_body(report, quote)
           }
-          let before_body = if measured {
-            Some((bytes, nodes, depth) => {
-              prepare(
-                @local.installed_effect_canonical_body_capacity(
-                  bytes, nodes, depth,
-                ),
-              )
-            })
-          } else {
-            None
-          }
-          let before_emit = if measured {
-            Some((bytes, nodes, depth, digest) => {
-              prepare(
-                native_local_effect_lookup_emit_workspace(
-                  bytes, nodes, depth, digest,
-                ),
-              )
-            })
-          } else {
-            None
-          }
-          let before_measure = if measured {
-            Some((live_keys, depth) => {
-              prepare(
-                native_local_effect_lookup_measure_workspace(live_keys, depth),
-              )
-            })
-          } else {
-            None
-          }
+          let before_body = Some((bytes, nodes, depth) => {
+            prepare(
+              @local.installed_effect_canonical_body_capacity(
+                bytes, nodes, depth,
+              ),
+            )
+          })
+          let before_emit = Some((bytes, nodes, depth, digest) => {
+            prepare(
+              native_local_effect_lookup_emit_workspace(
+                bytes, nodes, depth, digest,
+              ),
+            )
+          })
+          let before_measure = Some((live_keys, depth) => {
+            prepare(
+              native_local_effect_lookup_measure_workspace(live_keys, depth),
+            )
+          })
           let dependencies = @host.client_keyed_lookup_native_dependency_bodies(
               lookup,
               retention,
@@ -414,8 +404,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             .map_err(issue => NativeLocalEffectProposalIssue::Dependency(issue))
             .require_native_local_effect_proposal(report)
           held._retained_lookup_dependencies = dependencies
-          if measured &&
-            !construction.retain_lookup_dependency_array(
+          if !construction.retain_lookup_dependency_array(
               report,
               dependencies.capacity(),
             ) {
@@ -438,42 +427,19 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         refuse_model_effect_input("LocalOriginalEffectInvocationUnavailable")
       }
       current._retained_invocation = Some(invocation)
-      let mut selected = None
-      for index in 0..<@strategy.captured_effect_local_result_count(inputs) {
-        if @strategy.captured_effect_local_result_matches_member(
-            inputs, index, entry,
-          ) {
-          if selected is Some(_) {
-            refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
-          }
-          selected = Some(index)
-        }
-      }
-      let index = selected.unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
-      })
+      let index = member_results[entry].0
       let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap_or_else(() => {
           refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
         },
       )
-      let measure_proposal_rows = staged_rows is Some(_) &&
-        (has_result_imports || registered)
-      let proposal_wire = registered_effect_proposal_wire(
-        plan, wire, create_codec, max_capture_bytes,
+      let borrow = @strategy.captured_effect_local_result_borrow(result)
+      let rows = @strategy.captured_any_result_borrow_row_count(borrow).unwrap_or(
+        limits.output_workspace,
       )
-      let before_metadata = if measure_proposal_rows {
-        let construction = held.construction.unwrap()
-        guard construction.fund_proposal_export_order(
-          report,
-          limits,
-          staged_rows.unwrap(),
-        ) else {
-          refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-        }
-        Some(construction.export_metadata_funding(report))
-      } else {
-        None
+      if !construction.fund_proposal_export_order(report, limits, rows) {
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
       }
+      let before_metadata = Some(construction.export_metadata_funding(report))
       let exported = if !@strategy.captured_any_result_borrow_requires_managed_export(
           @strategy.captured_effect_local_result_borrow(result),
         ) {
@@ -508,161 +474,80 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       current.stream = Some(stream)
-      let construction = if entry == 0 && (has_result_imports || registered) {
-        held.construction
-      } else {
-        None
-      }
-      let projection_workspace = if measure_proposal_rows {
-        native_local_effect_proposal_projection_workspace(plan, proposal_wire)
-      } else {
-        None
-      }
-      // Unknown projectors still need the original fixed scratch alongside
-      // the observed export. Field-only projections reserve at their actual
-      // entry, after the decoder returns its row and before the first pair.
-      let fixed_workspace = if !registered &&
-        measure_proposal_rows &&
-        projection_workspace is None {
-        let fixed = self._retained_import_recipes[1][0]
-        @execution.execution_capacity_execution_bytes(fixed) -
-        @execution.execution_capacity_retained_bytes(fixed)
-      } else {
-        0L
-      }
-      let metadata_workspace = if before_metadata is Some(_) {
-        native_local_effect_open_export_metadata(preparation, stream).require_native_local_effect_proposal(
-          report,
-        )
-      } else {
-        0L
-      }
-      let export_funding = construction.map(original => {
-        original.export_row_funding(fixed_workspace + metadata_workspace, issue => {
-          report(issue)
-        })
-      })
-      let before_emit = if measure_proposal_rows {
-        export_funding.map(funding => funding.0)
-      } else {
-        None
-      }
-      let before_decode = export_funding.map(funding => funding.1)
-      let fund_references = export_funding.map(funding => funding.3)
-      let before_encode = construction.map(construction => {
-        let row_decode_workspace = export_funding.unwrap().2
-        fn(bytes, nodes, depth, prior_text_units) {
-          // The exported bytes and decoded row are still held here. Keep
-          // their conservative decoder envelope beside the next writer and
-          // the changes String when constructing the selector.
-          construction.prepare_body(
-            report,
-            native_effect_proposal_write_workspace(
-              row_decode_workspace.val,
-              projection_workspace.unwrap_or(0L),
-              bytes,
-              nodes,
-              depth,
-              prior_text_units,
-            ),
-          )
-        }
-      })
-      // The row and its encoded batch are local to this synchronous return.
-      // Only the selector/changes pair crosses into the growing member array.
-      let next_proposal = fn() raise Error {
-        guard @execution.next_completed_output_export_canonical_row(
-            stream,
-            wire.max_nodes,
-            wire.max_depth,
-            limits.output_work,
-            before_decode~,
-            before_emit~,
-            before_measure=export_funding.map(funding => funding.0),
-            fund_references~,
-          )
-          .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-          .require_native_local_effect_proposal(report)
-          is Some((row_index, _, row)) else {
-          return None
-        }
-        if projection_workspace is Some(workspace) {
-          construction
-          .unwrap()
-          .reserve_proposal_projection(export_funding.unwrap().2.val, workspace)
-          .require_native_local_effect_proposal(report)
-        }
-        Some(
-          @strategy.project_captured_effect_proposal_row(
-            plan,
-            row,
-            row_index,
-            proposal_wire.max_columns,
-            limits.output_work,
-            proposal_wire.max_bytes,
-            proposal_wire.max_nodes,
-            proposal_wire.max_depth,
-            before_encode~,
-          )
-          .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
-          .require_native_local_effect_proposal(report),
-        )
-      }
-      while next_proposal() is Some(proposal) {
-        if measure_proposal_rows {
-          construction
-          .unwrap()
-          .append_proposal_row(current.rows, proposal)
-          .require_native_local_effect_proposal(report)
-        } else {
-          current.rows.push(proposal)
+      let metadata_workspace = native_local_effect_open_export_metadata(
+        preparation, stream,
+      ).require_native_local_effect_proposal(report)
+      let (before_emit, before_decode, decoded, fund_references) = construction.export_row_funding(
+        metadata_workspace, report,
+      )
+      // Each member projects from the same original decoded Result row.
+      while @execution.next_completed_output_export_canonical_row(
+              stream,
+              wire.max_nodes,
+              wire.max_depth,
+              limits.output_work,
+              before_decode=Some(before_decode),
+              before_emit=Some(before_emit),
+              before_measure=Some(before_emit),
+              fund_references=Some(fund_references),
+            )
+            .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
+            .require_native_local_effect_proposal(report)
+            is Some((row_index, _, row)) {
+        for member_index, proposal in held.members {
+          if member_results[member_index].0 == index {
+            construction.project_proposal_row(
+              proposal,
+              row_index,
+              row,
+              member_results[member_index].1,
+              limits.output_work,
+              decoded.val,
+              projection_workspace,
+              report,
+            )
+          }
         }
       }
       let (receipt, _) = @execution.finish_completed_relation_export(
           stream,
-          before_finish=before_emit,
+          before_finish=Some(before_emit),
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       current.receipt = Some(receipt)
-      if before_metadata is Some(_) {
-        construction
-        .unwrap()
-        .retain_export_metadata(preparation, receipt)
-        .require_native_local_effect_proposal(report)
-      }
+      construction
+      .retain_export_metadata(preparation, receipt)
+      .require_native_local_effect_proposal(report)
       if !@strategy.captured_effect_local_result_export_matches_receipt(
           inputs, exported, receipt,
         ) {
         refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
       }
-      if measure_proposal_rows {
-        // Validate the captured pin before measuring. The issuer below
-        // rechecks it after the original Ledger growth can observe current.
-        if !@strategy.captured_effect_inputs_match_computation(
-            inputs,
-            @host.prepared_client_effect_computation_graph(
-              self._retained_prepared,
-            ),
-          ) {
-          report(Definition(ForeignCapturedInput))
-          refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-        }
-        guard @strategy.captured_effect_input_at(inputs, entry) is Some(input) else {
-          report(Definition(MissingCapturedInput))
-          refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-        }
-        construction
-        .unwrap()
-        .fund_result_definition(
-          self._retained_prepared,
-          @strategy.captured_effect_input_stage(input),
-          @execution.managed_result_occurrence_name(
-            @strategy.captured_effect_input_occurrence(input),
+      // Validate the captured pin before measuring. The issuer below
+      // rechecks it after the original Ledger growth can observe current.
+      if !@strategy.captured_effect_inputs_match_computation(
+          inputs,
+          @host.prepared_client_effect_computation_graph(
+            self._retained_prepared,
           ),
-        )
-        .require_native_local_effect_proposal(report)
+        ) {
+        report(Definition(ForeignCapturedInput))
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
       }
+      guard @strategy.captured_effect_input_at(inputs, entry) is Some(input) else {
+        report(Definition(MissingCapturedInput))
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+      }
+      construction
+      .fund_result_definition(
+        self._retained_prepared,
+        @strategy.captured_effect_input_stage(input),
+        @execution.managed_result_occurrence_name(
+          @strategy.captured_effect_input_occurrence(input),
+        ),
+      )
+      .require_native_local_effect_proposal(report)
       let definition = @host.issue_captured_client_effect_local_result_definition(
           self._retained_prepared,
           inputs,
@@ -674,15 +559,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Definition(issue))
         .require_native_local_effect_proposal(report)
       current._retained_definition = Some(definition)
-      let funding = if measure_proposal_rows {
-        Some(
-          construction
-          .unwrap()
-          .model_result_artifact_funding(report, definition),
-        )
-      } else {
-        None
-      }
+      let funding = Some(
+        construction.model_result_artifact_funding(report, definition),
+      )
       let artifact = self
         .issue_model_effect_unit_artifact(
           held, work, exported, definition, receipt, funding,
@@ -693,26 +572,24 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       // The returned row text is live through Relation admission only.
       // Preview borrows its admitted canonical rows, not a second text/tree.
       let snapshot_owner = held.construction.unwrap()
-      if measure_proposal_rows {
-        let (bytes, nodes, _, depth) = @execution.completed_relation_export_snapshot_extent(
-            stream, receipt,
-          )
-          .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-          .require_native_local_effect_proposal(report)
-        if snapshot_owner.source_snapshot is Some(_) ||
-          snapshot_owner.source_copy is Some(_) {
-          report(Managed(InsufficientCapacity))
-          refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-        }
-        snapshot_owner.begin_source_snapshot()
-        if !snapshot_owner.prepare_snapshot(
-            report,
-            Int32::max(1, bytes),
-            Int32::max(1, nodes),
-            Int32::max(1, depth),
-          ) {
-          refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-        }
+      let (bytes, nodes, _, depth) = @execution.completed_relation_export_snapshot_extent(
+          stream, receipt,
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
+        .require_native_local_effect_proposal(report)
+      if snapshot_owner.source_snapshot is Some(_) ||
+        snapshot_owner.source_copy is Some(_) {
+        report(Managed(InsufficientCapacity))
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
+      }
+      snapshot_owner.begin_source_snapshot()
+      if !snapshot_owner.prepare_snapshot(
+          report,
+          Int32::max(1, bytes),
+          Int32::max(1, nodes),
+          Int32::max(1, depth),
+        ) {
+        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
       }
       let dependency = {
         let snapshot = @execution.start_completed_relation_export_snapshot(
@@ -757,17 +634,25 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .require_native_local_effect_proposal(report)
       }
       current._retained_dependency = Some(dependency)
-      if measure_proposal_rows {
-        // The bare text and its writer are no longer borrowed. On failure
-        // the original command retains the temporary extent until cleanup.
-        snapshot_owner.return_source_snapshot()
+      // The bare text and its writer are no longer borrowed. On failure
+      // the original command retains the temporary extent until cleanup.
+      snapshot_owner.return_source_snapshot()
+      for member_index, proposal in held.members {
+        if member_results[member_index].0 == index {
+          guard proposal._retained_artifact is None || member_index == entry else {
+            refuse_model_effect_input("LocalOriginalEffectResultUnavailable")
+          }
+          proposal._retained_invocation = Some(invocation)
+          proposal._retained_artifact = Some(artifact)
+          proposal._retained_dependency = Some(dependency)
+          @strategy.finish_captured_effect_proposal_plan(
+            proposal.plan,
+            proposal.rows.length(),
+          )
+          .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
+          .require_native_local_effect_proposal(report)
+        }
       }
-      @strategy.finish_captured_effect_proposal_plan(
-        plan,
-        current.rows.length(),
-      )
-      .map_err(issue => NativeLocalEffectProposalIssue::Proposal(issue))
-      .require_native_local_effect_proposal(report)
     }
     held._retained_local_manifest = Some(
       self.complete_model_effect_manifest(
@@ -780,14 +665,13 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       ),
     )
   })
-  self.yield_model_effect_proposal_workspace(journal, has_result_imports, ports)
+  self.yield_model_effect_proposal_workspace(journal, ports)
 }
 
 ///|
 fn[ScopeIssue] NativeLocalFileEffectWork::yield_model_effect_proposal_workspace(
   self : Self,
   journal : NativeLocalJournalCapture,
-  has_result_imports : Bool,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
   let report = ports.report_proposal
@@ -799,14 +683,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::yield_model_effect_proposal_workspace(
       held.construction is Some(construction) else {
       refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
     }
-    let yielded = if has_result_imports {
-      // The imported Model path has independently selected the warm recipe
-      // used by Preview. Its prior proposal scratch has no remaining alias.
-      construction.yield_returned_workspace()
-    } else {
-      construction.yield_operation_workspace()
-    }
-    yielded
+    construction
+    .yield_returned_workspace()
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_proposal(report)
   })

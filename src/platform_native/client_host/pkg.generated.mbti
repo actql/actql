@@ -351,7 +351,7 @@ pub fn native_local_effect_artifact_measurement_capacity(Int64) -> @execution_re
 
 pub fn native_local_effect_artifact_metadata_capacity() -> @execution_relation.ExecutionCapacity?
 
-pub fn native_local_effect_capture_operation(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, Int32) -> Result[@client_local_host.ClientInstalledEffectOperationBorrow, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn native_local_effect_capture_operation(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan) -> Result[@client_local_host.ClientInstalledEffectOperationBorrow, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn native_local_effect_contract_extent_walk_capacity(Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -2485,7 +2485,6 @@ pub(all) struct NativeLocalEffectProposals {
   import_observations : Array[@run_publication_host.ClientEffectResultImportObservation]
 }
 pub fn NativeLocalEffectProposals::close(Self) -> Bool
-pub fn NativeLocalEffectProposals::uses_measured_model_proposal(Self) -> Bool
 
 pub(all) enum NativeLocalEffectPublicationRecordsIssue {
   Manifest(@actql/actql/run_publication.ResultManifestIssuanceIssue)

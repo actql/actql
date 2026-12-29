@@ -329,7 +329,7 @@ pub fn captured_effect_preview_table_input_at(CapturedEffectPreviewInputs, Int32
 
 pub fn captured_effect_proposal_original_command_target(CapturedEffectProposalPlan) -> CapturedEffectCommandTarget?
 
-pub fn captured_effect_proposal_plan_field_only_count(CapturedEffectProposalPlan) -> Int32?
+pub fn captured_effect_proposal_plan_mapping_geometry(CapturedEffectProposalPlan) -> (Int32, Bool)?
 
 pub fn captured_effect_proposal_plan_staged_rows(CapturedEffectProposalPlan) -> Int32?
 

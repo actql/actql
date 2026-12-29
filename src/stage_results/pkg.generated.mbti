@@ -223,9 +223,9 @@ pub fn effect_plan_row_field_at(EffectPlanRow, Int32) -> (String, @canonical_jso
 
 pub fn effect_plan_row_field_count(EffectPlanRow) -> Int32
 
-pub fn effect_plan_row_field_only_construction_count(EffectPlanTerminal, EffectMappingLiterals) -> Int32?
-
 pub fn effect_plan_row_intended_changes_wire(EffectPlanRow, EffectMappingLiterals, Int32, Int32, Int32, Int32, Int32, before_encode? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, EffectPlanChangeIssue]
+
+pub fn effect_plan_row_projection_geometry(EffectPlanTerminal) -> (Int32, Bool)
 
 pub fn effect_plan_row_source_index(EffectPlanRow) -> Int32
 

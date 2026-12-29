@@ -16,19 +16,18 @@ fn NativeLocalFileEffectWork::complete_model_effect_manifest(
   let wire = self.first._retained_models[0]._retained_limits.identity.wire
   let start = held.unit_results.length()
   self.prepare_model_effect_unit_results(
-    held,
-    work,
-    unit,
-    max_capture_bytes,
-    report,
-    measure_results=held.measured_model_capture,
+    held, work, unit, max_capture_bytes, report,
   )
-  let manifest_funding = if held.measured_model_capture {
+  let manifest_funding = {
     let construction = held.construction.unwrap()
     // The caller's temporary collection coexists with the original
     // issuer's private copy. Reserve it before collecting the borrows.
     let items = (if include_members {
-        held.members.length().to_int64()
+        held.members
+        .iter()
+        .fold(init=0L, (count, proposal) => {
+          count + (if proposal.receipt is Some(_) { 1L } else { 0L })
+        })
       } else {
         0L
       }) +
@@ -71,11 +70,18 @@ fn NativeLocalFileEffectWork::complete_model_effect_manifest(
       )
     }
     Some((fund_inventory, fund_wire))
-  } else {
-    None
   }
   let artifacts = if include_members {
-    held.members.map(entry => entry._retained_artifact.unwrap())
+    held.members
+    .iter()
+    .filter_map(entry => {
+      if entry.receipt is Some(_) {
+        entry._retained_artifact
+      } else {
+        None
+      }
+    })
+    .collect()
   } else {
     []
   }

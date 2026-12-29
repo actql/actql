@@ -8,7 +8,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
   unit : Int32,
   max_bytes : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  measure_results~ : Bool = false,
 ) -> Unit raise Error {
   guard held.construction is Some(construction) &&
     held.materials is Some(materials) &&
@@ -36,17 +35,13 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
     }
     let entry = native_local_effect_unit_result(index)
     held.unit_results.push(entry)
-    // The order and reference collector survive through the returned
-    // receipt. A Carrier without a checked count keeps the original basis.
-    let before_metadata = if measure_results &&
-      @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) {
-      guard construction.fund_proposal_export_order(report, limits, rows) else {
-        refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
-      }
-      Some(construction.export_metadata_funding(report))
-    } else {
-      None
+    let rows = @strategy.captured_any_result_borrow_row_count(borrow).unwrap_or(
+      limits.output_workspace,
+    )
+    if !construction.fund_proposal_export_order(report, limits, rows) {
+      refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
     }
+    let before_metadata = Some(construction.export_metadata_funding(report))
     let exported = if !@strategy.captured_any_result_borrow_requires_managed_export(
         borrow,
       ) {
@@ -81,28 +76,15 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
       .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
       .require_native_local_effect_proposal(report)
     entry.stream = Some(stream)
-    let funding = if measure_results {
-      let workspace = if before_metadata is Some(_) {
-        native_local_effect_open_export_metadata(preparation, stream).require_native_local_effect_proposal(
-          report,
-        )
-      } else {
-        let fixed = construction.recipe[0]
-        @execution.execution_capacity_execution_bytes(fixed) -
-        @execution.execution_capacity_retained_bytes(fixed)
-      }
-      Some(construction.export_row_funding(workspace, issue => report(issue)))
-    } else {
-      None
-    }
-    let before_emit = funding.map(original => original.0)
-    let before_decode = funding.map(original => original.1)
-    let fund_references = funding.map(original => original.3)
-    let before_measure = if before_metadata is Some(_) {
-      before_emit
-    } else {
-      None
-    }
+    let workspace = native_local_effect_open_export_metadata(
+      preparation, stream,
+    ).require_native_local_effect_proposal(report)
+    let (emit, decode, _, references) = construction.export_row_funding(
+      workspace, report,
+    )
+    let before_emit = Some(emit)
+    let before_decode = Some(decode)
+    let fund_references = Some(references)
     while @execution.next_completed_output_export_canonical_row(
             stream,
             wire.max_nodes,
@@ -120,25 +102,21 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
     }
     let (receipt, _) = @execution.finish_completed_relation_export(
         stream,
-        before_finish=before_measure,
+        before_finish=before_emit,
       )
       .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
       .require_native_local_effect_proposal(report)
     entry.receipt = Some(receipt)
-    if before_metadata is Some(_) {
-      construction
-      .retain_export_metadata(preparation, receipt)
-      .require_native_local_effect_proposal(report)
-    }
+    construction
+    .retain_export_metadata(preparation, receipt)
+    .require_native_local_effect_proposal(report)
     let definition = construction
       .issue_result_definition(self._retained_prepared, unit, name)
       .require_native_local_effect_proposal(report)
     entry._retained_definition = Some(definition)
-    let funding = if measure_results {
-      Some(construction.model_result_artifact_funding(report, definition))
-    } else {
-      None
-    }
+    let funding = Some(
+      construction.model_result_artifact_funding(report, definition),
+    )
     let artifact = self
       .issue_model_effect_unit_artifact(
         held, work, exported, definition, receipt, funding,
@@ -146,18 +124,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
       .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
       .require_native_local_effect_proposal(report)
     entry.artifact = Some(artifact)
-    if funding is None {
-      for
-        body in [
-          @host.client_effect_local_result_artifact_json(artifact),
-          @host.client_effect_local_result_derivation_json(artifact),
-          @host.client_effect_local_result_ordering_json(artifact),
-        ] {
-        construction
-        .retain_wire(body)
-        .require_native_local_effect_proposal(report)
-      }
-    }
     let rows = entry.snapshot_effect_model_result(
       construction, limits, stream, receipt, report,
     )

@@ -129,7 +129,6 @@ fn with_native_mock_capture_construction(
     prepared,
     first.request,
     plan,
-    0,
   ).unwrap()
   let retained = [child]
   let entered = @local_values.begin_installed_effect_operation_input(

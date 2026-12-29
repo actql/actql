@@ -167,20 +167,42 @@ pub fn native_local_effect_capture_operation(
   prepared : @host.PreparedClientEffectComputation,
   request : @host.ClientRequestIdentity,
   plan : @local.ClientInstalledEffectManagedPlan,
-  entry : Int32,
 ) -> Result[
   @local.ClientInstalledEffectOperationBorrow,
   @local.ClientInstalledManagedRunIssue,
 ] {
-  if entry == 0 {
-    @local.retain_installed_effect_operation_construction(
-      run, prepared, request, plan, entry, false, 0, 0, "native.mock.file.capture",
+  @local.retain_installed_effect_operation_construction(
+    run, prepared, request, plan, 0, false, 0, 0, "native.mock.file.capture",
+  )
+}
+
+///|
+// Retain the original operation before entering the first fallible constructor.
+// Every member shares this capture while its checked recovery stays independent.
+fn NativeLocalEffectCaptureConstruction::open_file(
+  run : @local.ClientInstalledManagedRun,
+  prepared : @host.PreparedClientEffectComputation,
+  request : @host.ClientRequestIdentity,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  owner : NativeLocalEffectProposalMember,
+  recipe : Array[@execution.ExecutionCapacity],
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Self raise NativeLocalEffectProposalStop {
+  let operation = native_local_effect_capture_operation(
+      run, prepared, request, plan,
     )
-  } else {
-    @local.borrow_installed_effect_operation(
-      run, prepared, request, plan, entry, false, 0, 0, "native.mock.file.capture",
-    )
-  }
+    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+    .require_native_local_effect_proposal(report)
+  owner.capture_operation = Some(operation)
+  @local.prepare_installed_effect_capture_recipe_extent(
+    "native.mock.file.capture", recipe,
+  )
+  .bind(extent => {
+    @local.begin_installed_effect_operation_input(operation, extent)
+  })
+  .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+  .require_native_local_effect_proposal(report)
+  NativeLocalEffectCaptureConstruction::new(operation, recipe)
 }
 
 ///|

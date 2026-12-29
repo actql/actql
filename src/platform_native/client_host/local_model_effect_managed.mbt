@@ -100,6 +100,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     journal.select_mock_model_output_policy_in_original_read(models),
   )
   let captured = ports.with_request(journal, () => {
+    self.require_model_effect_proposal_route(
+      first._retained_limits,
+      ports.report_proposal,
+    )
     self.open_effect_model_source_unit_host(
       run,
       ports.report_proposal,
@@ -578,4 +582,83 @@ fn[T] require_model_effect_sibling_sources(
     NativeClientMockModelIssue::Model(@infer.CallScope(issue))
   })
   |> require_model_effect_step
+}
+
+///|
+// Validate requirements known from the checked plan before the physical Model
+// starts. This runner has no completed key validation for a downstream Command;
+// observed Result rows are still checked against their original Plan afterwards.
+fn NativeLocalFileEffectWork::require_model_effect_proposal_route(
+  self : Self,
+  limits : @infer.Limits,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise NativeLocalEffectProposalStop {
+  let checked = @host.prepared_client_effect_computation_candidate(
+    self._retained_prepared,
+  )
+  let headers = @checked.effect_program_static_headers(checked)
+  let effects = @checked.effect_program_static_effects(checked)
+  let commands = @stage_results.effect_static_candidate_command_inputs(effects)
+  let rules = @stage_results.effect_static_candidate_mapping_rules(effects)
+  guard @syntax.effect_header_at(headers, 0) is Some(first) else {
+    raise NativeLocalEffectProposalStop::Unavailable
+  }
+  let unit = @syntax.effect_header_stage(first)
+  let registered = @local.installed_effect_registered_capture_codec(
+      self._retained_plan,
+    )
+    is Some(_)
+  let fields = limits.identity.wire.max_columns
+  let work = limits.output_work
+  for index in 0..<@syntax.effect_header_count(headers) {
+    guard @syntax.effect_header_at(headers, index) is Some(header) &&
+      @syntax.effect_header_stage(header) == unit else {
+      raise NativeLocalEffectProposalStop::InvocationUnavailable
+    }
+    let codec = @local.installed_effect_registered_capture_codec(
+      self._retained_plan,
+      member_index=index,
+    )
+    if registered && codec is None {
+      raise NativeLocalEffectProposalStop::Unavailable
+    }
+    let command = @stage_results.effect_command_input_for_member(
+        commands, index, work,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Proposal(Plan(issue)))
+      .require_native_local_effect_proposal(report)
+    if command is Some(command) {
+      if @stage_results.effect_command_input_key(command) is Some(_) {
+        report(NativeLocalEffectProposalIssue::Proposal(NotReady))
+        raise NativeLocalEffectProposalStop::Unavailable
+      }
+      if @stage_results.effect_command_input_field_count(command) > fields {
+        report(
+          NativeLocalEffectProposalIssue::Proposal(Plan(Terminal(FieldLimit))),
+        )
+        raise NativeLocalEffectProposalStop::Unavailable
+      }
+      continue
+    }
+    let mapping = @stage_results.effect_plan_terminal_for_member(
+        rules, index, fields, work,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Proposal(Plan(issue)))
+      .require_native_local_effect_proposal(report)
+    if mapping is Some(_) {
+      continue
+    }
+    let create = @stage_results.effect_create_row_terminal_for_member(
+        rules,
+        index,
+        codec.map(value => value.max_nodes).unwrap_or(fields),
+        work,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Proposal(Plan(issue)))
+      .require_native_local_effect_proposal(report)
+    if create is None {
+      report(NativeLocalEffectProposalIssue::Proposal(MissingPlan))
+      raise NativeLocalEffectProposalStop::Unavailable
+    }
+  }
 }

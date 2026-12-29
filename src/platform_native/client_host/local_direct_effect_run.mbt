@@ -1258,6 +1258,16 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     installation.retention,
     record_bytes,
     ports,
+    published_target_for=(inputs, index) => {
+      registered.bind(physical => {
+        physical.target.bind_project_store_proposal(
+          inputs,
+          index,
+          @host.client_request_authority_scope_cid(first.request),
+          ports.execution_current,
+        )
+      })
+    },
   )
   self.finish_model_effect_in_original_read(
     journal, run, policy, operation, store, installation, models, installations,

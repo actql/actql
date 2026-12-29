@@ -780,7 +780,7 @@ pub fn installed_effect_canonical_body_capacity(Int32, Int32, Int32) -> @executi
 
 pub fn installed_effect_capture_constructor_capacity(@run_publication.CapturedRunConstructionPlan, Int32, Int32, Int32, Int32, Int32, Int32, Array[String], Int32, Int32, Int32, (Int32) -> Bool) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_effect_capture_field_projection_workspace(Int32, Int32) -> @execution_relation.ExecutionCapacity?
+pub fn installed_effect_capture_field_projection_workspace(Int32, Int32, literals? : Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_capture_prepared_available(ClientInstalledEffectCaptureRecovery) -> Bool
 

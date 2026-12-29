@@ -25,7 +25,6 @@ pub fn prepare_native_local_file_effect_operation_demand(
   )
   let selected = []
   let policy = @host.client_standard_effect_computation_limits()
-  let direct = @host.prepared_client_effect_infer_count(prepared) == Some(0)
   let imports = native_local_effect_import_construction(
     prepared,
     wire,
@@ -166,12 +165,9 @@ pub fn prepare_native_local_file_effect_operation_demand(
     ).unwrap_or_else(() => {
       raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
     })
-    if direct {
-      // The direct export measures each row before decode and retains only
-      // the proposal pair that survives the constructor. The original
-      // per-row ceiling remains in the staged maximum.
-      preview_basis[1] = @execution.execution_capacity(0L, 0L).unwrap()
-    }
+    // The ongoing export measures each row before decode. Only the actual
+    // proposal pairs survive; the original row ceiling remains available.
+    preview_basis[1] = @execution.execution_capacity(0L, 0L).unwrap()
     let quantities = preview_basis.copy()
     if index == 0 {
       if @execution.execution_capacity_retained_bytes(imports.0) > 0L {

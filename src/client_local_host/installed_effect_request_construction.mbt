@@ -276,13 +276,14 @@ pub fn installed_effect_capture_row_decode_workspace(
 }
 
 ///|
-/// One checked field-only Mapping row. The input and the returned output
+/// One checked Mapping row. The input and the returned output
 /// Strings have separate owners. This reserves the projected pair array,
 /// the in-place-sorted changes array and variants, plus the one synchronous
 /// canonical emitter and measuring Writer before either output is measured.
 pub fn installed_effect_capture_field_projection_workspace(
   fields : Int32,
   depth : Int32,
+  literals~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   if fields < 0 || fields > 2147483645 {
     return None
@@ -311,17 +312,36 @@ pub fn installed_effect_capture_field_projection_workspace(
     is Some(measuring) else {
     return None
   }
+  let typed = if literals {
+    guard depth >= 0 &&
+      depth <= 2147483644 &&
+      @admitted.wire_emit_bounded_construction_inventory(depth + 3)
+      is Some(typed) else {
+      return None
+    }
+    typed
+  } else {
+    {
+      record_headers: 0L,
+      reference_slots: 0L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+    }
+  }
   @execution.preparation_representation_cost({
     record_headers: projection.record_headers +
     emitter.record_headers +
-    measuring.record_headers,
+    measuring.record_headers +
+    typed.record_headers,
     reference_slots: projection.reference_slots +
     emitter.reference_slots +
-    measuring.reference_slots,
+    measuring.reference_slots +
+    typed.reference_slots,
     scalar_words: projection.scalar_words +
     emitter.scalar_words +
-    measuring.scalar_words,
-    owned_utf16_units: measuring.owned_utf16_units,
+    measuring.scalar_words +
+    typed.scalar_words,
+    owned_utf16_units: measuring.owned_utf16_units + typed.owned_utf16_units,
     owned_wire_bytes: 0L,
   }).bind(bytes => @execution.execution_capacity(0L, bytes))
 }

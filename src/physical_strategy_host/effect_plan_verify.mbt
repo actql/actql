@@ -237,20 +237,11 @@ pub fn captured_effect_command_proposal_field_count(
 }
 
 ///|
-/// Borrow the checked projection width from the same prepared plan. A
-/// command, create or typed literal keeps the caller's original full quote.
-pub fn captured_effect_proposal_plan_field_only_count(
+/// Borrow the checked Mapping geometry from its original proposal plan.
+pub fn captured_effect_proposal_plan_mapping_geometry(
   value : CapturedEffectProposalPlan,
-) -> Int32? {
-  if value.command is Some(_) {
-    return None
-  }
-  value.terminal.bind(terminal => {
-    @results.effect_plan_row_field_only_construction_count(
-      terminal,
-      value.literals,
-    )
-  })
+) -> (Int32, Bool)? {
+  value.terminal.map(@results.effect_plan_row_projection_geometry)
 }
 
 ///|

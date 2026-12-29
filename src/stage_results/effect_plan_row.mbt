@@ -27,18 +27,15 @@ pub(all) enum EffectPlanRowIssue {
 }
 
 ///|
-/// The field-only projection borrows canonical row values for every change.
-/// The separate typed-literal emitter is outside this construction profile.
-pub fn effect_plan_row_field_only_construction_count(
+/// Count the checked projection fields and the use of the typed literal
+/// emitter. The count includes the selector and every SET assignment.
+pub fn effect_plan_row_projection_geometry(
   terminal : EffectPlanTerminal,
-  literals : EffectMappingLiterals,
-) -> Int32? {
-  let count = terminal.field_map.length()
-  if terminal.checked_changes != count ||
-    effect_mapping_literal_count(literals) != 0 {
-    return None
-  }
-  Some(count + effect_plan_selector_width(terminal.selector))
+) -> (Int32, Bool) {
+  (
+    effect_plan_terminal_field_count(terminal),
+    terminal.checked_changes > terminal.field_map.length(),
+  )
 }
 
 ///|
