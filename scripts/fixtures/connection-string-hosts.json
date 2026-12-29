@@ -15,6 +15,15 @@
   {"host":"cafe\u0301.test","endpoint":null},
   {"host":"ｅｘａｍｐｌｅ.test","endpoint":null},
   {"host":"☕.test","endpoint":null},
-  {"host":"a·b.test","endpoint":null},
-  {"host":"é_.test","endpoint":null}
+  {"host":"a·b.test","endpoint":null,"typescriptEndpoint":"https://xn--ab-0ea.test/"},
+  {"host":"é_.test","endpoint":null},
+  {"host":"ΟΣ.test.","endpoint":"https://xn--0xai.test./"},
+  {"host":"K_.test","endpoint":"https://k_.test/"},
+  {"host":"مثال.test","endpoint":"https://xn--mgbh0fb.test/"},
+  {"host":"ع١۲.test","endpoint":null},
+  {"host":"é.xn--caf-dma.test","endpoint":"https://xn--9ca.xn--caf-dma.test/"},
+  {"host":"é.xn---bbk.test","endpoint":null,"typescriptEndpoint":"https://xn--9ca.xn---bbk.test/"},
+  {"host":"é.-ab.test","endpoint":null},
+  {"host":"क्\u200dष.test","endpoint":"https://xn--11b2ezcw70k.test/"},
+  {"host":"क\u200dष.test","endpoint":null}
 ]

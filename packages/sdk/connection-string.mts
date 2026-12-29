@@ -10,11 +10,28 @@ export interface ConnectionDescription {
 const credentials = new WeakMap<object, string>();
 const component = /^(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})+$/u;
 const credentialComponent = /^(?:[A-Za-z0-9._~!$&'()*+,;=-]|%[0-9A-Fa-f]{2})+$/u;
+const nonAscii = /[^\x00-\x7f]/u;
+const dnsLabel = /^(?:[\p{Letter}\p{Mark}\p{Decimal_Number}-]|(?=[^\x00-\x7f])\p{Other_Punctuation}|\p{Join_Control})+$/u;
+const unsupportedCodePoint = /\p{Enclosing_Mark}|(?!\p{Join_Control})\p{Default_Ignorable_Code_Point}/u;
 const invalid: () => never = () => { throw new TypeError('InvalidConnectionString'); };
 const decode = (value: string): string => {
   try { return decodeURIComponent(value); }
   catch { return invalid(); }
 };
+
+function checkedDnsHostname(hostname: string): string {
+  if (!nonAscii.test(hostname)) return hostname;
+  const lower = hostname.toLowerCase();
+  if (!nonAscii.test(lower)) return lower;
+  // The URL parser recognizes these Unicode label separators as dots.
+  const dotted = lower.replace(/[\u3002\uff0e\uff61]/gu, '.');
+  if (dotted.normalize('NFC') !== dotted || dotted.normalize('NFKC') !== dotted ||
+      unsupportedCodePoint.test(dotted)) invalid();
+  const labels = dotted.replace(/\.$/u, '').split('.');
+  if (labels.some(label => !dnsLabel.test(label) || label.startsWith('-') || label.endsWith('-'))) invalid();
+  return dotted;
+}
+
 // Canonical numeric targets only. Hostnames are never classified by DNS.
 export const isLoopbackEndpointHostname = (hostname: unknown): boolean => typeof hostname === 'string' &&
   (hostname === '[::1]' || /^127(?:\.(?:0|[1-9][0-9]{0,2})){3}$/u.test(hostname) &&
@@ -56,15 +73,15 @@ export function parseConnectionString(input: unknown): ConnectionDescription {
   if (!target || target.includes('%')) invalid();
   let endpoint;
   try {
-    const url = new URL(`${protocol}//${target}/`);
+    const portSeparator = target.indexOf(':');
+    const hostnameEnd = target.startsWith('[')
+      ? target.indexOf(']') + 1 : portSeparator === -1 ? target.length : portSeparator;
+    const hostname = target.slice(0, hostnameEnd);
+    const url = new URL(`${protocol}//${checkedDnsHostname(hostname)}${target.slice(hostnameEnd)}/`);
     if (url.username || url.password || url.pathname !== '/' ||
         url.search || url.hash || !url.hostname) invalid();
     if (protocol === 'http:') {
       if (url.port === '0') invalid();
-      const portSeparator = target.indexOf(':');
-      const hostnameEnd = target.startsWith('[')
-        ? target.indexOf(']') + 1 : portSeparator === -1 ? target.length : portSeparator;
-      const hostname = target.slice(0, hostnameEnd);
       if (hostname.toLowerCase() === 'localhost') {
         // Pin localhost before Fetch. Hosts files, DNS or family fallback
         // cannot redirect an unencrypted bearer credential off loopback.

@@ -9,13 +9,15 @@ import {parseConnectionString, connectionStringCredential} from
 
 const hostAdmissionCases = JSON.parse(readFileSync(new URL(
   '../../scripts/fixtures/connection-string-hosts.json', import.meta.url), 'utf8')) as
-  Array<{host: string; endpoint: string | null}>;
+  Array<{host: string; endpoint: string | null; typescriptEndpoint?: string}>;
 
-for (const {host, endpoint} of hostAdmissionCases) {
-  test(`Workspace connection host admission: ${host}`, () => {
+for (const {host, endpoint, typescriptEndpoint} of hostAdmissionCases) {
+  const description = typescriptEndpoint === undefined ? 'shared' : 'platform URL difference';
+  test(`Workspace connection host admission (${description}): ${host}`, () => {
     const secret = 'do-not-disclose-host-test-token';
+    const expected = typescriptEndpoint ?? endpoint;
     const input = `actql://token:${secret}@${host}/workspace`;
-    if (endpoint === null) {
+    if (expected === null) {
       assert.throws(() => parseConnectionString(input), (error: unknown) => {
         assert(error instanceof TypeError);
         assert.equal(error.message, 'InvalidConnectionString');
@@ -25,11 +27,18 @@ for (const {host, endpoint} of hostAdmissionCases) {
       }, host);
     } else {
       const admitted = parseConnectionString(input);
-      assert.deepEqual(admitted, {endpoint, workspaceId: 'workspace'}, host);
+      assert.deepEqual(admitted, {endpoint: expected, workspaceId: 'workspace'}, host);
       assert.equal(connectionStringCredential(admitted), secret);
     }
   });
 }
+
+test('Workspace connection host admission rejects enclosing marks and ignored characters', () => {
+  for (const hostname of ['1\u20e3.test', 'a\u00adb.test']) {
+    assert.throws(() => parseConnectionString(`actql://${hostname}/workspace`),
+      {message: 'InvalidConnectionString'});
+  }
+});
 
 test('connection strings separate a bearer credential from the HTTPS target', () => {
   const secret = 'example:+/@?#%credential';

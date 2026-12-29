@@ -58,6 +58,12 @@ credential and a separate token conflict. Credentials must be percent-encoded
 as a component, never by encoding or decoding the entire URL. Do not log the
 connection string or commit it to source control.
 
+For internationalized `actql://` hostnames, TypeScript checks the lowercased
+spelling for NFC, compatibility forms, and Unicode label characters before using
+the platform URL parser. Python's IDNA2008 validation and the platform can differ
+on contextual punctuation (such as `a·b.test`), bidirectional text, encoded
+labels, and newer Unicode characters.
+
 `actql://localhost:port/workspace-id` connects to an already running HTTPS
 Host with normal certificate verification. It does not open a directory or
 start a server. Node applications can explicitly select loopback HTTP:
