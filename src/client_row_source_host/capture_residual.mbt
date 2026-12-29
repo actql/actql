@@ -44,9 +44,10 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
   let guards = @planning.query_requirement_guards(configuration.requirement)
   let configured = configuration.limits.guards
   let execution_limits = configuration.limits.execution
-  let execution_limits = if configuration.file_query_page is Some(_) {
+  let execution_limits = if run.physical is Some(owner) &&
+    owner.provider_capacity is Some(_) {
     let entries = match
-      fund_measured_file_query_workspace(
+      fund_measured_query_workspace(
         run,
         receipt,
         execution_limits.rows.operation_entries,
@@ -109,7 +110,7 @@ fn row_query_key_workspace_entries(
 }
 
 ///|
-fn fund_measured_file_query_workspace(
+fn fund_measured_query_workspace(
   run : RowRun,
   receipt : @query.QueryReceipt,
   original_entries : Int32,
@@ -295,4 +296,40 @@ pub fn advance_row_capture_cleanup(
       })
     Err(issue) => Err(Residual(issue))
   }
+}
+
+///|
+/// The identities were hashed by streaming the original rows. Fund their
+/// actual wire debit before transferring the capture to its consumer.
+fn fund_measured_query_wire(
+  physical : RowPhysical,
+  limits : @planning.QueryRetentionLimits,
+  measured : @planning.MeasuredQueryRows,
+) -> Result[Unit, RowHostIssue] {
+  let credit = row_initial_wire_credit(limits)
+  let extra = Int64::max(0L, measured.retained_bytes.to_int64() - credit)
+  let received = Int64::max(0L, measured.received_bytes.to_int64() - credit)
+  if extra == 0L && received == 0L {
+    return Ok(())
+  }
+  let (retained, execution) = match
+    @resources.reservation_capacity_amounts(
+      physical.ledger,
+      physical.reservation,
+    ) {
+    Ok(amounts) => amounts
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard @execution.checked_preparation_add_product(retained, extra, 1L)
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(execution, extra + received, 1L)
+    is Some(execution) else {
+    return Err(Physical(InvalidLimits))
+  }
+  grow_row_run_memory(
+    physical.ledger,
+    physical.reservation,
+    retained,
+    execution,
+  )
 }

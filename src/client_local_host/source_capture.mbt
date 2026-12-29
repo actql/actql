@@ -232,6 +232,7 @@ pub fn client_adopted_source_transfer_export_limits(
     ..measured,
     max_columns: columns,
     max_bytes: Int32::min(bytes, measured.max_bytes),
+    max_nodes: Int32::min(bytes, measured.max_nodes),
   }
   guard wire.max_bytes > 0 &&
     max_batch_bytes > 0 &&

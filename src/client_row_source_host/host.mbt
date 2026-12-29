@@ -368,12 +368,13 @@ fn prepare_row_acquisition_owned(
   if residual_rows < 0L || residual_rows > 2147483647L {
     return Err(Physical(InvalidLimits))
   }
-  // The residual filter and capture measure every captured value; the
-  // capture holds at most 500 KB of text, what the standard Host's Local
-  // fragments evaluate at once.
+  let (received, retained) = query_row_wire_bounds(
+    residual_rows.to_int(),
+    @planning.query_requirement_guards(requirement).max_value_bytes,
+  )
   let values : @execution.ValueLimits = {
-    max_nodes: 100000,
-    max_text_bytes: 500000,
+    max_nodes: received,
+    max_text_bytes: received,
     max_depth: 100,
     max_work: 20000000,
   }
@@ -404,18 +405,18 @@ fn prepare_row_acquisition_owned(
         },
         guards: {
           max_work: 50000000,
-          max_bytes: 1000000,
-          max_nodes: 100000,
+          max_bytes: retained,
+          max_nodes: retained,
           max_depth: 100,
         },
         retention: {
-          received_wire_bytes: 4000000,
-          retained_wire_bytes: 4000000,
+          received_wire_bytes: received,
+          retained_wire_bytes: retained,
           measurement: {
             max_columns: measurement_columns,
             max_order_work: 100000,
-            max_bytes: 4000000,
-            max_nodes: 100000,
+            max_bytes: retained,
+            max_nodes: retained,
             max_depth: 100,
           },
         },
@@ -476,11 +477,29 @@ pub fn row_acquisition_request_wire(
 }
 
 ///|
-/// The selected capture's canonical row-wire allowance. This is an upper
-/// bound for the simultaneously retained scan and output, not a heap estimate.
+/// Each guarded record fits the original per-row byte limit. Include array
+/// framing even for the empty scan. Each canonical node consumes at least
+/// one byte. These are rejection bounds, never a request for that much RAM.
+fn query_row_wire_bounds(rows : Int32, record_bytes : Int32) -> (Int32, Int32) {
+  let one = 2L + rows.to_int64() * (record_bytes.to_int64() + 1L)
+  let scan = Int64::min(one, 2147483647L)
+  (scan.to_int(), Int64::min(scan * 2L, 2147483647L).to_int())
+}
+
+///|
+/// Start with the existing original-input wire credit for each of the
+/// scan and residual. Only measured excess grows the owning reservation.
+fn row_initial_wire_credit(limits : @planning.QueryRetentionLimits) -> Int64 {
+  Int64::min(
+    limits.retained_wire_bytes.to_int64(),
+    original_capture_wire_limits().max_bytes.to_int64() * 2L,
+  )
+}
+
+///|
 pub fn row_acquisition_retained_capacity(value : RowAcquisition) -> Int64 {
   let (original, _) = row_original_input_capacity()
-  value.configuration.limits.retention.retained_wire_bytes.to_int64() +
+  row_initial_wire_credit(value.configuration.limits.retention) +
   value.configuration.record_fields_retained +
   original
 }
@@ -490,13 +509,13 @@ pub fn row_acquisition_retained_capacity(value : RowAcquisition) -> Int64 {
 pub fn row_acquisition_execution_capacity(value : RowAcquisition) -> Int64 {
   let limits = value.configuration.limits
   let (_, original) = row_original_input_capacity()
-  (limits.retention.received_wire_bytes +
-  limits.retention.retained_wire_bytes +
+  let credit = row_initial_wire_credit(limits.retention)
+  Int64::min(credit, limits.retention.received_wire_bytes.to_int64()) +
+  credit +
   // The parameter-bound driver Request stays live through transport and may
   // overlap the completion/evidence record writer. Reserve both before I/O.
-  limits.records.max_bytes +
-  limits.records.max_bytes +
-  limits.capture.max_bytes).to_int64() +
+  limits.records.max_bytes.to_int64() * 2L +
+  limits.capture.max_bytes.to_int64() +
   value.configuration.measurement_workspace +
   (if value.configuration.listing_rows is Some(rows) {
     // The immutable witness/limit records, parsed claims and admission writer
@@ -833,12 +852,7 @@ pub fn begin_row_run_with_page_limits(
       preparation,
       page_limits,
       max_capture_rows,
-      {
-        max_nodes: 100000,
-        max_text_bytes: 500000,
-        max_depth: 100,
-        max_work: 20000000,
-      },
+      configuration.limits.execution.rows.input_values,
       reference_issuer~,
       listing_rows=configuration.listing_rows,
     ) {
@@ -1407,6 +1421,15 @@ pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
   if run.physical is Some(physical) {
     guard row_capture_holding_bytes(observation) is Some(bytes) else {
       return Err(Physical(InvalidLimits))
+    }
+    match
+      fund_measured_query_wire(
+        physical,
+        configuration.limits.retention,
+        observation.records.retention.measured,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
     }
     let holding = match
       @resources.retain_allocation(physical.ledger, physical.reservation, bytes) {

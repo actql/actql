@@ -443,3 +443,78 @@ test "native Table protocol charges actual original body separately from project
     before.transferred_bytes + 280L,
   )
 }
+
+///|
+test "non-file residual funds the received root on the original reader until cleanup" {
+  let (declaration, acquisition) = row_page_acquisition()
+  let plan = @salesforce_host.recheck_installed_salesforce_row_projection(
+    declaration,
+    acquisition,
+    row_page_observation(),
+    100,
+  ).unwrap()
+  let extra = @execution.execution_capacity_inventory_add(
+    0L,
+    CursorRootSlots,
+    1L,
+    1,
+  ).unwrap()
+  for short in [0L, 1L] {
+    let ledger = provider_capacity_ledger(
+      acquisition,
+      execution_short=short - extra,
+    )
+    let run = provider_capacity_start(acquisition, ledger, "residual")
+    @row_host.begin_row_run(run, 128, 10, 10).unwrap()
+    let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
+    let stopped = Ref(false)
+    @row_host.bind_row_run_response_borrow_cleanup(borrow, () => stopped.val).unwrap()
+    let body = row_page_body(2)
+    let charge = @row_host.charge_row_run_page(run, body).unwrap()
+    @row_host.accept_charged_row_run_values(
+      run,
+      charge,
+      ["id"],
+      row_page_values(body, plan),
+    ).unwrap()
+    |> ignore
+    @row_host.finish_row_run(run).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let started = @row_host.begin_row_capture(run)
+    if short == 0L {
+      started.unwrap()
+      assert_eq(
+        @resources.ledger_usage(ledger).reserved_execution_bytes,
+        before.reserved_execution_bytes + extra,
+      )
+      for _ in 0..<100 {
+        if @row_host.advance_row_capture(run, 10000).unwrap().0 {
+          break
+        }
+      }
+      let capture = @row_host.capture_row_run(run).unwrap()
+      assert_true(@row_host.row_capture_source(capture) is Ok(_))
+    } else {
+      assert_true(
+        started
+        is Err(
+          PhysicalCapacity(
+            { dimension: ExecutionLimit, requested, available, .. },
+          ),
+        ) &&
+        requested == available + 1L,
+      )
+      assert_eq(@resources.ledger_usage(ledger), before)
+    }
+    assert_true(
+      @row_host.close_accounted_row_run(run)
+      is Err(Evidence(UnverifiedTransport)),
+    )
+    stopped.val = true
+    @row_host.close_accounted_row_run(run).unwrap()
+    let after = @resources.ledger_usage(ledger)
+    assert_eq(after.attempts, 1)
+    assert_eq(after.live_reservations, 0)
+    assert_eq(after.held_bytes, 0L)
+  }
+}
