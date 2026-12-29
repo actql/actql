@@ -84,11 +84,103 @@ concurrency:
 # Public repository validation uses only read permissions. Private/unknown
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
+  project-store-51-50-fixed-7d:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/e-store-51-50-fixed-7d-20261229' && github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job == 'project-store-51-50-fixed-7d' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - uses: ./.github/actions/typescript-emit-cache
+      - run: npm ci
+      - name: Verify and install the fixed 7d935 cohort
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          source=7d935cd8272e51b7939cabb12db5fc495acca65a
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags --depth 1 origin "$source"
+          test "$(git rev-parse FETCH_HEAD)" = "$source"
+          git diff --exit-code "$source" HEAD -- . \
+            ':!.github/workflows/ci.yml' ':!.github/diagnostics/project-store-51-50-fixed-7d.mjs' \
+            ':!scripts/fixtures/installed-project-file-store.mts' \
+            ':!scripts/fixtures/project-file-store-ledger-observation.mts' \
+            ':!scripts/project-file-store-ledger-observation.test.mts'
+          download="$RUNNER_TEMP/fixed-7d-packages"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir "$download" "$consumer"
+          gh api repos/actql/actql/actions/runs/52427059226 --jq '[.head_sha,.run_attempt,.status]|@tsv' \
+            | grep -Fx "$(printf '%s\t1\tcompleted' "$source")"
+          gh api repos/actql/actql/actions/artifacts/18105314751/zip > "$download/native.zip"
+          gh api repos/actql/actql/actions/artifacts/18105836803/zip > "$download/node.zip"
+          printf '%s  %s\n' \
+            ae07745559bdfe0145e349e127b9e9b839cdb3ac5e48b11d20b05e5512b69ab3 "$download/native.zip" \
+            333d23dfbb910c917fe6aec868b3ef1fe1e485f096c886b8c04013b4ddafb3f9 "$download/node.zip" \
+            | sha256sum --check --strict
+          unzip -q "$download/native.zip" 'release/*' -d "$download/native"
+          unzip -q "$download/node.zip" 'packed-client-packages.json' '*.tgz' -d "$download/node"
+          native="$download/native/release"
+          node="$download/node"
+          test "$(jq -er .sourceSha "$native/release.json")" = "$source"
+          test "$(jq -er .revision "$node/packed-client-packages.json")" = "$source"
+          jq -er '.packages[] | [.sha256, .file] | @tsv' "$native/release.json" \
+            | while IFS=$'\t' read -r hash file; do
+                printf '%s  %s\n' "$hash" "$native/$file" | sha256sum --check --strict
+              done
+          jq -er '.tarballs | to_entries[] | [.key,.value] | @tsv' "$node/packed-client-packages.json" \
+            | while IFS=$'\t' read -r name hash; do
+                files=("$node"/actql-"$name"-*.tgz)
+                test "${#files[@]}" = 1
+                printf '%s  %s\n' "$hash" "${files[0]}" | sha256sum --check --strict
+              done
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$node"/*.tgz "$native"/*.tgz "@duckdb/node-api@$version"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+      - name: Observe the two original 51 plus 50 entries
+        env:
+          GH_TOKEN: ''
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/fixed-7d-observations"
+          mkdir "$evidence"
+          failed=0
+          for entry in cli sdk; do
+            if ! node .github/diagnostics/project-store-51-50-fixed-7d.mjs \
+              "$RUNNER_TEMP/phase2-source-consumer" "$evidence" "$entry" > "$RUNNER_TEMP/fixed-7d-$entry.log" 2>&1; then
+              failed=1
+            fi
+            if ! test -s "$evidence/$entry.json"; then
+              echo "::error::Missing the fixed 7d935 $entry observation"
+              failed=1
+            else
+              cat "$evidence/$entry.json"
+            fi
+          done
+          exit "$failed"
+      - name: Preserve the closed phase counts and Run evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: project-store-51-50-fixed-7d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fixed-7d-observations/*.json
+          if-no-files-found: warn
+
   # Admit inexpensive Source invariants before publishing the fan-out plan.
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'project-store-51-50-fixed-7d' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
