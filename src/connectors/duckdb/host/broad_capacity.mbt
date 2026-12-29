@@ -155,33 +155,48 @@ fn broad_evidence_retention(l : BroadHostLimits) -> Int64? {
 }
 
 ///|
-// Preserve every existing non-residual scratch term in BOTH phase peaks. Some
-// are needed only later; retaining them here avoids an unproved early credit.
+/// Scratch for decoding one physical frame. The captured scan's owned cells
+/// and metadata are separately covered by broad_receiving_retention.
+pub fn configured_broad_receive_frame_scratch(
+  setup : BroadHostConfiguration,
+) -> Int64? {
+  broad_receive_frame_scratch(setup.limits)
+}
+
+///|
+fn broad_receive_frame_scratch(l : BroadHostLimits) -> Int64? {
+  broad_inventory_bytes(
+    [l.transport.max_nodes, l.transport.max_rows, l.transport.max_columns],
+    [l.transport.max_bytes, l.transport.max_text_bytes],
+  )
+}
+
+///|
 fn broad_receiving_scratch(l : BroadHostLimits) -> Int64? {
   let c = l.completion
-  broad_inventory_bytes(
-    [
-      l.transport.max_nodes,
-      l.transport.max_rows,
-      l.transport.max_columns,
-      c.guards.max_nodes,
-      c.guards.max_depth,
-      c.retention.measurement.max_nodes,
-      c.retention.measurement.max_depth,
-      c.retention.measurement.max_columns,
-      c.records.max_depth,
-      c.records.max_fields,
-      c.records.max_parameters,
-      c.capture.max_depth,
-      l.retention.max_depth,
-    ],
-    [
-      l.transport.max_bytes,
-      l.transport.max_text_bytes,
-      c.guards.max_bytes,
-      c.retention.measurement.max_bytes,
-    ],
-  )
+  guard broad_receive_frame_scratch(l) is Some(frame) &&
+    broad_inventory_bytes(
+      [
+        c.guards.max_nodes,
+        c.guards.max_depth,
+        c.retention.measurement.max_nodes,
+        c.retention.measurement.max_depth,
+        c.retention.measurement.max_columns,
+        c.records.max_depth,
+        c.records.max_fields,
+        c.records.max_parameters,
+        c.capture.max_depth,
+        l.retention.max_depth,
+      ],
+      [c.guards.max_bytes, c.retention.measurement.max_bytes],
+    )
+    is Some(later) else {
+    return None
+  }
+  @execution.execution_capacity_inventory_bytes([
+    { unit: QuotedBytes, count: frame, copies: 1, },
+    { unit: QuotedBytes, count: later, copies: 1, },
+  ])
 }
 
 ///|

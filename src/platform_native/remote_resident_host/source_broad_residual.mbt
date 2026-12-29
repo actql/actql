@@ -23,8 +23,13 @@ fn prepare_resident_broad_source(
   }
   let close = () => (scan.close)() && started.settle()
   // Both scan ports confirm physical stop before returning a BroadSourceScan.
-  // Return the database workspace while retaining the residual's full quote.
-  match started.return_transport() {
+  // Decoded scan cells have moved to retainable rows. Only the physical
+  // database and frame workspace are gone; keep residual and evidence scratch.
+  guard @duckdb_host.configured_broad_receive_frame_scratch(setup)
+    is Some(returned_frame) else {
+    return Err((Capacity(InvalidCharge), close))
+  }
+  match started.return_transport(returned_frame~) {
     Ok(_) => ()
     Err(issue) => return Err((Capacity(issue), close))
   }
