@@ -62,6 +62,7 @@ fn confirm_effect_ledger_custody(
   record : NativeClientRunRecord,
   reads~ : NativeClientJournalReadAccess? = None,
   ledger_write~ : NativeEffectLedgerWrite? = None,
+  observed_progress~ : @host.ClientEffectLedgerProgress? = None,
 ) -> Result[Array[@effect.EffectLedgerEntry]?, NativeClientRunJournalIssue] {
   let key = @host.client_request_scope_cid(record.request)
   let read_original = match reads {
@@ -128,8 +129,11 @@ fn confirm_effect_ledger_custody(
   let ledger_write = ledger_write.filter(write => {
     write.locator is Some(_) || !checkpoint.effect_ledger.is_empty()
   })
-  let (body, revision) = if ledger_write is Some(write) &&
-    write.progress is Some(progress) {
+  let progress = match ledger_write {
+    Some(write) => write.progress
+    None => observed_progress
+  }
+  let (body, revision) = if progress is Some(progress) {
     guard progress.witness(record.request, record.definition, checkpoint)
       is Some(expected) else {
       return Err(CustodyLost)

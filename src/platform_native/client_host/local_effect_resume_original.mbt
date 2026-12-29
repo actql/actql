@@ -517,6 +517,33 @@ fn NativeLocalEffectResumeOriginal::needs_unsent_store_publication_capacity_refu
 }
 
 ///|
+fn NativeLocalEffectResumeOriginal::approval_history(
+  self : Self,
+  dispatch~ : NativeClientEffectDispatchClaim? = None,
+) -> NativeEffectApprovalHistory? {
+  match dispatch {
+    Some(value) if physical_equal(value.journal, self.host.journal) &&
+      value.request == self.request =>
+      Some({
+        journal: value.journal,
+        slot: value.ledger_tip,
+        locator: Some(value.dispatching.logical_item_locator_cid),
+      })
+    Some(_) => None
+    None =>
+      match self.action {
+        Some(Claimed(claim) | SettlementOnly(claim)) =>
+          Some({
+            journal: claim.journal,
+            slot: claim.ledger_tip,
+            locator: None,
+          })
+        _ => None
+      }
+  }
+}
+
+///|
 fn NativeLocalEffectResumeOriginal::authority_current(
   self : NativeLocalEffectResumeOriginal,
   resume_write~ : Bool = false,
@@ -554,6 +581,7 @@ fn NativeLocalEffectResumeOriginal::authority_current(
     (None, None) if resume_write => Some(ResumeCheckpoint(self))
     _ => None
   }
+  let approval_history = self.approval_history(dispatch~)
   let metadata = if subject is SavedSigningSubject(read) {
     // Carry the same original Read through the continuation too. The paired
     // key/Reviewer checks above and terminal subject check below stay fresh;
@@ -613,6 +641,7 @@ fn NativeLocalEffectResumeOriginal::authority_current(
             @env.now().to_double(),
             operations~,
             capture=Some(read.owner.capture),
+            approval_history~,
           ),
         )
       }) {
@@ -654,13 +683,15 @@ fn NativeLocalEffectResumeOriginal::authority_current(
         standalone_journal_access(self.host.database),
       )
     } else {
-      self.host.lookup_submitted_checkpoint_metadata(
+      self.host.lookup_submitted_checkpoint_metadata_with_operations(
         self.crypto,
         self.principal,
         self.connection,
         self.reference,
         self.request,
         @env.now().to_double(),
+        operations=standalone_journal_access(self.host.database),
+        approval_history~,
       )
     }
   }

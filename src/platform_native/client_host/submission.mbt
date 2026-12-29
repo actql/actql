@@ -380,6 +380,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
   reads~ : NativeClientJournalReadAccess? = None,
   before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
   unreadable_admission_is_unresolved~ : Bool = false,
+  approval_history~ : NativeEffectApprovalHistory? = None,
 ) -> Result[
   (NativeClientSubmittedIntentRecord, NativeClientRunRecord?)?,
   NativeClientRunJournalIssue,
@@ -392,7 +393,8 @@ fn NativeClientRunJournal::retained_submission_with_run(
     self.invalidate_operation_submission()
     return Err(Fenced)
   }
-  if self.operation_active &&
+  if approval_history is None &&
+    self.operation_active &&
     self.operation_submission is Some((original, run)) &&
     original.reference.wire == reference.wire {
     if original.run_admission is Some(_) && before_run is Some(admit) {
@@ -471,6 +473,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
       selected_run,
       before_run~,
       unreadable_admission_is_unresolved~,
+      approval_history~,
     )
     .bind(value => {
       guard value is Some(snapshot) else { return Ok(None) }
@@ -599,13 +602,21 @@ fn NativeClientRunJournal::read_saved_submission_snapshot(
   selected_run : Ref[NativeClientRunRecord?],
   before_run~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
   unreadable_admission_is_unresolved~ : Bool = false,
+  approval_history~ : NativeEffectApprovalHistory? = None,
 ) -> Result[@host.ClientSavedSubmissionSnapshot?, NativeClientRunJournalIssue] {
   @host.read_client_saved_submission(
     reference.original,
     (table_name, key) => {
       client_journal_read(self.database, table_name, key, reads~)
     },
-    row => self.inspect_saved_submission_run(row, reads, selected_run),
+    row => {
+      self.inspect_saved_submission_run(
+        row,
+        reads,
+        selected_run,
+        approval_history~,
+      )
+    },
     CustodyLost,
     before_run~,
     unreadable_admission_is_unresolved~,
@@ -619,18 +630,29 @@ fn NativeClientRunJournal::inspect_saved_submission_run(
   row : @host.ClientJournalPhysicalRow,
   reads : NativeClientJournalReadAccess?,
   selected_run : Ref[NativeClientRunRecord?],
+  approval_history~ : NativeEffectApprovalHistory? = None,
 ) -> Result[@host.ClientRunJournalInspection, NativeClientRunJournalIssue] {
-  let record = match
-    self.admit_retained_record(
-      row.key,
-      { body: row.body, revision: row.revision, },
-      reads~,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
+  let physical : @sqlite.NativeJournalValue = {
+    body: row.body,
+    revision: row.revision,
   }
-  match confirm_effect_ledger_custody(self.database, record, reads~) {
-    Ok(_) => ()
+  let borrowed = match approval_history {
+    Some(history) =>
+      self.read_approval_effect_prefix(history, row.key, physical, reads)
+    None => Ok(None)
+  }
+  let record = match borrowed {
+    Ok(Some(record)) => record
+    Ok(None) => {
+      let record = match self.admit_retained_record(row.key, physical, reads~) {
+        Ok(value) => value
+        Err(_) => return Err(CustodyLost)
+      }
+      match confirm_effect_ledger_custody(self.database, record, reads~) {
+        Ok(_) => record
+        Err(issue) => return Err(issue)
+      }
+    }
     Err(issue) => return Err(issue)
   }
   selected_run.val = Some(record)

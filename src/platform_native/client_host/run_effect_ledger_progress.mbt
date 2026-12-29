@@ -9,6 +9,15 @@ priv struct NativeEffectLedgerTip {
 }
 
 ///|
+// A resume owner lends only acknowledged evidence. The current Read still
+// admits the Submission, Account and original SQLite rows independently.
+priv struct NativeEffectApprovalHistory {
+  journal : NativeClientRunJournal
+  slot : Ref[NativeEffectLedgerTip?]
+  locator : String?
+}
+
+///|
 // A single transaction borrows the working index exclusively. Discarding
 // this loan on any failure also discards every tentative in-memory append.
 priv struct NativeEffectLedgerWrite {
@@ -72,6 +81,10 @@ fn[T] NativeClientRunJournal::with_effect_ledger_transaction(
   let result = self.transaction_with_reads(
     () => {
       self.invalidate_operation_record()
+      self.effect_ledger_operation = Some((slot, write.previous))
+      defer {
+        self.effect_ledger_operation = None
+      }
       let value = match work(write) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -107,11 +120,7 @@ fn NativeEffectLedgerWrite::reuse_prefix(
   reads : NativeClientJournalReadAccess,
 ) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
   self.original = Some(row)
-  guard self.previous is Some(tip) &&
-    tip.record.revision == row.revision &&
-    tip.body == row.body &&
-    @host.client_request_scope_cid(tip.record.request) == key &&
-    tip.record.checkpoint is Some(checkpoint) else {
+  guard self.previous is Some(tip) && tip.matches_run(key, row) else {
     return Ok(None)
   }
   match reads.effect_version() {
@@ -119,35 +128,107 @@ fn NativeEffectLedgerWrite::reuse_prefix(
     Ok(_) => return Ok(None)
     Err(issue) => return Err(issue)
   }
-  // The latest row is also the global head. A row-specific operation
-  // additionally checks its own head when the two are different.
-  let locator = match self.locator {
+  tip
+  .confirm_heads(key, self.locator, reads)
+  .map(matched => {
+    if matched {
+      self.progress = Some(tip.progress)
+      Some(tip.record)
+    } else {
+      None
+    }
+  })
+}
+
+///|
+fn NativeEffectLedgerTip::matches_run(
+  self : Self,
+  key : String,
+  row : @sqlite.NativeJournalValue,
+) -> Bool {
+  self.record.revision == row.revision &&
+  self.body == row.body &&
+  @host.client_request_scope_cid(self.record.request) == key &&
+  self.record.checkpoint is Some(_)
+}
+
+///|
+// The latest row is also the global head. A row-specific operation
+// additionally checks its own head when the two are different.
+fn NativeEffectLedgerTip::confirm_heads(
+  self : Self,
+  key : String,
+  locator : String?,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  guard self.record.checkpoint is Some(checkpoint) else { return Ok(false) }
+  let locator = match locator {
     Some(row) => row
     None => {
       guard checkpoint.effect_ledger.last() is Some(last) else {
-        return Ok(None)
+        return Ok(false)
       }
       last.logical_item_locator_cid
     }
   }
+  self.progress
+  .confirm_heads(
+    locator,
+    previous => {
+      read_native_client_effect_ledger_entry(
+        reads.database,
+        key,
+        checkpoint.artifact.checkpoint_cid,
+        previous,
+        Some(reads),
+      )
+    },
+    CustodyLost,
+  )
+  .map(_ => true)
+}
+
+///|
+fn NativeClientRunJournal::read_approval_effect_prefix(
+  self : Self,
+  history : NativeEffectApprovalHistory,
+  key : String,
+  row : @sqlite.NativeJournalValue,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
+  guard self.transaction_active &&
+    physical_equal(history.journal, self) &&
+    reads is Some(access) &&
+    physical_equal(access.database, self.database) else {
+    return Ok(None)
+  }
+  // The Write takes the slot while it is active. Only its original owner
+  // can observe the acknowledged prefix, never its tentative successor.
+  let acknowledged = match self.effect_ledger_operation {
+    Some((slot, previous)) if physical_equal(slot, history.slot) => previous
+    Some(_) => None
+    None => history.slot.val
+  }
+  guard acknowledged is Some(tip) &&
+    tip.matches_run(key, row) &&
+    access.effect_version() is Ok(Some(version)) &&
+    version == tip.version else {
+    return Ok(None)
+  }
+  match tip.confirm_heads(key, history.locator, access) {
+    Ok(true) => ()
+    Ok(false) | Err(CustodyLost) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
   match
-    tip.progress.confirm_heads(
-      locator,
-      previous => {
-        read_native_client_effect_ledger_entry(
-          reads.database,
-          key,
-          checkpoint.artifact.checkpoint_cid,
-          previous,
-          Some(reads),
-        )
-      },
-      CustodyLost,
+    confirm_effect_ledger_custody(
+      self.database,
+      tip.record,
+      reads~,
+      observed_progress=Some(tip.progress),
     ) {
-    Ok(_) => {
-      self.progress = Some(tip.progress)
-      Ok(Some(tip.record))
-    }
+    Ok(_) => Ok(Some(tip.record))
+    Err(CustodyLost) => Ok(None)
     Err(issue) => Err(issue)
   }
 }

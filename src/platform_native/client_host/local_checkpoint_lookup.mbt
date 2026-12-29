@@ -129,6 +129,7 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   resume_locator~ : @host.ClientCheckpointLocator? = None,
+  approval_history~ : NativeEffectApprovalHistory? = None,
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,
@@ -155,6 +156,7 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
     () => authority.current_for(self.journal, request),
     operations,
     resume_locator~,
+    approval_history~,
   )
 }
 
@@ -169,6 +171,7 @@ fn NativeClientRunJournal::lookup_checkpoint_metadata(
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
   resume_locator~ : @host.ClientCheckpointLocator? = None,
+  approval_history~ : NativeEffectApprovalHistory? = None,
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,
@@ -237,6 +240,7 @@ fn NativeClientRunJournal::lookup_checkpoint_metadata(
         reference,
         reads~,
         unreadable_admission_is_unresolved=true,
+        approval_history~,
       ) {
       Ok(Some((submission, Some(record)))) =>
         confirm_task_material_original_custody(self.database, record, reads~)
@@ -431,11 +435,53 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
       Err(issue) => return Err(Journal(Epoch(issue)))
     }
   }
-  let cached_submission = journal.operation_active &&
-    journal.operation_submission is Some((saved, _)) &&
+  journal.lookup_owned_effect_checkpoint_metadata(
+    original,
+    reference,
+    request,
+    authority.scope,
+    reads,
+    () => authority.current_for(journal, request),
+  )
+}
+
+///|
+fn NativeClientRunJournal::lookup_owned_effect_checkpoint_metadata(
+  self : Self,
+  original : NativeLocalOwnedEffectCheckpoint,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  scope : String,
+  reads : NativeClientJournalReadAccess,
+  current : () -> Bool,
+) -> Result[
+  NativeClientOriginalCheckpointMetadata?,
+  NativeClientOriginalCheckpointLookupIssue,
+] {
+  guard self.transaction_active &&
+    !client_journal_transaction_fenced(self.database, Some(reads)) else {
+    return Err(Journal(Checkpoint(InvalidMaterial)))
+  }
+  let approval_history = match original {
+    ResumeCheckpoint(owner) => owner.approval_history()
+    DispatchCheckpoint(dispatch) =>
+      Some({
+        journal: dispatch.journal,
+        slot: dispatch.ledger_tip,
+        locator: Some(dispatch.dispatching.logical_item_locator_cid),
+      })
+    PublicationCheckpoint(_) => None
+  }
+  let cached_submission = approval_history is None &&
+    self.operation_active &&
+    self.operation_submission is Some((saved, _)) &&
     saved.reference.wire == reference.wire
   let (submitted, selected_run) = match
-    journal.retained_submission_with_run(reference, reads=Some(reads)) {
+    self.retained_submission_with_run(
+      reference,
+      reads=Some(reads),
+      approval_history~,
+    ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(UnresolvedHistory)
     Err(issue) => return Err(Journal(issue))
@@ -451,8 +497,10 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
     admitted : NativeClientRunRecord?,
   ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
     match original {
+      ResumeCheckpoint(_) if approval_history is Some(_) &&
+        admitted is Some(record) => Ok(record)
       ResumeCheckpoint(_) =>
-        journal
+        self
         .retained(request, reads=Some(reads))
         .bind(record => {
           match record {
@@ -464,16 +512,16 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
         match admitted {
           Some(record) => confirm_effect_dispatch_original(dispatch, record)
           None =>
-            journal.require_effect_dispatch_locked(dispatch, reads=Some(reads))
+            self.require_effect_dispatch_locked(dispatch, reads=Some(reads))
         }
       PublicationCheckpoint(publisher) => {
-        let record = match journal.retained(request, reads=Some(reads)) {
+        let record = match self.retained(request, reads=Some(reads)) {
           Ok(Some(value)) => value
           Ok(None) => return Err(CustodyLost)
           Err(issue) => return Err(issue)
         }
-        if !journal.transaction_active ||
-          !publisher.matches_owned_journal(journal, authority.scope) ||
+        if !self.transaction_active ||
+          !publisher.matches_owned_journal(self, scope) ||
           record.publication_binding != Some(publisher.store_binding) ||
           @publication.publication_contract_identity(record.definition) !=
           @publication.publication_contract_identity(publisher.definition) {
@@ -485,8 +533,10 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
   }
   // A dispatch may project the same admitted state across the Account
   // recheck below while the owned transaction has the same Effect version.
-  let dispatch_read_version = if original is DispatchCheckpoint(_) &&
-    physical_equal(reads.database, journal.database) {
+  let effect_read_version = if (
+      original is DispatchCheckpoint(_) || approval_history is Some(_)
+    ) &&
+    physical_equal(reads.database, self.database) {
     reads.effect_version().unwrap_or(None)
   } else {
     None
@@ -502,20 +552,24 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
   if definition != admission.run_definition_cid {
     return Err(Journal(ForeignRun))
   }
-  if !authority.current_for(journal, request) ||
-    !journal.transaction_active ||
-    (journal.publication_read_locked && publication is None) ||
-    journal.fenced {
+  if !current() ||
+    !self.transaction_active ||
+    (self.publication_read_locked && !(original is PublicationCheckpoint(_))) ||
+    self.fenced {
     return Err(Journal(AuthorizationDenied))
   }
   // A changed or unavailable version takes the existing full custody read
   // after current authority, including the original dispatch and witness.
-  let current = if dispatch_read_version is Some(version) &&
+  let current = if effect_read_version is Some(version) &&
     reads.effect_version() is Ok(Some(actual)) &&
     actual == version &&
-    !client_journal_transaction_fenced(journal.database, Some(reads)) {
+    !client_journal_transaction_fenced(self.database, Some(reads)) {
     record
   } else {
+    if approval_history is Some(_) {
+      self.invalidate_operation_run()
+      self.invalidate_operation_submission()
+    }
     match retained(None) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))

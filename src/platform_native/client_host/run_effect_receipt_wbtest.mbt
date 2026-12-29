@@ -5,14 +5,16 @@ fn receipt_test_preview(
   run_identity? : String,
   table? : @effect.TableOperation,
   file~ : Bool = false,
+  original_request~ : @host.ClientRequestIdentity? = None,
   wire_sink~ : (String) -> Unit = _ => (),
 ) -> (@publication.EffectPreviewIdentity, @effect.EffectDispatchKey) {
   let c = (digit : String) => "sha256:" + digit.repeat(64)
   let a = c("a")
   let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"
-  let (request, _, _, definition) = journal_test_run(
+  let (default_request, _, _, definition) = journal_test_run(
     "checkpoint-request", "checkpoint-run",
   )
+  let request = original_request.unwrap_or(default_request)
   let change = "{\"target_row_identity\":\"row-1\",\"target_guard\":{\"state\":\"version\",\"version_cid\":\"" +
     a +
     "\"},\"intended_changes\":{\"state\":\"present\",\"value\":{}},\"before\":{\"state\":\"present\",\"value\":{}},\"after\":{\"state\":\"present\",\"value\":{}},\"row_preview_cid\":\"" +
@@ -165,10 +167,11 @@ fn receipt_test_checkpoint(
   definition : @publication.PublicationContract,
   file~ : Bool = false,
   table? : @effect.TableOperation,
+  original_request~ : @host.ClientRequestIdentity? = None,
 ) -> @checkpoint.SealedCheckpoint {
   let original = checkpoint_test_artifact(definition)
   let wire = Ref("")
-  let (preview, _) = receipt_test_preview(file~, table?, wire_sink=value => {
+  let (preview, _) = receipt_test_preview(file~, table?, original_request~, wire_sink=value => {
     wire.val = value
   })
   let review_projection_cid = if table is Some(_) {
@@ -223,6 +226,7 @@ fn receipt_test_dispatch(
   preview_wire_sink~ : (String) -> Unit = _ => (),
   response_prefix~ : Int32 = 0,
   operations~ : NativeClientJournalOperationAccess? = None,
+  submitted~ : (NativeClientEpochAuthority, NativeClientSubmissionReference)? = None,
 ) -> (
   @sqlite.Database,
   NativeClientRunJournal,
@@ -237,11 +241,39 @@ fn receipt_test_dispatch(
   })
   initialize_native_client_run_journal(database).unwrap()
   let journal = open_native_client_run_journal(database, 8).unwrap()
-  let (request, prepared, compiled, definition) = journal_test_run(
-    "checkpoint-request", "checkpoint-run",
-  )
-  journal.bind_run(request, prepared, compiled, definition, true).unwrap()
-  |> ignore
+  let (request, compiled, definition) = match submitted {
+    Some((authority, reference)) => {
+      seed_test_journal_counters(database, SubmittedIntent).unwrap()
+      let scope = reference.epoch.authority_scope_cid
+      let (intent, preparation, accepted, compiled, definition) = submitted_run_test_input(
+        reference,
+        "checkpoint-run",
+        scope~,
+      )
+      journal
+      .record_submitted_intent(
+        authority, reference, intent, scope, true, 1001.0,
+      )
+      .unwrap()
+      |> ignore
+      journal
+      .accept_submitted_run(
+        authority, reference, preparation, accepted, compiled, definition, scope,
+        true, 1002.0,
+      )
+      .unwrap()
+      |> ignore
+      (accepted, compiled, definition)
+    }
+    None => {
+      let (request, prepared, compiled, definition) = journal_test_run(
+        "checkpoint-request", "checkpoint-run",
+      )
+      journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+      |> ignore
+      (request, compiled, definition)
+    }
+  }
   journal
   .reserve_dispatch_with_operations(
     request,
@@ -251,7 +283,12 @@ fn receipt_test_dispatch(
   .unwrap()
   |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
-  let artifact = receipt_test_checkpoint(definition, file~, table?)
+  let artifact = receipt_test_checkpoint(
+    definition,
+    file~,
+    table?,
+    original_request=Some(request),
+  )
   database
   .insert(
     "test_checkpoint_artifacts",
@@ -280,7 +317,9 @@ fn receipt_test_dispatch(
   )
   .unwrap()
   |> ignore
-  let resolution_mode = if file {
+  let resolution_mode = if submitted is Some(_) {
+    "SUBMITTED_RECEIPT_APPROVE"
+  } else if file {
     "FILE_RECEIPT_APPROVE"
   } else if table is Some(_) {
     "TABLE_RECEIPT_APPROVE"
@@ -338,8 +377,10 @@ fn receipt_test_dispatch(
     .unwrap()
   }
   let (preview, key) = receipt_test_preview(
+    run_identity=@publication.publication_contract_identity(definition),
     file~,
     table?,
+    original_request=Some(request),
     wire_sink=preview_wire_sink,
   )
   let (locator, key, basis) = match table {

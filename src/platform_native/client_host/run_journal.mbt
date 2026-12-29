@@ -38,6 +38,11 @@ struct NativeClientRunJournal {
   )?
   // The SQLite snapshot that admitted both slots for Checkpoint projection.
   mut operation_checkpoint_version : (UInt32, Int64)?
+  // The acknowledged prefix borrowed by this exact Effect transaction.
+  mut effect_ledger_operation : (
+    Ref[NativeEffectLedgerTip?],
+    NativeEffectLedgerTip?,
+  )?
   mut admitted_record : @host.ClientJournalRunRowObservation[
     NativeClientRunRecord,
   ]?
@@ -690,6 +695,7 @@ fn open_native_client_run_journal_with_reads(
         operation_record: None,
         operation_submission: None,
         operation_checkpoint_version: None,
+        effect_ledger_operation: None,
         admitted_record: None,
         operation_run_identity: None,
         operation_prepared_binding: None,
