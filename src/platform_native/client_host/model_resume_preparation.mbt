@@ -34,7 +34,7 @@ pub struct NativeRecoveredEffectQuery {
   capture : @local.ClientAccountedSourceCapture
   ledger : @resources.Ledger
   task : Int32
-  requirement : @planning.QueryRequirement
+  original : @host.ClientInferSourceOriginal
   evidence : String
   logical : String
   started : String
@@ -42,8 +42,26 @@ pub struct NativeRecoveredEffectQuery {
 }
 
 ///|
-/// Restore an authenticated Query holding through the original receiving
-/// Request. The adopted Plan supplies the checked Query capacities in order.
+fn NativeRecoveredEffectQuery::matches_plan(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  slot : Int32,
+) -> Bool {
+  match self.original {
+    Query(requirement) =>
+      @local.prepared_installed_effect_managed_query_requirement(plan, slot)
+      is Ok(selected) &&
+      physical_equal(selected, requirement)
+    Whole(original) =>
+      @local.prepared_installed_effect_managed_whole_source(plan, slot)
+      is Ok((selected, _, _)) &&
+      physical_equal(selected, original)
+  }
+}
+
+///|
+/// Restore an authenticated Source holding through the original receiving
+/// Request. The adopted Plan supplies the checked per-input capacities in order.
 /// The caller retains each successful receipt before a later one can refuse.
 fn NativeClaimedModelResume::restore_effect_queries(
   self : Self,
@@ -97,29 +115,60 @@ fn NativeClaimedModelResume::restore_effect_queries(
   }
   for index, body in bodies {
     let binding = run_cid + "/" + index.to_string()
-    guard @local.installed_effect_managed_registered_query_capture(
-        run, prepared, request, index,
-      )
-      is Ok((requirement, capacity)) &&
-      @host.client_direct_acquisition_occurrence_at(occurrences, index)
+    guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((_, _, task)) &&
-      task == index &&
       current() else {
       return Err(BindingMismatch)
+    }
+    let fund = (bytes, nodes, depth) => {
+      @local.model_recovery_snapshot_capacity(bytes, nodes, depth)
+      is Some(extent) &&
+      @local.reserve_effect_unit_publication_capacity(
+        run, plan, request, extent,
+      )
+      is Ok(_)
+    }
+    if @local.prepared_installed_effect_managed_whole_source(plan, index)
+      is Ok((original, _, capacity)) {
+      let snapshot = match
+        @local.read_client_whole_source_snapshot(body, capacity, binding, fund) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match snapshot.restore(capacity, binding, ledger, current) {
+        Ok(capture) =>
+          retain({
+            capture,
+            ledger,
+            task,
+            original: Whole(original),
+            evidence: snapshot.source_evidence,
+            logical: snapshot.input_logical,
+            started: snapshot.started,
+            completed: snapshot.completed,
+          })
+        Err(issue) => return Err(issue)
+      }
+      continue
+    }
+    let (requirement, capacity) = match
+      @local.prepared_installed_effect_managed_source(plan, index) {
+      Ok((_, requirement, _, capacity)) => (requirement, capacity)
+      Err(_) =>
+        match
+          @local.installed_effect_managed_registered_query_capture(
+            run, prepared, request, index,
+          ) {
+          Ok(pair) => pair
+          Err(_) => return Err(BindingMismatch)
+        }
     }
     let query = match
       read_waiting_effect_query_source(
         body,
         binding,
         @planning.query_requirement_guards(requirement).max_rows,
-        (bytes, nodes, depth) => {
-          @local.model_recovery_snapshot_capacity(bytes, nodes, depth)
-          is Some(extent) &&
-          @local.reserve_effect_unit_publication_capacity(
-            run, plan, request, extent,
-          )
-          is Ok(_)
-        },
+        fund,
       ) {
       Ok(query) => query
       Err(CapacityExceeded) => return Err(CustodyUnavailable)
@@ -146,7 +195,7 @@ fn NativeClaimedModelResume::restore_effect_queries(
           capture,
           ledger,
           task,
-          requirement,
+          original: Query(requirement),
           evidence: query.evidence,
           logical: query.logical,
           started: query.started,
@@ -1398,43 +1447,60 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       }
       let selected_source = match sources.originals {
         [original] => original
-        // The saved Effect can share its selected resident Source with a
-        // Published Site that contributes only the checked target aliases.
-        // Claiming still rechecks the signed Model scope with this binding.
-        [
-          { profile: EngineProfile(_), } as original,
-          { profile: SiteProfile(site), },
-        ] if saved.effect is Some(effect) &&
-          @host.client_request_identity_relation(effect.request, saved.request)
-          is @host.SameRequest &&
-          effect.materials.run_definition_cid ==
-          @publication.publication_contract_identity(saved.definition) &&
-          @publication.publication_contract_effect_target_selections_cid(
-            saved.definition,
-          )
-          is Some(_) &&
-          context.registered_effect is Some(checked) &&
-          site.sites.all(selected => {
-            checked.linked
-            .iter()
-            .any(pair => {
-              let (_, binding) = pair
-              selected.query_aliases.any(entry => {
-                entry.linked_target(
-                  selected,
-                  binding.site_file,
-                  binding.declaration,
-                  binding.targets,
-                )
-                is Some(_)
-              })
-            })
-          }) => original
+        // The primary document still signs the binding. The other document
+        // must be the very same inline installation checked in this Read.
+        [primary, companion] if settings.source_configurations is [name, inline] &&
+          primary.original_configuration().0 == name &&
+          companion.original_configuration().0 == inline &&
+          name != inline &&
+          sources.resident() is Some(_) &&
+          (
+            sources.declared_file() is Some(_) ||
+            sources.https_site() is Some(_)
+          ) &&
+          (match saved.effect {
+            None => true
+            Some(effect) =>
+              @host.client_request_identity_relation(
+                effect.request,
+                saved.request,
+              )
+              is SameRequest &&
+              effect.materials.run_definition_cid ==
+              @publication.publication_contract_identity(saved.definition) &&
+              context.registered_effect is Some(_)
+          }) => primary
         _ => return Err(ModelAuthorizationSourceBindingRequired)
       }
       let (name, body) = selected_source.original_configuration()
       guard settings.source_file == Some(name) else {
         return Err(ModelAuthorizationSourceBindingRequired)
+      }
+      if selected_source.declared_file() is None &&
+        sources.declared_file() is Some(companion) {
+        return self
+          .prepare_declared_file_sources(companion, settings.principal, (
+            retained,
+            working,
+          ) => self.fund_saved_result_read_metadata(retained, working))
+          .bind(file => {
+            defer file.retire()
+            file.prepare_check_environment(context.environment)
+          })
+          .map_err(issue => {
+            match issue {
+              Authority(cause) => ModelAuthorizationAdoption(cause)
+              _ => ModelAuthorizationSourceBindingRequired
+            }
+          })
+          .bind(environment => {
+            self.model_approval_on_selected_configuration(
+              settings,
+              authorization,
+              environment,
+              Some(body),
+            )
+          })
       }
       guard selected_source.declared_file() is Some(source) else {
         return self.model_approval_on_selected_configuration(

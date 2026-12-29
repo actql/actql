@@ -125,7 +125,7 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
   guard first.profile is SiteProfile(site) else { fail("expected Site") }
   with_funded_adoption_settings(path, sources, true, (journal, issue) => {
     check_funded_adoption_settings_read(journal, issue, originals)
-    let (admitted, duplicate, changed) = journal
+    let (admitted, duplicate, changed, pair_current, pair_changed) = journal
       .with_original_read(_ => {
         let operator = journal.adopted_operator_https_source_in_original_read(
           sources, "operator", environment,
@@ -139,6 +139,25 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
           select() is Ok(Some(borrowed)) &&
           physical_equal(original, borrowed)
         sources.originals.push(first)
+        // Keep the selected primary unchanged; only the second adopted
+        // document differs. No continuation may borrow this pair.
+        sources.originals[1] = NativeLocalSourceInstallation::from_site({
+          ..site,
+          name: "site.json",
+          body: b"{}",
+        })
+        let pair_current = journal.read_adopted_source_material(
+          sources, "operator", false,
+        )
+        sources.originals[1] = NativeLocalSourceInstallation::from_site({
+          ..site,
+          name: "site.json",
+          body: b"{ }",
+        })
+        let pair_changed = journal.read_adopted_source_material(
+          sources, "operator", false,
+        )
+        sources.originals[1] = first
         let duplicate = select()
         ignore(sources.originals.pop())
         sources.originals[0] = NativeLocalSourceInstallation::from_site({
@@ -147,10 +166,12 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
         })
         let changed = select()
         sources.originals[0] = first
-        (admitted, duplicate, changed)
+        (admitted, duplicate, changed, pair_current, pair_changed)
       })
       .unwrap()
     assert_true(admitted)
+    assert_true(pair_current is Ok(None))
+    assert_true(pair_changed is Err(SourceChanged))
     assert_true(duplicate is Ok(None))
     assert_true(changed is Err(SourceChanged))
   })

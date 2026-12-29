@@ -1,5 +1,5 @@
 ///|
-priv enum ClientInferSourceOriginal {
+pub(all) enum ClientInferSourceOriginal {
   Query(@planning.QueryRequirement)
   Whole(@acquisition.SourceAcquisition)
 }
@@ -86,7 +86,7 @@ pub fn admit_client_infer_composed_whole_sources(
 }
 
 ///|
-fn admit_client_infer_composed_sources_owned(
+pub fn admit_client_infer_composed_sources_owned(
   occurrence : ClientInferOccurrence,
   captures : Array[@query.CapturedInputSource],
   identities : Array[@query.CapturedSourceRelationIdentity],
@@ -170,7 +170,20 @@ fn admit_client_infer_composed_sources_owned(
     let ports = incoming.filter(edge => edge.0 == source_task)
     let (name, facts) = match originals[task] {
       Query(requirement) => {
-        let name = if same_unit {
+        let name = if whole {
+          guard direct is Some(selected) &&
+            client_direct_acquisition_binding_at(selected, task)
+            is Some(CaptureTask(_)) &&
+            model_effect_source_port_name(
+              @strategy.graph_program(owner.graph),
+              occurrence.stage,
+              Query(requirement),
+            )
+            is Some(port) else {
+            return Err(ForeignInput)
+          }
+          port
+        } else if same_unit {
           @planning.query_requirement_site(requirement).1
         } else {
           guard ports.length() == 1 &&
@@ -237,6 +250,7 @@ fn admit_client_infer_composed_sources_owned(
         identities[task],
         originals[task],
         task,
+        direct=if whole { direct } else { None },
       ) {
       return Err(ForeignInput)
     }
@@ -518,18 +532,27 @@ pub fn client_infer_composed_sources_matches(
   occurrence : ClientInferOccurrence,
 ) -> Bool {
   let original = value.occurrence
-  if !client_infer_composed_source_origin_matches(original, occurrence) ||
-    value.inputs.length() !=
-    (if value.inputs.any(input => input.original is Whole(_)) {
-      select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
-      .to_option()
-      .map(client_direct_acquisition_occurrence_count)
-      .unwrap_or(0)
-    } else {
-      @strategy.graph_captured_prefix(occurrence.owner.graph)
-    }) ||
-    value.inputs.is_empty() {
+  guard client_infer_composed_source_origin_matches(original, occurrence) &&
+    !value.inputs.is_empty() else {
     return false
+  }
+  let direct = if value.inputs.any(input => input.original is Whole(_)) {
+    guard select_client_direct_acquisition_occurrences(
+        occurrence.owner,
+        1000000,
+      )
+      is Ok(inputs) &&
+      client_direct_acquisition_occurrence_count(inputs) ==
+      value.inputs.length() else {
+      return false
+    }
+    Some(inputs)
+  } else {
+    guard @strategy.graph_captured_prefix(occurrence.owner.graph) ==
+      value.inputs.length() else {
+      return false
+    }
+    None
   }
   for task in 0..<value.inputs.length() {
     let input = value.inputs[task]
@@ -539,6 +562,7 @@ pub fn client_infer_composed_sources_matches(
         input.identity,
         input.original,
         task,
+        direct~,
       ) {
       return false
     }
@@ -795,16 +819,32 @@ fn client_infer_source_tuple_matches(
   identity : @query.CapturedSourceRelationIdentity,
   original : ClientInferSourceOriginal,
   slot : Int32,
+  direct~ : ClientDirectAcquisitionOccurrences? = None,
 ) -> Bool {
   match original {
-    Query(requirement) =>
+    Query(requirement) => {
+      let task = match direct {
+        None => slot
+        Some(inputs) => {
+          guard client_direct_acquisition_binding_at(inputs, slot)
+            is Some(CaptureTask(task)) else {
+            return false
+          }
+          task
+        }
+      }
       client_captured_task_tuple_matches(
-        owner, source, identity, requirement, slot,
+        owner, source, identity, requirement, task,
       )
+    }
     Whole(acquisition) => {
-      guard select_client_direct_acquisition_occurrences(owner, 1000000)
-        is Ok(direct) &&
-        client_direct_acquisition_occurrence_at(direct, slot)
+      let checked = match direct {
+        Some(_) => direct
+        None =>
+          select_client_direct_acquisition_occurrences(owner, 1000000).to_option()
+      }
+      guard checked is Some(inputs) &&
+        client_direct_acquisition_occurrence_at(inputs, slot)
         is Some((stage, input, task)) &&
         client_source_acquisition_matches_program(
           owner, stage, input, acquisition,

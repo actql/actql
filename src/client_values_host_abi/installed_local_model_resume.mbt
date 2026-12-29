@@ -557,6 +557,8 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
       saved,
       materials,
       sizing,
+      contracts,
+      model,
       cooperative=Some(registration => {
         @engine.installed_engine_read(ports.engine, registration)
       }),

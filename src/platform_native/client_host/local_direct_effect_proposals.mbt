@@ -634,6 +634,11 @@ pub fn prepare_native_local_direct_effect_proposals(
         physical_equal(source, direct.captures[slot]) &&
         (
           (!registered && !acquisition.input_originals.is_empty()) ||
+          (
+            acquisition.restored_queries.get(slot) is Some(saved) &&
+            saved.original is Whole(_) &&
+            saved.task == task
+          ) ||
           @strategy.captured_task_source_original_matches(
             @strategy.captured_effect_run_dag(captured),
             task,

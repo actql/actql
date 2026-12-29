@@ -1,5 +1,5 @@
 ///|
-/// Retain the same installed Query acquisitions on the Model checkpoint's
+/// Retain the same installed acquisitions on the Model checkpoint's
 /// existing Source holdings. This read never enters a provider or reads a new
 /// Result. Source and logical evidence remain bound to the checked occurrence.
 fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
@@ -15,46 +15,101 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
   let prepared = self._retained_prepared
   let request = self.first.request
   let originals = self.acquisition.catalog_captures
+  let rows = self.acquisition.captured_inputs
+  let count = originals.length() + rows.length()
+  let plan = self._retained_plan
   guard self.model_read is Some(held) &&
     !originals.is_empty() &&
-    self.acquisition.captured_inputs.is_empty() &&
-    originals.length() == held.captures.length() &&
-    originals.length() == held.identities.length() &&
-    originals.length() == held.observations.length() &&
-    originals.length() == held.logicals.length() &&
+    count == held.captures.length() &&
+    count == held.identities.length() &&
+    count == held.observations.length() &&
+    count == held.logicals.length() &&
+    @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
+    is Ok(Some(direct)) &&
+    @host.client_direct_acquisition_occurrence_count(direct) == count &&
     self.read_lifetime.is_live() &&
     @local.installed_effect_source_acquisition_ledger(run, prepared, request)
     is Ok(ledger) else {
     return Err(ForeignOriginal)
   }
-  guard @execution.preparation_array_representation(
-      1L,
-      originals.length().to_int64(),
-      true,
-    )
+  guard @execution.preparation_array_representation(1L, count.to_int64(), true)
     is Some(array) &&
     @execution.preparation_representation_cost(array) is Some(controls) &&
     journal.fund_saved_result_read_metadata(controls, controls) else {
     return Err(Start(FileWorkControlQuote))
   }
-  let captures = Array(capacity=originals.length())
+  let captures = Array(capacity=count)
   let domain = @publication.publication_contract_identity(self.first.definition)
-  for index, (acquired, requirement) in originals {
-    guard acquired.original_capture(ledger) is Ok((task, source, _)) &&
-      task == index &&
-      physical_equal(held.captures[index], source) &&
+  let mut borrowed = 0
+  for index, source in held.captures {
+    guard @host.client_direct_acquisition_occurrence_at(direct, index)
+      is Some((_, _, task)) &&
+      borrowed_effect_capture_at(originals, ledger, borrowed, task)
+      is Ok(resident) &&
       @execution_query.captured_source_relation_identity_matches_source(
         held.identities[index],
         source,
-      ) &&
-      @local.installed_effect_managed_registered_query_capture(
-        run, prepared, request, index,
-      )
-      is Ok((selected, _)) &&
-      physical_equal(selected, requirement) else {
+      ) else {
       return Err(ForeignOriginal)
     }
     let binding = domain + "/" + index.to_string()
+    let requirement = match resident {
+      Some((_, requirement, physical)) => {
+        guard physical_equal(physical, source) &&
+          @local.installed_effect_managed_registered_query_capture(
+            run, prepared, request, index,
+          )
+          is Ok((selected, _)) &&
+          physical_equal(selected, requirement) else {
+          return Err(ForeignOriginal)
+        }
+        borrowed += 1
+        requirement
+      }
+      None => {
+        guard rows.get(index - borrowed) is Some(row) &&
+          @rows.row_captured_input_source(row) is Some(physical) &&
+          physical_equal(physical, source) else {
+          return Err(ForeignOriginal)
+        }
+        if @local.prepared_installed_effect_managed_whole_source(plan, index)
+          is Ok((_, _, capacity)) {
+          let body = match
+            @local.capture_client_whole_source_snapshot(
+              source,
+              capacity,
+              binding,
+              held.observations[index],
+              held.logicals[index],
+              started,
+              completed,
+              bytes => journal.fund_saved_result_read_metadata(0L, bytes),
+            ) {
+            Ok(body) => body
+            Err(issue) => return Err(SourceCapture(issue))
+          }
+          let bytes = body.length().to_int64()
+          guard journal.fund_saved_result_read_metadata(
+            bytes,
+            bytes,
+            retain_output=true,
+          ) else {
+            return Err(Start(FileWorkControlQuote))
+          }
+          match
+            @publication_store.prepare_native_model_waiting_source_capture(body) {
+            Ok(capture) => captures.push(capture)
+            Err(issue) => return Err(Store(issue))
+          }
+          continue
+        }
+        guard @local.prepared_installed_effect_managed_source(plan, index)
+          is Ok((_, requirement, _, _)) else {
+          return Err(ForeignOriginal)
+        }
+        requirement
+      }
+    }
     let original = match
       @local.export_client_source_capture(
         source,
@@ -85,7 +140,11 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
     }
     captures.push(capture)
   }
-  Ok(captures)
+  if borrowed == originals.length() {
+    Ok(captures)
+  } else {
+    Err(ForeignOriginal)
+  }
 }
 
 ///|

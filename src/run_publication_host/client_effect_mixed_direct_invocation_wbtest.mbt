@@ -258,6 +258,34 @@ test "mixed three Source Effect invocation preserves ordered originals and rejec
   let whole = effect_mixed_whole_capture(prepared, live)
   let second = effect_mixed_query_capture(prepared, 1, live)
   let third = effect_mixed_query_capture(prepared, 2, live)
+  let owner = client_effect_program_view(prepared)
+  for
+    (slot, capture, identity, original) in [
+      (0, whole.0, whole.1, ClientInferSourceOriginal::Whole(whole.2)),
+      (1, second.0, second.1, ClientInferSourceOriginal::Query(second.2)),
+      (2, third.0, third.1, ClientInferSourceOriginal::Query(third.2)),
+    ] {
+    assert_true(
+      client_infer_source_tuple_matches(
+        owner,
+        capture,
+        identity,
+        original,
+        slot,
+        direct=Some(direct),
+      ),
+    )
+    assert_false(
+      client_infer_source_tuple_matches(
+        owner,
+        capture,
+        identity,
+        original,
+        (slot + 1) % 3,
+        direct=Some(direct),
+      ),
+    )
+  }
   let captures = [whole.0, second.0, third.0]
   let identities = [whole.1, second.1, third.1]
   let originals = [

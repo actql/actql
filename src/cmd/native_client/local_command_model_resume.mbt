@@ -764,6 +764,8 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
       saved,
       materials,
       Some(native_registered_create_sizing()),
+      request.contracts,
+      model,
     )
     .map_err(issue => {
       match issue {

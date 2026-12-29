@@ -173,6 +173,8 @@ pub fn admit_client_infer_captured_input(PreparedClientProgram, Int32, @executio
 
 pub fn admit_client_infer_composed_sources(ClientInferOccurrence, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
+pub fn admit_client_infer_composed_sources_owned(ClientInferOccurrence, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientInferSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
+
 pub fn admit_client_infer_composed_whole_sources(ClientInferOccurrence, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@sourceview_resolution.SourceAcquisition], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
 pub fn admit_client_infer_occurrence_egress(ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> ClientInferEgressObservation?) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
@@ -7123,6 +7125,11 @@ pub struct ClientInferSavedCallScope {
 }
 
 type ClientInferSourceInput
+
+pub(all) enum ClientInferSourceOriginal {
+  Query(@query_planning.QueryRequirement)
+  Whole(@sourceview_resolution.SourceAcquisition)
+}
 
 type ClientInferWholeResultReaderOriginal
 

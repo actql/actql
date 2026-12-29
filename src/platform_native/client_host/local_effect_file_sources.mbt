@@ -145,7 +145,7 @@ pub struct NativeLocalEffectSiteSource {
 ///|
 fn select_native_local_effect_site_sources(
   prepared : @host.PreparedClientEffectComputation,
-  site : NativeLocalSiteSources,
+  describe : (String) -> NativeLocalSiteProfile?,
   files : Array[LocalProjectMockEffectSourceInput],
   catalog : Array[NativeLocalEffectBorrowedQuery],
 ) -> Result[
@@ -174,14 +174,10 @@ fn select_native_local_effect_site_sources(
     guard @host.client_direct_acquisition_occurrence_subject(direct, index)
       is Some(subject) &&
       @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
-      installed_site_checked_profile(
-        site,
-        facts.source_ref,
-        facts.source_contract_cid,
-      )
-      is Some(profile) &&
+      describe(facts.source_ref) is Some(profile) &&
       @rows.row_declaration_view(profile.declaration, facts.source_ref)
       is Some(view) &&
+      view.view_cid == facts.source_contract_cid &&
       @host.client_direct_acquisition_occurrence_at(direct, index)
       is Some(coordinates) else {
       return Err(Unsupported)
@@ -202,6 +198,8 @@ fn select_native_local_effect_site_sources(
         profile.declaration,
         row_capacity,
         input_limits=Some(profile.input_limits),
+        projected_document=profile.file_geometry
+          is Some({ projected_document: true, .. }),
       ) {
       Ok(input) =>
         inputs.push({
@@ -238,13 +236,6 @@ pub fn prepare_native_local_registered_effect_plan(
   @local.ClientInstalledEffectManagedPlan,
   @local.ClientInstalledManagedRunIssue,
 ] {
-  // Model checkpoint recovery holds the registered queries alone. Do not
-  // enter a provider if a waiting Model would also need unsaved Row captures.
-  if model is Some(_) &&
-    !catalog.is_empty() &&
-    (!files.is_empty() || !sources.is_empty()) {
-    return Err(Unsupported)
-  }
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
   let inputs = []
   let transfer = []
@@ -356,6 +347,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   model_work : Array[NativeClientMockModelWork],
   catalog_readers : NativeLocalRequestSourceReaders?,
   site : (NativeLocalSiteSources, () -> Bool)?,
+  recovered~ : NativeRecoveredEffectInputs? = None,
 ) -> Result[NativeRegisteredFileEffectPlan, NativeLocalFileEffectAdoptionIssue] {
   let model = if first._retained_models.is_empty() {
     None
@@ -383,9 +375,11 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     (Some(selected), _) => _ => selected.providers
     (None, _) => native_local_request_provider_factory()
   }
-  let catalog = match catalog_readers {
-    None => []
-    Some(readers) =>
+  let catalog = match (recovered, catalog_readers) {
+    (Some(original), None) => original.catalog
+    (Some(_), Some(_)) => return Err(Plan(ForeignOriginal))
+    (None, None) => []
+    (None, Some(readers)) =>
       match
         readers.select_effect_borrowed_queries(
           first.materials.prepared,
@@ -409,7 +403,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     match
       select_native_local_effect_site_sources(
         first.materials.prepared,
-        site,
+        site.describe,
         first._retained_sources,
         catalog,
       ) {
@@ -465,7 +459,10 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     (None, None)
   }
   prepare_native_local_registered_effect_plan(
-    selected_site.map(site => site.sources).unwrap_or([]),
+    match recovered {
+      Some(original) => original.rows
+      None => selected_site.map(site => site.sources).unwrap_or([])
+    },
     first.materials.prepared,
     first.request,
     query_contracts,
@@ -513,9 +510,16 @@ pub(all) enum NativeRegisteredModelEffectSelectionIssue {
 }
 
 ///|
+priv struct NativeRecoveredEffectInputs {
+  protocols : (String, String)
+  catalog : Array[NativeLocalEffectBorrowedQuery]
+  rows : Array[NativeLocalEffectSiteSource]
+}
+
+///|
 pub struct NativeRegisteredModelEffectSelection {
   plan : NativeRegisteredEffectPlan
-  priv queries : ((String, String), NativeLocalRequestSourceReaders)?
+  priv queries : NativeRecoveredEffectInputs?
   installation : @local.ClientLocalRunInstallationData
 }
 
@@ -531,6 +535,8 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
   http_sizing : NativeSavedCreateTransportSizing?,
+  contracts : @local.ClientInstalledSequenceContracts,
+  model : NativeClientMockModelWork,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> Result[
   NativeRegisteredModelEffectSelection,
@@ -559,26 +565,199 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       guard runtime.query_contract_assets() is Ok(Some(query_contracts)) else {
         return Err(ResumeEffectConfiguration)
       }
-      let adopted = match self.adopted_sdk_source_in_original_read() {
-        Ok(Some(context)) if context.source.bind(source => source.resident())
-          is Some(_) => context.source
-        Ok(_) => return Err(ResumeEffectUnsupported)
+      guard physical_equal(model.capture, self) &&
+        @host.client_request_identity_relation(model.request, saved.request)
+        is SameRequest &&
+        policy.scope == @host.client_request_authority_scope_cid(saved.request) else {
+        return Err(ResumeEffectConfiguration)
+      }
+      let context = match
+        self.adopted_sdk_source_in_original_read(site_material=true) {
+        Ok(Some(context)) => context
+        Ok(None) => return Err(ResumeEffectUnsupported)
         Err(issue) => return Err(ResumeEffectJournal(issue))
       }
-      Some(
-        (
-          query_contracts,
-          file.request_source_readers(
-            adopted,
-            self,
-            None,
-            declarations=None,
-            cooperative~,
-          ),
-        ),
+      guard context.source is Some(installed) && installed.resident() is Some(_) else {
+        return Err(ResumeEffectUnsupported)
+      }
+      let files = match
+        file.prepare_installed_declarations(
+          self,
+          installed,
+          principal,
+          (retained, working) => {
+            self.fund_saved_result_read_metadata(retained, working)
+          },
+          effect_runtime=Some(runtime),
+        ) {
+        Ok(files) => files.map(files => files.site_rows())
+        Err(_) => return Err(ResumeEffectConfiguration)
+      }
+      let checked = match
+        self.registered_effect_request_environment_in_original_read(
+          context,
+          policy.effect_preparation_visibility(self),
+        ) {
+        Ok({ registered_effect: Some(effects), .. } as checked) =>
+          (checked, effects)
+        Ok(_) => return Err(ResumeEffectConfiguration)
+        Err(issue) => return Err(ResumeEffectJournal(issue))
+      }
+      let http = match
+        self.prepare_shared_http_sources_in_original_read(
+          checked.0,
+          Checked(checked.1),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(ResumeEffectJournal(issue))
+      }
+      let readers = file.request_source_readers(
+        context.source,
+        self,
+        None,
+        declarations=None,
+        cooperative~,
       )
+      let catalog = match
+        readers.select_effect_borrowed_queries(
+          materials.prepared,
+          Some(query_contracts),
+          contracts,
+        ) {
+        Ok(selected) if !selected.is_empty() => selected
+        _ => return Err(ResumeEffectUnsupported)
+      }
+      // Recovery borrows descriptions only. No Site reader is attached to
+      // the Work, and every occurrence must have a signed holding.
+      let describe = reference => {
+        let mut selected = files.bind(site => (site.describe)(reference))
+        for source in http {
+          if source.describe_source(reference) is Some(profile) {
+            if selected is Some(_) {
+              return None
+            }
+            selected = Some(profile)
+          }
+        }
+        selected
+      }
+      guard select_native_local_effect_site_sources(
+          materials.prepared,
+          describe,
+          [],
+          catalog,
+        )
+        is Ok(rows) else {
+        return Err(ResumeEffectUnsupported)
+      }
+      // A Site that contributes no input still has to be the signed
+      // target of this Effect. Adding a reader must not exempt other Sites.
+      if installed.https_site() is Some(site) {
+        guard site.sites.all(selected => {
+          selected.query_aliases.any(entry => {
+            rows.any(row => {
+              row.source_ref == entry.source_ref &&
+              @rows.row_declaration_view(
+                row.profile.declaration,
+                row.source_ref,
+              )
+              is Some(view) &&
+              view.view_cid == entry.view_cid
+            }) ||
+            (
+              @publication.publication_contract_effect_target_selections_cid(
+                saved.definition,
+              )
+              is Some(_) &&
+              checked.1.linked
+              .iter()
+              .any(pair => {
+                let (_, binding) = pair
+                entry.linked_target(
+                  selected,
+                  binding.site_file,
+                  binding.declaration,
+                  binding.targets,
+                )
+                is Some(_)
+              })
+            )
+          })
+        }) else {
+          return Err(ResumeEffectUnsupported)
+        }
+      }
+      let (principal, connection) = policy.subjects()
+      let authorized = self.with_current_adoption_material_in_original_read((
+        host,
+        material,
+        _,
+      ) => {
+        guard physical_equal(host, policy.host) &&
+          model.current_model_execution_account(host, material) is Ok(account) else {
+          return Err(CustodyLost)
+        }
+        let check : NativeLocalSourceReadCheck = (tuple, site) => {
+          self.work_source_read_authorization(
+            account,
+            connection,
+            tuple,
+            self.site_read_outcome(
+              account,
+              site,
+              tuple,
+              self.evaluate_read_account(account, tuple),
+            ),
+            None,
+          )
+        }
+        guard authorize_recovered_effect_inputs(
+            principal,
+            connection,
+            catalog.map(input => input.source_ref),
+            rows,
+            check,
+          )
+          is Ok(_) else {
+          return Err(Journal(AuthorizationDenied))
+        }
+        Ok(())
+      })
+      if authorized is Err(issue) {
+        return Err(ResumeEffectJournal(issue))
+      }
+      Some({ protocols: query_contracts, catalog, rows, })
     }
     Ok({ plan, queries, installation: { ..installation, retention, }, })
+  })
+}
+
+///|
+/// A signed selector names an environment, not permission for its sibling
+/// inputs. Reuse the same Account and Site decisions as physical acquisition.
+fn authorize_recovered_effect_inputs(
+  principal : String,
+  connection : String,
+  resident : Array[String],
+  rows : Array[NativeLocalEffectSiteSource],
+  check : NativeLocalSourceReadCheck,
+) -> Result[Unit, NativeLocalWorkSourceRefusal] {
+  authorize_native_local_work_source(
+    principal,
+    connection,
+    ResidentSourceRefs(resident),
+    check,
+  ).bind(_ => {
+    if rows.is_empty() {
+      Ok(())
+    } else {
+      authorize_native_local_work_source(
+        principal,
+        connection,
+        RegisteredEffectSources(rows),
+        check,
+      )
+    }
   })
 }
 
@@ -613,12 +792,13 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   self.plan
   .prepare_registered_file_effect_plan(
     first,
-    self.queries.map(pair => pair.0),
+    self.queries.map(inputs => inputs.protocols),
     contracts,
     assets,
     captures,
-    self.queries.map(pair => pair.1),
     None,
+    None,
+    recovered=self.queries,
   )
   .bind(selected => {
     guard selected.catalog.is_empty() != has_queries &&
@@ -1129,17 +1309,28 @@ fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
       is Ok(ledger) else {
       return Err(ForeignOriginal)
     }
+    guard @local.installed_effect_managed_operation_plan(
+        run,
+        self.materials.prepared,
+        self.request,
+      )
+      is Ok(plan) &&
+      @local.prepared_installed_effect_source_occurrences(
+        plan,
+        self.materials.prepared,
+        self.request,
+      )
+      is Ok(Some(direct)) &&
+      @host.client_direct_acquisition_occurrence_count(direct) ==
+      restored.length() else {
+      return Err(ForeignOriginal)
+    }
     for index, query in restored {
-      guard query.task == index &&
+      guard @host.client_direct_acquisition_occurrence_at(direct, index)
+        is Some((_, _, task)) &&
+        query.task == task &&
         physical_equal(query.ledger, ledger) &&
-        @local.installed_effect_managed_registered_query_capture(
-          run,
-          self.materials.prepared,
-          self.request,
-          index,
-        )
-        is Ok((requirement, _)) &&
-        physical_equal(requirement, query.requirement) &&
+        query.matches_plan(plan, index) &&
         @local.accounted_client_source_capture_source(query.capture)
         is Some(source) else {
         return Err(ForeignOriginal)
