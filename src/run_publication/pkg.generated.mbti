@@ -678,13 +678,9 @@ pub fn effect_preview_semantic_authoring_construction_inventory(Int32, Int32, In
 
 pub fn effect_preview_semantic_identity(EffectPreviewIdentity) -> String
 
-pub fn effect_review_original_construction_inventory(EffectPreviewIdentity, String, Int32, Int32, Int32, Int32, Int32, Int32, debug_scope? : Bool) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
-
 pub fn effect_review_original_projection_input_inventory(EffectPreviewIdentity, String, Int32, Int32, Int32) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn effect_review_projection_binding_facts(RunEvidenceValue) -> (String, String, String, Array[String])?
-
-pub fn effect_review_projection_construction_inventory(String, Int32, Int32, Int32, Int32, Int32, Int32) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
 
 pub fn effect_review_projection_matches(RunEvidenceValue, String, String, ArrayView[String], redaction_policy? : String?) -> Bool
 
