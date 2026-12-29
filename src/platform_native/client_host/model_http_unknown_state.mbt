@@ -764,6 +764,21 @@ fn NativeClientMockModelWork::closed_http_failure(
 }
 
 ///|
+// Both physical transports consume this exact preflight only after Raw
+// registration. A failed constructor must not pass for an untouched plan.
+fn NativeClientModelHttpWork::raw_registration_unentered(self : Self) -> Bool {
+  self.registration is None &&
+  self.plans.get(0) is Some(Some(plan)) &&
+  !plan.attempted &&
+  plan.start is None &&
+  (if self.installation.cooperative is Some(_) {
+    self.cooperative_calls.get(0) is Some(None)
+  } else {
+    self.cooperative_calls.is_empty()
+  })
+}
+
+///|
 fn NativeClientMockModelWork::closed_http_dispatch_refusal(
   self : Self,
 ) -> @local.LocalModelDispatchRefusal? {
@@ -783,8 +798,7 @@ fn NativeClientMockModelWork::closed_http_dispatch_refusal(
       self.entry_issue is None &&
       self.entry_attempt is None &&
       self.acknowledged_http_call is None &&
-      http.registration is None &&
-      http.cooperative_calls.get(0) is Some(None) &&
+      http.raw_registration_unentered() &&
       self.restored_model_entries == 0 &&
       self.resumption is Some(resumed) &&
       resumed.inventory() is Some(prefix) &&

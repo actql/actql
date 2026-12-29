@@ -74,7 +74,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     NativeClientMockModelWork,
     NativeLocalStoreOperation,
     @publication_store.Store,
-  ) -> Unit raise Error,
+  ) -> @local.LocalModelDispatchRefusal? raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   capture_keyed : ((@strategy.CapturedEffectRunDAG) -> Unit raise Error)?,
   waiting : ((NativeClientMockModelWork, (Error) -> Unit) -> Result[
@@ -388,7 +388,7 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
     NativeClientMockModelWork,
     NativeLocalStoreOperation,
     @publication_store.Store,
-  ) -> Unit raise Error,
+  ) -> @local.LocalModelDispatchRefusal? raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   report : (Error) -> Unit,
   waiting : () -> Result[
@@ -427,13 +427,11 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
           }
         },
         () => {
-          if self.needs_entry_persistence() {
-            Some(() => {
-              self.persist_entry_in_original_read().map_err(model_issue)
-            })
-          } else {
-            None
-          }
+          self.pending_scheduled_model_entry(
+            step => step().map_err(model_issue),
+            () => (),
+            model_issue,
+          )
         },
         () => {
           try {
@@ -452,8 +450,12 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
           Ok(
             @local.ModelAwaitIo(async fn() noraise {
               try {
-                await_io(self, operation, store)
-                Ok(())
+                let refusal = await_io(self, operation, store)
+                self.finish_returned_model_dispatch(
+                  refusal,
+                  () => (),
+                  model_issue,
+                )
               } catch {
                 issue => {
                   report(issue)

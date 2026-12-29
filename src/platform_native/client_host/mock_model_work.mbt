@@ -1353,7 +1353,7 @@ fn NativeClientMockModelWork::entry_observation(
 /// only after advance returned; no SQLite callback can suspend a Core stack.
 /// Mark the original attempt before I/O and the known COMMIT before scope
 /// return. A failed/ambiguous save cannot be attempted a second time.
-pub fn NativeClientMockModelWork::persist_entry_in_original_read(
+fn NativeClientMockModelWork::persist_entry_in_original_read(
   self : Self,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard !self.closing &&
@@ -1381,7 +1381,7 @@ pub fn NativeClientMockModelWork::persist_entry_in_original_read(
       // Cleanup retires this view, and cannot manufacture a persistence ACK.
       self.entry_refusal = if issue
         is Transport(RawPolicy(Authorization(@authorization.Denied))) &&
-        work.installation.cooperative is Some(_) &&
+        work.raw_registration_unentered() &&
         self.claimed_model_resume() is Some(_) &&
         @model.model_call_entry_persistence_originals(
           entry, prepared, admission,

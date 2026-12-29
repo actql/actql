@@ -719,3 +719,66 @@ test "a resumed HTTP stop requires the unique unresolved owner, not an earlier s
   let (unknown, owner) = unsettled_model_owner([prior], work => work.val)
   assert_true(!unknown && owner is None)
 }
+
+///|
+test "only the same pre-Entry Raw refusal can stop after successful Read return" {
+  for
+    scenario in [
+      "denied", "return", "different", "unknown", "not-recorded", "stop", "saved",
+    ] {
+    let events = []
+    let mut refusal = None
+    let result = persist_scheduled_model_entry(
+      step => {
+        let observed = step()
+        events.push("returned")
+        if scenario == "return" {
+          return Err(@local.FinalizationLimit)
+        }
+        if scenario == "different" {
+          refusal = Some(RawDenied("other"))
+        }
+        observed.map_err(_ => @local.Fenced)
+      },
+      () => {
+        events.push("entry")
+        match scenario {
+          "saved" => Ok(())
+          "unknown" => Err(ForeignOriginal)
+          _ => {
+            refusal = if scenario == "not-recorded" {
+              Some(NotPersisted)
+            } else {
+              Some(RawDenied("original"))
+            }
+            Err(Transport(RawPolicy(Authorization(@authorization.Denied))))
+          }
+        }
+      },
+      () => refusal,
+      () => {
+        events.push("stop")
+        if scenario == "stop" {
+          Err(@local.MissingOutput)
+        } else {
+          Ok(())
+        }
+      },
+    )
+    if scenario == "denied" || scenario == "stop" {
+      assert_eq(events, ["entry", "returned", "stop"])
+    } else {
+      assert_eq(events, ["entry", "returned"])
+    }
+    match scenario {
+      "denied" =>
+        assert_true(
+          result is Err(@local.ModelDispatchRefused(AuthorizationRefused)),
+        )
+      "return" => assert_true(result is Err(@local.FinalizationLimit))
+      "stop" => assert_true(result is Err(@local.MissingOutput))
+      "saved" => assert_true(result is Ok(_))
+      _ => assert_true(result is Err(@local.Fenced))
+    }
+  }
+}

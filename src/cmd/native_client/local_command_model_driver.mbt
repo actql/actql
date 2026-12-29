@@ -98,6 +98,10 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
       }
     }
   }
+  let model_issue = issue => {
+    self.original.retain_primary(CommandBusinessModel(issue))
+    @local_values.Fenced
+  }
   model.owner.scheduled_driver(index => {
     guard business.model_work.get(index) is Some(work) &&
       business.store is Some(store) &&
@@ -121,24 +125,27 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
         () => {
           Ok(
             @local_values.ModelAwaitPhysical(() => {
-              let refusal = Ref(None)
-              let driven = in_original_read(() => {
+              let refusal = self.with_model_driver_read(business, () => {
                 self.original.drive_original_model_io(
                   work,
                   store,
                   require_call=true,
-                  record_dispatch_refusal=Some(reason => {
-                    refusal.val = Some(reason)
-                  }),
                 )
-              })
-              driven.bind(_ => {
-                match refusal.val {
-                  Some(reason) =>
-                    Err(@local_values.ModelDispatchRefused(reason))
-                  None => Ok(())
+              }) catch {
+                ClientStop(message) => {
+                  self.original.retain_primary(CommandApplication(message))
+                  return Err(Fenced)
                 }
-              })
+              }
+              work.finish_returned_model_dispatch(
+                refusal,
+                () => {
+                  self.observe_configured_model_terminal(
+                    business, work, reference,
+                  )
+                },
+                model_issue,
+              )
             }),
           )
         },
@@ -149,6 +156,7 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
           Err(Fenced)
         },
         () => self.observe_configured_model_terminal(business, work, reference),
+        entry_issue=model_issue,
       ),
     )
   })

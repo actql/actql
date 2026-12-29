@@ -328,6 +328,7 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
           () => Err(@local.Fenced),
           () => Ok(@local.ModelYield),
           () => (),
+          entry_issue=model_issue,
         ),
       )
     } else {

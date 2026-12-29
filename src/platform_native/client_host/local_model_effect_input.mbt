@@ -378,7 +378,7 @@ fn[ScopeIssue] NativeClientMockModelWork::settle_file_effect_model_in_original_r
 pub async fn NativeClientMockModelWork::await_cooperative_file_effect_http(
   self : Self,
   operation : NativeLocalStoreOperation,
-) -> Unit raise NativeLocalFileEffectModelIssue {
+) -> @local.LocalModelDispatchRefusal? raise NativeLocalFileEffectModelIssue {
   let mut failure = None
   let wait = self.wait_cooperative_model_http(
     operation,
@@ -403,10 +403,14 @@ pub async fn NativeClientMockModelWork::await_cooperative_file_effect_http(
   }
   let observed = drive()
   let returned = operation.return_business_to_original_read()
+  if observed is Err(@local.ModelDispatchRefused(reason)) && returned is Ok(_) {
+    return Some(reason)
+  }
   if observed is Err(_) {
     raise failure.unwrap_or(NativeLocalFileEffectModelIssue::WorkUnavailable)
   }
   if returned is Err(issue) {
     raise NativeLocalFileEffectModelIssue::Store(issue)
   }
+  None
 }

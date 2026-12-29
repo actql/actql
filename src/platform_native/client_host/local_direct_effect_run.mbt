@@ -114,7 +114,7 @@ pub(all) struct NativeLocalFileEffectModelPorts {
     NativeClientMockModelWork,
     NativeLocalStoreOperation,
     @publication_store.Store,
-  ) -> Unit raise Error
+  ) -> @local.LocalModelDispatchRefusal? raise Error
 }
 
 ///|
@@ -1101,7 +1101,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     NativeClientMockModelWork,
     NativeLocalStoreOperation,
     @publication_store.Store,
-  ) -> Unit raise Error,
+  ) -> @local.LocalModelDispatchRefusal? raise Error,
 ) -> String? raise Error {
   let work = continuation.claimed()
   let models = continuation.works

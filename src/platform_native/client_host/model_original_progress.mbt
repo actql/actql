@@ -1,7 +1,7 @@
 ///|
 /// The work between advances belongs to the original Model. An entry write
 /// precedes the next advance, and an approval pause returns to the caller.
-pub enum NativeOriginalModelProgress {
+priv enum NativeOriginalModelProgress {
   ModelContinue
   ModelAwaitIo
   ModelSettling
@@ -27,32 +27,6 @@ fn native_original_model_managed_progress(
 }
 
 ///|
-/// Advance the original Model once. The Entry is acknowledged before another
-/// advance or physical wait, and settlement returns before the next turn.
-pub fn[Issue] NativeClientMockModelWork::advance_original_model_step(
-  self : Self,
-  with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
-    Unit,
-    Issue,
-  ],
-  advance : () -> Result[NativeOriginalModelProgress, Issue],
-  settle : () -> Result[Unit, Issue],
-) -> Result[NativeOriginalModelProgress, Issue] {
-  advance_original_model_turn(
-    () => with_read(() => self.observe_step_in_original_read()),
-    advance,
-    () => {
-      if self.needs_entry_persistence() {
-        Some(() => with_read(() => self.persist_entry_in_original_read()))
-      } else {
-        None
-      }
-    },
-    settle,
-  )
-}
-
-///|
 fn[Issue] advance_original_model_turn(
   observe : () -> Result[Unit, Issue],
   advance : () -> Result[NativeOriginalModelProgress, Issue],
@@ -74,48 +48,6 @@ fn[Issue] advance_original_model_turn(
       _ => Ok(progress)
     }
   })
-}
-
-///|
-/// The synchronous receiver pumps the same bounded Model steps. Waiting and
-/// physical I/O supply the original caller's existing facilities.
-pub fn[Issue] NativeClientMockModelWork::drive_original_model_steps(
-  self : Self,
-  with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
-    Unit,
-    Issue,
-  ],
-  advance : () -> Result[NativeOriginalModelProgress, Issue],
-  settle : () -> Result[Unit, Issue],
-  drive_io : () -> Result[Unit, Issue],
-  waiting : () -> Result[Unit, Issue],
-) -> Result[Unit, Issue] {
-  drive_original_model_progress(() => {
-    self
-    .advance_original_model_step(with_read, advance, settle)
-    .bind(progress => {
-      match progress {
-        ModelComplete => Ok(true)
-        ModelWaiting => waiting().map(_ => true)
-        ModelAwaitIo => drive_io().map(_ => false)
-        _ => Ok(false)
-      }
-    })
-  })
-}
-
-///|
-fn[Issue] drive_original_model_progress(
-  advance : () -> Result[Bool, Issue],
-) -> Result[Unit, Issue] {
-  while true {
-    match advance() {
-      Ok(true) => return Ok(())
-      Ok(false) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(())
 }
 
 ///|
@@ -202,6 +134,96 @@ fn native_original_model_step_ports(
 }
 
 ///|
+// The Read must return successfully before an unentered attempt can stop.
+// A failed or ambiguous Entry write never produces RawDenied.
+fn NativeClientMockModelWork::pending_scheduled_model_entry(
+  self : Self,
+  with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
+    Unit,
+    @local.LocalValuesExecutionIssue,
+  ],
+  observe_terminal : () -> Unit,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+) -> (() -> Result[Unit, @local.LocalValuesExecutionIssue])? {
+  guard self.needs_entry_persistence() && self.entry is Some(entry) else {
+    return None
+  }
+  Some(() => {
+    persist_scheduled_model_entry(
+      with_read,
+      () => self.persist_entry_in_original_read(),
+      () => {
+        if self.entry is Some(original) && physical_equal(original, entry) {
+          self.entry_refusal
+        } else {
+          None
+        }
+      },
+      () => {
+        self.stop_unsent_model_execution(observe_terminal).map_err(model_issue)
+      },
+    )
+  })
+}
+
+///|
+fn persist_scheduled_model_entry(
+  with_read : (() -> Result[Unit, NativeClientMockModelIssue]) -> Result[
+    Unit,
+    @local.LocalValuesExecutionIssue,
+  ],
+  persist : () -> Result[Unit, NativeClientMockModelIssue],
+  refusal : () -> ModelEntryRefusal?,
+  stop : () -> Result[Unit, @local.LocalValuesExecutionIssue],
+) -> Result[Unit, @local.LocalValuesExecutionIssue] {
+  let mut denied = None
+  with_read(() => {
+    match persist() {
+      Err(Transport(RawPolicy(Authorization(@authorization.Denied)))) if refusal()
+        is Some(RawDenied(attempt)) => {
+        denied = Some(attempt)
+        Ok(())
+      }
+      result => result
+    }
+  }).bind(_ => {
+    guard denied is Some(attempt) else { return Ok(()) }
+    guard refusal() is Some(RawDenied(current)) && attempt == current else {
+      return Err(@local.Fenced)
+    }
+    stop().bind(_ => Err(@local.ModelDispatchRefused(AuthorizationRefused)))
+  })
+}
+
+///|
+// The cooperative transport already records its own stop acknowledgement.
+// A native pre-start refusal still owes the original Client's cleanup.
+pub fn NativeClientMockModelWork::finish_returned_model_dispatch(
+  self : Self,
+  refusal : @local.LocalModelDispatchRefusal?,
+  observe_terminal : () -> Unit,
+  model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
+) -> Result[Unit, @local.LocalValuesExecutionIssue] {
+  guard refusal is Some(reason) else { return Ok(()) }
+  if self.resumption is Some(_) &&
+    self.provider_role is PortableHttp(http) &&
+    http.installation.cooperative is None {
+    guard self.entered_model_http_call(Some(http.installation.runtime))
+      is Ok(Some(call)) &&
+      !call.started &&
+      call.start_refusal is Some(_) &&
+      !call.stop_scope_pending &&
+      call.close_in_original_cleanup() is Ok(_) else {
+      return Err(@local.Fenced)
+    }
+    if self.stop_unsent_model_execution(observe_terminal) is Err(issue) {
+      return Err(model_issue(issue))
+    }
+  }
+  Err(@local.ModelDispatchRefused(reason))
+}
+
+///|
 /// Select the already prepared Model on its original managed task. The
 /// scheduler can wait on that task's physical use only after the original
 /// Host has advanced it, returned its Read and confirmed any pending Entry.
@@ -221,6 +243,7 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
     @local.LocalValuesExecutionIssue,
   ],
   observe_terminal : () -> Unit,
+  entry_issue~ : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   before_entry~ : () -> Result[
     @local.LocalScheduledModelStep?,
     @local.LocalValuesExecutionIssue,
@@ -236,11 +259,9 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
         () => with_read(() => self.observe_step_in_original_read()),
         () => (operations.advance)(quantum),
         () => {
-          if self.needs_entry_persistence() {
-            Some(() => with_read(() => self.persist_entry_in_original_read()))
-          } else {
-            None
-          }
+          self.pending_scheduled_model_entry(
+            with_read, observe_terminal, entry_issue,
+          )
         },
         settle,
         await_original_io,
@@ -430,31 +451,11 @@ fn NativeClientMockModelWork::original_model_execution_driver(
   )
   let driver = self.original_scheduled_model_driver(
     step => {
-      // Carry the refusal as a value until Business has regained its Read.
-      // A failed return must not be mistaken for a stopped, unsent call.
-      self
-      .with_scheduled_model_original_read(
+      self.with_scheduled_model_original_read(
         operation,
-        () => {
-          match step() {
-            Ok(_) => Ok(None)
-            Err(Transport(RawPolicy(Authorization(@authorization.Denied)))) if self.entry_refusal
-              is Some(RawDenied(_)) => Ok(Some(@local.AuthorizationRefused))
-            Err(issue) => Err(model_issue(issue))
-          }
-        },
+        () => step().map_err(model_issue),
         operation_issue,
       )
-      .bind(refusal => {
-        match refusal {
-          None => Ok(())
-          Some(reason) =>
-            self
-            .stop_unsent_model_execution(observe_terminal)
-            .map_err(model_issue)
-            .bind(_ => Err(@local.ModelDispatchRefused(reason)))
-        }
-      })
     },
     () => {
       self.with_scheduled_model_original_read(
@@ -500,12 +501,7 @@ fn NativeClientMockModelWork::original_model_execution_driver(
                 self.drive_native_model_http_step(
                   Some(http.installation.runtime),
                   store,
-                  issue => {
-                    issue
-                    .native_http_dispatch_refusal()
-                    .map(reason => @local.ModelDispatchRefused(reason))
-                    .unwrap_or_else(() => model_issue(issue))
-                  },
+                  model_issue,
                   model_issue,
                   model_issue,
                   missing_call=Some(() => model_issue(ForeignOriginal)),
@@ -513,21 +509,18 @@ fn NativeClientMockModelWork::original_model_execution_driver(
               },
               operation_issue,
             )
-            if driven is Err(@local.ModelDispatchRefused(_)) &&
-              self.resumption is Some(_) &&
-              self.entered_model_http_call(Some(http.installation.runtime))
-              is Ok(Some(call)) &&
-              call.close_in_original_cleanup() is Ok(_) &&
-              self.stop_unsent_model_execution(observe_terminal) is Err(issue) {
-              return Err(model_issue(issue))
-            }
-            driven
+            driven.bind(refusal => {
+              self.finish_returned_model_dispatch(
+                refusal, observe_terminal, model_issue,
+              )
+            })
           }),
         )
       }
     },
     waiting,
     observe_terminal,
+    entry_issue=model_issue,
     before_entry=() => {
       self.prepare_evaluation_before_entry(
         operation,
@@ -602,7 +595,7 @@ fn NativeClientMockModelWork::stop_unsent_model_execution(
 
 ///|
 /// Only these Native physical issues are reported before libcurl is driven.
-pub fn NativeClientMockModelIssue::native_http_dispatch_refusal(
+fn NativeClientMockModelIssue::native_http_dispatch_refusal(
   self : Self,
 ) -> @local.LocalModelDispatchRefusal? {
   match self {
@@ -623,7 +616,7 @@ pub fn[Issue] NativeClientMockModelWork::drive_native_model_http_step(
   raw_issue : (NativeClientMockModelIssue) -> Issue,
   save_issue : (NativeClientMockModelIssue) -> Issue,
   missing_call~ : (() -> Issue)? = None,
-) -> Result[Unit, Issue] {
+) -> Result[@local.LocalModelDispatchRefusal?, Issue] {
   self
   .entered_model_http_call(runtime)
   .map_err(transport_issue)
@@ -631,30 +624,34 @@ pub fn[Issue] NativeClientMockModelWork::drive_native_model_http_step(
     guard entered is Some(call) else {
       return match missing_call {
         Some(issue) => Err(issue())
-        None => Ok(())
+        None => Ok(None)
       }
     }
     let driven = self.drive_http_in_original_read(call)
     if driven is Err(issue) &&
-      issue.native_http_dispatch_refusal() is Some(_) &&
+      issue.native_http_dispatch_refusal() is Some(reason) &&
       !call.started &&
       call.start_refusal is Some(_) &&
       !call.stop_scope_pending {
       // Return the unsent Client before leaving the Read that attempted it.
       // Cleanup retains its own duty and the Run keeps the dispatch refusal.
       ignore(call.retire_client_in_original_cleanup_read())
+      return Ok(Some(reason))
     }
     driven
     .map_err(transport_issue)
     .bind(finished => {
       if !finished {
-        return Ok(())
+        return Ok(None)
       }
       self
       .prepare_http_raw_in_original_read(call, store)
       .map_err(raw_issue)
       .bind(raw => {
-        self.save_http_raw_in_original_read(call, raw).map_err(save_issue)
+        self
+        .save_http_raw_in_original_read(call, raw)
+        .map_err(save_issue)
+        .map(_ => None)
       })
     })
   })
