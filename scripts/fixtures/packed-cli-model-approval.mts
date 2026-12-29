@@ -361,9 +361,15 @@ export async function observePackedCliModelApproval({root, adoption, environment
       await writeFile(path, denial ? canonicalJson(replacement) : JSON.stringify(replacement));
       const denied = await approve(denial ? denial + '-revoked' : 'duckdb-replaced', model!.checkpoint_id);
       assert.equal(denied.code, 1);
-      assert.match(denied.stderr, denial
-        ? /LocalCommandPreparationUnavailable:adoption-open:adoption-capture:AdoptionOriginal:CustodyLost/u
-        : /LocalConfigurationChanged|SourceChanged/u);
+      if (denial) {
+        // Approval reopens the retained installation before it can sign.
+        assert.equal(denied.stdout, '');
+        assert.equal(denied.stderr,
+          'actql-native-client: LocalCommandPreparationUnavailable:retained-installation:adoption\n');
+        assert.deepEqual(before.resolutions, []);
+      } else {
+        assert.match(denied.stderr, /LocalConfigurationChanged|SourceChanged/u);
+      }
       assert.deepEqual(journal(), before);
       assert.equal(requests(), requestsBefore + expectedQueries);
       assert.equal(modelRequests(), modelBefore);

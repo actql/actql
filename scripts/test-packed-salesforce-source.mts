@@ -360,7 +360,10 @@ acceptance: try {
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}), {mode: 0o600});
-  const classifiesModelSource = !unclassifiedSiteModelApproval && (siteModelApprovalOnly || modelRouteMatrixCliOnly);
+  // Publish the same classified Site for every positive Model input, including
+  // the HTTP member of the mixed CLI cases. Keep the negative Site unclassified.
+  const classifiesModelSource = !unclassifiedSiteModelApproval &&
+    (siteModelApprovalOnly || (modelApprovalCliOnly && !modelApprovalCliInitialOnly));
   await writeFile(join(root, 'site.json'), JSON.stringify({
     version: 'actql-installed-salesforce-site/0.1', apiVersion: 'v62.0',
     cliAlias: 'actql-packed', cliUsername: 'packed@example.test',
@@ -776,9 +779,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
           data[0] = file.source_data_policy_cids[0];
           responses[0] = file.source_response_policy_cids[0];
         } else if (mixed === 'http') {
-          const view = published.declared.evidence_schemas.map(wire => JSON.parse(wire))
-            .find(view => view.source_ref === 'connector://crm-main/Test_Record__c#records');
-          assert(view);
+          const view = modelSiteView();
           data[0] = view.source_data_policy_cid;
           responses[0] = response(view, view.data_classification);
         }
