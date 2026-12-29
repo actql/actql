@@ -451,6 +451,11 @@ pub fn open_native_result_access(
         service.max_nodes,
         service.max_depth,
         admission.max_bytes,
+        selected=if request.format == "jsonl" {
+          Some(resolved.read)
+        } else {
+          None
+        },
         evidence~,
       ),
     ) {
@@ -484,6 +489,7 @@ pub fn NativeResultAccessSession::presentation_schema(
     service.max_nodes,
     service.max_depth,
     original.result_fields.length(),
+    row_nodes=self.delivery.observed_jsonl_row_nodes(),
   )
   .to_option()
   .map(schema => (schema, original.row_count))

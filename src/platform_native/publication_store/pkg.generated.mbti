@@ -397,12 +397,13 @@ pub fn ResultDelivery::close(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn ResultDelivery::confirm_chunk(Self) -> Result[Int64, NativePublicationStoreIssue]
 pub fn ResultDelivery::confirm_sink_finished(Self, String) -> Result[NativeResultDeliverySuccess, NativePublicationStoreIssue]
 pub fn ResultDelivery::next(Self, Int32) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue]
+pub fn ResultDelivery::observed_jsonl_row_nodes(Self) -> Int32?
 pub fn ResultDelivery::terminate(Self, Int32?, Bool, String, Int32?, String?, String) -> Result[NativeResultDeliveryFailure, NativePublicationStoreIssue]
 
 type Store
 pub fn Store::acquire_payload_cleanup(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadCleanupOwner, NativePublicationStoreIssue]
 pub fn Store::begin_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadWriter, NativePublicationStoreIssue]
-pub fn Store::begin_result_delivery(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int64, evidence? : NativePublicationFirstDeliveryEvidence?) -> Result[ResultDelivery, NativePublicationStoreIssue]
+pub fn Store::begin_result_delivery(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int32, Int64, selected? : @run_publication.CommittedResultRead?, evidence? : NativePublicationFirstDeliveryEvidence?) -> Result[ResultDelivery, NativePublicationStoreIssue]
 pub fn Store::begin_result_staging(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, Int64, @run_publication_host.PublicationOutputExport) -> Result[NativeStagedResult, NativePublicationStoreIssue]
 pub fn Store::begin_run_payload(Self, @publication_payload.PublicationPayloadRequest, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[PayloadWriter, NativePublicationStoreIssue]
 pub fn Store::capacity_usage(Self) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue]

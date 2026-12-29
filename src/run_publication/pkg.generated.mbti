@@ -1286,7 +1286,7 @@ pub fn prepare_result_delivery_success(PublicationContract, PublicationContract,
 
 pub fn prepare_result_material_holds_step(ResultMaterialHolds, String, String) -> Result[ResultMaterialHolds, ResultMaterialHoldIssue]
 
-pub fn prepare_result_material_schema(String, Array[String], Int32, Int32, Int32, Int32) -> Result[ResultMaterialSchema, ResultMaterialIssue]
+pub fn prepare_result_material_schema(String, Array[String], Int32, Int32, Int32, Int32, row_nodes? : Int32?) -> Result[ResultMaterialSchema, ResultMaterialIssue]
 
 pub fn prepare_retained_effectful_publication_commit_check(EffectfulFinalRunEvidence, Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32, Int32) -> Result[PublicationCommitPreparation, EffectfulPublicationCommitIssue]
 

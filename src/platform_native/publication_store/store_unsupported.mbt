@@ -615,10 +615,17 @@ pub fn Store::begin_result_delivery(
   _max_nodes : Int32,
   _max_depth : Int32,
   _max_delivery_bytes : Int64,
+  selected~ : @publication.CommittedResultRead? = None,
   evidence~ : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
+  ignore(selected)
   ignore(evidence)
   Err(UnsupportedTarget)
+}
+
+///|
+pub fn ResultDelivery::observed_jsonl_row_nodes(_self : Self) -> Int32? {
+  None
 }
 
 ///|

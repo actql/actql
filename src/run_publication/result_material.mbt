@@ -57,6 +57,7 @@ pub fn prepare_result_material_schema(
   max_nodes : Int32,
   max_depth : Int32,
   max_fields : Int32,
+  row_nodes~ : Int32? = None,
 ) -> Result[ResultMaterialSchema, ResultMaterialIssue] {
   if max_wire_bytes < 1 ||
     max_nodes < 1 ||
@@ -90,7 +91,17 @@ pub fn prepare_result_material_schema(
     }
     contracts.push(contract)
   }
-  Ok({ fields: fields.copy(), contracts, max_wire_bytes, max_nodes, max_depth, })
+  // Schema decoding keeps its metadata budget. Use the backed serializer
+  // budget only for the selected row and its presentation.
+  let nodes = row_nodes.unwrap_or(max_nodes)
+  guard nodes > 0 else { return Err(MaterialInvalidLimits) }
+  Ok({
+    fields: fields.copy(),
+    contracts,
+    max_wire_bytes,
+    max_nodes: nodes,
+    max_depth,
+  })
 }
 
 ///|
@@ -153,6 +164,7 @@ fn material_table_text(text : String, max_bytes : Int32) -> String? {
 ///|
 fn material_cell_text(
   checked : @admitted.CheckedValue,
+  max_nodes : Int32,
   max_bytes : Int32,
 ) -> String? {
   let text = match checked.value {
@@ -163,7 +175,7 @@ fn material_cell_text(
       match @admitted.canonical_scalar_text(checked, max_bytes) {
         Some(value) => value
         None => {
-          let writer = @encode.writer(max_bytes, 8192, 64) catch {
+          let writer = @encode.writer(max_bytes, max_nodes, 64) catch {
             _ => return None
           }
           try {
@@ -205,7 +217,8 @@ pub fn render_result_material_table(
     }
     let cells : Array[String] = []
     for index, value in row.cells {
-      guard material_cell_text(value, max_output_bytes) is Some(text) else {
+      guard material_cell_text(value, schema.max_nodes, max_output_bytes)
+        is Some(text) else {
         return Err(MaterialOutputLimit)
       }
       widths[index] = Int32::max(widths[index], text.length())

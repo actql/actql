@@ -5109,6 +5109,7 @@ fn Store::open_payload_delivery_in_scope(
   max_depth : Int32,
   max_delivery_bytes : Int64,
   selected~ : @publication.CommittedResultRead? = None,
+  shared_digest~ : Bool = false,
 ) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -5277,7 +5278,9 @@ fn Store::open_payload_delivery_in_scope(
     input_chunk_bytes,
     expected_rows: info.row_count,
     max_delivery_bytes,
-    hash: if selected is None {
+    // Only the shared saved-result operation owns its digest elsewhere.
+    // The first delivery still compares this hash with the confirmed sink.
+    hash: if !shared_digest {
       Some(@sha.hasher())
     } else {
       None
@@ -5332,6 +5335,7 @@ pub fn Store::open_saved_result_material(
       limits.depth,
       max_delivery_bytes,
       selected=Some(selected),
+      shared_digest=true,
     )
     .map(source => {
       self.saved_result_material = Some(source)
@@ -5423,6 +5427,7 @@ fn Store::open_confirmed_payload_delivery_in_scope(
   max_nodes : Int32,
   max_depth : Int32,
   max_delivery_bytes : Int64,
+  selected~ : @publication.CommittedResultRead? = None,
 ) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -5430,8 +5435,17 @@ fn Store::open_confirmed_payload_delivery_in_scope(
   }
   let source = match
     self.open_payload_delivery_in_scope(
-      store_read, material_generation_cid, format, schema_wire, fields, input_chunk_bytes,
-      max_row_bytes, max_nodes, max_depth, max_delivery_bytes,
+      store_read,
+      material_generation_cid,
+      format,
+      schema_wire,
+      fields,
+      input_chunk_bytes,
+      max_row_bytes,
+      max_nodes,
+      max_depth,
+      max_delivery_bytes,
+      selected~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -6040,6 +6054,7 @@ pub fn Store::begin_result_delivery(
   max_nodes : Int32,
   max_depth : Int32,
   max_delivery_bytes : Int64,
+  selected~ : @publication.CommittedResultRead? = None,
   evidence~ : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
   let start = (store_write : @sqlite.NativeStoreWrite) => {
@@ -6077,6 +6092,7 @@ pub fn Store::begin_result_delivery(
       max_nodes,
       max_depth,
       max_delivery_bytes,
+      selected~,
     )
     source
     .map_err(issue => {
@@ -6271,6 +6287,15 @@ fn Store::commit_result_delivery_start_in_scope(
       )
   }
   metadata.map(revision => (attempt, streaming, revision))
+}
+
+///|
+pub fn ResultDelivery::observed_jsonl_row_nodes(self : Self) -> Int32? {
+  guard self.source.source.read_workspace is Some(workspace) &&
+    workspace.budget is ObservedJsonl(limits, _) else {
+    return None
+  }
+  Some(limits.max_nodes)
 }
 
 ///|

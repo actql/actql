@@ -82,3 +82,31 @@ test "Result material table bounds foreign rows exact fields and terminal contro
   assert_true(table.contains("e\\u{301}\\u{a}\\u{1b}"))
   assert_false(table.contains("\u{1b}"))
 }
+
+///|
+test "Result table presentation uses the admitted JSONL row budget only for rows" {
+  let schema =
+    #|{"cells":{"items":{"nullable":false,"type":"integer"},"nullable":false,"type":"array"}}
+  let prepare = (metadata, nodes) => {
+    @run_publication.prepare_result_material_schema(
+      schema,
+      ["cells"],
+      65536,
+      metadata,
+      64,
+      1,
+      row_nodes=nodes,
+    )
+  }
+  assert_true(prepare(1, Some(65536)) is Err(MaterialInvalidSchema))
+  let material = prepare(8192, Some(65536)).unwrap()
+  for count in [8190, 8191, 20000] {
+    let cells = "[" + Array::make(count, "0").join(",") + "]"
+    let wire = "{\"cells\":" + cells + "}"
+    let row = @run_publication.admit_result_material_row(material, wire).unwrap()
+    assert_eq(
+      @run_publication.render_result_material_table(material, [row], 1, 131072),
+      Ok("cells\n" + "-".repeat(cells.length()) + "\n" + cells + "\n"),
+    )
+  }
+}
