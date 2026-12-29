@@ -23,19 +23,17 @@ test "native delivery fills selected chunks across original rows and confirms ex
       ("json", payload),
       ("csv", csv),
     ] {
-    let stream = store
-      .open_confirmed_payload_delivery(
-        info.material_generation_cid,
-        format,
-        "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-        ["n"],
-        64,
-        64,
-        16,
-        4,
-        1024L,
-      )
-      .unwrap()
+    let stream = open_native_confirmed_delivery_for_test(
+      store,
+      info.material_generation_cid,
+      format,
+      "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+      ["n"],
+      64,
+      64,
+      { wire_bytes: 256, nodes: 16, depth: 4, },
+      1024L,
+    ).unwrap()
     // Explicit standalone construction port: this proves batching protocol,
     // not the installed original Read's physical funding implementation.
     let constructions = Ref(0)
@@ -113,19 +111,17 @@ test "native delivery spans a row and stops before a later serialization refusal
   writer.append(b"[{\"n\":0},{\"wrong\":1}]").unwrap()
   let info = writer.seal().unwrap()
   let open_delivery = fn() {
-    let stream = store
-      .open_confirmed_payload_delivery(
-        info.material_generation_cid,
-        "jsonl",
-        "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-        ["n"],
-        64,
-        64,
-        16,
-        4,
-        1024L,
-      )
-      .unwrap()
+    let stream = open_native_confirmed_delivery_for_test(
+      store,
+      info.material_generation_cid,
+      "jsonl",
+      "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+      ["n"],
+      64,
+      64,
+      { wire_bytes: 256, nodes: 16, depth: 4, },
+      1024L,
+    ).unwrap()
     stream.source.chunk_construction = Some(_ => Ok(()))
     stream
   }
@@ -184,19 +180,17 @@ test "native delivery refuses construction before advancing and leaves unmanaged
   writer.append(b"[{\"n\":0},{\"n\":1}]").unwrap()
   let info = writer.seal().unwrap()
   let schema = "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}"
-  let stream = store
-    .open_payload_delivery(
-      info.material_generation_cid,
-      "jsonl",
-      schema,
-      ["n"],
-      64,
-      64,
-      16,
-      4,
-      1024L,
-    )
-    .unwrap()
+  let stream = open_native_delivery_for_test(
+    store,
+    info.material_generation_cid,
+    "jsonl",
+    schema,
+    ["n"],
+    64,
+    64,
+    { wire_bytes: 256, nodes: 16, depth: 4, },
+    1024L,
+  ).unwrap()
   let calls = Ref(0)
   stream.chunk_construction = Some(_ => {
     calls.val += 1
@@ -212,35 +206,31 @@ test "native delivery refuses construction before advancing and leaves unmanaged
   assert_eq(stream.next(64).unwrap().bytes, b"{\"n\":0}\n{\"n\":1}\n")
   stream.close().unwrap()
   assert_true(stream.next(64) is Err(Closed))
-  let unmanaged = store
-    .open_payload_delivery(
-      info.material_generation_cid,
-      "jsonl",
-      schema,
-      ["n"],
-      64,
-      64,
-      16,
-      4,
-      1024L,
-    )
-    .unwrap()
+  let unmanaged = open_native_delivery_for_test(
+    store,
+    info.material_generation_cid,
+    "jsonl",
+    schema,
+    ["n"],
+    64,
+    64,
+    { wire_bytes: 256, nodes: 16, depth: 4, },
+    1024L,
+  ).unwrap()
   assert_true(unmanaged.chunk_construction is None)
   assert_eq(unmanaged.next(64).unwrap().bytes, b"{\"n\":0}\n")
   unmanaged.close().unwrap()
-  let retired = store
-    .open_payload_delivery(
-      info.material_generation_cid,
-      "jsonl",
-      schema,
-      ["n"],
-      64,
-      64,
-      16,
-      4,
-      1024L,
-    )
-    .unwrap()
+  let retired = open_native_delivery_for_test(
+    store,
+    info.material_generation_cid,
+    "jsonl",
+    schema,
+    ["n"],
+    64,
+    64,
+    { wire_bytes: 256, nodes: 16, depth: 4, },
+    1024L,
+  ).unwrap()
   retired.chunk_construction = Some(_ => {
     retired.close().unwrap()
     Ok(())
@@ -262,19 +252,17 @@ test "native delivery refuses construction before advancing and leaves unmanaged
   empty_writer.append(b"[]").unwrap()
   let empty = empty_writer.seal().unwrap()
   for (format, expected) in [("jsonl", ""), ("json", "[]"), ("csv", "\"n\"\n")] {
-    let stream = store
-      .open_payload_delivery(
-        empty.material_generation_cid,
-        format,
-        schema,
-        ["n"],
-        2,
-        64,
-        16,
-        4,
-        64L,
-      )
-      .unwrap()
+    let stream = open_native_delivery_for_test(
+      store,
+      empty.material_generation_cid,
+      format,
+      schema,
+      ["n"],
+      2,
+      64,
+      { wire_bytes: 256, nodes: 16, depth: 4, },
+      64L,
+    ).unwrap()
     stream.chunk_construction = Some(_ => Ok(()))
     let (actual, summary) = native_delivery_all(stream, 64)
     assert_eq(actual, expected)

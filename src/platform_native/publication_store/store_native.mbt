@@ -5048,34 +5048,6 @@ fn queue_delivery_output(
 }
 
 ///|
-pub fn Store::open_payload_delivery(
-  self : Store,
-  material_generation_cid : String,
-  format : String,
-  schema_wire : String,
-  fields : Array[String],
-  input_chunk_bytes : Int32,
-  max_row_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_delivery_bytes : Int64,
-) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
-    self.open_payload_delivery_in_scope(
-      store_read,
-      material_generation_cid,
-      format,
-      schema_wire,
-      fields,
-      input_chunk_bytes,
-      @publication.durable_result_row_limits(max_row_bytes, max_depth),
-      { wire_bytes: max_row_bytes, nodes: max_nodes, depth: max_depth, },
-      max_delivery_bytes,
-    )
-  })
-}
-
-///|
 fn Store::prepare_result_read_workspace_in_scope(
   self : Store,
   row : Int32,
@@ -5408,38 +5380,8 @@ fn PayloadDelivery::completed_material_rows(self : PayloadDelivery) -> Int64 {
 }
 
 ///|
-/// Open a delivery that keeps Store reads separate from sink confirmation.
-/// `next` exposes at most one bounded chunk. The caller must confirm that
-/// exact chunk before requesting another one, and must explicitly confirm the
-/// sink's successful end even when the representation is empty.
-pub fn Store::open_confirmed_payload_delivery(
-  self : Store,
-  material_generation_cid : String,
-  format : String,
-  schema_wire : String,
-  fields : Array[String],
-  input_chunk_bytes : Int32,
-  max_row_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_delivery_bytes : Int64,
-) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
-    self.open_confirmed_payload_delivery_in_scope(
-      store_read,
-      material_generation_cid,
-      format,
-      schema_wire,
-      fields,
-      input_chunk_bytes,
-      max_row_bytes,
-      { wire_bytes: max_row_bytes, nodes: max_nodes, depth: max_depth, },
-      max_delivery_bytes,
-    )
-  })
-}
-
-///|
+/// Keep Store reads separate from sink confirmation. The caller must
+/// acknowledge each exact chunk and finish even an empty representation.
 fn Store::open_confirmed_payload_delivery_in_scope(
   self : Store,
   store_read : @sqlite.NativeStoreRead,

@@ -438,8 +438,6 @@ pub fn Store::observe_publication_payload_facts(Self, Array[@run_publication.Pub
 pub fn[Plan, Issue] Store::observe_restored_effect_checkpoint(Self, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, (PrivateEvidenceCustodyConstruction) -> Result[(Bytes, Plan), Issue], NativePublicationReadEntry, journal_write? : @sqlite.NativeStoreWrite?) -> Result[Result[((EffectCheckpointCustody, @checkpoint_runtime.PersistedCheckpoint, String), Plan), Issue], NativePublicationStoreIssue]
 pub fn Store::observe_saved_result_commit(Self, @sqlite.Database, FixedArray[@run_publication_host.ClientJournalPhysicalMutation], (FixedArray[@run_publication_host.ClientJournalPhysicalRow?]) -> Bool) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::observe_trusted_clock(Self, String, String) -> Result[String, NativePublicationStoreIssue]
-pub fn Store::open_confirmed_payload_delivery(Self, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int64) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue]
-pub fn Store::open_payload_delivery(Self, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int64) -> Result[PayloadDelivery, NativePublicationStoreIssue]
 pub fn Store::open_payload_reader(Self, String, expected_seal? : NativePublicationPayloadInfo) -> Result[PayloadReader, NativePublicationStoreIssue]
 pub fn Store::open_saved_result_material(Self, @run_publication.CommittedResultRead, String, String, Int32, @run_publication.CommittedPublicationLimits, @run_publication.CommittedPublicationLimits, Int64) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue]
 pub fn Store::owns_exclusive_advisory_writer(Self) -> Bool

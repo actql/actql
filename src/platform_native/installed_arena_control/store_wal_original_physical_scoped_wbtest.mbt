@@ -244,15 +244,37 @@ fn store_wal_payload_work(
   let delivery_writer = store.begin_payload(delivery_request).unwrap()
   delivery_writer.append(b"[{\"n\":0},{\"n\":1}]").unwrap()
   let delivery_info = delivery_writer.seal().unwrap()
-  let unfunded_delivery = store.open_payload_delivery(
-      delivery_info.material_generation_cid,
+  // Exercise the saved material gate after selection, using the exact sealed
+  // generation, original digest and row count. This fixture does not issue a
+  // grant or exercise the separate catalogue/manifest selection.
+  let selected : @publication.CommittedResultRead = {
+    result_name: "n",
+    result_artifact_cid: "sha256:" + "1".repeat(64),
+    result_definition_cid: delivery_info.result_definition_cid,
+    logical_result_cid: delivery_info.logical_relation_cid,
+    result_schema_cid: delivery_info.result_schema_cid,
+    ordering_evidence_cid: delivery_info.ordering_evidence_cid,
+    effective_data_policy_cid: "sha256:" + "2".repeat(64),
+    effective_retention_policy_cid: "sha256:" + "3".repeat(64),
+    durable_result_binding_cid: "sha256:" + "b".repeat(64),
+    material_generation_cid: delivery_info.material_generation_cid,
+    store_authority_cid: authority,
+    codec_contract_cid: delivery_info.durable_codec_cid,
+    result_fields: ["n"],
+    row_count: delivery_info.row_count,
+    byte_count: delivery_info.generation.size,
+    physical_sha256: delivery_info.physical_digest
+    .strip_prefix("sha256:")
+    .unwrap()
+    .to_owned(),
+  }
+  let unfunded_delivery = store.open_saved_result_material(
+      selected,
       "jsonl",
       "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-      ["n"],
       64,
-      64,
-      16,
-      4,
+      @publication.durable_result_row_limits(64, 4),
+      { wire_bytes: 256, nodes: 16, depth: 4, },
       128L,
     )
     is Err(@store.Database(@sqlite.Physical(_)))

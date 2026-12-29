@@ -40,6 +40,53 @@ fn native_contract(
 }
 
 ///|
+fn open_native_delivery_for_test(
+  store : Store,
+  material : String,
+  format : String,
+  schema_wire : String,
+  fields : Array[String],
+  chunk_bytes : Int32,
+  row_bytes : Int32,
+  schema : @publication.CommittedPublicationLimits,
+  delivery_bytes : Int64,
+) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
+  store.with_read(read => {
+    store.open_payload_delivery_in_scope(
+      read,
+      material,
+      format,
+      schema_wire,
+      fields,
+      chunk_bytes,
+      @publication.durable_result_row_limits(row_bytes, schema.depth),
+      schema,
+      delivery_bytes,
+    )
+  })
+}
+
+///|
+fn open_native_confirmed_delivery_for_test(
+  store : Store,
+  material : String,
+  format : String,
+  schema_wire : String,
+  fields : Array[String],
+  chunk_bytes : Int32,
+  row_bytes : Int32,
+  schema : @publication.CommittedPublicationLimits,
+  delivery_bytes : Int64,
+) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
+  store.with_read(read => {
+    store.open_confirmed_payload_delivery_in_scope(
+      read, material, format, schema_wire, fields, chunk_bytes, row_bytes, schema,
+      delivery_bytes,
+    )
+  })
+}
+
+///|
 fn native_delivery_all(
   stream : PayloadDelivery,
   chunk_bytes : Int32,
@@ -1004,19 +1051,17 @@ test "native publication delivers JSON JSONL and CSV without Node" {
     ("csv", "\"n\",\"t\"\n1,\"x\"\n\\N,\"日本語\"\n"),
   ]
   for entry in expected {
-    let stream = store
-      .open_payload_delivery(
-        info.material_generation_cid,
-        entry.0,
-        schema,
-        ["n", "t"],
-        5,
-        256,
-        32,
-        8,
-        1024L,
-      )
-      .unwrap()
+    let stream = open_native_delivery_for_test(
+      store,
+      info.material_generation_cid,
+      entry.0,
+      schema,
+      ["n", "t"],
+      5,
+      256,
+      { wire_bytes: 256, nodes: 32, depth: 8, },
+      1024L,
+    ).unwrap()
     let (actual, summary) = native_delivery_all(stream, 3)
     assert_eq(actual, entry.1)
     assert_eq(summary.rows, 2L)
@@ -1041,19 +1086,17 @@ test "empty native JSONL still reaches an explicit delivery end" {
   let writer = store.begin_payload(request).unwrap()
   writer.append(b"[]").unwrap()
   let info = writer.seal().unwrap()
-  let stream = store
-    .open_payload_delivery(
-      info.material_generation_cid,
-      "jsonl",
-      "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-      ["n"],
-      2,
-      64,
-      8,
-      4,
-      0L,
-    )
-    .unwrap()
+  let stream = open_native_delivery_for_test(
+    store,
+    info.material_generation_cid,
+    "jsonl",
+    "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+    ["n"],
+    2,
+    64,
+    { wire_bytes: 256, nodes: 8, depth: 4, },
+    0L,
+  ).unwrap()
   let terminal = stream.next(1).unwrap()
   assert_true(terminal.eof)
   assert_eq(terminal.bytes, b"")
@@ -1079,19 +1122,17 @@ test "native delivery separates source reads from sink confirmation" {
   let writer = store.begin_payload(request).unwrap()
   writer.append(b"[{\"n\":1}]").unwrap()
   let info = writer.seal().unwrap()
-  let stream = store
-    .open_confirmed_payload_delivery(
-      info.material_generation_cid,
-      "jsonl",
-      "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-      ["n"],
-      3,
-      64,
-      8,
-      4,
-      64L,
-    )
-    .unwrap()
+  let stream = open_native_confirmed_delivery_for_test(
+    store,
+    info.material_generation_cid,
+    "jsonl",
+    "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+    ["n"],
+    3,
+    64,
+    { wire_bytes: 256, nodes: 8, depth: 4, },
+    64L,
+  ).unwrap()
   let first = stream.next(4).unwrap()
   assert_true(
     stream.next(4)
@@ -1137,19 +1178,17 @@ test "empty native delivery needs explicit sink finish confirmation" {
   let writer = store.begin_payload(request).unwrap()
   writer.append(b"[]").unwrap()
   let info = writer.seal().unwrap()
-  let stream = store
-    .open_confirmed_payload_delivery(
-      info.material_generation_cid,
-      "jsonl",
-      "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-      ["n"],
-      2,
-      64,
-      8,
-      4,
-      0L,
-    )
-    .unwrap()
+  let stream = open_native_confirmed_delivery_for_test(
+    store,
+    info.material_generation_cid,
+    "jsonl",
+    "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+    ["n"],
+    2,
+    64,
+    { wire_bytes: 256, nodes: 8, depth: 4, },
+    0L,
+  ).unwrap()
   let terminal = stream.next(1).unwrap()
   assert_true(terminal.eof)
   assert_eq(terminal.bytes, b"")
@@ -2822,19 +2861,17 @@ test "native delivery limit failure keeps its reader until explicit close" {
   let writer = store.begin_payload(request).unwrap()
   writer.append(b"[{\"n\":123}]").unwrap()
   let info = writer.seal().unwrap()
-  let stream = store
-    .open_payload_delivery(
-      info.material_generation_cid,
-      "json",
-      "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
-      ["n"],
-      4,
-      64,
-      8,
-      4,
-      2L,
-    )
-    .unwrap()
+  let stream = open_native_delivery_for_test(
+    store,
+    info.material_generation_cid,
+    "json",
+    "{\"n\":{\"nullable\":false,\"type\":\"integer\"}}",
+    ["n"],
+    4,
+    64,
+    { wire_bytes: 256, nodes: 8, depth: 4, },
+    2L,
+  ).unwrap()
   assert_eq(stream.next(1).unwrap().bytes, b"[")
   assert_true(stream.next(1) is Err(DeliveryLimit))
   assert_true(

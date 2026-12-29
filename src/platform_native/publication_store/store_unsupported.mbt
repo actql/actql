@@ -297,22 +297,6 @@ pub fn PayloadReader::close(
 }
 
 ///|
-pub fn Store::open_payload_delivery(
-  _self : Store,
-  _material_generation_cid : String,
-  _format : String,
-  _schema_wire : String,
-  _fields : Array[String],
-  _input_chunk_bytes : Int32,
-  _max_row_bytes : Int32,
-  _max_nodes : Int32,
-  _max_depth : Int32,
-  _max_delivery_bytes : Int64,
-) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn Store::open_saved_result_material(
   _self : Store,
   _selected : @publication.CommittedResultRead,
@@ -323,22 +307,6 @@ pub fn Store::open_saved_result_material(
   _limits : @publication.CommittedPublicationLimits,
   _max_delivery_bytes : Int64,
 ) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Store::open_confirmed_payload_delivery(
-  _self : Store,
-  _material_generation_cid : String,
-  _format : String,
-  _schema_wire : String,
-  _fields : Array[String],
-  _input_chunk_bytes : Int32,
-  _max_row_bytes : Int32,
-  _max_nodes : Int32,
-  _max_depth : Int32,
-  _max_delivery_bytes : Int64,
-) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
