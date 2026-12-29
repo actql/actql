@@ -271,7 +271,6 @@ pub fn NativeLocalDeclaredFileSourceOriginal::select(
 ///|
 pub(all) struct NativeLocalResidentSourceSettingsOriginal {
   binding : NativeLocalRuntimeSourceOriginal
-  additional : Array[(String, String)]
   settings : NativeLocalResidentSourceSettings
 }
 
@@ -294,10 +293,53 @@ pub struct NativeLocalHttpsSiteSelection {
 }
 
 ///|
-pub(all) enum NativeLocalSourceInstallation {
-  DeclaredFile(NativeLocalDeclaredFileSourceOriginal)
-  Resident(NativeLocalResidentSourceSettingsOriginal)
-  HttpsSite(NativeLocalHttpsSiteSourceOriginal)
+/// Only the adoption decoder can construct an installation. The three
+/// profile projections borrow the admitted document; resolving a profile
+/// neither opens the Source nor grants access to it.
+pub struct NativeLocalSourceInstallation {
+  priv declared : NativeLocalDeclaredFileSourceOriginal?
+  priv site : NativeLocalHttpsSiteSourceOriginal?
+  priv engine : NativeLocalResidentSourceSettingsOriginal?
+}
+
+///|
+pub fn NativeLocalSourceInstallation::registered_engine(
+  self : Self,
+) -> NativeLocalResidentSourceSettingsOriginal? {
+  self.engine
+}
+
+///|
+pub fn NativeLocalSourceInstallation::declared_file(
+  self : Self,
+) -> NativeLocalDeclaredFileSourceOriginal? {
+  self.declared
+}
+
+///|
+fn NativeLocalSourceInstallation::from_file(
+  file : NativeLocalDeclaredFileSourceOriginal,
+) -> Self {
+  { declared: Some(file), site: None, engine: None, }
+}
+
+///|
+fn NativeLocalSourceInstallation::from_site(
+  site : NativeLocalHttpsSiteSourceOriginal,
+) -> Self {
+  { declared: None, site: Some(site), engine: None, }
+}
+
+///|
+fn NativeLocalSourceInstallation::append_source_bindings(
+  self : Self,
+  bindings : Array[(String, String)],
+) -> Unit {
+  if self.engine is Some(installed) {
+    for binding in installed.settings.sources {
+      bindings.push((binding.source_ref, binding.source_contract_cid))
+    }
+  }
 }
 
 ///|
@@ -326,7 +368,7 @@ pub fn NativeLocalInstalledSources::empty() -> Self {
 pub fn NativeLocalInstalledSources::allows_project_directory(
   self : Self,
 ) -> Bool {
-  self.originals.all(source => source is DeclaredFile(_))
+  self.originals.all(source => source.declared is Some(_))
 }
 
 ///|
@@ -341,7 +383,7 @@ pub fn NativeLocalInstalledSources::declared_file(
   self : Self,
 ) -> NativeLocalDeclaredFileSourceOriginal? {
   for source in self.originals {
-    if source is DeclaredFile(original) {
+    if source.declared is Some(original) {
       return Some(original)
     }
   }
@@ -353,7 +395,7 @@ pub fn NativeLocalInstalledSources::https_site(
   self : Self,
 ) -> NativeLocalHttpsSiteSourceOriginal? {
   for source in self.originals {
-    if source is HttpsSite(original) {
+    if source.site is Some(original) {
       return Some(original)
     }
   }
@@ -365,7 +407,7 @@ pub fn NativeLocalInstalledSources::resident(
   self : Self,
 ) -> NativeLocalResidentSourceSettingsOriginal? {
   for source in self.originals {
-    if source is Resident(original) {
+    if source.engine is Some(original) {
       return Some(original)
     }
   }
@@ -378,11 +420,7 @@ fn NativeLocalInstalledSources::catalog_source_bindings(
 ) -> Array[(String, String)] {
   let bindings = []
   for source in self.originals {
-    if source is Resident(original) {
-      let binding = original.binding
-      bindings.push((binding.source_ref, binding.source_contract_cid))
-      bindings.append(original.additional)
-    }
+    source.append_source_bindings(bindings)
   }
   bindings
 }
@@ -418,7 +456,7 @@ pub fn LocalHostSettings::admit_source_originals(
     )
     if !original.site_file_is_selected(self.installation_files) ||
       (
-        original is HttpsSite(site) &&
+        original.site is Some(site) &&
         site.sites.any(selection => {
           self.source_configurations.contains(selection.site_file)
         })
@@ -440,7 +478,7 @@ pub fn LocalHostSettings::admit_source_originals(
     for selection in self.source_acquisition_answering_authorities {
       let reference = selection.0
       let resident = originals.any(source => {
-        source is Resident(original) &&
+        source.engine is Some(original) &&
         original.settings.sources.any(binding => binding.source_ref == reference)
       })
       if !resident && !row_read_bindings.contains(reference) {
@@ -476,49 +514,46 @@ fn NativeLocalSourceInstallation::collect_row_read_bindings(
     }
     bindings[reference] = binding
   }
-  match self {
-    Resident(_) => ()
-    HttpsSite(site) =>
-      for profile in site.sites {
-        for entry in profile.query_aliases {
-          add(
-            entry.source_ref,
-            SiteView(profile.site_file, entry.view_cid, entry.schema_cid),
-          )
-        }
+  if self.site is Some(site) {
+    for profile in site.sites {
+      for entry in profile.query_aliases {
+        add(
+          entry.source_ref,
+          SiteView(profile.site_file, entry.view_cid, entry.schema_cid),
+        )
       }
-    DeclaredFile(file) => {
-      let (connections, catalog, data_file) = file.material
-      let path_price = operator_metadata_price(
-        operator_metadata_units(3L, 2L, 0L, data_file.length().to_int64() + 1L),
-      )
-      fund_operator_settings(funding, path_price, path_price)
-      guard native_local_input_file_location("/", data_file)
-        is Some((directory, name)) else {
+    }
+  } else if self.declared is Some(file) {
+    let (connections, catalog, data_file) = file.material
+    let path_price = operator_metadata_price(
+      operator_metadata_units(3L, 2L, 0L, data_file.length().to_int64() + 1L),
+    )
+    fund_operator_settings(funding, path_price, path_price)
+    guard native_local_input_file_location("/", data_file)
+      is Some((directory, name)) else {
+      operator_settings_stop("LocalSourceOriginalNotSelected")
+    }
+    for index in 0..<catalog.count() {
+      guard catalog.mock_source_at(connections, index)
+        is Some((connection, provider, wire)) &&
+        @rows.relation_public_projection_construction_inventory(wire)
+        is Some(projection) else {
         operator_settings_stop("LocalSourceOriginalNotSelected")
       }
-      for index in 0..<catalog.count() {
-        guard catalog.mock_source_at(connections, index)
-          is Some((connection, provider, wire)) &&
-          @rows.relation_public_projection_construction_inventory(wire)
-          is Some(projection) else {
-          operator_settings_stop("LocalSourceOriginalNotSelected")
-        }
-        let price = operator_metadata_price(projection)
-        fund_operator_settings(funding, price, price)
-        guard local_native_file_source_declaration(
-            connection,
-            provider,
-            catalog.original_wire(),
-            wire,
-            data_file,
-          )
-          is Ok((_, declaration, _, scope)) else {
-          operator_settings_stop("LocalSourceOriginalNotSelected")
-        }
-        for view in declaration.views {
-          add(view.source_ref, FileView(directory, name, view.view_cid, scope))
-        }
+      let price = operator_metadata_price(projection)
+      fund_operator_settings(funding, price, price)
+      guard local_native_file_source_declaration(
+          connection,
+          provider,
+          catalog.original_wire(),
+          wire,
+          data_file,
+        )
+        is Ok((_, declaration, _, scope)) else {
+        operator_settings_stop("LocalSourceOriginalNotSelected")
+      }
+      for view in declaration.views {
+        add(view.source_ref, FileView(directory, name, view.view_cid, scope))
       }
     }
   }
@@ -528,11 +563,14 @@ fn NativeLocalSourceInstallation::collect_row_read_bindings(
 fn NativeLocalSourceInstallation::original_configuration(
   self : Self,
 ) -> (String, Bytes) {
-  match self {
-    DeclaredFile(file) => (file.name, file.body)
-    Resident(resident) => (resident.binding.name, resident.binding.body)
-    HttpsSite(site) => (site.name, site.body)
+  if self.declared is Some(file) {
+    return (file.name, file.body)
   }
+  if self.site is Some(site) {
+    return (site.name, site.body)
+  }
+  let binding = self.engine.unwrap().binding
+  (binding.name, binding.body)
 }
 
 ///|
@@ -540,8 +578,8 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(
   self : Self,
   installation_files : Array[String],
 ) -> Bool {
-  match self {
-    HttpsSite(source) =>
+  match self.site {
+    Some(source) =>
       source.sites.all(site => installation_files.contains(site.site_file))
     _ => true
   }
@@ -551,7 +589,7 @@ pub fn NativeLocalSourceInstallation::site_file_is_selected(
 fn NativeLocalSourceInstallation::uses_funded_site_inventory_file(
   self : Self,
 ) -> Bool {
-  self is HttpsSite(site) &&
+  self.site is Some(site) &&
   site.body.length() > NATIVE_LOCAL_SOURCE_CONFIGURATION_BYTES
 }
 
@@ -636,13 +674,13 @@ fn prepare_native_local_source_installation(
   let body = retained_body.unwrap_or_else(() => @utf8.encode(text))
   match kind {
     Some("declared_file") =>
-      return DeclaredFile({
+      return NativeLocalSourceInstallation::from_file({
         name,
         body,
         material: local_declared_file_source_installation(source, funding),
       })
     Some("https_site") =>
-      return HttpsSite({
+      return NativeLocalSourceInstallation::from_site({
         name,
         body,
         sites: native_https_site_selections(source, name, funding),
@@ -653,30 +691,19 @@ fn prepare_native_local_source_installation(
   }
   let settings = local_resident_source_installation(source, body, funding)
   let primary = settings.sources[0]
-  let width = (settings.sources.length() - 1).to_int64()
-  if width > 0L {
-    let extra_cost = operator_metadata_price(
-      operator_metadata_units(width, 3L * width, 0L, 0L),
-    )
-    fund_operator_settings(funding, extra_cost, extra_cost)
+  {
+    declared: None,
+    site: None,
+    engine: Some({
+      binding: {
+        name,
+        body,
+        source_ref: primary.source_ref,
+        source_contract_cid: primary.source_contract_cid,
+      },
+      settings,
+    }),
   }
-  let additional = []
-  for index in 1..<settings.sources.length() {
-    let source_settings = settings.sources[index]
-    additional.push(
-      (source_settings.source_ref, source_settings.source_contract_cid),
-    )
-  }
-  Resident({
-    binding: {
-      name,
-      body,
-      source_ref: primary.source_ref,
-      source_contract_cid: primary.source_contract_cid,
-    },
-    additional,
-    settings,
-  })
 }
 
 ///|
@@ -1107,77 +1134,8 @@ pub fn NativeLocalResidentSourceBinding::physical_source(
 }
 
 ///|
-/// Build the selected installation's physical Source ports on the Host.
-fn NativeLocalResidentSourceSettingsOriginal::native_bindings(
-  self : Self,
-  root : String,
-  contracts : @local.ClientInstalledSequenceContracts,
-) -> Result[
-  (
-    @resident.ResidentSourceComputeConfiguration,
-    Array[@resident.ResidentSourceConfiguration],
-  ),
-  Unit,
-] {
-  let settings = self.settings
-  let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
-  guard fragment is Some(fragment) &&
-    (settings.source_engine.load)(settings.compute.library) is Some(physical) else {
-    return Err(())
-  }
-  let sources = settings.sources.map(source => {
-    source.physical_source(settings, physical, root, fragment)
-  })
-  Ok((settings.compute.resident_configuration(sources[0], contracts), sources))
-}
-
-///|
 pub fn NativeLocalResidentSourceSettingsOriginal::engine_registration(
   self : Self,
 ) -> String {
   self.settings.source_engine.registration
-}
-
-///|
-/// Bind each installation to the captured operator file and the same physical
-/// reader. The original Run checks that custody before starting acquisition.
-pub fn NativeLocalResidentSourceSettingsOriginal::cooperative_bindings(
-  self : Self,
-  root : String,
-  read : @resident.ResidentCooperativeSourceRead,
-  contracts : @local.ClientInstalledSequenceContracts,
-) -> Result[
-  (
-    @resident.ResidentSourceComputeConfiguration,
-    Array[NativeLocalCooperativeResidentSourceInstallation],
-  ),
-  NativeClientSourceWorkIssue,
-] {
-  let settings = self.settings
-  let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
-  guard fragment is Some(fragment) else { return Err(Configuration) }
-  let physical = @resident.Cooperative(read)
-  let bindings = []
-  for source_settings in settings.sources {
-    let source = source_settings.physical_source(
-      settings, physical, root, fragment,
-    )
-    match
-      bind_cooperative_resident_source_installation(
-        {
-          ..self.binding,
-          source_ref: source_settings.source_ref,
-          source_contract_cid: source_settings.source_contract_cid,
-        },
-        source,
-        settings.source_engine,
-      ) {
-      Ok(binding) => bindings.push(binding)
-      Err(issue) => return Err(issue)
-    }
-  }
-  guard bindings.get(0) is Some(first) else { return Err(Configuration) }
-  Ok(
-    (settings.compute.resident_configuration(first.source, contracts), bindings),
-  )
 }

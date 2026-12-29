@@ -201,13 +201,13 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
           },
         )
       }
-      CatalogCapture(original) => {
+      BorrowedCapture(original) => {
         guard self.access.source is ManagedRelationFiles(_, sources) &&
-          sources[index].physical is CatalogQuery(source) else {
+          sources[index].borrowed is Some(source) else {
           return Err(Configuration)
         }
         (
-          source.requirement(),
+          source.original.requirement(),
           original.query_publication_limits(result_limits),
           (identity, logical, policy) => {
             original
@@ -308,7 +308,7 @@ fn NativeRelationSourceCapture::original_input(
   match self {
     RowCapture(row) =>
       @rows.row_capture_source(row).map_err(issue => CaptureIdentity(issue))
-    CatalogCapture(opened) =>
+    BorrowedCapture(opened) =>
       opened
       .original_capture(ledger)
       .map(value => value.1)

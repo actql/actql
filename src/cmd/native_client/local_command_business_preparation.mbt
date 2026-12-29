@@ -393,9 +393,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   }
   let (requirements, file_source, resident_source) = match inputs {
     Some(Values(requirements)) => (Some(requirements), None, None)
-    Some(Resident(source)) | Some(Model(Some(ResidentModelSource(source)))) =>
+    Some(Sources(_, Some(source)))
+    | Some(Model(Some(ResidentModelSource(source)))) =>
       (None, None, Some(source))
-    Some(Sources(_)) => (None, self.business_file_declarations(), None)
+    Some(Sources(_, None)) => (None, self.business_file_declarations(), None)
     Some(Model(Some(DeclaredModelSource(source)))) => (None, Some(source), None)
     _ => (None, None, None)
   }
@@ -422,7 +423,8 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     normalization,
     authoring,
     file_source,
-    site: if inputs is Some(Sources(_)) || submitted is EffectComputation(_) {
+    site: if inputs is Some(Sources(_, None)) ||
+      submitted is EffectComputation(_) {
       http_ports
     } else {
       None
@@ -440,7 +442,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   if !selection.current(host, settings, environment) {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  if inputs is Some(Sources(_)) && file_source is Some(_) {
+  if inputs is Some(Sources(_, None)) && file_source is Some(_) {
     match capture.require_file_site_placement_in_original_read() {
       Ok(_) => ()
       Err(GatewayUnavailable) => {

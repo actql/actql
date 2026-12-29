@@ -133,13 +133,56 @@ fn installed_site_supplies_model_input(
 }
 
 ///|
-priv enum NativeLocalRequestReadPort {
-  SiteRows(NativeLocalSiteSources)
-  CatalogRows(NativeLocalCatalogReadPort)
+// A request borrows descriptions from installed connectors. No physical
+// source is opened until the checked View and its contract have matched.
+type NativeLocalRequestReadPort = (String, String) -> NativeLocalSelectedReader?
+
+///|
+priv struct NativeLocalSelectedReader {
+  max_rows : Int32
+  query : (
+    @host.PreparedClientProgram,
+    Int32,
+    Int32,
+    @planning.QueryRequirement,
+    @planning.QueryEvidenceContracts,
+    (String, String),
+    String?,
+  ) -> (
+    NativeRelationFileQuerySource,
+    @local.ClientInstalledCaptureCapacity,
+    Int64,
+    Int64,
+    @resident.ResidentSourceInstallationDemand?,
+  ) raise LocalFilePreparationStop
+  whole : (
+    @host.PreparedClientProgram,
+    @sourceviews.SourceAcquisition,
+    @local.ClientInstalledSequenceContracts,
+    @host.ClientSerializationPlanGraph?,
+    Bool,
+  ) -> (
+    NativeRelationFileWholeSource,
+    Int64,
+    Int64,
+    @resident.ResidentSourceInstallationDemand?,
+  ) raise LocalFilePreparationStop
+  effect : ((
+    Int32,
+    @planning.QueryRequirement,
+    @planning.QueryEvidenceContracts,
+    (String, String),
+    String?,
+  ) -> (
+    @local.ClientInstalledCaptureCapacity,
+    NativeBorrowedQuery,
+    @resident.ResidentSourceInstallationDemand,
+  ) raise LocalFilePreparationStop)?
+  scratch_bytes : Int64
 }
 
 ///|
-priv struct NativeLocalCatalogReadPort {
+priv struct NativeRegisteredInput {
   original : NativeLocalResidentSourceSettingsOriginal
   physical : (() -> Result[
     (@resident.ResidentSourcePhysical, String),
@@ -179,10 +222,10 @@ fn native_local_declared_request_readers(
 ) -> NativeLocalRequestSourceReaders {
   let ports = []
   if file_sources is Some(original) {
-    ports.push(SiteRows(original.site_rows()))
+    ports.push(installed_row_reader(original.site_rows()))
   }
   if site is Some(original) {
-    ports.push(SiteRows(original))
+    ports.push(installed_row_reader(original))
   }
   { ports, compute, }
 }
@@ -224,38 +267,17 @@ pub fn NativeLocalFileRun::request_source_readers(
   if site is Some(adopted_site) &&
     !(self.project_site is Some(original) &&
     physical_equal(original, adopted_site)) {
-    readers.ports.push(SiteRows(adopted_site))
+    readers.ports.push(installed_row_reader(adopted_site))
   }
   if adopted is Some(adopted) &&
-    adopted.originals.any(source => source is Resident(_)) {
+    adopted.originals.any(source => source.engine is Some(_)) {
     // Request preparation suspends the original Journal Read. Lend the
     // checked root now and leave the physical opening to the selected reader.
     let root = journal.managed_root_path_in_original_read()
     for source in adopted.originals {
-      if source is Resident(original) {
-        let physical = Ref(None)
+      if source.engine is Some(original) {
         readers.ports.push(
-          CatalogRows({
-            original,
-            physical: Some(() => {
-              if physical.val is Some(ready) {
-                return Ok(ready)
-              }
-              let path = match root {
-                Ok(Some(path)) => path
-                Ok(None) => return Err(Installation)
-                Err(issue) => return Err(Authority(issue))
-              }
-              let read = cooperative.map(lend => {
-                lend(original.engine_registration())
-              })
-              resident_whole_source_physical(original.settings, read).map(port => {
-                let ready = (port, path)
-                physical.val = Some(ready)
-                ready
-              })
-            }),
-          }),
+          registered_request_reader(original, root, cooperative),
         )
       }
     }
@@ -264,9 +286,196 @@ pub fn NativeLocalFileRun::request_source_readers(
 }
 
 ///|
-priv enum NativeLocalSelectedReader {
-  SelectedSite(NativeLocalSiteSources, NativeLocalSiteProfile)
-  SelectedCatalog(NativeLocalCatalogReadPort, NativeLocalResidentSourceBinding)
+fn registered_request_reader(
+  original : NativeLocalResidentSourceSettingsOriginal,
+  root : Result[String?, NativeLocalAdoptionIssue],
+  cooperative : ((String) -> @resident.ResidentCooperativeSourceRead)?,
+) -> NativeLocalRequestReadPort {
+  let physical = Ref(None)
+  installed_engine_reader({
+    original,
+    physical: Some(() => {
+      if physical.val is Some(ready) {
+        return Ok(ready)
+      }
+      let path = match root {
+        Ok(Some(path)) => path
+        Ok(None) => return Err(Installation)
+        Err(issue) => return Err(Authority(issue))
+      }
+      let read = cooperative.map(lend => lend(original.engine_registration()))
+      resident_whole_source_physical(original.settings, read).map(port => {
+        let ready = (port, path)
+        physical.val = Some(ready)
+        ready
+      })
+    }),
+  })
+}
+
+///|
+/// Resolve the selected Model binding before suspending the original Read.
+/// Recovery deliberately has no opening capability.
+pub fn NativeLocalFileRun::model_request_readers(
+  self : Self,
+  source : NativeLocalModelSource?,
+  adopted : NativeLocalInstalledSources?,
+  journal : NativeLocalJournalCapture,
+  cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
+) -> Result[NativeLocalRequestSourceReaders?, NativeLocalAdoptionIssue] {
+  match source {
+    None => Ok(None)
+    Some(SiteModelSource(site)) =>
+      Ok(
+        Some(
+          self.request_source_readers(
+            adopted,
+            journal,
+            Some(site),
+            declarations=self.declared_sources(),
+            cooperative~,
+          ),
+        ),
+      )
+    Some(ResidentModelSource(original)) =>
+      journal
+      .managed_root_path_in_original_read()
+      .map(root => {
+        root.map(path => {
+          ports: [
+            registered_request_reader(original, Ok(Some(path)), cooperative),
+          ],
+          compute: Ok(None),
+        })
+      })
+    Some(DeclaredModelSource(files)) => Ok(Some(files.request_source_readers()))
+  }
+}
+
+///|
+fn installed_row_reader(
+  site : NativeLocalSiteSources,
+) -> NativeLocalRequestReadPort {
+  (source_ref, contract_cid) => {
+    guard installed_site_checked_profile(site, source_ref, contract_cid)
+      is Some(profile) else {
+      return None
+    }
+    let file_page = match profile.file_geometry {
+      Some({ projected_document: true, .. }) => Some(profile.input_limits.page)
+      _ => None
+    }
+    Some({
+      max_rows: file_page
+      .map(page => page.max_rows)
+      .unwrap_or(profile.input_limits.max_rows),
+      scratch_bytes: profile.execution_bytes,
+      effect: None,
+      query: (prepared, count, _, requirement, protocols, _, _) => {
+        let keyed = match native_local_site_keyed_plan(prepared, site, count) {
+          Ok(value) => value
+          Err(_) => raise FilePreparationStop(Selection)
+        }
+        let declaration = profile.declaration
+        let provider_capacity = native_local_file_preparation_result(
+          profile.query_capacity().map_err(issue => Authority(issue)),
+        )
+        let reader = match profile.file_geometry {
+          Some(file) => { ..site, read: file.read, }
+          None => site
+        }
+        let selected = native_local_file_preparation_result(
+          @rows.prepare_row_source(requirement, declaration).map_err(issue => {
+            SelectionRow(@rows.Source(issue))
+          }),
+        )
+        let acquisition = native_local_file_preparation_result(
+          @rows.prepare_declared_row_acquisition_with_contracts(
+            selected,
+            declaration.connector_registration,
+            protocols,
+            file_query_page=file_page,
+          ).map_err(issue => AcquisitionRow(issue)),
+        )
+        let capacity = (match provider_capacity {
+          provider if @rows.row_acquisition_is_listing(acquisition) =>
+            @local.installed_listing_row_capture_capacity(acquisition, provider)
+          Some(_) =>
+            @local.installed_provider_row_capture_capacity(
+              acquisition, provider_capacity,
+            )
+          None => @local.installed_row_capture_capacity(acquisition)
+        }).unwrap_or_else(() => raise FilePreparationStop(Capacity))
+        (
+          {
+            row: Some({
+              source_ref,
+              authority: profile.source_authority(),
+              site: reader,
+              keyed,
+              declaration,
+              acquisition,
+            }),
+            borrowed: None,
+          },
+          capacity,
+          profile.transfer_bytes,
+          profile.execution_bytes,
+          None,
+        )
+      },
+      whole: (prepared, source, contracts, serialization, input_only) => {
+        let source_input = @sourceviews.mode_input(
+          @sourceviews.source_acquisition_mode(source),
+        )
+        guard profile.provider is Some(_) ||
+          (
+            profile.listing_report is Some(_) &&
+            @environment.source_request_file_listing(
+              @sourceviews.selected_contract(source_input),
+            )
+            is Some(_)
+          ) else {
+          raise FilePreparationStop(Selection)
+        }
+        let declaration = profile.declaration
+        let provider_capacity = profile.provider
+        let reader = profile.file_geometry
+          .map(file => file.read)
+          .unwrap_or(site.read)
+        let limits = profile.input_limits
+        let listing_report = profile.listing_report
+        let projected_document = profile.file_geometry
+          is Some({ projected_document: true, .. })
+        let capacity = match
+          @local.prepare_installed_whole_source_capacity(
+            prepared,
+            source,
+            declaration,
+            contracts,
+            limits,
+            provider_capacity,
+            listing_report~,
+            serialization~,
+            input_only~,
+            projected_document~,
+          ) {
+          Ok(value) => value
+          Err(issue) => raise FilePreparationStop(WholeCapacity(issue))
+        }
+        let input : NativeRelationFileWholeSource = {
+          source_ref,
+          contract_cid,
+          declaration: Some(declaration),
+          authority: Some(profile.source_authority()),
+          capacity,
+          provider: provider_capacity,
+          read: Some(reader),
+        }
+        (input, profile.transfer_bytes, profile.execution_bytes, None)
+      },
+    })
+  }
 }
 
 ///|
@@ -276,22 +485,8 @@ fn NativeLocalRequestSourceReaders::select(
   contract_cid : String,
 ) -> NativeLocalSelectedReader raise LocalFilePreparationStop {
   for port in self.ports {
-    match port {
-      SiteRows(site) =>
-        if installed_site_checked_profile(site, source_ref, contract_cid)
-          is Some(profile) {
-          return SelectedSite(site, profile)
-        }
-      CatalogRows(catalog) =>
-        if catalog.original.settings.sources
-          .iter()
-          .find_first(source => {
-            source.source_ref == source_ref &&
-            source.source_contract_cid == contract_cid
-          })
-          is Some(source) {
-          return SelectedCatalog(catalog, source)
-        }
+    if port(source_ref, contract_cid) is Some(selected) {
+      return selected
     }
   }
   raise FilePreparationStop(Selection)
@@ -415,7 +610,7 @@ fn NativeLocalRequestSourceReaders::select_query_occurrence(
 ///|
 // The same installed engine supplies the selection, capture quote, and
 // physical input on any current Request that uses this Catalog.
-fn NativeLocalCatalogReadPort::select_catalog_query(
+fn NativeRegisteredInput::prepare_query(
   self : Self,
   binding : NativeLocalResidentSourceBinding,
   task : Int32,
@@ -423,13 +618,14 @@ fn NativeLocalCatalogReadPort::select_catalog_query(
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   fragment : String?,
-  receive : @native_engine.RegisteredNativeQueryReceive?,
+  receive : @native_engine.RegisteredNativeQueryReceive,
+  read : NativeRegisteredRead,
 ) -> (
   @local.ClientInstalledCaptureCapacity,
-  @resident.ResidentPhysicalSourceInput,
+  NativeBorrowedQuery,
   @resident.ResidentSourceInstallationDemand,
 ) raise LocalFilePreparationStop {
-  guard receive is Some(receive) && self.physical is Some(open) else {
+  guard self.physical is Some(open) else {
     raise FilePreparationStop(Selection)
   }
   guard fragment is Some(fragment) else {
@@ -442,6 +638,19 @@ fn NativeLocalCatalogReadPort::select_catalog_query(
     root,
     fragment,
   )
+  let installation = if original.physical is @resident.Cooperative(_) {
+    Some(NativeLocalCooperativeResidentSourceInstallation::{
+      original: {
+        ..self.original.binding,
+        source_ref: binding.source_ref,
+        source_contract_cid: binding.source_contract_cid,
+      },
+      source: original,
+      engine: self.original.settings.source_engine,
+    })
+  } else {
+    None
+  }
   let source = {
     ..original,
     query_contract_body: protocol_bodies.0,
@@ -465,7 +674,7 @@ fn NativeLocalCatalogReadPort::select_catalog_query(
   let amounts = @local.installed_capture_capacity_values(capacity)
   (
     capacity,
-    physical,
+    { original: physical, acquire: read, installation, },
     {
       source_ref: source.source_ref,
       source_contract_cid: source.source_contract_cid,
@@ -478,30 +687,30 @@ fn NativeLocalCatalogReadPort::select_catalog_query(
 }
 
 ///|
-struct NativeLocalEffectCatalogQuery {
+struct NativeLocalEffectBorrowedQuery {
   source_ref : String
   input : @local.ClientInstalledEffectSourceInput
   scratch_bytes : Int64
   selection : Ref[
     (
       @local.ClientInstalledCaptureCapacity,
-      @resident.ResidentPhysicalSourceInput,
+      NativeBorrowedQuery,
       @resident.ResidentSourceInstallationDemand,
     )?,
   ]
 }
 
 ///|
-fn NativeLocalRequestSourceReaders::select_effect_catalog_queries(
+fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   query_contracts : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
-  Array[NativeLocalEffectCatalogQuery],
+  Array[NativeLocalEffectBorrowedQuery],
   @local.ClientInstalledManagedRunIssue,
 ] {
-  if !self.ports.any(port => port is CatalogRows(_)) {
+  if self.ports.is_empty() {
     return Ok([])
   }
   guard @host.select_client_effect_direct_acquisition_occurrences(
@@ -521,10 +730,9 @@ fn NativeLocalRequestSourceReaders::select_effect_catalog_queries(
       }
       FilePreparationStop(_) => return Err(ForeignOriginal)
     }
-    match reader {
-      SelectedCatalog(port, binding) =>
-        selected.push((index, facts, port, binding))
-      _ => other = true
+    match reader.effect {
+      Some(prepare) => selected.push((index, facts, reader, prepare))
+      None => other = true
     }
   }
   if selected.is_empty() {
@@ -539,12 +747,10 @@ fn NativeLocalRequestSourceReaders::select_effect_catalog_queries(
   }
   let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
   let queries = []
-  for (index, facts, port, binding) in selected {
-    let settings = port.original.settings
-    let receive = (settings.source_engine.query_receive)(settings.compute)
+  for (index, facts, reader, prepare) in selected {
     let selection = Ref(None)
     let input = @local.prepare_installed_effect_registered_query_source_input({
-      rows: { source_ref: facts.source_ref, max_rows: receive.max_rows(), },
+      rows: { source_ref: facts.source_ref, max_rows: reader.max_rows, },
       capture: requirement => {
         if selection.val is Some((capacity, _, _)) {
           if @local.installed_selected_query_matches(capacity, requirement) {
@@ -553,14 +759,8 @@ fn NativeLocalRequestSourceReaders::select_effect_catalog_queries(
             None
           }
         } else {
-          let original = port.select_catalog_query(
-            binding,
-            index,
-            requirement,
-            protocols,
-            bodies,
-            fragment,
-            Some(receive),
+          let original = prepare(
+            index, requirement, protocols, bodies, fragment,
           ) catch {
             FilePreparationStop(_) => return None
           }
@@ -574,7 +774,7 @@ fn NativeLocalRequestSourceReaders::select_effect_catalog_queries(
         queries.push({
           source_ref: facts.source_ref,
           input,
-          scratch_bytes: binding.memory_bytes,
+          scratch_bytes: reader.scratch_bytes,
           selection,
         })
       Err(issue) => return Err(issue)
@@ -606,38 +806,10 @@ fn collect_native_query_capture_inputs(
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
     let (facts, selected) = readers.select_query_occurrence(direct, index)
-    let receive = match selected {
-      SelectedCatalog(port, _) => {
-        let settings = port.original.settings
-        Some((settings.source_engine.query_receive)(settings.compute))
-      }
-      _ => None
-    }
-    let file_page = match selected {
-      SelectedSite(
-        _,
-        {
-          file_geometry: Some({ projected_document: true, .. }),
-          input_limits,
-          ..
-        },
-      ) => Some(input_limits.page)
-      _ => None
-    }
-    let registered_rows : @local.ClientQueryRowBound? = match selected {
-      SelectedSite(_, profile) =>
-        Some({
-          source_ref: facts.source_ref,
-          max_rows: file_page
-          .map(page => page.max_rows)
-          .unwrap_or(profile.input_limits.max_rows),
-        })
-      SelectedCatalog(_) =>
-        receive.map(limits => {
-          source_ref: facts.source_ref,
-          max_rows: limits.max_rows(),
-        })
-    }
+    let registered_rows : @local.ClientQueryRowBound? = Some({
+      source_ref: facts.source_ref,
+      max_rows: selected.max_rows,
+    })
     let requirement = native_local_file_preparation_result(
       @local.prepare_local_query_occurrence_requirement(
         prepared,
@@ -650,65 +822,16 @@ fn collect_native_query_capture_inputs(
         registered_rows~,
       ).map_err(issue => Requirement(issue)),
     )
-    if selected is SelectedCatalog(port, binding) {
-      let (capacity, physical, demand) = port.select_catalog_query(
-        binding, index, requirement, protocols, protocol_bodies, fragment, receive,
-      )
-      resident_demands.push(demand)
-      sources.push({ row: None, physical: CatalogQuery(physical), })
-      capacities.push(capacity)
-      transport.push(0L)
-      executing.push(demand.scratch_bytes)
-      continue
-    }
-    guard selected is SelectedSite(site, profile) else {
-      raise FilePreparationStop(Selection)
-    }
-    let source_ref = facts.source_ref
-    let keyed = match native_local_site_keyed_plan(prepared, site, count) {
-      Ok(value) => value
-      Err(_) => raise FilePreparationStop(Selection)
-    }
-    let declaration = profile.declaration
-    let provider_capacity = native_local_file_preparation_result(
-      profile.query_capacity().map_err(issue => Authority(issue)),
+    let (input, capacity, transfer, scratch, demand) = (selected.query)(
+      prepared, count, index, requirement, protocols, protocol_bodies, fragment,
     )
-    let reader = match profile.file_geometry {
-      Some(file) => { ..site, read: file.read, }
-      None => site
+    if demand is Some(original) {
+      resident_demands.push(original)
     }
-    let physical = SiteRow(
-      source_ref,
-      profile.source_authority(),
-      reader,
-      keyed,
-    )
-    let selected = native_local_file_preparation_result(
-      @rows.prepare_row_source(requirement, declaration).map_err(issue => {
-        SelectionRow(@rows.Source(issue))
-      }),
-    )
-    let acquisition = native_local_file_preparation_result(
-      @rows.prepare_declared_row_acquisition_with_contracts(
-        selected,
-        declaration.connector_registration,
-        protocols,
-        file_query_page=file_page,
-      ).map_err(issue => AcquisitionRow(issue)),
-    )
-    let capacity = (match provider_capacity {
-      provider if @rows.row_acquisition_is_listing(acquisition) =>
-        @local.installed_listing_row_capture_capacity(acquisition, provider)
-      Some(_) =>
-        @local.installed_provider_row_capture_capacity(
-          acquisition, provider_capacity,
-        )
-      None => @local.installed_row_capture_capacity(acquisition)
-    }).unwrap_or_else(() => raise FilePreparationStop(Capacity))
-    sources.push({ row: Some((declaration, acquisition)), physical, })
+    sources.push(input)
     capacities.push(capacity)
-    transport.push(profile.transfer_bytes)
-    executing.push(profile.execution_bytes)
+    transport.push(transfer)
+    executing.push(scratch)
   }
   if !resident_demands.is_empty() {
     native_local_file_preparation_result(
@@ -880,80 +1003,16 @@ fn native_local_whole_file_inputs(
       raise FilePreparationStop(Selection)
     }
     let selected = readers.select(facts.source_ref, facts.source_contract_cid)
-    if selected is SelectedCatalog(port, original) {
-      let physical = port.physical.map(open => {
-        native_local_file_preparation_result(open())
-      })
-      let (input, bytes, demand) = native_local_file_preparation_result(
-        prepare_resident_whole_input(
-          prepared,
-          port.original.settings,
-          original,
-          physical,
-          source,
-          contracts,
-          serialization~,
-          input_only~,
-        ),
-      )
-      sources.push(input)
-      capacities.push(input.capacity)
-      transport.push(bytes)
-      executing.push(demand.scratch_bytes)
-      demands.push(demand)
-      continue
-    }
-    guard selected is SelectedSite(site, profile) else {
-      raise FilePreparationStop(Selection)
-    }
-    let source_input = @sourceviews.mode_input(
-      @sourceviews.source_acquisition_mode(source),
+    let (input, transfer, scratch, demand) = (selected.whole)(
+      prepared, source, contracts, serialization, input_only,
     )
-    guard profile.provider is Some(_) ||
-      (
-        profile.listing_report is Some(_) &&
-        @environment.source_request_file_listing(
-          @sourceviews.selected_contract(source_input),
-        )
-        is Some(_)
-      ) else {
-      raise FilePreparationStop(Selection)
+    if demand is Some(original) {
+      demands.push(original)
     }
-    let declaration = profile.declaration
-    let provider_capacity = profile.provider
-    let reader = profile.file_geometry
-      .map(file => file.read)
-      .unwrap_or(site.read)
-    let physical = SiteInput(
-      facts.source_ref,
-      profile.source_authority(),
-      reader,
-      provider_capacity,
-    )
-    let limits = profile.input_limits
-    let listing_report = profile.listing_report
-    let projected_document = profile.file_geometry
-      is Some({ projected_document: true, .. })
-    let capacity = match
-      @local.prepare_installed_whole_source_capacity(
-        prepared,
-        source,
-        declaration,
-        contracts,
-        limits,
-        provider_capacity,
-        listing_report~,
-        serialization~,
-        input_only~,
-        projected_document~,
-      ) {
-      Ok(value) => value
-      Err(issue) => raise FilePreparationStop(WholeCapacity(issue))
-    }
-    capacities.push(capacity)
-    sources.push({ declaration: Some(declaration), capacity, physical, })
-    transport.push(profile.transfer_bytes)
-    executing.push(profile.execution_bytes)
+    sources.push(input)
+    capacities.push(input.capacity)
+    transport.push(transfer)
+    executing.push(scratch)
   }
   if !demands.is_empty() {
     native_local_file_preparation_result(
@@ -966,17 +1025,16 @@ fn native_local_whole_file_inputs(
 }
 
 ///|
-fn NativeLocalModelSource::request_readers(
+fn NativeLocalModelSource::recovery_readers(
   self : Self,
-  physical : (() -> Result[
-    (@resident.ResidentSourcePhysical, String),
-    NativeLocalFilePreparationIssue,
-  ])?,
 ) -> NativeLocalRequestSourceReaders {
   match self {
     DeclaredModelSource(files) => files.request_source_readers()
     ResidentModelSource(original) =>
-      { ports: [CatalogRows({ original, physical, })], compute: Ok(None), }
+      {
+        ports: [installed_engine_reader({ original, physical: None, })],
+        compute: Ok(None),
+      }
     SiteModelSource(site) =>
       native_local_declared_request_readers(None, Some(site))
   }
@@ -1046,9 +1104,7 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @compute_local.ManagedProvider)?,
-  managed_root~ : String? = None,
-  cooperative~ : @resident.ResidentCooperativeSourceRead? = None,
-  site_readers~ : NativeLocalRequestSourceReaders? = None,
+  readers~ : NativeLocalRequestSourceReaders?,
 ) -> Result[
   @local.ClientInstalledManagedCapturePlan,
   NativeLocalFileModelPreparationIssue,
@@ -1068,23 +1124,9 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
   if originals.is_empty() {
     return Err(ModelFileSourceMissing)
   }
-  let physical = if source is ResidentModelSource(original) {
-    guard managed_root is Some(root) else { return Err(ModelFileSourceMissing) }
-    let selected = match
-      resident_whole_source_physical(original.settings, cooperative) {
-      Ok(value) => value
-      Err(issue) => return Err(ModelFileSource(issue))
-    }
-    Some(() => Ok((selected, root)))
-  } else {
-    None
-  }
+  guard readers is Some(readers) else { return Err(ModelFileSourceMissing) }
   let material = collect_native_local_whole_model_inputs(
-    prepared,
-    site_readers.unwrap_or_else(() => source.request_readers(physical)),
-    contracts,
-    occurrences,
-    originals,
+    prepared, readers, contracts, occurrences, originals,
   ).map_err(issue => {
     match issue {
       ResidentInstallationCapacity(cause) =>

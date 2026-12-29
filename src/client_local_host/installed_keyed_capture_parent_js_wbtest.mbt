@@ -359,7 +359,7 @@ async test "installed task scope awaits the original keyed input before starting
       }
       opened.val = Some((value.0, value.1))
       events.push("direct")
-      Ok(value.2)
+      Ok(OriginalRows(value.2))
     },
     _ => Fenced,
     keyed=Some({ acquisition: keyed, receive, refuse: _ => Fenced, }),

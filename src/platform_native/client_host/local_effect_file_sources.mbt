@@ -222,7 +222,7 @@ pub fn prepare_native_local_registered_effect_plan(
   assets : @host.ClientLocalProductAssets,
   operations : FixedArray[@local.ClientInstalledEffectOperationDemand],
   files~ : Array[LocalProjectMockEffectSourceInput] = [],
-  catalog~ : Array[NativeLocalEffectCatalogQuery] = [],
+  catalog~ : Array[NativeLocalEffectBorrowedQuery] = [],
   model~ : @local.ClientInstalledEffectModelDemand? = None,
   content~ : @local.ClientInstalledEffectContentPreparation? = None,
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
@@ -236,35 +236,30 @@ pub fn prepare_native_local_registered_effect_plan(
     return Err(Unsupported)
   }
   let (query, evidence) = query_contracts.unwrap_or(("", ""))
-  let (inputs, transfer, execution) = if !catalog.is_empty() {
-    (
-      catalog.map(value => value.input),
-      catalog.map(_ => 0L),
-      catalog.map(value => value.scratch_bytes),
-    )
-  } else {
-    let inputs = []
-    let transfer = []
-    let execution = []
-    let mut file_index = 0
-    let mut site_index = 0
-    let count = files.length() + sources.length()
-    for slot in 0..<count {
-      if files.get(file_index) is Some(file) && file._retained_slot == slot {
-        inputs.push(file._retained_input)
-        transfer.push(file._retained_profile.transfer_bytes)
-        execution.push(file._retained_profile.execution_bytes)
-        file_index += 1
-      } else if sources.get(site_index) is Some(source) && source.slot == slot {
-        inputs.push(source.input)
-        transfer.push(source.profile.transfer_bytes)
-        execution.push(source.profile.execution_bytes)
-        site_index += 1
-      } else {
-        return Err(ForeignOriginal)
-      }
+  let inputs = []
+  let transfer = []
+  let execution = []
+  let mut file_index = 0
+  let mut site_index = 0
+  let count = files.length() + sources.length() + catalog.length()
+  for slot in 0..<count {
+    if catalog.get(slot) is Some(query) {
+      inputs.push(query.input)
+      transfer.push(0L)
+      execution.push(query.scratch_bytes)
+    } else if files.get(file_index) is Some(file) && file._retained_slot == slot {
+      inputs.push(file._retained_input)
+      transfer.push(file._retained_profile.transfer_bytes)
+      execution.push(file._retained_profile.execution_bytes)
+      file_index += 1
+    } else if sources.get(site_index) is Some(source) && source.slot == slot {
+      inputs.push(source.input)
+      transfer.push(source.profile.transfer_bytes)
+      execution.push(source.profile.execution_bytes)
+      site_index += 1
+    } else {
+      return Err(ForeignOriginal)
     }
-    (inputs, transfer, execution)
   }
   @local.prepare_installed_effect_managed_source_plan(
     prepared,
@@ -333,7 +328,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
 ///|
 priv struct NativeRegisteredFileEffectPlan {
   plan : @local.ClientInstalledEffectManagedPlan
-  catalog : Array[NativeLocalEffectCatalogQuery]
+  catalog : Array[NativeLocalEffectBorrowedQuery]
   site : NativeLocalRegisteredEffectSourcePorts?
   content : NativeFileEffectContent?
   keyed : NativeLocalSiteKeyedPlan?
@@ -380,7 +375,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
     None => []
     Some(readers) =>
       match
-        readers.select_effect_catalog_queries(
+        readers.select_effect_borrowed_queries(
           first.materials.prepared,
           query_contracts,
           contracts,
@@ -482,7 +477,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
         is Ok(requirement) &&
         @planning.query_requirement_source(requirement).0 == source.source_ref &&
         @local.installed_selected_query_matches(capacity, requirement) &&
-        physical.matches_query_capacity(capacity) else {
+        physical.original.matches_query_capacity(capacity) else {
         return Err(Plan(ForeignOriginal))
       }
       demands.push(demand)
@@ -643,7 +638,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
 ///|
 pub struct NativeLocalFileEffectSources {
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
-  catalog_queries : Array[NativeLocalEffectCatalogQuery]
+  catalog_queries : Array[NativeLocalEffectBorrowedQuery]
   catalog_captures : Array[
     (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
   ]
@@ -761,6 +756,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
   operation : NativeLocalStoreOperation,
   start : NativeClientWorkFirstStart,
   access : NativeLocalRelationOriginalAccess,
+  ledger : @resources.Ledger,
   namespace_id : String,
   physical : NativeLocalRegisteredEffectSourcePorts,
   source : NativeLocalEffectSiteSource,
@@ -796,15 +792,6 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
           QueryEffectInput(acquisition, source.profile.input_limits)
         Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
       }
-    Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-  }
-  let ledger = match
-    @local.installed_effect_source_acquisition_ledger(
-      run,
-      self._retained_prepared,
-      request,
-    ) {
-    Ok(value) => value
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
   }
   let selected = { ..access, source: RegisteredEffectSources([source]), }
@@ -869,113 +856,92 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
 }
 
 ///|
-async fn NativeLocalFileEffectWork::capture_catalog_sources(
+async fn NativeLocalFileEffectWork::capture_borrowed_query(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
   start : NativeClientWorkFirstStart,
-  policy : NativeLocalRunPolicyBinding,
+  access : NativeLocalValuesOriginalAccess,
+  ledger : @resources.Ledger,
+  index : Int32,
+  selected : NativeLocalEffectBorrowedQuery,
   namespace_id : String,
-  control_connection : String,
-  authorize : (String, String) -> Unit raise,
   current : () -> Bool,
 ) -> Unit raise Error {
   let prepared = self._retained_prepared
   let request = self.first.request
-  guard operation.registered_effect_original_access(
-      start,
-      policy,
-      self.first.definition,
-    )
-    is Some(access) else {
-    raise NativeLocalDirectFileEffectIssue::Unavailable
-  }
-  let ledger = match
-    @local.installed_effect_source_acquisition_ledger(run, prepared, request) {
+  let (requirement, capacity) = match
+    @local.installed_effect_managed_registered_query_capture(
+      run, prepared, request, index,
+    ) {
     Ok(value) => value
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
   }
-  for index, selected in self.acquisition.catalog_queries {
-    let (requirement, capacity) = match
-      @local.installed_effect_managed_registered_query_capture(
-        run, prepared, request, index,
-      ) {
-      Ok(value) => value
-      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
-    }
-    guard selected.selection.val is Some((original, physical, _)) &&
-      physical_equal(capacity, original) &&
-      physical.matches_query_capacity(capacity) &&
-      physical_equal(requirement, physical.requirement()) else {
-      raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
-    }
-    let source = ResidentSourceRefs([selected.source_ref])
-    let refused = Ref(None)
-    let stopped = Ref(false)
-    let live = () => !stopped.val && current()
-    let observed : Result[Unit, Error] = operation.with_original_controlled_work(
-      namespace_id,
-      @host.client_request_authority_scope_cid(request),
-      @publication.publication_contract_identity(self.first.definition),
-      async fn() noraise {
-        let acquired = physical
-          .acquisition(
-            ledger,
-            @publication.publication_contract_identity(self.first.definition),
-            live,
-            authorize_start=Some(() => {
-              // The reservation has no send right. Recheck the same Read
-              // after yielding to the controlled operation and before opening.
-              guard live() else { return false }
-              match
-                access.require_start_current(
-                  start,
-                  source~,
-                  observe_fresh_run=true,
-                ) {
-                Ok(_) => true
-                Err(issue) => {
-                  refused.val = Some(issue)
-                  false
-                }
-              }
-            }),
-          )
-          .acquire_cooperative()
-        let outcome : Result[Unit, Error] = match acquired {
-          Ok(original) => {
-            self.acquisition.site_returns.push(() => {
-              original.release_borrowed_capture(ledger)
-            })
-            self.acquisition.catalog_captures.push((original, requirement))
-            Ok(())
-          }
-          Err((issue, close)) => {
-            self.acquisition.site_returns.push(close)
-            let failure : Error = match refused.val {
-              Some(original) =>
-                NativeLocalDirectFileEffectIssue::Authority(
-                  OriginalOperation(original),
-                )
-              None =>
-                NativeLocalFileEffectAcquisitionIssue::CatalogRefused(issue)
+  guard selected.selection.val is Some((original, physical, _)) &&
+    physical_equal(capacity, original) &&
+    physical.original.matches_query_capacity(capacity) &&
+    physical_equal(requirement, physical.original.requirement()) else {
+    raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
+  }
+  let source = ResidentSourceRefs([selected.source_ref])
+  let refused = Ref(None)
+  let stopped = Ref(false)
+  let live = () => !stopped.val && current()
+  let observed : Result[Unit, Error] = operation.with_original_controlled_work(
+    namespace_id,
+    @host.client_request_authority_scope_cid(request),
+    @publication.publication_contract_identity(self.first.definition),
+    async fn() noraise {
+      let task = physical.original.acquisition(
+        ledger,
+        @publication.publication_contract_identity(self.first.definition),
+        live,
+        authorize_start=Some(() => {
+          // The reservation has no send right. Recheck the same Read
+          // after yielding to the controlled operation and before opening.
+          guard live() else { return false }
+          match
+            access.require_start_current(start, source~, observe_fresh_run=true) {
+            Ok(_) => true
+            Err(issue) => {
+              refused.val = Some(issue)
+              false
             }
-            Err(failure)
           }
+        }),
+      )
+      let acquired = (physical.acquire)(task)
+      let outcome : Result[Unit, Error] = match acquired {
+        Ok(original) => {
+          self.acquisition.site_returns.push(() => {
+            original.release_borrowed_capture(ledger)
+          })
+          self.acquisition.catalog_captures.push((original, requirement))
+          Ok(())
         }
-        outcome
-      },
-      issue => {
-        let failure : Error = NativeLocalDirectFileEffectIssue::Store(issue)
-        failure
-      },
-      stop=Some(() => stopped.val = true),
-    )
-    match observed {
-      Ok(_) => ()
-      Err(issue) => raise issue
-    }
-    authorize(control_connection, selected.source_ref)
+        Err((issue, close)) => {
+          self.acquisition.site_returns.push(close)
+          let failure : Error = match refused.val {
+            Some(original) =>
+              NativeLocalDirectFileEffectIssue::Authority(
+                OriginalOperation(original),
+              )
+            None => NativeLocalFileEffectAcquisitionIssue::CatalogRefused(issue)
+          }
+          Err(failure)
+        }
+      }
+      outcome
+    },
+    issue => {
+      let failure : Error = NativeLocalDirectFileEffectIssue::Store(issue)
+      failure
+    },
+    stop=Some(() => stopped.val = true),
+  )
+  match observed {
+    Ok(_) => ()
+    Err(issue) => raise issue
   }
 }
 

@@ -685,15 +685,16 @@ pub(all) struct ClientInstalledPendingKeyedInput {
 }
 
 ///|
-/// The catalog port retains the admitted Query capture and its holding until
-/// the common execution scope has returned its borrow.
-pub type ClientInstalledCatalogQueryRead = async (
-  ClientInstalledPendingSourceSlot,
-  @resources.Ledger,
-) -> Result[
-  (@planning.QueryRequirement, @query.CapturedInputSource, @resources.Holding),
-  LocalValuesExecutionIssue,
-] noraise
+/// The selected task receives either its original RowRun or a borrowed
+/// input whose provider retains the original Holding through cleanup.
+pub(all) enum ClientInstalledPendingCapture {
+  OriginalRows(@row_source_host.RowSourceCapture)
+  BorrowedInput(
+    @planning.QueryRequirement,
+    @query.CapturedInputSource,
+    @resources.Holding,
+  )
+}
 
 ///|
 /// The common task scope selects both the acquisition and the Compute that
@@ -711,7 +712,7 @@ pub fn prepare_installed_pending_source_scope(
     ClientInstalledPendingSourceSlot,
     ClientInstalledManagedRun,
     @resources.Ledger,
-  ) -> Result[@row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise,
+  ) -> Result[ClientInstalledPendingCapture, LocalValuesExecutionIssue] noraise,
   refuse_capture : (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue,
   capture_received~ : (() -> Result[Unit, LocalValuesExecutionIssue])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
@@ -720,7 +721,6 @@ pub fn prepare_installed_pending_source_scope(
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   select_placed~ : InstalledPlacedValuesSelection? = None,
   observe_placed~ : InstalledPlacedValuesObservation? = None,
-  catalog_query~ : ((Int32) -> ClientInstalledCatalogQueryRead?)? = None,
   compute~ : LocalCapturedCompute? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
@@ -747,26 +747,11 @@ pub fn prepare_installed_pending_source_scope(
     }
     let slot = { occurrence, task, subject, }
     let ledger = @strategy.captured_dag_ledger(run)
-    let completed = match catalog_query.bind(select => select(occurrence)) {
-      Some(read) =>
-        read(slot, ledger).bind(capture => {
-          complete_installed_pending_catalog_query(
-            owner,
-            run,
-            task,
-            occurrence,
-            capture.0,
-            capture.1,
-            capture.2,
-          ).map_err(refuse_capture)
-        })
-      None =>
-        acquire(slot, owner, ledger).bind(capture => {
-          complete_installed_pending_source_capture(
-            owner, run, task, occurrence, capture,
-          ).map_err(refuse_capture)
-        })
-    }
+    let completed = acquire(slot, owner, ledger).bind(receipt => {
+      complete_installed_pending_source_capture(
+        owner, run, task, occurrence, receipt,
+      ).map_err(refuse_capture)
+    })
     completed.bind(_ => {
       match capture_received {
         Some(record) => record()

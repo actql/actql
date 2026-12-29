@@ -266,7 +266,6 @@ fn prepare_local_command_preparation_original(
       terminal_content_selected: false,
       terminal_content_custody: None,
       file,
-      resident: @local_host.NativeLocalResidentSourceRun::new(),
       file_publication_failure: None,
       request_retiring: false,
       model_work: [],

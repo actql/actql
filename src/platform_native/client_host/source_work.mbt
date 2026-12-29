@@ -11,13 +11,6 @@ struct NativeClientSourceWork {
   capture_started_at : String
   capture_completed_at : Ref[String?]
   current_authorization : () -> Bool
-  original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?
-  original_entry : NativeLocalResidentSourceEntry?
-  decision_store : @publication_store.Store?
-  mut captured_outputs : @local.LocalValuesExecution?
-  mut captured_failure : @local.LocalValuesExecutionFailure?
-  captured_exports : Array[@local.LocalValuesResultExport]
-  original_start : NativeClientWorkFirstStart?
   local_normalization : (
     @host.PreparedClientProgram,
     @host.ClientLocalNormalization,
@@ -458,7 +451,6 @@ fn open_native_client_source_compute_owner(
   observe : (@resident.ResidentSourceComputeEvent) -> Bool,
   inputs? : @resident.ResidentPreparedSourceInputs,
   authorize_source? : (String) -> Bool,
-  original_current~ : (() -> Result[Unit, NativeClientSourceWorkIssue])? = None,
 ) -> Result[NativeClientSourceWork, NativeClientSourceWorkIssue] {
   @resident.open_resident_source_compute(
     prepared,
@@ -478,7 +470,6 @@ fn open_native_client_source_compute_owner(
       capture_started_at,
       Ref(Some(current_time())),
       current_authorization,
-      original_current,
     )
   })
   .map_err(failure => Open(failure.0, failure.1))
@@ -494,7 +485,6 @@ fn new_native_client_source_work(
   capture_started_at : String,
   capture_completed_at : Ref[String?],
   current_authorization : () -> Bool,
-  original_current : (() -> Result[Unit, NativeClientSourceWorkIssue])?,
 ) -> NativeClientSourceWork {
   {
     journal,
@@ -505,13 +495,6 @@ fn new_native_client_source_work(
     capture_started_at,
     capture_completed_at,
     current_authorization,
-    original_current,
-    original_entry: None,
-    decision_store: None,
-    captured_outputs: None,
-    captured_failure: None,
-    captured_exports: [],
-    original_start: None,
     local_normalization: None,
   }
 }
@@ -605,15 +588,11 @@ pub fn NativeClientSourceWork::publication_invocation(
 fn NativeClientSourceWork::require_current(
   self : NativeClientSourceWork,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  match self.original_current {
-    Some(original) => original()
-    None =>
-      require_native_client_work_current(
-        self.journal,
-        self.request,
-        self.current_authorization,
-      )
-  }
+  require_native_client_work_current(
+    self.journal,
+    self.request,
+    self.current_authorization,
+  )
 }
 
 ///|
@@ -739,11 +718,6 @@ pub async fn NativeClientSourceWork::execute_compute_cooperative(
   physical : @resident.ResidentCooperativeCompute?,
   yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, NativeLocalSourceTaskFailure] noraise {
-  if (self.original_entry, self.decision_store) is (Some(entry), Some(store)) {
-    return self.execute_installed_captured_tasks(
-      entry, store, physical, yield_turn,
-    )
-  }
   let failure : Ref[NativeLocalSourceTaskFailure?] = Ref(None)
   let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
   @local.drive_scheduled_local_tasks(
@@ -775,40 +749,9 @@ pub fn NativeClientSourceWork::prepare_result_export(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match self.prepare_managed_result_export(limits, result) {
-    Ok(Some(output)) => Ok(output)
-    Ok(None) =>
-      self.owner
-      .prepare_result_export(limits, result~)
-      .map_err(issue => Work(issue))
-    Err(issue) => Err(LocalExport(issue))
-  }
-}
-
-///|
-fn NativeClientSourceWork::prepare_managed_result_export(
-  self : Self,
-  limits : @host.PublicationOutputExportLimits,
-  result : Int32,
-) -> Result[@host.PublicationOutputExport?, @local.LocalValuesResultExportIssue] {
-  guard self.captured_outputs is Some(outputs) else { return Ok(None) }
-  guard self.original_entry is Some(entry) &&
-    @local.installed_managed_capture_publication_geometry_original(
-      entry.managed,
-      entry.prepared,
-      self.request,
-    )
-    is Some((_, rows, entries, _)) else {
-    return Err(MissingOutput)
-  }
-  outputs
-  .prepare_managed_result_export(result, rows, entries, limits)
-  .map(output => {
-    output.map(result_export => {
-      self.captured_exports.push(result_export)
-      result_export.output_export()
-    })
-  })
+  self.owner
+  .prepare_result_export(limits, result~)
+  .map_err(issue => Work(issue))
 }
 
 ///|
@@ -824,24 +767,6 @@ pub fn NativeClientSourceWork::usage(
 /// this physical work is neither accepting a cancellation nor proving a Run
 /// terminal; a false result requires retry on this exact owner.
 pub fn NativeClientSourceWork::close(self : NativeClientSourceWork) -> Bool {
-  for output in self.captured_exports {
-    output.close()
-  }
-  self.captured_exports.clear()
-  // Managed tasks can still own an original Source loan until their close
-  // is acknowledged. Keep the physical input with its original owner.
-  if self.captured_outputs is Some(outputs) {
-    if !outputs.close() {
-      return false
-    }
-    self.captured_outputs = None
-  }
-  if self.captured_failure is Some(failure) {
-    if !@local.retry_local_values_execution_failure_cleanup(failure) {
-      return false
-    }
-    self.captured_failure = None
-  }
   self.owner.close()
 }
 

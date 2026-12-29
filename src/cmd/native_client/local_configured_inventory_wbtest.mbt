@@ -55,8 +55,8 @@ test "Native configured inventory admits thirty-three selected Source estimates 
   source["estimates"] = Json::array(Array::make(33, profile))
   let wire = value.stringify()
   assert_true(wire.length() < 65536)
-  guard local_prepare_source_installation("source.json", wire)
-    is Resident(original) else {
+  guard local_prepare_source_installation("source.json", wire).registered_engine()
+    is Some(original) else {
     fail("expected the selected Resident Source")
   }
   let settings = original.settings
@@ -103,15 +103,15 @@ test "Native configured Source keeps each distinct retained database binding" {
     }),
   ])
   let selected = original.stringify()
-  guard local_prepare_source_installation("source.json", selected)
-    is Resident(adopted) else {
+  guard local_prepare_source_installation("source.json", selected).registered_engine()
+    is Some(adopted) else {
     fail("expected both selected Sources")
   }
   let retained_body = @utf8.encode(selected)
   guard @local_host.admit_native_local_source_original(
       "source.json", retained_body,
-    )
-    is Resident(reopened) else {
+    ).registered_engine()
+    is Some(reopened) else {
     fail("expected the adopted Source to use the same decoder")
   }
   assert_eq(adopted.binding.body, retained_body)
@@ -121,7 +121,15 @@ test "Native configured Source keeps each distinct retained database binding" {
     reopened.binding.source_contract_cid,
     adopted.binding.source_contract_cid,
   )
-  assert_eq(reopened.additional, [(secondary_ref, secondary_cid)])
+  assert_eq(
+    adopted.settings.sources.map(source => {
+      (source.source_ref, source.source_contract_cid)
+    }),
+    [
+      (reopened.binding.source_ref, reopened.binding.source_contract_cid),
+      (secondary_ref, secondary_cid),
+    ],
+  )
   let settings = reopened.settings
   assert_eq(settings.sources.length(), 2)
   assert_eq(settings.sources[0].source_ref, "connector://crm/main/r#v")
@@ -173,8 +181,8 @@ test "Native adopts protected File declarations without opening the payload" {
   }
   let wire = declared_file_source_fixture(source)
   let body = @utf8.encode(wire)
-  guard local_prepare_source_installation("source.json", wire)
-    is DeclaredFile(original) else {
+  guard local_prepare_source_installation("source.json", wire).declared_file()
+    is Some(original) else {
     fail("expected the selected File declaration")
   }
   let (admitted_connections, admitted_catalog, admitted_path) = original
@@ -261,7 +269,7 @@ test "Native borrows a File declaration from the selected configuration original
     wire,
     operator_configuration=true,
   )
-  guard original is DeclaredFile(file) else {
+  guard original.declared_file() is Some(file) else {
     fail("expected the adopted File")
   }
   assert_eq(file.name, "chosen.json")

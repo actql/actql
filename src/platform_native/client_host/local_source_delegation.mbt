@@ -127,12 +127,10 @@ fn source_decision_refused(code : String) -> NativeLocalSourceDelegationIssue {
 }
 
 ///|
-priv enum NativeLocalSourceDecisionPlan {
-  RowReads(NativeLocalManagedFileSources, NativeLocalRowReadSelection?)
-  ResidentReads(
-    @local.ClientInstalledManagedRun,
-    Array[NativeLocalCooperativeResidentSourceInstallation]?,
-  )
+priv struct NativeLocalSourceDecisionPlan {
+  rows : NativeLocalManagedFileSources
+  bindings : NativeLocalRowReadSelection?
+  held_plan : @local.ClientInstalledManagedCapturePlan?
 }
 
 ///|
@@ -143,28 +141,30 @@ async fn NativeLocalJournalCapture::authorize_prepared_sources(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   managed : @local.ClientInstalledManagedRun,
-  installations : Array[NativeLocalCooperativeResidentSourceInstallation]?,
+  reference_checks : Bool,
   files : NativeLocalManagedFileSources?,
 ) -> Result[
   @host.ClientSourceDelegationOriginal?,
   NativeLocalSourceDelegationIssue,
 ] noraise {
-  let plan : NativeLocalSourceDecisionPlan = if files is Some(inputs) &&
-    !inputs.catalog_queries() {
-    guard self.opening is JournalAcquired(host) &&
-      managed_relation_file_originals_match(
-        inputs.work_source(managed),
-        prepared,
-        request,
-      ) else {
-      return Err(
-        source_decision_refused(@authorization.DELEGATION_UNAVAILABLE_CODE),
-      )
-    }
-    RowReads(inputs, host.session.selected_row_reads())
-  } else {
-    ResidentReads(managed, installations)
+  guard files is Some(inputs) &&
+    self.opening is JournalAcquired(host) &&
+    managed_relation_file_originals_match(
+      inputs.work_source(managed),
+      prepared,
+      request,
+    ) else {
+    return Err(
+      source_decision_refused(@authorization.DELEGATION_UNAVAILABLE_CODE),
+    )
   }
+  let plan = inputs.decision_plan(
+    host.session,
+    managed,
+    prepared,
+    request,
+    reference_checks,
+  )
   self.authorize_source_plan(
     source_decision, prepared, request, definition, plan,
   )
@@ -208,92 +208,34 @@ async fn NativeLocalJournalCapture::authorize_source_plan(
   }
   let tuples : Array[@authorization.AccessTuple] = []
   let outcomes : Array[@authorization.AccountOutcome] = []
-  let make : (Int32, (Int32, Int32, Int32), @authorization.AccessTuple) -> @host.ClientSourceAcquisitionOriginal? = match
-    plan {
-    RowReads(rows, bindings) => {
-      let mut extra = false
-      let mut delegated = false
-      if self.source_read_refusal(
-          account,
-          source_decision.principal,
-          source_decision.connection,
-          rows,
-          collect=(tuple, outcome) => {
-            if outcome is Delegate(_) {
-              delegated = true
-            }
-            if tuples.length() < count {
-              tuples.push(tuple)
-              outcomes.push(outcome)
-            } else {
-              extra = true
-            }
-          },
-        )
-        is Some(code) {
-        return Err(source_decision_refused(code))
-      }
-      if !delegated {
-        return Ok(None)
-      }
-      // A keyed side read cannot borrow the answer for its parent.
-      guard !extra && tuples.length() == count && bindings is Some(installed) else {
-        return Err(unavailable)
-      }
-      (index, coordinates, tuple) => {
-        rows.row_acquisition_original(index, coordinates, tuple, installed)
-      }
-    }
-    ResidentReads(managed, installations) => {
-      for index in 0..<count {
-        guard @host.client_direct_acquisition_occurrence_subject(
-            occurrences, index,
-          )
-          is Some(subject) &&
-          @planning.selected_source_evidence_facts(subject.source)
-          is Some(facts) else {
-          return Err(SourceDecisionOriginal(CustodyLost))
+  let rows = plan.rows
+  let mut extra = false
+  let mut delegated = false
+  if self.source_read_refusal(
+      account,
+      source_decision.principal,
+      source_decision.connection,
+      rows,
+      collect=(tuple, outcome) => {
+        if outcome is Delegate(_) {
+          delegated = true
         }
-        let tuple : @authorization.AccessTuple = {
-          principal: source_decision.principal,
-          connection: source_decision.connection,
-          resource: facts.source_ref,
-          operation: "read",
+        if tuples.length() < count {
+          tuples.push(tuple)
+          outcomes.push(outcome)
+        } else {
+          extra = true
         }
-        let outcome = self.evaluate_read_account(account, tuple)
-        if outcome is @authorization.Deny(_) {
-          return Err(denied)
-        }
-        tuples.push(tuple)
-        outcomes.push(outcome)
-      }
-      if !outcomes.any(outcome => outcome is Delegate(_)) {
-        return Ok(None)
-      }
-      guard installations is Some(bindings) &&
-        @local.installed_managed_catalog_query_requirements_original(
-          managed, prepared, request,
-        )
-        is Some(requirements) &&
-        requirements.length() == count else {
-        return Err(denied)
-      }
-      (index, coordinates, tuple) => {
-        guard bindings
-          .iter()
-          .find_first(item => item.original.source_ref == tuple.resource)
-          is Some(installation) else {
-          return None
-        }
-        configured_resident_source_acquisition_original(
-          requirements[index],
-          coordinates,
-          installation,
-          tuple,
-        )
-      }
-    }
+      },
+    )
+    is Some(code) {
+    return Err(source_decision_refused(code))
   }
+  if !delegated {
+    return Ok(None)
+  }
+  // A keyed side read cannot borrow the answer for its parent.
+  guard !extra && tuples.length() == count else { return Err(unavailable) }
   let originals : Array[@host.ClientSourceAcquisitionOriginal] = []
   let decisions : FixedArray[@authorization.DispatchAuthorization?] = FixedArray::make(
     count,
@@ -303,7 +245,7 @@ async fn NativeLocalJournalCapture::authorize_source_plan(
     let tuple = tuples[index]
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
       is Some(coordinates) &&
-      make(index, coordinates, tuple) is Some(source) else {
+      plan.acquisition_original(index, coordinates, tuple) is Some(source) else {
       return Err(unavailable)
     }
     originals.push(source)

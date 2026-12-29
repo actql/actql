@@ -32,8 +32,7 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
   request : @run_host.ClientRequestIdentity,
   compiled : @run_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  managed_root : String?,
-  site_readers : @local_host.NativeLocalRequestSourceReaders?,
+  readers : @local_host.NativeLocalRequestSourceReaders?,
 ) -> @local_host.NativeLocalModelModule raise ClientStop {
   let (providers, component_factory, components_factory) = model.plan.managed_provider_factories(
     () => business.model_work,
@@ -53,12 +52,11 @@ fn LocalCommandBusinessPreparation::prepare_model_module(
         definition,
         model.plan.compilation,
         sources,
-        managed_root,
         self.installed_contracts,
         providers,
         component_factory,
         components_factory,
-        site_readers~,
+        readers~,
       )
       FileModelModule(selected)
     }
@@ -109,28 +107,17 @@ fn LocalCommandBusinessPreparation::prepare_model_run(
     business.model_run is None else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let managed_root = if self.resident_source is Some(_) {
-    local_host_result(self.capture.managed_root_path_in_original_read())
-  } else {
-    None
-  }
-  let site_readers = if self.model_source is Some(SiteModelSource(site)) {
-    Some(
-      business.file.request_source_readers(
-        Some(self.configuration.sources),
-        self.capture,
-        Some(site),
-        declarations=business.file.declared_sources(),
-      ),
-    )
-  } else {
-    None
-  }
+  let readers = local_host_result(
+    business.file.model_request_readers(
+      self.model_source,
+      Some(self.configuration.sources),
+      self.capture,
+    ),
+  )
   self.original.with_business_request(self.capture, () => {
     let count = model.plan.graphs.length()
     let selected = self.prepare_model_module(
-      business, parent, input, model, request, compiled, definition, managed_root,
-      site_readers,
+      business, parent, input, model, request, compiled, definition, readers,
     )
     let requirements = match selected {
       SourceFreeModelModule(original) =>

@@ -448,7 +448,7 @@ fn NativeLocalJournalCapture::read_adopted_source_material(
     return Ok(None)
   }
   let count = source.originals.fold(init=0, (count, original) => {
-    if original is HttpsSite(selection) {
+    if original.site is Some(selection) {
       count + selection.sites.length()
     } else {
       count
@@ -470,7 +470,7 @@ fn NativeLocalJournalCapture::read_adopted_source_material(
   }
   let sites = Array(capacity=count)
   for original in source.originals {
-    if original is HttpsSite(selection) {
+    if original.site is Some(selection) {
       for selected in selection.sites {
         match self.selected_configuration_in_original_read(selected.site_file) {
           Err(issue) => return Err(issue)

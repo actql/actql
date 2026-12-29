@@ -1014,7 +1014,7 @@ async test "adopted Source answer binds the original acquisition and rechecks th
       let policy = capture
         .bind_configured_https_write_policy_in_original_read(write)
         .unwrap()
-      let before_selection = capture.resident_sources_allowed_before_selection(
+      let before_selection = capture.source_refs_allowed_before_selection(
         policy, prepared,
       )
       let source_decision = write.source_decision().unwrap()

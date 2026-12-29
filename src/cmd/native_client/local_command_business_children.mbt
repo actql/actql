@@ -356,7 +356,6 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
     }
   }
   @local_host.close_original_local_run_work(
-    business.resident,
     business.file,
     business.values_work,
     business.values_failure,

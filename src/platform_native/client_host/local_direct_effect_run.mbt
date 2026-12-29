@@ -643,44 +643,55 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
   progress : () -> Unit raise Error,
 ) -> (String, String, NativeLocalRelationOriginalAccess?) raise Error {
   let started = (ports.clock)()
-  if !self.acquisition.catalog_queries.is_empty() {
-    let (_, connection) = policy.subjects()
-    self.capture_catalog_sources(
-      run,
-      operation,
-      start,
-      policy,
-      namespace_id,
-      connection,
-      authorize,
-      () => self.read_lifetime.is_live() && (ports.owner_current)(),
-    )
-    return (started, (ports.clock)(), None)
-  }
+  let queries = self.acquisition.catalog_queries
   let site = self.acquisition.registered_site
   let files = self.first._retained_sources
-  let access = if site is Some(_) || !files.is_empty() {
-    guard operation.registered_effect_original_access(
-        start,
-        policy,
-        self.first.definition,
-      )
-      is Some(base) else {
-      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-    }
-    let sources = site.map(value => value.sources).unwrap_or([])
-    Some({ base, source: RegisteredEffectSources(sources), })
-  } else {
-    None
-  }
   let site_count = site.map(port => port.sources.length()).unwrap_or(0)
+  let count = files.length() + site_count + queries.length()
+  if count == 0 && site is None {
+    return (started, (ports.clock)(), None)
+  }
+  guard operation.registered_effect_original_access(
+      start,
+      policy,
+      self.first.definition,
+    )
+    is Some(base) else {
+    if !queries.is_empty() {
+      raise NativeLocalDirectFileEffectIssue::Unavailable
+    }
+    raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+  }
+  let sources = site.map(value => value.sources).unwrap_or([])
+  let access = { base, source: RegisteredEffectSources(sources), }
   let stopped = Ref(false)
   let mut file_index = 0
   let mut site_index = 0
-  let count = files.length() + site_count
   for slot in 0..<count {
-    guard access is Some(access) else {
-      raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+    let ledger = match
+      @local.installed_effect_source_acquisition_ledger(
+        run,
+        self._retained_prepared,
+        self.first.request,
+      ) {
+      Ok(value) => value
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
+    }
+    if queries.get(slot) is Some(query) {
+      self.capture_borrowed_query(
+        run,
+        operation,
+        start,
+        base,
+        ledger,
+        slot,
+        query,
+        namespace_id,
+        () => self.read_lifetime.is_live() && (ports.owner_current)(),
+      )
+      let (_, connection) = policy.subjects()
+      authorize(connection, query.source_ref)
+      continue
     }
     if files.get(file_index) is Some(file) && file._retained_slot == slot {
       let view = match file._retained_reader {
@@ -716,6 +727,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
         operation,
         start,
         access,
+        ledger,
         namespace_id,
         { sources: [source], site: file._retained_site, live: current, },
         source,
@@ -737,6 +749,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
         operation,
         start,
         access,
+        ledger,
         namespace_id,
         site,
         source,
@@ -747,7 +760,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
       site_index += 1
     }
   }
-  (started, (ports.clock)(), if site is Some(_) { access } else { None })
+  (started, (ports.clock)(), if site is Some(_) { Some(access) } else { None })
 }
 
 ///|

@@ -33,12 +33,10 @@ test "cancellation while failed Source cleanup is pending retains the original f
     "source-read-failed",
     () => acknowledged.val,
   ).unwrap()
-  let resident = NativeLocalResidentSourceRun::new()
-  resident.opening_failure = Some(cleanup)
   let file = NativeLocalFileRun::new()
+  file.failure = Some(relation_file_work_failure(Open(Unavailable, cleanup)))
   let return_work = () => {
     close_original_local_run_work(
-      resident,
       file,
       None,
       None,
@@ -60,7 +58,9 @@ test "cancellation while failed Source cleanup is pending retains the original f
   // Keep the accepted cancellation as the stop request while the original
   // failure still owns its outstanding physical return.
   assert_true(return_work() is Err(_))
-  let pending = resident.opening_failure.unwrap()
+  guard file.failure.unwrap().issue() is Open(_, pending) else {
+    fail("lost physical cleanup")
+  }
   assert_true(physical_equal(pending, cleanup))
   assert_eq(
     @remote_output.native_remote_standard_input_failure_code(pending),
@@ -80,7 +80,7 @@ test "cancellation while failed Source cleanup is pending retains the original f
 
   acknowledged.val = true
   return_work().unwrap()
-  assert_true(resident.opening_failure is None)
+  assert_true(file.failure is None)
   assert_false(
     @remote_output.native_remote_standard_input_failure_cleanup_pending(cleanup),
   )

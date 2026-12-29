@@ -105,10 +105,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   defer native_file_capacity_observation(ledger, 1, 0, 0L, 0L, 0L, 0L)
   let reads : Array[@local.ClientInstalledSourceRead] = []
   let restored = []
-  let catalog_reads : FixedArray[@resident.ResidentOpenedSourceInput?]? = match
+  let borrowed_reads : FixedArray[@resident.ResidentOpenedSourceInput?]? = match
     access.source {
     ManagedRelationFiles(_, inputs) if inputs.any(input => {
-        input.physical is CatalogQuery(_)
+        input.borrowed is Some(_)
       }) => Some(FixedArray::make(count, None))
     _ => None
   }
@@ -141,7 +141,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   }
   let request = access.base.request
   let keyed = if access.source is ManagedRelationFiles(_, sources) &&
-    sources.get(0) is Some({ physical: SiteRow(_, _, _, Some(plan)), .. }) {
+    sources.get(0) is Some({ row: Some({ keyed: Some(plan), .. }), .. }) {
     guard keyed_publisher is Some(publisher) else {
       return refuse(FileWorkSourceBinding)
     }
@@ -255,27 +255,26 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     (match access.source {
       ManagedRelationFiles(_, inputs) =>
         inputs.all(input => {
-          match input.physical {
-            SiteRow(_, authority, site, None) =>
-              authority.file_locator is Some(_) ||
-              (
-                project_file_site is Some(original) &&
-                physical_equal(site, original)
-              )
-            SiteRow(_, _, _, Some(_)) | CatalogQuery(_) => false
-          }
+          input.row is Some({ authority, site, keyed: None, .. }) &&
+          (
+            authority.file_locator is Some(_) ||
+            (
+              project_file_site is Some(original) &&
+              physical_equal(site, original)
+            )
+          )
         })
       ManagedWholeRelationFiles(_, inputs) =>
         inputs.all(input => {
-          match input.physical {
-            SiteInput(_, authority, read, _) =>
-              authority.file_locator is Some(_) ||
-              (
-                project_file_site is Some(original) &&
-                physical_equal(read, original.read)
-              )
-            CatalogInput(_) | CapturedCatalogInput(_, _) => false
-          }
+          input.authority is Some(authority) &&
+          (
+            authority.file_locator is Some(_) ||
+            (
+              project_file_site is Some(original) &&
+              input.read is Some(read) &&
+              physical_equal(read, original.read)
+            )
+          )
         })
       _ => false
     })
@@ -351,19 +350,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     .map(_ => (usage, completed))
     .map_err(issue => OriginalOperation(issue))
   }
-  let read_catalog = async fn(
-    binding : NativeLocalResidentWholeSource,
-    capacity : @local.ClientInstalledWholeSourceCapacity,
-    occurrence : Int32,
-    original : @local.ClientInstalledManagedRun,
-    ledger : @resources.Ledger,
-    current : () -> Bool,
-  ) noraise {
-    binding.read(
-      capacity, prepared, request, occurrence, original, ledger, reads, current,
-      yield_turn,
-    )
-  }
   let mut acquisition_failure : (
     NativeClientSourceWorkIssue,
     NativeLocalSourceReadFailure?,
@@ -377,7 +363,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     ledger : @resources.Ledger,
   ) noraise {
     let requested = (source, current) => {
-      let scope = access.source_read_scope(retain_source_credential)
+      let scope = access.source_read_scope(
+        retain_source_credential,
+        whole=Some((reads, yield_turn)),
+      )
       let http = scope.values_http_access(start, current)
       NativeLocalSiteReadRequest::{
         source,
@@ -391,51 +380,73 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         read_scope: scope,
       }
     }
-    let read : (async (() -> Bool) -> NativeLocalSiteReadOutcome noraise)? = match
-      access.source {
+    guard start is FirstValuesStart(first) &&
+      access.require_execution_current(first) is Ok(_) else {
+      return Err(@local.Fenced)
+    }
+    let current = () => access.require_execution_current(first) is Ok(_)
+    let index = slot.occurrence
+    let observed = match access.source {
       ManagedRelationFiles(_, inputs) =>
-        match inputs[slot.occurrence].physical {
-          SiteRow(source, _, site, _) =>
-            Some(current => (site.read)(requested(source, current)))
-          CatalogQuery(_) => None
+        match inputs[index].borrowed {
+          None => {
+            guard inputs[index].row is Some(row) else {
+              return Err(@local.Fenced)
+            }
+            (row.site.read)(requested(row.source_ref, current))
+          }
+          Some(input) => {
+            guard borrowed_reads is Some(received) && received[index] is None else {
+              return Err(@local.Fenced)
+            }
+            let read = input.original.acquisition(
+              ledger,
+              occurrence + "-catalog-" + index.to_string(),
+              current,
+            )
+            match (input.acquire)(read) {
+              Err((issue, close)) => {
+                retain_physical_child(close)
+                acquisition_failure = Some((Work(issue), None))
+                return Err(@local.Fenced)
+              }
+              Ok(opened) => {
+                retain_physical_child(() => {
+                  opened.release_borrowed_capture(ledger)
+                })
+                guard opened.original_capture(ledger)
+                  is Ok((task, capture, holding)) &&
+                  task == slot.task else {
+                  acquisition_failure = Some((FileWorkSourceBinding, None))
+                  return Err(@local.Fenced)
+                }
+                received[index] = Some(opened)
+                return Ok(
+                  @local.BorrowedInput(
+                    input.original.requirement(),
+                    capture,
+                    holding,
+                  ),
+                )
+              }
+            }
+          }
         }
       ManagedWholeRelationFiles(_, inputs) => {
-        let input = inputs[slot.occurrence]
-        match input.physical {
-          SiteInput(source, _, read, _) =>
-            Some(current => read(requested(source, current)))
-          CatalogInput(binding) =>
-            Some(current => {
-              read_catalog(
-                binding,
-                input.capacity,
-                slot.occurrence,
-                original,
-                ledger,
-                current,
-              )
-            })
-          CapturedCatalogInput(_, _) => None
-        }
+        let input = inputs[index]
+        guard input.read is Some(read) else { return Err(@local.Fenced) }
+        read(requested(input.source_ref, current))
       }
-      _ => None
+      _ => return Err(@local.Fenced)
     }
-    if read is Some(read) {
-      guard start is FirstValuesStart(first) &&
-        access.require_execution_current(first) is Ok(_) else {
-        return Err(@local.Fenced)
-      }
-      let observed = read(() => access.require_execution_current(first) is Ok(_))
-      retain_physical_child(observed.close)
-      guard observed.capture is Some(capture) else {
-        acquisition_failure = Some(
-          (site_read_work_issue(observed.failure), observed.failure),
-        )
-        return Err(@local.Fenced)
-      }
-      return Ok(capture)
+    retain_physical_child(observed.close)
+    guard observed.capture is Some(capture) else {
+      acquisition_failure = Some(
+        (site_read_work_issue(observed.failure), observed.failure),
+      )
+      return Err(@local.Fenced)
     }
-    Err(@local.Fenced)
+    Ok(@local.OriginalRows(capture))
   }
   let captured_inputs : Array[@execution_query.CapturedInputSource] = []
   let pre_captured_rows : Array[@rows.RowSourceCapture] = []
@@ -481,7 +492,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         return refuse(FileWorkSourceBinding)
       }
       match acquire_task(slot, managed, ledger) {
-        Ok(capture) => pre_captured_rows.push(capture)
+        Ok(OriginalRows(capture)) => pre_captured_rows.push(capture)
+        Ok(BorrowedInput(_, _, _)) => return refuse(FileWorkSourceBinding)
         Err(_) => {
           let (issue, diagnostic) = acquisition_failure.unwrap_or(
             (NeedsOriginalReconciliation, None),
@@ -495,45 +507,25 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       Ok(value) => Some(value)
     }
   } else if model_graphs is Some(_) {
-    guard access.source is ManagedWholeRelationFiles(_, inputs) else {
+    guard access.source is ManagedWholeRelationFiles(_, _) else {
       return refuse(Configuration)
     }
     for index in 0..<count {
-      let input = inputs[index]
-      let capture = match input.physical {
-        CatalogInput(binding) if start is FirstValuesStart(first) => {
-          let observed = read_catalog(
-            binding,
-            input.capacity,
-            index,
-            managed,
-            ledger,
-            () => access.require_execution_current(first) is Ok(_),
+      guard @local.installed_whole_source_slot(
+          managed, request, prepared, index,
+        )
+        is Some(slot) else {
+        return refuse(FileWorkSourceBinding)
+      }
+      let capture = match acquire_task(slot, managed, ledger) {
+        Ok(OriginalRows(capture)) => capture
+        Ok(BorrowedInput(_, _, _)) => return refuse(FileWorkSourceBinding)
+        Err(_) => {
+          let (issue, diagnostic) = acquisition_failure.unwrap_or(
+            (NeedsOriginalReconciliation, None),
           )
-          retain_physical_child(observed.close)
-          guard observed.capture is Some(capture) else {
-            return refuse_after_start(Configuration, observed.failure, true)
-          }
-          capture
+          return refuse_after_start(issue, diagnostic, true)
         }
-        SiteInput(_, _, _, _) => {
-          guard @local.installed_whole_source_slot(
-              managed, request, prepared, index,
-            )
-            is Some(slot) else {
-            return refuse(FileWorkSourceBinding)
-          }
-          match acquire_task(slot, managed, ledger) {
-            Ok(capture) => capture
-            Err(_) => {
-              let (issue, diagnostic) = acquisition_failure.unwrap_or(
-                (NeedsOriginalReconciliation, None),
-              )
-              return refuse_after_start(issue, diagnostic, true)
-            }
-          }
-        }
-        _ => return refuse(FileWorkSourceBinding)
       }
       match @rows.row_capture_source(capture) {
         Err(issue) => return refuse(CaptureIdentity(issue))
@@ -613,8 +605,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }
       return Ok(RowCapture(capture))
     }
-    if catalog_reads is Some(received) && received[index] is Some(capture) {
-      return Ok(CatalogCapture(capture))
+    if borrowed_reads is Some(received) && received[index] is Some(capture) {
+      return Ok(BorrowedCapture(capture))
     }
     guard @local.installed_pending_source_capture_original(managed, index)
       is Some(capture) else {
@@ -816,50 +808,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     snapshots.map(ports => (ports.1)()).unwrap_or(true) &&
     retire.map(close => close()).unwrap_or(true)
   })
-  let catalog_query = match (catalog_reads, access.source) {
-    (Some(received), ManagedRelationFiles(_, inputs)) =>
-      Some(index => {
-        guard inputs[index].physical is CatalogQuery(input) else { return None }
-        Some(async fn(
-          slot : @local.ClientInstalledPendingSourceSlot,
-          ledger : @resources.Ledger,
-        ) noraise {
-          guard slot.occurrence == index &&
-            start is FirstValuesStart(first) &&
-            received[index] is None else {
-            return Err(@local.Fenced)
-          }
-          let current = () => access.require_execution_current(first) is Ok(_)
-          guard current() else { return Err(@local.Fenced) }
-          let read = input.acquisition(
-            ledger,
-            occurrence + "-catalog-" + slot.occurrence.to_string(),
-            current,
-          )
-          match read.acquire_cooperative() {
-            Err((issue, close)) => {
-              retain_physical_child(close)
-              acquisition_failure = Some((Work(issue), None))
-              Err(@local.Fenced)
-            }
-            Ok(opened) => {
-              retain_physical_child(() => {
-                opened.release_borrowed_capture(ledger)
-              })
-              guard opened.original_capture(ledger)
-                is Ok((task, capture, holding)) &&
-                task == slot.task else {
-                acquisition_failure = Some((FileWorkSourceBinding, None))
-                return Err(@local.Fenced)
-              }
-              received[index] = Some(opened)
-              Ok((input.requirement(), capture, holding))
-            }
-          }
-        })
-      })
-    _ => None
-  }
   let refuse_capture = (issue : @local.ClientInstalledPendingCaptureIssue) => {
     let original = match issue {
       PendingCapturePlan | PendingCaptureRead =>
@@ -1003,7 +951,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       },
       (slot, original, ledger) => acquire_task(slot, original, ledger),
       refuse_capture,
-      catalog_query~,
       capture_received=Some(capture_received),
       cleanup_ready~,
       on_first_compute_yield~,
@@ -1143,6 +1090,11 @@ fn original_source_compute_refusal(
         None if physical.is_missing_task_offer() => Some(ComputeUnsupported)
         None => physical.search_refusal().bind(source_compute_search_limit)
       }
+    Work(_) =>
+      match source_compute_import_limit(issue) {
+        Some(_) as refusal => refusal
+        None => resident_source_search_limit(issue)
+      }
     _ => None
   }
 }
@@ -1155,6 +1107,9 @@ fn original_source_compute_failed(
   issue : NativeClientSourceWorkIssue,
   primary : (Int32, @strategy.RunIssue)?,
 ) -> Bool {
+  if resident_source_compute_data_rejected(issue) {
+    return true
+  }
   if issue is LocalExecution(Compute(@native_engine.Strategy(physical))) {
     return physical.is_data_rejection()
   }

@@ -891,7 +891,7 @@ async fn check_whole_source_publication_fixture(
           return Err(UnsupportedGraph)
         }
         acquired.push((task, occurrence, subject.stage, subject.input))
-        Ok(capture)
+        Ok(OriginalRows(capture))
       },
       _ => MissingOutput,
     ).unwrap()

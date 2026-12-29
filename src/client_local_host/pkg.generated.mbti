@@ -1494,7 +1494,7 @@ pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun,
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
 
-pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[@client_row_source_host.RowSourceCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed? : ClientInstalledPendingKeyedInput?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, catalog_query? : ((Int32) -> (async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise)?)?, compute? : LocalCapturedCompute?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn prepare_installed_pending_source_scope(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, async (ClientInstalledPendingSourceSlot, ClientInstalledManagedRun, @physical_resources.Ledger) -> Result[ClientInstalledPendingCapture, LocalValuesExecutionIssue] noraise, (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue, capture_received? : (() -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, on_first_compute_yield? : (() -> Unit)?, keyed? : ClientInstalledPendingKeyedInput?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, select_placed? : ((Int32, @physical_cost.DurationEstimate?) -> Result[InstalledPlacedValuesTask?, LocalValuesExecutionIssue])?, observe_placed? : (async (Int32) -> Unit noraise)?, compute? : LocalCapturedCompute?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn prepare_installed_row_create_mapping(@client_row_source_host.RowDeclaration, String, String, Array[@client_row_source_host.RowMappingSource], (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowMapping, InstalledHttpSourceInstallationIssue]
 
@@ -2665,6 +2665,11 @@ pub(all) enum ClientInstalledOriginalSourceRead {
   OriginalQueryRead(ClientInstalledSourceRead, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, ClientInstalledCaptureCapacity)
   OriginalWholeRead(ClientInstalledSourceRead, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, ClientInstalledWholeSourceCapacity)
   SourceOccurrenceMismatch
+}
+
+pub(all) enum ClientInstalledPendingCapture {
+  OriginalRows(@client_row_source_host.RowSourceCapture)
+  BorrowedInput(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding)
 }
 
 pub(all) enum ClientInstalledPendingCaptureIssue {
@@ -4265,8 +4270,6 @@ pub type ClientInstalledCaptureInventory = (ClientInstalledCapturePlanSources, A
 pub type ClientInstalledCapturePlanInvocation = (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)
 
 pub type ClientInstalledCaptureRun = (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)
-
-pub type ClientInstalledCatalogQueryRead = async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise
 
 pub type InstalledHttpAsyncQueryRecord = (InstalledHttpAsyncQueryObservation) -> Bool
 

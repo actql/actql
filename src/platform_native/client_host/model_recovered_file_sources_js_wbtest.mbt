@@ -122,7 +122,7 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
   )
   let environment = source_policy_environment()
   let first = sources.originals[0]
-  guard first is HttpsSite(site) else { fail("expected Site") }
+  guard first.site is Some(site) else { fail("expected Site") }
   with_funded_adoption_settings(path, sources, true, (journal, issue) => {
     check_funded_adoption_settings_read(journal, issue, originals)
     let (admitted, duplicate, changed) = journal
@@ -141,7 +141,10 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
         sources.originals.push(first)
         let duplicate = select()
         ignore(sources.originals.pop())
-        sources.originals[0] = HttpsSite({ ..site, body: b"{}", })
+        sources.originals[0] = NativeLocalSourceInstallation::from_site({
+          ..site,
+          body: b"{}",
+        })
         let changed = select()
         sources.originals[0] = first
         (admitted, duplicate, changed)

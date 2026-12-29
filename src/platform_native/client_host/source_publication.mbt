@@ -196,88 +196,6 @@ fn original_source_result_contexts(
 }
 
 ///|
-/// Prepare the completed Local Source Work through its original publisher.
-/// Each original is retained before the next step can fail.
-pub fn NativeClientSourceWork::prepare_local_publication(
-  self : NativeClientSourceWork,
-  publisher : NativeLocalPublisherBinding,
-  terminal : NativeAtomicValuesTerminal,
-  original_retention : @publication.PublicationContract,
-  generations : ArrayView[String],
-  max_payload_bytes : Int64,
-  authoring : @publication.RunEvidenceValue,
-  intent : @native_publication.NativeRunPublicationIntent,
-  occurrence : @native_publication.NativeRunPublicationOccurrence,
-  limits : @host.PublicationOutputExportLimits,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  retain : (NativeLocalValuesPublicationStage) -> Unit,
-) -> Result[
-  @native_publication.NativePreparedCapturedRunPublication,
-  NativeLocalSourceSavePreparationIssue,
-] {
-  let original = match
-    self.publication_original(limits, max_wire_bytes, max_nodes, max_depth) {
-    Ok(value) => value
-    Err(issue) => return Err(ResultContexts(Work(issue)))
-  }
-  let results = match
-    original_source_result_contexts(
-      self.compiled,
-      self.definition,
-      original_retention,
-      original.data_policy_cid,
-      // The retained Result contexts expose a mutable array to the caller.
-      // Keep the captured originals independent for the binding check.
-      original.input_relation_cids.copy(),
-      intent,
-      generations,
-      max_payload_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(ResultContexts(issue))
-  }
-  retain(ResultContexts(results))
-  guard self.original_entry is Some(entry) else {
-    return Err(
-      PublicationService(Service(@native_publication.InvalidConfiguration)),
-    )
-  }
-  let service = match
-    entry.install_publication_service(
-      self, publisher, terminal, max_wire_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationService(issue))
-  }
-  retain(RetainedService(service))
-  let normalization = match self.original_publication_normalization() {
-    Ok(value) => value
-    Err(issue) => return Err(Prepare(issue))
-  }
-  match
-    self.prepare_publication_from(
-      service,
-      results,
-      normalization,
-      authoring,
-      intent,
-      occurrence,
-      limits,
-      () => Ok(original),
-    ) {
-    Ok(value) => {
-      retain(PreparedSave(value))
-      Ok(value)
-    }
-    Err(Publication(Publication(PrepareCleanup(_, _) as failure))) =>
-      Err(Prepare(CapturedPublication(failure)))
-    Err(issue) => Err(Prepare(issue))
-  }
-}
-
-///|
 /// Publish the installed Local profile using its retained original audit.
 /// Neither arbitrary journal bytes nor a journal from another preparation can
 /// enter this boundary. Opening the profile already checked the audit before
@@ -348,7 +266,7 @@ pub fn NativeClientSourceWork::install_publication_service(
   @native_publication.NativeRunPublicationService,
   NativeClientSourcePublicationIssue,
 ] {
-  if self.original_entry is Some(_) || store.uses_combined_publication() {
+  if store.uses_combined_publication() {
     return Err(Service(@native_publication.InvalidConfiguration))
   }
   install_native_client_work_publication_service(
@@ -364,73 +282,6 @@ pub fn NativeClientSourceWork::install_publication_service(
     max_nodes,
     max_depth,
     request_authorize~,
-  ).map_err(native_source_publication_service_issue)
-}
-
-///|
-/// Install publication for this exact captured Source Work. The original
-/// Journal owns both the current Source checks and the combined Store Write.
-fn NativeLocalResidentSourceEntry::install_publication_service(
-  self : Self,
-  work : NativeClientSourceWork,
-  publisher : NativeLocalPublisherBinding,
-  terminal : NativeAtomicValuesTerminal,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  @native_publication.NativeRunPublicationService,
-  NativeClientSourcePublicationIssue,
-] {
-  let access = self.original
-  let store = publisher.store
-  guard work.original_entry is Some(entry) &&
-    physical_equal(entry, self) &&
-    physical_equal(terminal.publisher, publisher) &&
-    physical_equal(access.host, publisher.authority.host) &&
-    publisher.operation is Some(operation) &&
-    physical_equal(access.operation.receiver, operation.receiver) &&
-    @host.client_request_identity_relation(access.request, publisher.request)
-    is @host.SameRequest &&
-    @publication.publication_contract_identity(self.definition) ==
-    @publication.publication_contract_identity(publisher.definition) &&
-    store.uses_combined_publication() else {
-    return Err(Service(@native_publication.InvalidConfiguration))
-  }
-  let source = NativeLocalWorkSourceOriginal::ResidentSourceRefs(self.sources)
-  install_native_client_work_publication_service(
-    access.host.journal,
-    access.request,
-    self.definition,
-    work.current_authorization,
-    () => work.require_current(),
-    store,
-    publisher.namespace_id,
-    _ => publisher.current(),
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    original_host=Some(access.host),
-    original_operation=Some(access.operation),
-    request_authorize=Some((context, facts) => {
-      publisher.authorize_request(context, facts)
-    }),
-    bind_original=Some(binding => {
-      access
-      .bind_publication(binding, source~)
-      .map_err(issue => NativeClientSourceWorkIssue::OriginalOperation(issue))
-    }),
-    fence_original=Some((binding, independent, borrowed) => {
-      access.fence_publication(
-        self.definition,
-        binding,
-        independent,
-        borrowed,
-        atomic_publication=true,
-        terminal=Some(terminal),
-        source~,
-      )
-    }),
   ).map_err(native_source_publication_service_issue)
 }
 
@@ -546,21 +397,7 @@ fn NativeClientSourceWork::prepare_publication_from(
   }
   self.owner
   .prepare_result_publication(
-    service,
-    context,
-    results,
-    intent,
-    occurrence,
-    limits,
-    managed_result=if self.captured_outputs is Some(_) {
-      Some(result => {
-        self
-        .prepare_managed_result_export(limits, result)
-        .map_err(issue => @resident.ManagedOutput(issue))
-      })
-    } else {
-      None
-    },
+    service, context, results, intent, occurrence, limits,
   )
   .map_err(issue => Publication(issue))
 }

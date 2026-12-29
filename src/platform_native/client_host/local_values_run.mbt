@@ -176,7 +176,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
     String,
     @checkpoint.ReviewerAuthority,
   ) -> Result[Unit, Failure],
-  resident : Bool,
+  check_source_refs : Bool,
   allow_source_delegation~ : Bool = false,
   file~ : NativeLocalFileRun? = None,
 ) -> Result[NativeLocalCompiledAdmission?, Failure] {
@@ -375,9 +375,9 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
     definition,
     retention,
   }
-  if resident && reopened is None {
+  if check_source_refs && reopened is None {
     let access = self
-      .resident_sources_allowed_before_selection(
+      .source_refs_allowed_before_selection(
         policy,
         prepared,
         allow_source_delegation~,
@@ -585,7 +585,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
     @host.ClientSourceDelegationOriginal?,
   ) -> Result[Work, Failure],
   special : NativeLocalSpecialRun[Output, Failure]?,
-  resident~ : Array[NativeLocalCooperativeResidentSourceInstallation]?,
+  check_source_refs~ : Bool,
   resident_model_source~ : Bool,
   file~ : NativeLocalFileRun?,
 ) -> Result[NativeLocalPreparedRun[Output, Work], Failure] noraise {
@@ -628,7 +628,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   let infer_materials = special
     .bind(original => original.infer_materials)
     .unwrap_or(() => None)
-  let delegation = if resident is Some(_) ||
+  let delegation = if check_source_refs ||
     (
       file is Some(_) &&
       self.retained_operator_settings() is Some((settings, _, _)) &&
@@ -704,7 +704,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
           },
         )
       },
-      resident is Some(_) || resident_model_source,
+      check_source_refs || resident_model_source,
       file~,
       allow_source_delegation=delegation is Some(_),
     ) {
@@ -722,7 +722,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
           selection.request,
           original.run.definition,
           managed,
-          resident,
+          check_source_refs,
           file.bind(original => original.prepared_sources()),
         ) {
         Ok(value) => value
@@ -907,20 +907,6 @@ pub(all) struct NativeLocalValuesWorkInputs[Failure] {
 }
 
 ///|
-/// The installed Source capability supplies physical work and retains its handles.
-pub(all) struct NativeLocalResidentWorkInputs[Failure] {
-  prepare : (
-    NativeLocalValuesRunDefinition,
-    NativeLocalStoreOperation,
-    @publication_store.Store,
-    @host.ClientSourceDelegationOriginal?,
-  ) -> Result[NativeLocalResidentSourceEntry, Failure]
-  installations : Array[NativeLocalCooperativeResidentSourceInstallation]
-  compute : @resident.ResidentCooperativeCompute?
-  original : NativeLocalResidentSourceRun
-}
-
-///|
 pub(all) struct NativeLocalFileWorkInputs[Failure] {
   stop : (() -> Unit)?
   yield_turn : async () -> Bool noraise
@@ -935,7 +921,7 @@ pub(all) struct NativeLocalFileWorkInputs[Failure] {
 ///|
 pub(all) struct NativeLocalPureRunInputs[Failure] {
   values : NativeLocalValuesWorkInputs[Failure]?
-  resident : NativeLocalResidentWorkInputs[Failure]?
+  check_source_refs : Bool
   file : NativeLocalFileWorkInputs[Failure]?
 }
 
@@ -1007,8 +993,10 @@ pub(all) struct NativeLocalSubmissionProfile {
 ///|
 pub enum NativeLocalInstalledPureInputs {
   Values(@local.ClientLocalRequirements)
-  Resident(NativeLocalResidentSourceSettingsOriginal)
-  Sources(@host.ClientLocalNormalization)
+  Sources(
+    @host.ClientLocalNormalization,
+    NativeLocalResidentSourceSettingsOriginal?,
+  )
   Model(NativeLocalModelSource?)
   TerminalContent(@host.ClientLocalNormalization)
 }
@@ -1028,7 +1016,7 @@ pub fn NativeLocalInstalledPureInputs::profile(
     Values(_) => { source_free: true, special: false, }
     Model(file) => { source_free: file is None, special: true, }
     TerminalContent(_) => { source_free: true, special: true, }
-    Resident(_) | Sources(_) => { source_free: false, special: false, }
+    Sources(_, _) => { source_free: false, special: false, }
   }
 }
 
@@ -1077,7 +1065,7 @@ fn select_native_local_source_inputs(
         })
       ) {
       if !model {
-        return Some(Sources(normalization))
+        return Some(Sources(normalization, None))
       }
       if site is Some(original) &&
         installed_site_supplies_model_input(original, prepared) {
@@ -1106,7 +1094,11 @@ fn select_native_local_source_inputs(
       @resident.resident_source_compute_shape_supported(prepared) ||
       native_local_terminal_serialization_occurrence(prepared) is Some(_)
     ) {
-    return Some(Resident(original))
+    guard @host.prepared_client_local_normalization_original(prepared)
+      is Some(checked) else {
+      return None
+    }
+    return Some(Sources(checked, Some(original)))
   }
   None
 }
@@ -1186,10 +1178,6 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
 ///|
 priv enum NativeLocalRunWork[Output, Failure] {
   Values(NativeLocalValuesWorkInputs[Failure])
-  Resident(
-    NativeLocalResidentSourceEntry,
-    NativeLocalResidentWorkInputs[Failure],
-  )
   File(
     NativeLocalFileWorkInputs[Failure],
     @host.ClientSourceDelegationOriginal?,
@@ -1230,18 +1218,12 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       },
     )
   } else if has_sources {
-    let prepare = (run, operation, store, source_delegation) => {
-      if inputs.file is Some(file) &&
-        file.original.prepared_sources() is Some(sources) &&
-        (source_delegation is None || !sources.catalog_queries()) {
-        return Ok(NativeLocalRunWork::File(file, source_delegation))
-      }
-      guard inputs.resident is Some(resident) else {
+    let prepare = (_, _, _, source_delegation) => {
+      guard inputs.file is Some(file) &&
+        file.original.prepared_sources() is Some(_) else {
         return Err((ports.refuse)(Publication(SourceGeometry)))
       }
-      (resident.prepare)(run, operation, store, source_delegation).map(entry => {
-        NativeLocalRunWork::Resident(entry, resident)
-      })
+      Ok(NativeLocalRunWork::File(file, source_delegation))
     }
     (NativeLocalCompiledRunPolicy::Source, prepare)
   } else {
@@ -1264,11 +1246,8 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       ports,
       prepare,
       special,
-      resident=if @host.prepared_client_acquisition_count(prepared) > 0 {
-        inputs.resident.map(source => source.installations)
-      } else {
-        None
-      },
+      check_source_refs=inputs.check_source_refs &&
+        @host.prepared_client_acquisition_count(prepared) > 0,
       resident_model_source~,
       file=if has_sources && special is None {
         inputs.file.map(value => value.original)
@@ -1321,33 +1300,6 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
         yield_turn=values_yield_turn,
         observe_values_failure~,
       )
-    Resident(entry, source) => {
-      let authoring = match ports.authoring_evidence(prepared) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      self
-      .publish_original_resident_source(
-        entry,
-        run,
-        operation,
-        store,
-        publisher,
-        selection.original.reference,
-        selection.result_payload_bytes,
-        selection.attempt,
-        authoring,
-        () => ports.publication_time(),
-        source.compute,
-        source.original,
-        ports.retain,
-        values_yield_turn.unwrap_or(() => true),
-      )
-      .map(pair => {
-        (pair.0, pair.1.map(issue => (ports.refuse)(Publication(issue))))
-      })
-      .map_err(issue => (ports.refuse)(Publication(issue)))
-    }
     File(file, delegation) => {
       let authoring = match ports.authoring_evidence(prepared) {
         Ok(value) => value

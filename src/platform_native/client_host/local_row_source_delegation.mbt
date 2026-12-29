@@ -57,10 +57,10 @@ fn NativeLocalManagedFileSources::work_source(
 }
 
 ///|
-fn NativeLocalManagedFileSources::catalog_queries(self : Self) -> Bool {
+fn NativeLocalManagedFileSources::borrows_all_inputs(self : Self) -> Bool {
   self is Query(inputs) &&
   !inputs.is_empty() &&
-  inputs.all(input => input.physical is CatalogQuery(_))
+  inputs.all(input => input.borrowed is Some(_))
 }
 
 ///|
@@ -83,6 +83,55 @@ fn NativeLocalAdoptionSession::selected_row_reads(
 }
 
 ///|
+/// Before both the answer and the first start, borrow the exact preparation
+/// that owns every slot. A mixed or keyed input cannot borrow an answer for
+/// a different acquisition.
+fn NativeLocalManagedFileSources::decision_plan(
+  self : Self,
+  session : NativeLocalAdoptionSession,
+  managed : @local.ClientInstalledManagedRun,
+  prepared : @host.PreparedClientProgram,
+  request : @host.ClientRequestIdentity,
+  reference_checks : Bool,
+) -> NativeLocalSourceDecisionPlan {
+  let held_plan = if reference_checks && self.borrows_all_inputs() {
+    @local.installed_managed_catalog_query_plan_original(
+      managed, prepared, request,
+    )
+  } else {
+    None
+  }
+  { rows: self, bindings: session.selected_row_reads(), held_plan, }
+}
+
+///|
+fn NativeLocalSourceDecisionPlan::acquisition_original(
+  self : Self,
+  index : Int32,
+  coordinates : (Int32, Int32, Int32),
+  tuple : @authorization.AccessTuple,
+) -> @host.ClientSourceAcquisitionOriginal? {
+  if self.held_plan is Some(plan) {
+    guard self.rows is Query(inputs) &&
+      inputs.get(index) is Some(source) &&
+      source.borrowed is Some(selected) &&
+      selected.installation is Some(installation) &&
+      installation.source.source_ref == tuple.resource &&
+      @local.prepared_installed_catalog_query_capacity(plan, index)
+      is Some(capacity) &&
+      selected.original.matches_query_capacity(capacity) else {
+      return None
+    }
+    return configured_resident_source_acquisition_original(
+      selected.original.requirement(),
+      coordinates,
+      installation,
+      tuple,
+    )
+  }
+  guard self.bindings is Some(installed) else { return None }
+  self.rows.row_acquisition_original(index, coordinates, tuple, installed)
+}
 
 ///|
 fn NativeLocalManagedFileSources::row_acquisition_original(
@@ -95,7 +144,7 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
   let (declaration, facts, selection, target) = match self {
     Query(sources) => {
       guard sources.get(index) is Some(source) &&
-        source.row is Some((declaration, acquisition)) else {
+        source.row is Some({ declaration, acquisition, authority, .. }) else {
         return None
       }
       let requirement = @rows.row_acquisition_requirement(acquisition)
@@ -103,10 +152,7 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
         is Some(facts) else {
         return None
       }
-      let target = match source.physical {
-        SiteRow(_, authority, _, _) => authority.file_locator
-        CatalogQuery(_) => return None
-      }
+      let target = authority.file_locator
       (declaration, facts, source_query_selection(requirement), target)
     }
     WholeSet(sources) => {
@@ -118,10 +164,8 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
         source.capacity,
       )
       let program = @rows.row_input_program(acquisition)
-      let target = match source.physical {
-        SiteInput(_, authority, _, _) => authority.file_locator
-        CatalogInput(_) | CapturedCatalogInput(_, _) => return None
-      }
+      guard source.authority is Some(authority) else { return None }
+      let target = authority.file_locator
       (
         declaration,
         @rows.row_input_acquisition_facts(acquisition),
@@ -178,16 +222,24 @@ fn NativeClientRelationFileWorkEntry::bind_row_source_delegation(
     access.base.source_delegation is None &&
     self.payload is Some((prepared, _, definition)) &&
     delegation.mutation_for(access.base.request, definition) is Some(_) &&
-    access.base.host.session.selected_row_reads() is Some(installed) &&
     @host.select_client_direct_acquisition_occurrences(prepared, 1000000)
     is Ok(occurrences) else {
     return false
   }
-  let rows : NativeLocalManagedFileSources = match access.source {
-    ManagedRelationFiles(_, inputs) => Query(inputs)
-    ManagedWholeRelationFiles(_, inputs) => WholeSet(inputs)
+  let (rows, owner) = match access.source {
+    ManagedRelationFiles(owner, inputs) =>
+      (NativeLocalManagedFileSources::Query(inputs), owner)
+    ManagedWholeRelationFiles(owner, inputs) =>
+      (NativeLocalManagedFileSources::WholeSet(inputs), owner)
     _ => return false
   }
+  let plan = rows.decision_plan(
+    access.base.host.session,
+    owner,
+    prepared,
+    access.base.request,
+    true,
+  )
   let mut index = 0
   let checked = rows.authorize(access.base.principal, access.base.connection, (
     tuple,
@@ -195,8 +247,7 @@ fn NativeClientRelationFileWorkEntry::bind_row_source_delegation(
   ) => {
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
       is Some(coordinates) &&
-      rows.row_acquisition_original(index, coordinates, tuple, installed)
-      is Some(original) &&
+      plan.acquisition_original(index, coordinates, tuple) is Some(original) &&
       delegation.matches_acquisition(index, original) else {
       return Err(OtherDenied)
     }

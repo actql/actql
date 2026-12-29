@@ -707,39 +707,37 @@ pub fn native_local_request_source_publication(
   let linked_updates = []
   if installed is Some(installed) {
     for source in installed.originals {
-      match source {
-        DeclaredFile(_) => ()
-        Resident(original) => {
-          if !original.settings.query_aliases.is_empty() && updates is None {
-            updates = Some([])
-          }
-          append_native_local_source_aliases(
-            aliases,
-            original.settings.query_aliases,
-            entry => {
-              checking is None ||
-              (
-                checking is Some((_, _, connection)) &&
-                visible(connection, entry.source_ref)
-              )
-            },
-          )
+      if source.engine is Some(original) {
+        if !original.settings.query_aliases.is_empty() && updates is None {
+          updates = Some([])
         }
-        HttpsSite(original) =>
-          match
-            collect_native_local_https_source_aliases(
-              original,
-              aliases,
-              journal,
-              checking is Some(_),
-              visible,
-              describe_site,
-              registered,
-              linked_updates,
-            ) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
+        append_native_local_source_aliases(
+          aliases,
+          original.settings.query_aliases,
+          entry => {
+            checking is None ||
+            (
+              checking is Some((_, _, connection)) &&
+              visible(connection, entry.source_ref)
+            )
+          },
+        )
+      }
+      if source.site is Some(original) {
+        match
+          collect_native_local_https_source_aliases(
+            original,
+            aliases,
+            journal,
+            checking is Some(_),
+            visible,
+            describe_site,
+            registered,
+            linked_updates,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
       }
     }
   }

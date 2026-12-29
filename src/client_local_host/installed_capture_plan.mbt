@@ -830,39 +830,33 @@ pub fn prepared_installed_catalog_query_capacity(
 }
 
 ///|
-fn complete_installed_pending_catalog_query(
-  owner : ClientInstalledManagedRun,
-  run : @strategy.CapturedDAG,
-  task : Int32,
-  occurrence : Int32,
-  requirement : @planning.QueryRequirement,
-  capture : @query.CapturedInputSource,
-  holding : @resources.Holding,
-) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
-  guard owner.captured_preparation is Some(plan) &&
-    prepared_installed_catalog_query_capacity(plan, occurrence)
-    is Some(capacity) &&
-    physical_equal(capacity.requirement, requirement) &&
-    @resources.holding_available(@strategy.captured_dag_ledger(run), holding) else {
-    return Err(PendingCaptureRead)
-  }
-  @strategy.complete_borrowed_captured_acquisition(run, task, capture).map_err(issue => {
-    PendingWholeInput(Run(issue))
-  })
-}
-
-///|
-/// Accept the received RowRun at the installed plan's selected slot. Query
-/// transfers its holding to the task. Whole retains the same RowRun owner.
 fn complete_installed_pending_source_capture(
   owner : ClientInstalledManagedRun,
   run : @strategy.CapturedDAG,
   task : Int32,
   occurrence : Int32,
-  capture : @row_source_host.RowSourceCapture,
+  receipt : ClientInstalledPendingCapture,
 ) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
   guard owner.captured_preparation is Some(plan) else {
     return Err(PendingCapturePlan)
+  }
+  let capture = match receipt {
+    BorrowedInput(requirement, input, holding) => {
+      guard prepared_installed_catalog_query_capacity(plan, occurrence)
+        is Some(capacity) &&
+        physical_equal(capacity.requirement, requirement) &&
+        @resources.holding_available(
+          @strategy.captured_dag_ledger(run),
+          holding,
+        ) else {
+        return Err(PendingCaptureRead)
+      }
+      return @strategy.complete_borrowed_captured_acquisition(run, task, input).map_err(issue => {
+          PendingWholeInput(Run(issue))
+        },
+      )
+    }
+    OriginalRows(capture) => capture
   }
   // Equal data on the same Ledger can come from a different RowRun. Only
   // the Read retained for this occurrence owns the capture being returned.

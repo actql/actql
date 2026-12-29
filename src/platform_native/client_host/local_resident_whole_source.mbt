@@ -1,6 +1,6 @@
 ///|
 /// Physical inputs selected from the adopted installation for one Whole slot.
-pub struct NativeLocalResidentWholeSource {
+priv struct NativeLocalResidentWholeSource {
   source : @resident.ResidentSourceConfiguration
   transport : @native_engine.InstalledNativeWholeTransport
 }
@@ -9,14 +9,7 @@ pub struct NativeLocalResidentWholeSource {
 async fn NativeLocalResidentWholeSource::read(
   self : Self,
   capacity : @local.ClientInstalledWholeSourceCapacity,
-  prepared : @host.PreparedClientProgram,
-  request : @host.ClientRequestIdentity,
-  occurrence : Int32,
-  original : @local.ClientInstalledManagedRun,
-  ledger : @resources.Ledger,
-  reads : Array[@local.ClientInstalledSourceRead],
-  current : () -> Bool,
-  yield_turn : async () -> Bool noraise,
+  input : NativeLocalSiteReadRequest,
 ) -> NativeLocalSiteReadOutcome noraise {
   let refused : NativeLocalSiteReadOutcome = {
     capture: None,
@@ -24,6 +17,16 @@ async fn NativeLocalResidentWholeSource::read(
     stopped: true,
     failure: None,
   }
+  guard input.occurrence is QuerySourceRead(prepared, slot) &&
+    input.source == self.source.source_ref &&
+    input.read_scope.whole is Some((reads, yield_turn)) else {
+    return refused
+  }
+  let occurrence = slot.occurrence
+  let request = input.identity
+  let original = input.owner
+  let ledger = input.ledger
+  let current = input.current
   let transport_limits = self.transport.limits()
   guard @local.render_installed_catalog_source_sql(
       capacity,
@@ -183,29 +186,41 @@ fn prepare_resident_whole_input(
     @rows.row_input_acquisition_schema(acquisition),
   )
   guard width > 0 else { return Err(Capacity) }
-  let port = match physical {
+  let read : NativeLocalSiteRead? = match physical {
     Some((physical, root)) => {
       let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
       guard fragment is Some(fragment) else {
         return Err(MissingQueryContracts)
       }
-      CatalogInput({
+      let binding : NativeLocalResidentWholeSource = {
         source: source.physical_source(settings, physical, root, fragment),
         transport: settings.compute.whole_transport(
           @rows.row_input_acquisition_limits(acquisition).max_rows,
           limits.transfer_bytes,
           width,
         ),
+      }
+      let site = installed_engine_source(settings, input => {
+        binding.read(capacity, input)
       })
+      Some(site.read)
     }
-    None => CapturedCatalogInput(source.source_ref, source.source_contract_cid)
+    None => None
   }
   let (retained_bytes, execution_bytes) = @local.installed_whole_source_capacity_bytes(
     capacity,
   )
   Ok(
     (
-      { declaration: None, capacity, physical: port, },
+      {
+        source_ref: source.source_ref,
+        contract_cid: source.source_contract_cid,
+        declaration: None,
+        authority: None,
+        capacity,
+        provider: None,
+        read,
+      },
       limits.transfer_bytes,
       {
         source_ref: source.source_ref,

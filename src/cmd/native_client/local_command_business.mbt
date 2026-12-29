@@ -58,7 +58,6 @@ priv struct LocalCommandBusinessOriginal {
   mut request_run : @local_values.ClientInstalledManagedRun?
   mut terminal_content_selected : Bool
   mut terminal_content_custody : @local_store.CapturedContentCustody?
-  resident : @local_host.NativeLocalResidentSourceRun
   file : @local_host.NativeLocalFileRun
   mut file_publication_failure : @local_host.NativeClientSourcePublicationIssue?
   mut request_retiring : Bool

@@ -13,7 +13,7 @@ test "HTTPS Site configuration retains its provider wire and needs its selected 
   }).stringify()
   let original = @utf8.encode(body)
   let source = admit_native_local_source_original("source.json", original)
-  guard source is HttpsSite(site) else { fail("selected HTTPS Site original") }
+  guard source.site is Some(site) else { fail("selected HTTPS Site original") }
   assert_eq(site.sites[0].profile_wire, profile)
   assert_eq(
     site.sites[0].profile_version,
@@ -144,7 +144,7 @@ test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
         "source.json",
         @utf8.encode(text),
       )
-      guard original is HttpsSite(_) else { fail("adopted HTTPS Site") }
+      guard original.site is Some(_) else { fail("adopted HTTPS Site") }
       let publication = native_local_request_source_publication(
         environment,
         None,
@@ -234,7 +234,7 @@ test "adopted HTTPS inventory retains both exact Site selections" {
   }
   let wire = @utf8.encode(configured([first, second]))
   let original = admit_native_local_source_original("source.json", wire)
-  guard original is HttpsSite(site) else {
+  guard original.site is Some(site) else {
     fail("selected HTTPS Site inventory")
   }
   assert_eq(original.original_configuration(), ("source.json", wire))
@@ -376,7 +376,7 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     operator_wire,
     operator_configuration=true,
   )
-  guard inline is HttpsSite(inline_site) else {
+  guard inline.site is Some(inline_site) else {
     fail("operator-selected HTTPS Site inventory")
   }
   assert_eq(inline.original_configuration(), ("config.json", operator_wire))

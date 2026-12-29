@@ -206,7 +206,6 @@ fn[T] NativeLocalStoreOperation::with_returned_business_stop_read(
 /// Return Source and Values work before a deferred terminal Write uses the
 /// same Store. The caller supplies the physical execution entry and return.
 pub fn[E] close_original_local_run_work(
-  resident : NativeLocalResidentSourceRun,
   file : NativeLocalFileRun,
   work : NativeClientValuesWork?,
   failure : NativeClientValuesWorkFailure?,
@@ -216,25 +215,21 @@ pub fn[E] close_original_local_run_work(
   return_execution : (Bool) -> Result[Unit, E],
   pending : E,
 ) -> Result[Unit, E] {
-  let live = resident.has_work() ||
-    file.has_work() ||
-    work is Some(_) ||
-    failure is Some(_)
+  let live = file.has_work() || work is Some(_) || failure is Some(_)
   if live && enter_cleanup() is Err(issue) {
     return Err(issue)
   }
-  if !resident.close_work() ||
-    !file.close_work() ||
+  if !file.close_work() ||
     !close_original_local_values_work(
       work, failure, work_closed, failure_closed,
     ) {
     return Err(pending)
   }
-  let source_failure = original_local_source_failure_pending(resident, file)
+  let source_failure = file.acquisition_failure is Some(_)
   if return_execution(source_failure) is Err(issue) {
     return Err(issue)
   }
-  if finish_original_local_source_failure(resident, file) {
+  if finish_original_local_source_failure(file) {
     Ok(())
   } else {
     Err(pending)

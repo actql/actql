@@ -33,9 +33,7 @@ fn InstalledLocalSubmission::prepare_original_model_run_plan(
       providers,
       component_factory,
       components_factory,
-      managed_root=original.catalog.map(pair => pair.0),
-      cooperative=original.catalog.map(pair => pair.1),
-      site_readers=original.site_readers,
+      readers=original.readers,
     )
     .map_err(issue => {
       match issue {

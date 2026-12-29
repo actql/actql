@@ -38,15 +38,8 @@ pub fn native_relation_whole_files_work_control_capacity(
   if count <= 0 {
     return None
   }
-  let site_count = sources
-    .iter()
-    .filter(source => {
-      source.physical
-      is (SiteInput(_, _, _, _) | CatalogInput(_) | CapturedCatalogInput(_, _))
-    })
-    .count()
-    .to_int64()
-  let site_vectors = if site_count == 0L { 0L } else { 1L }
+  let site_count = count.to_int64()
+  let site_vectors = 1L
   // Terminal Content funds the prefix in its own retained Plan. File Work
   // needs the capture handoff, but never constructs the local task scheduler.
   let (compute_retained, compute_working) = if terminal {

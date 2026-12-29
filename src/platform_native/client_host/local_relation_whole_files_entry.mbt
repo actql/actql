@@ -1,22 +1,15 @@
 ///|
 /// Original complete input plus immutable physical locator/provider DATA.
 /// Capacity is the checked Whole-family object, never a Query substitute.
-pub(all) struct NativeRelationFileWholeSource {
+pub struct NativeRelationFileWholeSource {
+  source_ref : String
+  contract_cid : String
   declaration : @rows.RowDeclaration?
+  authority : NativeLocalSiteSourceAuthority?
   capacity : @local.ClientInstalledWholeSourceCapacity
-  physical : NativeRelationWholePhysical
-}
-
-///|
-pub(all) enum NativeRelationWholePhysical {
-  SiteInput(
-    String,
-    NativeLocalSiteSourceAuthority,
-    NativeLocalSiteRead,
-    @execution.ExecutionCapacity?,
-  )
-  CatalogInput(NativeLocalResidentWholeSource)
-  CapturedCatalogInput(String, String)
+  provider : @execution.ExecutionCapacity?
+  // A restored capture has no permission to open a physical reader.
+  read : NativeLocalSiteRead?
 }
 
 ///|
@@ -24,36 +17,24 @@ fn NativeRelationFileWholeSource::matches_capacity(
   self : Self,
   acquisition : @rows.RowInputAcquisition,
 ) -> Bool {
+  let facts = @rows.row_input_acquisition_facts(acquisition)
+  guard facts.source_ref == self.source_ref &&
+    facts.source_contract_cid == self.contract_cid else {
+    return false
+  }
   let listing = @rows.row_input_acquisition_is_listing(acquisition)
-  if self.physical is CatalogInput(binding) {
-    let facts = @rows.row_input_acquisition_facts(acquisition)
-    return self.declaration is None &&
-      !listing &&
-      facts.source_ref == binding.source.source_ref &&
-      facts.source_contract_cid == binding.source.source_contract_cid
-  }
-  if self.physical is CapturedCatalogInput(source_ref, contract_cid) {
-    let facts = @rows.row_input_acquisition_facts(acquisition)
-    return self.declaration is None &&
-      !listing &&
-      facts.source_ref == source_ref &&
-      facts.source_contract_cid == contract_cid
-  }
-  guard self.declaration is Some(_) else { return false }
-  let provider = match self.physical {
-    SiteInput(_, _, _, Some(provider)) => provider
-    SiteInput(_, _, _, None) if listing =>
-      return @local.check_installed_whole_listing_capacity(
+  match (self.declaration, self.authority, self.provider) {
+    (None, None, None) => !listing
+    (Some(_), Some(_), Some(provider)) =>
+      @local.check_installed_whole_source_capacity(
         self.capacity,
         acquisition,
+        provider,
       )
-    _ => return false
+    (Some(_), Some(_), None) if listing =>
+      @local.check_installed_whole_listing_capacity(self.capacity, acquisition)
+    _ => false
   }
-  @local.check_installed_whole_source_capacity(
-    self.capacity,
-    acquisition,
-    provider,
-  )
 }
 
 ///|
@@ -70,7 +51,7 @@ fn NativeRelationFileWholeSource::matches_original(
         @local.installed_whole_source_original(self.capacity),
       )
       is Ok(_)
-    None => self.physical is (CatalogInput(_) | CapturedCatalogInput(_, _))
+    None => true
   })
 }
 

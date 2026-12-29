@@ -30,7 +30,6 @@ fn row_source_policy_inputs(
     file_locator: Some((selection.directory, selection.name)),
   })
   let reference = declaration.views[0].source_ref
-  let physical = SiteRow(reference, authority, sources, None)
   if whole {
     let assets = @host.client_local_product_assets()
     let contracts = @local.prepare_installed_sequence_contracts(
@@ -55,20 +54,34 @@ fn row_source_policy_inputs(
       ),
       Some(provider.capacity()),
     ).unwrap()
-    let input = SiteInput(
-      reference,
-      authority,
-      sources.read,
-      Some(provider.capacity()),
-    )
     return WholeSet([
-      { declaration: Some(declaration), capacity, physical: input, },
+      {
+        source_ref: reference,
+        contract_cid: declaration.views[0].view_cid,
+        authority: Some(authority),
+        provider: Some(provider.capacity()),
+        read: Some(sources.read),
+        declaration: Some(declaration),
+        capacity,
+      },
     ])
   }
   let (_, _, acquisition) = relation_snapshot_fixture_input(
     prepared, declaration,
   )
-  Query([{ row: Some((declaration, acquisition)), physical, }])
+  Query([
+    {
+      row: Some({
+        source_ref: reference,
+        authority,
+        site: sources,
+        keyed: None,
+        declaration,
+        acquisition,
+      }),
+      borrowed: None,
+    },
+  ])
 }
 
 ///|
@@ -213,7 +226,11 @@ async fn check_row_source_decisions(
     .unwrap(),
   }
   let binding = scope_cid.unwrap_or(installation.manifest_cid)
-  let plan : NativeLocalSourceDecisionPlan = RowReads(rows, Some(installation))
+  let plan : NativeLocalSourceDecisionPlan = {
+    rows,
+    held_plan: None,
+    bindings: Some(installation),
+  }
   let tuple : @authorization.AccessTuple = {
     principal: "operator",
     connection,
@@ -278,9 +295,9 @@ async fn check_row_source_decisions(
           changed.physical_binding_cid,
           original.physical_binding_cid,
         )
-        RowReads(rows, Some(replaced))
+        { rows, held_plan: None, bindings: Some(replaced), }
       }
-      "allow" => NativeLocalSourceDecisionPlan::RowReads(rows, None)
+      "allow" => { rows, held_plan: None, bindings: None, }
       "site-deny" => {
         guard site is Some(authority) else { continue }
         let refused = {
@@ -291,16 +308,17 @@ async fn check_row_source_decisions(
             ).unwrap(),
           ),
         }
-        RowReads(
-          row_source_policy_inputs(
+        {
+          held_plan: None,
+          rows: row_source_policy_inputs(
             prepared,
             declaration,
             Some(refused),
             calls,
             whole,
           ),
-          Some(installation),
-        )
+          bindings: Some(installation),
+        }
       }
       _ => plan
     }

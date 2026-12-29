@@ -148,12 +148,12 @@ fn prepare_local_existing_adoption_capture(
         return Err(InvalidInput)
       }
       source_documents.push(name)
-      if NativeLocalSourceInstallation::HttpsSite(site).uses_funded_site_inventory_file() {
+      if NativeLocalSourceInstallation::from_site(site).uses_funded_site_inventory_file() {
         guard name != site.name else { return Err(InvalidInput) }
       }
     }
     for original in sources.originals {
-      if original is HttpsSite(site) {
+      if original.site is Some(site) {
         if original.uses_funded_site_inventory_file() {
           guard input.configuration_files.contains(site.name) else {
             return Err(InvalidInput)

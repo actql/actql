@@ -637,7 +637,13 @@ async test "placed Query compute reserves its selected task's original Transfer 
     0,
     Some(({ task: 0, occurrence: 0, subject, }, value.owner, value.ledger)),
   )
-  complete_installed_pending_source_capture(value.owner, run, 0, 0, capture).unwrap()
+  complete_installed_pending_source_capture(
+    value.owner,
+    run,
+    0,
+    0,
+    OriginalRows(capture),
+  ).unwrap()
   let original = @row_source_host.row_capture_source(capture).unwrap()
   let acquisition = prepared_installed_managed_capture_acquisition(
     value.plan,
@@ -1041,7 +1047,13 @@ async test "Coordinator reserves one checked File slot and waits for the origina
     0,
     Some(({ task: 0, occurrence: 0, subject, }, value.owner, value.ledger)),
   )
-  complete_installed_pending_source_capture(value.owner, run, 0, 0, capture).unwrap()
+  complete_installed_pending_source_capture(
+    value.owner,
+    run,
+    0,
+    0,
+    OriginalRows(capture),
+  ).unwrap()
   let slot = @strategy.next_captured_task(run).unwrap()
   let limits : @connector.FixedComputeCapacity = {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
@@ -2259,7 +2271,7 @@ async fn check_pending_query_source_cancellation(
         after_source_attempts.val = usage.attempts
         current.val = false
       }
-      Ok(capture)
+      Ok(OriginalRows(capture))
     },
     _ => MissingOutput,
     cleanup_ready=Some(() => {
@@ -2408,7 +2420,7 @@ async fn check_retry_query_cleanup(refuse_right : Bool) -> Unit {
         // keeps its original page until the same close can be confirmed.
         value.provider_pages[1].val = None
       }
-      Ok(capture)
+      Ok(OriginalRows(capture))
     },
     _ => MissingOutput,
     cleanup_ready=Some(() => {
@@ -2531,7 +2543,7 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
       }
       acquired.push(slot.occurrence)
       if slot.occurrence == 0 {
-        Ok(capture)
+        Ok(OriginalRows(capture))
       } else {
         Err(Fenced)
       }
@@ -2807,7 +2819,7 @@ async fn check_pending_query_sources(
       if occurrence == 1 {
         after_source_attempts.val = @resources.ledger_usage(ledger).attempts
       }
-      Ok(capture)
+      Ok(OriginalRows(capture))
     },
     _ => MissingOutput,
     select_placed~,

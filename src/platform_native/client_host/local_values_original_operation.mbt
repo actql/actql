@@ -1240,42 +1240,38 @@ fn NativeLocalManagedFileSources::authorize(
     Query(sources) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
-        if source.physical is CatalogQuery(original) {
-          let decision = authorize(
-            {
-              principal,
-              connection,
-              resource: @planning.query_requirement_source(
-                original.requirement(),
-              ).0,
-              operation: "read",
-            },
-            None,
-          )
-          if decision is Err(_) {
-            return decision
+        let (read_connection, resource, site_account) = match
+          (source.row, source.borrowed) {
+          (Some(row), None) => {
+            guard @rows.check_row_acquisition_original(
+                row.acquisition,
+                row.declaration,
+                @rows.row_acquisition_requirement(row.acquisition),
+              )
+              is Ok(_) else {
+              return Err(OtherDenied)
+            }
+            (
+              row.authority.connection,
+              @rows.row_query_acquisition_target_resource(row.acquisition),
+              Some(row.authority),
+            )
           }
-          continue
-        }
-        guard source.row is Some((declaration, acquisition)) else {
-          return Err(OtherDenied)
-        }
-        let (read_connection, site_account) = match source.physical {
-          SiteRow(_, original, _, _) => (original.connection, Some(original))
-          CatalogQuery(_) => return Err(OtherDenied)
-        }
-        let requirement = @rows.row_acquisition_requirement(acquisition)
-        guard @rows.check_row_acquisition_original(
-            acquisition, declaration, requirement,
-          )
-          is Ok(_) else {
-          return Err(OtherDenied)
+          (None, Some(selected)) =>
+            (
+              connection,
+              @planning.query_requirement_source(
+                selected.original.requirement(),
+              ).0,
+              None,
+            )
+          _ => return Err(OtherDenied)
         }
         let decision = authorize(
           {
             principal,
             connection: read_connection,
-            resource: @rows.row_query_acquisition_target_resource(acquisition),
+            resource,
             operation: "read",
           },
           site_account,
@@ -1283,7 +1279,7 @@ fn NativeLocalManagedFileSources::authorize(
         if decision is Err(_) {
           return decision
         }
-        if source.physical is SiteRow(_, _, _, Some(right)) {
+        if source.row is Some({ keyed: Some(right), .. }) {
           let decision = authorize(
             {
               principal,
@@ -1307,11 +1303,9 @@ fn NativeLocalManagedFileSources::authorize(
           source.capacity,
         )
         let resource = @rows.row_input_acquisition_target_resource(acquisition)
-        let (read_connection, resource, site_account) = match source.physical {
-          SiteInput(_, original, _, _) =>
-            (original.connection, resource, Some(original))
-          CatalogInput(binding) => (connection, binding.source.source_ref, None)
-          CapturedCatalogInput(source_ref, _) => (connection, source_ref, None)
+        let (read_connection, resource, site_account) = match source.authority {
+          Some(original) => (original.connection, resource, Some(original))
+          None => (connection, source.source_ref, None)
         }
         guard source.matches_original(acquisition) else {
           return Err(OtherDenied)

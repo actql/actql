@@ -317,14 +317,6 @@ fn retire_late_source_acquisition(
 }
 
 ///|
-fn original_local_source_failure_pending(
-  resident : NativeLocalResidentSourceRun,
-  file : NativeLocalFileRun,
-) -> Bool {
-  resident.acquisition_failure is Some(_) || file.acquisition_failure is Some(_)
-}
-
-///|
 fn finish_late_source_acquisition(
   pending : NativeLocalSourceAcquisitionFailure?,
   clear : () -> Unit,
@@ -339,13 +331,7 @@ fn finish_late_source_acquisition(
 
 ///|
 /// The caller has returned the execution scope and still holds the Store.
-fn finish_original_local_source_failure(
-  resident : NativeLocalResidentSourceRun,
-  file : NativeLocalFileRun,
-) -> Bool {
-  finish_late_source_acquisition(resident.acquisition_failure, () => {
-    resident.acquisition_failure = None
-  }) &&
+fn finish_original_local_source_failure(file : NativeLocalFileRun) -> Bool {
   finish_late_source_acquisition(file.acquisition_failure, () => {
     file.acquisition_failure = None
   })

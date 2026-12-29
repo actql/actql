@@ -1,20 +1,19 @@
 ///|
 /// Immutable Host locator/provider DATA for one actual checked Query slot.
 /// The original Plan/acquisition and current Account remain the authorities.
-pub(all) struct NativeRelationFileQuerySource {
-  row : (@rows.RowDeclaration, @rows.RowAcquisition)?
-  physical : NativeRelationQueryPhysical
+pub struct NativeRelationFileQuerySource {
+  row : NativePreparedRow?
+  borrowed : NativeBorrowedQuery?
 }
 
 ///|
-pub(all) enum NativeRelationQueryPhysical {
-  SiteRow(
-    String,
-    NativeLocalSiteSourceAuthority,
-    NativeLocalSiteSources,
-    NativeLocalSiteKeyedPlan?,
-  )
-  CatalogQuery(@resident.ResidentPhysicalSourceInput)
+struct NativePreparedRow {
+  source_ref : String
+  authority : NativeLocalSiteSourceAuthority
+  site : NativeLocalSiteSources
+  keyed : NativeLocalSiteKeyedPlan?
+  declaration : @rows.RowDeclaration
+  acquisition : @rows.RowAcquisition
 }
 
 ///|
@@ -51,6 +50,10 @@ pub struct NativeLocalSiteReadScope {
     @credential_resource.NativeReturnedSourceReadGrant,
   ) -> Unit
   priv mut phase : NativeLocalSiteReadPhase
+  priv whole : (
+    Array[@local.ClientInstalledSourceRead],
+    async () -> Bool noraise,
+  )?
 }
 
 ///|
@@ -137,8 +140,14 @@ fn NativeLocalSiteReadRequest::begin_original_row_read(
 fn NativeLocalRelationOriginalAccess::source_read_scope(
   self : Self,
   retain : (@credential_resource.NativeReturnedSourceReadGrant) -> Unit,
+  whole~ : (Array[@local.ClientInstalledSourceRead], async () -> Bool noraise)? = None,
 ) -> NativeLocalSiteReadScope {
-  { access: self, retain_returned_credential: retain, phase: SourceExecution, }
+  {
+    access: self,
+    retain_returned_credential: retain,
+    phase: SourceExecution,
+    whole,
+  }
 }
 
 ///|
@@ -406,16 +415,16 @@ fn managed_relation_file_sources_match(
   }
   for index in 0..<sources.length() {
     let input = sources[index]
-    if input.physical is CatalogQuery(original) {
+    if input.borrowed is Some(original) {
       guard input.row is None &&
         @local.prepared_installed_catalog_query_capacity(plan, index)
         is Some(capacity) &&
-        original.matches_query_capacity(capacity) else {
+        original.original.matches_query_capacity(capacity) else {
         return false
       }
       continue
     }
-    guard input.row is Some((declaration, original)) &&
+    guard input.row is Some({ declaration, acquisition: original, .. }) &&
       @local.prepared_installed_managed_capture_acquisition(plan, index)
       is Some(acquisition) &&
       physical_equal(acquisition, original) &&

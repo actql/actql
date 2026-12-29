@@ -71,7 +71,6 @@ priv struct InstalledLocalSubmission {
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
   mut registered_target : @installed_host.NativeLocalRegisteredEffectTarget?
   mut effect_work : @installed_host.NativeLocalFileEffectWork?
-  resident : @installed_host.NativeLocalResidentSourceRun
   file : @installed_host.NativeLocalFileRun
   model : InstalledLocalModelOwnership
   mut pending : @local_publication.NativePreparedCapturedRunPublication?
@@ -299,7 +298,6 @@ fn InstalledLocalSubmission::close_work(
         self.work is Some(_) ||
         self.work_failure is Some(_) ||
         effect_request is Some(_) ||
-        self.resident.has_work() ||
         self.file.has_work() ||
         self.model.has_work()
       ) {
@@ -325,7 +323,6 @@ fn InstalledLocalSubmission::close_work(
     }
     require_installed_local_submission(self.model.close_work())
     @installed_host.close_original_local_run_work(
-      self.resident,
       self.file,
       self.work,
       self.work_failure,
@@ -1413,12 +1410,11 @@ async fn InstalledLocalSubmission::run_computation(
       authoring is Some(authoring) else {
       return Err(Configuration)
     }
-    guard @installed_host.prepare_native_local_values_submission_identity(
+    let request = require_installed_local_submission(
+      @installed_host.prepare_native_local_values_submission_identity(
         prepared, scope, reference,
-      )
-      is Ok(request) else {
-      return Err(PublicationUnavailable)
-    }
+      ).map_err(_ => PublicationUnavailable),
+    )
     let observe_accepted = () => {
       installed_local_observe_accepted_reply(
         journal,
@@ -1439,18 +1435,15 @@ async fn InstalledLocalSubmission::run_computation(
       @engine.installed_engine_read(physical.engine, registration)
     }
     let model = if selected is Some(Model(source)) {
-      let site_readers = if source is Some(SiteModelSource(site)) {
-        Some(
-          self.file.request_source_readers(
-            adopted_sources,
-            journal,
-            Some(site),
-            declarations=self.file.declared_sources(),
-            cooperative=Some(cooperative_read),
-          ),
+      guard self.file.model_request_readers(
+          source,
+          adopted_sources,
+          journal,
+          cooperative=Some(cooperative_read),
         )
-      } else {
-        None
+        is Ok(readers) &&
+        (source is None || readers is Some(_)) else {
+        return Err(Environment)
       }
       match
         self.prepare_original_model_request(
@@ -1463,8 +1456,7 @@ async fn InstalledLocalSubmission::run_computation(
           prepared,
           runtime_assets.1,
           source,
-          cooperative_read,
-          site_readers,
+          readers,
         ) {
         Ok(value) => Some(value)
         Err(ModelWork(Transport(cause)) as issue) => {
@@ -1559,7 +1551,11 @@ async fn InstalledLocalSubmission::run_computation(
       @installed_host.NativeLocalPureRunInputs[InstalledLocalSubmissionIssue],
     ) = match selected {
       Some(Model(_) | TerminalContent(_)) =>
-        (runtime_assets.1, None, { values: None, resident: None, file: None, })
+        (
+          runtime_assets.1,
+          None,
+          { values: None, check_source_refs: false, file: None, },
+        )
       None => return Err(UnsupportedProfile)
       Some(Values(requirements)) => {
         let (assets, contracts) = match
@@ -1598,80 +1594,19 @@ async fn InstalledLocalSubmission::run_computation(
             }
           },
         }
-        (contracts, None, { values: Some(inputs), resident: None, file: None, })
-      }
-      Some(Resident(source)) => {
-        guard journal.managed_root_path_in_original_read() is Ok(Some(root)) &&
-          @host.prepared_client_local_normalization_original(prepared)
-          is Some(normalization) else {
-          return Err(Environment)
-        }
-        let (_, contracts) = runtime_assets
-        let registration = source.engine_registration()
-        let read = cooperative_read(registration)
-        let readers = self.file.request_source_readers(
-          adopted_sources,
-          journal,
+        (
+          contracts,
           None,
-          declarations=self.file.declared_sources(),
-          cooperative=Some(cooperative_read),
-          compute_engine=installation.compute_engine,
-          cooperative_compute=Some(registration => {
-            @engine.installed_engine_compute(physical.engine, registration)
-          }),
-        )
-        let (configuration, installations) = require_installed_local_submission(
-          source
-          .cooperative_bindings(root, read, contracts)
-          .map_err(issue => SourceWork(issue)),
-        )
-        let inputs : @installed_host.NativeLocalResidentWorkInputs[
-          InstalledLocalSubmissionIssue,
-        ] = {
-          installations,
-          prepare: (run, operation, _, source_delegation) => {
-            guard self.managed is Some(managed) else {
-              return Err(Configuration)
-            }
-            host
-            .prepare_original_cooperative_resident_source_work(
-              operation,
-              principal,
-              connection,
-              request,
-              prepared,
-              run.compiled,
-              run.definition,
-              managed,
-              configuration,
-              installations,
-              https_write~,
-              source_delegation~,
-              catalog_sources=self.file.prepared_catalog_queries(),
-            )
-            .map_err(issue => SourceWork(issue))
-          },
-          compute: Some(
-            @engine.installed_engine_compute(physical.engine, registration),
-          ),
-          original: self.resident,
-        }
-        (
-          contracts,
-          Some(prepare_sources(contracts, readers)),
-          {
-            values: None,
-            resident: Some(inputs),
-            file: Some(file_input(normalization, None)),
-          },
+          { values: Some(inputs), check_source_refs: false, file: None, },
         )
       }
-      Some(Sources(normalization)) => {
+      Some(Sources(normalization, original)) => {
+        let site = physical.site.filter(_ => original is None)
         let (_, contracts) = runtime_assets
         let readers = self.file.request_source_readers(
           adopted_sources,
           journal,
-          physical.site,
+          site,
           declarations=self.file.declared_sources(),
           cooperative=Some(cooperative_read),
           compute_engine=installation.compute_engine,
@@ -1684,12 +1619,9 @@ async fn InstalledLocalSubmission::run_computation(
           Some(prepare_sources(contracts, readers)),
           {
             values: None,
-            resident: None,
+            check_source_refs: original is Some(_),
             file: Some(
-              file_input(
-                normalization,
-                physical.site.bind(_ => physical.site_stop),
-              ),
+              file_input(normalization, site.bind(_ => physical.site_stop)),
             ),
           },
         )
@@ -2954,7 +2886,6 @@ fn new_installed_local_submission(
     publication_store: local_store_access(),
     managed: None,
     model: installed_local_model_ownership(),
-    resident: @installed_host.NativeLocalResidentSourceRun::new(),
     file: @installed_host.NativeLocalFileRun::new(),
     work: None,
     work_failure: None,

@@ -177,18 +177,20 @@ fn relation_snapshot_fixture_source() -> NativeRelationFileQuerySource raise {
     },
   }
   {
-    row: Some((declaration, acquisition)),
-    physical: SiteRow(
-      declaration.views[0].source_ref,
-      {
+    borrowed: None,
+    row: Some({
+      declaration,
+      acquisition,
+      source_ref: declaration.views[0].source_ref,
+      authority: {
         connection: declaration.connector_id,
         account: None,
         standard_account: None,
         file_locator: Some(("/fixture", "records.json")),
       },
       site,
-      None,
-    ),
+      keyed: None,
+    }),
   }
 }
 
@@ -210,10 +212,13 @@ test "managed File snapshot never copies Sources appended by later current" {
   assert_eq(inputs.length(), 2)
   assert_eq(snapshot.length(), quoted_count)
   assert_true(
-    physical_equal(snapshot[0].row.unwrap().1, original.row.unwrap().1),
+    physical_equal(
+      snapshot[0].row.unwrap().acquisition,
+      original.row.unwrap().acquisition,
+    ),
   )
-  guard (snapshot[0].physical, original.physical)
-    is (SiteRow(_, _, provider, _), SiteRow(_, _, original_provider, _)) else {
+  guard (snapshot[0].row, original.row)
+    is (Some({ site: provider, .. }), Some({ site: original_provider, .. })) else {
     fail("snapshot retained File provider")
   }
   assert_true(physical_equal(provider, original_provider))

@@ -325,31 +325,7 @@ async fn local_run_prepared_computation(
       },
     },
     {
-      resident: if selection.resident_source is Some(_) {
-        Some({
-          installations: [],
-          prepare: (accepted, operation, store, _) => {
-            Ok(
-              selection.prepare_resident_source_entry(
-                business,
-                settings,
-                request,
-                prepared,
-                accepted,
-                operation,
-                store,
-                selection.configuration.settings.state_parent,
-              ),
-            ) catch {
-              ClientStop(_) as issue => Err(issue)
-            }
-          },
-          compute: None,
-          original: business.resident,
-        })
-      } else {
-        None
-      },
+      check_source_refs: selection.resident_source is Some(_),
       file: if source &&
         !profile.special &&
         selection.normalization is Some(normalization) {

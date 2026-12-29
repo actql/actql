@@ -1401,7 +1401,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         // The saved Effect can share its selected resident Source with a
         // Published Site that contributes only the checked target aliases.
         // Claiming still rechecks the signed Model scope with this binding.
-        [Resident(_) as original, HttpsSite(site)] if saved.effect
+        [{ engine: Some(_), .. } as original, { site: Some(site), .. }] if saved.effect
           is Some(effect) &&
           @host.client_request_identity_relation(effect.request, saved.request)
           is @host.SameRequest &&
@@ -1434,7 +1434,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       guard settings.source_file == Some(name) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
-      if selected_source is (Resident(_) | HttpsSite(_)) {
+      if selected_source.declared is None {
         return self.model_approval_on_selected_configuration(
           settings,
           authorization,
@@ -1442,7 +1442,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
           Some(body),
         )
       }
-      guard selected_source is DeclaredFile(source) else {
+      guard selected_source.declared is Some(source) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
       self.declared_file_model_recovery_approval_in_original_read(

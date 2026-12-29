@@ -1,7 +1,7 @@
 ///|
 priv enum NativeRelationSourceCapture {
   RowCapture(@rows.RowSourceCapture)
-  CatalogCapture(@resident.ResidentOpenedSourceInput)
+  BorrowedCapture(@resident.ResidentOpenedSourceInput)
 }
 
 ///|
@@ -102,6 +102,10 @@ pub fn NativeClientRelationFileWorkFailure::close(
     return false
   }
   self.cleanup = None
+  if self.issue is Open(_, failure) &&
+    !@remote_output.retry_native_remote_standard_input_failure_cleanup(failure) {
+    return false
+  }
   if self.entry is Some(entry) {
     if entry.used {
       if !entry.arena.finish_business_cleanup() {

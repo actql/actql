@@ -130,7 +130,7 @@ fn project_sources_include(
   match sources {
     Query(values) =>
       values.any(source => {
-        if source.physical is SiteRow(reference, _, _, keyed) {
+        if source.row is Some({ source_ref: reference, keyed, .. }) {
           includes(reference) ||
           keyed.map(right => includes(right.source)).unwrap_or(false)
         } else {
@@ -139,7 +139,7 @@ fn project_sources_include(
       })
     WholeSet(values) =>
       values.any(source => {
-        source.physical is SiteInput(reference, _, _, _) && includes(reference)
+        source.authority is Some(_) && includes(source.source_ref)
       })
   }
 }
@@ -613,7 +613,7 @@ pub fn NativeLocalFileRun::prepare_installed_declarations(
   effect_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalDeclaredFileSources?, NativeLocalFilePreparationIssue] {
   let originals = installation.originals.filter_map(source => {
-    if source is DeclaredFile(original) {
+    if source.declared is Some(original) {
       Some(original)
     } else {
       None
@@ -901,20 +901,6 @@ pub fn NativeLocalFileRun::prepared_sources(
   self : Self,
 ) -> NativeLocalManagedFileSources? {
   self.sources
-}
-
-///|
-/// Lend the selected physical inputs to a deferred start on the same plan.
-pub fn NativeLocalFileRun::prepared_catalog_queries(
-  self : Self,
-) -> Array[@resident.ResidentPhysicalSourceInput] {
-  guard self.sources is Some(Query(inputs)) else { return [] }
-  let catalog = []
-  for input in inputs {
-    guard input.physical is CatalogQuery(selected) else { return [] }
-    catalog.push(selected)
-  }
-  catalog
 }
 
 ///|

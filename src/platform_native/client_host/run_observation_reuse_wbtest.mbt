@@ -189,11 +189,9 @@ fn verify_original_cancelled_return(fail_values : Bool) -> Unit raise {
       },
       task=@local.local_values_execution_failure_task(original),
     )
-    let resident = NativeLocalResidentSourceRun::new()
     let file = NativeLocalFileRun::new()
     let close = () => {
       close_original_local_run_work(
-        resident,
         file,
         None,
         Some(failure),
@@ -333,7 +331,6 @@ test "Source failure waits for the same physical close before retrying its termi
       reads~,
     )
   }
-  let resident = NativeLocalResidentSourceRun::new()
   let file = NativeLocalFileRun::new()
   let stop_confirmed = Ref(false)
   let close_attempts = Ref(0)
@@ -344,11 +341,10 @@ test "Source failure waits for the same physical close before retrying its termi
       stop_confirmed.val
     },
   ).unwrap()
-  resident.opening_failure = Some(original)
+  file.failure = Some(relation_file_work_failure(Open(Unavailable, original)))
   let returned = Ref(false)
   let finish = (operation : NativeClientJournalOperationAccess) => {
     if close_original_local_run_work(
-        resident,
         file,
         None,
         None,
@@ -371,7 +367,10 @@ test "Source failure waits for the same physical close before retrying its termi
     assert_true(finish(operations) is Ok(None))
     assert_eq(close_attempts.val, pending_attempt)
     assert_false(returned.val)
-    assert_true(physical_equal(resident.opening_failure.unwrap(), original))
+    guard file.failure.unwrap().issue() is Open(_, pending) else {
+      fail("lost physical cleanup")
+    }
+    assert_true(physical_equal(pending, original))
     assert_true(
       @remote_output.native_remote_standard_input_failure_cleanup_pending(
         original,
@@ -399,7 +398,7 @@ test "Source failure waits for the same physical close before retrying its termi
     is None,
   )
   assert_true(returned.val)
-  assert_true(resident.opening_failure is None)
+  assert_true(file.failure is None)
   assert_false(
     @remote_output.native_remote_standard_input_failure_cleanup_pending(
       original,
