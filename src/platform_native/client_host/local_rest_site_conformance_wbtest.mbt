@@ -171,8 +171,19 @@ async fn check_registered_rest_pages(
   )
   request.retain_project_source_selection(project)
   let restored = request.recovered_request_sites(None)
-  for inventory in [sites, restored] {
-    let catalog = request.input_catalog(None, inventory, None)
+  // An unused Engine excludes the directory, but is not the origin of
+  // this REST row. Check the same live and saved inventory in both cases.
+  let unused = source_policy_declaration().views[0]
+  let engine = model_conformance_original(unused.source_ref, unused.view_cid)
+  assert_false(engine.allows_project_directory())
+  for
+    (inventory, installed) in [
+      (sites, None),
+      (restored, None),
+      (sites, Some(engine)),
+      (restored, Some(engine)),
+    ] {
+    let catalog = request.input_catalog(None, inventory, installed)
     let approval = checked_effect_approval_sources(owner, catalog).unwrap()
     assert_true(approval is NoInput)
     let direct = @host.select_client_direct_acquisition_occurrences(
@@ -199,7 +210,15 @@ async fn check_registered_rest_pages(
       actual == cid,
     )
     let (binding, _) = catalog.recovered_model_inputs(owner).unwrap()
-    assert_eq(request.selected_project_model_source(Some(binding)), Some(cid))
+    for input in [catalog.model_inputs(owner).unwrap(), binding] {
+      assert_true(input.resident is None)
+      let (environment, origin) = request
+        .model_approval_input(Some(input), check.environment)
+        .unwrap()
+      assert_true(physical_equal(environment, check.environment))
+      assert_true(origin is ProjectModelSelection(actual) && actual == cid)
+      assert_eq(request.selected_project_model_source(Some(input)), Some(cid))
+    }
     assert_eq(
       NativeLocalFileRun::new().selected_project_model_source(Some(binding)),
       None,
