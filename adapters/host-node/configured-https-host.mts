@@ -1,4 +1,5 @@
 import {channel} from 'node:diagnostics_channel';
+import {runtimeField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 import {setImmediate as nextCheck, setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {bindHostDecision, initializeInstalledSite,
@@ -370,8 +371,20 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       lookupCancellation: request => cancellation(request, false),
       async observeRun(request) {
         const {principalId} = request;
-        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
-          realization, observedAccount(principalId), requestWire(request), now, decisionPort(request.signal))));
+        const result = await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
+          realization, observedAccount(principalId), requestWire(request), now, decisionPort(request.signal));
+        if (result.$tag === 0 && result._0._0 === 'RunStateObservationUnavailable') {
+          const tags: number[] = [];
+          let issue = result._0._1;
+          while (issue != null && tags.length < 4) {
+            const tag = runtimeTag(issue);
+            if (typeof tag !== 'number' || !Number.isSafeInteger(tag)) break;
+            tags.push(tag);
+            issue = runtimeField(issue, 0);
+          }
+          channel('actql:test:batch-status-issue').publish(tags);
+        }
+        return JSON.parse(operationReply(result));
       },
       async observeOwners(request) {
         const {principalId, signal} = request;

@@ -84,11 +84,120 @@ concurrency:
 # Public repository validation uses only read permissions. Private/unknown
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
+  model-poll-status:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/d-model-poll-status-4fb6' && inputs.diagnostic_job == 'model-poll-status' }}
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COHORT_SHA: 4fb6f72e4d5f0c164a293f95945b6a6a3ba52449
+      COHORT_RUN: '52432061848'
+      COHORT_ATTEMPT: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - name: Verify and open the original Linux artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$COHORT_SHA" HEAD | diff - <(printf '%s\n' .github/workflows/ci.yml scripts/test-packed-salesforce-source.mts)
+          dir="$RUNNER_TEMP/model-poll-evidence"
+          mkdir -p "$dir"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$COHORT_RUN" > "$dir/cohort-run.json"
+          jq -e --arg sha "$COHORT_SHA" --argjson attempt "$COHORT_ATTEMPT" \
+            '.head_sha == $sha and .run_attempt == $attempt and .status == "completed"' "$dir/cohort-run.json" > /dev/null
+          borrowed() {
+            local name="$1" id="$2" digest="$3" artifact_name="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$dir/$name.json"
+            jq -e --arg sha "$COHORT_SHA" --argjson run "$COHORT_RUN" --arg digest "sha256:$digest" --arg name "$artifact_name" \
+              '.workflow_run.head_sha == $sha and .workflow_run.id == $run and .digest == $digest and .name == $name and .expired == false' "$dir/$name.json" > /dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$name.zip"
+            echo "$digest  $RUNNER_TEMP/$name.zip" | sha256sum --check | tee "$dir/$name-digest.log"
+            unzip -q "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP/$name"
+          }
+          borrowed node 18108520096 39eabe4e72db1dde7dc41bdd3eb3a5afe2a241c3b7236632e9e4a5d753971eb3 \
+            "actql-distribution-runtime-$COHORT_RUN-$COHORT_ATTEMPT-$COHORT_SHA"
+          borrowed native 18107997592 544e1419bf82800aee09f1dbe12e80c065cfa3aeb49f7b15b1a4e54248a69bc1 \
+            "native-cli-linux-local-$COHORT_RUN-$COHORT_ATTEMPT"
+      - name: Observe the original batch status refusal
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/cohort" "$COHORT_SHA"
+          cd "$RUNNER_TEMP/cohort"
+          npm ci
+          npm ci --prefix adapters/connectors/duckdb/node --ignore-scripts
+          npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
+          node --experimental-strip-types scripts/setup-moonbit.mts
+          export MOON_HOME="$PWD/.toolchains/moonbit-$(node -p 'require("./toolchain.json").version')"
+          export PATH="$MOON_HOME/bin:$PATH"
+          test -x "$MOON_HOME/bin/moonfmt"
+          runtime_digest=8cc5f17a74693b79be9ebc43572cef8aef2c0c27f8fd2bfd1dbdd0f501ceef0d
+          GITHUB_SHA="$COHORT_SHA" GITHUB_RUN_ID="$COHORT_RUN" GITHUB_RUN_ATTEMPT="$COHORT_ATTEMPT" \
+            GITHUB_ENV="$RUNNER_TEMP/borrowed-runtime.env" ACTQL_DISTRIBUTION_RUNTIME_PROOF="$COHORT_SHA:$COHORT_RUN:$COHORT_ATTEMPT:$runtime_digest" \
+            node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/node"
+          grep -Fx "ACTQL_PREPACK_LINK_DIGEST=$runtime_digest" "$RUNNER_TEMP/borrowed-runtime.env"
+          export ACTQL_PREPACK_LINK_DIGEST="$runtime_digest"
+          export TMPDIR="$PWD/_build"
+          # Keep the linked Host unchanged. Only the status observation
+          # adapter and the original public fixture receive diagnostic code.
+          node --input-type=module <<'JS'
+          import {readFileSync, writeFileSync} from 'node:fs';
+          import ts from 'typescript';
+          for (const name of ['adapters/host-node/configured-https-host','scripts/fixtures/model-resume-public-process']) {
+            const fileName = name + '.mts';
+            const source = readFileSync(`${process.env.GITHUB_WORKSPACE}/${fileName}`, 'utf8');
+            const {outputText} = ts.transpileModule(source, {fileName,
+              compilerOptions: {module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022}});
+            writeFileSync(name + '.mjs', outputText);
+          }
+          JS
+          node scripts/build-local-node-adapters.mjs
+          node scripts/generate-client-publication-wire.mjs
+          node scripts/generate-client-host-wire.mjs
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$RUNNER_TEMP/actql-native-client"
+          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/native/release" \
+            d05dff2ddd1520b1c0a38ae5826ae6d68d38392444e771ef173f21a706582198 linux-x64-gnu packages/local-node/_build/local-runtime
+          echo 'f682d72435c3398bd8785f381bee7c90a347c639675818614485061d6f2b269b  packages/local-node/_build/js/release/build/client_values_host_abi/client_values_host_abi.js' \
+            | sha256sum --check | tee "$RUNNER_TEMP/model-poll-evidence/packaged-host-digest.log"
+          export ACTQL_TEST_LOCAL_NODE_PREBUILT=1
+          export ACTQL_TEST_MODEL_BATCH_BOUNDARY_TRACE="$RUNNER_TEMP/model-poll-evidence/boundaries.jsonl"
+          export DIAGNOSTIC_TEST_PATTERN='^public Model HTTPS pages original Checkpoints and answers each item independently$'
+          node --input-type=module <<'JS'
+          import {existsSync, readFileSync} from 'node:fs';
+          import {runFocusedTests} from './scripts/test-execution.mjs';
+          const trace = process.env.ACTQL_TEST_MODEL_BATCH_BOUNDARY_TRACE;
+          const pattern = process.env.DIAGNOSTIC_TEST_PATTERN;
+          const batchPair = pattern === '^public Model HTTPS (pages original Checkpoints and answers each item independently|preserves independent batch answers across a committed claim)$';
+          try {
+            process.exitCode = runFocusedTests('node', [
+              '--test-name-pattern', pattern,
+              'adapters/host-node/model-resume-public.test.mjs',
+            ], {requireAllPassed: true, expectedTests: trace ? (batchPair ? 2 : 1) : undefined});
+          } finally {
+            if (trace && existsSync(trace)) {
+              process.stdout.write(readFileSync(trace, 'utf8'));
+            }
+          }
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: model-poll-status-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/model-poll-evidence
+          if-no-files-found: error
   # Admit inexpensive Source invariants before publishing the fan-out plan.
   select-targets:
     permissions:
       contents: read
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && inputs.diagnostic_job != 'model-poll-status' && (inputs.diagnostic_job || (!inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
