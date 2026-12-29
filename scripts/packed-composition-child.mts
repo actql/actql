@@ -6,7 +6,7 @@ const sources = ['publication', 'target-read', 'source', 'two-source', 'read-app
   'optional-effect'];
 const phases = ['identity', 'submit', 'answer', 'resume', 'recheck', 'target-answer',
   'target-resume', 'source-answer', 'source-resume', 'model-answer', 'model-resume',
-  'rce-empty', 'rce-unsupported', 'rce-submit', 'rce-submit-pending', 'rce-resume',
+  'rce-empty', 'rce-unsupported', 'rce-submit', 'rce-submit-pending', 'rce-resume', 'model-observe-unknown',
   'admission-original', 'admission-foreign-actor', 'admission-replay',
   'admission-without-source', 'admission-conflict', 'admission-corrupt',
   'policy-refusal', 'assertion-refusal'];

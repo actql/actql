@@ -12,7 +12,7 @@ import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {basename, dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {loadTwoSourceFixtures, installTwoSourceFixtures} from
@@ -115,11 +115,15 @@ const modelApprovalCliOnly = modelApprovalCliInitialOnly || siteModelApprovalCli
   process.argv.includes('--model-approval-cli-only');
 const modelApprovalOnly = modelApprovalCliOnly || siteModelApprovalSdkOnly || process.argv.includes('--model-approval-only');
 assert(!modelApprovalCliOnly || !immediateAfterApprovalOnly);
+const modelEntryUnknownOnly = process.argv.includes('--model-approval-entry-unknown');
+assert(!modelEntryUnknownOnly || (modelApprovalOnly && !modelApprovalCliOnly && !siteModelApprovalSdkOnly &&
+  !immediateAfterApprovalOnly), 'Select the independent Local and HTTPS SDK Model approval first');
 const graphRawCapacityOnly = process.argv.includes('--graph-raw-capacity-only');
-const targetReadApprovalEnabled = !graphRawCapacityOnly && !effectRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
+const ordinaryLocalOnly = process.argv.includes('--ordinary-infer-local');
+const targetReadApprovalEnabled = !ordinaryLocalOnly && !graphRawCapacityOnly && !effectRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
-const optionalCases = graphRawCapacityOnly || effectRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
-const selectedCompositionCases = effectRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
+const optionalCases = ordinaryLocalOnly || graphRawCapacityOnly || effectRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
+const selectedCompositionCases = ordinaryLocalOnly ? ['infer'] : effectRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
   : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
@@ -158,6 +162,23 @@ function run(command: string, args: readonly string[], cwd: string, env: NodeJS.
 // block this process's event loop.
 let childBoundary = {source: 'publication', protocol: 'local'};
 function runChild(script: string, env: NodeJS.ProcessEnv, args: readonly string[] = [], expectedExit = 0) {
+  const observer = process.env.ACTQL_TEST_SDK085_INITIAL_OBSERVER;
+  if (observer !== undefined && process.argv.includes('--model-approval-only') &&
+    !immediateAfterApprovalOnly && !siteModelApprovalSdkOnly &&
+    childBoundary.source === 'infer-model-approval' && env.PACKED_RCE_TRANSPORT === 'local' &&
+    script === 'effect-run.mjs' && args.length === 2 &&
+    args[0] === 'rce-submit' && args[1] === 'model-approval') {
+    const observation = Object.fromEntries([
+      'ACTQL_TEST_SDK085_OBSERVATION_PLAN', 'ACTQL_TEST_SDK085_OBSERVATION_OUT',
+    ].map(key => {
+      const value = process.env[key];
+      assert(value, key + ' is required for the initial observation');
+      return [key, value];
+    }));
+    env = {...env, ...observation, NODE_OPTIONS: [
+      env.NODE_OPTIONS, '--import=' + pathToFileURL(observer).href,
+    ].filter(Boolean).join(' ')};
+  }
   return runPackedCompositionChild({script, cwd: root, env, args, expectedExit,
     ...childBoundary, protocol: env.PACKED_RCE_TRANSPORT ?? childBoundary.protocol});
 }
@@ -850,6 +871,7 @@ if (expiredTargetRecovery || expiredEffectRecovery) {
 }
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const siteOnlyModelApproval = process.env.PACKED_MODEL_SITE_ONLY === '1';
+const modelEntryUnknown = process.env.PACKED_MODEL_ENTRY_UNKNOWN === '1';
 const revokeSiteModelWrite = process.env.PACKED_MODEL_SITE_REVOKE_WRITE === '1';
 let revokedAfterModelSlots;
 const targetReadApprovalExpected = JSON.parse(readFileSync(
@@ -892,7 +914,7 @@ if ((independentModelApproval && step === 'model-resume') ||
     (immediateAfterModel && step === 'finish-immediate-after-approval')) {
   mock.timers.enable({apis: ['Date'], now: Date.now()});
 } else if ((independentModelApproval && step === 'answer') ||
-    (modelApproval && step === 'rce-resume')) {
+    (modelApproval && (step === 'rce-resume' || step === 'model-observe-unknown'))) {
   const afterModelClaim = Number(readFileSync('model-resume-clock', 'utf8'));
   assert.ok(Number.isSafeInteger(afterModelClaim));
   mock.timers.enable({apis: ['Date'], now: Math.max(Date.now(), afterModelClaim)});
@@ -1145,6 +1167,12 @@ async function reconcileModelApproval(execution) {
   const resumed = await execution.reconcile();
   assert.equal(resumed.run_id, pending.run_id);
   return {modelCheckpoint, answer};
+}
+async function observeModelEntryUnknown(execution, ref) {
+  const state = await execution.status();
+  assert.deepEqual((await client.checkpoints()).items, []);
+  console.log(JSON.stringify({ref, runId: state.run_id, revision: state.revision, status: state.status,
+    physicalStop: state.control?.physical_stop, resultAvailable: state.result_available, pid: process.pid}));
 }
 async function terminate(boundary, ref) {
   if ((composed && boundary === 'capture-waiting') ||
@@ -1540,8 +1568,8 @@ try {
     const signed = await signCheckpointAnswer(checkpoint, 'approved', signer);
     const path = resolve(installation.directory, 'state', 'client.sqlite3');
     const execute = DatabaseSync.prototype.exec;
-    // Cut the disposable Host after its original claim commits, before the
-    // SDK receives a reply or the first Model Entry can be recorded.
+    // The positive case cuts after the original claim. The independent
+    // refusal case waits for the first durable Entry, before its settlement.
     DatabaseSync.prototype.exec = function(sql) {
       const outcome = execute.call(this, sql);
       if (sql !== 'COMMIT' || this.location('main') !== path) return outcome;
@@ -1553,9 +1581,22 @@ try {
       assert.equal(JSON.parse(retained.run_definition).run_id, checkpoint.subject.runId);
       assert.deepEqual(JSON.parse(original.verified_wire).resolution, JSON.parse(signed.resolutionWire));
       assert.match(original.resolution_cid, /^sha256:[0-9a-f]{64}$/u);
-      assert.equal(this.prepare("SELECT COUNT(*) AS count FROM actql_records " +
-        "WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements') " +
-        "AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?").get(ref.runDefinitionCid).count, 0);
+      if (modelEntryUnknown) {
+        const point = this.prepare("SELECT record_key AS attempt, body FROM actql_records WHERE namespace = ? " +
+          "AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ? ORDER BY record_key");
+        const entries = point.all('client_model_call_originals', ref.runDefinitionCid);
+        if (entries.length === 0) return outcome;
+        assert.equal(entries.length, 1);
+        const [{attempt, body}] = entries;
+        assert.equal(JSON.parse(Buffer.from(body).toString('utf8')).slot, 0);
+        assert.deepEqual(point.all('client_model_call_settlements', ref.runDefinitionCid), []);
+        writeFileSync('model-entry-unknown.json', JSON.stringify({ref, runId: checkpoint.subject.runId,
+          attempt, digest: createHash('sha256').update(body).digest('hex'), pid: process.pid}));
+      } else {
+        assert.equal(this.prepare("SELECT COUNT(*) AS count FROM actql_records " +
+          "WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements') " +
+          "AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?").get(ref.runDefinitionCid).count, 0);
+      }
       writeFileSync('model-approval-answer.json', JSON.stringify({signed: [signed],
         resolutionCid: original.resolution_cid}));
       recordRestartBoundary('model-approval-committed', ref);
@@ -1581,30 +1622,35 @@ try {
     const execution = await client.startSource(submission.document, {
       format: submission.format, submissionRef: submission.submissionRef});
     assert.deepEqual(execution.ref, ref);
-    const {modelCheckpoint, answer} = await reconcileModelApproval(execution);
-    await waitFor(async () => {
-      const state = await execution.status();
-      if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
-        throw new Error('PackedModelEffectResumeFailed: ' + JSON.stringify({state, resumeFailures}));
-      }
-      return (await client.checkpoints()).items.some(item => item.kind === 'effect_set');
-    });
-    const [checkpoint] = (await client.checkpoints()).items;
-    assert.equal(checkpoint.kind, 'effect_set');
-    assert.equal(checkpoint.subject.runId, modelCheckpoint.subject.runId);
-    assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
-    assert.notEqual(checkpoint.checkpointCid, modelCheckpoint.checkpointCid);
-    assert.notEqual(checkpoint.requiredArtifact.cid, modelCheckpoint.requiredArtifact.cid);
-    assert.equal(checkpoint.requiredArtifact.type, 'effect_set_preview');
-    assert.ok(checkpoint.requirements.includes('effect_scope_approved'));
-    const archived = await client.resolveCheckpoints(answer.signed);
-    assert.deepEqual(archived.results.map(item => [item.status, item.resolutionCid]),
-      [['duplicate', answer.resolutionCid]]);
-    assert.deepEqual((await client.checkpoints()).items, [checkpoint],
-      'repeating Model approval must not approve the separate Effect');
-    writeFileSync('model-effect-checkpoint.json', JSON.stringify(checkpoint));
-    await assert.rejects(execution.result('updates').all());
-    await terminate('capture-waiting', ref);
+    if (modelEntryUnknown) {
+      await assert.rejects(reconcileModelApproval(execution), {code: 'RunStateObservationUnavailable'});
+      await observeModelEntryUnknown(execution, ref);
+    } else {
+      const {modelCheckpoint, answer} = await reconcileModelApproval(execution);
+      await waitFor(async () => {
+        const state = await execution.status();
+        if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
+          throw new Error('PackedModelEffectResumeFailed: ' + JSON.stringify({state, resumeFailures}));
+        }
+        return (await client.checkpoints()).items.some(item => item.kind === 'effect_set');
+      });
+      const [checkpoint] = (await client.checkpoints()).items;
+      assert.equal(checkpoint.kind, 'effect_set');
+      assert.equal(checkpoint.subject.runId, modelCheckpoint.subject.runId);
+      assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
+      assert.notEqual(checkpoint.checkpointCid, modelCheckpoint.checkpointCid);
+      assert.notEqual(checkpoint.requiredArtifact.cid, modelCheckpoint.requiredArtifact.cid);
+      assert.equal(checkpoint.requiredArtifact.type, 'effect_set_preview');
+      assert.ok(checkpoint.requirements.includes('effect_scope_approved'));
+      const archived = await client.resolveCheckpoints(answer.signed);
+      assert.deepEqual(archived.results.map(item => [item.status, item.resolutionCid]),
+        [['duplicate', answer.resolutionCid]]);
+      assert.deepEqual((await client.checkpoints()).items, [checkpoint],
+        'repeating Model approval must not approve the separate Effect');
+      writeFileSync('model-effect-checkpoint.json', JSON.stringify(checkpoint));
+      await assert.rejects(execution.result('updates').all());
+      await terminate('capture-waiting', ref);
+    }
   } else if (step === 'application-capacity-answer' || step === 'application-capacity-reopen') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
@@ -1993,6 +2039,17 @@ try {
     }
     if (composed) await terminate('capture-waiting', execution.ref);
     console.log('held');
+  } else if (step === 'model-observe-unknown') {
+    assert.equal(modelEntryUnknown, true);
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const submission = JSON.parse(readFileSync('rce-submission.json', 'utf8'));
+    const lookup = await client.lookupSubmission(submission.submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.submissionRef, submission.submissionRef);
+    assert.deepEqual(lookup.admission.ref, ref);
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    await observeModelEntryUnknown(execution, ref);
   } else if (step === 'rce-resume' || step === 'finish-immediate-after-approval') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     if (process.argv[3] === 'expired-on-connect') {
@@ -2584,7 +2641,7 @@ try {
     passed = true;
     break acceptance;
   }
-  if (!immediateAfterApprovalOnly && !modelApprovalCliOnly) {
+  if (!ordinaryLocalOnly && !immediateAfterApprovalOnly && !modelApprovalCliOnly) {
   await writeFile(join(root, 'effect-original-identity.mjs'), `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -2989,7 +3046,7 @@ try {
     ? compositionKind.slice('infer-graph-'.length) as GraphFamily : undefined;
   const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
-  for (const transport of graphRawCapacityOnly || modelApprovalCliOnly ? ['local']
+  for (const transport of ordinaryLocalOnly || graphRawCapacityOnly || modelApprovalCliOnly ? ['local']
     : admissionHttpsOnly || siteModelWriteRevoked ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
@@ -3455,6 +3512,63 @@ try {
     const effectWriteCounts: number[] = [];
     let normalResult;
     if (modelApproval) {
+      if (modelEntryUnknownOnly) {
+        const environment = {...rceEnvironment, PACKED_MODEL_ENTRY_UNKNOWN: '1'};
+        const readLines = async (name: string) => (await readFile(join(root, name), 'utf8'))
+          .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+        const calls = async () => (await readLines('model-calls.jsonl')).slice(modelCallsBefore).map(row => row.score);
+        const physical = async () => ({requests: server.seen.length, model: server.modelRequests(),
+          starts: (await readLines('composition-custody.jsonl')).filter(row => row.name === 'physical_start_reserved').length});
+        assert.equal((await runChild('effect-run.mjs', environment, ['rce-submit', 'model-approval'], 77)).trim(), 'held');
+        assert.deepEqual(await calls(), []);
+        assert.equal((await runChild('effect-run.mjs', environment, ['model-answer'], 77)).trim(), 'approved');
+        const saved = JSON.parse(await readFile(join(root, 'model-entry-unknown.json'), 'utf8'));
+        assert.deepEqual(await calls(), []);
+        assert.equal(patches().length, 0);
+        const resumed = JSON.parse((await runChild('effect-run.mjs', environment, ['model-resume'])).trim());
+        assert.deepEqual(resumed.ref, saved.ref);
+        assert.equal(resumed.runId, saved.runId);
+        assert.notEqual(resumed.pid, saved.pid);
+        assert.equal(resumed.status, 'resuming');
+        assert.equal(resumed.physicalStop, 'unknown');
+        assert.equal(resumed.resultAvailable, false);
+        assert.deepEqual(await calls(), [200], 'Only the unsent Model slot may send');
+        const before = await physical();
+        const cold = JSON.parse((await runChild('effect-run.mjs', environment, ['model-observe-unknown'])).trim());
+        assert.notEqual(cold.pid, resumed.pid);
+        assert.deepEqual(cold, {...resumed, pid: cold.pid});
+        assert.deepEqual(await physical(), before);
+        assert.deepEqual(await calls(), [200]);
+        const sources = (await readLines('source-calls.jsonl')).slice(sourceCallsBefore);
+        assert.deepEqual(sources.map(row => row.sourceReadSessions), [2, 0, 0, 0]);
+        for (const source of sources.slice(1)) assert.deepEqual(source.sourceProviderOpens, []);
+        assert.equal(patches().length, 0);
+        const directory = environment.ACTQL_LOCAL_STATE_DIR;
+        const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const records = (namespace: string) => journal.prepare(`
+            SELECT record_key AS attempt, body FROM actql_records WHERE namespace = ?
+              AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ? ORDER BY record_key
+          `).all(namespace, saved.ref.runDefinitionCid).map(({attempt, body}) => {
+            assert(body instanceof Uint8Array);
+            return {attempt, slot: JSON.parse(Buffer.from(body).toString('utf8')).slot,
+              digest: createHash('sha256').update(body).digest('hex')};
+          }).sort((left, right) => left.slot - right.slot);
+          const entries = records('client_model_call_originals');
+          const settlements = records('client_model_call_settlements');
+          assert.deepEqual(entries.map(row => row.slot), [0, 1]);
+          assert.deepEqual(entries[0], {attempt: saved.attempt, slot: 0, digest: saved.digest});
+          assert.deepEqual(settlements.map(row => [row.slot, row.attempt]), [[1, entries[1].attempt]]);
+          assert.deepEqual(readCommittedEffectReceipts(directory, saved.ref.runDefinitionCid), []);
+        } finally {
+          journal.close();
+        }
+        console.log('packed independent Model Entry unknown acceptance ' + JSON.stringify({
+          sourceRevision, transport, ...cold, answerPid: saved.pid, resumedPid: resumed.pid,
+          retainedUnknownSlot: 0, sentAndSettledSlot: 1, addedModelRequests: 0, addedStarts: 0, patches: 0,
+        }));
+        continue;
+      }
       const phases = [
         {step: 'rce-submit', argument: 'model-approval', output: 'held', exit: 77},
         {step: 'model-answer', output: 'approved', exit: 77},
@@ -3754,10 +3868,41 @@ try {
       console.log('packed Source approval acceptance ' + JSON.stringify(observation));
       continue;
     }
+    async function ordinaryModelSettlement() {
+      const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
+      const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+      const journal = new DatabaseSync(join(rceEnvironment.ACTQL_LOCAL_STATE_DIR,
+        stateDirectory, journalDatabaseFile), {readOnly: true});
+      try {
+        const run = journal.prepare(`
+          SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id') AS runId
+          FROM actql_records WHERE namespace = 'client_runs'
+            AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+        `).all(ref.runDefinitionCid);
+        assert.equal(run.length, 1);
+        assert.equal(typeof run[0].runId, 'string');
+        const records = journal.prepare(`
+          SELECT record_key AS attempt, body FROM actql_records
+          WHERE namespace = 'client_model_call_settlements'
+            AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?
+          ORDER BY record_key
+        `).all(ref.runDefinitionCid).map(({attempt, body}) => {
+          assert(body instanceof Uint8Array);
+          const settlement = JSON.parse(Buffer.from(body).toString('utf8'));
+          assert.equal(settlement.attempt_cid, attempt);
+          return {slot: settlement.slot as number, digest: createHash('sha256').update(body).digest('hex')};
+        }).sort((left, right) => left.slot - right.slot);
+        assert.deepEqual(records.map(record => record.slot), [0, 1]);
+        return {runId: run[0].runId, records};
+      } finally {
+        journal.close();
+      }
+    }
     const beforeSourceEffectReads = queries();
     await rce(async () => {
       effectWriteCounts.push(patches().length);
       assert.equal(patches().length, 0);
+      const originalModel = ordinaryLocalOnly ? await ordinaryModelSettlement() : undefined;
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['answer'], committedEffectApprovalExit)).trim(), composed ? 'approved' : '');
       effectWriteCounts.push(patches().length);
@@ -3782,8 +3927,23 @@ try {
         assert.equal(done.physicalStop, 'confirmed');
       }
       const beforeCold = server.seen.length;
+      const modelRequestsBeforeCold = server.modelRequests();
+      const physicalStarts = async () => (await readFile(join(root, 'composition-custody.jsonl'), 'utf8'))
+        .trim().split('\n').filter(Boolean)
+        .filter(line => JSON.parse(line).name === 'physical_start_reserved').length;
+      const startsBeforeCold = originalModel ? await physicalStarts() : undefined;
       const cold = JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
         ['rce-resume', 'resubmit'])).trim());
+      if (originalModel) {
+        assert.equal(cold.runId, originalModel.runId);
+        assert.deepEqual(await ordinaryModelSettlement(), originalModel);
+        assert.equal(server.modelRequests(), modelRequestsBeforeCold);
+        assert.equal(await physicalStarts(), startsBeforeCold);
+        console.log('packed ordinary INFER Model settlement ' + JSON.stringify({
+          runId: originalModel.runId, slots: originalModel.records.map(record => record.slot),
+          retainedOnColdRead: originalModel.records.length, addedModelRequests: 0, addedStarts: 0,
+        }));
+      }
       assert.equal(cold.status, 'succeeded');
       if (!composed) {
         assert.notEqual(cold.pid, done.pid);
@@ -3860,6 +4020,7 @@ try {
         JSON.stringify(observation) + '\n');
       console.log('packed composition acceptance ' + JSON.stringify(observation));
     }
+    if (ordinaryLocalOnly) continue;
     if (graphFamily === 'node') {
       const environment: ProfileEnvironment = {...rceEnvironment, PACKED_GRAPH_POLICY: 'absent',
         ACTQL_LOCAL_STATE_DIR: join(root, 'missing-graph-policy-' + transport)};
@@ -4305,10 +4466,10 @@ try {
     assert.deepEqual(pair[0].selections.map(eligibility), pair[1].selections.map(eligibility),
       'the same priority and input requirements remain eligible with or without the Effect');
   }
-  if (composed && !immediateAfterApprovalOnly && !graphRawCapacityOnly) {
+  if (composed && !modelEntryUnknownOnly && !immediateAfterApprovalOnly && !graphRawCapacityOnly) {
     const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
       .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-    for (const transport of ['local', 'https']) {
+    for (const transport of ordinaryLocalOnly ? ['local'] : ['local', 'https']) {
       assert.ok(boundaries.some(item => item.transport === transport &&
         item.boundary === 'capture-waiting'));
       assert.ok(boundaries.some(item => item.transport === transport &&
