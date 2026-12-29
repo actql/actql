@@ -5248,7 +5248,8 @@ try {
       : storeCase === 'split-51-50-sdk' ? ['sdk'] as const
       : storeCase === undefined || storeCase === 'split-51-50' ? entries : [];
     for (const entry of splitEntries) {
-      await check({kind: 'split-listing', entry}, 'split-51-50', '51+50');
+      await check({kind: 'split-listing', entry, observeFirstFailure: storeCase === 'split-51-50-sdk'},
+        'split-51-50', '51+50');
     }
     if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
   } else if (selection === '--joined-https-model-lease') {

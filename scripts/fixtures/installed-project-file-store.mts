@@ -321,7 +321,7 @@ async function observeFile(root: string, name: string) {
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases>[number]} |
-  {kind: 'split-listing'} |
+  {kind: 'split-listing'; observeFirstFailure?: boolean} |
   {kind: 'single-listing'; count: 82 | 101; publicationLimit?: '64-kib'}
 );
 
@@ -379,7 +379,10 @@ export async function checkInstalledProjectFileStore(
   ];
   const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
   const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'reconcile') =>
-    run(phase, ['--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
+    run(phase, [
+      ...(splitListing && selected.observeFirstFailure && phase === 'submit'
+        ? ['--import', new URL('./project-file-store-split-failure-observer.mjs', import.meta.url).href] : []),
+      '--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
       String(timeout), authored.format], options.consumer);
   if (refuse) {
     if (entry === 'sdk') sdk('refuse');
@@ -415,6 +418,15 @@ export async function checkInstalledProjectFileStore(
     const started = sdk('submit');
     startPid = started.pid;
     submitted = JSON.parse(started.stdout);
+    if (splitListing && selected.observeFirstFailure) {
+      const observations = started.stderr.split('\n').filter(line => line.startsWith('STORE_FIRST_FAILURE '));
+      assert.equal(observations.length, 1, 'The installed SDK failure observer must reach its original ABI');
+      const observed = JSON.parse(observations[0].slice('STORE_FIRST_FAILURE '.length));
+      assert.equal(observed.available, true, 'The installed SDK failure observer must resolve its original breakpoint');
+      if (submitted.state.status === 'failed') {
+        assert.equal(typeof observed.closedType, 'string', 'A failed split STORE must record the original closed error');
+      }
+    }
   }
   const {ref, state: waiting} = submitted;
   assert.equal(waiting.status, 'waiting_checkpoint');
