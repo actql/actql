@@ -61,7 +61,7 @@ fn saved_effect_application_funding_issue(
 fn NativeLocalSavedEffectAnswerIssue::application_capacity_refusal(
   self : Self,
 ) -> Bool {
-  match self.public_application_refusal() {
+  match self.saved_application_refusal() {
     Some(
       EffectApplicationJournalCapacity
       | EffectApplicationReadExecutionLimit
@@ -99,6 +99,23 @@ fn saved_effect_application_execution_refusal(
 }
 
 ///|
+fn saved_effect_application_store_refusal(
+  issue : NativeLocalStoreOperationIssue,
+) -> @wire_policy.SavedEffectApplicationRefusal? {
+  match issue {
+    StoreOperationCapture(original) =>
+      saved_effect_application_original_refusal(original)
+    StoreOperationResources(original) =>
+      saved_effect_application_read_refusal(original)
+    StoreOperationSqlite(CapacityExceeded) =>
+      Some(EffectApplicationJournalCapacity)
+    StoreOperationExecution(original) =>
+      saved_effect_application_execution_refusal(original)
+    _ => None
+  }
+}
+
+///|
 /// Only application callers already authorized for the same saved Run use
 /// these closed reasons. Leave authorization, signing, and ambiguous physical
 /// outcomes with their existing public policy. Never inspect provider text.
@@ -106,24 +123,35 @@ pub fn NativeLocalSavedEffectAnswerIssue::public_application_refusal(
   self : Self,
 ) -> @wire_policy.SavedEffectApplicationRefusal? {
   match self {
+    SavedEffectAnswerResume(HostAttestationRow(row))
+    | SavedEffectAnswerApplication(Resume(HostAttestationRow(row))) =>
+      match row {
+        ContentAuthorityRead(issue) | ProjectRead(issue) =>
+          saved_effect_application_original_refusal(issue)
+        WorkStore(issue) => saved_effect_application_store_refusal(issue)
+        _ => None
+      }
+    _ => self.saved_application_refusal()
+  }
+}
+
+///|
+/// Keep the existing classification used to select the unsent-stop path.
+/// A row-stage public reason alone gives no additional dispatch evidence.
+fn NativeLocalSavedEffectAnswerIssue::saved_application_refusal(
+  self : Self,
+) -> @wire_policy.SavedEffectApplicationRefusal? {
+  match self {
     SavedEffectAnswerResume(HostAttestationJournal(issue))
     | SavedEffectAnswerApplication(Resume(HostAttestationJournal(issue))) =>
       saved_effect_application_journal_refusal(issue)
     SavedEffectAnswerResume(HostAttestationOriginal(issue))
-    | SavedEffectAnswerApplication(Resume(HostAttestationOriginal(issue)))
-    | SavedEffectAnswerStoreOperation(StoreOperationCapture(issue))
-    | SavedEffectAnswerApplication(Journal(StoreOperationCapture(issue))) =>
+    | SavedEffectAnswerApplication(Resume(HostAttestationOriginal(issue))) =>
       saved_effect_application_original_refusal(issue)
-    SavedEffectAnswerStoreOperation(StoreOperationResources(issue))
-    | SavedEffectAnswerApplication(Journal(StoreOperationResources(issue))) =>
-      saved_effect_application_read_refusal(issue)
-    SavedEffectAnswerStoreOperation(StoreOperationSqlite(CapacityExceeded))
-    | SavedEffectAnswerApplication(
-      Journal(StoreOperationSqlite(CapacityExceeded)),
-    ) => Some(EffectApplicationJournalCapacity)
-    SavedEffectAnswerStoreOperation(StoreOperationExecution(issue))
-    | SavedEffectAnswerApplication(Journal(StoreOperationExecution(issue)))
-    | SavedEffectAnswerRequestScope(Execution(issue)) =>
+    SavedEffectAnswerStoreOperation(issue)
+    | SavedEffectAnswerApplication(Journal(issue)) =>
+      saved_effect_application_store_refusal(issue)
+    SavedEffectAnswerRequestScope(Execution(issue)) =>
       saved_effect_application_execution_refusal(issue)
     SavedEffectAnswerApplication(
       Resource(issue)

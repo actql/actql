@@ -77,6 +77,48 @@ test "registered effect keeps the original capacity reason separate from dispatc
 }
 
 ///|
+test "saved row refusals reuse public codes without authorizing a stop" {
+  let cases : Array[(NativeLocalEffectRowIssue, String?)] = [
+    (
+      ContentAuthorityRead(
+        OriginalResources(Read(Read(Resource(ExecutionLimit)))),
+      ),
+      Some("EffectApplicationReadExecutionLimit"),
+    ),
+    (ProjectRead(Journal(Checkpoint(StaleRevision))), Some("ResumeClaimStale")),
+    (
+      WorkStore(StoreOperationSqlite(CapacityExceeded)),
+      Some("EffectApplicationJournalCapacity"),
+    ),
+    (
+      WorkStore(StoreOperationCapture(Journal(ChangedIntent))),
+      Some("EffectApplicationJournalChangedIntent"),
+    ),
+    (ContentAuthorityDenied, None),
+    (ContentAuthorityRead(Journal(AuthorizationDenied)), None),
+    (ProjectRead(Journal(AuthorizationDenied)), None),
+    (WorkStore(StoreOperationCapture(TransactionUnknown)), None),
+    (WorkExpired, None),
+    (ProjectChanged, None),
+    (Basis(Admission(ForeignLocator(0))), None),
+    (AttemptInterrupted, None),
+  ]
+  for (row, code) in cases {
+    let issues : Array[NativeLocalSavedEffectAnswerIssue] = [
+      SavedEffectAnswerResume(HostAttestationRow(row)),
+      SavedEffectAnswerApplication(Resume(HostAttestationRow(row))),
+    ]
+    for issue in issues {
+      assert_eq(
+        issue.public_application_refusal().map(value => value.code()),
+        code,
+      )
+      assert_false(issue.application_capacity_refusal())
+    }
+  }
+}
+
+///|
 test "saved file application holds completed ACK bytes not future page maxima" {
   let physical = @execution.execution_capacity(1024L, 2048L).unwrap()
   let first = saved_effect_file_application_capacity(2, physical, 0L).unwrap()
