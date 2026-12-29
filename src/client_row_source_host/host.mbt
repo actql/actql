@@ -1072,11 +1072,14 @@ pub fn begin_row_run_listing_request(
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }
-  match begin_row_listing_request(read, token, elapsed_ms) {
+  match
+    begin_row_listing_request(read, token, elapsed_ms)
+    .map_err(issue => Source(issue))
+    .bind(_ => select_row_listing_evidence_capacity(run, read)) {
     Ok(_) => Ok(())
     Err(issue) => {
       abort_row_run(run)
-      Err(Source(issue))
+      Err(issue)
     }
   }
 }

@@ -11,32 +11,43 @@ fn row_listing_encoding_reservation_live(physical : RowPhysical) -> Bool {
 }
 
 ///|
+const ROW_LISTING_RESPONSE_WORKSPACE_FACTOR : Int64 = 4L
+
+///|
 /// The existing directory response workspace covers the original wire,
 /// bounded conversion and the later evidence writer of that response.
 pub fn row_listing_response_workspace(max_bytes : Int32) -> Int64 {
-  4L * max_bytes.to_int64()
+  ROW_LISTING_RESPONSE_WORKSPACE_FACTOR * max_bytes.to_int64()
 }
 
 ///|
-/// Reuse the selected directory response's funded encoding workspace after
-/// the transport closes. Report admission and final encoding use the same
-/// byte ceiling. Remote observations keep their own protocol bounds.
-pub fn bind_row_run_listing_evidence_response_capacity(
+// Establish the report writer's ceiling on the first request of this read.
+// The listing byte bound supplies the admitted extent. Only the original
+// live response workspace may fund any increase over the default ceiling.
+fn select_row_listing_evidence_capacity(
   run : RowRun,
+  read : RowSourceRead,
 ) -> Result[Unit, RowHostIssue] {
-  guard !run.closed &&
-    run.physical is Some(physical) &&
+  guard read.listing is Some(progress) &&
+    progress.attempts == 1L &&
+    row_read_listing_reports(read) is Some(reports) else {
+    return Ok(())
+  }
+  guard run.physical is Some(physical) &&
     row_listing_encoding_reservation_live(physical) &&
-    run.attempt.state is Reading(read) &&
-    read.listing is Some(progress) &&
     progress.request_pending &&
     progress.received_bytes == 0L &&
-    row_read_listing_reports(read) is Some(reports) &&
-    reports.wire_bytes == 0 &&
-    row_listing_response_workspace(read.page_limits.max_bytes) <=
-    physical.execution_scratch else {
+    reports.wire_bytes == 0 else {
     return Err(Physical(InvalidCharge))
   }
-  reports.wire_limit = read.page_limits.max_bytes
-  Ok(())
+  row_listing_maximum(progress, ListingBytes)
+  .map_err(issue => Source(issue))
+  .map(admitted => {
+    let affordable = physical.execution_scratch /
+      ROW_LISTING_RESPONSE_WORKSPACE_FACTOR
+    reports.wire_limit = Int32::max(
+      reports.wire_limit,
+      admitted.min(affordable).min(2147483647L).to_int(),
+    )
+  })
 }

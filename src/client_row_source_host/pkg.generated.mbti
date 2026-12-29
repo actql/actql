@@ -121,8 +121,6 @@ pub fn bind_installed_row_read_profile(RowDeclaration, String) -> Result[RowDecl
 
 pub fn bind_query_response_original(RowAcquisition, RowDeclaration, @query_planning.QueryRequirement) -> Result[RowResponseSelection, RowHostIssue]
 
-pub fn bind_row_run_listing_evidence_response_capacity(RowRun) -> Result[Unit, RowHostIssue]
-
 pub fn bind_row_run_response_borrow_cleanup(RowRunResponseBorrow, () -> Bool) -> Result[Unit, RowHostIssue]
 
 pub fn borrow_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int32) -> RowCapturedInputs?

@@ -55,9 +55,10 @@ function installationFailure(t: TestContext, error: unknown): never {
   throw error;
 }
 
-async function fixture(t: TestContext, {token, largeListing = false, prefix = 'test/e\u0301/',
-  resources = ['contents', 'files'], maxPageItems = largeListing ? 32 : 9}: {token?: string;
-    largeListing?: boolean; prefix?: string; resources?: readonly string[]; maxPageItems?: number} = {}) {
+async function fixture(t: TestContext, {token, listingRows = 3, prefix = 'test/e\u0301/',
+  resources = ['contents', 'files'], maxPageItems = listingRows > 3 ? Math.ceil(listingRows / 2) : 9}: {
+    token?: string; listingRows?: number; prefix?: string;
+    resources?: readonly string[]; maxPageItems?: number} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'gcs-installed-', label: 'GCS standard Source installation fixture'});
   const directory = join(scratch.path, 'host');
@@ -75,12 +76,16 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     account_id: 'fixture', entries: [{entry_id: 'read', outcome: 'allow', exclusions: [],
       principal: {all: true}, connection: {any_of: ['gcs:fixture-project/actql-fixture']},
       resource: {any_of: resources}, operation: {any_of: ['read']}}]});
+  const largeListing = listingRows > 3;
+  const extendedListing = listingRows > 64;
   const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
     project: 'fixture-project', bucket: 'actql-fixture', prefix,
     mediaType: 'application/pdf', siteProfilePath, accountConfigurationWire,
-    limits: {...gcsFixtureReadLimits, maxRows: largeListing ? 64 : 3, perPage: maxPageItems,
-      maxResponseBytes: largeListing ? 32768 : 8192, maxTotalResponseBytes: largeListing ? 65536 : 32768,
-      maxNodes: largeListing ? 4096 : 512}};
+    limits: {...gcsFixtureReadLimits, maxRows: listingRows, perPage: maxPageItems,
+      maxResponseBytes: extendedListing ? 524288 : (largeListing ? 32768 : 8192),
+      maxTotalResponseBytes: extendedListing ? 524288 : (largeListing ? 65536 : 32768),
+      maxNodes: largeListing ? 4096 : 512,
+      ...(extendedListing ? {maxRowsWireBytes: 524288, maxRowsWireNodes: 4096} : {})}};
   const publication = gcsSourceFixtureData(profile);
   const queryAliases = publication.declared.views.map(view => ({name: `docs.${view.resource}`,
     sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
@@ -344,25 +349,29 @@ for (const [scenario, outcome] of [
     return [rows, `publishes ${rows} rows within the listing evidence envelope`] as const;
   }),
   [64, 'publishes 64 rows with version and MIME reports'],
+  [257, 'publishes 257 rows using the adopted listing evidence workspace'],
   ['oversized-evidence', 'refuses oversized evidence before the next page and retires the listing Ledger'],
 ] as const) {
 test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const token = 'local-gcs-fixture-token';
   const exceedsEvidence = scenario === 'oversized-evidence';
   const rowCount = typeof scenario === 'number' ? scenario : exceedsEvidence ? 64 : undefined;
-  const value = await fixture(t, {token, largeListing: rowCount !== undefined});
+  const extendedListing = scenario === 257;
+  const listingRows = extendedListing ? scenario : rowCount === undefined ? 3 : 64;
+  const value = await fixture(t, {token, listingRows});
+  const nameDigits = extendedListing ? 3 : 2;
   const requests: (string | null)[] = [];
   const bytesSent: number[] = [];
   const held = Promise.withResolvers<void>();
   const stopped = Promise.withResolvers<void>();
   const name = value.profile.prefix + 'fixture.pdf';
-  const mimeBytes = exceedsEvidence ? 1024 : rowCount === 64 ? 256 : 0;
+  const mimeBytes = exceedsEvidence ? 1024 : (extendedListing ? 64 : rowCount === 64 ? 256 : 0);
   const mediaPrefix = 'Application/PDF;v="';
   const contentType = mimeBytes === 0 ? 'Application/PDF' :
     mediaPrefix + 'x'.repeat(mimeBytes - mediaPrefix.length - 1) + '"';
   if (mimeBytes > 0) assert.equal(Buffer.byteLength(contentType), mimeBytes);
   const item = {bucket: value.profile.bucket, name,
-    generation: rowCount === 64 ? '18446744073709551615' : '2', size: '12', contentType};
+    generation: rowCount === 64 || extendedListing ? '18446744073709551615' : '2', size: '12', contentType};
   const pageTokens = exceedsEvidence ? [null, 'next', 'third', 'last'] : [null, 'next'];
   await mockGcsProvider(t, value, (request, response) => {
     assert.equal(request.method, 'GET');
@@ -383,7 +392,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
     const start = page * pageRows;
     const end = Math.min(start + pageRows, rowCount ?? 1);
     const items = rowCount === undefined ? [item] : Array.from({length: end - start}, (_, index) => ({
-      ...item, name: name + String(start + index).padStart(2, '0'),
+      ...item, name: name + String(start + index).padStart(nameDigits, '0'),
     }));
     const next = pageTokens[page + 1];
     const body = JSON.stringify({kind: 'storage#objects', items,
@@ -437,7 +446,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   }
   assert.equal(terminal.status, 'succeeded', inspect(terminal, {depth: 8}));
   const expected = rowCount !== undefined ? Array.from({length: rowCount}, (_, index) => ({
-    name: name + String(index).padStart(2, '0'),
+    name: name + String(index).padStart(nameDigits, '0'),
     media_type: contentType.replace('Application/PDF', 'application/pdf'),
   })) : [{name, media_type: 'application/pdf'}];
   assert.deepEqual(await run.result('files').all(), expected);

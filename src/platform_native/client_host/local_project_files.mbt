@@ -732,7 +732,6 @@ async fn receive_project_directory(
     )
     is Ok(listing) &&
     listing.begin_request() is Ok(_) &&
-    @rows.bind_row_run_listing_evidence_response_capacity(run) is Ok(_) &&
     listing.begin_response() is Ok(_) &&
     @rows.row_run_listing_walk_counts(run) is Ok((files, entries)) &&
     files <= page_limits.max_rows.to_int64() &&
