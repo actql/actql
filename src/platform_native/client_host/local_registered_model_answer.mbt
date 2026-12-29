@@ -1192,6 +1192,80 @@ pub fn NativeLocalJournalCapture::resolve_signed_model_checkpoint(
 }
 
 ///|
+/// Advance the same registered answer under its already entered async Read.
+/// Each turn lies between complete synchronous operations, including the
+/// grant, signing and answer transactions. The enrolled owner is rechecked
+/// before any continuation can use an observation made before that turn.
+pub async fn NativeLocalJournalCapture::resolve_signed_model_checkpoint_cooperatively(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  authorization : NativeLocalModelAuthorizationOriginal,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  resolution_wire : String,
+  approval_wire : String?,
+  yield_turn : async () -> Result[Unit, NativeLocalAdoptionIssue] noraise,
+) -> Result[
+  @host.ClientConfiguredCheckpointReply,
+  NativeLocalRegisteredModelAnswerIssue,
+] noraise {
+  guard self.async_read is Some(read) else {
+    return Err(RegisteredModelAnswerOriginal(OriginalResourceScopePending))
+  }
+  let first = self.stage_registered_model_answer(
+    selected,
+    authorization,
+    principal,
+    connection,
+    namespace_id,
+    store,
+    ResolveSignedModelAnswer(resolution_wire, approval_wire),
+  )
+  for next = first {
+    match next {
+      Ok(ModelAnswerDone(reply)) => break Ok(reply)
+      Ok(ModelAnswerNext(step)) => {
+        if yield_turn() is Err(issue) {
+          break Err(RegisteredModelAnswerOriginal(issue))
+        }
+        match self.refresh_registered_model_answer_read(read) {
+          Ok(_) => continue step()
+          Err(issue) => break Err(RegisteredModelAnswerOriginal(issue))
+        }
+      }
+      Err(issue) => break Err(issue)
+    }
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::refresh_registered_model_answer_read(
+  self : Self,
+  read : NativeLocalAsyncRead,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.async_read is Some(owner) &&
+    physical_equal(owner, read) &&
+    !read.returned &&
+    self.read_transfer is None &&
+    self.opening is JournalAcquired(host) &&
+    physical_equal(host, read.entry.host) &&
+    !host.journal.transaction_active else {
+    return Err(OriginalResourceScopePending)
+  }
+  self
+  .check_original_read_lifetime()
+  .bind(_ => {
+    host.journal.invalidate_operation_record()
+    host.journal.admitted_adoption = None
+    host.epoch.invalidate_custody()
+    self.clear_read_operation_observations()
+    host.check_binding()
+  })
+}
+
+///|
 /// Reobserve the archived signed answer with the original Reviewer and Host
 /// proofs. An archived Checkpoint has no continuation to enter.
 pub fn NativeLocalJournalCapture::resolve_archived_signed_model_checkpoint(
@@ -1248,6 +1322,19 @@ fn NativeLocalJournalCapture::model_review_funding(
 }
 
 ///|
+// The active answer Read owns every step. Each existing operation has
+// already returned its journal transaction before the next can run.
+priv enum NativeLocalRegisteredModelAnswerStep {
+  ModelAnswerDone(@host.ClientConfiguredCheckpointReply)
+  ModelAnswerNext(
+    () -> Result[
+      NativeLocalRegisteredModelAnswerStep,
+      NativeLocalRegisteredModelAnswerIssue,
+    ],
+  )
+}
+
+///|
 fn NativeLocalJournalCapture::apply_registered_model_answer(
   self : Self,
   selected : NativeLocalCheckpointSelection,
@@ -1259,6 +1346,32 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
   input : NativeLocalRegisteredModelAnswerInput,
 ) -> Result[
   @host.ClientConfiguredCheckpointReply,
+  NativeLocalRegisteredModelAnswerIssue,
+] {
+  let first = self.stage_registered_model_answer(
+    selected, authorization, principal, connection, namespace_id, store, input,
+  )
+  for next = first {
+    match next {
+      Ok(ModelAnswerDone(reply)) => break Ok(reply)
+      Ok(ModelAnswerNext(step)) => continue step()
+      Err(issue) => break Err(issue)
+    }
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::stage_registered_model_answer(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  authorization : NativeLocalModelAuthorizationOriginal,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  store : @publication_store.Store,
+  input : NativeLocalRegisteredModelAnswerInput,
+) -> Result[
+  NativeLocalRegisteredModelAnswerStep,
   NativeLocalRegisteredModelAnswerIssue,
 ] {
   let limits = native_checkpoint_limits()
@@ -1289,64 +1402,83 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
     MissingModelAnswerInput => return Err(RegisteredModelAnswerInvalidBinding)
     WaitingForModelAnswer(value) => value
     RecordedModelAnswer(value) =>
-      return self.observe_recorded_model_answer(
-        value, authorization, principal, connection, input, at, fund,
-      )
+      return self
+        .observe_recorded_model_answer(
+          value, authorization, principal, connection, input, at, fund,
+        )
+        .map(reply => ModelAnswerDone(reply))
   }
   // Measure this answer only. A replay has already returned above.
   let observation = self
     .installed_run_observation()
     .map(observer => (observer, (observer.now)()))
-  let answer = match input {
-    SignRegisteredModelAnswer(signer, approved) =>
-      review.sign_registered_model_reviewer_answer(
-        authorization, principal, connection, signer, approved, at, now, limits,
-        fund,
-      )
-    ResolveSignedModelAnswer(resolution, approval) =>
-      review.admit_signed_model_reviewer_answer(
-        authorization, principal, connection, resolution, approval, at, now, limits,
-        fund,
-      )
-  }
-  answer.bind(answer => {
-    if input is ResolveSignedModelAnswer(_, _) &&
-      @checkpoint.checkpoint_expired_at(
-        review.original.binding.checkpoint(),
-        at,
-      )
-      is Ok(true) {
-      return answer.commit_model_answer(store, fund, fund_task_read)
-    }
-    answer
-    .adopt_registered_host_answer(authorization)
-    .bind(host_answer => {
-      host_answer
-      .sign_registered_host_answer()
-      .bind(signed => {
-        host_answer
-        .commit_registered_model_answer(store, signed.1, fund, fund_task_read)
-        .map(reply => {
-          if reply is @host.CommittedCheckpointAnswer(decision) &&
-            observation is Some((observer, started)) {
-            (observer.emit)(
-              {
-                namespace_id,
-                authority_scope_cid: @host.client_request_authority_scope_cid(
-                  decision.request,
-                ),
-                definition_cid: @publication.publication_contract_identity(
-                  decision.definition,
-                ),
-              },
-              ObservedCheckpointResolved((observer.now)() - started),
+  Ok(
+    ModelAnswerNext(() => {
+      let answer = match input {
+        SignRegisteredModelAnswer(signer, approved) =>
+          review.sign_registered_model_reviewer_answer(
+            authorization, principal, connection, signer, approved, at, now, limits,
+            fund,
+          )
+        ResolveSignedModelAnswer(resolution, approval) =>
+          review.admit_signed_model_reviewer_answer(
+            authorization, principal, connection, resolution, approval, at, now,
+            limits, fund,
+          )
+      }
+      answer.map(answer => {
+        ModelAnswerNext(() => {
+          if input is ResolveSignedModelAnswer(_, _) &&
+            @checkpoint.checkpoint_expired_at(
+              review.original.binding.checkpoint(),
+              at,
             )
+            is Ok(true) {
+            return answer
+              .commit_model_answer(store, fund, fund_task_read)
+              .map(reply => ModelAnswerDone(reply))
           }
-          reply
+          answer
+          .adopt_registered_host_answer(authorization)
+          .map(host_answer => {
+            ModelAnswerNext(() => {
+              host_answer
+              .sign_registered_host_answer()
+              .map(signed => {
+                ModelAnswerNext(() => {
+                  host_answer
+                  .commit_registered_model_answer(
+                    store,
+                    signed.1,
+                    fund,
+                    fund_task_read,
+                  )
+                  .map(reply => {
+                    if reply is @host.CommittedCheckpointAnswer(decision) &&
+                      observation is Some((observer, started)) {
+                      (observer.emit)(
+                        {
+                          namespace_id,
+                          authority_scope_cid: @host.client_request_authority_scope_cid(
+                            decision.request,
+                          ),
+                          definition_cid: @publication.publication_contract_identity(
+                            decision.definition,
+                          ),
+                        },
+                        ObservedCheckpointResolved((observer.now)() - started),
+                      )
+                    }
+                    ModelAnswerDone(reply)
+                  })
+                })
+              })
+            })
+          })
         })
       })
-    })
-  })
+    }),
+  )
 }
 
 ///|

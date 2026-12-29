@@ -63,7 +63,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsResolve(original: unknown, principal: string, account: (principal: string) => Uint8Array | undefined,
     items: Parameters<NonNullable<HttpInputs['resolve']>>[0]['items'], now: () => number,
     yieldTurn: () => Promise<boolean>,
-    ports: CheckpointPorts, realization: string): Reply<string, string>;
+    ports: CheckpointPorts, realization: string): Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsCheckpointReview(original: unknown, principal: string, account: Uint8Array,
     checkpointCid: string, maxBytes: number, now: number): Reply<string, string>;
   clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: CurrentAccount,
@@ -304,9 +304,9 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           original, principalId, accountBytes(principalId, 'RunStateAccessDenied'),
           after, limit, checkpointId ?? '', now())));
       },
-      resolve({principalId, items, signal}) {
+      async resolve({principalId, items, signal}) {
         signal?.throwIfAborted();
-        const result = abi.clientInstalledConfiguredHttpsResolve(
+        const result = await abi.clientInstalledConfiguredHttpsResolve(
           original, principalId, currentAccount, items, now, () => sleep(0, true), requestPorts(), realization);
         return JSON.parse(operationReply(result));
       },

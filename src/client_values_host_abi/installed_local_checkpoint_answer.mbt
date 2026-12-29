@@ -7,6 +7,7 @@ priv struct InstalledLocalCheckpointAnswerWork {
   metadata : @installed_host.NativeLocalReadMetadata
   mut effect : @installed_host.NativeLocalSavedEffectAnswer?
   mut registered_effect : InstalledRegisteredEffectWork?
+  mut yielding_model_answer : Bool
 }
 
 ///|
@@ -35,6 +36,75 @@ priv enum InstalledLocalCheckpointTarget {
 priv struct InstalledLocalCheckpointAnswer {
   wire : String
   target : InstalledLocalCheckpointTarget?
+}
+
+///|
+// A new Model answer may use the original async Read while its registered
+// signing stages run. Replays and the other checkpoint kinds keep their
+// original owners and immediate replies.
+priv enum InstalledLocalCheckpointAnswerPlan {
+  CheckpointReply(InstalledLocalCheckpointAnswer)
+  CheckpointModel(InstalledLocalModelCheckpointAnswer)
+}
+
+///|
+priv struct InstalledLocalModelCheckpointAnswer {
+  journal : @installed_host.NativeLocalJournalCapture
+  selected : @installed_host.NativeLocalCheckpointSelection
+  authorization : @installed_host.NativeLocalModelAuthorizationOriginal
+  principal : String
+  connection : String
+  namespace_id : String
+  store : @local_store.Store
+  resolution_wire : String
+  approval_wire : String?
+  checkpoint_cid : String
+  may_have_answered : Ref[Bool]
+}
+
+///|
+fn InstalledLocalModelCheckpointAnswer::reply(
+  self : Self,
+  answer : Result[
+    @host.ClientConfiguredCheckpointReply,
+    @installed_host.NativeLocalRegisteredModelAnswerIssue,
+  ],
+) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+  let answer = installed_model_checkpoint_answer_read_reply(
+    answer,
+    self.may_have_answered,
+  )
+  project_installed_model_checkpoint_answer(self.checkpoint_cid, answer, reply => {
+    self.selected
+    .project_configured_answer(reply)
+    .map_err(issue => Adoption(issue))
+    .map(value => {
+      wire: value.0,
+      target: value.1.map(target => AnsweredRun(target)),
+    })
+  })
+}
+
+///|
+fn InstalledLocalCheckpointAnswerPlan::complete(
+  self : Self,
+) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+  match self {
+    CheckpointReply(answer) => Ok(answer)
+    CheckpointModel(model) =>
+      model.reply(
+        model.journal.resolve_signed_model_checkpoint(
+          model.selected,
+          model.authorization,
+          model.principal,
+          model.connection,
+          model.namespace_id,
+          model.store,
+          model.resolution_wire,
+          model.approval_wire,
+        ),
+      )
+  }
 }
 
 ///|
@@ -94,13 +164,20 @@ fn resolve_installed_checkpoint_batch(
   )
   .map(installed_checkpoint_resolution_batch_wire)
   .map_err(issue => {
-    if configured_reviewer is Some(_) &&
-      issue is Adoption(Journal(AuthorizationDenied)) {
-      "CheckpointAnswerDenied"
-    } else {
-      installed_checkpoint_resolution_failure_code(issue)
-    }
+    installed_checkpoint_batch_failure(issue, configured_reviewer is Some(_))
   })
+}
+
+///|
+fn installed_checkpoint_batch_failure(
+  issue : InstalledLocalRuntimeIssue,
+  configured : Bool,
+) -> String {
+  if configured && issue is Adoption(Journal(AuthorizationDenied)) {
+    "CheckpointAnswerDenied"
+  } else {
+    installed_checkpoint_resolution_failure_code(issue)
+  }
 }
 
 ///|
@@ -124,6 +201,42 @@ fn installed_checkpoint_resolution_batch_wire(
 }
 
 ///|
+priv struct InstalledCheckpointAnswerBatch[Target] {
+  replies : Array[String]
+  targets : Array[Target]
+}
+
+///|
+fn[Target] InstalledCheckpointAnswerBatch::append(
+  self : Self[Target],
+  answer : Result[(String, Target?), InstalledLocalRuntimeIssue],
+) -> Result[Unit, InstalledLocalRuntimeIssue] {
+  answer
+  .map(pair => {
+    self.replies.push(pair.0)
+    if pair.1 is Some(target) {
+      self.targets.push(target)
+    }
+  })
+  .map_err(issue => {
+    installed_checkpoint_answer_failure(issue, !self.replies.is_empty())
+  })
+}
+
+///|
+fn[Target] InstalledCheckpointAnswerBatch::finish(
+  self : Self[Target],
+  enter_work : (Array[Target]) -> Result[Unit, InstalledLocalRuntimeIssue],
+) -> Array[String] {
+  if !self.targets.is_empty() {
+    // Hand off the whole ordered set once, with no wait for physical Work.
+    // Refusal cannot change the replies already acknowledged by the Journal.
+    enter_work(self.targets) |> ignore
+  }
+  self.replies
+}
+
+///|
 fn[Item, Target] run_checkpoint_answer_batch(
   items : FixedArray[Item],
   answer_and_return : (Item) -> Result[
@@ -132,27 +245,16 @@ fn[Item, Target] run_checkpoint_answer_batch(
   ],
   enter_work : (Array[Target]) -> Result[Unit, InstalledLocalRuntimeIssue],
 ) -> Result[Array[String], InstalledLocalRuntimeIssue] {
-  let replies = Array(capacity=items.length())
-  let targets = Array(capacity=items.length())
+  let batch : InstalledCheckpointAnswerBatch[Target] = {
+    replies: Array(capacity=items.length()),
+    targets: Array(capacity=items.length()),
+  }
   for item in items {
-    let (wire, target) = match answer_and_return(item) {
-      Ok(value) => value
-      Err(issue) =>
-        return Err(
-          installed_checkpoint_answer_failure(issue, !replies.is_empty()),
-        )
-    }
-    replies.push(wire)
-    if target is Some(target) {
-      targets.push(target)
+    if batch.append(answer_and_return(item)) is Err(issue) {
+      return Err(issue)
     }
   }
-  if !targets.is_empty() {
-    // Hand off the whole ordered set once, with no wait for physical Work.
-    // Refusal cannot change the replies already acknowledged by the Journal.
-    enter_work(targets) |> ignore
-  }
-  Ok(replies)
+  Ok(batch.finish(enter_work))
 }
 
 ///|
@@ -253,7 +355,7 @@ fn client_resolve_installed_checkpoint(
       now,
       may_have_answered,
       configured_reviewer~,
-    )
+    ).bind(plan => plan.complete())
   }).map_err(issue => {
     installed_checkpoint_answer_failure(issue, may_have_answered.val)
   })
@@ -270,20 +372,170 @@ pub fn client_installed_configured_https_resolve(
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
   realization : String,
-) -> Result[String, String] {
-  guard original.configured_https_scope is Some(_) else {
-    return Err("CheckpointAnswerDenied")
-  }
-  let reviewer = Some((principal, () => current_account(principal)))
-  resolve_installed_checkpoint_batch(original, None, reviewer, items, now, targets => {
-    original.start_checkpoint_work(
-      targets,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) else {
+      return Err("CheckpointAnswerDenied")
+    }
+    let reviewer = Some((principal, () => current_account(principal)))
+    let enter_work = targets => {
+      original.start_checkpoint_work(
+        targets,
+        now,
+        yield_turn,
+        ports,
+        configured_reviewer=reviewer,
+        https_target=Some((realization, current_account)),
+      )
+    }
+    if original.submissions.iter().any(slot => slot.phase() is AwaitingModel) {
+      return resolve_configured_checkpoint_batch_during_model_wait(
+        original, reviewer, items, now, yield_turn, enter_work,
+      ).map_err(issue => installed_checkpoint_batch_failure(issue, true))
+    }
+    resolve_installed_checkpoint_batch(
+      original,
+      None,
+      reviewer,
+      items,
       now,
-      yield_turn,
-      ports,
-      configured_reviewer=reviewer,
-      https_target=Some((realization, current_account)),
+      enter_work,
     )
+  })
+}
+
+///|
+async fn resolve_configured_checkpoint_batch_during_model_wait(
+  original : InstalledLocalRuntime,
+  reviewer : (String, () -> Bytes?)?,
+  items : FixedArray[InstalledLocalSignedCheckpointItem],
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+  enter_work : (Array[InstalledLocalCheckpointTarget]) -> Result[
+    Unit,
+    InstalledLocalRuntimeIssue,
+  ],
+) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+  let batch : InstalledCheckpointAnswerBatch[InstalledLocalCheckpointTarget] = {
+    replies: Array(capacity=items.length()),
+    targets: Array(capacity=items.length()),
+  }
+  for item in items {
+    let answer = answer_configured_checkpoint_during_model_wait(
+      original,
+      reviewer,
+      item,
+      now(),
+      yield_turn,
+    ).map(answer => (answer.wire, answer.target))
+    if batch.append(answer) is Err(issue) {
+      return Err(issue)
+    }
+  }
+  Ok(installed_checkpoint_resolution_batch_wire(batch.finish(enter_work)))
+}
+
+///|
+async fn answer_configured_checkpoint_during_model_wait(
+  original : InstalledLocalRuntime,
+  reviewer : (String, () -> Bytes?)?,
+  item : InstalledLocalSignedCheckpointItem,
+  now : Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] noraise {
+  if original.active_run_control_store() is Some(_) {
+    return client_resolve_installed_checkpoint(
+      original,
+      None,
+      reviewer,
+      item,
+      now,
+    )
+  }
+  let (work, journal, runtime) = match original.open_checkpoint_answer(None) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let may_have_answered = Ref(false)
+  let approval = if item.approvalEvidenceWire.is_empty() {
+    None
+  } else {
+    Some(item.approvalEvidenceWire)
+  }
+  let reply = journal
+    .with_original_read_async(
+      _ => {
+        match
+          resolve_installed_checkpoint_in_original_read(
+            original,
+            AnswerWork(work),
+            journal,
+            runtime,
+            item.checkpointCid,
+            item.resolutionWire,
+            approval,
+            now,
+            may_have_answered,
+            configured_reviewer=reviewer,
+          ) {
+          Ok(CheckpointReply(reply)) => Ok(reply)
+          Ok(CheckpointModel(model)) => {
+            work.yielding_model_answer = true
+            defer {
+              work.yielding_model_answer = false
+            }
+            let answer = model.journal.resolve_signed_model_checkpoint_cooperatively(
+              model.selected,
+              model.authorization,
+              model.principal,
+              model.connection,
+              model.namespace_id,
+              model.store,
+              model.resolution_wire,
+              model.approval_wire,
+              () => {
+                if !await_installed_local_turn(yield_turn) {
+                  return Err(@installed_host.OriginalResourceScopePending)
+                }
+                guard reviewer is Some((principal, current_account)) else {
+                  return Err(@installed_host.Journal(AuthorizationDenied))
+                }
+                let original_scope = @host.client_request_authority_scope_cid(
+                  model.selected.request(),
+                )
+                journal
+                .bind_configured_checkpoint_resolution_in_original_read(
+                  runtime,
+                  principal,
+                  current_account,
+                  expected_scope=Some(original_scope),
+                )
+                .bind(policy => {
+                  guard policy.subjects() == (model.principal, model.connection) &&
+                    policy.sdk_publication_store() is Some(installation) &&
+                    installation.namespace_id == model.namespace_id else {
+                    return Err(@installed_host.Journal(AuthorizationDenied))
+                  }
+                  Ok(())
+                })
+              },
+            )
+            model.reply(answer)
+          }
+          Err(issue) => Err(issue)
+        }
+      },
+      retained_metadata=work.metadata,
+    )
+    .map_err(issue => Adoption(issue))
+    .bind(value => value)
+  let returned = original.close_checkpoint_answer()
+  let completed = match reply {
+    Err(issue) => Err(issue)
+    Ok(value) => returned.map(_ => value)
+  }
+  completed.map_err(issue => {
+    installed_checkpoint_answer_failure(issue, may_have_answered.val)
   })
 }
 
@@ -584,6 +836,7 @@ fn InstalledLocalRuntime::open_checkpoint_answer(
     metadata,
     effect: None,
     registered_effect: None,
+    yielding_model_answer: false,
   }
   self.checkpoint_answer = Some(work)
   Ok((work, journal, runtime))
@@ -620,7 +873,7 @@ fn resolve_installed_checkpoint_in_original_read(
   now : Double,
   may_have_answered : Ref[Bool],
   configured_reviewer~ : (String, () -> Bytes?)? = None,
-) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+) -> Result[InstalledLocalCheckpointAnswerPlan, InstalledLocalRuntimeIssue] {
   let policy = match
     installed_checkpoint_run_policy(journal, runtime, configured_reviewer) {
     Ok(value) => value
@@ -647,40 +900,48 @@ fn resolve_installed_checkpoint_in_original_read(
     ) {
     Ok(Some(AnswerCheckpointCidMismatch)) =>
       return Ok(
-        refused_installed_model_checkpoint_answer(
-          checkpoint_cid, "ResolutionCheckpointMismatch",
+        CheckpointReply(
+          refused_installed_model_checkpoint_answer(
+            checkpoint_cid, "ResolutionCheckpointMismatch",
+          ),
         ),
       )
     Ok(Some(AnswerPrincipalMismatch)) =>
       return Ok(
-        refused_installed_model_checkpoint_answer(
-          checkpoint_cid, "AnswerPrincipalMismatch",
+        CheckpointReply(
+          refused_installed_model_checkpoint_answer(
+            checkpoint_cid, "AnswerPrincipalMismatch",
+          ),
         ),
       )
     Ok(Some(PreparationSignedCheckpoint(selected))) => {
       guard access is AnswerWork(work) else {
         return Err(Adoption(OriginalResourceScopePending))
       }
-      return work.with_store(original, runtime, journal, installation, store => {
-        journal
-        .answer_preparation_in_original_read(
-          policy,
-          selected,
-          store,
-          SignedResolution(resolution_wire, approval_wire),
-          may_have_answered,
-        )
-        .map(pair => {
-          wire: pair.0,
-          target: pair.1.map(value => AnsweredPreparation(value)),
+      return work
+        .with_store(original, runtime, journal, installation, store => {
+          journal
+          .answer_preparation_in_original_read(
+            policy,
+            selected,
+            store,
+            SignedResolution(resolution_wire, approval_wire),
+            may_have_answered,
+          )
+          .map(pair => {
+            wire: pair.0,
+            target: pair.1.map(value => AnsweredPreparation(value)),
+          })
+          .map_err(issue => {
+            installed_saved_effect_answer_issue(SavedEffectAnswerSigning(issue))
+          })
         })
-        .map_err(issue => {
-          installed_saved_effect_answer_issue(SavedEffectAnswerSigning(issue))
-        })
-      })
+        .map(answer => CheckpointReply(answer))
     }
     Ok(Some(RecordedSignedCheckpoint(result))) =>
-      return Ok(installed_saved_effect_reply(result, checkpoint_cid))
+      return Ok(
+        CheckpointReply(installed_saved_effect_reply(result, checkpoint_cid)),
+      )
     Ok(Some(ArchivedSignedModelCheckpoint(recorded))) => {
       guard access is AnswerWork(_) else {
         return Err(Adoption(OriginalResourceScopePending))
@@ -711,7 +972,7 @@ fn resolve_installed_checkpoint_in_original_read(
           return Err(Adoption(CustodyLost))
         }
         Ok({ wire, target: None, })
-      })
+      }).map(answer => CheckpointReply(answer))
     }
     Ok(Some(ActiveSignedCheckpoint(active))) => Ok(Some(active))
     Ok(None) => Ok(None)
@@ -728,49 +989,64 @@ fn resolve_installed_checkpoint_in_original_read(
       effect.checkpoint_kind() == @checkpoint.EffectSet ||
       effect.checkpoint_kind() == @checkpoint.ReadAccess
     ) {
-    return work.resolve_saved_effect(
-      original,
-      journal,
-      runtime,
-      policy,
-      installation,
-      effect,
-      resolution_wire,
-      approval_wire,
-      now,
-      may_have_answered,
-      configured_reviewer~,
-    )
+    return work
+      .resolve_saved_effect(
+        original,
+        journal,
+        runtime,
+        policy,
+        installation,
+        effect,
+        resolution_wire,
+        approval_wire,
+        now,
+        may_have_answered,
+        configured_reviewer~,
+      )
+      .map(answer => CheckpointReply(answer))
   }
   if configured_reviewer is Some((authenticated, _)) &&
     authenticated != principal {
     return Err(Adoption(Journal(AuthorizationDenied)))
   }
-  answer_selected_model_checkpoint(checkpoint_cid, selected, selected => {
-    guard selected.checkpoint_kind() == @checkpoint.ModelInvocation else {
-      return Err(
-        CheckpointAnswer(@installed_host.RegisteredModelAnswerNotFound),
-      )
-    }
-    let authorization = match
-      installed_model_checkpoint_authorization(journal, principal, connection) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    work.with_store(original, runtime, journal, installation, store => {
-      let answer = journal.resolve_signed_model_checkpoint(
-        selected,
-        authorization,
-        principal,
-        connection,
-        installation.namespace_id,
-        store,
-        resolution_wire,
-        approval_wire,
-      )
-      installed_model_checkpoint_answer_read_reply(answer, may_have_answered)
-    })
-  })
+  select_installed_model_answer(
+    checkpoint_cid,
+    selected,
+    answer => CheckpointReply(answer),
+    selected => {
+      guard selected.checkpoint_kind() == @checkpoint.ModelInvocation else {
+        return Ok(
+          CheckpointReply(
+            refused_installed_model_checkpoint_answer(
+              checkpoint_cid, "CheckpointNotFound",
+            ),
+          ),
+        )
+      }
+      let authorization = match
+        installed_model_checkpoint_authorization(journal, principal, connection) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      work.with_store(original, runtime, journal, installation, store => {
+        Ok(
+          CheckpointModel({
+            journal,
+            selected,
+            authorization,
+            principal,
+            connection,
+            store,
+            namespace_id: installation.namespace_id,
+            resolution_wire,
+            approval_wire,
+            checkpoint_cid,
+            may_have_answered,
+          }),
+        )
+      })
+    },
+  )
 }
 
 ///|
@@ -812,42 +1088,39 @@ fn installed_model_checkpoint_answer_read_reply(
 }
 
 ///|
-fn answer_selected_model_checkpoint(
+fn[T] select_installed_model_answer(
   checkpoint_cid : String,
   selection : Result[
     @installed_host.NativeLocalCheckpointSelection?,
     @installed_host.NativeLocalAdoptionIssue,
   ],
-  answer : (@installed_host.NativeLocalCheckpointSelection) -> Result[
-    @host.ClientConfiguredCheckpointReply,
+  refuse : (InstalledLocalCheckpointAnswer) -> T,
+  apply : (@installed_host.NativeLocalCheckpointSelection) -> Result[
+    T,
     InstalledLocalRuntimeIssue,
   ],
-) -> Result[InstalledLocalCheckpointAnswer, InstalledLocalRuntimeIssue] {
+) -> Result[T, InstalledLocalRuntimeIssue] {
   let selected = match selection {
     Ok(Some(selected)) => selected
     Ok(None) =>
       return Ok(
-        refused_installed_model_checkpoint_answer(
-          checkpoint_cid, "CheckpointNotFound",
+        refuse(
+          refused_installed_model_checkpoint_answer(
+            checkpoint_cid, "CheckpointNotFound",
+          ),
         ),
       )
     Err(InvalidInput) =>
       return Ok(
-        refused_installed_model_checkpoint_answer(
-          checkpoint_cid, "InvalidResolution",
+        refuse(
+          refused_installed_model_checkpoint_answer(
+            checkpoint_cid, "InvalidResolution",
+          ),
         ),
       )
     Err(issue) => return Err(Adoption(issue))
   }
-  project_installed_model_checkpoint_answer(checkpoint_cid, answer(selected), reply => {
-    selected
-    .project_configured_answer(reply)
-    .map_err(issue => Adoption(issue))
-    .map(value => {
-      wire: value.0,
-      target: value.1.map(target => AnsweredRun(target)),
-    })
-  })
+  apply(selected)
 }
 
 ///|

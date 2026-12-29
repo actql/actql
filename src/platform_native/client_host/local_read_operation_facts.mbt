@@ -11,8 +11,16 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
     host.journal.admitted_adoption = None
     host.journal.invalidate_operation_record()
   }
-  self.read_material = None
   self.read_transfer = None
+  self.clear_read_operation_observations()
+}
+
+///|
+// Clear selections and decisions without changing which Read owns the loan.
+fn NativeLocalJournalCapture::clear_read_operation_observations(
+  self : Self,
+) -> Unit {
+  self.read_material = None
   self.read_accounts = None
   self.configured_decisions = None
   self.read_configured_account = None

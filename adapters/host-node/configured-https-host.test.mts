@@ -184,7 +184,7 @@ test('configured HTTPS lends the authenticated account and installed ports to a 
     clientPrepareConfiguredHttpsRequestBody: () => ok(undefined),
     clientCloseConfiguredHttpsRequestBody() {returned++; return ok(undefined);},
     clientAdmitInstalledConfiguredHttpsPeer: () => ok(undefined),
-    clientInstalledConfiguredHttpsResolve(
+    async clientInstalledConfiguredHttpsResolve(
       ...[owner, principal, current, submitted, , , ports, realization]:
         Parameters<HostInputs['abi']['clientInstalledConfiguredHttpsResolve']>
     ) {

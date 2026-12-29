@@ -53,6 +53,16 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
   while true {
     self.https_body_turn.acquire()
     guard self.journal is Some(journal) else { return }
+    // A cooperative answer still owns the same original Read. Keep other
+    // HTTPS preparations outside that Read until its owner returns it.
+    let answer_yielding = () => {
+      self.checkpoint_answer is Some(work) && work.yielding_model_answer
+    }
+    if answer_yielding() {
+      self.https_body_turn.release()
+      journal.wait_for_original_read_return(() => !answer_yielding())
+      continue
+    }
     // A second signed batch needs its own Read. A Model resume can
     // yield the Journal before the physical reply, but cannot lend the
     // active Run's control Read or its Account to another answer.
