@@ -190,20 +190,22 @@ fn bounded_scalar_group_borrows_input(kernel : @lower.PreparedKernel) -> Bool {
     match @lower.group_aggregate_argument(aggregate) {
       @lower.AggregateRows => ()
       @lower.AggregateField(_) => ()
-      @lower.AggregateExpression(expression) => {
-        if @lower.expression_view_entries(expression) != 0 {
-          return false
+      @lower.AggregateExpression(expression) =>
+        // Walk the checked expression without copying a branch view. Only
+        // the result can be borrowed; its Fragment still funds evaluation.
+        if !@lower.expression_result_borrows_payload(expression) {
+          // Keep the existing direct scalar fields and literals (including
+          // Signed64) outside the proof's Number/Boolean/Text domain.
+          if @lower.expression_view_entries(expression) != 0 {
+            return false
+          }
+          match @lower.expression_body(expression) {
+            @lower.Field(_, @relation.InputField(_))
+            | @lower.Literal(_)
+            | @lower.TypedNull => ()
+            _ => return false
+          }
         }
-        match @lower.expression_body(expression) {
-          @lower.Field(_, @relation.InputField(_))
-          | @lower.Literal(_)
-          | @lower.TypedNull => ()
-          _ =>
-            if !bounded_string_group_scalar_filter(expression) {
-              return false
-            }
-        }
-      }
     }
   }
   true

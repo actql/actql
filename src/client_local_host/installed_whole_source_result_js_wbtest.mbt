@@ -1482,6 +1482,10 @@ test "declared File controls use the source window without prepaying the full ou
         "SELECT AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM warehouse.usage_30d",
         "[{\"average\":8}]",
       ),
+      (
+        "SELECT SUM(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS total, AVG(CASE WHEN trend = 'down' THEN 4 ELSE 12 END) AS average FROM warehouse.usage_30d",
+        "[{\"total\":16,\"average\":8}]",
+      ),
     ] {
     let ceiling = client_local_materialized_row_ceiling(
       client_local_resource_policy(),
