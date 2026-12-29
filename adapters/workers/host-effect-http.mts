@@ -13,7 +13,11 @@ type EffectCredentialSelection = Readonly<{
 export type WorkerdEffectSecret = (selection: EffectCredentialSelection, signal: AbortSignal) =>
   string | undefined | Promise<string | undefined>;
 
-const effectHttpSizing = Object.freeze({response_header_bytes: 16_384, ...effectHttpReadLimits()});
+const effectHttpSizing = Object.freeze({
+  response_header_bytes: 16_384,
+  ...effectHttpReadLimits(),
+  may_use_credential_command: false,
+});
 
 function refuse(code: string): never {
   throw Object.assign(new Error(code), {code});
