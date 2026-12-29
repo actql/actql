@@ -96,6 +96,11 @@ test('the Workerd Effect port lends only the original request and returns its re
           const beforeSend = await refusal(() => stoppedTransport.invoke());
           const stoppedClosed = await stoppedTransport.cleanup();
           const revocation = {duringLoan, beforeLoan, beforeSend, closed: stoppedClosed, revokedLoans, fetches};
+          let commandCalls = 0;
+          const missingSecret = bindWorkerdEffectHttp(host, () => undefined);
+          const noFallback = await refusal(() => missingSecret.prepareAdoptedCreateHttp({
+            ...request, resolve_command: () => {commandCalls++; throw new Error('UnexpectedCredentialCommand');},
+          }));
           const cancelledAfterLoan = [];
           for (const mode of ['site', 'source']) {
             const source = new AbortController();
@@ -134,7 +139,8 @@ test('the Workerd Effect port lends only the original request and returns its re
           reader.releaseLock();
           const closed = await transport.cleanup();
           const duplicate = await refuses(() => transport.invoke());
-          return Response.json({invalid, deadline, revocation, cancelledAfterLoan, beforePrepare, afterPrepare, scoped, expires,
+          return Response.json({invalid, deadline, revocation, noFallback, commandCalls,
+            cancelledAfterLoan, beforePrepare, afterPrepare, scoped, expires,
             status: response.status, requestId: response.headers.get('x-request-id'),
             receipt, closed, duplicate, fetches, sizing: site.effectHttpSizing});
         } finally {globalThis.fetch = fetch;}
@@ -171,6 +177,7 @@ test('the Workerd Effect port lends only the original request and returns its re
         duringLoan: 'OriginalEffectNotCurrent', beforeLoan: 'OriginalEffectNotCurrent',
         beforeSend: 'OriginalHttpUnavailable', closed: true, revokedLoans: 1, fetches: 0,
       },
+      noFallback: 'RemoteCredentialSecretUnavailable', commandCalls: 0,
       cancelledAfterLoan: [
         {mode: 'site', issued: false, refusal: 'AbortError', fetches: 0},
         {mode: 'source', issued: false, refusal: 'AbortError', fetches: 0},
@@ -182,7 +189,8 @@ test('the Workerd Effect port lends only the original request and returns its re
         secretPath: 'EFFECT_TOKEN', expiresAtMilliseconds: expires,
       }],
       status: 201, requestId: 'fixture-receipt', receipt: 'original fixture response',
-      sizing: {response_header_bytes: 16_384, response_read_quantum: 16_384, max_reads: 256},
+      sizing: {response_header_bytes: 16_384, response_read_quantum: 16_384, max_reads: 256,
+        may_use_credential_command: false},
       closed: true, duplicate: true, fetches: 1,
     });
     assert.deepEqual(visits, [{
