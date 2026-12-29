@@ -9,21 +9,6 @@ const CLIENT_REQUEST_CANCELLATION_TRANSFER_VERSION : String = "actql-local-reque
 const CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES : Int32 = 265
 
 ///|
-/// The exact admitted Run and locator of an authenticated cancellation target.
-/// A Run can be admitted internally before its public Submission is Ready.
-struct ClientRequestCancellationRun {
-  record : ClientRunJournalEncoding
-}
-
-///|
-pub fn client_request_cancellation_run_publication_originals(
-  selected : ClientRequestCancellationRun,
-) -> (ClientRequestIdentity, @publication.PublicationContract, String?) {
-  let run = selected.record
-  (run.request, run.definition, run.publication_binding)
-}
-
-///|
 pub(all) enum ClientRequestCancellationTransferIssue[E] {
   Observation(E)
   Unauthorized

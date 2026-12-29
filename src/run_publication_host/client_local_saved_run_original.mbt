@@ -550,13 +550,6 @@ pub fn ClientLocalSavedRunOriginal::published_source_capture_retirement_preimage
 }
 
 ///|
-pub fn ClientLocalSavedRunOriginal::published_effect_preview(
-  self : Self,
-) -> String? {
-  self.published_effect_preview
-}
-
-///|
 /// The retained Policy packet from the Run already decoded on this Saved Read.
 pub fn ClientLocalSavedRunOriginal::publication_policy_original(
   self : ClientLocalSavedRunOriginal,
@@ -619,14 +612,6 @@ pub fn client_effect_observation_wire_bytes(
   limit : Int32,
 ) -> Int32? {
   @scalar.utf8_length_within(wire, limit)
-}
-
-///|
-/// Retain the same publication authority operand used by request cancellation.
-pub fn ClientLocalSavedRunOriginal::cancellation_run(
-  self : ClientLocalSavedRunOriginal,
-) -> ClientRequestCancellationRun {
-  { record: self.original.run, }
 }
 
 ///|

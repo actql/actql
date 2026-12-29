@@ -1256,47 +1256,6 @@ pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(
 }
 
 ///|
-/// Read the Preview of the first Prepared entry in this Run's direct witness.
-/// The committed publication audit compares this independent CID to the final
-/// receipt before reading the stored effectful computation.
-pub fn[E] ClientLocalSavedRunOriginal::read_effect_publication_preview(
-  self : Self,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  changed : E,
-) -> Result[String?, E] {
-  if !self.claimed_effect_without_checkpoint() {
-    return Ok(self.published_effect_preview())
-  }
-  read_direct_effect_preview(self.run().1, read, changed)
-}
-
-///|
-pub fn[E] ClientRequestCancellationRun::read_direct_effect_publication_preview(
-  self : Self,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  changed : E,
-) -> Result[String?, E] {
-  let run = self.record
-  if run.checkpoint is Some(_) ||
-    !run.physical_start_claimed ||
-    run.effect_material_originals is None {
-    return Ok(None)
-  }
-  read_direct_effect_preview(run, read, changed)
-}
-
-///|
-fn[E] read_direct_effect_preview(
-  run : ClientRunJournalEncoding,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  changed : E,
-) -> Result[String?, E] {
-  read_direct_effect_capture_identity(run, read, changed).map(capture => {
-    Some(capture.1)
-  })
-}
-
-///|
 /// The direct capture anchor and its first Prepared entry's original Preview,
 /// both bound to the same claimed Run. This is a custody read only.
 pub fn[E] read_client_direct_effect_capture_identity(

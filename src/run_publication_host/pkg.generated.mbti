@@ -2233,8 +2233,6 @@ pub fn client_request_cancellation_journal_write_outcome(ClientRequestCancellati
 
 pub fn client_request_cancellation_journal_write_rows(ClientRequestCancellationJournalWrite) -> (Array[ClientJournalPhysicalExactRow], Array[ClientJournalPhysicalMutation])
 
-pub fn client_request_cancellation_run_publication_originals(ClientRequestCancellationRun) -> (ClientRequestIdentity, @run_publication.PublicationContract, String?)
-
 pub fn client_request_cancellation_target_record(ClientRequestCancellationTarget) -> ClientSubmittedJournalEncoding
 
 pub fn client_request_cancellation_target_submission(ClientRequestCancellationTarget) -> ClientJournalPhysicalRow
@@ -3349,13 +3347,7 @@ pub fn local_captured_content_storage_policy(String, String, String, String) -> 
 
 pub fn local_keyed_captured_content_binding(@run_publication.PublicationContract, ClientKeyedAcquisition, String, String, String, String) -> Result[@run_publication.GeneratedContentBinding, @run_publication.GeneratedContentReferenceIssue]
 
-pub fn local_sdk_delivery_deletion_fence(@run_publication.PublicationContract) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
-
 pub fn local_sdk_delivery_deletion_fence_coordinates(String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
-
-pub fn local_sdk_delivery_deletion_fence_for_request_cancellation(ClientRequestCancellationRun, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
-
-pub fn local_sdk_delivery_deletion_fence_for_saved(ClientSavedSubmissionSnapshot, String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
 
 pub fn[R, E] lookup_client_cancellation_journal_original(ClientRequestIdentity, String, String, Int32, () -> Result[(Int32, Int64), E], () -> Result[R?, E], (R) -> ClientCancellationRunOperationFacts, (String) -> Result[ClientCancellationJournalEncoding?, E], () -> Bool) -> Result[ClientCancellationJournalLookup, ClientCancellationJournalOperationIssue[E]]
 
@@ -7923,7 +7915,6 @@ type ClientLocalSavedRunOriginal
 pub fn ClientLocalSavedRunOriginal::can_attach(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::can_read_committed_result(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(Self) -> Result[Bool, ClientSavedRunStateUpdateIssue]
-pub fn ClientLocalSavedRunOriginal::cancellation_run(Self) -> ClientRequestCancellationRun
 pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(Self) -> ClientJournalPhysicalKey?
 pub fn ClientLocalSavedRunOriginal::check_projection(Self) -> Result[Unit, ClientLocalSavedRunSupport]
 pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
@@ -7940,9 +7931,7 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(Self, @run_pu
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::publication_policy_original(Self) -> String?
-pub fn ClientLocalSavedRunOriginal::published_effect_preview(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::published_source_capture_retirement_preimage(Self) -> ClientOriginalModelRetirementPreimage?
-pub fn[E] ClientLocalSavedRunOriginal::read_effect_publication_preview(Self, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[String?, E]
 pub fn[E] ClientLocalSavedRunOriginal::restore_state(Self, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
 pub fn ClientLocalSavedRunOriginal::run(Self) -> (ClientJournalPhysicalRow, ClientRunJournalEncoding)
 pub fn ClientLocalSavedRunOriginal::support(Self) -> ClientLocalSavedRunSupport?
@@ -9170,9 +9159,6 @@ pub struct ClientRequestCancellationJournalWrite {
   action : ClientRunCancellationAction
   request_receipt : ClientJournalPhysicalMutation?
 }
-
-type ClientRequestCancellationRun
-pub fn[E] ClientRequestCancellationRun::read_direct_effect_publication_preview(Self, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[String?, E]
 
 pub struct ClientRequestCancellationTarget {
   submission : ClientJournalPhysicalRow
