@@ -209,3 +209,107 @@ async test "saved Result frames preserve an oversized UTF-8 row on its original 
     assert_false(route.pending_scope().unwrap())
   })
 }
+
+///|
+#cfg(target="js")
+async test "one saved row above the metadata limit uses the same geometry in all text formats" {
+  with_named_result_delivery_store((capture, store, route, authority, wire) => {
+    let array = "[" + Array::make(9000, "0").join(",") + "]"
+    let value = "{\"$json\":" + array + "}"
+    let row = "{\"n\":" + value + "}"
+    let row_bytes = @utf8.encode(row).length()
+    let (evidence, base) = saved_result_chunk_inputs(
+      capture,
+      store,
+      authority,
+      field_type="json",
+      max_body_bytes=row_bytes + 64,
+      rows=[row],
+    )
+    let account = Ref(
+      @utf8.encode(wire.replace(old="\"delegate\"", new="\"allow\"")),
+    )
+    let admit = () => {
+      capture
+      .with_original_read(_ => {
+        capture.admit_configured_https_result_read_in_original_read(
+          base.principal_id,
+          account.val,
+          base.result_name,
+        )
+      })
+      .unwrap()
+    }
+    for
+      (format, expected) in [
+        ("json", "[" + row + "]"),
+        ("jsonl", row + "\n"),
+        ("csv", "\"n\"\n\"" + value.replace_all(old="\"", new="\"\"") + "\"\n"),
+      ] {
+      admit().unwrap() |> ignore
+      let request = {
+        ..base,
+        format,
+        chunk_bytes: 4096,
+        limits: { ..base.limits, nodes: 8192, },
+      }
+      let (_, port) = saved_result_chunk_ports(
+        store,
+        evidence,
+        request,
+        max_row_bytes=row_bytes - 1,
+      )
+      let short = (port.open)(evidence.selected, format, evidence).unwrap()
+      let mut offset = 0L
+      while true {
+        match (short.read)(offset, request.chunk_bytes) {
+          Err(SavedResultNativeStore(@publication_store.RowFrame(_))) => break
+          Ok(Some(chunk)) => {
+            assert_eq(chunk.rows, 0L)
+            offset += chunk.bytes.length().to_int64()
+          }
+          _ => fail("The original row must be refused at one byte short.")
+        }
+      }
+      (short.release)().unwrap()
+      assert_false(route.pending_scope().unwrap())
+      let wire_limit = @utf8.encode(expected).length()
+      let (_, port) = saved_result_chunk_ports(
+        store,
+        evidence,
+        request,
+        max_row_bytes=row_bytes + 64,
+      )
+      let present = (port.open)(evidence.selected, format, evidence).unwrap()
+      let bytes = Buffer(capacity=wire_limit)
+      let mut rows = 0L
+      while true {
+        match (present.read)(bytes.length().to_int64(), request.chunk_bytes) {
+          Ok(Some(chunk)) => {
+            bytes.write_bytesview(chunk.bytes[:])
+            rows += chunk.rows
+          }
+          Ok(None) => break
+          Err(issue) => {
+            (present.release)().unwrap()
+            let detail = match issue {
+              SavedResultNativeStore(@publication_store.Delivery(issue)) =>
+                @debug.to_string(issue)
+              SavedResultNativeStore(@publication_store.RowFrame(issue)) =>
+                @debug.to_string(issue)
+              _ => "The saved Store read did not complete."
+            }
+            fail("Read " + format + ": " + detail)
+          }
+        }
+      }
+      (present.release)().unwrap()
+      assert_eq(rows, 1L)
+      assert_eq(bytes.to_bytes(), @utf8.encode(expected))
+      assert_false(route.pending_scope().unwrap())
+    }
+    account.val = @utf8.encode(wire.replace(old="\"delegate\"", new="\"deny\""))
+    assert_true(admit() is Err(RunReadDenied))
+    assert_false(route.pending_scope().unwrap())
+  })
+}

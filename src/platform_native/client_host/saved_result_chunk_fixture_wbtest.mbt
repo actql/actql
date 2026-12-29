@@ -5,6 +5,7 @@ fn saved_result_chunk_inputs(
   authority : String,
   field~ : String = "n",
   field_type~ : String = "integer",
+  max_body_bytes~ : Int32 = 256,
   rows~ : Array[String] = ["{\"n\":1}", "{\"n\":2}", "{\"n\":3}"],
 ) -> (NativeSavedResultEvidence, @host.ClientSavedResultReadRequest) raise {
   let cid = (label : String) => "sha256:" + @sha.hex(@utf8.encode(label))
@@ -25,7 +26,7 @@ fn saved_result_chunk_inputs(
     schema,
     ordering,
     codec,
-    256L,
+    max_body_bytes.to_int64(),
     row_count,
   ).unwrap()
   let staged = capture
@@ -66,7 +67,7 @@ fn saved_result_chunk_inputs(
     "\":{\"nullable\":false,\"type\":\"" +
     field_type +
     "\"}}",
-    max_bytes: 256L,
+    max_bytes: max_body_bytes.to_int64(),
     request_scope: cid("scope"),
     evidence_capacity: { reserved_objects: 2L, reserved_bytes: 131072L, },
     clock: None,
@@ -83,7 +84,7 @@ fn saved_result_chunk_inputs(
     attempt_id: cid("delivery-attempt"),
     format: "jsonl",
     chunk_bytes: 16,
-    max_output_bytes: Some(256L),
+    max_output_bytes: Some(max_body_bytes.to_int64()),
     limits: { wire_bytes: 4096, nodes: 32, depth: 8, },
   }
   (evidence, request)
@@ -94,6 +95,7 @@ fn saved_result_chunk_ports(
   store : @publication_store.Store,
   evidence : NativeSavedResultEvidence,
   request : @host.ClientSavedResultReadRequest,
+  max_row_bytes~ : Int32 = 64,
 ) -> (
   @host.ClientSavedResultJournal[
     @host.ClientJournalOriginalDataStamp,
@@ -114,7 +116,10 @@ fn saved_result_chunk_ports(
     store,
     request,
     {
-      row: @publication.durable_result_row_limits(64, request.limits.depth),
+      row: @publication.durable_result_row_limits(
+        max_row_bytes,
+        request.limits.depth,
+      ),
       chunk_bytes: request.chunk_bytes,
       limits: request.limits,
     },

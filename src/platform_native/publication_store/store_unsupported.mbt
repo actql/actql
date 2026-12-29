@@ -624,7 +624,7 @@ pub fn Store::begin_result_delivery(
 }
 
 ///|
-pub fn ResultDelivery::observed_jsonl_row_nodes(_self : Self) -> Int32? {
+pub fn ResultDelivery::observed_text_row_nodes(_self : Self) -> Int32? {
   None
 }
 

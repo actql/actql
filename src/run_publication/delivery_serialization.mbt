@@ -94,6 +94,9 @@ fn delivery_schema_type(
 }
 
 ///|
+let csv_delivery_quote_quantum = 64
+
+///|
 fn csv_quote(text : String) -> Result[String, DeliverySerializationIssue] {
   // Preserve the existing always-quoted Result wire. Content generation will
   // drive the same escape cursor with its separately checked framing policy.
@@ -103,7 +106,8 @@ fn csv_quote(text : String) -> Result[String, DeliverySerializationIssue] {
   }
   let output = StringBuilder()
   while true {
-    let (piece, complete, _) = match advance_csv_quoted_text(cursor, 64) {
+    let (piece, complete, _) = match
+      advance_csv_quoted_text(cursor, csv_delivery_quote_quantum) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -283,6 +287,15 @@ pub fn prepare_result_delivery_serializer_from_view(
     max_depth,
     state: BeforeDelivery,
   })
+}
+
+///|
+pub fn ResultDeliverySerializer::csv_quoting_quantum(self : Self) -> Int32? {
+  if self.format is Csv {
+    Some(csv_delivery_quote_quantum)
+  } else {
+    None
+  }
 }
 
 ///|

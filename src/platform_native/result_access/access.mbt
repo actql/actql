@@ -489,7 +489,7 @@ pub fn NativeResultAccessSession::presentation_schema(
     service.max_nodes,
     service.max_depth,
     original.result_fields.length(),
-    row_nodes=self.delivery.observed_jsonl_row_nodes(),
+    row_nodes=self.delivery.observed_text_row_nodes(),
   )
   .to_option()
   .map(schema => (schema, original.row_count))

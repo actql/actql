@@ -1,22 +1,24 @@
 ///|
 #cfg(any(target="js", target="native"))
-test "saved JSONL workspace covers dense nested values and long text without a node per byte" {
+test "saved text formats decode the same body beyond the metadata node limit" {
   let dense = "[" + Array::make(20000, "0").join(",") + "]"
   let text = "\"" + "x".repeat(64000) + "\""
   for
-    (schema, value) in [
+    (schema, value, csv_cell) in [
       (
         "{\"v\":{\"items\":{\"nullable\":false,\"type\":\"integer\"},\"nullable\":false,\"type\":\"array\"}}",
         dense,
+        "\"" + dense + "\"",
       ),
-      ("{\"v\":{\"nullable\":false,\"type\":\"text\"}}", text),
+      ("{\"v\":{\"nullable\":false,\"type\":\"string\"}}", text, text),
     ] {
     let row = "{\"v\":" + value + "}"
     let size = @utf8.encode(row).length()
+    let body = @publication.durable_result_row_limits(size, 64)
     let limits : @source.ParseLimits = {
-      max_input_bytes: size + 1,
-      max_nodes: size + 1,
-      max_depth: 64,
+      max_input_bytes: body.wire_bytes,
+      max_nodes: body.nodes,
+      max_depth: body.depth,
     }
     let (shape, _) = @source.preflight_json_source_with_width(
       row,
@@ -24,20 +26,48 @@ test "saved JSONL workspace covers dense nested values and long text without a n
       data_keys=true,
     ).unwrap()
     assert_true(shape.node_upper < size)
-    assert_true(@local.saved_jsonl_observed_row_cost(shape, limits) is Some(_))
-    let serializer = @publication.prepare_result_delivery_serializer(
-      "jsonl",
-      schema,
-      ["v"],
-      size + 1,
-      8192,
-      64,
-      row_nodes=Some(limits.max_nodes),
-    ).unwrap()
-    @publication.begin_result_delivery(serializer).unwrap() |> ignore
-    assert_eq(
-      @publication.next_result_delivery_row(serializer, row),
-      Ok(row + "\n"),
-    )
+    if value == dense {
+      assert_true(shape.node_upper > 8192)
+    }
+    for
+      (format, expected) in [
+        ("json", "[" + row + "]"),
+        ("jsonl", row + "\n"),
+        ("csv", "\"v\"\n" + csv_cell + "\n"),
+      ] {
+      assert_true(
+        @publication.prepare_result_delivery_serializer(
+          format,
+          schema,
+          ["v"],
+          size + 1,
+          2,
+          64,
+          row_nodes=Some(body.nodes),
+        )
+        is Err(DeliverySerializationInvalidSchema),
+      )
+      let serializer = @publication.prepare_result_delivery_serializer(
+        format,
+        schema,
+        ["v"],
+        size + 1,
+        8192,
+        64,
+        row_nodes=Some(body.nodes),
+      ).unwrap()
+      assert_true(
+        @local.saved_result_observed_text_cost(
+          shape,
+          limits,
+          csv_quoting_quantum=serializer.csv_quoting_quantum(),
+        )
+        is Some(_),
+      )
+      let prefix = @publication.begin_result_delivery(serializer).unwrap()
+      let output = @publication.next_result_delivery_row(serializer, row).unwrap()
+      let suffix = @publication.finish_result_delivery(serializer).unwrap()
+      assert_eq(prefix + output + suffix, expected)
+    }
   }
 }

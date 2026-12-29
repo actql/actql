@@ -1296,7 +1296,7 @@ struct PayloadDelivery {
 ///|
 priv enum PayloadDeliveryReadBudget {
   DeclaredRowNodes(Int32)
-  ObservedJsonl(@source.ParseLimits, Int32)
+  ObservedText(@source.ParseLimits, Int32)
 }
 
 ///|
@@ -5161,11 +5161,8 @@ fn Store::open_payload_delivery_in_scope(
   let incremental = !arrow && self.operation_original is Some(_)
   // Metadata retains its own codec limit. The saved row's wire and nesting
   // limits bound the actual body independently of the transport chunk.
-  let row_nodes_from_wire = incremental &&
-    selected is Some(_) &&
-    format == "jsonl" &&
-    max_nodes < body.nodes
-  let text_row_nodes = if row_nodes_from_wire {
+  let saved_text = selected is Some(_) && !arrow
+  let text_row_nodes = if saved_text {
     body.nodes
   } else {
     Int32::min(max_nodes, body.nodes)
@@ -5195,7 +5192,9 @@ fn Store::open_payload_delivery_in_scope(
     input_chunk_bytes
   }
   let initial_row = row_bound.to_int()
-  let initial_nodes = if row_nodes_from_wire {
+  // Only rows wider than the original node quote need observed growth.
+  let observe_text = saved_text && max_nodes < body.nodes
+  let initial_nodes = if observe_text {
     // A complete value of N nodes uses at least 2N-1 bytes. The initial
     // frame can use this existing admission without scanning its small rows.
     Int32::max(
@@ -5271,8 +5270,8 @@ fn Store::open_payload_delivery_in_scope(
     serializer,
     read_workspace: if incremental {
       Some({
-        budget: if row_nodes_from_wire {
-          ObservedJsonl(
+        budget: if observe_text {
+          ObservedText(
             {
               max_input_bytes: max_row_bytes,
               max_nodes: body.nodes,
@@ -5522,7 +5521,7 @@ fn fill_delivery_pending(
         stream.rows.drive_result_delivery_rows(
           row => {
             stream
-            .fund_observed_jsonl_row(row)
+            .fund_observed_text_row(row, serializer)
             .bind(_ => {
               delivery(
                 @publication.next_result_delivery_row_bytes(serializer, row),
@@ -5584,7 +5583,7 @@ fn fill_delivery_pending(
 /// Hold the raw framer, complete row wires from this frame, and one serial
 /// constructor peak on the same Read. The existing physical callback takes
 /// the peak over prior preparations, without retaining a finished phase.
-fn PayloadDelivery::fund_saved_jsonl_peak(
+fn PayloadDelivery::fund_saved_text_peak(
   self : PayloadDelivery,
   workspace : PayloadDeliveryReadWorkspace,
   row : Int32,
@@ -5626,17 +5625,20 @@ fn PayloadDelivery::fund_saved_jsonl_peak(
 }
 
 ///|
-fn PayloadDelivery::fund_observed_jsonl_row(
+fn PayloadDelivery::fund_observed_text_row(
   self : PayloadDelivery,
   row : String,
+  serializer : @publication.ResultDeliverySerializer,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard self.read_workspace is Some(workspace) &&
-    workspace.budget is ObservedJsonl(limits, initial_row) else {
+    workspace.budget is ObservedText(limits, initial_row) else {
     return Ok(())
   }
   // The initial quote covers every completed row while the framer fits
   // that extent. After a grow, UTF8 uses at most three bytes per UTF16 unit.
-  if workspace.row_bytes <= initial_row || row.length() <= initial_row / 3 {
+  let csv_quoting_quantum = serializer.csv_quoting_quantum()
+  if csv_quoting_quantum is None &&
+    (workspace.row_bytes <= initial_row || row.length() <= initial_row / 3) {
     return Ok(())
   }
   // The bounded framer owns this exact wire until serialization returns.
@@ -5652,7 +5654,7 @@ fn PayloadDelivery::fund_observed_jsonl_row(
     is Some(controls) else {
     return Err(InvalidConfiguration)
   }
-  if self.fund_saved_jsonl_peak(
+  if self.fund_saved_text_peak(
       workspace,
       workspace.row_bytes,
       controls,
@@ -5664,11 +5666,11 @@ fn PayloadDelivery::fund_observed_jsonl_row(
   }
   guard @source.preflight_json_source_with_width(row, limits, data_keys=true)
     is Some((shape, _)) &&
-    @local.saved_jsonl_observed_row_cost(shape, limits)
+    @local.saved_result_observed_text_cost(shape, limits, csv_quoting_quantum~)
     is Some((cost, output, references)) else {
     return Err(Delivery(DeliverySerializationInvalidRow))
   }
-  self.fund_saved_jsonl_peak(
+  self.fund_saved_text_peak(
     workspace,
     workspace.row_bytes,
     cost,
@@ -5690,10 +5692,10 @@ fn PayloadDelivery::grow_delivery_row_in_scope(
   }
   if desired > workspace.row_bytes {
     let funded = match workspace.budget {
-      ObservedJsonl(_, _) =>
+      ObservedText(_, _) =>
         // Growth owns the preceding backing until the exact copy returns.
         // No decoded tree or output row is live here.
-        self.fund_saved_jsonl_peak(
+        self.fund_saved_text_peak(
           workspace,
           desired,
           workspace.row_bytes.to_int64(),
@@ -6306,9 +6308,9 @@ fn Store::commit_result_delivery_start_in_scope(
 }
 
 ///|
-pub fn ResultDelivery::observed_jsonl_row_nodes(self : Self) -> Int32? {
+pub fn ResultDelivery::observed_text_row_nodes(self : Self) -> Int32? {
   guard self.source.source.read_workspace is Some(workspace) &&
-    workspace.budget is ObservedJsonl(limits, _) else {
+    workspace.budget is ObservedText(limits, _) else {
     return None
   }
   Some(limits.max_nodes)

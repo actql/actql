@@ -20,7 +20,9 @@ test "saved JSONL quotes wide text from its framed row and observed nodes" {
   ).unwrap()
   assert_eq(shape.input_bytes, bytes)
   assert_eq(shape.fields, fields)
-  let (codec, output, references) = saved_jsonl_observed_row_cost(shape, limits).unwrap()
+  let (codec, output, references) = saved_result_observed_text_cost(
+    shape, limits,
+  ).unwrap()
   assert_eq(output, bytes.to_int64() + 1L)
   assert_true(references >= fields.to_int64())
   let frame = result_read_frame_cost(limits.max_input_bytes, 16384).unwrap()

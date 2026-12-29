@@ -2895,6 +2895,7 @@ async function checkCancelledSaveReplay() {
 const terminalContentOperation = `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {connect} from '@actql/node';
@@ -2999,20 +3000,55 @@ const run = async () => {
     assert(row);
     const selected = execution.result(result);
     const bytes = Buffer.byteLength(JSON.stringify(row));
-    if (result === 'boundary') {
+    if (result === 'many') {
       await assert.rejects(selected.all({maxRowWireBytes: bytes - 1}),
         {code: 'ResultRowWireLimit', rowsYielded: 0});
     }
-    assert.deepEqual(await selected.all({maxRowWireBytes: bytes}), [row]);
+    const reader = selected.rows({maxRowWireBytes: bytes});
+    const received = [];
+    for await (const value of reader) received.push(value);
+    assert.deepEqual(received, [row]);
     const artifact = (await selected.describe()).resultArtifactCid;
-    if (mode === 'remote' && result === 'small') {
+    const verifyRelease = async (attemptId, body) => {
+      const delivered = await selected.deliveryAttempt(attemptId);
+      assert.equal(delivered.kind, 'found');
+      assert.equal(delivered.record?.state, 'succeeded');
+      const receipt = delivered.hostReleaseReceipt;
+      assert(receipt);
+      assert.equal(receipt.run_definition_cid, execution.ref.runDefinitionCid);
+      assert.equal(receipt.result_artifact_cid, artifact);
+      assert.equal(receipt.result_name, result);
+      assert.equal(receipt.delivered_byte_count, Buffer.byteLength(body));
+      assert.equal(receipt.delivered_sha256, createHash('sha256').update(body).digest('hex'));
+    };
+    await verifyRelease(reader.attemptId, JSON.stringify(row) + '\\n');
+    if (mode === 'remote' && result === 'many') {
+      const wires = JSON.parse(await readFile(join(directory, 'expected-text-wires.json'), 'utf8'));
+      const read = (format, attemptId) => fetch('https://127.0.0.1:' + server.address().port + '/actql/client/0.1/read', {
+        method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer terminal-test'},
+        body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
+          ref: execution.ref, resultName: result, format, attemptId}),
+        signal: AbortSignal.timeout(10000),
+      });
       denyResult = true;
       try {
         await assert.rejects(selected.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+        for (const format of ['json', 'csv']) {
+          const denied = await read(format, 'geometry-denied-' + format);
+          assert.equal(denied.status, 403);
+          assert.deepEqual(await denied.json(), {code: 'ResultAccessDenied'});
+        }
         assert.equal((await execution.status()).run_id, state.run_id);
       } finally { denyResult = false; }
-      assert.deepEqual(await selected.all(), [expected.small]);
+      for (const format of ['json', 'csv']) {
+        const attemptId = 'geometry-https-' + format;
+        const response = await read(format, attemptId);
+        assert.equal(response.status, 200);
+        assert.equal(await response.text(), wires[format]);
+        await verifyRelease(attemptId, wires[format]);
+      }
     }
+    assert.equal(starts, 0);
     console.log(JSON.stringify({...summary, artifact}));
     return;
   }
@@ -3089,24 +3125,36 @@ async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: st
 async function checkSavedResultReadGeometry() {
   const directory = join(scratch.path, 'saved-result-geometry');
   const payloads = {
-    small: [true],
-    many: Array.from({length: 4096}, (_, index) => index % 2),
-    boundary: {text: '界'.repeat(2048)},
+    small: {payload: [true]},
+    many: {
+      left: Array.from({length: 4608}, (_, index) => index % 2),
+      right: Array.from({length: 4096}, (_, index) => 1 - index % 2),
+    },
+    boundary: {payload: {text: '界'.repeat(2048)}},
   };
+  assert(payloads.many.left.length + payloads.many.right.length > 8192);
   const names = Object.keys(payloads).sort();
-  const expected = Object.fromEntries(Object.entries(payloads).map(([name, payload]) => [name,
-    {payload: {$json: payload}}]));
-  const stages = Object.entries(payloads).map(([id, payload]) => ({id, inputs: {}, steps: [
+  const expected = Object.fromEntries(Object.entries(payloads).map(([name, fields]) => [name,
+    Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, {$json: value}]))]));
+  const csvCell = (value: string) => '"' + value.replaceAll('"', '""') + '"';
+  const wideWires = {
+    json: '[' + JSON.stringify(expected.many) + ']',
+    csv: Object.keys(expected.many).map(csvCell).join(',') + '\n' +
+      Object.values(expected.many).map(value => csvCell(JSON.stringify(value))).join(',') + '\n',
+  };
+  const stages = Object.entries(payloads).map(([id, fields]) => ({id, inputs: {}, steps: [
     {as: 'seed', values: {schema: {unit: {type: 'boolean', nullable: false}}, rows: [{unit: true}]}},
-    {as: 'derived', derive: {payload: {typed_literal: {type: 'json', value: JSON.stringify(payload)}}}},
-  ], results: {out: {from: 'derived', fields: ['payload']}}}));
+    {as: 'derived', derive: Object.fromEntries(Object.entries(fields).map(([field, value]) => [field,
+      {typed_literal: {type: 'json', value: JSON.stringify(value)}}]))},
+  ], results: {out: {from: 'derived', fields: Object.keys(fields)}}}));
   const results = Object.fromEntries(names.map(stage => [stage, {from: {stage, result: 'out'}}]));
   const program = join(directory, 'program.json');
-  // Retain three saved bodies, one delivery per reader and name, three
-  // one-byte refusals, and the HTTPS retry after restoring authorization.
-  const storeObjects = names.length + names.length * 3 + 4;
+  // Three saved bodies, one JSONL delivery per name and entry, three short
+  // reads, and four additional CLI/HTTPS deliveries of the same wide body.
+  const storeObjects = names.length + names.length * 3 + 3 + 4;
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
-    directory, resultName: 'small', resultNames: names, resultBytes: 65536, storeObjects});
+    directory, resultName: 'small', resultNames: names, resultFormats: ['csv', 'json', 'jsonl'],
+    resultBytes: 65536, storeObjects});
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   const env: NodeJS.ProcessEnv = {...process.env, HOME: join(directory, 'home'),
     ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
@@ -3115,6 +3163,7 @@ async function checkSavedResultReadGeometry() {
       '--input-root', directory, ...args], directory, env, `geometry-cli-${label}`, status);
   await writeFile(program, JSON.stringify({version: 'actql/0.1', id: 'saved-result-geometry', stages, results}));
   await writeFile(join(directory, 'expected-results.json'), JSON.stringify(expected));
+  await writeFile(join(directory, 'expected-text-wires.json'), JSON.stringify(wideWires));
   native('adopt', ['adopt', '--json']);
   const sdk = (mode: 'local' | 'remote', phase: 'submit' | 'read', name: string) =>
     child(['--input-type=module', '-e', terminalContentOperation, directory, mode, phase, program,
@@ -3131,27 +3180,35 @@ async function checkSavedResultReadGeometry() {
   const handoff = JSON.parse(await readFile(join(directory, 'terminal-reference-saved-result-geometry.json'), 'utf8'));
   await writeFile(join(directory, 'ref.json'), JSON.stringify(handoff.ref));
   await writeFile(join(directory, 'submission.json'), JSON.stringify(handoff.submissionRef));
+  const failures: Error[] = [];
   for (const [name, row] of Object.entries(expected)) {
     const args = ['read', '--ref-file', 'ref.json', '--submission-ref-file', 'submission.json',
-      '--result-name', name, '--purpose', 'inspection', '--format', 'jsonl'];
+      '--result-name', name, '--purpose', 'inspection'];
     const wire = JSON.stringify(row) + '\n';
     const bytes = Buffer.byteLength(wire);
-    if (name === 'boundary') {
-      const refused = native('one-byte-short', [...args, '--attempt-id', 'geometry-row-short',
-        '--max-output-bytes', String(bytes - 2)], 1);
-      assert.match(refused.stderr, /LocalReadPreparationRefused cause=RowFrame/u);
-      assert.equal(refused.stdout, '');
+    const wires = name === 'many' ? {jsonl: wire, ...wideWires} : {jsonl: wire};
+    for (const [format, expectedWire] of Object.entries(wires)) {
+      try {
+        const read = [...args, '--format', format];
+        if (name === 'many' && format === 'jsonl') {
+          const refused = native('one-byte-short', [...read, '--attempt-id', 'geometry-row-short',
+            '--max-output-bytes', String(bytes - 2)], 1);
+          assert.match(refused.stderr, /LocalReadPreparationRefused cause=RowFrame/u);
+          assert.equal(refused.stdout, '');
+        }
+        const delivered = native(name + '-' + format, [...read, '--attempt-id', 'geometry-' + name + '-' + format,
+          '--max-output-bytes', String(format === 'jsonl' && name !== 'small' ? bytes : 65536)]);
+        assert.equal(delivered.stdout, expectedWire);
+        assert.notEqual(delivered.pid, submitted.pid);
+      } catch (cause) {
+        failures.push(new Error(`Saved ${name} Result through CLI in ${format}`, {cause}));
+      }
     }
-    const delivered = native(name, [...args, '--attempt-id', 'geometry-' + name,
-      '--max-output-bytes', String(name === 'boundary' ? bytes : 65536)]);
-    assert.equal(delivered.stdout, wire);
-    assert.notEqual(delivered.pid, submitted.pid);
   }
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
     '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: directory, stdio: 'ignore', timeout: 15000});
   env.NODE_EXTRA_CA_CERTS = join(directory, 'host.crt');
-  const failures: Error[] = [];
   for (const name of Object.keys(payloads)) {
     for (const mode of ['local', 'remote'] as const) {
       try {

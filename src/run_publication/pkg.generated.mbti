@@ -3572,6 +3572,7 @@ pub fn ResultDeliveryRows::row_count(Self) -> Int64
 pub fn ResultDeliveryRows::supply(Self, ArrayView[String]) -> Unit
 
 type ResultDeliverySerializer
+pub fn ResultDeliverySerializer::csv_quoting_quantum(Self) -> Int32?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ResultDeliverySerializerExtent {
