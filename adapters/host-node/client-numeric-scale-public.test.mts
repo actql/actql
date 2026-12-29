@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {prepareNumericScaleConsumer, runNumericScalePhase} from '../../scripts/numeric-scale-installed-fixture.mjs';
 import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 import {verifyNodeBenchmarkPackages} from '../../scripts/node-benchmark-evidence.mjs';
@@ -37,6 +39,32 @@ after(async () => {
   if (startedCases > 0 && completedCases === startedCases) scratch.passed();
 });
 
+function savedInlineExecution(directory: string, originalRunCid: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    journal.exec('BEGIN');
+    const original = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+      WHERE namespace = ? ORDER BY record_key`);
+    const submissions = original.all('client_submitted_intents');
+    assert.equal(submissions.length, 1);
+    const {body, record_key: key} = submissions[0];
+    assert.ok(body instanceof Uint8Array);
+    const {intent, reference, run_admission} = JSON.parse(Buffer.from(body).toString('utf8'));
+    assert.equal(typeof reference, 'string');
+    assert.equal(JSON.parse(intent).kind, 'program');
+    assert.equal(JSON.parse(run_admission).run_definition_cid, originalRunCid);
+    const runs = original.all('client_runs');
+    const publications = original.all('public_index');
+    assert.equal(runs.length, 1);
+    assert.equal(publications.length, 1);
+    return {
+      key, intent, reference, run_admission,
+      runs, publications, decisions: original.all('client_run_execution_decisions'),
+    };
+  } finally { journal.close(); }
+}
+
 
 for (const {count, source} of [
   ...[1000, 10000, 10001, 100000].map(count => ({count, source: false})),
@@ -58,7 +86,15 @@ for (const {count, source} of [
       } else await adoptNativeLocalForTest({directory, runtime});
       const referencePath = join(scratch, 'original-run-reference.json');
       runNumericScalePhase(prepared, source ? 'produce-source' : 'produce', directory, referencePath, count);
+      const reference = count === 100000 && !source ? await readFile(referencePath, 'utf8') : undefined;
+      const runCid: string | undefined = reference === undefined ? undefined : JSON.parse(reference).runDefinitionCid;
+      if (reference !== undefined) assert.match(runCid ?? '', /^sha256:[a-f0-9]{64}$/u);
+      const original = runCid === undefined ? undefined : savedInlineExecution(directory, runCid);
       runNumericScalePhase(prepared, 'restore', directory, referencePath, count);
+      if (runCid !== undefined) {
+        assert.equal(await readFile(referencePath, 'utf8'), reference);
+        assert.deepEqual(savedInlineExecution(directory, runCid), original);
+      }
       completed = true;
       completedCases++;
     } finally {
