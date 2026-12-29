@@ -84,37 +84,3 @@ test "READ admits a real minimum shrinks its disposed window and refuses one-byt
   assert_true(refused.phase == Open && refused.result_read is None)
   abort_request_preparation_after_cleanup(refused).unwrap()
 }
-
-///|
-test "concurrent READ originals with equal DATA keep independent current reservations" {
-  let first_input = [7]
-  let second_input = [7]
-  let policy = client_local_resource_policy()
-  let first = begin_request_preparation(
-    request_parent_fixture(first_input),
-    first_input,
-    policy,
-  ).unwrap()
-  let second = begin_request_preparation(
-    request_parent_fixture(second_input),
-    second_input,
-    policy,
-  ).unwrap()
-  reserve_request_result_read(first, first_input, 64, 128, 64, 32, 64).unwrap()
-  |> ignore
-  reserve_request_result_read(second, second_input, 64, 128, 64, 32, 64).unwrap()
-  |> ignore
-  let a = @resources.ledger_usage(first.ledger).reserved_retention_bytes
-  let b = @resources.ledger_usage(second.ledger).reserved_retention_bytes
-  assert_true(a > 0L && b > 0L && a + b > a)
-  assert_true(
-    grow_request_result_read_row(first, second_input, 40)
-    is Err(ForeignOriginal),
-  )
-  abort_request_preparation_after_cleanup(first).unwrap()
-  assert_eq(@resources.ledger_usage(first.ledger).reserved_retention_bytes, 0L)
-  assert_eq(@resources.ledger_usage(second.ledger).reserved_retention_bytes, b)
-  grow_request_result_read_row(second, second_input, 40).unwrap() |> ignore
-  abort_request_preparation_after_cleanup(second).unwrap()
-  assert_eq(@resources.ledger_usage(second.ledger).reserved_retention_bytes, 0L)
-}

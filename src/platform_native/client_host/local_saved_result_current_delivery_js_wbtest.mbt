@@ -162,6 +162,110 @@ async fn verify_delivery_with_current_account(
 
 ///|
 #cfg(target="js")
+async test "equal saved Results keep independent physical Reads through return" {
+  let select = (
+    capture : NativeLocalJournalCapture,
+    store : @publication_store.Store,
+    authority : String,
+    wire : String,
+  ) => {
+    let (evidence, base) = saved_result_chunk_inputs(capture, store, authority)
+    let request = { ..base, chunk_bytes: 32, }
+    capture
+    .with_original_read(_ => {
+      capture.admit_configured_https_result_read_in_original_read(
+        request.principal_id,
+        @utf8.encode(wire.replace(old="\"delegate\"", new="\"allow\"")),
+        request.result_name,
+      )
+    })
+    .unwrap()
+    .unwrap()
+    |> ignore
+    let (_, material) = saved_result_chunk_ports(store, evidence, request)
+    (evidence, material)
+  }
+  let expected = b"{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n"
+  with_named_result_delivery_store((
+    kept_capture,
+    kept_store,
+    kept_route,
+    authority,
+    wire,
+  ) => {
+    let (kept, kept_port) = select(kept_capture, kept_store, authority, wire)
+    let kept_read = kept_route.receiver.original.unwrap()
+    let kept_initial = kept_route.receiver.delivery_preparation_bytes
+    let kept_lease = (kept_port.open)(kept.selected, "jsonl", kept).unwrap()
+    defer @async.protect_from_cancel(() => {
+      (kept_lease.release)().unwrap()
+      assert_false(kept_route.pending_scope().unwrap())
+    })
+    let prefix = (kept_lease.read)(0L, 4).unwrap().unwrap()
+    assert_true(prefix.bytes[:] == expected[:4])
+    let kept_reserved = kept_route.receiver.delivery_preparation_bytes
+    assert_true(kept_reserved > kept_initial)
+
+    with_named_result_delivery_store((
+      other_capture,
+      other_store,
+      other_route,
+      authority,
+      wire,
+    ) => {
+      let (other, other_port) = select(
+        other_capture, other_store, authority, wire,
+      )
+      assert_false(
+        physical_equal(other_route.receiver.original.unwrap(), kept_read),
+      )
+      assert_eq(
+        other.selected.result_artifact_cid,
+        kept.selected.result_artifact_cid,
+      )
+      assert_eq(
+        other.selected.material_generation_cid,
+        kept.selected.material_generation_cid,
+      )
+      assert_eq(other.selected.physical_sha256, kept.selected.physical_sha256)
+      let other_initial = other_route.receiver.delivery_preparation_bytes
+      assert_true(
+        (other_port.open)(kept.selected, "jsonl", kept)
+        is Err(SavedResultNativeBinding(Adoption(OriginalResourceScopePending))),
+      )
+      assert_eq(other_route.receiver.delivery_preparation_bytes, other_initial)
+      assert_eq(kept_route.receiver.delivery_preparation_bytes, kept_reserved)
+      assert_false(other_route.pending_scope().unwrap())
+      assert_false(kept_route.pending_scope().unwrap())
+
+      let other_lease = (other_port.open)(other.selected, "jsonl", other).unwrap()
+      defer @async.protect_from_cancel(() => {
+        (other_lease.release)().unwrap()
+        assert_false(other_route.pending_scope().unwrap())
+      })
+      let other_prefix = (other_lease.read)(0L, 4).unwrap().unwrap()
+      assert_eq(other_prefix.bytes, prefix.bytes)
+      assert_true(
+        other_route.receiver.delivery_preparation_bytes > other_initial,
+      )
+    })
+
+    // The nested fixture has returned its Reader, Store, and original Host Read.
+    assert_eq(kept_route.receiver.delivery_preparation_bytes, kept_reserved)
+    assert_true(
+      physical_equal(kept_route.receiver.original.unwrap(), kept_read),
+    )
+    let remainder = (kept_lease.read)(4L, 32).unwrap().unwrap()
+    assert_true(remainder.bytes[:] == expected[4:])
+    assert_eq(prefix.rows + remainder.rows, 3L)
+    assert_true(
+      (kept_lease.read)(expected.length().to_int64(), 32).unwrap() is None,
+    )
+  })
+}
+
+///|
+#cfg(target="js")
 async test "saved Result frames preserve an oversized UTF-8 row on its original Store lease" {
   with_named_result_delivery_store((capture, store, route, authority, wire) => {
     let (evidence, base_request) = saved_result_chunk_inputs(
