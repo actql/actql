@@ -293,9 +293,32 @@ fn NativeRegisteredEffectInputs::catalog(
 }
 
 ///|
-pub fn select_native_local_registered_effect_inputs(
+/// The Runtime lends protocol data while its original Read is still entered.
+/// Source selection consumes that data in the existing Request execution.
+pub fn borrow_native_local_registered_effect_query_contracts(
   runtime : NativeLocalPackagedRuntime,
   prepared : @host.PreparedClientEffectComputation,
+) -> Result[(String, String)?, @local.ClientInstalledManagedRunIssue] {
+  guard @host.client_effect_direct_acquisition_count(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok(count) else {
+    return Err(ForeignOriginal)
+  }
+  if count == 0 {
+    return Ok(None)
+  }
+  guard runtime.query_contract_assets() is Ok(Some(bodies)) else {
+    return Err(Unsupported)
+  }
+  Ok(Some(bodies))
+}
+
+///|
+pub fn select_native_local_registered_effect_inputs(
+  prepared : @host.PreparedClientEffectComputation,
+  query_contracts : (String, String)?,
   declared : NativeLocalDeclaredFileSources?,
   readers : NativeLocalRequestSourceReaders,
   describe : (String) -> NativeLocalSiteProfile?,
@@ -311,9 +334,7 @@ pub fn select_native_local_registered_effect_inputs(
   if @host.client_direct_acquisition_occurrence_count(direct) == 0 {
     return Ok({ prepared, protocols: None, ordered: [], })
   }
-  guard runtime.query_contract_assets() is Ok(Some(bodies)) else {
-    return Err(Unsupported)
-  }
+  guard query_contracts is Some(bodies) else { return Err(Unsupported) }
   let protocols : Ref[@planning.QueryEvidenceContracts?] = Ref(None)
   let declared = declared.map(files => (files, files.site_rows()))
   let ordered = []
@@ -712,10 +733,18 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         declarations=files,
         cooperative~,
       )
-      let selected = match
-        select_native_local_registered_effect_inputs(
+      let query_contracts = match
+        borrow_native_local_registered_effect_query_contracts(
           runtime,
           materials.prepared,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(ResumeEffectSelection(issue))
+      }
+      let selected = match
+        select_native_local_registered_effect_inputs(
+          materials.prepared,
+          query_contracts,
           files,
           readers,
           describe,

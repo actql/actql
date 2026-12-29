@@ -130,11 +130,23 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
     site,
     declarations~,
   )
+  let query_contracts = match
+    @local_host.borrow_native_local_registered_effect_query_contracts(
+      runtime, prepared,
+    ) {
+    Ok(selection) => selection
+    Err(issue) => {
+      self.original.retain_primary(
+        CommandBusinessEffectProposals(Managed(issue)),
+      )
+      stop("LocalOriginalSourceUnavailable")
+    }
+  }
   self.original.with_business_request(self.capture, () => {
     match
       @local_host.select_native_local_registered_effect_inputs(
-        runtime,
         prepared,
+        query_contracts,
         declarations,
         readers,
         reference => site.bind(original => (original.describe)(reference)),

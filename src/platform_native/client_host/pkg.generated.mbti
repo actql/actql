@@ -145,6 +145,8 @@ pub fn[I] borrow_native_client_model_plan_input(@client_local_host.ClientRequest
 
 pub fn[I] borrow_native_client_request_plan_input(@client_local_host.ClientRequestPreparation[I], I) -> Result[NativeClientSubmittedRequestBody, NativeClientSubmittedPreparationIssue]
 
+pub fn borrow_native_local_registered_effect_query_contracts(NativeLocalPackagedRuntime, @run_publication_host.PreparedClientEffectComputation) -> Result[(String, String)?, @client_local_host.ClientInstalledManagedRunIssue]
+
 pub fn[Input] borrow_original_local_model_plan(@client_local_host.ClientRequestPreparation[Input], Input, NativeClientSubmittedRequestBody, @run_publication_host.PreparedClientProgram, (NativeClientSubmittedRequestBody?) -> Unit) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalModelPlanBorrowIssue]
 
 pub fn build_native_local_effect_computation(NativeLocalEffectComputationInputs, @run_publication_host.PublicationOutputExportLimits, Int32, (NativeLocalEffectComputation) -> Unit, (NativeLocalEffectProposalIssue) -> Unit, managed_run? : @client_local_host.ClientInstalledManagedRun?) -> Unit raise NativeLocalEffectComputationIssue
@@ -633,7 +635,7 @@ pub fn saved_effect_file_next_phase_capacity(@execution_relation.ExecutionCapaci
 
 pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
 
-pub fn select_native_local_registered_effect_inputs(NativeLocalPackagedRuntime, @run_publication_host.PreparedClientEffectComputation, NativeLocalDeclaredFileSources?, NativeLocalRequestSourceReaders, (String) -> NativeLocalSiteProfile?, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeRegisteredEffectInputs, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn select_native_local_registered_effect_inputs(@run_publication_host.PreparedClientEffectComputation, (String, String)?, NativeLocalDeclaredFileSources?, NativeLocalRequestSourceReaders, (String) -> NativeLocalSiteProfile?, @client_local_host.ClientInstalledSequenceContracts) -> Result[NativeRegisteredEffectInputs, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
 
