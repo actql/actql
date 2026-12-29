@@ -58,20 +58,28 @@ pub fn NativeLocalJournalCapture::read_preparation_resume_input_in_original_read
     record.artifact.checkpoint.checkpoint_id == selected.checkpoint_id &&
     record.artifact.checkpoint.prepare_attempt_id() is Some(attempt) &&
     record.verified_wire is Some(_) &&
-    record.admitted_definition is None &&
-    record.resume_intent is Some(intent) &&
-    (
-      intent.state == @checkpoint.ResumePending ||
-      (
-        intent.state == @checkpoint.ResumeClaimed &&
-        intent.lease_expires_ms <= now
-      )
-    ) &&
-    @values.epoch_milliseconds_timestamp(now) is Some(at) &&
-    @checkpoint.checkpoint_expired_at(record.artifact, at) == Ok(false) else {
+    preparation_resume_available(record, now) else {
     return Err(Journal(Checkpoint(NeedsOriginalContinuation)))
   }
   Ok({ submitted, attempt, selection: selected, })
+}
+
+///|
+fn preparation_resume_available(
+  record : @host.ClientPreparationCheckpoint,
+  now : Int64,
+) -> Bool {
+  record.admitted_definition is None &&
+  record.resume_intent is Some(intent) &&
+  (
+    intent.state == @checkpoint.ResumePending ||
+    (
+      intent.state == @checkpoint.ResumeClaimed &&
+      intent.lease_expires_ms <= now
+    )
+  ) &&
+  @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+  @checkpoint.checkpoint_expired_at(record.artifact, at) == Ok(false)
 }
 
 ///|

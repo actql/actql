@@ -118,16 +118,32 @@ pub fn[E] ClientCheckpointLocator::read_preparation_original(
       row.body,
       before_construction=before_submission,
     )
-    is Ok(submission) &&
-    submission.preparation_problem is None &&
+    is Ok(submission) else {
+    return Err(custody_lost)
+  }
+  let matches = if submission.preparation_problem is None {
     record.matches_submission(
       submission.reference,
       submission.preparation_checkpoint_cid,
       row.revision,
       submission.run_admission.map(value => (value.0, value.1)),
-    ) else {
-    return Err(custody_lost)
+    )
+  } else {
+    // The approved attempt may already have recorded a pre-Run refusal.
+    // Its immutable approval remains available for duplicate observation.
+    submission.run_admission is None &&
+    submission.preparation_checkpoint_cid is None &&
+    record.verified_wire is Some(_) &&
+    record.resume_intent is Some(_) &&
+    row.revision > 0L &&
+    record.matches_submission(
+      submission.reference,
+      Some(record.artifact.checkpoint_cid),
+      row.revision - 1L,
+      None,
+    )
   }
+  guard matches else { return Err(custody_lost) }
   let bounded = (namespace_name, key, maximum) => {
     read(namespace_name, key).bind(row => {
       match row {

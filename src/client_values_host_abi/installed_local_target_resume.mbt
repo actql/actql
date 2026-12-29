@@ -28,13 +28,17 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
   scope : String,
   now : Double,
   yield_turn : async () -> Bool noraise,
+  observe : (InstalledLocalAnswerObservation) -> Unit,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   guard runtime.installed_assets() is Ok((assets, contracts)) &&
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err(Configuration)
   }
   let (principal, connection) = policy.subjects()
-  try {
+  let approved_preparation : Ref[
+    @installed_host.NativeLocalApprovedPreparation?,
+  ] = Ref(None)
+  let result = try {
     let (record, held, policy, attempt) = match selected {
       ReopenDebugEntry(original, command, session, _) => {
         let (bound, record, attempt) = require_installed_local_submission(
@@ -62,6 +66,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
           )
           .map_err(issue => Journal(issue)),
         )
+        approved_preparation.val = Some(approved)
         (approved.submitted(), Some(approved), policy, Some(approved.attempt()))
       }
       ReopenTargetRead(target) => {
@@ -71,7 +76,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
           scope else {
           return Err(Configuration)
         }
-        let record = require_installed_local_submission(
+        let (record, window) = require_installed_local_submission(
           journal
           .read_target_resume_input_in_original_read(
             target.selected,
@@ -81,6 +86,14 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
           )
           .map_err(issue => Journal(issue)),
         )
+        if window is Some((revision, expires_ms)) {
+          let reference : InstalledLocalRunRef = {
+            namespace_id: installation.namespace_id,
+            scope,
+            definition_cid: target.selected.run_definition_cid(),
+          }
+          observe((reference, revision, expires_ms))
+        }
         (record, None, policy, None)
       }
     }
@@ -100,8 +113,9 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
     )
     let returned = journal.resume_original_read_after_preparation()
     require_installed_local_submission(
-      prepared.bind(_ => returned.map_err(issue => Journal(issue))),
+      returned.map_err(issue => Journal(issue)),
     )
+    require_installed_local_submission(prepared) |> ignore
     let context = require_installed_local_submission(
       journal
       .adopted_sdk_request_environment_in_original_read(policy)
@@ -131,15 +145,20 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
       physical.site,
     )
     let returned = journal.resume_original_read_after_preparation()
-    let (preparation, authoring, inputs, problem) = require_installed_local_submission(
-      compiled.bind(value => {
-        returned
-        .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-        .map(_ => value)
-      }),
+    require_installed_local_submission(
+      returned.map_err(issue => Journal(issue)),
     )
-    if problem is Some((cause, _)) {
-      return Err(Capacity(cause))
+    let (preparation, authoring, inputs, problem) = require_installed_local_submission(
+      compiled,
+    )
+    if problem is Some((cause, refusal)) {
+      raise InstalledLocalSubmissionStop(
+        if held is Some(_) {
+          SourcePreparationRefused(refusal.problem())
+        } else {
+          Capacity(cause)
+        },
+      )
     }
     let configured = owner.retained.bind(original => {
       original.operator_model_http_installations()
@@ -185,7 +204,7 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
       is EffectComputation(effect) else {
       return Err(PublicationUnavailable)
     }
-    self.run_file_effect(
+    let result = self.run_file_effect(
       journal,
       runtime,
       host,
@@ -206,8 +225,80 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
       at,
       now,
     )
+    if result is Err(_) &&
+      self.effect_work is Some(work) &&
+      work.target_read_observation_window() is Some((revision, expires_ms)) {
+      let reference : InstalledLocalRunRef = {
+        namespace_id: installation.namespace_id,
+        scope,
+        definition_cid: target.selected.run_definition_cid(),
+      }
+      observe((reference, revision, expires_ms))
+    }
+    result
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
+  }
+  guard result is Err(issue) &&
+    approved_preparation.val is Some(approved) &&
+    installed_approval_preparation_problem(issue) is Some(problem) else {
+    return result
+  }
+  journal
+  .outside_original_read(() => {
+    self
+    .close_work()
+    .bind(_ => self.close_request())
+    .bind(_ => {
+      self.file
+      .close_request_scope(self.scope, self.managed, () => self.managed = None)
+      .map_err(issue => RequestScope(issue))
+    })
+  })
+  .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+  .bind(value => value)
+  .bind(_ => {
+    self.publication_store
+    .open(runtime, journal, installation, owner.root_primitives)
+    .bind(store => {
+      journal
+      .record_approved_preparation_refusal_in_original_read(
+        policy,
+        approved,
+        store,
+        problem,
+        () => @env.now().to_double(),
+      )
+      .map_err(issue => Journal(issue))
+    })
+  })
+  .bind(record => {
+    let submitted : InstalledLocalSubmissionReference = {
+      reference: @installed_host.native_client_submitted_intent_reference(
+        record,
+      ),
+      attempt: approved.attempt(),
+      name: None,
+      restart: None,
+    }
+    installed_local_preparation_failed_reply(
+      journal, policy, scope, record, submitted, "recorded",
+    )
+  })
+}
+
+///|
+fn installed_approval_preparation_problem(
+  issue : InstalledLocalSubmissionIssue,
+) -> (String, String)? {
+  match issue {
+    SourcePreparationRefused(problem) | AdoptionRefusal(problem) =>
+      Some(problem)
+    Capacity(cause) =>
+      cause.initial_input_refusal().map(refusal => refusal.problem())
+    _ if installed_approval_capacity_issue(issue) =>
+      Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit"))
+    _ => None
   }
 }
 
@@ -219,6 +310,7 @@ async fn InstalledLocalSdkLease::drive_target_read(
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
   https_target : (String, (String) -> Bytes?)?,
+  observe : (InstalledLocalAnswerObservation) -> Unit,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   self.drive_resumed_submission(
     ReopenTargetRead({
@@ -229,6 +321,7 @@ async fn InstalledLocalSdkLease::drive_target_read(
     yield_turn,
     ports,
     https_target.map(pair => pair.0),
+    observe,
   )
 }
 
@@ -240,11 +333,12 @@ async fn InstalledLocalSdkLease::drive_resumed_submission(
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
   realization : String?,
+  observe : (InstalledLocalAnswerObservation) -> Unit,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   run_installed_local_submission(
     self.original,
     self.connection,
-    ResumeCheckpoint(selected, realization),
+    ResumeCheckpoint(selected, realization, observe),
     now(),
     {
       engine: ports.engine,

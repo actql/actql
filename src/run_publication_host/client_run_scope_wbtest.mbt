@@ -145,7 +145,11 @@ test "a held Submission requires the original attempt and has one live start lea
   let held = waiting
     .held_submission(context.reference, context.intent, None, None)
     .unwrap()
-  let read = (checkpoint : ClientPreparationCheckpoint, receipt : String) => {
+  let read_submitted = (
+    checkpoint : ClientPreparationCheckpoint,
+    receipt : String,
+    submitted : ClientJournalPhysicalRow,
+  ) => {
     let change = checkpoint.mutation((_, _, _) => true).unwrap()
     let row : ClientJournalPhysicalRow = {
       key: change.target.key,
@@ -160,9 +164,7 @@ test "a held Submission requires the original attempt and has one live start lea
       row,
       (table, key) => {
         if table == held.target.namespace_name && key == held.target.key {
-          Ok(
-            Some({ key, revision: held.successor_revision(), body: held.body, }),
-          )
+          Ok(Some(submitted))
         } else if table == attempt.target.namespace_name &&
           key == attempt.target.key {
           match receipt {
@@ -177,6 +179,14 @@ test "a held Submission requires the original attempt and has one live start lea
       ClientCheckpointJournalIssue::InvalidMaterial,
       (_, _, _) => Ok(()),
     )
+  }
+  let held_row : ClientJournalPhysicalRow = {
+    key: held.target.key,
+    revision: held.successor_revision(),
+    body: held.body,
+  }
+  let read = (checkpoint, receipt) => {
+    read_submitted(checkpoint, receipt, held_row)
   }
   assert_true(read(waiting, "none") is Err(_))
   assert_true(read(waiting, "wrong") is Err(_))
@@ -215,6 +225,53 @@ test "a held Submission requires the original attempt and has one live start lea
   let confirmed = waiting.answer(yes, at, false).unwrap().unwrap()
   let cold = read(confirmed, "current").unwrap().unwrap().record
   assert_true(cold.answer(yes, at, false) is Ok(None))
+  let held_snapshot = read_client_saved_submission(
+      context.reference,
+      (table, key) => {
+        Ok(
+          if table == held.target.namespace_name && key == held.target.key {
+            Some(held_row)
+          } else {
+            None
+          },
+        )
+      },
+      _ => Err("unexpected Run"),
+      "custody",
+    )
+    .unwrap()
+    .unwrap()
+  let problem = ("ACTQL_E_EXECUTION_LIMIT", "implementation_limit")
+  let prepare_refusal = approved_checkpoint => {
+    client_saved_submission_preparation_failure_body(
+      held_snapshot,
+      context.intent,
+      problem,
+      approved_checkpoint~,
+    )
+  }
+  assert_true(prepare_refusal(None) is Err(CustodyLost))
+  assert_true(prepare_refusal(Some("foreign-checkpoint")) is Err(CustodyLost))
+  let refusal = {
+    ..held_row,
+    revision: held_row.revision + 1L,
+    body: prepare_refusal(Some(material.artifact.checkpoint_cid)).unwrap(),
+  }
+  let retained = read_submitted(confirmed, "current", refusal).unwrap().unwrap()
+  assert_true(retained.submission.run_admission is None)
+  assert_true(retained.submission.preparation_checkpoint_cid is None)
+  assert_eq(retained.submission.preparation_problem, Some(problem))
+  assert_true(retained.record.answer(yes, at, false) is Ok(None))
+  assert_true(read_submitted(waiting, "current", refusal) is Err(_))
+  assert_true(read_submitted(rejected, "current", refusal) is Err(_))
+  assert_true(read_submitted(confirmed, "wrong", refusal) is Err(_))
+  assert_true(
+    read_submitted(confirmed, "current", {
+      ..refusal,
+      revision: refusal.revision + 1L,
+    })
+    is Err(_),
+  )
   let claim = cold.claim(material, yes, "worker", now, 1000L).unwrap()
   let claimed = read(claim.record, "current").unwrap().unwrap().record
   assert_true(claimed.claim(material, yes, "other", now, 1000L) is None)

@@ -118,8 +118,42 @@ fn installed_local_wait_issue(
       .public_application_refusal()
       .map(refusal => refusal.code())
       .unwrap_or("RunStateObservationUnavailable")
+    Callback(Submission(issue)) if installed_approval_capacity_issue(issue) =>
+      "ACTQL_E_EXECUTION_LIMIT"
     ClockUnavailable | ProgressFailed | WaitUnavailable | Callback(_) =>
       "RunStateObservationUnavailable"
+  }
+}
+
+///|
+fn installed_approval_capacity_issue(
+  issue : InstalledLocalSubmissionIssue,
+) -> Bool {
+  match issue {
+    Capacity(cause) => cause.initial_input_refusal() is Some(_)
+    Journal(
+      Journal(CapacityExceeded)
+      | OriginalResources(Read(Read(Resource(ExecutionLimit | RetentionLimit)))),
+    )
+    | ModelWork(
+      Original(
+        Journal(CapacityExceeded)
+        | OriginalResources(
+          Read(Read(Resource(ExecutionLimit | RetentionLimit))),
+        ),
+      ),
+    )
+    | JournalCapacity(CapacityExceeded)
+    | SourceInstallationCapacity(ExecutionLimit | RetentionLimit)
+    | RequestBody(Resource(ExecutionLimit | RetentionLimit))
+    | Request(
+      Capacity(Resource(ExecutionLimit | RetentionLimit))
+      | SnapshotCapacityExceeded(Resource(ExecutionLimit | RetentionLimit), _)
+      | Initial(Resource(ExecutionLimit | RetentionLimit)),
+    )
+    | RequestScope(Execution(Child(Resource(ExecutionLimit | RetentionLimit)))) =>
+      true
+    _ => false
   }
 }
 
@@ -374,6 +408,18 @@ async fn wait_original_installed_run(
             if observed is Ok(_) && interrupted() is Some(_) {
               return Ok(None)
             }
+            let at = now().to_int64()
+            original.returned_run_failures = live_returned_run_failures(
+              original.returned_run_failures,
+              at,
+            )
+            let observed = observe_returned_run_failure(
+              observed,
+              reference,
+              limits,
+              at,
+              original.returned_run_failures,
+            )
             installed_local_wait_after_model_return(
               observed,
               reference,

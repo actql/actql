@@ -719,7 +719,7 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
       )
       (submitted, Some(target))
     } else {
-      let submitted = local_host_result(
+      let (submitted, _) = local_host_result(
         capture.read_target_resume_input_in_original_read(
           selected,
           settings.principal,

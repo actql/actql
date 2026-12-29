@@ -698,6 +698,59 @@ pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_r
   guard native_local_submission_record_phase(expected) is AwaitingAdmission else {
     return Err(Journal(CustodyLost))
   }
+  self.record_confirmed_preparation_refusal(
+    policy,
+    expected,
+    None,
+    problem,
+    clock,
+  )
+}
+
+///|
+/// Save a pre-Run refusal under the same signed original and current policy.
+pub fn NativeLocalJournalCapture::record_approved_preparation_refusal_in_original_read(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  approved : NativeLocalApprovedPreparation,
+  store : @publication_store.Store,
+  problem : (String, String),
+  clock : () -> Double,
+) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
+  self
+  .preparation_signing_original(policy, approved.selection, store)
+  .bind(original => {
+    guard approved.submitted.preparation_checkpoint == Some(original.record) &&
+      !original.cancelled &&
+      preparation_resume_available(original.record, clock().to_int64()) else {
+      return Err(Journal(Checkpoint(StaleRevision)))
+    }
+    original
+    .verified_answer(policy, true)
+    .bind(verified => {
+      guard verified.decision == @checkpoint.Approved else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      self.record_confirmed_preparation_refusal(
+        policy,
+        approved.submitted,
+        Some(original),
+        problem,
+        clock,
+      )
+    })
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::record_confirmed_preparation_refusal(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+  expected : NativeClientSubmittedIntentRecord,
+  approval : NativeLocalPreparationSigningOriginal?,
+  problem : (String, String),
+  clock : () -> Double,
+) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
     material,
@@ -739,8 +792,17 @@ pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_r
       host.epoch,
       expected,
       problem,
-      () => allowed() is Ok(true),
+      () => {
+        guard allowed() is Ok(true) else { return false }
+        match approval {
+          Some(original) =>
+            original.current(policy, true) &&
+            preparation_resume_available(original.record, clock().to_int64())
+          None => true
+        }
+      },
       operations,
+      approval~,
     )
     .map_err(issue => Journal(issue))
   })
@@ -754,6 +816,7 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
   problem : (String, String),
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
+  approval~ : NativeLocalPreparationSigningOriginal?,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let reference = expected.reference
@@ -790,6 +853,22 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
       if row.revision != expected.revision {
         return Err(CustodyLost)
       }
+      if approval is Some(approved) {
+        let selected = approved.selection
+        match
+          self.read_preparation_original_locked(
+            selected.namespace_id,
+            reference.epoch.authority_scope_cid,
+            selected.checkpoint_id,
+            reads,
+          ) {
+          Ok(Some(current)) if !current.cancelled &&
+            selected.matches(current) &&
+            current.record == approved.record => ()
+          Err(issue) => return Err(issue)
+          _ => return Err(Checkpoint(StaleRevision))
+        }
+      }
       match
         self.submitted_request_cancellation(reference, expected.intent, reads) {
         Ok(false) => ()
@@ -801,6 +880,9 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
           original,
           expected.intent,
           problem,
+          approved_checkpoint=approval.map(approved => {
+            approved.selection.checkpoint_cid
+          }),
           before_construction=submitted_encode_construction(
             self.database,
             operations,
@@ -823,7 +905,13 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
           operations,
         ) {
         Ok(revision) if current() =>
-          Ok({ ..expected, revision, preparation_problem: Some(problem), })
+          Ok({
+            ..expected,
+            revision,
+            preparation_checkpoint_cid: None,
+            preparation_checkpoint: None,
+            preparation_problem: Some(problem),
+          })
         Ok(_) => Err(AuthorizationDenied)
         Err(issue) => Err(Physical(issue))
       }

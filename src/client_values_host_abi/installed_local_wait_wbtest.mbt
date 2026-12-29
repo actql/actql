@@ -98,7 +98,7 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
   assert_true(
     physical_equal(live_returned_run_failures(failures, 1999L), failures),
   )
-  // An ordinary status poll releases the record even without another failure.
+  // A wait poll releases the record even without another failure.
   let other : InstalledLocalReturnedRunFailure = {
     ..failure,
     reference: { ..reference, definition_cid: "other", },
@@ -150,21 +150,21 @@ test "a returned Effect refusal matches the authorized poll by original Run revi
 }
 
 ///|
-test "a returned Model approval failure is visible only for its original claim" {
+async test "returned Model and ReadAccess capacity refuse wait without consuming the cancellation revision" {
   let reference : InstalledLocalRunRef = {
     namespace_id: "workspace",
     scope: "scope",
     definition_cid: "run",
   }
-  let failure : InstalledLocalReturnedRunFailure = {
-    reference,
-    revision: 9L,
-    expires_ms: 2000L,
-    issue: Submission(PublicationUnavailable),
-  }
   let resuming =
     #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"resuming","revision":3,"updated_at":"2026-10-16T00:00:00.000Z","result_available":false,"result_availability":{},"control":{"cancellation_requested":false,"physical_stop":"unknown","revision":9},"next_action":{"kind":"none"}}
-  let observe = state => {
+  let observe = (state, issue) => {
+    let failure : InstalledLocalReturnedRunFailure = {
+      reference,
+      revision: 9L,
+      expires_ms: 2000L,
+      issue,
+    }
     observe_returned_run_failure(
       state,
       reference,
@@ -173,19 +173,73 @@ test "a returned Model approval failure is visible only for its original claim" 
       [failure],
     )
   }
-  assert_true(observe(Ok(resuming)) is Err(Submission(PublicationUnavailable)))
+  let model = InstalledLocalRuntimeIssue::Submission(
+    ModelWork(Original(OriginalResources(Read(Read(Resource(ExecutionLimit)))))),
+  )
+  for issue in [model, Submission(Journal(Journal(CapacityExceeded)))] {
+    let mut pauses = 0
+    let ports : @installed_host.NativeLocalStatusWatchPorts[
+      InstalledLocalRuntimeIssue,
+    ] = {
+      read_original: () => observe(Ok(resuming), issue).map(_ => None),
+      current: () => true,
+      interrupted: () => None,
+      progress: _ => Ok(true),
+      pause_ms: _ => {
+        pauses += 1
+        Err(TimedOut)
+      },
+    }
+    let result = @installed_host.watch_original_local_run_status(
+      ports,
+      @publication.Stable,
+      limits=installed_run_observation_limits,
+    )
+    guard result is Err(reason) else {
+      fail("expected the returned capacity refusal")
+    }
+    assert_eq(installed_local_wait_issue(reason), "ACTQL_E_EXECUTION_LIMIT")
+    assert_eq(pauses, 0)
+    let status = @publication.decode_run_wait_state(
+      resuming,
+      installed_run_observation_limits.wire_bytes,
+      installed_run_observation_limits.nodes,
+      installed_run_observation_limits.depth,
+    ).unwrap()
+    assert_true(status.status is @publication.Resuming)
+    guard status.order().control
+      is Some({ revision: @publication.ControlRevision(revision), .. }) else {
+      fail("the saved control revision must be available")
+    }
+    let cancel = parse_installed_local_cancellation(
+      (
+        {
+          "ref": {
+            "namespaceId": reference.namespace_id,
+            "authorityScopeCid": reference.scope,
+            "runDefinitionCid": reference.definition_cid,
+          },
+          "cancelId": "cancel",
+          "expectedRevision": Json::number(revision.to_double()),
+          "attemptRef": { "operation": "cancel", "attemptId": "first" },
+        } : Json).stringify(),
+      true,
+    ).unwrap()
+    assert_eq(cancel.expected_revision, 9)
+    assert_eq(cancel.definition_cid, reference.definition_cid)
+  }
   let cancelled = resuming.replace_all(
     old="\"cancellation_requested\":false",
     new="\"cancellation_requested\":true",
   )
-  assert_true(observe(Ok(cancelled)) is Ok(_))
+  assert_true(observe(Ok(cancelled), model) is Ok(_))
   let reconciled = resuming.replace_all(
     old="resuming",
     new="needs_reconciliation",
   )
-  assert_true(observe(Ok(reconciled)) is Ok(_))
+  assert_true(observe(Ok(reconciled), model) is Ok(_))
   assert_true(
-    observe(Err(Adoption(Journal(AuthorizationDenied))))
+    observe(Err(Adoption(Journal(AuthorizationDenied))), model)
     is Err(Adoption(Journal(AuthorizationDenied))),
   )
 }

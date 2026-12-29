@@ -381,10 +381,6 @@ async fn observe_installed_original_status(
   let selected = Ref(None)
   let read = () => {
     let at = now()
-    original.returned_run_failures = live_returned_run_failures(
-      original.returned_run_failures,
-      at.to_int64(),
-    )
     owner
     .saved_status(
       reference,
@@ -445,13 +441,7 @@ async fn observe_installed_original_status(
       selected.val.bind(run => run.selected_rows()),
     )
   }
-  observe_returned_run_failure(
-    status,
-    reference,
-    installed_run_observation_limits,
-    now().to_int64(),
-    original.returned_run_failures,
-  )
+  status
 }
 
 ///|

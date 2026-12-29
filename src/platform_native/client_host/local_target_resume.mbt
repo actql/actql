@@ -30,6 +30,21 @@ pub fn NativeLocalFileEffectWork::active_target_checkpoint(
 }
 
 ///|
+/// Retain the acknowledged ReadAccess claim's last original revision for
+/// the caller observing a returned continuation.
+pub fn NativeLocalFileEffectWork::target_read_observation_window(
+  self : Self,
+) -> (Int64, Int64)? {
+  guard self.source_start is Some(start) &&
+    start.target_claim() is Some(claim) &&
+    claim.ledger_revision is None &&
+    claim.replaced_wait is None else {
+    return None
+  }
+  Some((start.observed_revision, claim.lease.acknowledged_expiry_ms))
+}
+
+///|
 /// An authenticated predecessor can be staged only while the very same
 /// acknowledged lease, signed approval and registration remain current.
 fn NativeLocalTargetReadClaim::current_before_commit(self : Self) -> Bool {

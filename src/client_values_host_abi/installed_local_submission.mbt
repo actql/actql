@@ -2117,7 +2117,11 @@ priv enum InstalledLocalSubmissionEntry {
     Ref[String?],
     ConfiguredHttpsRequestBody?,
   )
-  ResumeCheckpoint(InstalledLocalResumedSubmission, String?)
+  ResumeCheckpoint(
+    InstalledLocalResumedSubmission,
+    String?,
+    (InstalledLocalAnswerObservation) -> Unit,
+  )
 }
 
 ///|
@@ -2147,7 +2151,7 @@ async fn run_installed_local_submission(
       try {
         let (authority, request_body) = match entry {
           SubmitOriginal(authority, _, body) => (authority, body)
-          ResumeCheckpoint(selected, realization) => {
+          ResumeCheckpoint(selected, realization, _) => {
             guard original.retained_carrier_cleanup() is None &&
               original.checkpoint_answer is None &&
               original.https_body is None else {
@@ -2246,10 +2250,10 @@ async fn run_installed_local_submission(
         entered_slot.val = original.submission_slot(submission)
         let wire = match entry {
           SubmitOriginal(_, wire, _) => wire
-          ResumeCheckpoint(selected, _) =>
+          ResumeCheckpoint(selected, _, observe) =>
             return submission.resume_checkpoint_submission(
               original, journal, runtime, host, policy, installation, input, selected,
-              physical, scope, now, yield_turn,
+              physical, scope, now, yield_turn, observe,
             )
         }
         let submitted = require_installed_local_submission(

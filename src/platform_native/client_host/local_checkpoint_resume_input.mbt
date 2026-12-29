@@ -28,7 +28,10 @@ pub fn NativeLocalJournalCapture::read_target_resume_input_in_original_read(
   principal : String,
   connection : String,
   namespace_id : String,
-) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
+) -> Result[
+  (NativeClientSubmittedIntentRecord, (Int64, Int64)?),
+  NativeLocalAdoptionIssue,
+] {
   guard selected.kind == @checkpoint.ReadAccess else {
     return Err(Journal(ForeignRun))
   }
@@ -36,7 +39,15 @@ pub fn NativeLocalJournalCapture::read_target_resume_input_in_original_read(
   .read_checkpoint_resume_submission(
     selected, principal, connection, namespace_id,
   )
-  .map(original => original.0)
+  .map(original => {
+    let run = original.2
+    let window = @publication.run_definition_lifetime(run.definition).bind(lifetime => {
+      @values.timestamp_epoch_milliseconds(lifetime.1).map(expires => {
+        (run.revision, expires)
+      })
+    })
+    (original.0, window)
+  })
 }
 
 ///|
@@ -70,7 +81,7 @@ pub fn NativeLocalJournalCapture::read_target_resume_preparation_in_original_rea
     selected, principal, connection, namespace_id,
   )
   .bind(original => {
-    let (submitted, checkpoint) = original
+    let (submitted, checkpoint, _) = original
     self
     .configuration_in_original_read()
     .bind(account => {
@@ -177,7 +188,11 @@ fn NativeLocalJournalCapture::read_checkpoint_resume_submission(
   connection : String,
   namespace_id : String,
 ) -> Result[
-  (NativeClientSubmittedIntentRecord, @host.ClientCheckpointJournalRecord),
+  (
+    NativeClientSubmittedIntentRecord,
+    @host.ClientCheckpointJournalRecord,
+    NativeClientRunRecord,
+  ),
   NativeLocalAdoptionIssue,
 ] {
   self.with_original_journal_queries((host, queries) => {
@@ -226,7 +241,11 @@ fn NativeClientRunJournal::checkpoint_resume_submission_locked(
   namespace_id : String,
   reads : NativeClientJournalReadAccess,
 ) -> Result[
-  (NativeClientSubmittedIntentRecord, @host.ClientCheckpointJournalRecord),
+  (
+    NativeClientSubmittedIntentRecord,
+    @host.ClientCheckpointJournalRecord,
+    NativeClientRunRecord,
+  ),
   NativeClientRunJournalIssue,
 ] {
   let request = selected.request()
@@ -243,7 +262,7 @@ fn NativeClientRunJournal::checkpoint_resume_submission_locked(
       selected.matches_resume(run, submission) else {
       return Err(ForeignRun)
     }
-    Ok((submission, checkpoint))
+    Ok((submission, checkpoint, run))
   })
 }
 

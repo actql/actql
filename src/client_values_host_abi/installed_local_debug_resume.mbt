@@ -161,6 +161,7 @@ async fn resume_installed_debug_entry(
           yield_turn,
           ports,
           realization,
+          _ => (),
         )
       })
       |> ignore

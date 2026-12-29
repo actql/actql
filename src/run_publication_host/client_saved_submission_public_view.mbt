@@ -165,6 +165,7 @@ pub fn client_saved_submission_preparation_failure_body(
   value : ClientSavedSubmissionSnapshot,
   intent : ClientSubmittedIntent,
   problem : (String, String),
+  approved_checkpoint~ : String? = None,
   before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
@@ -172,13 +173,20 @@ pub fn client_saved_submission_preparation_failure_body(
 ) -> Result[Bytes, ClientSavedSubmissionViewIssue] {
   let original = value.record
   guard original.run_admission is None &&
-    original.preparation_checkpoint_cid is None &&
+    original.preparation_checkpoint_cid == approved_checkpoint &&
     original.preparation_problem is None &&
     client_submitted_intent_wire(original.intent) ==
     client_submitted_intent_wire(intent) &&
     client_submitted_intent_cid(original.intent) ==
     client_submitted_intent_cid(intent) &&
-    client_submitted_intent_transition("preparing", "preparation_failed") else {
+    client_submitted_intent_transition(
+      if approved_checkpoint is Some(_) {
+        "held"
+      } else {
+        "preparing"
+      },
+      "preparation_failed",
+    ) else {
     return Err(CustodyLost)
   }
   client_submitted_intent_journal_row_body(

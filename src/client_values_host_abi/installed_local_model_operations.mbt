@@ -72,6 +72,9 @@ priv enum InstalledLocalAnsweredWork {
 }
 
 ///|
+type InstalledLocalAnswerObservation = (InstalledLocalRunRef, Int64, Int64)
+
+///|
 fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   self : Self,
   targets : Array[InstalledLocalCheckpointTarget],
@@ -118,13 +121,12 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
       })
     },
     work => {
-      match work {
+      let journal = self.original.journal
+      let observation : Ref[InstalledLocalAnswerObservation?] = Ref(None)
+      let observe = value => observation.val = Some(value)
+      let result = match work {
         ModelAnswerWork(submission) =>
-          if self.drive_original_model_target(submission, now, yield_turn)
-            is Err(_) &&
-            self.original.submission_slot(submission) is Some(_) {
-            return false
-          }
+          self.drive_original_model_target(submission, now, yield_turn, observe)
         PreparationAnswerWork(held) =>
           self.drive_resumed_submission(
             ReopenPreparation(held),
@@ -132,21 +134,34 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
             yield_turn,
             ports,
             None,
+            observe,
           )
-          |> ignore
         RegisteredEffectAnswerWork(target) if target.checkpoint_kind() ==
           @checkpoint.ReadAccess =>
-          self.drive_target_read(target, now, yield_turn, ports, https_target)
-          |> ignore
+          self.drive_target_read(
+            target, now, yield_turn, ports, https_target, observe,
+          )
         RegisteredEffectAnswerWork(target) =>
-          self.drive_original_effect_target(
+          self
+          .drive_original_effect_target(
             target,
             now,
             ports,
             configured_reviewer,
+            observe,
             effect_current_account=https_target.map(pair => pair.1),
           )
-          |> ignore
+          .map(_ => ())
+      }
+      if result is Err(issue) &&
+        observation.val is Some((reference, revision, expires_ms)) &&
+        journal is Some(original) &&
+        self.original.journal is Some(current) &&
+        physical_equal(original, current) {
+        self.original.retain_returned_run_failure(
+          { reference, revision, expires_ms, issue, },
+          now().to_int64(),
+        )
       }
       self.connection.is_open() &&
       self.original.foreground_submission() is None &&
@@ -272,7 +287,9 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
       Ok(ResumeEffect(target)) if target.checkpoint_kind() ==
         @checkpoint.ReadAccess =>
         match
-          self.drive_target_read(target, now, yield_turn, ports, https_target) {
+          self.drive_target_read(target, now, yield_turn, ports, https_target, _ => {
+            ()
+          }) {
           Ok(_) => return status(false)
           Err(issue) => return Err(issue)
         }
@@ -283,6 +300,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
             now,
             ports,
             configured_reviewer,
+            _ => (),
             effect_current_account=https_target.map(pair => pair.1),
           )
           .bind(installed_local_project_saved_status)
@@ -314,7 +332,9 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
         )
         match result {
           Ok(Some(submission)) => {
-            if self.drive_original_model_target(submission, now, yield_turn)
+            if self.drive_original_model_target(submission, now, yield_turn, _ => {
+                ()
+              })
               is Err(issue) {
               return Err(issue)
             }
@@ -387,12 +407,13 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
   submission : InstalledLocalSubmission,
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
+  observe : (InstalledLocalAnswerObservation) -> Unit,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   guard self.original.submission_slot(submission) is Some(slot) &&
     physical_equal(submission.connection, self.connection) else {
     return Err(Adoption(OriginalResourceScopePending))
   }
-  let journal = self.original.journal
+  let reference = submission.model.resume_reference
   let driven = self.drive_retained_original_model_work(submission, now, () => {
     await_installed_local_turn(yield_turn)
   })
@@ -433,18 +454,10 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
       Ok(())
     })
   }
-  if submission.model.answer_return is Some(answer) &&
-    result is Err(issue) &&
-    window is Some((revision, expires_ms)) &&
-    journal is Some(journal) &&
-    self.original.journal is Some(current) &&
-    physical_equal(journal, current) {
-    // This is an observation of the acknowledged approval's Work, not a
-    // terminal Run write. The current saved Run can still resolve uncertainty.
-    self.original.retain_returned_run_failure(
-      { reference: answer.reference, revision, expires_ms, issue, },
-      now().to_int64(),
-    )
+  if result is Err(_) &&
+    reference is Some(reference) &&
+    window is Some((revision, expires_ms)) {
+    observe((reference, revision, expires_ms))
   }
   match closed {
     Ok(_) => self.original.forget_submission(submission)
