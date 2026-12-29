@@ -112,6 +112,7 @@ fn local_file_effect_failure(
     managed=cause => CommandBusinessEffectProposals(Managed(cause)),
     store=cause => CommandStoreOperation(cause),
     model=cause => CommandBusinessModel(cause),
+    computation=(code, _) => CommandApplication(code),
   )
 }
 
@@ -178,8 +179,7 @@ fn[T] LocalCommandPreparationOriginal::stop_mock_file_effect(
       )
     @local_host.NativeLocalEffectComputationIssue::Unavailable =>
       stop("LocalOriginalEffectComputationUnavailable")
-    @local_host.NativeLocalEffectComputationIssue::ResultUnavailable
-    | @local_host.NativeLocalEffectProposalStop::ResultUnavailable =>
+    @local_host.NativeLocalEffectProposalStop::ResultUnavailable =>
       stop("LocalOriginalEffectResultUnavailable")
     @local_host.NativeLocalEffectProposalStop::ImportsUnavailable =>
       stop("LocalOriginalEffectImportsUnavailable")

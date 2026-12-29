@@ -23,37 +23,8 @@ fn local_host_settings(
 }
 
 ///|
-fn local_runtime_binding_issue(
-  issue : @local_host.NativeLocalRuntimeBindingIssue,
-) -> String {
-  match issue {
-    EnvironmentMismatch => "PackagedLocalRuntimeEnvironmentMismatch"
-    CapacityPolicyMismatch => "InstalledHostConfigurationMismatch"
-    SourceOriginalChanged => "PackagedLocalRuntimeSourceChanged"
-    InstalledAssetsMismatch => "PackagedLocalRuntimeAssetsMismatch"
-  }
-}
-
-///|
 fn local_host_issue(issue : @local_host.NativeLocalAdoptionIssue) -> String {
-  match issue {
-    SourceChanged | AccountChangedInPlace => "LocalConfigurationChanged"
-    CustodyLost => "LocalHostCustodyLost"
-    ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
-    Journal(Checkpoint(Expired)) => "CheckpointExpired"
-    AmbiguousInitialization | TransactionUnknown => "LocalAdoptionUnknown"
-    issue if issue.requires_transaction_reconciliation() =>
-      "LocalAdoptionUnknown"
-    Journal(RuntimeBinding(cause)) => local_runtime_binding_issue(cause)
-    InstallationReadTransactionFailure(Journal(RuntimeBinding(cause)), _) =>
-      local_runtime_binding_issue(cause)
-    ForeignAccount => "ForeignLocalAccount"
-    CheckEnvironmentConflict(_) => "InstalledCheckEnvironmentConflict"
-    ProjectSourceConnection(issue) =>
-      @local_host.local_project_source_connection_code(issue)
-    Fenced => "LocalHostFenced"
-    _ => issue.source_access_code("LocalHostAdoptionRefused")
-  }
+  @local_host.local_host_issue(issue)
 }
 
 ///|

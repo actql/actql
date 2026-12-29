@@ -1048,3 +1048,36 @@ test "Model Effect failures preserve the original stage and flag an unrecorded f
     "LocalOriginalModelExecutionUnavailable (the Run failure could not be recorded)",
   )
 }
+
+///|
+test "Effect review retention preserves adoption details apart from a missing computation result" {
+  assert_true(
+    local_file_effect_failure(
+      @local_host.NativeLocalFileEffectModelIssue::Retention(CustodyLost),
+    )
+    is Some(("LocalHostCustodyLost", CommandAdoption(CustodyLost))),
+  )
+  assert_true(
+    local_file_effect_failure(
+      @local_host.NativeLocalFileEffectModelIssue::Retention(TransactionUnknown),
+    )
+    is Some(("LocalAdoptionUnknown", CommandAdoption(TransactionUnknown))),
+  )
+  assert_true(
+    local_file_effect_failure(
+      @local_host.NativeLocalEffectComputationIssue::ResultUnavailable,
+    )
+    is Some(
+      (
+        "LocalOriginalEffectComputationResultUnavailable",
+        CommandApplication("LocalOriginalEffectComputationResultUnavailable"),
+      ),
+    ),
+  )
+  assert_true(
+    local_file_effect_failure(
+      @local_host.NativeLocalEffectProposalStop::ResultUnavailable,
+    )
+    is None,
+  )
+}

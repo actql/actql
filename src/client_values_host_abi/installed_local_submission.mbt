@@ -127,6 +127,7 @@ pub(all) enum InstalledLocalSubmissionIssue {
   Observation(@installed_host.NativeLocalObservedRunStateIssue)
   JournalCapacity(@host.ClientJournalEncodingIssue)
   PublicationUnavailable
+  EffectComputationFailure(@installed_host.NativeLocalEffectComputationIssue)
 }
 
 ///|

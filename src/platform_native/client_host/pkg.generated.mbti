@@ -168,7 +168,7 @@ pub fn check_native_client_submission_journal_capacity(NativeClientPreparation, 
 
 pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
 
-pub fn[T] classify_file_effect_failure(Error, journal~ : (NativeLocalAdoptionIssue) -> T, acceptance~ : (NativeClientSubmittedEffectMaterialsIssue) -> T, reference~ : (NativeClientRunJournalIssue) -> T, source~ : (NativeClientSourceWorkIssue) -> T, managed~ : (@client_local_host.ClientInstalledManagedRunIssue) -> T, store~ : (NativeLocalStoreOperationIssue) -> T, model~ : (NativeClientMockModelIssue) -> T) -> (String, T)?
+pub fn[T] classify_file_effect_failure(Error, journal~ : (NativeLocalAdoptionIssue) -> T, acceptance~ : (NativeClientSubmittedEffectMaterialsIssue) -> T, reference~ : (NativeClientRunJournalIssue) -> T, source~ : (NativeClientSourceWorkIssue) -> T, managed~ : (@client_local_host.ClientInstalledManagedRunIssue) -> T, store~ : (NativeLocalStoreOperationIssue) -> T, model~ : (NativeClientMockModelIssue) -> T, computation~ : (String, NativeLocalEffectComputationIssue) -> T) -> (String, T)?
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
 
@@ -222,6 +222,8 @@ pub fn join_native_local_site_sources(NativeLocalSiteInventory?, NativeLocalSite
 
 pub fn journal_run_decode_working(@run_publication_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?
 
+pub fn local_host_issue(NativeLocalAdoptionIssue) -> String
+
 pub fn local_http_source_configuration_code(@client_local_host.InstalledHttpSourceInstallationIssue) -> String
 
 pub fn local_native_file_source_declaration(String, String, String, String, String) -> Result[(@json.Json, @client_row_source_host.RowDeclaration, Array[LocalProjectMockFileBinding], String), @client_row_source_host.RowHostIssue]
@@ -257,6 +259,8 @@ pub fn local_project_mock_write_declarations(@json.Json, @client_row_source_host
 pub fn local_project_mock_write_installations(LocalProjectMockSourceDeclaration, String, String) -> Result[Array[LocalProjectMockWriteInstallation], NativeLocalFileWriteInstallationIssue]
 
 pub fn local_project_source_connection_code(@run_publication_host.ClientProjectHttpConnectionIssue) -> String
+
+pub fn local_runtime_binding_issue(NativeLocalRuntimeBindingIssue) -> String
 
 pub fn local_verify_file_source_request_policy(Array[LocalProjectMockSourceDeclaration], String) -> String?
 

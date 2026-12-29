@@ -438,3 +438,43 @@ test "Model Effect submission keeps the typed cause and the failed recording" {
     ),
   )
 }
+
+///|
+test "Effect submission preserves retention and result causes before falling back to proposal evidence" {
+  assert_true(
+    installed_local_file_effect_issue(
+      @installed_host.NativeLocalFileEffectModelIssue::Retention(CustodyLost),
+      None,
+      None,
+    )
+    is Journal(CustodyLost),
+  )
+  assert_true(
+    installed_local_file_effect_issue(
+      @installed_host.NativeLocalFileEffectModelIssue::Retention(
+        TransactionUnknown,
+      ),
+      None,
+      None,
+    )
+    is Journal(TransactionUnknown),
+  )
+  assert_true(
+    installed_local_file_effect_issue(
+      @installed_host.NativeLocalEffectComputationIssue::ResultUnavailable,
+      None,
+      None,
+    )
+    is EffectComputationFailure(
+      @installed_host.NativeLocalEffectComputationIssue::ResultUnavailable,
+    ),
+  )
+  assert_true(
+    installed_local_file_effect_issue(
+      @installed_host.NativeLocalEffectComputationIssue::ProposalUnavailable,
+      Some(Managed(InsufficientCapacity)),
+      None,
+    )
+    is EffectProposal(Managed(InsufficientCapacity)),
+  )
+}
