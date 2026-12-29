@@ -1054,9 +1054,12 @@ fn advance_completed_output_export_with_row_start(
           return Err(Admission(CaptureLimit))
         }
       }
-      if batch &&
-        whole_rows is None &&
-        cursor.full_wire_bound > stream.max_batch_bytes {
+      // The mirrored Save appends provisional physical bytes. Its row
+      // allowance still advances only after the original row is complete.
+      let fragment_row = batch &&
+        (whole_rows is None || stream.logical_mirror is Some(_)) &&
+        cursor.full_wire_bound > stream.max_batch_bytes
+      if fragment_row {
         let pending = @encode.observed_writer_usage(stream.writer).0 -
           stream.drained_bytes
         // Physical fragments keep the SAME bounded writer whether its caller
@@ -1078,7 +1081,7 @@ fn advance_completed_output_export_with_row_start(
       // This is traversal progress, not another logical value-admission charge.
       stream.poll_steps += 1
       // Fragment callers must still get the drain check before every frame.
-      let until_step = if batch && whole_rows is None {
+      let until_step = if batch && (whole_rows is None || fragment_row) {
         stream.poll_steps
       } else {
         quantum

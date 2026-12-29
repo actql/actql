@@ -434,6 +434,59 @@ test "independent Result encodings preserve canonical bytes and logical CID" {
 }
 
 ///|
+test "mirrored Save fragments an oversized physical batch before counting its original row" {
+  let expected = "[{\"n\":\"" + String::make(2048, 'a') + "é😀\"}]"
+  let source = save_identity_fixture(
+    "{\"n\":{\"type\":\"string\",\"nullable\":false}}", expected,
+  )
+  let batch_bytes = 1024
+  let stream = save_identity_stream(source, batch_bytes)
+  start_completed_output_logical_mirror(stream).unwrap()
+  let seen = StringBuilder()
+  let mut rows = 0
+  let mut partial_row = false
+  let mut complete = false
+  for _ in 0..<1000 {
+    let (progress, advance) = advance_completed_output_export_whole_rows(
+      stream, 32, 80, 1,
+    ).unwrap()
+    rows += advance
+    if progress.batch is Some(part) {
+      let bytes = @utf8.encode(part)
+      assert_true(!part.is_empty() && bytes.length() <= batch_bytes)
+      assert_eq(take_completed_output_mirrored_payload(stream), Some(bytes))
+      assert_eq(take_completed_output_mirrored_payload(stream), None)
+      seen.write_string(part)
+      partial_row = partial_row || (rows == 0 && part != "[")
+    }
+    if progress.complete {
+      complete = true
+      break
+    }
+  }
+  assert_true(complete && partial_row)
+  assert_eq(rows, 1)
+  let (receipt, tail) = finish_completed_relation_export(stream).unwrap()
+  assert_eq(
+    take_completed_output_mirrored_payload(stream),
+    Some(@utf8.encode(tail)),
+  )
+  seen.write_string(tail)
+  assert_eq(seen.to_string(), expected)
+  let (physical_cid, physical_bytes, _, _) = output_stream_identity(
+    completed_relation_export_content(receipt),
+  )
+  assert_eq(physical_cid, "sha256:" + @sha.text_hex(expected).unwrap())
+  assert_eq(physical_bytes, @utf8.encode(expected).length())
+  assert_eq(
+    completed_relation_export_identity(receipt).cid,
+    "sha256:" +
+    @sha.text_hex("{\"sort\":\"relation\",\"value\":" + expected + "}").unwrap(),
+  )
+  cancel_completed_export_receipt(receipt.rows)
+}
+
+///|
 test "mirroring preserves independent logical byte and depth limits" {
   let source = save_identity_fixture(
     "{\"n\":{\"type\":\"number\",\"nullable\":false}}", "[{\"n\":15}]",
