@@ -4,6 +4,7 @@
 pub struct NativeConfirmedModelWaiting {
   priv projection : @host.ClientCheckpointWaitingProjection
   priv revision : Int64
+  priv prior_waiting_revision : Int64?
 }
 
 ///|
@@ -280,15 +281,21 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
     revision: predecessor.revision,
     body: predecessor.body,
   }
-  let (projection, guards, successors) = if previous is Some(claim) {
-    let (projection, plan) = match
+  let (projection, guards, successors, prior_waiting_revision) = if previous
+    is Some(claim) {
+    let (projection, plan, prior_waiting_revision) = match
       self.plan_replacement_model_waiting(
         original, before, reads, store, claim, installed_binding, at, fund, fund_decode,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    (projection, plan.guards, Array::from_iter(plan.mutations.iter()))
+    (
+      projection,
+      plan.guards,
+      Array::from_iter(plan.mutations.iter()),
+      Some(prior_waiting_revision),
+    )
   } else {
     let waiting = match
       self.plan_model_waiting_write(
@@ -303,7 +310,7 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
     let (run_guard, successors) = @host.client_model_waiting_checkpoint_storage(
       waiting,
     )
-    (waiting.projection(), [run_guard], successors)
+    (waiting.projection(), [run_guard], successors, None)
   }
   guard successors
     .iter()
@@ -380,7 +387,11 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
       successors.push(holding)
     }
     {
-      waiting: { projection, revision: run_successor.successor_revision(), },
+      waiting: {
+        projection,
+        revision: run_successor.successor_revision(),
+        prior_waiting_revision,
+      },
       exact_successors: {
         guards,
         mutations: FixedArray::from_array(successors),
@@ -409,6 +420,7 @@ fn NativeClientMockModelWork::plan_replacement_model_waiting(
   (
     @host.ClientCheckpointWaitingProjection,
     @host.ClientJournalPhysicalWritePlan,
+    Int64,
   ),
   NativeClientRunJournalIssue,
 ] {
@@ -473,7 +485,11 @@ fn NativeClientMockModelWork::plan_replacement_model_waiting(
     )
   })
   .map(plan => {
-    (@host.client_checkpoint_waiting_projection(replacement.next), plan)
+    (
+      @host.client_checkpoint_waiting_projection(replacement.next),
+      plan,
+      replacement.prior_waiting_revision,
+    )
   })
 }
 

@@ -79,13 +79,17 @@ fn NativeClientMockModelWork::original_model_wait_driver(
   observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
   reads : NativeLocalModelReadOwnership,
   previous~ : NativeClaimedModelResume? = None,
-  settlement_publisher~ : () -> NativeLocalPublisherBinding? = () => None,
+  settlement_publisher~ : () -> NativeLocalPublisherBinding?,
   file_settlement~ : Bool = false,
   host_decision~ : NativeLocalSourceDecision? = None,
-  retain_waiting_stop~ : ((NativeConfirmedModelWaiting) -> Unit)? = None,
+  waiting_https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> @local.LocalScheduledModelDriver {
   let mut deferred = false
   let wait = () => {
+    guard operation.receiver.run_stop_after_return is None &&
+      settlement_publisher() is Some(publisher) else {
+      return Err(confirmation_issue(OriginalResourceScopePending))
+    }
     // Source rows belong to the entered Business scope. Snapshot them on
     // that owner before lending the original Read to the sleeping Store.
     let source_captures = match reads.file_work() {
@@ -110,9 +114,35 @@ fn NativeClientMockModelWork::original_model_wait_driver(
       previous~,
     )
     .bind(waiting => {
-      if retain_waiting_stop is Some(retain) {
-        retain(waiting)
+      let reviewer = match self.provider_role {
+        PortableHttp(
+          { account_source: ResumedHttpsModelAccount(principal, account), .. },
+        ) => Some((principal, account))
+        _ => None
       }
+      operation.receiver.run_stop_after_return = Some(() => {
+        self.capture
+        .retain_waiting_checkpoint_stop_after_return(
+          accepted.reference,
+          {
+            request: self.request,
+            definition_cid: @publication.publication_contract_identity(
+              publisher.definition,
+            ),
+            store_binding: publisher.store_binding,
+            revision: waiting.revision,
+            checkpoint_cid: waiting.projection.0,
+            state_wire: waiting.projection.2.wire,
+            kind: @checkpoint.ModelInvocation,
+            prior_waiting_revision: waiting.prior_waiting_revision,
+          },
+          (self.principal, connection),
+          waiting_https_write,
+          [],
+          configured_model_reviewer=reviewer,
+        )
+        .map(_ => None)
+      })
       Err(@local.ModelApprovalPending(waiting.projection.2.wire))
     })
   }
@@ -212,31 +242,8 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       self,
       settlement_publisher~,
       file_settlement~,
-      retain_waiting_stop=Some(waiting => {
-        operation.receiver.run_stop_after_return = Some(() => {
-          work.capture
-          .retain_waiting_checkpoint_stop_after_return(
-            accepted.reference,
-            {
-              request: work.request,
-              definition_cid: @publication.publication_contract_identity(
-                publisher.definition,
-              ),
-              store_binding: publisher.store_binding,
-              revision: waiting.revision,
-              checkpoint_cid: waiting.projection.0,
-              state_wire: waiting.projection.2.wire,
-              kind: @checkpoint.ModelInvocation,
-              prior_waiting_revision: None,
-            },
-            (work.principal, connection),
-            policy.bind(value => {
-              value.configured_https_write().map(pair => pair.1)
-            }),
-            [],
-          )
-          .map(_ => None)
-        })
+      waiting_https_write=policy.bind(value => {
+        value.configured_https_write().map(pair => pair.1)
       }),
       host_decision=policy.bind(policy => {
         policy.source_decision(work.capture, work.request)

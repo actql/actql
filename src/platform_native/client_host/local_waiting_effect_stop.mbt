@@ -92,6 +92,7 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
+  configured_model_reviewer~ : (String, () -> Bytes?)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
@@ -135,7 +136,16 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
         .retain_waiting_checkpoint_stop(
           reference,
           waiting,
-          () => authority.current_for(host.journal, waiting.request),
+          () => {
+            configured_model_reviewer.map_or(true, reviewer => {
+              self.configured_model_resume_account_in_original_read(
+                reviewer,
+                authority.scope,
+              )
+              is Some(_)
+            }) &&
+            authority.current_for(host.journal, waiting.request)
+          },
           operations,
           returned_source_credentials,
         )
