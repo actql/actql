@@ -102,7 +102,6 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
       max_rows,
       scalar_values=true,
       graph=Some(graph),
-      runtime_admission=false,
     )
     assert_true(client_local_capacity_plan_matches(plan, sequences, max_rows))
     let general = client_local_capacity_plan(
@@ -110,7 +109,6 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
       max_rows,
       scalar_values=false,
       graph=Some(graph),
-      runtime_admission=false,
     )
     assert_eq(
       general.metadata_retained_bytes,
@@ -154,8 +152,8 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
       client_local_capacity_plan_matches(plan, sequences, max_rows + 1),
     )
     assert_false(client_local_capacity_plan_matches(plan, [], max_rows))
-    assert_eq(plan.imports.wire.max_nodes, plan.values.max_nodes + 3)
-    assert_eq(plan.exports.wire.max_nodes, plan.values.max_nodes + 3)
+    assert_eq(plan.quoted_imports.wire.max_nodes, plan.values.max_nodes + 3)
+    assert_eq(plan.quoted_exports.wire.max_nodes, plan.values.max_nodes + 3)
     assert_eq(plan.metadata.schema.max_nodes, 100000)
     assert_eq(plan.metadata.schema.max_bytes, 1000000)
     assert_eq(
@@ -170,7 +168,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
     )
     assert_eq(plan.measurement.max_bytes, 500000)
     assert_eq(
-      plan.imports.wire.max_bytes,
+      plan.quoted_imports.wire.max_bytes,
       client_local_scalar_wire_bytes(sequences, plan.execution.rows.max_rows).unwrap(),
     )
     assert_eq(plan.metadata.name_bytes, 1000000)
@@ -242,8 +240,12 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
         @execution.execution_capacity_retained_bytes(actual),
       )
     }
-    let import_bytes = @local.local_import_retention_capacity(plan.imports).unwrap()
-    let export_bytes = @local.local_export_retention_capacity(plan.exports).unwrap()
+    let import_bytes = @local.local_import_retention_capacity(
+      plan.quoted_imports,
+    ).unwrap()
+    let export_bytes = @local.local_export_retention_capacity(
+      plan.quoted_exports,
+    ).unwrap()
     let tasks = @strategy.graph_task_count(graph)
     let ports = @strategy.graph_data_count(graph)
     let retained = tasks.to_int64() *
@@ -349,7 +351,6 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
       admitted_rows,
       scalar_values=true,
       graph=Some(@publication_host.prepared_client_graph(prepared)),
-      runtime_admission=false,
     )
     assert_eq(plan.admitted_rows, terms)
     assert_eq(plan.execution.rows.max_rows, terms)
@@ -402,5 +403,21 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
     assert_eq(tasks, 4 * terms + 1)
     assert_true(admitted)
     println("TASK_BOUNDARY terms=\{terms} tasks=\{tasks} admitted=\{admitted}")
+  }
+}
+
+///|
+test "Local transfer measures unproved text and nodes under the original work limit" {
+  for work in [None, Some(17893)] {
+    let plan = client_local_capacity_plan([], 1, source_free_max_work=work)
+    for actual in [plan.imports.values, plan.exports.values] {
+      assert_eq(actual.max_work, plan.execution.max_work)
+      assert_eq(actual.max_work, work.unwrap_or(2147483647))
+      assert_eq(actual.max_depth, plan.values.max_depth)
+      assert_true(actual.max_nodes > plan.values.max_nodes)
+      assert_true(actual.max_text_bytes > plan.values.max_text_bytes)
+    }
+    assert_eq(plan.imports.max_rows, 1)
+    assert_eq(plan.exports.max_rows, 1)
   }
 }

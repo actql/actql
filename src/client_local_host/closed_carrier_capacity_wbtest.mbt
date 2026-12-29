@@ -61,7 +61,6 @@ test "closed Carrier facts configure every original task without replacing provi
       100,
       scalar_values=true,
       graph=Some(graph),
-      runtime_admission=false,
     )
     let demand = plan.demand_inventory.unwrap()
     assert_true(demand.carrier_values)
@@ -69,8 +68,8 @@ test "closed Carrier facts configure every original task without replacing provi
     assert_eq(plan.admitted_rows, 100)
     assert_eq(plan.execution.rows.max_rows, bound)
     assert_true(plan.values.max_nodes < 20000)
-    assert_true(plan.imports.wire.max_nodes < 100000)
-    assert_true(plan.exports.wire.max_nodes < 100000)
+    assert_true(plan.quoted_imports.wire.max_nodes < 100000)
+    assert_true(plan.quoted_exports.wire.max_nodes < 100000)
     assert_true(client_local_capacity_plan_matches(plan, sequences, 100))
     // Both independent consumers and all split Carrier task occurrences stay.
     assert_eq(plan.sequences.length(), tasks)
@@ -158,7 +157,6 @@ test "captured Event suffix uses original record schemas without a closed Source
     scalar_values=true,
     graph=Some(graph),
     graph_offset=1,
-    runtime_admission=false,
   )
   let demand = plan.value_node_demand.unwrap()
   assert_true(plan.demand_inventory.unwrap().carrier_values)
@@ -363,7 +361,7 @@ test "two captured Sources retain every Event task under the original execution 
   // Runtime admission grows transfer on each measured import. Compare
   // the same graph's prepaid quote to expose missing or extra row ports.
   let configured = capture.configuration.unwrap()
-  assert_true(plan.runtime_admission)
+  assert_eq(plan.imports.values.max_work, plan.exports.values.max_work)
   let (_, prepaid) = prepare_local_compute_dispatch(
     capture.graph,
     plan.sequences,

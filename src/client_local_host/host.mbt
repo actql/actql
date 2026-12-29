@@ -350,7 +350,6 @@ fn open_checked_local_host(
         max_rows,
         graph=Some(graph),
         graph_offset=first_compute,
-        runtime_admission=false,
       )
     _ => return None
   }
@@ -399,7 +398,6 @@ fn open_checked_local_host(
         retained_inputs~,
         max_rows~,
         retained_output~,
-        runtime_admission=false,
       )
     (Some(_), Some(_)) => None
   }
@@ -451,29 +449,9 @@ fn open_checked_local_host(
     )
   }
   configure_client_local_run(
-    run,
-    graph,
-    capacity_plan,
-    first_compute,
-    task_count,
-    AdmittedRows,
-    retained_bytes,
-    execution_bytes,
-    retained_output,
-    fixed_ms,
-    per_row_ms,
-    per_wire_byte_ms,
-    per_pair_ms,
-    provider_factory,
+    run, graph, capacity_plan, first_compute, task_count, retained_bytes, execution_bytes,
+    retained_output, fixed_ms, per_row_ms, per_wire_byte_ms, per_pair_ms, provider_factory,
   )
-}
-
-///|
-// Preserve the established Pure/Node and installed Effect request boundaries.
-// Both row dimensions are retained by the same checked plan.
-priv enum ClientLocalManagedBoundaryProfile {
-  AdmittedRows
-  ExecutionRows
 }
 
 ///|
@@ -493,7 +471,6 @@ priv struct ClientPreparedLocalConfiguration {
 fn prepare_client_local_configuration(
   graph : @strategy.CheckedDAG,
   capacity_plan : ClientLocalCapacityPlan,
-  boundary_profile : ClientLocalManagedBoundaryProfile,
   retained_bytes : Int64,
   execution_bytes : Int64,
   retained_output : Bool,
@@ -516,23 +493,14 @@ fn prepare_client_local_configuration(
   // The configured handoff may carry an intermediate relation. Its internal
   // transport must never replace the original publication policy.
   let (imports, exports) = match intermediate_rows {
-    Some(max_rows) if capacity_plan.runtime_admission =>
+    Some(max_rows) =>
       (
         { ..capacity_plan.imports, max_rows, },
         { ..capacity_plan.exports, max_rows, },
       )
-    Some(_) => return None
     None => (capacity_plan.imports, capacity_plan.exports)
   }
-  let max_rows = if capacity_plan.runtime_admission {
-    imports.max_rows
-  } else {
-    match boundary_profile {
-      AdmittedRows if !capacity_plan.meters_inner_join =>
-        capacity_plan.admitted_rows
-      AdmittedRows | ExecutionRows => capacity_plan.execution.rows.max_rows
-    }
-  }
+  let max_rows = imports.max_rows
   let capacity : @connector.FixedComputeCapacity = {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
     max_rows,
@@ -554,7 +522,7 @@ fn prepare_client_local_configuration(
       100,
       work_policy~,
       compute_capabilities~,
-      meter_input_transfers=capacity_plan.runtime_admission,
+      meter_input_transfers=true,
       managed_providers=providers,
       inputs=Some((imports, Some(0L))),
       metadata=Some(capacity_plan.metadata),
@@ -667,7 +635,6 @@ fn configure_client_local_run(
   capacity_plan : ClientLocalCapacityPlan,
   first_compute : Int32,
   task_count : Int32,
-  boundary_profile : ClientLocalManagedBoundaryProfile,
   retained_bytes : Int64,
   execution_bytes : Int64,
   retained_output : Bool,
@@ -694,8 +661,7 @@ fn configure_client_local_run(
   }
   let original = match
     prepare_client_local_configuration(
-      graph, capacity_plan, boundary_profile, retained_bytes, execution_bytes, retained_output,
-      provider_factory,
+      graph, capacity_plan, retained_bytes, execution_bytes, retained_output, provider_factory,
     ) {
     Some(value) => value
     None => return reject_client_local_run(run)

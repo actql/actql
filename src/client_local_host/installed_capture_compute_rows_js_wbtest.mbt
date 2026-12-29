@@ -52,7 +52,10 @@ test "captured Source row bounds survive into the same Compute configuration" {
     @row_source_host.row_acquisition_listing_report_bounds(acquisition).unwrap().0,
   ).to_int()
   assert_true(rows > 100)
-  assert_true(compute.configuration.capacity_plan.runtime_admission)
+  assert_eq(
+    compute.configuration.capacity_plan.imports.values.max_work,
+    compute.configuration.capacity_plan.exports.values.max_work,
+  )
   assert_eq(compute.capacity_plan.imports.max_rows, rows)
   assert_eq(compute.capacity_plan.exports.max_rows, rows)
   assert_eq(compute.configuration.capacity.max_rows, rows)

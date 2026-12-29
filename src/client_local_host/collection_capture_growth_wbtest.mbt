@@ -331,7 +331,6 @@ fn collection_cross_text_proof_case(
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
     source_free_max_work=Some(selected_work),
-    runtime_admission=false,
   )
   if expected {
     let names = plan.scalar_demand.unwrap().name_bytes
@@ -615,7 +614,6 @@ test "ordinary literal Array entry demand funds the original constructor and pre
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
     source_free_max_work=Some(30000000),
-    runtime_admission=false,
   )
   assert_true(plan.execution.rows.operation_entries >= 12016)
   assert_true(

@@ -57,7 +57,6 @@ test "closed checked Values derive their row envelopes" {
       @publication_host.prepared_client_values_max_rows(prepared),
       scalar_values=true,
       graph=Some(@publication_host.prepared_client_graph(prepared)),
-      runtime_admission=false,
     )
     assert_eq(plan.imports.wire.max_columns, width)
     assert_eq(plan.metadata.schema.max_fields, width)

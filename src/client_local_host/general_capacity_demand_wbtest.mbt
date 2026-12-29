@@ -53,7 +53,6 @@ test "closed text UNION keeps its checked finite demand through installed prepar
     rows,
     scalar_values=true,
     graph=Some(graph),
-    runtime_admission=false,
   )
   let mut provider = 0L
   for sequence in sequences {
@@ -67,8 +66,8 @@ test "closed text UNION keeps its checked finite demand through installed prepar
       @execution.execution_capacity_retained_bytes(capacity),
     )
   }
-  let imports = @local.local_import_retention_capacity(plan.imports).unwrap()
-  let exports = @local.local_export_retention_capacity(plan.exports).unwrap()
+  let imports = @local.local_import_retention_capacity(plan.quoted_imports).unwrap()
+  let exports = @local.local_export_retention_capacity(plan.quoted_exports).unwrap()
   let tasks = @strategy.graph_task_count(graph)
   let ports = @strategy.graph_data_count(graph)
   let retained = tasks.to_int64() *
@@ -232,7 +231,6 @@ test "leaf demand preserves Unicode nullable text and nested fallback budgets" {
       rows,
       scalar_values=true,
       graph=Some(graph),
-      runtime_admission=false,
     )
     assert_eq(plan.value_node_demand is Some(_), leaf)
     assert_true(client_local_capacity_plan_matches(plan, sequences, rows))
@@ -242,7 +240,7 @@ test "leaf demand preserves Unicode nullable text and nested fallback budgets" {
     assert_eq(plan.values.max_depth, 100)
     assert_eq(plan.values.max_work, 2147483647)
     assert_eq(
-      plan.imports.wire.max_bytes,
+      plan.quoted_imports.wire.max_bytes,
       if flat {
         30 + 6 * 20000000 + 3 + 29 * plan.values.max_nodes
       } else {
@@ -260,10 +258,10 @@ test "leaf demand preserves Unicode nullable text and nested fallback budgets" {
       is None,
     )
     if leaf {
-      assert_eq(plan.imports.wire.max_nodes, plan.values.max_nodes + 3)
+      assert_eq(plan.quoted_imports.wire.max_nodes, plan.values.max_nodes + 3)
     } else {
       assert_eq(plan.values.max_nodes, 20000)
-      assert_eq(plan.imports.wire.max_nodes, 100000)
+      assert_eq(plan.quoted_imports.wire.max_nodes, 100000)
     }
   }
 }
@@ -308,7 +306,6 @@ test "closed nested value demand keeps the original bounded rectangle instead of
     rows,
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
-    runtime_admission=false,
   )
   guard plan.value_node_demand is Some(demand) else {
     fail(
@@ -320,7 +317,7 @@ test "closed nested value demand keeps the original bounded rectangle instead of
   assert_true(demand.nodes >= 10)
   assert_true(demand.nodes < 100)
   assert_eq(plan.values.max_text_bytes, 500000)
-  assert_eq(plan.imports.wire.max_bytes, 1000000)
+  assert_eq(plan.quoted_imports.wire.max_bytes, 1000000)
   assert_true(client_local_capacity_plan_matches(plan, sequences, rows))
   // Actual original Local compiler/provider consumer, with its own explicit
   // component Ledger. This is not an ordinary Host admission or normal ABI.
@@ -499,7 +496,6 @@ test "Decimal SUM CTE keeps its original checked source through the Local Plan" 
     max_rows,
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
-    runtime_admission=false,
   )
   let preliminary = source_free_installed_managed_preparation_owned(
       Pure(prepared),
@@ -548,7 +544,7 @@ test "Decimal SUM CTE keeps its original checked source through the Local Plan" 
   assert_eq(plan.execution.rows.output_values.max_text_bytes, text)
   assert_eq(client_local_execution_limits().0.max_text_bytes, 500000)
   assert_eq(plan.measurement.max_bytes, 500000)
-  assert_eq(plan.imports.wire.max_bytes, 1000000)
+  assert_eq(plan.quoted_imports.wire.max_bytes, 1000000)
   // The existing actual Local compiler/provider consumer, not a normal Host
   // admission or a claim about a different immutable216d binary.
   let ledger = @resources.create_ledger(original.limits).unwrap()

@@ -106,7 +106,6 @@ test "set output expression Whole Source preparation retains its original graph"
     scalar_values=true,
     graph=Some(graph),
     graph_offset=first,
-    runtime_admission=false,
   )
   let inputs = Array::makei(tail.length(), index => {
     @strategy.graph_task_input_count(graph, first + index).unwrap()
@@ -118,7 +117,7 @@ test "set output expression Whole Source preparation retains its original graph"
       capacity_plan=Some(capacity_plan),
       retained_inputs=Some(inputs),
       max_rows~,
-      runtime_admission=false,
+      simultaneous_graph=Some(graph),
     )
     is None,
   )
@@ -128,7 +127,6 @@ test "set output expression Whole Source preparation retains its original graph"
     capacity_plan=Some(capacity_plan),
     retained_inputs=Some(inputs),
     max_rows~,
-    runtime_admission=true,
   ).unwrap()
   assert_eq(
     runtime_capacity.limits.retained_bytes,
@@ -166,7 +164,10 @@ test "set output expression Whole Source preparation retains its original graph"
     whole_capacities=[source],
   ).unwrap()
   assert_true(physical_equal(runtime.capacity_plan.graph.unwrap(), graph))
-  assert_true(runtime.capacity_plan.runtime_admission)
+  assert_eq(
+    runtime.capacity_plan.imports.values.max_work,
+    runtime.capacity_plan.exports.values.max_work,
+  )
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,
     request,

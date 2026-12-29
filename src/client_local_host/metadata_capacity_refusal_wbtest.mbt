@@ -270,7 +270,6 @@ test "metadata capacity controls preserve successful scalar and general layouts"
       rows,
       scalar_values=true,
       graph=Some(graph),
-      runtime_admission=false,
     )
     assert_true(plan.metadata_retained_bytes > 0L)
     assert_true(client_local_capacity_plan_matches(plan, sequences, rows))
@@ -295,18 +294,13 @@ test "metadata capacity controls preserve successful scalar and general layouts"
       rows,
       scalar_values=false,
       graph=Some(graph),
-      runtime_admission=false,
     )
     assert_eq(
       generic.metadata_retained_bytes,
       client_local_cleanup_retained_bytes(),
     )
     assert_true(client_local_capacity_plan_matches(generic, sequences, rows))
-    let no_graph = client_local_capacity_plan(
-      sequences,
-      rows,
-      runtime_admission=false,
-    )
+    let no_graph = client_local_capacity_plan(sequences, rows)
     assert_eq(no_graph.metadata_retained_bytes, 0L)
     assert_true(client_local_capacity_plan_matches(no_graph, sequences, rows))
   }
@@ -334,7 +328,6 @@ test "policy row product does not allocate an overflowing metadata envelope" {
     2147483647,
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
-    runtime_admission=false,
   )
   assert_eq(
     plan._retained_result_envelope.unwrap().workspace_entries,
@@ -393,7 +386,6 @@ test "closed UNNEST metadata uses original proven demand independently of the Ho
       ceiling,
       scalar_values=true,
       graph=Some(graph),
-      runtime_admission=false,
     )
     assert_eq(plan.admitted_rows, ceiling)
     assert_eq(plan.execution.rows.max_rows, 2)
@@ -482,7 +474,7 @@ test "metadata quote distinguishes required failure absent role and genuine zero
     client_local_result_metadata_retained(envelope, 1, layout.schema_bytes) ==
     Some(actual),
   )
-  let graphless = client_local_capacity_plan([], 100, runtime_admission=false)
+  let graphless = client_local_capacity_plan([], 100)
   assert_true(graphless.metadata_quote is MetadataNotApplicable)
   assert_true(client_local_capacity_plan_matches(graphless, [], 100))
   assert_true(

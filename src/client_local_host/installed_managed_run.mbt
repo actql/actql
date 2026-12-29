@@ -478,7 +478,6 @@ fn source_free_installed_managed_preparation_owned(
     scalar_values=true,
     graph=Some(graph),
     meter_unbounded_inner_join~,
-    runtime_admission=true,
     content~,
     source_free_max_work~,
   )
@@ -493,7 +492,6 @@ fn source_free_installed_managed_preparation_owned(
       capacity_plan=Some(capacity_plan),
       retained_inputs=Some(inputs),
       max_rows~,
-      runtime_admission=true,
     )
     is Some((limits, provider_retained_bytes, provider_execution_bytes)) else {
     return Err(Unsupported)
@@ -582,7 +580,6 @@ fn configure_installed_source_free_preparation(
     prepare_client_local_configuration(
       @publication_host.prepared_client_graph(prepared),
       original.capacity_plan,
-      AdmittedRows,
       original.provider_retained_bytes,
       original.provider_execution_bytes,
       retained_output,

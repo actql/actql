@@ -575,7 +575,7 @@ fn native_publication_workspace_component(
       assert_true(stream.admit_captured_snapshot(65536, 8192, 64) is Err(_))
     }
     if program is Some(_) {
-      assert_false(publication.snapshot_prequoted)
+      assert_eq(publication.next_snapshot_index, 0)
       assert_eq(
         @resources.ledger_limits(parent.ledger).execution_bytes,
         536870912L,

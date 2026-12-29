@@ -147,7 +147,10 @@ test "Content Model Effect Plan retains one compiled original and simultaneous d
     content=Some(content),
   )
   assert_eq(calls.val, 1)
-  assert_true(plan.capacity_plan.runtime_admission)
+  assert_eq(
+    plan.capacity_plan.imports.values.max_work,
+    plan.capacity_plan.exports.values.max_work,
+  )
   assert_true(physical_equal(plan.content.unwrap(), content))
   assert_true(physical_equal(plan.model.unwrap(), model))
   assert_true(physical_equal(content.compiled, model.compiled))

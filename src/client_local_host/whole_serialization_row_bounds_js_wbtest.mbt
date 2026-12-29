@@ -163,7 +163,6 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
       scalar_values=true,
       metered_rows=Some(admitted_rows),
       serialization_prefix=Some(component.barrier),
-      runtime_admission=false,
     )
     let provider = @local.local_bounded_relation_provider(
       plan.execution,
@@ -879,7 +878,6 @@ async test "Whole Serialization keeps three checked upstream results on their or
     3,
     metered_rows=Some(3),
     serialization_prefix=Some(component.barrier),
-    runtime_admission=false,
   )
   let provider = @local.local_bounded_relation_provider(
     plan.execution,

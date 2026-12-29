@@ -103,7 +103,6 @@ test "bounded Text Result wire counts every alias independently of larger work p
       scalar_values=true,
       graph=Some(graph),
       source_free_max_work=Some(work),
-      runtime_admission=false,
     )
     let limits = client_node_publication_limits(prepared, 536870912, plan).unwrap()
     assert_eq(limits.max_rows, 1)
@@ -124,7 +123,6 @@ test "bounded Text Result wire counts every alias independently of larger work p
     scalar_values=true,
     graph=Some(graph),
     source_free_max_work=Some(1),
-    runtime_admission=false,
   )
   let limits = client_node_publication_limits(prepared, 536870912, small_work).unwrap()
   // A publication optimization cannot enlarge the selected execution counter

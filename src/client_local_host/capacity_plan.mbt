@@ -14,7 +14,10 @@ priv struct ClientLocalCapacityPlan {
   sequences : Array[@execution.GeneratedSequence]
   admitted_rows : Int32
   meters_inner_join : Bool
-  runtime_admission : Bool
+  // Simultaneous inventory counts the original schema envelope. The
+  // metered transport ceilings below never represent a reservation.
+  quoted_imports : @local.LocalImportLimits
+  quoted_exports : @local.LocalExportLimits
   resource_policy : ClientLocalResourcePolicy
   dispatch_entries : Int32
   dispatch_name_bytes : Int32
@@ -47,7 +50,6 @@ fn client_local_capacity_plan(
   content~ : ClientInstalledEffectContentPreparation? = None,
   source_free_max_work~ : Int32? = None,
   meter_unbounded_inner_join~ : Bool = false,
-  runtime_admission~ : Bool,
   metered_rows~ : Int32? = None,
   serialization_prefix~ : @lower.PreparedSerialization? = None,
 ) -> ClientLocalCapacityPlan {
@@ -447,7 +449,8 @@ fn client_local_capacity_plan(
   // Keep the checked Plan and prepaid constructor's original value limits.
   // The measured transport only widens dimensions lacking a proof over
   // the entire relation. The projected File page is a quote for one window.
-  let (imports, exports) = if runtime_admission {
+  let (quoted_imports, quoted_exports) = (imports, exports)
+  let (imports, exports) = {
     let actual = materialized_local_value_limits(
       values,
       max_work=source_free_max_work,
@@ -490,8 +493,6 @@ fn client_local_capacity_plan(
         },
       },
     )
-  } else {
-    (imports, exports)
   }
   let result_rows = exports.max_rows
   let result_envelope = match graph {
@@ -528,116 +529,78 @@ fn client_local_capacity_plan(
     MetadataQuoted(bytes) => bytes
     MetadataNotApplicable | MetadataUnavailable => 0L
   }
-  match scalar_metadata {
-    None =>
-      {
-        sequences: sequences.copy(),
-        admitted_rows,
-        meters_inner_join,
-        runtime_admission,
-        resource_policy: client_local_resource_policy(),
-        dispatch_entries: dispatch_bounds.0,
-        dispatch_name_bytes: dispatch_bounds.1,
-        graph,
-        graph_offset,
-        _retained_result_envelope: result_envelope,
-        publication,
-        schema_inventory: inventory,
-        demand_inventory: dispatch_inventory,
-        value_node_demand,
-        // A general metadata layout does not invalidate the independently
-        // checked schema demand already used by this Plan's value policy.
-        scalar_demand,
-        values,
-        execution,
-        measurement,
-        max_value_bytes,
-        imports,
-        exports,
-        metadata: {
-          ..metadata,
-          retained_bytes: result_metadata,
-          result_workspace_entries: if result_metadata > 0L {
-            result_envelope
-            .map(value => value.workspace_entries)
-            .unwrap_or(metadata.result_workspace_entries)
-          } else {
-            metadata.result_workspace_entries
-          },
-        },
-        metadata_retained_bytes: result_metadata,
-        metadata_quote,
-      }
-    Some((extra, result_workspace)) => {
-      // One outer row array, plus the two nodes of the logical Relation wrapper.
-      // The metadata admission ceilings remain independent and unchanged.
-      let wire_nodes = if runtime_admission {
-        imports.wire.max_nodes
+  let (
+    quoted_imports,
+    quoted_exports,
+    retained_bytes,
+    result_workspace_entries,
+    metadata_quote,
+  ) = match scalar_metadata {
+    None => {
+      let entries = if result_metadata > 0L {
+        result_envelope
+        .map(value => value.workspace_entries)
+        .unwrap_or(metadata.result_workspace_entries)
       } else {
-        values.max_nodes + 3
+        metadata.result_workspace_entries
       }
-      let wire_bytes = match inventory {
-        Some(proof) =>
+      (quoted_imports, quoted_exports, result_metadata, entries, metadata_quote)
+    }
+    Some((extra, workspace)) => {
+      // One outer row array and the two nodes of the Relation wrapper.
+      let max_nodes = values.max_nodes + 3
+      let max_bytes = inventory
+        .bind(proof => {
           client_local_scalar_wire_byte_bound(
             proof.fields,
             proof.names,
             max_rows,
-          ).unwrap_or(imports.wire.max_bytes)
-        None => imports.wire.max_bytes
-      }
-      {
-        sequences: sequences.copy(),
-        admitted_rows,
-        meters_inner_join,
-        runtime_admission,
-        resource_policy: client_local_resource_policy(),
-        dispatch_entries: dispatch_bounds.0,
-        dispatch_name_bytes: dispatch_bounds.1,
-        graph,
-        graph_offset,
-        _retained_result_envelope: result_envelope,
-        publication,
-        schema_inventory: inventory,
-        demand_inventory: dispatch_inventory,
-        value_node_demand,
-        scalar_demand,
-        values,
-        execution,
-        measurement,
-        max_value_bytes,
-        imports: if runtime_admission {
-          imports
-        } else {
-          {
-            ..imports,
-            wire: {
-              ..imports.wire,
-              max_nodes: wire_nodes,
-              max_bytes: wire_bytes,
-            },
-          }
+          )
+        })
+        .unwrap_or(quoted_imports.wire.max_bytes)
+      (
+        {
+          ..quoted_imports,
+          wire: { ..quoted_imports.wire, max_nodes, max_bytes, },
         },
-        exports: if runtime_admission {
-          exports
-        } else {
-          {
-            ..exports,
-            wire: {
-              ..exports.wire,
-              max_nodes: wire_nodes,
-              max_bytes: wire_bytes,
-            },
-          }
+        {
+          ..quoted_exports,
+          wire: { ..quoted_exports.wire, max_nodes, max_bytes, },
         },
-        metadata: {
-          ..metadata,
-          retained_bytes: extra,
-          result_workspace_entries: result_workspace,
-        },
-        metadata_retained_bytes: extra,
-        metadata_quote: MetadataQuoted(extra),
-      }
+        extra,
+        workspace,
+        MetadataQuoted(extra),
+      )
     }
+  }
+  {
+    sequences: sequences.copy(),
+    admitted_rows,
+    meters_inner_join,
+    resource_policy: client_local_resource_policy(),
+    dispatch_entries: dispatch_bounds.0,
+    dispatch_name_bytes: dispatch_bounds.1,
+    graph,
+    graph_offset,
+    _retained_result_envelope: result_envelope,
+    publication,
+    schema_inventory: inventory,
+    demand_inventory: dispatch_inventory,
+    value_node_demand,
+    // A general metadata layout does not invalidate the independently
+    // checked schema demand already used by this Plan's value policy.
+    scalar_demand,
+    values,
+    execution,
+    measurement,
+    max_value_bytes,
+    imports,
+    exports,
+    quoted_imports,
+    quoted_exports,
+    metadata: { ..metadata, retained_bytes, result_workspace_entries, },
+    metadata_retained_bytes: retained_bytes,
+    metadata_quote,
   }
 }
 

@@ -50,22 +50,22 @@ pub fn configure_source_free_effect_local_retained_host(
     sequences,
     max_rows,
     graph=Some(graph),
-    runtime_admission=false,
   )
-  guard client_local_sequence_capacity(
+  let actual = @resources.ledger_admission_limits(
+    @strategy.captured_dag_ledger(run),
+  )
+  guard client_local_sequence_capacity_original(
       sequences,
       1,
       capacity_plan=Some(capacity_plan),
       retained_inputs=Some([0]),
       max_rows~,
-      runtime_admission=false,
+      runtime_budget=Some((actual.retained_bytes, actual.execution_bytes)),
     )
-    is Some((required, retained_bytes, execution_bytes)) else {
+    is Some(capacity) else {
     return None
   }
-  let actual = @resources.ledger_admission_limits(
-    @strategy.captured_dag_ledger(run),
-  )
+  let required = capacity.limits
   if actual.planning_work < required.planning_work ||
     actual.attempts < required.attempts ||
     actual.holdings < required.holdings ||
@@ -80,9 +80,8 @@ pub fn configure_source_free_effect_local_retained_host(
     capacity_plan,
     0,
     1,
-    AdmittedRows,
-    retained_bytes,
-    execution_bytes,
+    capacity.provider_retained,
+    capacity.provider_execution,
     true,
     1L,
     0L,

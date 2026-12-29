@@ -170,7 +170,6 @@ fn prepare_installed_compute_preparation(
         graph_offset=first,
         // The original Run funds measured growth for every captured input.
         // Only the Whole page quote needs its full row bound restored here.
-        runtime_admission=true,
         metered_rows=rows.metered,
       )
       let inputs = Array::make(tail.length(), 0)
@@ -189,7 +188,6 @@ fn prepare_installed_compute_preparation(
           // Preparation-owned Runs reserve each actual provider/import/output
           // on their original finite Ledger. A whole-Run maximum is only an
           // estimate; legacy quote callers keep their strict inventory.
-          runtime_admission=true,
         )
         is Some(capacity) else {
         return Err(Unsupported)
@@ -205,7 +203,6 @@ fn prepare_installed_compute_preparation(
     prepare_client_local_configuration(
       graph,
       capacity_plan,
-      ExecutionRows,
       local_capacity.provider_retained,
       local_capacity.provider_execution,
       retained_output,

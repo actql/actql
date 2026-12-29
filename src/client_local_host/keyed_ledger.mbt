@@ -252,7 +252,6 @@ fn keyed_captured_local_installed_requirements(
           count,
           retained_inputs=Some(inputs),
           max_rows=@publication_host.prepared_client_values_max_rows(prepared),
-          runtime_admission=false,
         )
         is Some((limits, _, _)) else {
         return None

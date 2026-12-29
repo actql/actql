@@ -21,7 +21,6 @@ fn installed_content_text_plan(
     scalar_values=true,
     graph=Some(installed_managed_owner_graph(Effect(content.prepared))),
     content=Some(content),
-    runtime_admission=false,
   )
 }
 

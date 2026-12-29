@@ -113,7 +113,6 @@ test "source-free expanded left preserves the independent acquired right capture
           capacity_plan=Some(configuration),
           retained_inputs=Some(inputs),
           max_rows~,
-          runtime_admission=true,
         )
         is Some(_),
       )
@@ -121,10 +120,10 @@ test "source-free expanded left preserves the independent acquired right capture
         client_local_sequence_capacity_original(
           sequences,
           @strategy.graph_task_count(physical),
-          capacity_plan=Some(configuration),
+          capacity_plan=Some({ ..configuration, graph: None, }),
           retained_inputs=Some(inputs),
           max_rows~,
-          runtime_admission=false,
+          simultaneous_graph=Some(physical),
         )
         is None,
       )
@@ -135,8 +134,6 @@ test "source-free expanded left preserves the independent acquired right capture
           capacity_plan=Some(configuration),
           retained_inputs=Some(inputs),
           max_rows~,
-          runtime_admission=true,
-          include_simultaneous=true,
           simultaneous_graph=Some(physical),
         )
         is None,
@@ -148,7 +145,6 @@ test "source-free expanded left preserves the independent acquired right capture
           capacity_plan=Some(configuration),
           retained_inputs=Some([]),
           max_rows~,
-          runtime_admission=true,
         )
         is None,
       )
@@ -159,7 +155,6 @@ test "source-free expanded left preserves the independent acquired right capture
           capacity_plan=Some(configuration),
           retained_inputs=Some(inputs.map(_ => -1)),
           max_rows~,
-          runtime_admission=true,
         )
         is None,
       )

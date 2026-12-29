@@ -9,7 +9,6 @@ struct ClientProgramPublication {
   mut publication_definition : @publication.PublicationContract?
   mut publication_invocation : @publication.PublicationContract?
   row_bound : Int32?
-  snapshot_prequoted : Bool
   sealed_replay : Bool
   mut replay_workspace : Int64
   mut replay_live_key_bound : Int32
@@ -80,39 +79,18 @@ pub fn reserve_program_publication(
   // Sealed replay uses the actual writer extent and maximum row width. The
   // initial phase reserves the same controls and leaves the row quote to the
   // exact Result, before the replay descriptor and its read windows are made.
-  let mut snapshot_prequoted = !sealed_replay &&
-    !plan.runtime_admission &&
-    (plan.scalar_demand is Some(_) || plan.value_node_demand is Some(_))
-  let (inventory, rows, text) = match plan.scalar_demand {
-    Some(demand) => {
-      guard plan.schema_inventory is Some(inventory) &&
-        physical_equal(demand.original, inventory) else {
-        return Err(ForeignOriginal)
-      }
-      (Some(inventory), demand.rows, None)
+  if plan.scalar_demand is Some(demand) {
+    guard plan.schema_inventory is Some(inventory) &&
+      physical_equal(demand.original, inventory) else {
+      return Err(ForeignOriginal)
     }
-    None =>
-      // This SAME Plan already checked its flat Number/Boolean/Text schemas
-      // and retained their node demand. Do not repeat schema admission or
-      // treat absence of the numeric-only specialization as a foreign Run.
-      match plan.value_node_demand {
-        Some(demand) => {
-          guard plan.demand_inventory is Some(inventory) &&
-            physical_equal(demand.original, inventory) else {
-            return Err(ForeignOriginal)
-          }
-          (Some(inventory), demand.rows, Some(plan.values.max_text_bytes))
-        }
-        None => {
-          // Derived outputs need not have an input schema-demand inventory.
-          // Their same finished export supplies exact snapshot geometry; the
-          // original publication policy still bounds its accepted row count.
-          guard plan.publication is Some(publication) else {
-            return Err(ForeignOriginal)
-          }
-          (None, publication.rows, None)
-        }
-      }
+  } else if plan.value_node_demand is Some(demand) {
+    guard plan.demand_inventory is Some(inventory) &&
+      physical_equal(demand.original, inventory) else {
+      return Err(ForeignOriginal)
+    }
+  } else if plan.publication is None {
+    return Err(ForeignOriginal)
   }
   guard plan.graph is Some(graph) &&
     owner.publication_definition is Some(_) &&
@@ -160,112 +138,17 @@ pub fn reserve_program_publication(
     managed_run_publication_body(owner, prepared) is Ok(_) else {
     return Err(ForeignOriginal)
   }
-  let mut retained = 0L
-  let mut execution = 0L
-  if snapshot_prequoted && inventory is Some(inventory) {
-    guard scalar_snapshot_layout(
-        inventory.fields,
-        inventory.names,
-        rows,
-        total_text_bytes=text,
-      )
-      is Some(task) &&
-      @execution.preparation_representation_cost(task.retained) is Some(task_r) &&
-      @execution.preparation_representation_cost(task.temporary) is Some(task_e) else {
-      return Err(Policy)
-    }
-    retained = task_r
-    execution = task_e
-    for index in 0..<count {
-      guard @strategy.graph_result_occurrence(graph, index) is Some(occurrence) else {
-        return Err(Policy)
-      }
-      let schema = @results.port_schema(
-        @execution.managed_result_occurrence_port(occurrence),
-      )
-      // A node-demand proof also covers bounded ARRAY/STRUCT. Only the
-      // original leaf schemas justify this flat snapshot layout. Otherwise
-      // keep the same Run/export and fund each recursive copy from its exact
-      // completed writer extent before entering that snapshot constructor.
-      if !client_local_json_leaf_schema(schema) {
-        snapshot_prequoted = false
-        retained = 0L
-        execution = 0L
-        break
-      }
-      guard scalar_snapshot_layout(
-          @schema.field_count(schema),
-          @schema.field_reference_name_bytes(schema),
-          rows,
-          total_text_bytes=text,
-        )
-        is Some(snapshot) &&
-        @execution.preparation_representation_cost(snapshot.retained) is Some(r) &&
-        @execution.preparation_representation_cost(snapshot.temporary)
-        is Some(e) else {
-        return Err(Policy)
-      }
-      if r > 9223372036854775807L - retained - 96L {
-        return Err(Policy)
-      }
-      retained += r + 96L
-      execution = Int64::max(execution, e)
-    }
-  }
-  if retained > 9223372036854775807L - controls_retained ||
-    execution > 9223372036854775807L - publication_projection_execution {
-    return Err(Policy)
-  }
-  let mut total_r = controls_retained + retained
-  let mut total_e = Int64::max(
-    quote_execution,
-    execution + publication_projection_execution,
-  )
-  // Static row demand is an acceptance upper bound, not the constructor's
-  // actual completed material. Keep useful prepaid small envelopes, but do
-  // not reject a live Result merely because all future maximums cannot fit.
-  // This DATA selects the existing exact-writer path; it grants no capacity.
-  // Both this grow and every later constructor still check original current.
-  let ledger = owner.ledger.unwrap()
-  let limits = @resources.ledger_admission_limits(ledger)
-  let usage = @resources.ledger_usage(ledger)
-  if snapshot_prequoted &&
-    (
-      total_r - controls_retained >
-      limits.retained_bytes - usage.held_bytes - usage.reserved_retention_bytes ||
-      total_e - quote_execution >
-      limits.execution_bytes - usage.reserved_execution_bytes
-    ) {
-    snapshot_prequoted = false
-    total_r = controls_retained
-    total_e = quote_execution
-  }
-  match reserve_program_publication_growth(holder, prepared, total_r, total_e) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  // Recheck the exact token after imported callbacks, not merely borrower count.
-  guard @resources.preparation_body_borrow_value(holder) is Some(current) &&
-    physical_equal(current, prepared) &&
-    managed_run_publication_body(owner, prepared) is Ok(_) else {
-    return Err(ForeignOriginal)
-  }
   let value : ClientProgramPublication = {
     original: None,
     retiring: false,
     publication_definition: owner.publication_definition,
     publication_invocation: owner.publication_invocation,
-    row_bound: if plan.runtime_admission {
-      plan.publication.map(original => original.rows)
-    } else {
-      Some(rows)
-    },
-    snapshot_prequoted,
+    row_bound: plan.publication.map(original => original.rows),
     sealed_replay,
     replay_workspace: 0L,
     replay_live_key_bound: 0,
-    retained_quote: total_r,
-    execution_quote: total_e,
+    retained_quote: controls_retained,
+    execution_quote: quote_execution,
     holder,
     capture_started: false,
     capture: None,

@@ -354,7 +354,6 @@ fn client_local_sequence_capacity(
   retained_inputs~ : Array[Int32]? = None,
   max_rows~ : Int32 = client_local_default_row_profile(),
   retained_output~ : Bool = true,
-  runtime_admission~ : Bool,
 ) -> (@resources.LedgerLimits, Int64, Int64)? {
   client_local_sequence_capacity_original(
     sequences,
@@ -363,7 +362,6 @@ fn client_local_sequence_capacity(
     retained_inputs~,
     max_rows~,
     retained_output~,
-    runtime_admission~,
   ).map(value => {
     (value.limits, value.provider_retained, value.provider_execution)
   })
@@ -377,16 +375,22 @@ fn client_local_sequence_capacity_original(
   retained_inputs~ : Array[Int32]? = None,
   max_rows~ : Int32 = client_local_default_row_profile(),
   retained_output~ : Bool = true,
-  include_simultaneous~ : Bool = false,
   simultaneous_graph~ : @strategy.CheckedDAG? = None,
-  runtime_admission~ : Bool,
   runtime_budget~ : (Int64, Int64)? = None,
 ) -> ClientLocalSequenceCapacity? {
   if task_count < 1 || sequences.length() > task_count {
     return None
   }
-  let runtime_inventory = runtime_admission &&
-    !include_simultaneous &&
+  let plan = capacity_plan.unwrap_or_else(() => {
+    client_local_capacity_plan(sequences, max_rows)
+  })
+  if !client_local_capacity_plan_matches(plan, sequences, max_rows) {
+    return None
+  }
+  // Only a concrete execution plan can meter its own transfers. A caller
+  // composing an inventory with other live owners needs the original quote.
+  let runtime_inventory = simultaneous_graph is None &&
+    plan.graph is Some(_) &&
     retained_inputs is Some(_)
   let (retained_limit, execution_limit) = if runtime_inventory &&
     runtime_budget is Some((retained, execution)) {
@@ -400,16 +404,8 @@ fn client_local_sequence_capacity_original(
       client_local_execution_byte_ceiling(),
     )
   }
-  let plan = capacity_plan.unwrap_or_else(() => {
-    client_local_capacity_plan(sequences, max_rows, runtime_admission~)
-  })
-  if !client_local_capacity_plan_matches(plan, sequences, max_rows) {
-    return None
-  }
-  if include_simultaneous {
-    guard plan.graph is Some(original) &&
-      simultaneous_graph is Some(graph) &&
-      physical_equal(original, graph) else {
+  if simultaneous_graph is Some(graph) {
+    guard plan.graph is Some(original) && physical_equal(original, graph) else {
       return None
     }
   }
@@ -421,7 +417,7 @@ fn client_local_sequence_capacity_original(
   let mut retained_bytes = 0L
   let mut execution_bytes = 0L
   let mut total_retained_bytes = 0L
-  let individual : Array[(Int64, Int64)]? = if include_simultaneous {
+  let individual : Array[(Int64, Int64)]? = if simultaneous_graph is Some(_) {
     Some([])
   } else {
     None
@@ -470,7 +466,7 @@ fn client_local_sequence_capacity_original(
     }
     // The runtime path funds the selected provider/import/output on its same
     // finite Ledger before allocation. A generated full-DATA maximum is an
-    // optional estimate, not a startup reservation. Legacy and simultaneous
+    // optional estimate, not a startup reservation. Graphless and simultaneous
     // inventory callers still require this complete envelope to fit.
     if retained < 0L ||
       (!runtime_inventory && retained > client_local_retained_byte_ceiling()) {
@@ -494,11 +490,11 @@ fn client_local_sequence_capacity_original(
     if inputs.length() != sequences.length() {
       return None
     }
-    let import_limits = plan.imports
+    let import_limits = plan.quoted_imports
     // Input custody and metadata exist on both runtime paths. Only the
     // configured retained-output path also constructs the export backing.
     let export_capacity = if retained_output {
-      @local.local_export_retention_capacity(plan.exports)
+      @local.local_export_retention_capacity(plan.quoted_exports)
     } else {
       Some(0L)
     }
@@ -533,7 +529,12 @@ fn client_local_sequence_capacity_original(
     input_import_bytes = import_bytes
     output_export_bytes = export_bytes
     total_retained_bytes = retained
-    let imported_wire = ports * import_limits.wire.max_bytes.to_int64()
+    let wire = if runtime_inventory {
+      plan.imports.wire
+    } else {
+      import_limits.wire
+    }
+    let imported_wire = ports * wire.max_bytes.to_int64()
     if imported_wire > transfer_bytes {
       transfer_bytes = imported_wire
     }
@@ -687,11 +688,10 @@ pub fn client_effect_local_ledger_limits(
   for task in @strategy.graph_captured_prefix(graph)..<sequences.length() {
     compute.push(sequences[task])
   }
-  client_local_sequence_capacity(
-    compute,
-    @strategy.graph_task_count(graph),
-    runtime_admission=false,
-  ).map(value => value.0)
+  client_local_sequence_capacity(compute, @strategy.graph_task_count(graph)).map(value => {
+      value.0
+    },
+  )
 }
 
 ///|
@@ -1049,7 +1049,6 @@ fn single_captured_compute_limits(
     count,
     retained_inputs=Some(inputs),
     max_rows=@publication_host.prepared_client_values_max_rows(prepared),
-    runtime_admission=false,
   ).map(value => value.0)
 }
 

@@ -48,8 +48,8 @@ test "captured simultaneous quote selects original step occurrences after the So
   let plan = requirements.capacity_plan
   assert_eq(plan.graph_offset, 1)
   assert_eq(plan.sequences.length(), 4)
-  let imported = @local.local_import_retention_capacity(plan.imports).unwrap()
-  let exported = @local.local_export_retention_capacity(plan.exports).unwrap()
+  let imported = @local.local_import_retention_capacity(plan.quoted_imports).unwrap()
+  let exported = @local.local_export_retention_capacity(plan.quoted_exports).unwrap()
   let mut retained = 0L
   let mut executing = 0L
   // This independent branch has four distinct selected steps, including a
@@ -106,9 +106,7 @@ test "simultaneous capacity refuses a same-byte foreign graph selector" {
       capacity_plan=Some(requirements.capacity_plan),
       retained_inputs=Some([1, 1]),
       max_rows=@publication_host.prepared_client_values_max_rows(prepared),
-      include_simultaneous=true,
       simultaneous_graph=Some(foreign),
-      runtime_admission=false,
     )
     is None,
   )

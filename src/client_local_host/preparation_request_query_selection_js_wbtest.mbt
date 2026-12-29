@@ -476,7 +476,6 @@ test "large Source module retains its actual generated capacity before factory" 
     scalar_values=true,
     graph=Some(graph),
     source_free_max_work=Some(30000000),
-    runtime_admission=false,
   )
   let details : Array[String] = []
   for index, sequence in sequences {
@@ -506,7 +505,6 @@ test "large Source module retains its actual generated capacity before factory" 
     capacity_plan=Some(plan),
     retained_inputs=Some(inputs),
     max_rows~,
-    runtime_admission=true,
   )
   let message = "original nodes=" +
     plan.values.max_nodes.to_string() +

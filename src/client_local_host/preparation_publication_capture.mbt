@@ -260,8 +260,6 @@ fn[D, S, M] prepare_program_capture_observing(
       contents=content_count(),
       row_key_nodes=if value.sealed_replay {
         value.replay_live_key_bound
-      } else if value.snapshot_prequoted {
-        0
       } else {
         all_nodes - nodes
       },

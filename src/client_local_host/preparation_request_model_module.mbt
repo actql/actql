@@ -629,7 +629,6 @@ fn installed_model_terminal_content_provider(
       demand.generation_rows,
       scalar_values=true,
       serialization_prefix=Some(component.barrier),
-      runtime_admission=false,
     )
     (plan.execution, plan.measurement)
   } else {

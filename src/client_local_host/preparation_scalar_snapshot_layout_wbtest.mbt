@@ -1,4 +1,62 @@
 ///|
+fn scalar_snapshot_layout(
+  fields : Int32,
+  name_bytes : Int32,
+  rows : Int32,
+  total_text_bytes~ : Int32? = None,
+) -> ScalarSnapshotLayout? {
+  if fields < 0 ||
+    name_bytes < 0 ||
+    rows < 0 ||
+    (total_text_bytes is Some(bytes) && bytes < 0) {
+    return None
+  }
+  let f = fields.to_int64()
+  let r = rows.to_int64()
+  let names = name_bytes.to_int64()
+  let k = f * r
+  let n = 1L + r + k
+  let lexical = 1L + r + 2L * k
+  // Numeric/Boolean rows retain only names. A checked JSON-leaf inventory
+  // also admits Text, retaining its SAME total value-text envelope. No rows
+  // means no decoded key/value Strings, even when the policy allows text.
+  let text = if rows == 0 {
+    0L
+  } else {
+    total_text_bytes.map(bytes => bytes.to_int64()).unwrap_or(r * names)
+  }
+  let quoted = if total_text_bytes is Some(_) { 2L * k } else { k }
+  guard client_local_json_leaf_wire_byte_bound(fields, rows, text)
+    is Some(wire_bytes) else {
+    return None
+  }
+  let bytes = wire_bytes.to_int64()
+  if n > 2147483645L ||
+    lexical > 2147483647L ||
+    text > 2147483647L ||
+    bytes > 2147483647L {
+    return None
+  }
+  let facts : ClosedValuesLexicalFacts = {
+    input_bytes: bytes.to_int(),
+    node_upper: lexical.to_int(),
+    objects: rows,
+    arrays: 1,
+    fields_upper: k.to_int(),
+    quoted_tokens: quoted.to_int(),
+    quoted_utf16_units: text.to_int(),
+    longest_quoted_utf16: if total_text_bytes is Some(_) {
+      Int32::max(name_bytes, text.to_int())
+    } else {
+      name_bytes
+    },
+    longest_atom_utf16: 25,
+    depth_upper: 2,
+  }
+  scalar_snapshot_layout_from_facts(fields, name_bytes, facts)
+}
+
+///|
 test "scalar snapshot retains decoded keys and canonical rows across source retirement" {
   let a = scalar_snapshot_layout(1, 2, 100000).unwrap()
   let b = scalar_snapshot_layout(2, 4, 100000).unwrap()

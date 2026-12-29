@@ -112,7 +112,7 @@ pub fn prepare_source_free_runtime_requirements_result(
     fragment_body,
     ordered_body,
     0,
-    runtime_admission=true,
+    simultaneous_graph=None,
     runtime_budget~,
     source_free_max_work~,
     graph_storage~,
@@ -152,7 +152,7 @@ fn prepare_simultaneous_local_requirements(
     fragment_body,
     ordered_body,
     first,
-    runtime_admission=false,
+    simultaneous_graph=Some(@publication_host.prepared_client_graph(prepared)),
   ).to_option()
 }
 
@@ -164,7 +164,7 @@ fn prepare_local_requirements_result(
   fragment_body : String?,
   ordered_body : String?,
   first : Int32,
-  runtime_admission~ : Bool,
+  simultaneous_graph~ : @strategy.CheckedDAG?,
   runtime_budget~ : (Int64, Int64)? = None,
   source_free_max_work~ : Int32? = None,
   graph_storage~ : Bool = false,
@@ -194,9 +194,8 @@ fn prepare_local_requirements_result(
     return Err(ModelOccurrencesPresent)
   }
   // Quote the installed runtime under the same checked artifact policy and
-  // selected work as its Request module. Legacy simultaneous quotes keep
-  // their existing preparation profile.
-  let compilation_limits = if runtime_admission {
+  // selected work as its Request module.
+  let compilation_limits = {
     let (bytes, nodes, depth) = @publication_host.prepared_client_artifact_limits(
       prepared,
     )
@@ -206,8 +205,6 @@ fn prepare_local_requirements_result(
       max_nodes: nodes,
       max_depth: depth,
     })
-  } else {
-    None
   }
   let sequences = match
     prepare_client_local_sequences_owned(
@@ -255,9 +252,7 @@ fn prepare_local_requirements_result(
     @publication_host.prepared_client_values_max_rows(prepared),
     scalar_values=first == 0,
     source_free_max_work~,
-    runtime_admission~,
-    meter_unbounded_inner_join=runtime_admission &&
-      first == 0 &&
+    meter_unbounded_inner_join=first == 0 &&
       @publication_host.prepared_client_meters_inner_join(prepared),
     graph=Some(graph),
     graph_offset=first,
@@ -269,10 +264,8 @@ fn prepare_local_requirements_result(
       capacity_plan=Some(capacity_plan),
       retained_inputs=Some(inputs),
       max_rows=@publication_host.prepared_client_values_max_rows(prepared),
-      include_simultaneous=!runtime_admission,
-      runtime_admission~,
       runtime_budget~,
-      simultaneous_graph=Some(graph),
+      simultaneous_graph~,
     ) {
     Some(original) => original
     None => return Err(CapacityQuoteUnavailable)

@@ -69,7 +69,6 @@ fn publication_custody_fixture_originals(
     publication_definition: None,
     publication_invocation: None,
     row_bound: None,
-    snapshot_prequoted: true,
     sealed_replay: false,
     replay_workspace: 0L,
     replay_live_key_bound: 0,

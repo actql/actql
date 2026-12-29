@@ -32,7 +32,6 @@ test "runtime consumes the original plan and refuses an equal foreign graph befo
       client_local_capacity_plan(
         original.sequences,
         original.capacity_plan.admitted_rows,
-        runtime_admission=false,
       ),
     ] {
     let ledger = @resources.create_ledger(original.maximum_limits()).unwrap()
@@ -45,7 +44,6 @@ test "runtime consumes the original plan and refuses an equal foreign graph befo
         plan,
         0,
         @strategy.graph_task_count(graph),
-        AdmittedRows,
         original.capacity.provider_retained,
         original.capacity.provider_execution,
         true,
@@ -76,7 +74,6 @@ test "runtime consumes the original plan and refuses an equal foreign graph befo
     original.capacity_plan,
     0,
     @strategy.graph_task_count(graph),
-    AdmittedRows,
     original.capacity.provider_retained,
     original.capacity.provider_execution,
     true,

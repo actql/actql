@@ -3480,7 +3480,7 @@ fn collection_request_publication_case(
   }
   assert_true(physical_equal(run.publication.unwrap(), publication))
   if !simple {
-    assert_false(publication.snapshot_prequoted)
+    assert_eq(publication.next_snapshot_index, 0)
   }
   let rows = output.rows().unwrap()
   assert_eq(rows.length(), count)

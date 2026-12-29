@@ -60,9 +60,7 @@ fn reserve_program_snapshot_original(
   value.snapshot_starting = true
   value.next_snapshot_index += 1
   let mut replay_workspace = 0L
-  let reservation = if value.snapshot_prequoted {
-    refresh_publication_original(value).map(_ => ())
-  } else {
+  let reservation = {
     let schema = @results.port_schema(
       @execution.managed_result_occurrence_port(occurrence),
     )
@@ -94,24 +92,12 @@ fn reserve_program_snapshot_original(
           depth,
           sealed_replay=value.sealed_replay,
         )
-        let replay_capacity = match replay_window {
-          None => Some(0L)
-          Some((row_bytes, chunk_bytes)) =>
-            sealed_snapshot_replay_workspace(
-              schema, bytes, nodes, rows, depth, row_bytes, chunk_bytes,
-            )
-        }
-        match (capacity, replay_capacity) {
-          (Some(capacity), Some(workspace)) => {
+        match capacity {
+          Some(capacity) => {
             let (retained, temporary) = capacity.for_reservation()
-            replay_workspace = workspace
-            reserve_publication_constructor(
-              value,
-              retained,
-              Int64::max(temporary, workspace),
-            )
+            reserve_publication_constructor(value, retained, temporary)
           }
-          _ => Err(Policy)
+          None => Err(Policy)
         }
       }
     }
