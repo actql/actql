@@ -6,22 +6,30 @@ const connection='destination';
 const store={target_ref:`connector://${connection}/files`,
   mapping_ref:`mapping:${connection}.local.files.store.v1`};
 
-export function projectFileStoreRows101() {
+export function projectFileStoreRows101(split = false) {
   const expected=Array.from({length:101},(_,index)=>({
-    path:`input-${String(index).padStart(3,'0')}.jsonl`,
+    path:`${split ? (index % 2 === 0 ? 'left-' : 'right-') : ''}input-${String(index).padStart(3,'0')}.jsonl`,
     body:JSON.stringify({id:index,token:`payload-${(index*37)%101}`})+'\n'}));
   // Creation order deliberately differs from key order. Every key also owns
   // distinct literal bytes, so zipping independently ordered inventories fails.
   const inputs=Array.from({length:101},(_,index)=>expected[(index*57)%101]);
-  return Object.freeze({name:'project-file-store-101rows-one-definition',format:'sql',
-    source:'SELECT f.path AS path, f.size_bytes AS size_bytes, c.content AS content '+
-      'FROM LIST_FILES(source) AS f '+
+  const listing = (prefix: string) =>
+    `FROM LIST_FILES(source, glob => '${prefix}-*') |> SELECT path, size_bytes, resource, version`;
+  const preparation = split
+    ? `WITH left_files AS (${listing('left')}), right_files AS (${listing('right')}), ` +
+      'input_files AS (FROM left_files |> UNION ALL (FROM right_files)) '
+    : '';
+  const input = split ? 'input_files' : 'LIST_FILES(source)';
+  return Object.freeze({name:split ? 'project-file-store-101rows-split' : 'project-file-store-101rows-one-definition',format:'sql' as const,
+    source:preparation+'SELECT f.path AS path, f.size_bytes AS size_bytes, c.content AS content '+
+      `FROM ${input} AS f `+
       'JOIN source.contents AS c ON f.resource = c.resource AND f.version = c.version '+
       '|> RESULT answer '+
       '|> EFFECT STORE destination.files SET (path = path, content = content)',
     inputs:Object.freeze(inputs.map(file=>Object.freeze(file))),
     expectedWrites:101,expectedDefinitions:1,resultName:'answer',
-    expectedProjection:Object.freeze(expected.map(({path,body})=>Object.freeze({path,size_bytes:Buffer.byteLength(body)}))),
+    expectedProjection:Object.freeze(expected.map(({path,body})=>({path,size_bytes:Buffer.byteLength(body)}))
+      .sort((a,b) => a.path.localeCompare(b.path)).map(Object.freeze)),
     expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});
 }
 
