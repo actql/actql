@@ -379,7 +379,9 @@ fn paired_initial_reviewer_signing(
       Err(@client.HostAttestationCredential(_)) =>
         fail("initial Host original use unavailable")
       Err(@client.HostAttestationRow(_)) =>
-        fail("initial Host Resolution admission retained Effect row unavailable")
+        fail(
+          "initial Host Resolution admission retained Effect row unavailable",
+        )
     }
     assert_eq(
       @client.native_client_run_checkpoint_state(applied).unwrap().status,
