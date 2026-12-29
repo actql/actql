@@ -23,7 +23,7 @@ pub(all) struct InstalledProjectedHttpSource {
   catalog : InstalledProjectedHttpCatalog
   authentication : @http.RestAuth
   operations : FixedArray[InstalledHttpSourceOperation]
-  quota_refusal : InstalledHttpQuotaRefusal?
+  quota_refusal : InstalledHttpQuotaObserver?
   max_page_size : Int32?
 }
 

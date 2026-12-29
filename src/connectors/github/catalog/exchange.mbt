@@ -96,16 +96,27 @@ pub(all) enum ExchangeFailure {
 }
 
 ///|
+/// Observe the same quota for both failure classification and pagination.
+pub fn observe_rate_limit(
+  status : Int32,
+  headers : HeaderObservation,
+) -> (Bool, RateLimitBasis) {
+  let basis = rate_limit_basis(headers)
+  let refused = status == 429 ||
+    (
+      status == 403 &&
+      (basis.retry_after_seconds is Some(_) || basis.remaining is Some(0L))
+    )
+  (refused, basis)
+}
+
+///|
 pub fn classify_failure(
   status : Int32,
   headers : HeaderObservation,
 ) -> ExchangeFailure {
-  let basis = rate_limit_basis(headers)
-  if status == 429 {
-    return RateLimited(basis)
-  }
-  if status == 403 &&
-    (basis.retry_after_seconds is Some(_) || basis.remaining is Some(0L)) {
+  let (refused, basis) = observe_rate_limit(status, headers)
+  if refused {
     return RateLimited(basis)
   }
   if status == 401 || status == 403 {

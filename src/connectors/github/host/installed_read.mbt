@@ -67,9 +67,13 @@ pub fn admit_github_source_definition(
         original_catalog_cid=publication.catalog_cid,
       ),
       authentication: @http.rest_bearer_auth(),
-      quota_refusal: Some({
-        remaining_header: @catalog.quota_remaining_header,
-        retry_after_header: @catalog.quota_retry_after_header,
+      quota_refusal: Some((status, entries) => {
+        let (refused, basis) = @catalog.observe_rate_limit(status, { entries, })
+        if refused {
+          QuotaRefused
+        } else {
+          QuotaRemaining(basis.remaining)
+        }
       }),
       operations: [
         {

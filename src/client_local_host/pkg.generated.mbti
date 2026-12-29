@@ -3347,9 +3347,9 @@ pub(all) enum InstalledHttpPublication {
   Observed((InstalledHttpProfilePublicationInput) -> Result[InstalledHttpProfilePublication, String])
 }
 
-pub(all) struct InstalledHttpQuotaRefusal {
-  remaining_header : String
-  retry_after_header : String
+pub(all) enum InstalledHttpQuotaObservation {
+  QuotaRefused
+  QuotaRemaining(Int64?)
 }
 
 pub(all) enum InstalledHttpSiteConnection {
@@ -3404,7 +3404,7 @@ pub(all) enum InstalledHttpSourceBase64Issue {
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
   retire : (() -> Bool)?
-  quota_refusal : InstalledHttpQuotaRefusal?
+  quota_refusal : ((Int32, Array[(String, String)]) -> InstalledHttpQuotaObservation)?
   response_capacity : ((InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue])?
   consume : (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpSourceConsumed, Issue]
 }
@@ -3784,7 +3784,7 @@ pub(all) struct InstalledProjectedHttpSource {
   catalog : InstalledProjectedHttpCatalog
   authentication : @connector_io.RestAuth
   operations : FixedArray[InstalledHttpSourceOperation]
-  quota_refusal : InstalledHttpQuotaRefusal?
+  quota_refusal : ((Int32, Array[(String, String)]) -> InstalledHttpQuotaObservation)?
   max_page_size : Int32?
 }
 
@@ -4140,6 +4140,8 @@ pub type ClientInstalledCaptureRun = (@run_publication_host.ClientRequestIdentit
 pub type InstalledHttpAsyncQueryRecord = (InstalledHttpAsyncQueryObservation) -> Bool
 
 pub type InstalledHttpProfilePublisher = (InstalledHttpProfilePublicationInput) -> Result[InstalledHttpProfilePublication, String]
+
+pub type InstalledHttpQuotaObserver = (Int32, Array[(String, String)]) -> InstalledHttpQuotaObservation
 
 pub type InstalledHttpSourceExchange[Issue] = async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), Issue] noraise
 

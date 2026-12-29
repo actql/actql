@@ -672,18 +672,21 @@ pub type InstalledHttpSourceGzip = (Bytes, Int32) -> Result[
 ]
 
 ///|
-/// A declared terminal rate limit: all 429 responses or a 403 carrying
-/// Retry-After or an exhausted remaining allowance.
-pub(all) struct InstalledHttpQuotaRefusal {
-  remaining_header : String
-  retry_after_header : String
+/// The connector classifies its own response. The reader owns the stop and
+/// never retries a terminal quota refusal.
+pub(all) enum InstalledHttpQuotaObservation {
+  QuotaRefused
+  QuotaRemaining(Int64?)
 }
+
+///|
+pub type InstalledHttpQuotaObserver = (Int32, Array[(String, String)]) -> InstalledHttpQuotaObservation
 
 ///|
 pub(all) struct InstalledHttpSourceCodec[Issue] {
   request : (String?, Int64) -> Result[InstalledHttpSourceRequest?, Issue]
   retire : (() -> Bool)?
-  quota_refusal : InstalledHttpQuotaRefusal?
+  quota_refusal : InstalledHttpQuotaObserver?
   // Price this response from the charged body before projecting it into rows.
   response_capacity : InstalledHttpSourceResponseCapacity[Issue]?
   consume : (
@@ -1143,28 +1146,11 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     },
     inspect: response => {
       match driver {
-        Pages({ quota_refusal: Some(policy), .. }) => {
-          let remaining = @http.observed_http_unsigned_header(
-            response.headers,
-            policy.remaining_header,
-          )
-          if response.status == 429 ||
-            (
-              response.status == 403 &&
-              (
-                remaining is Some(0L) ||
-                @http.observed_http_unsigned_header(
-                  response.headers,
-                  policy.retry_after_header,
-                )
-                is Some(_)
-              )
-            ) {
-            Err(ProviderQuotaExhausted)
-          } else {
-            Ok(remaining)
+        Pages({ quota_refusal: Some(observe), .. }) =>
+          match observe(response.status, response.headers) {
+            QuotaRefused => Err(ProviderQuotaExhausted)
+            QuotaRemaining(remaining) => Ok(remaining)
           }
-        }
         _ => Ok(None)
       }
     },

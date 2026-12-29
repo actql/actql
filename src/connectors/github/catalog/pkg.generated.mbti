@@ -149,6 +149,8 @@ pub let max_comment_subject_units : Int32
 
 pub fn observe_comment_subject(@connector_io.Response, PageLimits, String, GraphqlRepository) -> Result[CommentSubject, CommentSubjectFailure]
 
+pub fn observe_rate_limit(Int32, HeaderObservation) -> (Bool, RateLimitBasis)
+
 pub fn parse_comment_database_id(String) -> Int64?
 
 pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, String, GraphqlRepository, String, String) -> Result[ConfirmedComment, GraphqlResponseIssue]

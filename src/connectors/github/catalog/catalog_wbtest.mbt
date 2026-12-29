@@ -22,6 +22,22 @@ test "request headers state the API version and user agent, never a secret" {
 
 ///|
 test "rate limits are 429, or 403 with a rate-limit basis; other 403 is denial" {
+  for
+    (status, entries, refused, remaining) in [
+      (429, [], true, None),
+      (403, [("retry-after", "0")], true, None),
+      (403, [("x-ratelimit-remaining", "0")], true, Some(0L)),
+      (403, [("x-ratelimit-remaining", "4999")], false, Some(4999L)),
+      (403, [("retry-after", "invalid")], false, None),
+      (403, [], false, None),
+      (200, [("x-ratelimit-remaining", "0")], false, Some(0L)),
+    ] {
+    let headers = headers(entries)
+    let (stop, basis) = observe_rate_limit(status, headers)
+    assert_eq(stop, refused)
+    assert_eq(basis.remaining, remaining)
+    assert_eq(classify_failure(status, headers) is RateLimited(_), refused)
+  }
   assert_eq(
     classify_failure(
       429,

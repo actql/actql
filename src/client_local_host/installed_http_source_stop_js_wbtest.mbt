@@ -355,9 +355,16 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
           | ProviderQuotaOn403
           | ProviderPlain403
           | ExhaustedQuotaAfterChild) {
-          Some({
-            remaining_header: "x-provider-remaining",
-            retry_after_header: "retry-after",
+          Some((_, headers) => {
+            if scenario is (ProviderQuotaOn429 | ProviderQuotaOn403) {
+              QuotaRefused
+            } else {
+              QuotaRemaining(
+                @http.observed_http_unsigned_header(
+                  headers, "x-provider-remaining",
+                ),
+              )
+            }
           })
         } else {
           None
