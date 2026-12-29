@@ -440,6 +440,8 @@ pub fn native_local_inspect_http_resource(ArrayView[NativeLocalHttpDiscoverySite
 
 pub fn native_local_journal_roots_registrar() -> (() -> Unit)?
 
+pub fn native_local_ledger_byte_limit(@physical_resources.LedgerIssue) -> Bool
+
 pub fn native_local_list_http_resources(ArrayView[NativeLocalHttpDiscoverySite], String, String, String, Int32, (String, String) -> Result[Bool, String], () -> Bool) -> Result[NativeLocalResourceListing, String]
 
 pub fn native_local_measured_effect_preview_recipe(Array[@execution_relation.ExecutionCapacity], Array[@execution_relation.ExecutionCapacity], @execution_relation.ExecutionCapacity) -> Array[@execution_relation.ExecutionCapacity]?
@@ -1960,6 +1962,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   InspectionPending(NativeLocalAdoptionIssue?, NativeLocalAdoptionIssue, @remote_journal.CoordinatorInitializationCleanup)
   CheckEnvironmentConflict(NativeLocalCheckEnvironmentConflict)
 }
+pub fn NativeLocalAdoptionIssue::is_approval_capacity_refusal(Self) -> Bool
 pub fn NativeLocalAdoptionIssue::requires_transaction_reconciliation(Self) -> Bool
 pub fn NativeLocalAdoptionIssue::source_access_code(Self, String) -> String
 

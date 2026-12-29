@@ -40,6 +40,22 @@ fn saved_effect_application_original_refusal(
 }
 
 ///|
+/// The Read and Journal refusals shared by approved Model and ReadAccess work.
+/// A physical Journal fault keeps its own classification.
+pub fn NativeLocalAdoptionIssue::is_approval_capacity_refusal(
+  self : Self,
+) -> Bool {
+  match self {
+    OriginalResources(issue) =>
+      saved_effect_application_read_refusal(issue) is Some(_)
+    Journal(issue) if !(issue is Physical(_)) =>
+      saved_effect_application_journal_refusal(issue)
+      is Some(EffectApplicationJournalCapacity)
+    _ => false
+  }
+}
+
+///|
 // Lend the original funding error to the existing application projection.
 // The callers are constructing registered application work after signing.
 fn saved_effect_application_funding_issue(
@@ -85,6 +101,11 @@ fn saved_effect_application_ledger_refusal(
     RetentionLimit => Some(EffectApplicationRetentionLimit)
     _ => None
   }
+}
+
+///|
+pub fn native_local_ledger_byte_limit(issue : @resources.LedgerIssue) -> Bool {
+  saved_effect_application_ledger_refusal(issue) is Some(_)
 }
 
 ///|

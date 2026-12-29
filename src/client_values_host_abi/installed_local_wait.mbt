@@ -131,28 +131,18 @@ fn installed_approval_capacity_issue(
 ) -> Bool {
   match issue {
     Capacity(cause) => cause.initial_input_refusal() is Some(_)
-    Journal(
-      Journal(CapacityExceeded)
-      | OriginalResources(Read(Read(Resource(ExecutionLimit | RetentionLimit)))),
-    )
-    | ModelWork(
-      Original(
-        Journal(CapacityExceeded)
-        | OriginalResources(
-          Read(Read(Resource(ExecutionLimit | RetentionLimit))),
-        ),
-      ),
-    )
-    | JournalCapacity(CapacityExceeded)
-    | SourceInstallationCapacity(ExecutionLimit | RetentionLimit)
-    | RequestBody(Resource(ExecutionLimit | RetentionLimit))
+    Journal(original) | ModelWork(Original(original)) =>
+      original.is_approval_capacity_refusal()
+    JournalCapacity(CapacityExceeded) => true
+    SourceInstallationCapacity(limit)
+    | RequestBody(Resource(limit))
     | Request(
-      Capacity(Resource(ExecutionLimit | RetentionLimit))
-      | SnapshotCapacityExceeded(Resource(ExecutionLimit | RetentionLimit), _)
-      | Initial(Resource(ExecutionLimit | RetentionLimit)),
+      Capacity(Resource(limit))
+      | SnapshotCapacityExceeded(Resource(limit), _)
+      | Initial(Resource(limit)),
     )
-    | RequestScope(Execution(Child(Resource(ExecutionLimit | RetentionLimit)))) =>
-      true
+    | RequestScope(Execution(Child(Resource(limit)))) =>
+      @installed_host.native_local_ledger_byte_limit(limit)
     _ => false
   }
 }
