@@ -73,6 +73,10 @@ fn[T] project_local_file_effect_preview(
       stop("LocalOriginalEffectPreviewTargetUnavailable")
     @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable =>
       stop("LocalOriginalEffectDependencyInventoryUnavailable")
+    @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(
+      issue,
+    ) =>
+      stop(@local_host.native_local_effect_dependency_inventory_detail(issue))
     @local_host.NativeLocalEffectPreviewIssue::DependencyReservationUnavailable =>
       stop("LocalOriginalEffectDependencyReservationUnavailable")
     @local_host.NativeLocalEffectPreviewIssue::DependencyWorkspaceUnavailable =>

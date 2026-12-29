@@ -1276,10 +1276,15 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
   }) catch {
     _ => ()
   }
+  let inventory_failure = match failure {
+    NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(issue) =>
+      Some(issue)
+    _ => None
+  }
   match
     self.retain_failed_file_effect_in_original_read(
       journal, policy, reference, operation, store, start, run, models, ports, targets_returned,
-      effect_failure,
+      effect_failure, inventory_failure,
     ) {
     Ok(None) => None
     Ok(Some((saved, stopped))) if stopped || saved.is_unpublished_terminal() =>
@@ -1306,6 +1311,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   targets_returned : Bool,
   effect_failure : NativeLocalFileEffectTerminalFailure?,
+  inventory_failure : @local.ClientInstalledManagedRunIssue?,
 ) -> Result[
   (NativeClientSavedRunState, Bool)?,
   NativeLocalFileEffectFailureStateIssue,
@@ -1408,6 +1414,16 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     at,
     execution_unknown~,
     effect_failure~,
+    failure_message=if execution_unknown {
+      None
+    } else {
+      inventory_failure.map(issue => {
+        @publication.unpublished_run_diagnostic().1 +
+        " [" +
+        native_local_effect_dependency_inventory_detail(issue) +
+        "]"
+      })
+    },
     model_failure~,
     stopped_http_entry~,
     stopped_effect=match start {

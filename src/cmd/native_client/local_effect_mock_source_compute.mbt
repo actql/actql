@@ -187,6 +187,14 @@ fn[T] LocalCommandBusinessPreparation::stop_mock_file_effect(
           .map(native_effect_preview_managed_reason)
           .unwrap_or(0),
       )
+    @local_host.NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(
+      issue,
+    ) =>
+      stop(
+        "LocalOriginalEffectProposalsUnavailable [" +
+        @local_host.native_local_effect_dependency_inventory_detail(issue) +
+        "]",
+      )
     @local_host.NativeLocalEffectComputationIssue::Unavailable =>
       stop("LocalOriginalEffectComputationUnavailable")
     @local_host.NativeLocalEffectComputationIssue::ResultUnavailable
