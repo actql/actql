@@ -241,6 +241,59 @@ fn journal_metadata_decode_original(
 }
 
 ///|
+test "pre-placement capacity refusal keeps the same Host and Journal available for the next SELECT and close" {
+  let limit = 4194304L
+  let fixture = journal_metadata_original_read_fixture(retained_limit=limit)
+  let (key, body) = journal_metadata_original_row(0)
+  fixture.original
+  .stage(@arena.HostSqlite, fn() {
+    fixture.database.val
+    .unwrap()
+    .insert_with_body_extent("client_runs", key, body, body.length().to_int64())
+    .map(_ => ())
+    .map_err(issue => Physical(issue))
+  })
+  .unwrap()
+  let retained = fixture.original.metadata_retained()
+  let refused = fixture.original.stage(@arena.HostRead, fn() {
+    fixture.host
+    .prepare_domain_original_read_construction(
+      fixture.read,
+      limit,
+      0L,
+      1L,
+      optional_limit=true,
+    )
+    .map_err(issue => {
+      NativeLocalAdoptionIssue::OriginalResources(@arena.Read(issue))
+    })
+  })
+  assert_true(
+    refused
+    is Err(
+      OriginalResources(
+        @arena.Read(
+          @arena.Domain(
+            @bootstrap.Accounting(
+              @resources.Resource(@resources.RetentionLimit),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  assert_eq(fixture.original.metadata_retained(), retained)
+  assert_true(physical_equal(fixture.original.read, fixture.read))
+  // The original router leaves for the SQLite SELECT and re-enters this
+  // consumer. No replacement Read, database, or submission is involved.
+  assert_true(
+    journal_metadata_decode_original(fixture, key) is Ok(record) &&
+    @host.client_request_scope_cid(record.request) == key,
+  )
+  account_original_read_close_fixture(fixture)
+}
+
+///|
 test "Journal metadata retains multiple decoded originals on one real Read through refusal and retirement" {
   let fixture = journal_metadata_original_read_fixture()
   let held : Ref[Array[NativeClientRunRecord]] = Ref([])

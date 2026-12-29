@@ -30,7 +30,7 @@ fn LocalTableDisplay::fund(
   }
   try {
     command_preparation_result(
-      self.owner.prepare_host_metadata(bytes, bytes, optional_limit=true),
+      self.owner.prepare_host_metadata(bytes, bytes),
       stage=Some("table display"),
     )
     true

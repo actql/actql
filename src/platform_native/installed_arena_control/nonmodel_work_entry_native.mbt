@@ -515,7 +515,9 @@ pub fn InstalledArenaNonModelWorkEntry::prepare_constructor_in_entered_scope(
       execution_bytes,
       contiguous_bytes,
     ) {
-    Err(issue) => return Err(Domain(issue))
+    Err(BeforeReadPlacement(limit)) =>
+      return Err(Domain(Accounting(@resources.Resource(limit))))
+    Err(ReadWorkingFailure(issue)) => return Err(Domain(issue))
     Ok(_) => ()
   }
   match

@@ -204,7 +204,7 @@ pub fn[T, C, R] NativeHostBootstrap::prepare_backed_live_child(Self[T], T, Nativ
 pub fn[T, C, I] NativeHostBootstrap::prepare_backed_original_initialization_admission(Self[T], T, NativeBackedLiveChild[T, C, I], I) -> Result[@physical_resources.BackedInitializationAdmission[I], NativeBackedOriginalReadIssue]
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_live_ledger(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[@physical_resources.ImportedChildLedger, NativeBackedOriginalReadIssue]
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_ledger(Self[T], T, NativeBackedLiveChild[T, C, R], R) -> Result[@physical_resources.ImportedChildLedger, NativeBackedOriginalReadIssue]
-pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_working(Self[T], T, NativeBackedLiveChild[T, C, R], R, Int64, Int64, Int64) -> Result[Unit, NativeBackedExecutionIssue]
+pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_working(Self[T], T, NativeBackedLiveChild[T, C, R], R, Int64, Int64, Int64) -> Result[Unit, NativeReadWorkingIssue]
 pub fn[T, C] NativeHostBootstrap::prepare_backed_read_context(Self[T], T, NativeBackedExecutionDomain[T, C], C, execution_ceiling? : Int64) -> Result[Unit, NativeBackedExecutionIssue]
 pub fn[T] NativeHostBootstrap::prepare_backed_read_control(Self[T], T, NativeBootstrapBorrow[T]) -> Result[Unit, NativeBootstrapIssue]
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_read_live_child(Self[T], T, NativeBackedExecutionDomain[T, C], C, R) -> Result[NativeBackedLiveChildAcquisition[T, C, R], NativeBackedExecutionIssue]
@@ -264,6 +264,11 @@ pub(all) struct NativeReadCleanupObservation {
   calling_thread_read : Bool
   calling_thread_owned : Bool
   context_payload_bytes : Int64
+}
+
+pub(all) enum NativeReadWorkingIssue {
+  BeforeReadPlacement(@physical_resources.LedgerIssue)
+  ReadWorkingFailure(NativeBackedExecutionIssue)
 }
 
 // Type aliases

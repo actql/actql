@@ -179,3 +179,34 @@ test "same original Native Read grows its reservation and retains actual returne
   held.val = None
   original_read_consumer_finish(fixture)
 }
+
+///|
+test "optional capacity cannot resume a Read when physical placement is unconfirmed" {
+  let fixture = original_read_consumer_fixture("consumer-placement-unconfirmed")
+  let host = fixture.host
+  let consumer = host
+    .prepare_domain_original_read_consumer(fixture.read, 8192L, 16384L)
+    .unwrap()
+  host.enter_domain_original_read_consumer(consumer).unwrap()
+  // Retire the actual scope behind the entered view. The ticket still fits,
+  // but neither current authority nor a new placement can be assumed.
+  host.leave_domain_read(fixture.domain).unwrap()
+  assert_true(
+    host.prepare_domain_original_read_construction(
+      fixture.read,
+      0L,
+      0L,
+      1L,
+      optional_limit=true,
+    )
+    is Err(Domain(_)),
+  )
+  assert_true(consumer.scope == ConsumerScopeCleanupOnly)
+  assert_true(
+    host.resume_domain_original_read_consumer_scope(consumer) is Err(_),
+  )
+  assert_true(
+    host.borrow_domain_original_read_consumer_workspace(consumer) is Err(_),
+  )
+  original_read_consumer_finish(fixture)
+}

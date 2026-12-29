@@ -76,8 +76,10 @@ test "same original Native Read checks its fixed room before resize and construc
   let before = host
     .observe_domain_inventory(domain)
     .unwrap_or_else(() => abort("Native Read stage: observe-before"))
-  // A presentation refusal before any resize must preserve the Read for
-  // acknowledgement and cleanup of the same Store.
+  let ledger = read.ledger.unwrap()
+  let usage = @resources.ledger_usage(ledger)
+  let pending = consumer.working_snapshot_pending
+  // Neither limit crossed the physical entry or published a working snapshot.
   assert_true(
     host.prepare_domain_original_read_construction(
       read,
@@ -98,6 +100,10 @@ test "same original Native Read checks its fixed room before resize and construc
     )
     is Err(Domain(Accounting(@resources.Resource(@resources.ExecutionLimit)))),
   )
+  let unchanged = @resources.ledger_usage(ledger)
+  assert_eq(unchanged.reserved_retention_bytes, usage.reserved_retention_bytes)
+  assert_eq(unchanged.reserved_execution_bytes, usage.reserved_execution_bytes)
+  assert_eq(consumer.working_snapshot_pending, pending)
   host.require_domain_original_read_consumer_current(consumer).unwrap()
   assert_eq(consumer.retained_bytes, 131072L)
   assert_eq(consumer.execution_bytes, mib)

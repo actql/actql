@@ -424,18 +424,15 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
       other_execution + execution,
       placement,
     ) {
-    Err(
-      Accounting(
-        @resources.Resource(
-          @resources.InvalidLimits
-          | @resources.RetentionLimit
-          | @resources.ExecutionLimit,
-        ),
-      ) as issue,
-    ) if optional_limit =>
-      // The existing backing check declines this limit before physical placement.
-      return Err(Domain(issue))
-    Err(issue) => {
+    Err(BeforeReadPlacement(limit)) => {
+      // Only an optional constructor can decline without abandoning its
+      // caller's work. A partially constructed original stays cleanup-only.
+      if !optional_limit {
+        view.scope = ConsumerScopeCleanupOnly
+      }
+      return Err(Domain(Accounting(@resources.Resource(limit))))
+    }
+    Err(ReadWorkingFailure(issue)) => {
       view.scope = ConsumerScopeCleanupOnly
       return Err(Domain(issue))
     }

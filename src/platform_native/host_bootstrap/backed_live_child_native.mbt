@@ -491,6 +491,14 @@ pub fn[T, C, R] NativeHostBootstrap::retire_backed_live_child_after_owner_ack(
 }
 
 ///|
+/// Only the comparisons against the live ticket prove that no physical
+/// acquisition was attempted. Never infer that fact from a provider error.
+pub(all) enum NativeReadWorkingIssue {
+  BeforeReadPlacement(@resources.LedgerIssue)
+  ReadWorkingFailure(NativeBackedExecutionIssue)
+}
+
+///|
 /// Check the fixed limits and existing placement in this original Read before
 /// the caller resizes its reservation. The raw span and quota are independent.
 pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_working(
@@ -501,37 +509,39 @@ pub fn[T, C, R] NativeHostBootstrap::prepare_backed_original_read_working(
   retained : Int64,
   execution : Int64,
   contiguous_bytes : Int64,
-) -> Result[Unit, NativeBackedExecutionIssue] {
+) -> Result[Unit, NativeReadWorkingIssue] {
   match self.original_live_child(original, record, runtime) {
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(ReadWorkingFailure(issue))
     Ok(_) => ()
   }
   if record.purpose != Read || record.retired {
-    return Err(Bootstrap(Unavailable))
+    return Err(ReadWorkingFailure(Bootstrap(Unavailable)))
   }
   guard record.projection is Some(projection) else {
-    return Err(Bootstrap(Unavailable))
+    return Err(ReadWorkingFailure(Bootstrap(Unavailable)))
   }
   let limits = match
     @resources.backed_execution_live_limits(projection, runtime) {
-    Err(issue) => return Err(Accounting(issue))
+    Err(issue) => return Err(ReadWorkingFailure(Accounting(issue)))
     Ok(value) => value
   }
   if retained < 0L || execution < 0L {
-    return Err(Accounting(@resources.Resource(@resources.InvalidLimits)))
+    return Err(BeforeReadPlacement(@resources.InvalidLimits))
   }
   if retained > limits.retained_bytes {
-    return Err(Accounting(@resources.Resource(@resources.RetentionLimit)))
+    return Err(BeforeReadPlacement(@resources.RetentionLimit))
   }
   if execution > limits.execution_bytes {
-    return Err(Accounting(@resources.Resource(@resources.ExecutionLimit)))
+    return Err(BeforeReadPlacement(@resources.ExecutionLimit))
   }
-  self.prepare_backed_read_working(
+  self
+  .prepare_backed_read_working(
     original,
     record.domain,
     record.child,
     contiguous_bytes,
   )
+  .map_err(issue => ReadWorkingFailure(issue))
 }
 
 ///|
