@@ -310,7 +310,12 @@ fn dependency_boundary_execute_static(
   let facts = @planning.query_source_evidence_fact_values(
     @planning.query_requirement_source_evidence_facts(requirement).unwrap(),
   )
-  let authority = "sha256:" + "c".repeat(64)
+  let authority = @publication_host.client_request_authority_scope_cid(
+    plan.request,
+  )
+  let policy = @publication_host.prepared_client_effect_publication_data_policy_cid(
+    plan.prepared,
+  ).unwrap()
   let evidence = @row_source_host.issue_row_source_evidence(
     plan.acquisitions[0],
     source,
@@ -320,7 +325,7 @@ fn dependency_boundary_execute_static(
     facts[3],
     "2026-11-15T00:00:01.000Z",
   ).unwrap()
-  let issued = issue_installed_effect_captured_invocation(
+  let publication = issue_installed_effect_direct_sources_invocation(
     original.run,
     plan.prepared,
     plan.request,
@@ -330,19 +335,26 @@ fn dependency_boundary_execute_static(
     compilation,
     @publication_host.client_effect_allowed_run_admission(allowed),
     definition,
-    captured_input,
-    @publication.run_evidence_value_json(evidence),
-    @publication.run_evidence_value_json(logical),
-    facts[0],
-    facts[1],
+    [captured_input],
+    [identity],
+    [evidence],
+    [logical],
     authority,
-    facts[3],
+    policy,
     "2026-11-15T00:00:00.000Z",
     "2026-11-15T00:00:01.000Z",
     1000000,
     100000,
     64,
   ).unwrap()
+  let issued = (
+    @publication_host.client_effect_direct_sources_publication_observation(
+      publication,
+    ),
+    @publication_host.client_effect_direct_sources_publication_invocation(
+      publication,
+    ),
+  )
   assert_true(
     physical_equal(original.run.publication_definition.unwrap(), definition),
   )
@@ -781,12 +793,15 @@ fn dependency_boundary_complete_inventory(
   let max_bytes = 1000000
   let max_nodes = 100000
   let depth = 64
+  let publication_policy = @publication_host.prepared_client_effect_publication_data_policy_cid(
+    plan.prepared,
+  ).unwrap()
   let retention = @publication.seal_publication_contract(
     "result_retention_policy",
     "{\"version\":\"actql-result-retention-policy/0.1\",\"retention_contract_cid\":\"sha256:" +
     "a8fb82bdb39b1eb3e6871a55d63f3cb554dcc1953e06501bb686fd8ca8f9646a" +
     "\",\"effective_data_policy_cid\":\"" +
-    source_policy +
+    publication_policy +
     "\",\"available_until\":\"2027-01-01T00:00:00.000Z\",\"delete_by\":\"2027-01-02T00:00:00.000Z\",\"extension_ceiling_at\":\"2027-01-03T00:00:00.000Z\",\"metadata_retention_policy_cid\":\"sha256:" +
     "dbf36e9f6f9b35881ac625290a1c93dbbe485ee8d954cdac3c55e345df4c3095" +
     "\",\"metadata_delete_by\":\"2027-01-04T00:00:00.000Z\",\"clock_contract_cid\":\"sha256:" +
@@ -925,6 +940,16 @@ fn dependency_boundary_complete_inventory(
     )
   }
 
+  let policy_bodies = @publication_host.prepared_client_effect_publication_policy_bodies(
+    plan.prepared,
+    max_bytes,
+    max_nodes,
+    depth,
+    retain_catalog=false,
+  ).unwrap()
+  for (kind, cid, wire) in policy_bodies {
+    append(kind, Some(cid), wire)
+  }
   for
     (kind, wire) in @publication_host.client_effect_acquired_dependency_bodies(
       acquired,

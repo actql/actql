@@ -309,56 +309,6 @@ pub fn issue_client_multi_task_invocation(
 }
 
 ///|
-/// Retain the original Effect computation and admitted Run while reusing the
-/// common task-indexed capture, Source policy and complete-coverage checks.
-pub fn issue_client_effect_multi_captured_invocation(
-  prepared : PreparedClientEffectComputation,
-  compilation : ClientEffectCompilation,
-  admission : @publication.RunPublicationAdmission,
-  run_definition : @publication.PublicationContract,
-  captures : Array[@query.CapturedInputSource],
-  identities : Array[@query.CapturedSourceRelationIdentity],
-  requirements : Array[@planning.QueryRequirement],
-  source_evidence_wires : Array[String],
-  input_logical_wires : Array[String],
-  authority_scope_cid : String,
-  data_policy_cid : String,
-  capture_started_at : String,
-  capture_completed_at : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[
-  (@publication.RunEvidenceValue, @publication.PublicationContract),
-  @publication.RunEvidenceValueIssue,
-] {
-  if !physical_equal(compilation.owner, prepared) ||
-    bind_prepared_client_effect_run(prepared, admission, run_definition)
-    is Err(_) {
-    return Err(@publication.RunEvidenceReferenceMismatch("effect_run"))
-  }
-  if !compilation.compiled.infers.is_empty() {
-    return Err(@publication.RunEvidenceReferenceMismatch("model_capture"))
-  }
-  issue_client_multi_capture_observation(
-    client_effect_program_view(prepared),
-    client_effect_compilation_template(compilation),
-    captures,
-    identities,
-    requirements,
-    WireSourceObservations(source_evidence_wires, input_logical_wires),
-    prepared_client_acquisition_count(client_effect_program_view(prepared)),
-    authority_scope_cid,
-    data_policy_cid,
-    capture_started_at,
-    capture_completed_at,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-  )
-}
-
-///|
 fn issue_client_multi_capture_observation(
   prepared : PreparedClientProgram,
   template : @publication.RunEvidenceValue,

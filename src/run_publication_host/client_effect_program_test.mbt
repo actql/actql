@@ -1355,13 +1355,23 @@ test "two independent acquisitions retain the checked Effect graph owner" {
       )
       is Err(Run(@strategy.UnsupportedGraph)),
     )
+    let occurrences = @run_publication_host.select_client_effect_direct_acquisition_occurrences(
+      prepared, 1000000,
+    ).unwrap()
+    assert_eq(
+      @run_publication_host.client_direct_acquisition_occurrence_count(
+        occurrences,
+      ),
+      2,
+    )
     // A bound Run and matching owner cannot substitute for actual captures.
     assert_true(
-      @run_publication_host.issue_client_effect_multi_captured_invocation(
+      @run_publication_host.prepare_client_effect_direct_sources_publication(
         prepared,
         compiled,
         admission,
         definition,
+        occurrences,
         [],
         [],
         [],
@@ -1387,11 +1397,12 @@ test "two independent acquisitions retain the checked Effect graph owner" {
     ).unwrap()
     // Equal bytes do not substitute for the compilation's original owner.
     assert_true(
-      @run_publication_host.issue_client_effect_multi_captured_invocation(
+      @run_publication_host.prepare_client_effect_direct_sources_publication(
         equal_program,
         compiled,
         admission,
         definition,
+        occurrences,
         [],
         [],
         [],
