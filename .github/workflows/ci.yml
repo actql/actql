@@ -85,12 +85,12 @@ concurrency:
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
   focused-cohort-store-consumer:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && (!inputs.diagnostic_test_pattern || inputs.diagnostic_test_pattern == 'source-free-install') && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && (!inputs.diagnostic_test_pattern || inputs.diagnostic_test_pattern == 'source-free-install' || inputs.diagnostic_test_pattern == 'public-sdk') && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
     name: Verify fixed 435cc artifacts (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.diagnostic_test_pattern == 'source-free-install' && '["source-free-install"]' || '["project-file-store","source-free-install"]') }}
+        suite: ${{ fromJSON(inputs.diagnostic_test_pattern == 'source-free-install' && '["source-free-install"]' || inputs.diagnostic_test_pattern == 'public-sdk' && '["signed64-sum","named-results"]' || '["project-file-store","source-free-install"]') }}
     permissions:
       contents: read
       actions: read
@@ -106,15 +106,15 @@ jobs:
         with:
           python: 'true'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        if: matrix.suite == 'project-file-store'
+        if: matrix.suite != 'source-free-install'
         with:
           node-version: '22.22.0'
       - uses: ./.github/actions/typescript-emit-cache
-        if: matrix.suite == 'project-file-store'
+        if: matrix.suite != 'source-free-install'
       - run: npm ci
-        if: matrix.suite == 'project-file-store'
+        if: matrix.suite != 'source-free-install'
       - name: Install the existing Linux descriptor observer if needed
-        if: matrix.suite == 'project-file-store'
+        if: matrix.suite != 'source-free-install'
         run: |
           if ! test -x /usr/bin/lsof; then
             sudo apt-get -c scripts/ci-ubuntu-apt.conf update
@@ -147,7 +147,7 @@ jobs:
           jq -e --arg source "$source" '.sourceSha == $source' "$artifacts/native/release/release.json" > /dev/null
           jq -e --arg source "$source" '.revision == $source' "$artifacts/node/packed-client-packages.json" > /dev/null
       - name: Install the fixed Linux CLI and Node packages
-        if: matrix.suite == 'project-file-store'
+        if: matrix.suite != 'source-free-install'
         run: |
           set -euo pipefail
           artifacts="$RUNNER_TEMP/fixed-cohort"
@@ -192,6 +192,47 @@ jobs:
           done
           cat "$evidence/outcomes.txt"
           exit "$failed"
+      - name: Exercise the existing signed INT64 and conditional aggregate cases
+        if: matrix.suite == 'signed64-sum'
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-cohort-evidence"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir "$evidence" "$evidence/signed64-sum"
+          export TMPDIR="$RUNNER_TEMP/signed64-sum"
+          mkdir "$TMPDIR"
+          outcome=0
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --signed64-sum \
+            2>&1 | tee "$evidence/signed64-sum/test.log" || outcome=$?
+          for report in "$TMPDIR"/actql-installed-source-interop-*/report.json; do
+            if test -f "$report"; then cp "$report" "$evidence/signed64-sum/report.json"; fi
+          done
+          exit "$outcome"
+      - name: Exercise the original Named Results and separate-process delivery
+        if: matrix.suite == 'named-results'
+        env:
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/store-cohort-evidence"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          mkdir "$evidence"
+          for name in client-wire sdk local-node node; do
+            cp -a "$consumer/node_modules/@actql/$name/." "packages/$name/"
+          done
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          export TMPDIR="$RUNNER_TEMP/named-results"
+          mkdir "$TMPDIR"
+          node --test --test-concurrency=1 \
+            --test-name-pattern '^public Local publishes and reopens all 100 aliases including distinct projections and empty rows$' \
+            adapters/host-node/client-publication-capacity.test.mjs 2>&1 | tee "$evidence/named-results.tap"
+          grep -Fx '# tests 1' "$evidence/named-results.tap"
+          grep -Fx '# pass 1' "$evidence/named-results.tap"
+          grep -Fx '# skipped 0' "$evidence/named-results.tap"
       - name: Require actual fresh installed source-free Local execution
         if: matrix.suite == 'source-free-install'
         run: >-
