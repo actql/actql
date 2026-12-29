@@ -74,6 +74,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
+    selection === '--project-file-listing-capacity' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval' || selection === '--joined-https-model-lease' ||
@@ -5535,6 +5536,8 @@ try {
     await checkTerminalSerializationCapacity();
   } else if (selection === '--initial-fragment-work-refusal') {
     await checkInitialFragmentWorkRefusal();
+  } else if (selection === '--project-file-listing-capacity') {
+    await checkLocalProjectListingCapacity();
   } else if (selection === '--project-file-store') {
     const root = join(scratch.path, 'project-file-store');
     const installed = {artifact, consumer, platformPackage, cli, report};
