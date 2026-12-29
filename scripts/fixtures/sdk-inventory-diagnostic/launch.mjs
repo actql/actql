@@ -85,7 +85,10 @@ async function launch() {
       if (!await runCase(inventory)) incomplete = true;
     } catch (error) {
       incomplete = true;
-      await json(join(trial, inventory + '-observation-error.json'), {error: String(error.stack ?? error)});
+      await json(join(trial, inventory + '.json'), {
+        inventory, candidate: plan.sourceSha, outcome: 'failed', failureStage: 'observation',
+        failureKind: error instanceof assert.AssertionError ? 'AssertionError' : 'ObservationUnavailable',
+      });
     }
   }
   process.exitCode = incomplete ? 1 : 0;
@@ -110,14 +113,44 @@ async function launch() {
     await json(join(trial, inventory + '-raw.json'), raw);
     assert.equal(attempts.length, 1, inventory);
     const original = parseReport(attempts[0]?.stdout);
-    let observed = true;
-    if (failure && original?.ref && !report.some(entry => entry.label === 'cold' && entry.pid > 0)) {
-      observed = await observeChild(earlyObserver, trial, inventory + '-early-cold', size);
+    const approved = report.find(entry => entry.label === 'approve' && entry.pid > 0);
+    const cold = report.find(entry => entry.label === 'cold' && entry.pid > 0);
+    let early;
+    if (failure && original?.ref && !cold) {
+      early = await observeChild(earlyObserver, trial, inventory + '-early-cold', size);
     }
-    const receipts = await observeChild(join(here, 'verify-file-receipts.mjs'), trial, inventory + '-receipt-identity', size);
-    const passed = !failure && observed && receipts;
+    const receiptCheck = await observeChild(join(here, 'verify-file-receipts.mjs'), trial, inventory + '-receipt-identity', size);
+    const receipts = receiptCheck.report;
+    const fullReceipts = receiptCheck.ok && receipts?.receipt === size && receipts?.generation === size && receipts?.original === size;
+    const passed = !failure && fullReceipts;
+    const end = report.findLast(entry => entry.label && entry.pid > 0);
+    const endState = parseReport(end?.stdout)?.state;
+    const coldControl = early?.report;
+    const state = endState ?? parseReport(approved?.stdout)?.state ?? original?.state;
+    const rejection = endState?.terminal_error?.code ?? (end?.stderr ?? '').match(/\bACTQL_E_[A-Z_]+\b/u)?.[0]
+      ?? coldControl?.failed?.code ?? state?.terminal_error?.code;
     await json(join(trial, inventory + '.json'), {
-      ...raw, outcome: passed ? 'passed' : 'failed', coldObservation: observed, receiptIdentity: receipts,
+      inventory, candidate: plan.sourceSha, runtimeSha: artifact.localRuntime.sha256,
+      outcome: passed ? 'passed' : 'failed',
+      failureStage: failure ? (end?.label ?? 'setup') : passed ? undefined : 'receipts',
+      publicRefusal: failure ? (rejection ?? null) : undefined,
+      runId: coldControl?.runId ?? state?.run_id,
+      status: coldControl?.status ?? state?.status,
+      revision: coldControl?.revision ?? state?.revision,
+      physicalStop: coldControl?.stop ?? state?.control?.physical_stop,
+      resultAvailable: coldControl?.resultAvailable ?? state?.result_available,
+      submitPid: attempts[0].pid, approvePid: approved?.pid, coldPid: cold?.pid ?? coldControl?.coldPid,
+      beforeApprovalWrites: approved ? 0 : undefined,
+      receiptIdentity: {...receipts, matchedExpected: fullReceipts},
+      resultRows: passed ? parseReport(cold?.stdout)?.rows?.length : undefined,
+      additionalWrites: passed ? 0 : coldControl?.addedWrites,
+      additionalStarts: passed ? 0 : coldControl?.addedStarts,
+      physicalWrites: coldControl?.physicalWrites ?? raw.physical.destination?.filter(name => name !== 'existing.txt').length,
+      reservedPublicationBytes: raw.physical.payload?.reduce((total, row) => total + row.bytes, 0),
+      sealedPublicationBytes: raw.physical.sealed?.reduce((total, bytes) => total + bytes, 0),
+      capturedContent: raw.physical.records?.filter(row => row.namespace === 'captured_content')
+        .reduce((total, row) => total + row.n, 0),
+      observedCold: !!cold || early?.ok === true,
     });
     return passed;
   }
@@ -172,7 +205,7 @@ async function observeChild(script, trial, label, size) {
   await json(join(trial, label + '-process.json'), {
     pid: child.pid, status: child.status, error: child.error?.message, stdout: child.stdout, stderr: child.stderr,
   });
-  return child.status === 0;
+  return {ok: child.status === 0, report: parseReport(child.stdout)};
 }
 
 async function observe(installation) {
