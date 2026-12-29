@@ -233,7 +233,12 @@ pub fn admit_client_retained_run_state_original(
   ])? = None,
 ) -> Result[ClientRetainedRunStateOriginal, ClientJournalDecodingIssue] {
   let retained = match
-    decode_client_run_state_original_body(definition, wire, false, before_construction~) {
+    decode_client_run_state_original_body(
+      definition,
+      wire,
+      false,
+      before_construction~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -733,15 +738,22 @@ fn decode_client_run_state_original_body(
     guard !historical &&
       before_construction is Some(fund) &&
       @scalar.admit_utf8_length(wire, CLIENT_RUN_STATE_ORIGINAL_BYTES)
-        is Ok(envelope_bytes) &&
+      is Ok(envelope_bytes) &&
       client_journal_nested_json_preflight(
-        manifest_wire, max_input_bytes=manifest_bytes, max_nodes=8192, max_depth=64,
-      ) is Some((_, longest, nodes, depth)) else {
+        manifest_wire,
+        max_input_bytes=manifest_bytes,
+        max_nodes=8192,
+        max_depth=64,
+      )
+      is Some((_, longest, nodes, depth)) else {
       return Err(CustodyLost)
     }
-    match fund(SubmittedJournalStateManifest(
-        envelope_bytes, manifest_bytes, longest, nodes, depth,
-      )) {
+    match
+      fund(
+        SubmittedJournalStateManifest(
+          envelope_bytes, manifest_bytes, longest, nodes, depth,
+        ),
+      ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }

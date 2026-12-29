@@ -770,7 +770,13 @@ fn[E] inspect_client_saved_submission_state_original(
       .map(_ => None)
       .map_err(_ => custody_lost)
     Some((revision, Some(key))) =>
-      admit_client_retained_run_state_original(contract, wire, revision, key, before_construction~)
+      admit_client_retained_run_state_original(
+        contract,
+        wire,
+        revision,
+        key,
+        before_construction~,
+      )
       .map(value => Some(value))
       .map_err(_ => custody_lost)
     Some((_, None)) => Err(custody_lost)

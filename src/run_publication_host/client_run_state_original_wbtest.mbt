@@ -110,7 +110,9 @@ test "restore a large complete Manifest only through its original funded state R
     8192,
     64,
   ).unwrap()
-  let manifest_bytes = @utf8.encode(@publication.publication_contract_json(manifest)).length()
+  let manifest_bytes = @utf8.encode(
+    @publication.publication_contract_json(manifest),
+  ).length()
   assert_true(manifest_bytes > 65536)
   assert_true(@utf8.encode(measured).length() >= manifest_bytes)
   let at = "2026-10-21T00:00:01.000Z"
@@ -133,24 +135,39 @@ test "restore a large complete Manifest only through its original funded state R
     state, "saved-manifest-fixture", 4L, 65536, 8192, 64,
   ).unwrap()
   let original = prepare_client_run_state_original(
-    definition, manifest, observation.wire(4L).unwrap(),
+    definition,
+    manifest,
+    observation.wire(4L).unwrap(),
   ).unwrap()
   let envelope_bytes = @utf8.encode(original.wire()).length()
   assert_true(envelope_bytes <= CLIENT_RUN_STATE_ORIGINAL_BYTES)
-  assert_true(admit_client_retained_run_state_original(
-    definition, original.wire(), 4L, observation.key(),
-  ) is Err(CustodyLost))
+  assert_true(
+    admit_client_retained_run_state_original(
+      definition,
+      original.wire(),
+      4L,
+      observation.key(),
+    )
+    is Err(CustodyLost),
+  )
 
   let quote = Ref(None)
-  assert_true(admit_client_retained_run_state_original(
-    definition, original.wire(), 4L, observation.key(),
-    before_construction=Some(stage => {
-      quote.val = Some(stage)
-      Err(CustodyLost)
-    }),
-  ) is Err(CustodyLost))
+  assert_true(
+    admit_client_retained_run_state_original(
+      definition,
+      original.wire(),
+      4L,
+      observation.key(),
+      before_construction=Some(stage => {
+        quote.val = Some(stage)
+        Err(CustodyLost)
+      }),
+    )
+    is Err(CustodyLost),
+  )
   let allocation = quote.val.unwrap()
-  guard allocation is SubmittedJournalStateManifest(envelope, manifest_extent, _, _, _) else {
+  guard allocation
+    is SubmittedJournalStateManifest(envelope, manifest_extent, _, _, _) else {
     abort("Expected the original Manifest reservation")
   }
   assert_eq(envelope, envelope_bytes)
@@ -158,19 +175,28 @@ test "restore a large complete Manifest only through its original funded state R
   let (_, peak, _) = client_submitted_journal_decode_construction(allocation).unwrap()
   let mut loans = 0
   let restored = admit_client_retained_run_state_original(
-    definition, original.wire(), 4L, observation.key(),
-    before_construction=Some(stage => {
-      loans += 1
-      if client_submitted_journal_decode_construction(stage).unwrap().1 != peak {
-        return Err(CustodyLost)
-      }
-      Ok(())
-    }),
-  ).unwrap().resolve().unwrap()
+      definition,
+      original.wire(),
+      4L,
+      observation.key(),
+      before_construction=Some(stage => {
+        loans += 1
+        if client_submitted_journal_decode_construction(stage).unwrap().1 !=
+          peak {
+          return Err(CustodyLost)
+        }
+        Ok(())
+      }),
+    )
+    .unwrap()
+    .resolve()
+    .unwrap()
   assert_eq(loans, 1)
   assert_eq(restored.wire(), original.wire())
   assert_eq(
-    @publication.publication_contract_identity(restored.original_manifest().unwrap()),
+    @publication.publication_contract_identity(
+      restored.original_manifest().unwrap(),
+    ),
     @publication.publication_contract_identity(manifest),
   )
 }

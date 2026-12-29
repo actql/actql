@@ -102,7 +102,9 @@ fn NativeLocalJournalReadQueries::prepare_submitted_decode(
   guard journal_submitted_decode_working(stage) is Some(working) else {
     return Err(CustodyLost)
   }
-  self.prepare_submitted_working(working).map(_ => {
+  self
+  .prepare_submitted_working(working)
+  .map(_ => {
     if stage is @host.SubmittedJournalStateManifest(_, _, _, _, _) {
       self.original.retain_metadata_total(
         self.original.metadata_retained() + working.0,

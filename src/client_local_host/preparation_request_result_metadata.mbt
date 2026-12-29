@@ -407,7 +407,8 @@ pub fn[I] reserve_request_submitted_journal_decode(
       ).map(_ => value.submitted_decode_peak = None)
     }
     @publication_host.SubmittedJournalParse(_)
-    | @publication_host.SubmittedJournalStateManifest(_, _, _, _, _) => Err(WrongPhase)
+    | @publication_host.SubmittedJournalStateManifest(_, _, _, _, _) =>
+      Err(WrongPhase)
   }
 }
 
