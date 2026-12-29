@@ -4,7 +4,7 @@ import inspect
 import uuid
 from . import _wire as wire
 from ._errors import ClientError
-from ._values import Observation, _decode_result_value, snapshot, thaw
+from ._values import Observation, _decode_result_value, thaw
 
 
 def tighter(value, maximum):
