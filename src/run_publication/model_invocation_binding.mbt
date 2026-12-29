@@ -15,78 +15,7 @@ pub fn model_input_artifact_relation_identities(
 }
 
 ///|
-/// Check the fixed reference boundary of the initial source-free INFER route.
-/// Full slot verification, external evidence admission and durable custody
-/// belong to their owners. This function grants no execution/publication right.
-pub fn check_source_free_model_invocation_binding(
-  template : RunEvidenceValue,
-  observation : RunEvidenceValue,
-  invocation : PublicationContract,
-  input_artifact : RunEvidenceValue,
-  data_policy_cid : String,
-) -> Result[Unit, RunEvidenceValueIssue] {
-  check_model_invocation_binding(
-    template, observation, invocation, input_artifact, data_policy_cid,
-  )
-}
-
-///|
-pub fn check_model_invocation_binding(
-  template : RunEvidenceValue,
-  observation : RunEvidenceValue,
-  invocation : PublicationContract,
-  input_artifact : RunEvidenceValue,
-  data_policy_cid : String,
-  source~ : ModelSourceObservation? = None,
-  sources~ : Array[ModelSourceObservation] = [],
-) -> Result[Unit, RunEvidenceValueIssue] {
-  if template.name != "bound_invocation_template" ||
-    observation.name != "observation_set" ||
-    invocation.name != "run_invocation" ||
-    input_artifact.name != "model_input_artifact" {
-    return Err(UnknownRunEvidence)
-  }
-  if !model_template_requires_slots(template) ||
-    model_observation_slot_count(observation) is None {
-    return Err(RunEvidenceReferenceMismatch("model_slot_capture_cids"))
-  }
-  if contract_string_from_value(observation.value, "invocation_template_cid") !=
-    Some(template.identity) ||
-    contract_string_from_value(invocation.value, "invocation_template_cid") !=
-    Some(template.identity) {
-    return Err(
-      RunEvidenceReferenceMismatch("observation.invocation_template_cid"),
-    )
-  }
-  if contract_string_from_value(invocation.value, "observation_set_cid") !=
-    Some(observation.identity) {
-    return Err(RunEvidenceReferenceMismatch("invocation.observation_set_cid"))
-  }
-  check_model_observation_binding(
-    template,
-    observation,
-    input_artifact,
-    data_policy_cid,
-    source~,
-    sources~,
-  )
-}
-
-///|
-/// Constant-size scope validation also applies when an INFER has zero keys.
-/// A per-slot loop cannot establish these bindings for an empty inventory.
-pub fn check_source_free_model_observation_binding(
-  template : RunEvidenceValue,
-  observation : RunEvidenceValue,
-  input_artifact : RunEvidenceValue,
-  data_policy_cid : String,
-) -> Result[Unit, RunEvidenceValueIssue] {
-  check_model_observation_binding(
-    template, observation, input_artifact, data_policy_cid,
-  )
-}
-
-///|
+// This constant-size scope validation also applies to an empty slot inventory.
 pub fn check_model_observation_binding(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,
@@ -244,28 +173,9 @@ pub fn model_invocation_matches(
 }
 
 ///|
-/// Verify the original saved Run, not a fresh dispatch permit or current clock.
-/// The current input owner supplies its actual checked identities and artifact.
-pub fn check_saved_source_free_model_observation(
-  admission : RunPublicationAdmission,
-  definition : PublicationContract,
-  observation : RunEvidenceValue,
-  input_artifact : RunEvidenceValue,
-  program_definition_cid : String,
-  program_semantics_cid : String,
-  check_environment_cid : String,
-  data_policy_cid : String,
-) -> Result[Unit, RunEvidenceValueIssue] {
-  check_saved_model_observation(
-    admission, definition, observation, input_artifact, program_definition_cid, program_semantics_cid,
-    check_environment_cid, data_policy_cid,
-  )
-}
-
-///|
 /// Acquired replay must bind the original admitted source observation, not a
-/// newly sampled timestamp or a caller-supplied source CID. Source-free callers
-/// retain the empty source inventory requirement through the wrapper above.
+/// newly sampled timestamp or a caller-supplied Source CID. The actual input
+/// owner supplies the checked identities and original Source inventory.
 pub fn check_saved_model_observation(
   admission : RunPublicationAdmission,
   definition : PublicationContract,

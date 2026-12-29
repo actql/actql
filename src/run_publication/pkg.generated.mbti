@@ -392,8 +392,6 @@ pub fn check_interactive_profile_bounds(RunEvidenceValue) -> Result[Unit, RunEvi
 
 pub fn check_model_invocation_attempt(BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, Int64) -> Result[Unit, RunEvidenceValueIssue]
 
-pub fn check_model_invocation_binding(RunEvidenceValue, RunEvidenceValue, PublicationContract, RunEvidenceValue, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
-
 pub fn check_model_invocation_entry_original(BoundModelInvocationScope, Int32, String, RunEvidenceValue, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_model_invocation_review(BoundModelInvocationScope, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
@@ -417,12 +415,6 @@ pub fn check_run_publication_program_binding(RunPublicationAdmission, Publicatio
 pub fn check_saved_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> @canonical_json.CanonicalValue?, Int32, Int32, Int32) -> Result[Bool, SavedRunPlanMapIssue]
-
-pub fn check_saved_source_free_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String) -> Result[Unit, RunEvidenceValueIssue]
-
-pub fn check_source_free_model_invocation_binding(RunEvidenceValue, RunEvidenceValue, PublicationContract, RunEvidenceValue, String) -> Result[Unit, RunEvidenceValueIssue]
-
-pub fn check_source_free_model_observation_binding(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, String) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_stopped_model_attempt(BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, attachment? : RunEvidenceValue?) -> Result[Unit, StoppedModelAttemptIssue]
 

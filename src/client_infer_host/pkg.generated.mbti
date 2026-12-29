@@ -49,8 +49,6 @@ pub fn bind_dispatch_admission(Execution, @run_publication_host.ClientInferDispa
 
 pub fn bind_egress_admission(Execution, @run_publication_host.ClientInferEgressAdmission) -> Result[Unit, Issue]
 
-pub fn bind_invocation(Execution, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @model_execution.ModelObservationVerification, @run_publication.PublicationContract, String) -> Result[InvocationBinding, InvocationBindingIssue]
-
 pub fn bind_issued_invocation(Execution, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, ObservationIssuance) -> Result[InvocationBinding, InvocationBindingIssue]
 
 pub fn bind_model_dispatch(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, (@model_execution.ModelCallEntry) -> Bool) -> Result[Unit, InvocationBindingIssue]
@@ -136,8 +134,6 @@ pub fn handoff_pending(Execution) -> Bool
 pub fn identity_pending(Execution) -> Bool
 
 pub fn invocation_binding_invocation(InvocationBinding) -> @run_publication.PublicationContract?
-
-pub fn invocation_binding_matches_run(InvocationBinding, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
 
 pub fn invocation_binding_observation(InvocationBinding) -> @run_publication.RunEvidenceValue?
 
@@ -457,7 +453,7 @@ pub struct InvocationBinding {
   output_use : OutputUse
   observation : @run_publication.RunEvidenceValue
   invocation : @run_publication.PublicationContract
-  issuance : ObservationIssuance?
+  issuance : ObservationIssuance
 }
 
 #derive(Eq, @debug.Debug)

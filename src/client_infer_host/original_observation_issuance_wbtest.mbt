@@ -402,9 +402,7 @@ test "original issued binding retains current after same bootstrap publication g
   assert_true(
     !binding.output_use.released && !binding.output_use.owner.reclaimed,
   )
-  assert_true(
-    binding.issuance is Some(actual) && physical_equal(actual, issued),
-  )
+  assert_true(physical_equal(binding.issuance, issued))
   let original_read_current = @publication_host.client_model_read_consumer_handed_off_current(
     consumer,
     bound.compiled,

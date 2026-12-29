@@ -13,7 +13,7 @@ pub struct InvocationBinding {
   output_use : OutputUse
   observation : @publication.RunEvidenceValue
   invocation : @publication.PublicationContract
-  issuance : ObservationIssuance?
+  issuance : ObservationIssuance
 }
 
 ///|
@@ -167,68 +167,6 @@ pub fn issued_attachment_admission(
 }
 
 ///|
-/// Bind without preparing another Program, compiling again or traversing all
-/// slots synchronously. The bounded verifier must have checked this execution.
-/// Acquire output custody only after every binding check succeeds.
-pub fn bind_invocation(
-  active : Execution,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  verified : @model.ModelObservationVerification,
-  invocation : @publication.PublicationContract,
-  data_policy_cid : String,
-) -> Result[InvocationBinding, InvocationBindingIssue] {
-  guard active.run_binding is Some(bound) &&
-    physical_equal(bound.compiled, compiled) &&
-    @publication.publication_contract_identity(bound.definition) ==
-    @publication.publication_contract_identity(definition) else {
-    return Err(ForeignRun)
-  }
-  if !@publication_host.client_infer_occurrence_matches_compiled_run(
-      active.occurrence,
-      compiled,
-    ) ||
-    @publication_host.check_client_compiled_run_definition(compiled, definition)
-    is Err(_) {
-    return Err(ForeignRun)
-  }
-  guard active.plan is Some(plan) &&
-    @publication_host.client_compiled_run_has_infer(compiled, plan) else {
-    return Err(ForeignRun)
-  }
-  guard !active.reclaimed &&
-    !active.cancelled &&
-    active.phase is Terminal &&
-    active.completed is Some(_) &&
-    active.call_scope is Some(scope) &&
-    active.model is Some(model) else {
-    return Err(IncompleteExecution)
-  }
-  guard @model.model_observation_verification_matches(verified, model) &&
-    @model.model_observation_verification_value(verified) is Some(observation) else {
-    return Err(UnverifiedSlots)
-  }
-  match
-    @publication.check_model_invocation_binding(
-      @publication_host.client_compiled_run_template(compiled),
-      observation,
-      invocation,
-      @publication_host.client_infer_call_scope_artifact(scope),
-      data_policy_cid,
-      sources=@publication_host.client_infer_call_scope_source_observations(
-        scope,
-      ),
-    ) {
-    Err(issue) => return Err(Evidence(issue))
-    Ok(_) => ()
-  }
-  guard acquire_output(active) is Some(output_use) else {
-    return Err(IncompleteExecution)
-  }
-  Ok({ output_use, observation, invocation, issuance: None, })
-}
-
-///|
 /// Independent publication custody does not revoke another output consumer.
 pub fn invocation_binding_output(
   binding : InvocationBinding,
@@ -243,9 +181,7 @@ pub fn invocation_binding_output(
 fn invocation_binding_available(binding : InvocationBinding) -> Bool {
   !binding.output_use.released &&
   !binding.output_use.owner.reclaimed &&
-  binding.issuance
-  .map(issued => observation_issuance_value(issued) is Some(_))
-  .unwrap_or(true)
+  observation_issuance_value(binding.issuance) is Some(_)
 }
 
 ///|
@@ -275,55 +211,6 @@ pub fn release_invocation_binding(binding : InvocationBinding) -> Bool {
   if !release_output(binding.output_use) {
     return false
   }
-  if binding.issuance is Some(issued) {
-    issued.uses -= 1
-  }
+  binding.issuance.uses -= 1
   true
-}
-
-///|
-/// Original opaque execution binding, while its output/issuance remains live.
-/// Definition is immutable admitted canonical DATA: a Journal read can admit
-/// the SAME Run bytes into a different allocation. That DATA cannot replace
-/// this execution's actual output use, original compiled owner or live issuance.
-/// No parser/hash/issuer runs here; the closed Effect transition separately
-/// requires its exact Request/Plan/captured DAG/admission/current originals.
-pub fn invocation_binding_matches_run(
-  binding : InvocationBinding,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-) -> Bool {
-  guard !binding.output_use.released &&
-    !binding.output_use.owner.reclaimed &&
-    binding.output_use.owner.run_binding is Some(original) &&
-    physical_equal(original.compiled, compiled) else {
-    return false
-  }
-  if !physical_equal(original.definition, definition) &&
-    (
-      @publication.publication_contract_name(original.definition) !=
-      "run_definition" ||
-      @publication.publication_contract_name(definition) != "run_definition" ||
-      @publication.publication_contract_identity(original.definition) !=
-      @publication.publication_contract_identity(definition) ||
-      @publication.publication_contract_json(original.definition) !=
-      @publication.publication_contract_json(definition)
-    ) {
-    return false
-  }
-  invocation_binding_available(binding) &&
-  invocation_binding_has_original_run(binding, original)
-}
-
-///|
-// Cheap post-callback fence over the SAME immutable execution binding. This
-// never caches availability or repeats admitted Definition wire comparison.
-fn invocation_binding_has_original_run(
-  binding : InvocationBinding,
-  original : ExecutionRunBinding,
-) -> Bool {
-  !binding.output_use.released &&
-  !binding.output_use.owner.reclaimed &&
-  binding.output_use.owner.run_binding is Some(current) &&
-  physical_equal(current, original)
 }

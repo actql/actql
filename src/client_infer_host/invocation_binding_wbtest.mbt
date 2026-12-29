@@ -82,9 +82,9 @@ fn invocation_fixture_observation(
     ]),
     "source_evidence_cids": Json::array([]),
     "data_policy_cid": root,
-    "consistency": Json::string("independent_snapshots"),
-    "capture_started_at": Json::string("2026-10-02T00:00:00.000Z"),
-    "capture_completed_at": Json::string("2026-10-02T00:00:00.000Z"),
+    "consistency": Json::string("no_external_sources"),
+    "capture_started_at": Json::null(),
+    "capture_completed_at": Json::null(),
     "replayability": Json::object({
       "materialized": Json::boolean(false),
       "availability_evidence_cids": Json::array([]),
@@ -103,7 +103,12 @@ fn invocation_fixture_observation(
         Json::string(@publication.run_evidence_value_identity(artifact)),
         root,
       ])
-    "source" => fields["source_evidence_cids"] = Json::array([root])
+    "source" => {
+      fields["source_evidence_cids"] = Json::array([root])
+      fields["consistency"] = Json::string("independent_snapshots")
+      fields["capture_started_at"] = Json::string("2026-10-02T00:00:00.000Z")
+      fields["capture_completed_at"] = Json::string("2026-10-02T00:00:00.000Z")
+    }
     "policy" =>
       fields["data_policy_cid"] = Json::string("sha256:" + "b".repeat(64))
     _ => ()
@@ -170,7 +175,7 @@ fn invocation_fixture_invocation(
 ///|
 // These fixtures verify Run/execution references only. Their external roots
 // do not attest to attempt adoption, accounting, authorization or Store sync.
-test "Infer invocation binding retains the exact Run output independently" {
+test "Infer Run output stays independently retained after canonical Definition readmission" {
   let calls = Ref(0)
   let active = failed_outcome_start(
     @model.Timeout,
@@ -192,17 +197,31 @@ test "Infer invocation binding retains the exact Run output independently" {
   let invocation = invocation_fixture_invocation(
     compiled, observation, capture, records,
   )
-  let binding = bind_invocation(
-    active,
-    compiled,
-    definition,
-    verified,
-    invocation,
-    invocation_fixture_policy_cid(),
-  ).unwrap()
-  // The actual execution/compiled binding supplies live provenance. Definition
-  // is canonical DATA, including a normal Journal's re-admitted allocation.
-  assert_true(invocation_binding_matches_run(binding, compiled, definition))
+  assert_true(
+    @model.model_observation_verification_matches(
+      verified,
+      active.model.unwrap(),
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @model.model_observation_verification_value(verified).unwrap(),
+      observation,
+    ),
+  )
+  let artifact = @publication_host.client_infer_call_scope_artifact(
+    active.call_scope.unwrap(),
+  )
+  assert_true(
+    @publication.model_invocation_matches(
+      @publication_host.client_compiled_run_template(compiled),
+      observation,
+      invocation,
+      [@publication.run_evidence_value_identity(artifact)],
+      invocation_fixture_policy_cid(),
+    ),
+  )
+  // Re-admitted canonical DATA does not replace the original live binding.
   let copied_definition = @publication.admit_publication_contract(
     "run_definition",
     @publication.publication_contract_json(definition),
@@ -211,20 +230,27 @@ test "Infer invocation binding retains the exact Run output independently" {
     100,
   ).unwrap()
   assert_false(physical_equal(definition, copied_definition))
+  bind_run(active, compiled, copied_definition).unwrap()
   assert_true(
-    invocation_binding_matches_run(binding, compiled, copied_definition),
+    physical_equal(active.run_binding.unwrap().definition, definition),
+  )
+  assert_true(
+    @publication_host.client_compiled_run_has_original_definition(
+      compiled, definition,
+    ),
+  )
+  assert_false(
+    @publication_host.client_compiled_run_has_original_definition(
+      compiled, copied_definition,
+    ),
   )
   let (foreign_compiled, foreign_definition) = invocation_fixture_compiled(
     active,
     alternate_plan=true,
     run_id="other-run",
   )
-  assert_false(
-    invocation_binding_matches_run(binding, foreign_compiled, definition),
-  )
-  assert_false(
-    invocation_binding_matches_run(binding, compiled, foreign_definition),
-  )
+  assert_true(bind_run(active, foreign_compiled, definition) is Err(ForeignRun))
+  assert_true(bind_run(active, compiled, foreign_definition) is Err(ForeignRun))
   let changed = @publication.publication_contract_json(definition).replace(
     old="infer-run",
     new="changed-run",
@@ -235,8 +261,9 @@ test "Infer invocation binding retains the exact Run output independently" {
     )
     is Err(@publication.IdentityMismatch),
   )
+  let original = acquire_output(active).unwrap()
   let consumer = acquire_output(active).unwrap()
-  let completed = invocation_binding_output(binding).unwrap()
+  let completed = output(original).unwrap()
   assert_eq(@relation.completed_row_count(completed), 2)
   assert_true(
     @relation.completed_cell(completed, 0, 0) is Some(@relation.Text("a")),
@@ -252,27 +279,12 @@ test "Infer invocation binding retains the exact Run output independently" {
   assert_true(
     @relation.completed_cell(completed, 1, 1) is Some(@relation.Text("ok")),
   )
-  assert_true(
-    physical_equal(
-      invocation_binding_observation(binding).unwrap(),
-      observation,
-    ),
-  )
-  assert_true(
-    physical_equal(invocation_binding_invocation(binding).unwrap(), invocation),
-  )
   assert_true(@model.cleanup_model_observation_verification(verified).unwrap())
   assert_true(@model.release_verified_model_capture(capture))
-  assert_true(!cleanup(active).unwrap())
-  assert_true(release_invocation_binding(binding))
-  assert_false(invocation_binding_matches_run(binding, compiled, definition))
-  assert_false(
-    invocation_binding_matches_run(binding, compiled, copied_definition),
-  )
-  assert_true(!release_invocation_binding(binding))
-  assert_true(invocation_binding_output(binding) is None)
-  assert_true(invocation_binding_observation(binding) is None)
-  assert_true(invocation_binding_invocation(binding) is None)
+  assert_false(cleanup(active).unwrap())
+  assert_true(release_output(original))
+  assert_false(release_output(original))
+  assert_true(output(original) is None)
   assert_true(output(consumer) is Some(_))
   assert_true(!cleanup(active).unwrap())
   assert_true(release_output(consumer))
@@ -281,7 +293,7 @@ test "Infer invocation binding retains the exact Run output independently" {
 }
 
 ///|
-test "Infer invocation binding refuses substituted Run plan and execution owners" {
+test "Infer observation verification refuses unfinished or foreign execution owners" {
   let calls = Ref(0)
   let active = failed_outcome_start(@model.Timeout, calls)
   let (compiled, definition) = invocation_fixture_compiled(active)
@@ -295,20 +307,13 @@ test "Infer invocation binding refuses substituted Run plan and execution owners
     records,
     observation_verification_limits(),
   ).unwrap()
-  let invocation = invocation_fixture_invocation(
-    compiled, observation, capture, records,
-  )
-  assert_true(
-    bind_invocation(
-      active,
-      compiled,
-      definition,
+  assert_false(
+    @model.model_observation_verification_matches(
       unverified,
-      invocation,
-      invocation_fixture_policy_cid(),
-    )
-    is Err(UnverifiedSlots),
+      active.model.unwrap(),
+    ),
   )
+  assert_true(@model.model_observation_verification_value(unverified) is None)
   assert_true(@model.cancel_model_observation_verification(unverified))
   assert_true(
     @model.advance_model_observation_verification(unverified, 1)
@@ -323,44 +328,36 @@ test "Infer invocation binding refuses substituted Run plan and execution owners
     alternate_plan=true,
   )
   assert_true(
-    bind_invocation(
-      active,
-      another_plan,
-      another_definition,
-      verified,
-      invocation,
-      invocation_fixture_policy_cid(),
-    )
-    is Err(ForeignRun),
+    bind_run(active, another_plan, another_definition) is Err(ForeignRun),
   )
   let another = failed_outcome_start(@model.Timeout, calls)
   let (foreign, foreign_definition) = invocation_fixture_compiled(another)
-  assert_true(
-    bind_invocation(
-      active,
-      foreign,
-      foreign_definition,
-      verified,
-      invocation,
-      invocation_fixture_policy_cid(),
-    )
-    is Err(ForeignRun),
-  )
+  assert_true(bind_run(active, foreign, foreign_definition) is Err(ForeignRun))
   assert_true(fixture_finish(another) is Complete(_, ..))
   let other_capture = acquire_capture(another).unwrap()
   let other_verified = invocation_fixture_verification(
     other_capture, observation, records,
   )
   assert_true(
-    bind_invocation(
-      active,
-      compiled,
-      definition,
+    @model.model_observation_verification_matches(
+      verified,
+      active.model.unwrap(),
+    ),
+  )
+  assert_true(
+    @model.model_observation_verification_matches(
       other_verified,
-      invocation,
-      invocation_fixture_policy_cid(),
-    )
-    is Err(UnverifiedSlots),
+      another.model.unwrap(),
+    ),
+  )
+  assert_false(
+    @model.model_observation_verification_matches(
+      other_verified,
+      active.model.unwrap(),
+    ),
+  )
+  assert_true(
+    physical_equal(active.run_binding.unwrap().definition, definition),
   )
   assert_eq(active.output_uses, 0)
   assert_true(
@@ -375,7 +372,7 @@ test "Infer invocation binding refuses substituted Run plan and execution owners
 }
 
 ///|
-test "Infer invocation binding checks actual input policy and observation references" {
+test "saved Infer scope and terminal publication check original input policy and observation references" {
   let calls = Ref(0)
   let active = failed_outcome_start(@model.Timeout, calls)
   let (compiled, definition) = invocation_fixture_compiled(active)
@@ -385,6 +382,26 @@ test "Infer invocation binding checks actual input policy and observation refere
   let original = invocation_fixture_observation(active, compiled, records)
   let original_invocation = invocation_fixture_invocation(
     compiled, original, capture, records,
+  )
+  let scope = active.call_scope.unwrap()
+  let admission = @publication_host.client_compiled_run_admission(compiled)
+  let template = @publication_host.client_compiled_run_template(compiled)
+  let inputs = [
+    @publication.run_evidence_value_identity(
+      @publication_host.client_infer_call_scope_artifact(scope),
+    ),
+  ]
+  let policy = invocation_fixture_policy_cid()
+  assert_true(
+    @publication_host.check_client_infer_saved_observation_scope(
+      scope, admission, definition, original, compiled,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @publication.model_invocation_matches(
+      template, original, original_invocation, inputs, policy,
+    ),
   )
   for
     (changed, field) in [
@@ -400,45 +417,29 @@ test "Infer invocation binding checks actual input policy and observation refere
       records,
       changed~,
     )
-    let verified = invocation_fixture_verification(
-      capture, observation, records,
-    )
-    let invocation = invocation_fixture_invocation(
-      compiled, observation, capture, records,
-    )
-    guard bind_invocation(
-        active,
-        compiled,
-        definition,
-        verified,
-        invocation,
-        invocation_fixture_policy_cid(),
+    guard @publication_host.check_client_infer_saved_observation_scope(
+        scope, admission, definition, observation, compiled,
       )
-      is Err(Evidence(@publication.RunEvidenceReferenceMismatch(actual))) else {
+      is Err(@publication.RunEvidenceReferenceMismatch(actual)) else {
       abort("the changed observation must fail with its exact typed cause")
     }
     assert_eq(actual, field)
-    assert_true(
-      bind_invocation(
-        active,
-        compiled,
-        definition,
-        verified,
-        original_invocation,
-        invocation_fixture_policy_cid(),
-      )
-      is Err(
-        Evidence(
-          @publication.RunEvidenceReferenceMismatch(
-            "invocation.observation_set_cid",
-          ),
-        ),
+    let invocation = invocation_fixture_invocation(
+      compiled, observation, capture, records,
+    )
+    assert_false(
+      @publication.model_invocation_matches(
+        template, observation, invocation, inputs, policy,
+      ),
+    )
+    // The original observation, template, input and policy still match. Only
+    // the supplied Invocation refers to the other observation.
+    assert_false(
+      @publication.model_invocation_matches(
+        template, original, invocation, inputs, policy,
       ),
     )
     assert_eq(active.output_uses, 0)
-    assert_true(
-      @model.cleanup_model_observation_verification(verified).unwrap(),
-    )
   }
   assert_true(@model.release_verified_model_capture(capture))
   assert_true(cleanup(active).unwrap())
@@ -477,27 +478,8 @@ test "an Infer execution cannot acquire a Run retrospectively or switch Runs" {
   assert_true(
     bind_run(late, late_compiled, late_definition) is Err(IncompleteExecution),
   )
-  let capture = acquire_capture(late).unwrap()
-  let records = [observation_failure_record(capture, 0)]
-  let observation = invocation_fixture_observation(late, late_compiled, records)
-  let verified = invocation_fixture_verification(capture, observation, records)
-  let invocation = invocation_fixture_invocation(
-    late_compiled, observation, capture, records,
-  )
-  assert_true(
-    bind_invocation(
-      late,
-      late_compiled,
-      late_definition,
-      verified,
-      invocation,
-      invocation_fixture_policy_cid(),
-    )
-    is Err(ForeignRun),
-  )
+  assert_true(late.run_binding is None)
   assert_eq(late.output_uses, 0)
-  assert_true(@model.cleanup_model_observation_verification(verified).unwrap())
-  assert_true(@model.release_verified_model_capture(capture))
   assert_true(cleanup(late).unwrap())
   assert_eq(calls.val, 2)
 }
@@ -511,27 +493,36 @@ test "zero-key Infer keeps an explicit empty slot inventory at the Run boundary"
   let capture = acquire_capture(active).unwrap()
   let records : Array[@publication.RunEvidenceValue] = []
   let observation = invocation_fixture_observation(active, compiled, records)
-  let verified = invocation_fixture_verification(capture, observation, records)
   let invocation = invocation_fixture_invocation(
     compiled, observation, capture, records,
   )
-  let binding = bind_invocation(
-    active,
-    compiled,
-    definition,
-    verified,
-    invocation,
-    invocation_fixture_policy_cid(),
-  ).unwrap()
-  assert_eq(@publication.model_observation_slot_count(observation), Some(0))
-  assert_eq(
-    @relation.completed_row_count(invocation_binding_output(binding).unwrap()),
-    0,
+  let scope = active.call_scope.unwrap()
+  let artifact = @publication_host.client_infer_call_scope_artifact(scope)
+  assert_true(
+    @publication_host.check_client_infer_saved_observation_scope(
+      scope,
+      @publication_host.client_compiled_run_admission(compiled),
+      definition,
+      observation,
+      compiled,
+    )
+    is Ok(_),
   )
-  assert_true(@model.cleanup_model_observation_verification(verified).unwrap())
+  assert_true(
+    @publication.model_invocation_matches(
+      @publication_host.client_compiled_run_template(compiled),
+      observation,
+      invocation,
+      [@publication.run_evidence_value_identity(artifact)],
+      invocation_fixture_policy_cid(),
+    ),
+  )
+  let held = acquire_output(active).unwrap()
+  assert_eq(@publication.model_observation_slot_count(observation), Some(0))
+  assert_eq(@relation.completed_row_count(output(held).unwrap()), 0)
   assert_true(@model.release_verified_model_capture(capture))
-  assert_true(!cleanup(active).unwrap())
-  assert_true(release_invocation_binding(binding))
+  assert_false(cleanup(active).unwrap())
+  assert_true(release_output(held))
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 0)
 }

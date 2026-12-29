@@ -1271,5 +1271,5 @@ pub fn bind_issued_invocation(
     return Err(IncompleteExecution)
   }
   issued.uses += 1
-  Ok({ output_use, observation, invocation, issuance: Some(issued), })
+  Ok({ output_use, observation, invocation, issuance: issued, })
 }
