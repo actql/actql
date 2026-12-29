@@ -3718,10 +3718,11 @@ pub(all) enum NativeLocalModelSelectedFiles {
   RegisteredModelFiles(String, String)
 }
 
-pub(all) enum NativeLocalModelSource {
-  DeclaredModelSource(NativeLocalDeclaredFileSources)
-  ResidentModelSource(NativeLocalResidentSourceSettingsOriginal)
-  SiteModelSource(@connector_read.InstalledSource[NativeLocalSiteProfile, NativeLocalSiteReadRequest, NativeLocalSiteReadOutcome, NativeLocalSiteKeyedRequest, NativeLocalSiteKeyedOutcome, @client_source_publication.AdoptedPublishedStoreReference])
+pub struct NativeLocalModelSource {
+  declarations : NativeLocalDeclaredFileSources?
+  resident : NativeLocalResidentSourceSettingsOriginal?
+  site : @connector_read.InstalledSource[NativeLocalSiteProfile, NativeLocalSiteReadRequest, NativeLocalSiteReadOutcome, NativeLocalSiteKeyedRequest, NativeLocalSiteKeyedOutcome, @client_source_publication.AdoptedPublishedStoreReference]?
+  // private fields
 }
 
 type NativeLocalObservedRunState

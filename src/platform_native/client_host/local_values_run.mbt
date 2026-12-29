@@ -998,10 +998,11 @@ pub enum NativeLocalInstalledPureInputs {
 }
 
 ///|
-pub(all) enum NativeLocalModelSource {
-  DeclaredModelSource(NativeLocalDeclaredFileSources)
-  ResidentModelSource(NativeLocalResidentSourceSettingsOriginal)
-  SiteModelSource(NativeLocalSiteSources)
+pub struct NativeLocalModelSource {
+  declarations : NativeLocalDeclaredFileSources?
+  resident : NativeLocalResidentSourceSettingsOriginal?
+  site : NativeLocalSiteSources?
+  priv project : NativeLocalSiteSources?
 }
 
 ///|
@@ -1027,43 +1028,53 @@ pub enum NativeLocalInstalledPureInputsIssue {
 }
 
 ///|
-/// This identifies the original approval environment, not a physical reader.
-/// Each occurrence still resolves its own contract on the Request.
-fn installed_model_approval_binding(
+/// Match each checked View in the same order as the installed reader.
+fn select_installed_model_inputs(
   prepared : @host.PreparedClientProgram,
   file : NativeLocalDeclaredFileSources?,
+  project : NativeLocalSiteSources?,
   site : NativeLocalSiteSources?,
   installed : NativeLocalInstalledSources?,
 ) -> NativeLocalModelSource? {
-  if site is Some(original) &&
-    installed_site_supplies_model_input(original, prepared) {
-    return Some(SiteModelSource(original))
-  }
-  if file is Some(declarations) &&
-    installed_site_supplies_model_input(
-      declarations.site_rows(),
-      prepared,
-      every=true,
-    ) {
-    return Some(DeclaredModelSource(declarations))
-  }
-  if installed is Some(selected) {
-    for source in selected.originals {
-      if source.profile is EngineProfile(original) &&
-        checked_direct_inputs_match(
-          prepared,
-          (reference, cid) => {
-            installed_engine_binding(original.settings.sources, reference)
-            is Some(binding) &&
-            binding.source_contract_cid == cid
-          },
-          every=false,
-        ) {
-        return Some(ResidentModelSource(original))
+  let declared = file.map(source => source.site_rows())
+  let resident = installed.bind(source => source.resident())
+  let selected : Ref[NativeLocalModelSource] = Ref({
+    declarations: None,
+    resident: None,
+    site: None,
+    project: None,
+  })
+  guard checked_direct_inputs_match(
+    prepared,
+    (reference, cid) => {
+      if declared is Some(port) &&
+        installed_site_checked_profile(port, reference, cid) is Some(_) {
+        selected.val = { ..selected.val, declarations: file, }
+        true
+      } else if project is Some(port) &&
+        installed_site_checked_profile(port, reference, cid) is Some(_) {
+        selected.val = { ..selected.val, project, }
+        true
+      } else if site is Some(port) &&
+        installed_site_checked_profile(port, reference, cid) is Some(_) {
+        selected.val = { ..selected.val, site, }
+        true
+      } else if resident is Some(original) &&
+        installed_engine_binding(original.settings.sources, reference)
+        is Some(binding) &&
+        binding.source_contract_cid == cid {
+        selected.val = { ..selected.val, resident, }
+        true
+      } else {
+        false
       }
-    }
+    },
+    every=true,
+    direct_only=true,
+  ) else {
+    return None
   }
-  None
+  Some(selected.val)
 }
 
 ///|
@@ -1113,15 +1124,13 @@ fn select_native_local_source_inputs(
         })
         return Some(Sources(normalization, selected))
       }
-      if project.project_file_selection is Some(_) &&
-        project.project_site is Some(original) &&
-        installed_site_supplies_model_input(original, prepared, every=true) {
-        return Some(Model(Some(SiteModelSource(original))))
-      }
-      return installed_model_approval_binding(prepared, file, site, installed).map(binding => {
-          Model(Some(binding))
-        },
-      )
+      return select_installed_model_inputs(
+        prepared,
+        file,
+        project.project_site,
+        site,
+        installed,
+      ).map(inputs => Model(Some(inputs)))
     }
   }
   if !model &&

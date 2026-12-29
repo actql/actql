@@ -557,7 +557,7 @@ pub fn NativeLocalFileRun::selected_project_model_source(
   self : Self,
   source : NativeLocalModelSource?,
 ) -> String? {
-  guard source is Some(SiteModelSource(site)) &&
+  guard source is Some({ project: Some(site), .. }) &&
     self.project_site is Some(original) &&
     physical_equal(original, site) else {
     return None
@@ -573,7 +573,7 @@ pub fn NativeLocalFileRun::model_approval_environment(
   source : NativeLocalModelSource?,
   environment : @checked.CheckEnvironment,
 ) -> @checked.CheckEnvironment {
-  if source is Some(DeclaredModelSource(_)) {
+  if source is Some({ declarations: Some(_), site: None, .. }) {
     self.declared_model_environment.unwrap_or(environment)
   } else {
     environment

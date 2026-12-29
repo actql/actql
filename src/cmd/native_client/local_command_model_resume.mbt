@@ -496,14 +496,13 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                       settings, authorization, environment, source,
                     )
                   })
-                None if configuration.sources.https_site() is Some(_) &&
-                  configuration.sources.resident() is None =>
+                None if settings.source_file is Some(_) =>
                   prepare_environment(environment).bind(environment => {
                     capture.selected_source_model_approval_in_original_read(
                       settings, authorization, environment,
                     )
                   })
-                None if settings.source_file is None =>
+                None =>
                   self
                   .prepare_model_resume_file_environment(
                     capture,
@@ -531,10 +530,6 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                       settings, authorization, environment,
                     )
                   })
-                None =>
-                  capture.source_free_model_approval_in_original_read(
-                    settings, authorization, environment,
-                  )
               }
             }
             approval.map_err(_ => {

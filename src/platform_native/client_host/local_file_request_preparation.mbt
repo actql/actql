@@ -384,21 +384,14 @@ pub fn NativeLocalFileRun::model_request_readers(
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> Result[NativeLocalRequestSourceReaders?, NativeLocalAdoptionIssue] {
   guard source is Some(binding) else { return Ok(None) }
-  let site = match binding {
-    SiteModelSource(selected) => Some(selected)
-    _ => None
-  }
-  let declarations = match binding {
-    DeclaredModelSource(files) => Some(files)
-    _ => self.declared_sources()
-  }
+  let adopted = adopted.filter(_ => binding.resident is Some(_))
   Ok(
     Some(
       self.request_source_readers(
         adopted,
         journal,
-        site,
-        declarations~,
+        binding.site,
+        declarations=binding.declarations,
         cooperative~,
       ),
     ),
@@ -1124,8 +1117,16 @@ fn native_local_whole_file_inputs(
 }
 
 ///|
-fn NativeLocalModelSource::requires_whole_input(self : Self) -> Bool {
-  self is (ResidentModelSource(_) | SiteModelSource(_))
+fn NativeLocalModelSource::requires_whole_input(
+  self : Self,
+  reference : String,
+  contract_cid : String,
+) -> Bool {
+  // A declared File keeps its ordinary checked route. Model capture from
+  // Project, Site, and resident providers uses their complete-input original.
+  !(self.declarations is Some(file) &&
+  installed_site_checked_profile(file.site_rows(), reference, contract_cid)
+  is Some(_))
 }
 
 ///|
@@ -1215,12 +1216,15 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     parent,
     input,
     request,
-    whole_model=source.requires_whole_input(),
+    select_whole=Some((reference, cid) => {
+      source.requires_whole_input(reference, cid)
+    }),
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))
   }
   let (occurrences, originals) = direct
-  if originals.is_empty() {
+  if originals.length() !=
+    @host.client_direct_acquisition_occurrence_count(occurrences) {
     return Err(ModelFileSourceMissing)
   }
   guard readers is Some(readers) else { return Err(ModelFileSourceMissing) }

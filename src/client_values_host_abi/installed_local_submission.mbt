@@ -1797,7 +1797,7 @@ async fn InstalledLocalSubmission::run_computation(
       inputs,
       special~,
       resident_model_source=selected
-        is Some(Model(Some(ResidentModelSource(_)))),
+        is Some(Model(Some({ resident: Some(_), .. }))),
       values_yield_turn=Some(yield_turn),
       observe_values_failure=owner.run_observer.bind(observer => {
         observer.values_failure()
