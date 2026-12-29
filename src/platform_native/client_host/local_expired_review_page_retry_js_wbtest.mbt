@@ -24,7 +24,7 @@ extern "js" fn observe_expired_review_scan_for_test(
 fn[T] with_expired_review_store_for_test(
   capture : NativeLocalJournalCapture,
   authority : String,
-  use_store : (@publication_store.Store) -> T raise,
+  use_store : (@publication_store.Store, NativeLocalStoreOperation) -> T raise,
 ) -> T raise {
   let runtime = local_runtime_empty(None)
   runtime.ready = true
@@ -75,7 +75,7 @@ fn[T] with_expired_review_store_for_test(
     })
     .unwrap()
   defer assert_true(store.close().unwrap())
-  use_store(store)
+  use_store(store, route)
 }
 
 ///|
@@ -112,7 +112,7 @@ fn recover_expired_review_page_for_test(
   authority : String,
   refused : String,
 ) -> Array[String] raise {
-  with_expired_review_store_for_test(capture, authority, store => {
+  with_expired_review_store_for_test(capture, authority, (store, _) => {
     scan_expired_review_page_for_test(capture, store, refused, 10000L, false)
   })
 }
@@ -533,7 +533,7 @@ test "submission review maintenance does not advance the connection recovery cur
         .unwrap()
         |> ignore
       }
-      with_expired_review_store_for_test(capture, authority, store => {
+      with_expired_review_store_for_test(capture, authority, (store, _) => {
         let (checkpoint, locator, delete_at) = seed_answered_review_for_expiry_test(
           capture, store, authority,
         )
@@ -786,4 +786,69 @@ test "failed Model Source retirement requires an empty original scope" {
   assert_true(no_entry(selected).unwrap())
   assert_false(no_entry(sibling).unwrap())
   database.close_checked().unwrap()
+}
+
+///|
+#cfg(target="js")
+test "saved approval Journal returns its exact loan before exposing the checkpoint read" {
+  for refuse_return in [false, true] {
+    let (parent, _, _) = product_staging_test_roots()
+    let authority = "sha256:" + "1".repeat(64)
+    let filesystem = @node_filesystem.node_local_filesystem()
+    let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+    defer crypto.close_checked().unwrap()
+    exercise_initial_recovery_open(
+      parent + "/sdk-installation",
+      parent,
+      filesystem,
+      @local_journal.open_host_journal,
+      (opened, capture, _, _) => {
+        assert_true(opened is Ok(None))
+        let capture = capture.unwrap()
+        let database = capture.original_host().unwrap().database
+        with_expired_review_store_for_test(capture, authority, (store, route) => {
+          let (_, locator, _) = seed_answered_review_for_expiry_test(
+            capture, store, authority,
+          )
+          let index_table = "client_checkpoint_id_index"
+          let before = database.read(index_table, locator).unwrap()
+          let observed = Ref(None)
+          let returned = Ref(None)
+          let published = capture.with_original_read(_ => {
+            let access = route
+              .begin_captured_journal_read()
+              .unwrap()
+              .read_access()
+            let row = access.read(index_table, locator).unwrap()
+            observed.val = Some((row.revision, row.body))
+            if refuse_return {
+              // Inject the original Read failure at the return boundary,
+              // after SQLite has completed the same checkpoint lookup.
+              capture.read_operation_issue = Some(OriginalResourceScopePending)
+            }
+            let result = route.finish_captured_journal_read()
+            returned.val = Some(result)
+            result.map(_ => (row.revision, row.body))
+          })
+          let original = (before.revision, before.body)
+          assert_eq(observed.val, Some(original))
+          if refuse_return {
+            assert_true(published is Err(OriginalResourceScopePending))
+            assert_true(returned.val is Some(Err(StoreOperationUnavailable)))
+            assert_true(route.pending_scope().unwrap())
+            assert_true(route.begin_captured_journal_read() is Err(_))
+            route.retry_scope_cleanup().unwrap()
+          } else {
+            assert_eq(published.unwrap().unwrap(), original)
+          }
+          assert_false(route.pending_scope().unwrap())
+          route.retry_scope_cleanup().unwrap()
+          assert_false(route.pending_scope().unwrap())
+          let after = database.read(index_table, locator).unwrap()
+          assert_eq((after.revision, after.body), original)
+        })
+      },
+      crypto~,
+    )
+  }
 }
