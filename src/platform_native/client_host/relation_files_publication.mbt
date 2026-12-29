@@ -218,23 +218,18 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
           return Err(Configuration)
         }
         let bounds = @rows.row_query_acquisition_completion_limits(acquisition)
-        let wire = bounds.retention.measurement
+        guard @local.client_adopted_source_transfer_export_limits(
+            input,
+            acquisition,
+            bounds.retention.retained_wire_bytes,
+            @execution_query.CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES,
+          )
+          is Ok(export_limits) else {
+          return Err(Configuration)
+        }
         (
           @rows.row_acquisition_requirement(acquisition),
-          {
-            ..result_limits,
-            max_rows: @rows.row_acquisition_max_rows(acquisition),
-            values: bounds.execution.rows.output_values,
-            payload_wire: wire,
-            logical_wire: wire,
-            schema: {
-              max_fields: wire.max_columns,
-              max_bytes: wire.max_bytes,
-              max_nodes: wire.max_nodes,
-              max_depth: wire.max_depth,
-            },
-            max_batch_bytes: wire.max_bytes,
-          },
+          export_limits,
           (identity, logical, policy) => {
             @rows.issue_row_source_evidence(
               acquisition, row, identity, logical, scope, policy, completed,

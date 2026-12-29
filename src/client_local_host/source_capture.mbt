@@ -200,7 +200,7 @@ pub fn client_source_capture_schema_columns(
 
 ///|
 /// Borrow the registered capture's already admitted envelope for a Site
-/// Transfer. A later Result projection cannot change the Source's columns.
+/// Transfer or identity scan. Result projection cannot change Source columns.
 pub fn client_adopted_source_transfer_export_limits(
   source : @query.CapturedInputSource,
   acquisition : @row_source_host.RowAcquisition,
@@ -215,7 +215,7 @@ pub fn client_adopted_source_transfer_export_limits(
     is Some(columns) else {
     return Err(BindingMismatch)
   }
-  guard @query.captured_source_row_count(source) is Some(row_count) else {
+  guard @query.captured_source_statistics(source) is Some(stats) else {
     return Err(CustodyUnavailable)
   }
   let original = @row_source_host.row_query_acquisition_completion_limits(
@@ -228,11 +228,14 @@ pub fn client_adopted_source_transfer_export_limits(
   )
   // Logical Relation framing adds three nodes and two levels to row wire.
   // The underlying row/value limits still come from the checked acquisition.
+  // Each emitted node takes at least one canonical byte. Size the writers
+  // from this live capture, even when the acquisition ceiling saturates.
+  let nodes = Int32::min(stats.canonical_wire_bytes, measured.max_nodes)
   let wire = {
     ..measured,
     max_columns: columns,
     max_bytes: Int32::min(bytes, measured.max_bytes),
-    max_nodes: Int32::min(bytes, measured.max_nodes),
+    max_nodes: Int32::min(bytes, nodes),
   }
   guard wire.max_bytes > 0 &&
     max_batch_bytes > 0 &&
@@ -245,7 +248,7 @@ pub fn client_adopted_source_transfer_export_limits(
     max_result_mapping_work: 0,
     max_result_order_work: 0,
     max_result_workspace_entries: 0,
-    max_rows: row_count,
+    max_rows: stats.rows,
     values: original.execution.rows.output_values,
     payload_wire: wire,
     logical_wire: {

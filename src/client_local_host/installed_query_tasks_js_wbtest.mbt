@@ -2155,6 +2155,44 @@ test "File Query streams the declared placement document before residual and ret
   assert_eq(@execution.supplied_relation_read_row_count(read), 18000)
   let source = @row_source_host.row_capture_source(capture).unwrap()
   assert_eq(@query.captured_source_row_count(source), Some(18000))
+  let bounds = @row_source_host.row_query_acquisition_completion_limits(
+    acquisition,
+  )
+  let limits = client_adopted_source_transfer_export_limits(
+    source,
+    acquisition,
+    bounds.retention.retained_wire_bytes,
+    @query.CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES,
+  ).unwrap()
+  assert_eq(limits.max_rows, 18000)
+  let slots = @query.captured_source_cell_identity_workspace_slots(
+    source,
+    limits.values,
+    limits.payload_wire,
+    limits.logical_wire,
+  ).unwrap()
+  let scan = @query.start_captured_source_cell_identity(
+    source,
+    limits.max_rows,
+    limits.values,
+    limits.payload_wire,
+    limits.logical_wire,
+    limits.schema,
+    limits.values.max_work,
+    slots,
+    limits.max_batch_bytes,
+  ).unwrap()
+  @query.drive_captured_source_cell_identity(
+    scan,
+    _ => Ok(()),
+    () => "capacity",
+    _ => "identity",
+  ).unwrap()
+  let identity = @query.finish_captured_source_cell_identity(scan).unwrap()
+  assert_eq(@query.captured_source_relation_row_count(identity), 18000)
+  assert_true(
+    @query.captured_source_relation_identity_matches_source(identity, source),
+  )
   let columns = @row_source_host.row_acquisition_columns(acquisition)
   let id = columns.search("id").unwrap()
   let key = columns.search("key").unwrap()
