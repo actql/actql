@@ -692,6 +692,11 @@ test "original Source response refusal gives the command the saved diagnostic" {
       "Source read exceeded its response capacity",
     ),
     (
+      HttpCredentialDenied,
+      "ACTQL_E_SOURCE_CREDENTIAL_DENIED",
+      "The Source read credential was refused",
+    ),
+    (
       HttpProviderQuotaExhausted,
       "ACTQL_E_UNPUBLISHED_RUN",
       "The Source provider's request quota is exhausted",
@@ -707,7 +712,6 @@ test "original Source response refusal gives the command the saved diagnostic" {
   let other_site_failures : Array[NativeLocalSourceReadFailure] = [
     AccountDenied,
     DelegationUnavailable,
-    HttpCredentialDenied,
     HttpIdentityMismatch,
     HttpAsyncQueryUnresolved,
     SourceUnavailable,

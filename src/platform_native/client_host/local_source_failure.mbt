@@ -66,13 +66,12 @@ fn site_read_work_issue(
   match failure {
     Some(FileFilesystem(issue)) => RelationFile(Filesystem(issue))
     Some(FileResponse(issue)) => RelationFile(issue)
-    // Missing or untrusted evidence and authority failures retain their
+    // Missing or untrusted evidence and Account refusals retain their
     // existing command classification.
     None
     | Some(
       AccountDenied
       | DelegationUnavailable
-      | HttpCredentialDenied
       | HttpIdentityMismatch
       | HttpAsyncQueryUnresolved
       | SourceUnavailable,
