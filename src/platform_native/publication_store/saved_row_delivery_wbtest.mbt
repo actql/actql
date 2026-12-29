@@ -13,11 +13,18 @@ test "saved JSONL workspace covers dense nested values and long text without a n
     ] {
     let row = "{\"v\":" + value + "}"
     let size = @utf8.encode(row).length()
-    let nodes = saved_jsonl_row_node_bound(size)
-    assert_true(
-      @local.result_read_row_cost(size, nodes).unwrap() <
-      @local.result_read_row_cost(size, size).unwrap(),
-    )
+    let limits : @source.ParseLimits = {
+      max_input_bytes: size + 1,
+      max_nodes: size + 1,
+      max_depth: 64,
+    }
+    let (shape, _) = @source.preflight_json_source_with_width(
+      row,
+      limits,
+      data_keys=true,
+    ).unwrap()
+    assert_true(shape.node_upper < size)
+    assert_true(@local.saved_jsonl_observed_row_cost(shape, limits) is Some(_))
     let serializer = @publication.prepare_result_delivery_serializer(
       "jsonl",
       schema,
@@ -25,7 +32,7 @@ test "saved JSONL workspace covers dense nested values and long text without a n
       size + 1,
       8192,
       64,
-      row_nodes=Some(nodes),
+      row_nodes=Some(limits.max_nodes),
     ).unwrap()
     @publication.begin_result_delivery(serializer).unwrap() |> ignore
     assert_eq(

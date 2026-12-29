@@ -1294,9 +1294,17 @@ struct PayloadDelivery {
 }
 
 ///|
+priv enum PayloadDeliveryReadBudget {
+  DeclaredRowNodes(Int32)
+  ObservedJsonl(@source.ParseLimits, Int32)
+}
+
+///|
 priv struct PayloadDeliveryReadWorkspace {
-  nodes : Int32?
+  budget : PayloadDeliveryReadBudget
   mut row_bytes : Int32
+  mut funded_peak : Int64
+  mut funded_span : Int64
 }
 
 ///|
@@ -5088,15 +5096,6 @@ fn Store::prepare_result_read_workspace_in_scope(
 }
 
 ///|
-/// A complete JSON value with N value nodes needs at least 2N-1 bytes.
-/// A scalar needs one. A container adds two brackets and a comma between
-/// children; object keys only add bytes. The framer supplies complete rows
-/// to the decoder, even when the backing grows across multiple chunks.
-fn saved_jsonl_row_node_bound(bytes : Int32) -> Int32 {
-  1 + bytes / 2
-}
-
-///|
 fn Store::open_payload_delivery_in_scope(
   self : Store,
   store_read : @sqlite.NativeStoreRead,
@@ -5181,16 +5180,20 @@ fn Store::open_payload_delivery_in_scope(
   } else {
     input_chunk_bytes
   }
+  let initial_row = row_bound.to_int()
+  let initial_nodes = if row_nodes_from_wire {
+    // A complete value of N nodes uses at least 2N-1 bytes. The initial
+    // frame can use this existing admission without scanning its small rows.
+    Int32::max(max_nodes, 1 + initial_row / 2)
+  } else {
+    max_nodes
+  }
   match
     self.prepare_result_read_workspace_in_scope(
-      row_bound.to_int(),
+      initial_row,
       workspace_frame,
       schema_units.to_int(),
-      if row_nodes_from_wire {
-        Int32::max(max_nodes, saved_jsonl_row_node_bound(row_bound.to_int()))
-      } else {
-        max_nodes
-      },
+      initial_nodes,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -5251,12 +5254,21 @@ fn Store::open_payload_delivery_in_scope(
     serializer,
     read_workspace: if incremental {
       Some({
-        nodes: if row_nodes_from_wire {
-          None
+        budget: if row_nodes_from_wire {
+          ObservedJsonl(
+            {
+              max_input_bytes: max_row_bytes,
+              max_nodes: max_row_bytes,
+              max_depth,
+            },
+            initial_row,
+          )
         } else {
-          Some(max_nodes)
+          DeclaredRowNodes(max_nodes)
         },
-        row_bytes: row_bound.to_int(),
+        row_bytes: initial_row,
+        funded_peak: 0L,
+        funded_span: 0L,
       })
     } else {
       None
@@ -5479,9 +5491,13 @@ fn fill_delivery_pending(
       SavedText(serializer) =>
         stream.rows.drive_result_delivery_rows(
           row => {
-            delivery(
-              @publication.next_result_delivery_row_bytes(serializer, row),
-            )
+            stream
+            .fund_observed_jsonl_row(row)
+            .bind(_ => {
+              delivery(
+                @publication.next_result_delivery_row_bytes(serializer, row),
+              )
+            })
           },
           finish,
         )
@@ -5535,6 +5551,100 @@ fn fill_delivery_pending(
 }
 
 ///|
+/// Hold the raw framer, complete row wires from this frame, and one serial
+/// constructor peak on the same Read. The existing physical callback takes
+/// the peak over prior preparations, without retaining a finished phase.
+fn PayloadDelivery::fund_saved_jsonl_peak(
+  self : PayloadDelivery,
+  workspace : PayloadDeliveryReadWorkspace,
+  row : Int32,
+  additional : Int64,
+  byte_span : Int64,
+  nodes : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let store = self.reader.store
+  guard store.operation_original is Some(original) &&
+    @local.result_read_frame_cost(row, self.input_chunk_bytes) is Some(frame) &&
+    @execution.checked_preparation_add_product(frame, additional, 1L)
+    is Some(peak) &&
+    @resources.managed_text_reference_placement(
+      4L * (Int64::max(row.to_int64(), byte_span) + 1L),
+      reference_slots=2L *
+        (Int32::max(nodes, self.input_chunk_bytes).to_int64() + 1L),
+    )
+    is Some(text_span) else {
+    return Err(InvalidConfiguration)
+  }
+  let span = Int64::max(
+    text_span,
+    @resources.managed_byte_buffer_placement(byte_span + 1L),
+  )
+  if peak <= workspace.funded_peak && span <= workspace.funded_span {
+    return Ok(())
+  }
+  original
+  .prepare_publication_construction(peak, peak, span, false)
+  .map_err(issue => Database(issue))
+  .bind(_ => {
+    require_store_open(store).map(_ => {
+      workspace.funded_peak = Int64::max(workspace.funded_peak, peak)
+      workspace.funded_span = Int64::max(workspace.funded_span, span)
+    })
+  })
+}
+
+///|
+fn PayloadDelivery::fund_observed_jsonl_row(
+  self : PayloadDelivery,
+  row : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.read_workspace is Some(workspace) &&
+    workspace.budget is ObservedJsonl(limits, initial_row) else {
+    return Ok(())
+  }
+  // The initial quote covers every completed row while the framer fits
+  // that extent. After a grow, UTF8 uses at most three bytes per UTF16 unit.
+  if workspace.row_bytes <= initial_row || row.length() <= initial_row / 3 {
+    return Ok(())
+  }
+  // The bounded framer owns this exact wire until serialization returns.
+  // Preflight observes its shape without constructing an admitted row.
+  let scan = @source.json_source_preflight_control_extent()
+  guard @execution.preparation_representation_cost({
+      record_headers: scan.record_headers,
+      reference_slots: scan.reference_slots + limits.max_depth.to_int64(),
+      scalar_words: scan.scalar_words + limits.max_depth.to_int64(),
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(controls) else {
+    return Err(InvalidConfiguration)
+  }
+  if self.fund_saved_jsonl_peak(
+      workspace,
+      workspace.row_bytes,
+      controls,
+      workspace.row_bytes.to_int64(),
+      0,
+    )
+    is Err(issue) {
+    return Err(issue)
+  }
+  guard @source.preflight_json_source_with_width(row, limits, data_keys=true)
+    is Some((shape, _)) &&
+    @local.saved_jsonl_observed_row_cost(shape, limits) is Some((cost, output)) else {
+    return Err(Delivery(DeliverySerializationInvalidRow))
+  }
+  self.fund_saved_jsonl_peak(
+    workspace,
+    workspace.row_bytes,
+    cost,
+    output,
+    shape.node_upper,
+  )
+}
+
+///|
 fn PayloadDelivery::grow_delivery_row_in_scope(
   self : PayloadDelivery,
   chunk_bytes : Int32,
@@ -5546,20 +5656,26 @@ fn PayloadDelivery::grow_delivery_row_in_scope(
     Err(issue) => return Err(RowFrame(issue))
   }
   if desired > workspace.row_bytes {
-    let store = self.reader.store
-    guard store.operation_original is Some(_) else {
-      return Err(InvalidConfiguration)
+    let funded = match workspace.budget {
+      ObservedJsonl(_, _) =>
+        // Growth owns the preceding backing until the exact copy returns.
+        // No decoded tree or output row is live here.
+        self.fund_saved_jsonl_peak(
+          workspace,
+          desired,
+          workspace.row_bytes.to_int64(),
+          desired.to_int64(),
+          0,
+        )
+      DeclaredRowNodes(nodes) =>
+        self.reader.store.prepare_result_read_workspace_in_scope(
+          desired,
+          self.input_chunk_bytes,
+          0,
+          nodes,
+        )
     }
-    // The existing Read charges this constructor additively. Its previous
-    // loan still covers the old backing through the copy. The fixed schema
-    // was funded at open and its outstanding bytes stay on the same Read.
-    if store.prepare_result_read_workspace_in_scope(
-        desired,
-        self.input_chunk_bytes,
-        0,
-        workspace.nodes.unwrap_or(saved_jsonl_row_node_bound(desired)),
-      )
-      is Err(issue) {
+    if funded is Err(issue) {
       return Err(issue)
     }
     if self.closed || self.reader.closed {
