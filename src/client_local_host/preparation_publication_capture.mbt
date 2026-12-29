@@ -77,16 +77,19 @@ pub fn prepare_program_capture(
     }
   }
   value.capture_started = true
-  let slots = definitions.length().to_int64() +
-    artifacts.length().to_int64() +
-    snapshots.length().to_int64() +
-    models.length().to_int64() +
-    content.length().to_int64()
-  // Copied reference inventories share immutable proofs and rows. Count the
-  // Content reference wrapper only for an original with generated Content.
-  let arrays = 480L +
-    16L * slots +
-    (if content.length() == 0 { 0L } else { 120L })
+  fn inventory_extent() -> (Int64, Int64) {
+    let contents = content.length().to_int64()
+    let slots = definitions.length().to_int64() +
+      artifacts.length().to_int64() +
+      snapshots.length().to_int64() +
+      models.length().to_int64() +
+      contents
+    // Copied reference inventories share immutable proofs and rows.
+    // Generated Content also owns its own reference wrapper.
+    let bytes = 480L + 16L * slots + (if contents == 0L { 0L } else { 120L })
+    (slots, bytes)
+  }
+  let (slots, arrays) = inventory_extent()
   if arrays > 9223372036854775807L - value.retained_quote {
     return Err(Policy)
   }
@@ -104,12 +107,12 @@ pub fn prepare_program_capture(
   guard publication_original_body(value) is Some(_) else {
     return Err(ForeignOriginal)
   }
-  let current_slots = definitions.length().to_int64() +
-    artifacts.length().to_int64() +
-    snapshots.length().to_int64() +
-    models.length().to_int64() +
-    content.length().to_int64()
-  if current_slots > slots || snapshots.length() != expected {
+  // The original Ledger callback can change the borrowed inventories.
+  // A new Content wrapper can exceed the reservation at the same slot count.
+  let (current_slots, current_bytes) = inventory_extent()
+  if current_slots > slots ||
+    current_bytes > arrays ||
+    snapshots.length() != expected {
     return Err(WrongPhase)
   }
   for index in 0..<expected {

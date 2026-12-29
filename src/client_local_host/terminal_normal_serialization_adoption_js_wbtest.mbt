@@ -234,6 +234,13 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
     "run_invocation",
   )
   assert_true(@publication.bound_content_generation_value(content) is Some(_))
+  native_publication_workspace_component(
+    2,
+    false,
+    snapshot=true,
+    chain=true,
+    inventory_content_growth=Some(content),
+  )
   assert_true(
     issue_program_terminal_serialization_invocation(
       run,

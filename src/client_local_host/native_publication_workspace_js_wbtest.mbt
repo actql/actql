@@ -6,6 +6,7 @@ fn native_publication_workspace_fixture(
   expanded_text~ : Bool = false,
   two_results~ : Bool = false,
   program~ : String? = None,
+  current~ : () -> Bool = () => true,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
   Array[Int32],
@@ -32,7 +33,7 @@ fn native_publication_workspace_fixture(
   }
   let input = [1]
   let parent = begin_request_preparation(
-    request_parent_fixture(input),
+    request_parent_fixture(input, current~),
     input,
     client_local_resource_policy(),
   ).unwrap()
@@ -143,17 +144,26 @@ fn native_publication_workspace_component(
   read_validation~ : Int32 = 0,
   program~ : String? = None,
   check_equal_output_owner~ : Bool = false,
+  inventory_content_growth~ : @publication.BoundContentGeneration? = None,
   peer~ : (
     ClientProgramPublication,
     LocalValuesExecution,
     @publication_host.PublicationOutputExport,
   )? = None,
 ) -> Unit raise {
+  let publication_current : Ref[(() -> Unit)?] = Ref(None)
   let (parent, _input, prepared) = native_publication_workspace_fixture(
     rows,
     expanded_text~,
     two_results=second_bridge_refusal,
     program~,
+    current=() => {
+      if publication_current.val is Some(observe) {
+        publication_current.val = None
+        observe()
+      }
+      true
+    },
   )
   let assets = @publication_host.client_local_product_assets()
   guard parent.program_source_free is Some(original) else {
@@ -571,7 +581,7 @@ fn native_publication_workspace_component(
       .unwrap()
     // Metadata bounds are not a full-row snapshot allowance. Refusal leaves
     // the same identified original available to its funded continuation.
-    if read_validation == 0 {
+    if read_validation == 0 && inventory_content_growth is None {
       assert_true(stream.admit_captured_snapshot(65536, 8192, 64) is Err(_))
     }
     if program is Some(_) {
@@ -653,18 +663,43 @@ fn native_publication_workspace_component(
         8192,
         64,
       ).unwrap()
+      let definitions = [result_definition]
+      let contents : Array[@publication.BoundContentGeneration] = []
+      let retained_before = publication.retained_quote
+      if inventory_content_growth is Some(content) {
+        publication_current.val = Some(() => {
+          definitions.clear()
+          contents.push(content)
+        })
+      }
       let capture = prepare_program_capture(
         publication,
         definition,
         invocation,
-        [result_definition],
+        definitions,
         [artifact],
         manifest,
         receipt,
         [captured],
         authoring,
         [],
-      ).unwrap()
+        content=contents,
+      )
+      if inventory_content_growth is Some(_) {
+        assert_true(publication_current.val is None)
+        assert_eq((definitions.length(), contents.length()), (0, 1))
+        assert_true(capture is Err(WrongPhase))
+        assert_true(publication.capture is None)
+        // The three original slots were funded. The additional Content
+        // wrapper, the copy, and the constructor were not admitted.
+        assert_eq(publication.retained_quote, retained_before + 528L)
+        output.close()
+        assert_true(execution.close())
+        retire_installed_managed_run(run).unwrap()
+        assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+        return
+      }
+      let capture = capture.unwrap()
       start_program_capture(capture).unwrap() |> ignore
       while !advance_program_capture(capture, 256).unwrap().0 {
         ()
