@@ -2944,6 +2944,74 @@ fn native_stopped_allocation(
 }
 
 ///|
+test "native publication allocation uses the original name ordinal and exact SQLite successor" {
+  guard native_payload_fixture("allocation-ordinal", 64L)
+    is Some((store, authority, _, _)) else {
+    return
+  }
+  let request = native_payload_request(authority, "selected", 32L)
+  let foreign = native_payload_request(authority, "foreign", 32L)
+  let foreign_store = native_payload_request(
+    native_payload_cid("foreign-store"),
+    "selected",
+    32L,
+  )
+  let key = record_key(request)
+  assert_eq(record_key(foreign_store), key)
+  assert_true(store.begin_payload(foreign_store) is Err(StateCollision))
+  let namespace_name = @payload.publication_payload_allocation_namespace()
+  let foreign_body = @payload.encode_publication_payload_allocation(
+    allocation_name(foreign, 7L),
+    None,
+  )
+  store.database.insert(namespace_name, key, foreign_body).unwrap() |> ignore
+  let original = store.database.read(namespace_name, key).unwrap()
+  assert_true(
+    store.with_read(read => next_allocation_ordinal(read, request))
+    is Err(StateCollision),
+  )
+  let unchanged = store.database.read(namespace_name, key).unwrap()
+  assert_eq(unchanged.revision, original.revision)
+  assert_eq(unchanged.body, foreign_body)
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+
+  let prior_name = allocation_name(request, 7L)
+  let prior_revision = store.database
+    .compare_exchange(
+      namespace_name,
+      key,
+      original.revision,
+      @payload.encode_publication_payload_allocation(prior_name, None),
+    )
+    .unwrap()
+  assert_not_eq(prior_revision, 7L)
+  let writer = store.begin_payload(request).unwrap()
+  let next_name = allocation_name(request, 8L)
+  let identity = store.root.inspect_directory(next_name).unwrap().unwrap()
+  let saved = store.database.read(namespace_name, key).unwrap()
+  assert_eq(saved.revision, prior_revision + 2L)
+  assert_eq(
+    saved.body,
+    allocation_body({ name: next_name, identity: Some(identity), }),
+  )
+  assert_eq(store.root.inspect_directory(prior_name).unwrap(), None)
+  assert_true(
+    store.database.compare_exchange(
+      namespace_name, key, prior_revision, foreign_body,
+    )
+    is Err(@sqlite.Collision),
+  )
+  let after_refusal = store.database.read(namespace_name, key).unwrap()
+  assert_eq(after_refusal.revision, saved.revision)
+  assert_eq(after_refusal.body, saved.body)
+
+  writer.cancel().unwrap()
+  assert_eq(store.root.inspect_directory(next_name).unwrap(), None)
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "native publication recovery reclaims an allocation stopped before or after its ownership is durable and leaves foreign staging" {
   guard native_payload_fixture("allocation-window", 4096L)
     is Some((store, authority, _, _)) else {

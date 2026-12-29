@@ -20,8 +20,6 @@ pub fn acknowledge_publication_payload_transition(PublicationPayloadTransition, 
 
 pub fn admit_durable_publication_payload_record(Bytes) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue]
 
-pub fn admit_observed_publication_payload_allocation(PublicationPayloadRequest, String, String, String, Int64, Bytes) -> Result[PublicationPayloadAllocationObservation, PublicationPayloadIssue]
-
 pub fn admit_observed_publication_payload_record(String, Int64, Bytes) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue]
 
 pub fn admit_publication_payload_allocation(PublicationPayloadRequest, Bytes) -> Result[PublicationPayloadAllocation, PublicationPayloadIssue]
@@ -40,8 +38,6 @@ pub fn confirm_committed_publication_payload_transition(PublicationPayloadTransi
 
 pub fn confirm_initial_publication_payload_record(PublicationPayloadRecord, String, String, Int64, DurablePublicationPayloadRecord) -> Result[PublicationPayloadRecord, PublicationPayloadIssue]
 
-pub fn confirm_observed_publication_payload_allocation_write(PublicationPayloadAllocationWrite, PublicationPayloadAllocationObservation) -> Result[PublicationPayloadAllocationObservation, PublicationPayloadIssue]
-
 pub fn durable_publication_payload_record_material_identity(DurablePublicationPayloadRecord) -> String
 
 pub fn durable_publication_payload_record_request(DurablePublicationPayloadRecord) -> PublicationPayloadRequest
@@ -58,11 +54,7 @@ pub fn next_publication_payload_allocation_ordinal(PublicationPayloadRequest, St
 
 pub fn prepare_observed_publication_payload_reserved(PublicationPayloadRecord, String, String, String, Int64, Int64) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
-pub fn prepare_publication_payload_allocation_intent_write(PublicationPayloadRecord, PublicationPayloadAllocationObservation?) -> Result[PublicationPayloadAllocationWrite, PublicationPayloadIssue]
-
 pub fn prepare_publication_payload_allocation_name(PublicationPayloadRequest, Int64) -> String
-
-pub fn prepare_publication_payload_allocation_ownership_write(PublicationPayloadRecord, PublicationPayloadAllocationObservation, PublicationPayloadOwnership) -> Result[PublicationPayloadAllocationWrite, PublicationPayloadIssue]
 
 pub fn prepare_publication_payload_opaque_owned(PublicationPayloadRecord, String) -> Result[PublicationPayloadTransition, PublicationPayloadIssue]
 
@@ -91,18 +83,6 @@ pub fn publication_payload_allocation_name(PublicationPayloadAllocation) -> Stri
 pub fn publication_payload_allocation_namespace() -> String
 
 pub fn publication_payload_allocation_ownership(PublicationPayloadAllocation) -> PublicationPayloadOwnership?
-
-pub fn publication_payload_allocation_write_body(PublicationPayloadAllocationWrite) -> Bytes
-
-pub fn publication_payload_allocation_write_json(PublicationPayloadAllocationWrite) -> Result[String, PublicationPayloadIssue]
-
-pub fn publication_payload_allocation_write_previous_body(PublicationPayloadAllocationWrite) -> Bytes?
-
-pub fn publication_payload_allocation_write_previous_revision(PublicationPayloadAllocationWrite) -> Int64?
-
-pub fn publication_payload_allocation_write_request(PublicationPayloadAllocationWrite) -> PublicationPayloadRequest
-
-pub fn publication_payload_allocation_write_value(PublicationPayloadAllocationWrite) -> PublicationPayloadAllocation
 
 pub fn publication_payload_filesystem_names_json(PublicationPayloadRecord) -> Result[String, PublicationPayloadIssue]
 
@@ -170,8 +150,6 @@ pub fn publication_result_staging_recovery_matches(Int64, Bytes, (() -> Bytes)?)
 
 pub fn restore_durable_publication_payload_record(DurablePublicationPayloadRecord) -> Result[PublicationPayloadRecord, PublicationPayloadIssue]
 
-pub fn validate_publication_payload_allocation_write(PublicationPayloadAllocationWrite) -> Result[Unit, PublicationPayloadIssue]
-
 pub fn validate_publication_payload_sealed_generation(PublicationPayloadRecord, PublicationPayloadGeneration, String) -> Result[Unit, PublicationPayloadIssue]
 
 pub fn verify_payload_digest(PayloadDigest, PayloadDigest) -> Result[Unit, PayloadReadIssue]
@@ -222,10 +200,6 @@ pub(all) enum PayloadWriteProgress {
 }
 
 type PublicationPayloadAllocation
-
-type PublicationPayloadAllocationObservation
-
-type PublicationPayloadAllocationWrite
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PublicationPayloadGeneration {
