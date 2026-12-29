@@ -228,6 +228,7 @@ fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
     guard native_effect_mutation_extents(
         original.codec,
         original.binding_units,
+        sizing.may_use_credential_command &&
         original.site.credential_command is Some(_),
         native_checkpoint_limits(),
         sizing,

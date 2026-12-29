@@ -54,6 +54,7 @@ priv struct InstalledCreateJsHttpSizing {
   response_header_bytes : Int32
   response_read_quantum : Int32
   max_reads : Int32
+  may_use_credential_command : Bool
 }
 
 ///|
@@ -75,6 +76,7 @@ fn NodeConfiguredHttpsSite::registered_create_sizing(
     secret_bytes: @host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes,
     response_header_bytes: sizing.response_header_bytes,
     response_read_quantum: sizing.response_read_quantum,
+    may_use_credential_command: sizing.may_use_credential_command,
   }
 }
 
@@ -144,15 +146,19 @@ fn InstalledRegisteredEffectWork::lend_adopted_create_http(
         Err(issue) => return Err(HostAttestationOriginal(issue))
       }
   }
-  let resolve_command = installed_http_command_resolver(
-    physical.credential_command,
-    secret_bytes,
-    original.source_credential_command,
-  ).map(resolve => {
-    () => {
-      @js_async.Promise::from_async(() => resolve().map(value => value.bytes))
-    }
-  })
+  let resolve_command = if sizing.may_use_credential_command {
+    installed_http_command_resolver(
+      physical.credential_command,
+      secret_bytes,
+      original.source_credential_command,
+    ).map(resolve => {
+      () => {
+        @js_async.Promise::from_async(() => resolve().map(value => value.bytes))
+      }
+    })
+  } else {
+    None
+  }
   let exchange = original_credential_http_exchange(
     (request, verb, names, values, body) => {
       let (authentication_name, authentication_prefix) = physical.authentication.header()

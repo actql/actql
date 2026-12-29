@@ -232,9 +232,17 @@ test "registered physical phases retain fixed live backing at the credential and
     secret_bytes: 65536,
     response_header_bytes: 16384,
     response_read_quantum: 16384,
+    may_use_credential_command: true,
   }
-  let command = @execution.execution_capacity(0L, 129591985L).unwrap()
+  let command = installed_effect_command_workspace(sizing.secret_bytes, true).unwrap()
+  assert_eq(command.execution_bytes, 129591985L)
   let physical = @execution.execution_capacity(13112188L, 29711955L).unwrap()
+  let resolver = installed_effect_command_workspace(sizing.secret_bytes, false).unwrap()
+  let resolved = registered_mutation_command_capacity(
+    physical, 4000000, 8001192L, resolver, sizing,
+  ).unwrap()
+  assert_eq(resolved.retained_bytes, physical.retained_bytes)
+  assert_eq(resolved.execution_bytes, physical.execution_bytes)
   let coheld = @execution.add_execution_capacity(physical, command).unwrap()
   let staged = registered_mutation_command_capacity(
     physical, 4000000, 8001192L, command, sizing,
