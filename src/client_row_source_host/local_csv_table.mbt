@@ -56,19 +56,23 @@ fn local_csv_page_workspace(
   } else {
     Int64::min(rows, local_csv_key_batch_rows.to_int64())
   }
+  // A validated record contributes at least one byte per column, plus
+  // its JSON delimiters. Bound the staged row/reference arrays independently
+  // of the string backing covered by the page text allowance.
+  let rows_in_page = Int64::min(rows, page_bytes / (1L + 6L * width))
   guard @shape.collection_construction_extent({
       records: 12L + 3L * width + batch,
       record_references: 16L + 4L * width,
       record_words: 24L + 4L * width,
-      reference_arrays: 4L,
-      reference_items: 4L * width,
+      reference_arrays: 5L + rows_in_page,
+      reference_items: 4L * width + rows_in_page * (width + 1L),
       scalar_arrays: 1L,
       scalar_items: width,
       maps: 4L,
       map_entries: 3L * width + batch,
     })
     is Some(slots) &&
-    // The page writer (backing and String), one decoded record with its
+    // Staged field strings, one decoded record with its
     // current unescape copy, record/key writers and output, and staged key
     // text each overlap at most one page of their respective UTF-16 units.
     @execution.checked_preparation_add_product(
@@ -84,7 +88,7 @@ fn local_csv_page_workspace(
     reference_slots: slots.reference_slots,
     scalar_words: slots.scalar_words,
     owned_utf16_units: text,
-    owned_wire_bytes: page_bytes,
+    owned_wire_bytes: 0L,
   })
 }
 

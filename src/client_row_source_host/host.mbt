@@ -1001,6 +1001,32 @@ pub fn accept_charged_row_run_page(
   charge : RowPageCharge,
   bytes : Bytes,
 ) -> Result[Int32, RowHostIssue] {
+  accept_charged_record_page(run, charge, bytes.length(), (
+    read,
+    funded,
+    transient,
+  ) => {
+    let parsed = if funded {
+      match prepare_row_input_page(run, read, bytes, transient) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+    } else {
+      None
+    }
+    accept_row_source_page(read, bytes, parsed~).map_err(issue => Source(issue))
+  })
+}
+
+///|
+/// A single physical ticket owns admission, the transient fence and cleanup.
+/// Only strings borrowed from decoded body storage retain its backing.
+fn accept_charged_record_page(
+  run : RowRun,
+  charge : RowPageCharge,
+  backing_bytes : Int32,
+  consume : (RowSourceRead, Bool, Bool) -> Result[Int32, RowHostIssue],
+) -> Result[Int32, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }
@@ -1010,26 +1036,15 @@ pub fn accept_charged_row_run_page(
   }
   let funded = run.configuration is InputConfiguration(_) &&
     run.physical is Some(_)
-  let transient = funded && row_input_json_page_transient(run, read)
+  let transient = funded && row_input_page_transient(run, read)
   if transient {
     // Keep the consumed ticket as a fence while ledger callbacks can reenter.
     run.page_charge = Some(charge)
   }
-  let accepted = if funded {
-    match prepare_row_input_page(run, read, bytes, transient) {
-      Ok(parsed) => accept_row_source_page(read, bytes, parsed=Some(parsed))
-      Err(issue) => {
-        abort_row_run(run)
-        return Err(issue)
-      }
-    }
-  } else {
-    accept_row_source_page(read, bytes)
-  }
-  match accepted {
+  match consume(read, funded, transient) {
     Ok(count) => {
       if transient {
-        match return_row_input_page_workspace(run, read, bytes.length()) {
+        match return_row_input_page_workspace(run, read, backing_bytes) {
           Ok(_) => run.page_charge = None
           Err(issue) => {
             abort_row_run(run)
@@ -1041,7 +1056,7 @@ pub fn accept_charged_row_run_page(
     }
     Err(issue) => {
       abort_row_run(run)
-      Err(Source(issue))
+      Err(issue)
     }
   }
 }
@@ -1623,7 +1638,7 @@ pub fn accept_charged_row_run_values(
     Err(issue) => return Err(issue)
   }
   // Keep the existing page/column rejection before inspecting payload values.
-  let indices = match row_source_value_indices(read, columns, rows) {
+  let indices = match row_source_value_indices(read, columns, rows.length()) {
     Ok(value) => value
     Err(issue) => {
       abort_row_run(run)

@@ -26,6 +26,8 @@ pub fn admit_number_usage(@value_contract.Contract, @decode_core.Cursor, Limits)
 
 pub fn admit_projected_source_scalar(@value_contract.Contract, @source_value.JsonProjectedField, Limits, integer_token? : String?) -> CheckedValue?
 
+pub fn admit_source_text_scalar(@value_contract.Contract, String, Limits) -> CheckedValue?
+
 pub fn admit_usage(@value_contract.Contract, @decode_core.Cursor, Limits, authored_fields? : Bool) -> Result[(CheckedValue, Int32, Int32), Issue]
 
 pub fn admit_wire(@value_contract.Contract, @decode_core.Cursor, Limits) -> Result[CheckedValue, Issue]

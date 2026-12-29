@@ -146,44 +146,9 @@ fn read_local_csv_record(
 }
 
 ///|
-/// Preserve the complete page's typed values and exact key uniqueness. The
-/// File Source owner reserves the original raw buffer and page workspace and
-/// admits the returned wire through the same RowRun.
-pub fn encode_local_csv_page(
-  bytes : Bytes,
-  column_names : Array[String],
-  integer_columns : Array[Bool],
-  keys : Array[String],
-  max_bytes : Int32,
-  max_field_bytes : Int32,
-  max_rows : Int32,
-  max_page_bytes : Int32,
-) -> Result[String, LocalCsvPageIssue] {
-  let page = Ref("")
-  visit_local_csv_pages(
-    bytes,
-    column_names,
-    integer_columns,
-    keys,
-    max_bytes,
-    max_field_bytes,
-    max_rows,
-    max_page_bytes,
-    max_rows,
-    wire => {
-      page.val = wire
-      Ok(())
-    },
-    issue => issue,
-    measure_keys=_ => Ok(()),
-    single_page=true,
-  ).map(_ => page.val)
-}
-
-///|
-// Split only at validated record boundaries. Header, row count and key
-// uniqueness belong to the file and survive every logical page.
-fn[E] visit_local_csv_pages(
+// Preserve file-wide validation across page boundaries. Canonical sizes
+// bound the same records without constructing a JSON document.
+fn[E] visit_local_csv_records(
   bytes : Bytes,
   column_names : Array[String],
   integer_columns : Array[Bool],
@@ -193,10 +158,12 @@ fn[E] visit_local_csv_pages(
   max_rows : Int32,
   max_page_bytes : Int32,
   rows_per_page : Int32,
-  deliver : (String) -> Result[Unit, E],
+  finish_page : (Array[String], Array[Array[String]], Int32, Int32) -> Result[
+    Unit,
+    E,
+  ],
   refuse : (LocalCsvPageIssue) -> E,
   measure_keys~ : (Int64) -> Result[Unit, E],
-  single_page~ : Bool = false,
 ) -> Result[Int32, E] {
   if max_bytes <= 0 || max_field_bytes <= 0 || max_rows <= 0 {
     return Err(refuse(InvalidLocalCsvLimits))
@@ -281,10 +248,9 @@ fn[E] visit_local_csv_pages(
     })
   }
   cursor.record_size_issue = LocalFilesPageBytesLimit
-  let mut page = StringBuilder()
-  page.write_char('[')
   let mut count = 0
-  let mut page_rows = 0
+  let mut records = []
+  let mut widest = 0
   let mut used_bytes = 2
   while cursor.offset < bytes.length() {
     cursor.record_bytes_left = max_page_bytes.to_int64()
@@ -310,25 +276,23 @@ fn[E] visit_local_csv_pages(
       return Err(refuse(LocalFilesPageBytesLimit))
     }
     let row_bytes = row_bytes.to_int()
-    if page_rows > 0 &&
-      (page_rows == rows_per_page || row_bytes >= max_page_bytes - used_bytes) {
-      if single_page {
-        return Err(refuse(LocalFilesPageBytesLimit))
-      }
+    if records.length() > 0 &&
+      (
+        records.length() == rows_per_page ||
+        row_bytes >= max_page_bytes - used_bytes
+      ) {
       if keys is Some(keys) {
         match keys.flush(measure_keys, refuse) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
       }
-      page.write_char(']')
-      match deliver(page.to_string()) {
+      match finish_page(header, records, used_bytes, widest) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
-      page = StringBuilder()
-      page.write_char('[')
-      page_rows = 0
+      records = []
+      widest = 0
       used_bytes = 2
     }
     if keys is Some(keys) {
@@ -347,17 +311,12 @@ fn[E] visit_local_csv_pages(
         }
       }
     }
-    if page_rows > 0 {
-      page.write_char(',')
+    if records.length() > 0 {
       used_bytes += 1
     }
-    let row : Map[String, Json] = Map([])
-    for index, text in record {
-      row[header[index]] = Json::string(text)
-    }
-    page.write_string(Json::object(row).stringify())
+    records.push(record)
+    widest = widest.max(row_bytes)
     used_bytes += row_bytes
-    page_rows += 1
     count += 1
   }
   if used_bytes > max_page_bytes {
@@ -369,8 +328,7 @@ fn[E] visit_local_csv_pages(
       Err(issue) => return Err(issue)
     }
   }
-  page.write_char(']')
-  deliver(page.to_string()).map(_ => count)
+  finish_page(header, records, used_bytes, widest).map(_ => count)
 }
 
 ///|

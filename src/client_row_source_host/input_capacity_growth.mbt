@@ -180,10 +180,10 @@ fn prepare_row_input_page(
 }
 
 ///|
-// Dense JSON pages admitted entirely here keep only the input buffer's
+// Dense record pages admitted entirely here keep only the input buffer's
 // measured values. Projected trees, listing reports and mixed-order borrowed
 // values keep their original accounting.
-fn row_input_json_page_transient(run : RowRun, read : RowSourceRead) -> Bool {
+fn row_input_page_transient(run : RowRun, read : RowSourceRead) -> Bool {
   read.keyed is None &&
   read.reference_issuer is None &&
   read.measured_json_rows == read.rows &&

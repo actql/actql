@@ -1,5 +1,5 @@
 // The provider-neutral row acquisition attempt. A connector's Site driver
-// pushes pages of JSON rows; this owner admits each value against the exact
+// pushes pages of rows; this owner admits each value against the exact
 // checked input schema, then runs the same custody, residual, retention,
 // evidence and capture steps every broad acquisition uses. Rows never become
 // a captured source unless the whole attempt completed and was settled.
@@ -651,7 +651,7 @@ pub fn declared_row_view(
 fn row_source_value_indices(
   read : RowSourceRead,
   columns : Array[String],
-  rows : Array[Array[@admitted.CheckedValue]],
+  count : Int32,
 ) -> Result[Array[Int32], RowSourceIssue] {
   if !read.open {
     return Err(Closed)
@@ -665,7 +665,7 @@ fn row_source_value_indices(
     return fail_read(read, InvalidPage)
   }
   if columns.length() != read.columns.length() ||
-    rows.length() > read.page_limits.max_rows {
+    count > read.page_limits.max_rows {
     return fail_read(read, InvalidPage)
   }
   let indices = []
@@ -691,12 +691,14 @@ fn append_row_source_values(
       return fail_read(read, InvalidPage)
     }
     match
-      @execution.append_admitted_input(
+      append_row_source_cells(
         read.input,
-        indices.map(index => row[index]),
+        read.schema,
+        indices.map(index => Some(row[index])),
+        read.retention,
       ) {
       Ok(_) => ()
-      Err(issue) => return fail_read(read, Capture(issue))
+      Err(issue) => return fail_read(read, issue)
     }
   }
   read.pages += 1L
@@ -710,9 +712,85 @@ fn accept_row_source_values(
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
 ) -> Result[Int32, RowSourceIssue] {
-  let indices = match row_source_value_indices(read, columns, rows) {
+  let indices = match row_source_value_indices(read, columns, rows.length()) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   append_row_source_values(read, columns, rows, indices)
+}
+
+///|
+/// A dense page of decoded physical strings. The header is bound once,
+/// before admitting fields against the checked schema in input order.
+fn accept_text_records(
+  run : RowRun,
+  read : RowSourceRead,
+  columns : Array[String],
+  rows : Array[Array[String]],
+  page_bytes : Int32,
+  widest : Int32,
+  funded : Bool,
+  transient : Bool,
+) -> Result[Int32, RowHostIssue] {
+  let indices = match row_source_value_indices(read, columns, rows.length()) {
+    Ok(indices) => indices
+    Err(issue) => return Err(Source(issue))
+  }
+  guard read.reference_issuer is None &&
+    @schema.all_fields_required(read.schema) &&
+    page_bytes <= read.page_limits.max_bytes &&
+    (if rows.is_empty() { 1 } else { 2 }) <= read.page_limits.max_depth else {
+    return Err(Source(InvalidPage))
+  }
+  let width = columns.length().to_int64()
+  let nodes = 1L + (width + 1L) * rows.length().to_int64()
+  guard nodes <= read.page_limits.max_nodes.to_int64() else {
+    return Err(Source(InvalidPage))
+  }
+  if funded {
+    // Only the admitted row/frontier construction overlaps the borrowed CSV
+    // record buffer. Keep the flat value, text and canonical-wire allowance.
+    match
+      fund_row_input_page(
+        run,
+        read,
+        nodes,
+        page_bytes.to_int64(),
+        rows.length().to_int64(),
+        0,
+        None,
+        transient~,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+  }
+  for row in rows {
+    if row.length() != columns.length() {
+      return Err(Source(InvalidPage))
+    }
+    let cells = []
+    for position, index in indices {
+      let field = @schema.field_at(read.schema, position).unwrap()
+      guard @admitted.admit_source_text_scalar(
+          field.contract,
+          row[index],
+          read.values,
+        )
+        is Some(cell) else {
+        return Err(Source(Value(@schema.field_reference_name(field))))
+      }
+      cells.push(Some(cell))
+    }
+    match
+      append_row_source_cells(read.input, read.schema, cells, read.retention) {
+      Ok(_) => ()
+      Err(issue) => return Err(Source(issue))
+    }
+  }
+  read.pages += 1L
+  read.rows += rows.length().to_int64()
+  read.measured_json_rows += rows.length().to_int64()
+  read.widest_json_row_bytes = Int32::max(read.widest_json_row_bytes, widest)
+  Ok(rows.length())
 }

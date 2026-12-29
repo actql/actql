@@ -5,9 +5,11 @@ fn fixture_local_csv_page(
   max_field_bytes~ : Int32 = 40,
   max_rows~ : Int32 = 3,
   max_page_bytes~ : Int32 = 1024,
-) -> Result[String, LocalCsvPageIssue] {
-  encode_local_csv_page(
-    @utf8.encode(data),
+  invalid_bytes~ : Bytes? = None,
+) -> Result[(Array[String], Array[Array[String]], Int32), LocalCsvPageIssue] {
+  let page = Ref(None)
+  visit_local_csv_records(
+    invalid_bytes.unwrap_or(@utf8.encode(data)),
     ["id", "name"],
     [true, false],
     ["id"],
@@ -15,29 +17,46 @@ fn fixture_local_csv_page(
     max_field_bytes,
     max_rows,
     max_page_bytes,
-  )
+    max_rows,
+    (header, rows, size, _) => {
+      guard page.val is None else { abort("expected a single complete page") }
+      page.val = Some((header, rows, size))
+      Ok(())
+    },
+    issue => issue,
+    measure_keys=_ => Ok(()),
+  ).map(_ => page.val.unwrap())
 }
 
 ///|
 test "Local CSV yields original #3740 rows and exact canonical Int64 text" {
+  let header = ["id", "name"]
+  let rows = [["1", "A"], ["2", "B"], ["3", "C"]]
+  let wire = "[{\"id\":\"1\",\"name\":\"A\"},{\"id\":\"2\",\"name\":\"B\"},{\"id\":\"3\",\"name\":\"C\"}]"
   assert_eq(
     fixture_local_csv_page("id,name\n1,A\n2,B\n3,C\n"),
-    Ok(
-      "[{\"id\":\"1\",\"name\":\"A\"},{\"id\":\"2\",\"name\":\"B\"},{\"id\":\"3\",\"name\":\"C\"}]",
-    ),
+    Ok((header, rows, wire.length())),
   )
+  let quoted = "[{\"name\":\"A, \\\"quoted\\\"\\r\\nline\",\"id\":\"-9223372036854775808\"},{\"name\":\"\",\"id\":\"9223372036854775807\"}]"
   assert_eq(
     fixture_local_csv_page(
       "\uFEFFname,id\r\n\"A, \"\"quoted\"\"\r\nline\",-9223372036854775808\r\n,9223372036854775807",
     ),
     Ok(
-      "[{\"name\":\"A, \\\"quoted\\\"\\r\\nline\",\"id\":\"-9223372036854775808\"},{\"name\":\"\",\"id\":\"9223372036854775807\"}]",
+      (
+        ["name", "id"],
+        [
+          ["A, \"quoted\"\r\nline", "-9223372036854775808"],
+          ["", "9223372036854775807"],
+        ],
+        quoted.length(),
+      ),
     ),
   )
-  assert_eq(fixture_local_csv_page("id,name\n"), Ok("[]"))
+  assert_eq(fixture_local_csv_page("id,name\n"), Ok((header, [], 2)))
   assert_eq(
     fixture_local_csv_page("id,name\n1,"),
-    Ok("[{\"id\":\"1\",\"name\":\"\"}]"),
+    Ok((header, [["1", ""]], "[{\"id\":\"1\",\"name\":\"\"}]".length())),
   )
 }
 
@@ -61,22 +80,24 @@ test "Local CSV rejects bad width header quoting encoding and exact key values" 
     assert_eq(fixture_local_csv_page(pair.0), Err(pair.1))
   }
   assert_eq(
-    encode_local_csv_page(
-      b"id,name\n1,\xff",
-      ["id", "name"],
-      [true, false],
-      ["id"],
-      256,
-      40,
-      3,
-      1024,
-    ),
+    fixture_local_csv_page("", invalid_bytes=Some(b"id,name\n1,\xff")),
     Err(InvalidLocalCsvEncoding),
   )
 }
 
 ///|
 test "Local CSV uses independent exact raw record and JSON output limits" {
+  let long = "id,name\n1," + "a".repeat(1024)
+  assert_eq(
+    fixture_local_csv_page(
+      long,
+      max_bytes=long.length(),
+      max_field_bytes=1024,
+      max_rows=1,
+      max_page_bytes=1024,
+    ),
+    Err(LocalFilesPageBytesLimit),
+  )
   let data = "id,name\n1,ABCD"
   assert_true(
     fixture_local_csv_page(
@@ -102,9 +123,44 @@ test "Local CSV uses independent exact raw record and JSON output limits" {
   let escaped = "id,name\n1,😀\n2,\t"
   let wire = "[{\"id\":\"1\",\"name\":\"😀\"},{\"id\":\"2\",\"name\":\"\\t\"}]"
   let extent = @utf8.encode(wire).length()
-  assert_eq(fixture_local_csv_page(escaped, max_page_bytes=extent), Ok(wire))
   assert_eq(
-    fixture_local_csv_page(escaped, max_page_bytes=extent - 1),
+    fixture_local_csv_page(escaped, max_page_bytes=extent),
+    Ok((["id", "name"], [["1", "😀"], ["2", "\t"]], extent)),
+  )
+  // The complete page misses by one byte. Both records still fit
+  // individually, so the physical visitor must split them without loss.
+  let split = []
+  let body = @utf8.encode(escaped)
+  let seen = visit_local_csv_records(
+    body,
+    ["id", "name"],
+    [true, false],
+    ["id"],
+    body.length(),
+    40,
+    2,
+    extent - 1,
+    2,
+    (_, records, size, _) => {
+      split.push((records, size))
+      Ok(())
+    },
+    issue => issue,
+    measure_keys=_ => Ok(()),
+  )
+  assert_eq(seen, Ok(2))
+  let first = @utf8.encode("[{\"id\":\"1\",\"name\":\"😀\"}]").length()
+  assert_eq(split, [
+    ([["1", "😀"]], first),
+    ([["2", "\t"]], extent - first + 1),
+  ])
+  let one = "id,name\n1,😀"
+  assert_eq(
+    fixture_local_csv_page(one, max_page_bytes=first),
+    Ok((["id", "name"], [["1", "😀"]], first)),
+  )
+  assert_eq(
+    fixture_local_csv_page(one, max_page_bytes=first - 1),
     Err(LocalFilesPageBytesLimit),
   )
 }
@@ -133,9 +189,9 @@ test "Local CSV reserves measured key growth before a later page and returns the
       0L,
       other_workspace,
     ).unwrap()
-    let pages : Array[String] = []
+    let pages : Array[Array[Array[String]]] = []
     let amounts : Array[Int64] = []
-    let result = visit_local_csv_pages(
+    let result = visit_local_csv_records(
       body,
       ["key"],
       [false],
@@ -145,8 +201,8 @@ test "Local CSV reserves measured key growth before a later page and returns the
       2,
       64,
       1,
-      wire => {
-        pages.push(wire)
+      (_, rows, _, _) => {
+        pages.push(rows)
         amounts.push(@resources.ledger_usage(ledger).reserved_execution_bytes)
         Ok(())
       },
@@ -168,12 +224,12 @@ test "Local CSV reserves measured key growth before a later page and returns the
         }
       },
     )
-    assert_eq(pages[0], "[{\"key\":\"é\"}]")
+    assert_eq(pages[0], [["é"]])
     assert_true(amounts[0] < other_workspace + first_peak)
     assert_true(amounts[0] > other_workspace)
     if short == 0L {
       assert_eq(result, Ok(2))
-      assert_eq(pages[1], "[{\"key\":\"😀\"}]")
+      assert_eq(pages[1], [["😀"]])
       assert_true(amounts[1] < other_workspace + second_peak)
       assert_true(amounts[1] > amounts[0])
     } else {

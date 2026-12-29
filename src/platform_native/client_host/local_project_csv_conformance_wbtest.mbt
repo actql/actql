@@ -779,20 +779,6 @@ test "an admitted CSV row ceiling reaches the same Site refusal as the saved Run
 ///|
 #cfg(target="js")
 test "Project CSV preserves file, field and page byte limits on the original Site refusal" {
-  let row = @utf8.encode("id,name\n1," + "a".repeat(PROJECT_CSV_PAGE_BYTES))
-  guard @rows.encode_local_csv_page(
-      row,
-      ["id", "name"],
-      [true, false],
-      ["id"],
-      row.length(),
-      row.length(),
-      1,
-      PROJECT_CSV_PAGE_BYTES,
-    )
-    is Err(LocalFilesPageBytesLimit) else {
-    fail("expected the original CSV page limit")
-  }
   let issues : Array[@rows.LocalCsvPageIssue] = [
     LocalCsvBytesLimit,
     LocalCsvFieldLimit,
@@ -807,6 +793,31 @@ test "Project CSV preserves file, field and page byte limits on the original Sit
     assert_eq(original.diagnostic().0, "ACTQL_E_EXECUTION_LIMIT")
     assert_true(
       original.diagnostic().1.contains(@rows.local_csv_page_issue_code(issue)),
+    )
+  }
+}
+
+///|
+#cfg(target="js")
+test "malformed CSV preserves the exact original refusal on the Site and saved Run" {
+  for
+    pair in [
+      (@rows.DuplicateLocalCsvKey, "DuplicateLocalCsvKey"),
+      (@rows.InvalidLocalCsvWidth, "InvalidLocalCsvWidth"),
+      (@rows.InvalidLocalCsvQuote, "InvalidLocalCsvQuote"),
+      (@rows.InvalidLocalCsvInt64, "InvalidLocalCsvInt64"),
+    ] {
+    let failure = project_csv_response_failure(@rows.Csv(pair.0))
+    guard site_read_work_issue(Some(failure)) is SiteReadFailure(original) else {
+      fail("missing CSV declaration refusal")
+    }
+    assert_eq(original.diagnostic(), failure.diagnostic())
+    assert_eq(
+      original.diagnostic(),
+      (
+        "ACTQL_E_SOURCE_INVALID_RESPONSE",
+        "The CSV response did not match its declaration (" + pair.1 + ")",
+      ),
     )
   }
 }

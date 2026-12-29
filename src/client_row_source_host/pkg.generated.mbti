@@ -195,8 +195,6 @@ pub fn discard_relation_target_row_original(RelationTargetRow) -> Bool
 
 pub fn emit_relation_target_key(RelationTargetKey, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
-pub fn encode_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int32, Int32, Int32, Int32) -> Result[String, LocalCsvPageIssue]
-
 pub fn encode_mock_seed_revision(MockSeedRevision) -> Bytes?
 
 pub fn ensure_row_run_response_transfer_capacity(RowRunResponseBorrow, Int64) -> Result[Unit, RowHostIssue]

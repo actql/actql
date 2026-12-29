@@ -23,8 +23,8 @@ test "query scan and residual share cumulative row wire bounds, not a page quota
 // Ledger test. Measure both actual CSV wires across the same page boundary.
 fn measured_csv_wire(keys : Array[String]) -> Int32 raise {
   let body = @utf8.encode("key\n" + keys.join("\n"))
-  let pages : Array[String] = []
-  let count = visit_local_csv_pages(
+  let pages = []
+  let count = visit_local_csv_records(
     body,
     ["key"],
     [false],
@@ -34,8 +34,8 @@ fn measured_csv_wire(keys : Array[String]) -> Int32 raise {
     keys.length(),
     1048576,
     1000,
-    wire => {
-      pages.push(wire)
+    (_, rows, bytes, _) => {
+      pages.push((rows, bytes))
       Ok(())
     },
     issue => issue,
@@ -44,14 +44,16 @@ fn measured_csv_wire(keys : Array[String]) -> Int32 raise {
   assert_eq(count, keys.length())
   let mut offset = 0
   let mut size = 1
-  for page in pages {
+  for pair in pages {
+    let (page, bytes) = pair
     let end = Int32::min(keys.length(), offset + 1000)
     let rows = keys[offset:end]
       .to_owned()
       .map(key => "{\"key\":\"" + key + "\"}")
-    assert_eq(page, "[" + rows.join(",") + "]")
+    assert_eq(page, keys[offset:end].to_owned().map(key => [key]))
+    assert_eq(bytes, @utf8.encode("[" + rows.join(",") + "]").length())
     // Adjacent pages share one array separator in the complete wire.
-    size += @utf8.encode(page).length() - 1
+    size += bytes - 1
     offset = end
   }
   assert_eq(offset, count)

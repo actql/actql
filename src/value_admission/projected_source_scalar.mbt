@@ -44,37 +44,61 @@ pub fn admit_projected_source_scalar(
       }
       Signed64(value)
     }
-    (shape, @source.String(text)) => {
-      guard field.text_bytes is Some(bytes) && bytes <= limits.max_text_bytes else {
+    (_, @source.String(text)) => {
+      guard field.text_bytes is Some(bytes) else { return None }
+      return checked_source_text(contract, text, bytes, limits)
+    }
+    _ => return None
+  }
+  Some({ contract, value, })
+}
+
+///|
+/// A decoded field supplied without an indexed JSON document. Measure its
+/// original text here instead of accepting a caller-provided byte count.
+pub fn admit_source_text_scalar(
+  contract : @contract.Contract,
+  text : String,
+  limits : Limits,
+) -> CheckedValue? {
+  guard @scalar.utf8_length_within(text, limits.max_text_bytes) is Some(bytes) else {
+    return None
+  }
+  checked_source_text(contract, text, bytes, limits)
+}
+
+///|
+fn checked_source_text(
+  contract : @contract.Contract,
+  text : String,
+  bytes : Int32,
+  limits : Limits,
+) -> CheckedValue? {
+  guard limits.max_nodes >= 1 &&
+    limits.max_depth >= 0 &&
+    bytes <= limits.max_text_bytes else {
+    return None
+  }
+  let value = match contract.shape {
+    @contract.Text(bounds) => {
+      guard admitted_text_matches_lengths(text, bytes, bounds) &&
+        text_enum_accepts(text, bounds) else {
         return None
       }
-      match shape {
-        @contract.Text(bounds) => {
-          guard admitted_text_matches_lengths(text, bytes, bounds) &&
-            text_enum_accepts(text, bounds) else {
-            return None
-          }
-          Text(text)
-        }
-        @contract.Signed64 => {
-          guard parse_canonical_signed64(text) is Some(value) else {
-            return None
-          }
-          Signed64(value)
-        }
-        @contract.Decimal(precision~, scale~) => {
-          guard decimal(text, precision, scale) is Some(value) else {
-            return None
-          }
-          Decimal(value)
-        }
-        @contract.Date => return checked_date_conversion(text, contract)
-        @contract.Timestamp => {
-          guard valid_timestamp(text) else { return None }
-          Timestamp(text)
-        }
-        _ => return None
-      }
+      Text(text)
+    }
+    @contract.Signed64 => {
+      guard parse_canonical_signed64(text) is Some(value) else { return None }
+      Signed64(value)
+    }
+    @contract.Decimal(precision~, scale~) => {
+      guard decimal(text, precision, scale) is Some(value) else { return None }
+      Decimal(value)
+    }
+    @contract.Date => return checked_date_conversion(text, contract)
+    @contract.Timestamp => {
+      guard valid_timestamp(text) else { return None }
+      Timestamp(text)
     }
     _ => return None
   }

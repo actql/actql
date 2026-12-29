@@ -177,7 +177,7 @@ pub fn admit_charged_local_csv_rows(
     ((read.page_limits.max_nodes.to_int64() - 1L) / per_row_nodes).to_int(),
   )
   let first = Ref(Some(charge))
-  let delivered = visit_local_csv_pages(
+  let delivered = visit_local_csv_records(
     body,
     table.column_names,
     table.integer_columns,
@@ -187,7 +187,7 @@ pub fn admit_charged_local_csv_rows(
     response.max_rows,
     response.max_page_bytes,
     rows_per_page,
-    wire => {
+    (header, records, page_bytes, widest) => {
       let ticket = match first.val {
         Some(original) => {
           first.val = None
@@ -199,7 +199,11 @@ pub fn admit_charged_local_csv_rows(
             Err(issue) => return Err(Row(issue))
           }
       }
-      accept_charged_row_run_page(run, ticket, @utf8.encode(wire))
+      accept_charged_record_page(run, ticket, 0, (owner, funded, transient) => {
+        accept_text_records(
+          run, owner, header, records, page_bytes, widest, funded, transient,
+        )
+      })
       .map(_ => ())
       .map_err(issue => Row(issue))
     },
@@ -218,7 +222,7 @@ pub fn admit_charged_local_csv_rows(
       Err(issue)
     }
     Ok(rows) =>
-      // The page writer and file-wide key Map have returned. Keep the raw
+      // The staged records and file-wide key Map have returned. Keep the raw
       // body covered until its caller returns and retires response workspace.
       match resize_local_csv_workspace(run, read, observed) {
         Ok(_) => Ok(rows)
