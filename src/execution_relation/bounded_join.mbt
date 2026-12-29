@@ -721,27 +721,11 @@ pub fn start_bounded_join(
     bounded_binding_input_available(left) &&
     bounded_binding_input_available(right)
   })
-  let (workspace, array_workspace) = if generated.working is Some(growth) &&
-    growth.retained_outputs is Some(_) {
-    // Each input supplies one NULL marker. The right side may keep one
-    // match marker, and a sort retains two index arrays for one side.
-    // Only the existing byte-metered path can fund these row-scaled arrays
-    // separately. Its shared growth owner charges them along with the
-    // ordinary workspace, whose configured entry ceiling remains exact.
-    let pair_entries = 4L * (left_count.to_int64() + right_count.to_int64())
-    (
-      { ..working_row_workspace(generated, max_entries), after_reservation, },
-      {
-        ..working_row_workspace(
-          generated,
-          Int64::min(2147483647L, pair_entries).to_int(),
-        ),
-        after_reservation,
-      },
-    )
-  } else {
-    let workspace = { ..row_workspace(max_entries), after_reservation, }
-    (workspace, workspace)
+  // The caller selects the entry ceiling before execution. Charge flags,
+  // indexes and projected cells together, including on a byte-metered task.
+  let workspace = {
+    ..working_row_workspace(generated, max_entries),
+    after_reservation,
   }
   // Existing key/order roots plus the optional immutable source reference.
   if !reserve_slots(workspace, 3) {
@@ -783,7 +767,6 @@ pub fn start_bounded_join(
     profile,
     control,
     workspace,
-    array_workspace,
     engine,
     keys,
     orders: [],

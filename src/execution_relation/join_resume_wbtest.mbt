@@ -23,7 +23,7 @@ test "JOIN refuses a lost side on resume" {
     )
     assert_true(execution.state.rows.val is None)
     assert_true(cleanup_bounded_join(execution).unwrap())
-    assert_eq(execution.state.pairs.array_workspace.live, 0)
+    assert_eq(execution.state.workspace.growth.unwrap().slots, 0)
     assert_eq(execution.state.workspace.live, 0)
   }
 }
@@ -51,7 +51,7 @@ test "JOIN drops a read when funding revokes the original" {
   assert_true(execution.state.rows.val is None)
   assert_true(cleanup_bounded_join(execution).unwrap())
   assert_eq(execution.state.workspace.live, 0)
-  assert_eq(execution.state.pairs.array_workspace.live, 0)
+  assert_eq(execution.state.workspace.growth.unwrap().slots, 0)
 }
 
 ///|

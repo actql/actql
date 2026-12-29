@@ -409,18 +409,26 @@ test "bounded join reserves overlapping output and index workspace" {
   // (2), retained right index (1), row handles (2), three cells (3), and
   // the two live value/name measurement frames (2).
   let exact = 2 + 5 + 3 + 9 + 2 + 1 + 2 + 3 + 2
-  for limit in [exact - 1, exact] {
-    let (_, execution, _) = bounded_join_fixture(max_entries=limit)
-    let result = finish_bounded_join_test(execution)
-    if limit == exact {
-      assert_eq(completed_row_count(result.unwrap()), 1)
-      assert_eq(execution.state.workspace.peak, exact)
-    } else {
-      assert_true(result is Err(Rows(RowLimit)))
-      assert_true(execution.state.rows.val is None)
+  for metered in [false, true] {
+    for limit in [exact - 1, exact] {
+      let (_, execution, _) = bounded_join_fixture(
+        max_entries=limit,
+        reserve=if metered { Some(_ => Ok(())) } else { None },
+      )
+      let result = finish_bounded_join_test(execution)
+      if limit == exact {
+        assert_eq(completed_row_count(result.unwrap()), 1)
+        assert_eq(execution.state.workspace.peak, exact)
+      } else {
+        assert_true(result is Err(Rows(RowLimit)))
+        assert_true(execution.state.rows.val is None)
+      }
+      assert_true(cleanup_bounded_join(execution).unwrap())
+      assert_eq(execution.state.workspace.live, 0)
+      if metered {
+        assert_eq(execution.state.workspace.growth.unwrap().slots, 0)
+      }
     }
-    assert_true(cleanup_bounded_join(execution).unwrap())
-    assert_eq(execution.state.workspace.live, 0)
   }
 }
 
