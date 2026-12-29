@@ -256,6 +256,7 @@ fn dependency_boundary_execute_static(
   selected_memory~ : Int64? = None,
   duplicate_root~ : Bool = false,
   observe_inventory_retained~ : ((Int64) -> Unit)? = None,
+  exhaust_inventory_work~ : Bool = false,
 ) -> Unit raise {
   // The 2050-port component retains its original Request/Source alongside
   // the materializing Compute quote. Complete variants additionally retain
@@ -623,6 +624,7 @@ fn dependency_boundary_execute_static(
       },
       duplicate_root~,
       observe_inventory_retained~,
+      exhaust_inventory_work~,
     )
   }
   let interfaces = bodies
@@ -787,6 +789,7 @@ fn dependency_boundary_complete_inventory(
   minimum_data_bytes : Int64,
   duplicate_root~ : Bool = false,
   observe_inventory_retained~ : ((Int64) -> Unit)? = None,
+  exhaust_inventory_work~ : Bool = false,
 ) -> Unit raise {
   let plan = original.plan
   let max_bytes = 1000000
@@ -1243,19 +1246,65 @@ fn dependency_boundary_complete_inventory(
     selected_artifacts.length(),
   ).unwrap()
   let retention_before = @resources.ledger_usage(original.parent.ledger).reserved_retention_bytes
-  let inventory_result = prepare_installed_effect_dependency_inventory(
-    original.run,
-    plan.prepared,
-    plan.request,
-    plan,
-    kinds,
-    identities,
-    wires,
-    selected_artifacts,
-    max_bytes,
-    max_nodes,
-    depth,
-    original_artifacts=[producer, consumer],
+  let prepare_inventory = () => {
+    prepare_installed_effect_dependency_inventory_retained(
+      original.run,
+      plan.prepared,
+      plan.request,
+      plan,
+      kinds,
+      identities,
+      wires,
+      selected_artifacts,
+      max_bytes,
+      max_nodes,
+      depth,
+      original_artifacts=[producer, consumer],
+    )
+  }
+  if exhaust_inventory_work {
+    let ledger = original.parent.ledger
+    let control = original.run.effect_operation_controls.unwrap()
+    let receipt = control.dependency_work.unwrap()
+    @resources.resume_preparation_phase_work_continuation64(receipt).unwrap()
+    let remaining = @resources.remaining_preparation_phase_work_continuation64(
+      receipt,
+    ).unwrap()
+    assert_true(remaining > 1L)
+    @resources.spend_preparation_phase_work_continuation64(
+      receipt,
+      remaining - 1L,
+    ).unwrap()
+    @resources.return_preparation_phase_work_continuation64(receipt).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    // The two actual Artifact witnesses cost one unit apiece before any new
+    // inventory is retained. The first debit must survive the second refusal.
+    for _ in 0..<2 {
+      assert_true(prepare_inventory() is Err(Ledger(PlanningLimit)))
+      let after = @resources.ledger_usage(ledger)
+      assert_eq(after.reserved_retention_bytes, before.reserved_retention_bytes)
+      assert_eq(after.reserved_execution_bytes, before.reserved_execution_bytes)
+      assert_eq(after.attempts, before.attempts)
+      assert_eq(after.transferred_bytes, before.transferred_bytes)
+      assert_true(control.dependency_inventory is None)
+      assert_true(control.dependency_capture is None)
+      assert_true(physical_equal(receipt, control.dependency_work.unwrap()))
+      assert_true(physical_equal(inputs, control.dependency_inputs.unwrap()))
+      assert_true(@strategy.captured_effect_inputs_retained(inputs))
+      @resources.resume_preparation_phase_work_continuation64(receipt).unwrap()
+      assert_eq(
+        @resources.remaining_preparation_phase_work_continuation64(receipt),
+        Ok(0L),
+      )
+      @resources.return_preparation_phase_work_continuation64(receipt).unwrap()
+    }
+    @execution.cancel_completed_relation_export_receipt(producer_receipt)
+    @execution.cancel_completed_relation_export_receipt(consumer_receipt)
+    managed.close()
+    return
+  }
+  let inventory_result = prepare_inventory().map(
+    @publication.captured_effect_dependency_inventory_json,
   )
   let inventory = match inventory_result {
     Ok(value) => value
@@ -1361,6 +1410,15 @@ fn dependency_boundary_complete_inventory(
 ///|
 test "genuine two-import complete producer consumer Artifact Manifest inventory" {
   dependency_boundary_execute_static(2, complete=true)
+}
+
+///|
+test "Effect publication inventory keeps its same inputs and spent Work when the second Artifact is refused" {
+  dependency_boundary_execute_static(
+    2,
+    complete=true,
+    exhaust_inventory_work=true,
+  )
 }
 
 ///|

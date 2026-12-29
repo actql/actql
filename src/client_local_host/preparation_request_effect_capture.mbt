@@ -109,7 +109,6 @@ fn request_effect_capture_recovery_capacity(
   envelope_nodes~ : Int32? = None,
   plaintext_bytes~ : Int32? = None,
   envelope_units~ : Int32 = 0,
-  publication_inputs~ : Int32 = 0,
 ) -> @execution.ExecutionCapacity? {
   let tree_nodes = nodes.unwrap_or(
     if staged_envelope {
@@ -125,7 +124,6 @@ fn request_effect_capture_recovery_capacity(
     decoded_bytes > encrypted_bytes ||
     envelope_units < 0 ||
     envelope_units > encrypted_bytes ||
-    publication_inputs < 0 ||
     (plaintext_bytes is Some(_) && !staged_envelope) ||
     tree_nodes < 0 ||
     definition_units < 0 ||
@@ -250,7 +248,6 @@ fn request_effect_capture_recovery_capacity(
   )
   guard base is Some(base) else { return None }
   let work = @resources.preparation_phase_work_continuation64_construction_inventory()
-  let census_quote = @shape.collection_construction_quotation_extent()
   let (utf8_h, utf8_r, utf8_w) = @scalar.utf8_length_admission_construction_units()
   guard @execution.preparation_representation_cost({
       // Re-entry adds the constructCaptured closure (state/view captures and
@@ -258,13 +255,6 @@ fn request_effect_capture_recovery_capacity(
       // and one Reflect.apply Array/backing (2H2R).
       // Fund these before the Read view escapes; no later callback borrows
       // spare decode workspace for these still-live fixed control cells.
-      // Final publication borrows this SAME Read through its completed owner,
-      // publication options, private preparation and current Store call (4R).
-      // Its synchronous call carrier has one two-reference record plus an
-      // argument Array/backing with at most ten references (3H12R). Table's
-      // recovered Preview is the ten-argument maximum of this same adapter;
-      // its existing options carrier additionally retains this Read (1R).
-      // Sequential carriers remain separate from all returned receipt trees.
       // The SAME acquired-extent scalar cell and immutable nested limits
       // record add2H/8R/4W: cell1H1W, limits1H3W; eight references cover the
       // original Read/consume async frames and their existing closures.
@@ -276,62 +266,15 @@ fn request_effect_capture_recovery_capacity(
       // references and optional scalar carriers (3H3R3W) before issue.
       // The selected retained-validation method adds1H3R and its captured
       // Core entry adds1R. Its completion-phase scalar is priced below.
-      // The publication-only selector reuses that SAME state/view (1H3R).
-      // Its two nested Reflect.apply four-argument Arrays/backings add4H8R;
-      // three borrowed method selections remain live through that call (3R).
-      // Fund the complete fixed5H14R before this Read view escapes, while
-      // retaining the existing publication carrier and all returned outputs.
-      // Publication begin/limit ports and original-method selections add3R;
-      // two literal six-name argument-selection Arrays add4H12R.
-      // their four-argument call carrier and returned Result[Int] use3H7R2W.
-      // The sequential allocation-free receipt geometry cursor is17H35R58W.
-      // Its returned quantity/cost tuples and checked arithmetic stay on this
-      // same prepaid fixed frame (8H8R16W); publication_retained adds1W.
-      // Exact metadata counting borrows the already parsed record. Its literal
-      // six-name Array/call controls, result tuple and scalar Some add6H12R4W,
-      // including the original Read's quantity reference before first use.
-      // Late measurement first quotes only depth-sized DATA. Its shared
-      // collection quotation controls plus10H16R40W cover live extent/cost
-      // records/Some/argument specifications. The synchronous Work task,
-      // refusal Ref and callback/result carriers add4H12R4W. Variable writer
-      // and Canonical cursor storage is reserved later as W, never standing R.
       record_headers: work.record_headers +
       26L +
-      4L +
-      3L +
-      17L +
-      8L +
-      6L +
-      census_quote.record_headers +
-      10L +
-      4L +
       (if staged_envelope { utf8_h + 1L } else { 0L }),
       reference_slots: work.reference_slots +
       71L +
-      12L +
-      census_quote.reference_slots +
-      16L +
-      12L +
-      3L +
-      7L +
-      35L +
-      8L +
-      12L +
       (if staged_envelope { utf8_r } else { 0L }),
-      // The same Read distinguishes its prepared-token retirement from the
-      // ordinary admitted capture's alias release with one retained Bool.
-      // The installed Read's completion-phase word and Host validation-entry
-      // reference exist before its first construction, not at later reentry.
+      // The completion and retirement flags remain live during reentry.
       scalar_words: work.scalar_words +
       21L +
-      2L +
-      58L +
-      16L +
-      1L +
-      4L +
-      census_quote.scalar_words +
-      40L +
-      4L +
       (if staged_envelope { utf8_w + 1L } else { 0L }),
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -342,35 +285,6 @@ fn request_effect_capture_recovery_capacity(
   }
   guard installed_effect_dependency_fixed_capacity(0, 0, max_depth)
     is Some(lexical) else {
-    return None
-  }
-  // Before publication metadata Arrays are created, the SAME authenticated
-  // record supplies their actual list/member count under its funded parser.
-  // Before that admission only the fixed controls exist. Token maps, flattened
-  // contract/wire vectors and their old/new growth may coexist; none copies
-  // the nominal contracts. The Host checks lengths before allocating them.
-  guard @shape.collection_construction_extent({
-      records: 0L,
-      record_references: 0L,
-      record_words: 0L,
-      reference_arrays: 10L,
-      reference_items: 4L * publication_inputs.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
-    is Some(metadata) &&
-    @execution.preparation_representation_cost({
-      record_headers: metadata.record_headers,
-      reference_slots: metadata.reference_slots,
-      scalar_words: metadata.scalar_words,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    })
-    is Some(metadata_bytes) &&
-    @execution.execution_capacity(metadata_bytes, metadata_bytes)
-    is Some(metadata_capacity) else {
     return None
   }
   if staged_envelope {
@@ -384,12 +298,12 @@ fn request_effect_capture_recovery_capacity(
       return None
     }
     standard_create_sum_capacities(
-      [base, fixed, lexical, metadata_capacity, wire],
+      [base, fixed, lexical, wire],
       sequential_workspace=false,
     )
   } else {
     standard_create_sum_capacities(
-      [base, fixed, lexical, metadata_capacity],
+      [base, fixed, lexical],
       sequential_workspace=false,
     )
   }

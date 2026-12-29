@@ -740,8 +740,6 @@ pub fn effectful_final_run_evidence_reconciliation_state(EffectfulFinalRunEviden
 
 pub fn effectful_publication_construction_inventory(Bool, Array[PublicationContract], Array[String], Int32, Int32, Int32, prepared? : PreparedCapturedEffectRun?, work? : ((Int32) -> Bool)?) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
 
-pub fn effectful_publication_measurement_construction_inventory(Int32) -> EffectPreviewIdentityConstructionInventory?
-
 pub fn emit_bound_model_scope_originals(BoundModelInvocationScope, String, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_content_serialization_options(ContentSerializationProfile, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure

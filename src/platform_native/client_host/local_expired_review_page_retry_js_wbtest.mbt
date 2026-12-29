@@ -852,3 +852,101 @@ test "saved approval Journal returns its exact loan before exposing the checkpoi
     )
   }
 }
+
+///|
+#cfg(target="js")
+test "publication scratch fits its original execution limit after retaining the prior output" {
+  let preparation = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap()
+  let (budget, limits) = @arena.installed_local_read_budget(
+    preparation,
+    8L * 1048576L,
+  )
+  // The fixture's bootstrap, physical workspace and original consumer have
+  // independent reservations. The next flight can use only their remainder.
+  let available = limits.execution_bytes -
+    budget.bootstrap_execution -
+    budget.workspace_execution -
+    budget.read_execution
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let authority = "sha256:" + "1".repeat(64)
+  for short in [0L, 1L] {
+    let (parent, _, _) = product_staging_test_roots()
+    exercise_initial_recovery_open(
+      parent + "/sdk-installation",
+      parent,
+      filesystem,
+      @local_journal.open_host_journal,
+      (opened, capture, _, _) => {
+        assert_true(opened is Ok(None))
+        let capture = capture.unwrap()
+        let database = capture.original_host().unwrap().database
+        let opening = database
+          .read("client_local_adoption", "adoption")
+          .unwrap()
+        with_expired_review_store_for_test(capture, authority, (store, route) => {
+          let bridge = route.sqlite_original().unwrap()
+          let original = capture.original_resources.unwrap()
+          let before = route.receiver.publication_preparation_bytes
+          let result = capture
+            .with_original_read(_ => {
+              store
+              .with_publication_read(_ => {
+                bridge
+                .prepare_publication_construction(120L, 512L, 32L, true)
+                .map_err(issue => @publication_store.Database(issue))
+              })
+              .unwrap()
+              for scratch in [8192L, 12288L] {
+                store
+                .prepare_run_observation_construction(bridge, 0L, scratch, 32L)
+                .unwrap()
+              }
+              let coheld = original.metadata_retained() +
+                route.receiver.delivery_preparation_bytes +
+                route.receiver.publication_preparation_bytes
+              store.prepare_run_observation_construction(
+                bridge,
+                0L,
+                available - coheld + short,
+                32L,
+              )
+            })
+            .unwrap()
+          assert_eq(route.receiver.publication_preparation_bytes, before + 120L)
+          assert_true(
+            physical_equal(route.receiver.original.unwrap(), original),
+          )
+          if short == 0L {
+            result.unwrap()
+            assert_true(route.receiver.return_acknowledged)
+          } else {
+            assert_true(result is Err(OperationRouting(_, _)))
+            assert_true(
+              route.receiver.primary
+              is Some(
+                StoreOperationResources(
+                  @arena.Read(Domain(Accounting(Resource(ExecutionLimit)))),
+                ),
+              ),
+            )
+            assert_false(route.receiver.return_acknowledged)
+            assert_true(route.pending_scope().unwrap())
+            route.retry_scope_cleanup().unwrap()
+          }
+          assert_false(route.pending_scope().unwrap())
+          route.retry_scope_cleanup().unwrap()
+          assert_false(route.pending_scope().unwrap())
+          let current = database
+            .read("client_local_adoption", "adoption")
+            .unwrap()
+          assert_eq(
+            (current.revision, current.body),
+            (opening.revision, opening.body),
+          )
+        })
+      },
+    )
+  }
+}

@@ -156,53 +156,6 @@ fn publication_returned_contract_inventory(
 }
 
 ///|
-/// Depth-bounded measurement on the same immutable canonical values. This
-/// writer constructs no text, parser, canonical forest, hash or semantic proof.
-/// The caller reserves this scratch before invoking any subtree census.
-pub fn effectful_publication_measurement_construction_inventory(
-  depth : Int32,
-) -> EffectPreviewIdentityConstructionInventory? {
-  if depth < 1 {
-    return None
-  }
-  let d = depth.to_int64()
-  let operation = @encode.measurement_operation_construction_extent()
-  guard @encode.measuring_writer_construction_extent(0, depth) is Some(writer) &&
-    @shape.collection_construction_extent({
-      // SyncEmitParent and its cursor per open container, the current popped
-      // parent/next cursor and the original growing parent stack.
-      records: 4L + 2L * d,
-      record_references: 8L + 2L * d,
-      record_words: 6L + 2L * d,
-      reference_arrays: 1L,
-      reference_items: d,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
-    is Some(emit) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers +
-    emit.record_headers +
-    operation.collections.record_headers +
-    4L,
-    reference_slots: writer.reference_slots +
-    emit.reference_slots +
-    operation.collections.reference_slots +
-    3L,
-    scalar_words: writer.scalar_words +
-    emit.scalar_words +
-    operation.collections.scalar_words +
-    18L,
-    owned_utf16_units: operation.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 fn publication_canonical_construction_geometry(
   value : @json.CanonicalValue,
   bytes : Int32,

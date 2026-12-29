@@ -40,6 +40,16 @@ test "saved publication counts receipt nodes independently of CID text bytes" {
   assert_true(bytes > short_bytes)
   assert_eq(nodes, short_nodes)
   assert_eq(depth, short_depth)
+  let one_more_member = saved_effect_publication_geometry(
+    (8192, 48, 5),
+    (bb.to_int64(), bn.to_int64(), bd, bf.to_int64()),
+    2L,
+    2,
+    1,
+    limits,
+  ).unwrap()
+  assert_true(one_more_member.0 > bytes && one_more_member.1 > nodes)
+  assert_eq(one_more_member.2, depth)
   let capacity = @local.installed_effect_contract_response_construction_capacity(
     bytes, nodes, depth,
   ).unwrap()
