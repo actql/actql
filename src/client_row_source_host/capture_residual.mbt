@@ -227,6 +227,22 @@ pub fn advance_row_capture(
 }
 
 ///|
+/// Only the private input buffer or a stopped local residual may be drained
+/// synchronously. A live child must return through the original stop owner.
+pub fn row_capture_cleanup_is_local(run : RowRun) -> Bool {
+  guard run.closed else { return false }
+  match run.residual {
+    Some(residual) =>
+      @local.managed_provider_stopped(
+        @local.guarded_relation_execution(residual.execution),
+      )
+    None =>
+      run.configuration is InputConfiguration(_) &&
+      !(run.attempt.state is InputStopping({ constructing: true, .. }))
+  }
+}
+
+///|
 /// A failed or stopped child remains owned and retryable until cleanup confirms.
 /// Do not return its reservation merely because the physical reader has stopped.
 pub fn cleanup_row_capture(run : RowRun) -> Result[Bool, RowHostIssue] {

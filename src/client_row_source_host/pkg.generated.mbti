@@ -501,6 +501,8 @@ pub fn row_acquisition_requirement(RowAcquisition) -> @query_planning.QueryRequi
 
 pub fn row_acquisition_retained_capacity(RowAcquisition) -> Int64
 
+pub fn row_capture_cleanup_is_local(RowRun) -> Bool
+
 pub fn row_capture_input(RowSourceCapture) -> RowCapturedInput?
 
 pub fn row_capture_key_progress(RowRun) -> (Bool, Int64)

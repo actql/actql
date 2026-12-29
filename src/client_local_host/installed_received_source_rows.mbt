@@ -26,6 +26,37 @@ pub async fn capture_installed_received_rows(
   quantum~ : Int32 = 64,
   ordered~ : Bool = false,
 ) -> Result[@row_source_host.RowSourceCapture, ClientInstalledReceivedRowsIssue] noraise {
+  let result = finish_received_rows(
+    selected, run, current, yield_turn, workspace, quantum, ordered,
+  )
+  match result {
+    Ok(_) | Err(NotCurrent) => return result
+    Err(_) => ()
+  }
+  // No failed capture can be handed to Compute. Only drain finite local
+  // reclamation here. The read owner still checks the transport ACK and
+  // returns the response and reservation, including after a lost turn.
+  guard current() else { return Err(NotCurrent) }
+  @row_source_host.close_row_run(run)
+  while @row_source_host.row_capture_cleanup_is_local(run) &&
+        @row_source_host.cleanup_row_capture(run) is Ok(false) {
+    if !yield_turn() || !current() {
+      return Err(NotCurrent)
+    }
+  }
+  result
+}
+
+///|
+async fn finish_received_rows(
+  selected : ClientInstalledOriginalSourceRead,
+  run : @row_source_host.RowRun,
+  current : () -> Bool,
+  yield_turn : async () -> Bool noraise,
+  workspace : ClientInstalledReceivedRowsWorkspace,
+  quantum : Int32,
+  ordered : Bool,
+) -> Result[@row_source_host.RowSourceCapture, ClientInstalledReceivedRowsIssue] noraise {
   if !ordered {
     match @row_source_host.begin_row_capture(run) {
       Ok(_) => ()
@@ -35,21 +66,6 @@ pub async fn capture_installed_received_rows(
       match @row_source_host.advance_row_capture(run, quantum) {
         Ok((true, _)) => break
         Ok((false, _)) => if !yield_turn() { return Err(NotCurrent) }
-        Err(
-          InputKeys(DuplicateKey(_, _))
-          | Residual(Execution(InputKey(_, DuplicateKey(_, _)))) as issue,
-        ) => {
-          // No reader can hand a refused key capture to Compute. The same
-          // RowRun keeps any residual cleanup still needed after this turn.
-          @row_source_host.close_row_run(run)
-          while current() &&
-                @row_source_host.cleanup_row_capture(run) is Ok(false) {
-            if !yield_turn() {
-              break
-            }
-          }
-          return Err(Row(issue))
-        }
         Err(issue) => return Err(Row(issue))
       }
     }

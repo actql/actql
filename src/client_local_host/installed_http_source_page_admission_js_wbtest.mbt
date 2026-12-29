@@ -395,3 +395,102 @@ async test "HTTP and File refuse the completed rows after original authority is 
   }
   assert_eq(final_reservations, [(0L, 0L), (0L, 0L)])
 }
+
+///|
+#cfg(target="js")
+async test "a refused received input drains its own rows and keeps a pending response with the original Read" {
+  let rows = 257
+  let limits = installed_row_input_policy(rows, 8192, 4096, 20, rows)
+  let provider = installed_json_source_reader_capacity(
+    source_reader_test_limits(),
+    1,
+    3,
+  ).unwrap()
+  let plan = effect_operation_source_plan_fixture(
+    whole_inputs=true,
+    provider=Some(provider),
+    whole_policy=Some(limits),
+  )
+  let (input, initial, ledger, capacity) = effect_parent_test_preparation(
+    plan,
+    prepared_installed_effect_managed_requirements(plan),
+  )
+  let owner = begin_preparation_owned_installed_effect_managed_run(
+    initial,
+    input,
+    capacity,
+    plan.prepared,
+    plan.request,
+    plan,
+  ).unwrap()
+  let (declaration, _) = plan.whole_sources[0].unwrap()
+  let (read, original, acquisition, source) = begin_installed_effect_managed_whole_source_read(
+    owner,
+    plan.prepared,
+    plan.request,
+    declaration,
+    0,
+  ).unwrap()
+  let selected = OriginalWholeRead(read, original, acquisition, source)
+  let body = @utf8.encode(
+    "[" +
+    Array::makei(rows, i => "{\"id\":" + i.to_string() + "}").join(",") +
+    "]",
+  )
+  let before = @resources.ledger_usage(ledger)
+  let run = start_installed_original_source_rows(
+    selected,
+    ledger,
+    "refused-file",
+    _ => true,
+    body.length().to_int64(),
+    8192L,
+  ).unwrap()
+  @row_source_host.begin_row_run_with_page_limits(run, limits.page, rows).unwrap()
+  let borrow = borrow_installed_original_source_rows(selected, run).unwrap()
+  let returned = Ref(false)
+  @row_source_host.bind_row_run_response_borrow_cleanup(borrow, () => {
+    returned.val
+  }).unwrap()
+  let response = @row_source_host.new_file_row_response(borrow, body.length())
+  @row_source_host.begin_file_row_response(response).unwrap()
+  let ticket = @row_source_host.accept_file_row_response(response, body).unwrap()
+  assert_eq(
+    @row_source_host.accept_charged_row_run_page(run, ticket, body).unwrap(),
+    rows,
+  )
+  @row_source_host.finish_row_run(run).unwrap()
+  // Refuse the final handoff after validation. This is not a duplicate key.
+  let result = capture_installed_received_rows(
+    SourceOccurrenceMismatch,
+    run,
+    () => true,
+    () => true,
+    ReturnWorkspace(borrow),
+  )
+  assert_true(result is Err(Read(ForeignOriginal)))
+  assert_true(@row_source_host.row_capture_cleanup_is_local(run))
+  assert_true(read.capture is None)
+  assert_true(
+    retire_installed_source_read(read)
+    is Err(Acquisition(Evidence(UnverifiedTransport))),
+  )
+  assert_true(read.run is Some(actual) && physical_equal(actual, run))
+  assert_true(@resources.ledger_usage(ledger).live_reservations > 0)
+  returned.val = true
+  retire_installed_source_read(read).unwrap()
+  assert_true(read.run is None)
+  retire_installed_managed_run(owner).unwrap()
+  let after = @resources.ledger_usage(ledger)
+  assert_eq(after.attempts, before.attempts + 1)
+  assert_eq(
+    after.transferred_bytes,
+    before.transferred_bytes + body.length().to_int64(),
+  )
+  assert_eq(after.live_reservations, 0)
+  assert_eq(after.holdings, 0)
+  assert_eq(
+    (after.reserved_retention_bytes, after.reserved_execution_bytes),
+    (0L, 0L),
+  )
+}

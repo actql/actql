@@ -885,6 +885,42 @@ test "registered Source and Effect keep the same confirmed acquisition diagnosti
 }
 
 ///|
+test "File residual reports only confirmed compute limits after returning its reader" {
+  for
+    issue in (
+      [
+        Residual(Guard(Measurement(InputValues, 0, 0, OutputLimit))),
+        Residual(Guard(MeasurementWork)),
+        Residual(Guard(ValueBytes(Output, 0, 0))),
+        Residual(Execution(Rows(0, RowLimit))),
+        Residual(Guard(Execution(Rows(0, RowLimit)))),
+        Residual(ControlWorkLimit),
+      ] : Array[@rows.RowHostIssue]) {
+    let failure = native_file_row_failure(issue)
+    let diagnostic = failure.diagnostic()
+    assert_eq(diagnostic.0, "ACTQL_E_EXECUTION_LIMIT")
+    assert_eq(
+      site_read_work_issue(Some(failure)).response_diagnostic(),
+      Some(diagnostic),
+    )
+  }
+  for
+    issue in (
+      [
+        Residual(InputUnavailable),
+        Residual(ComputeAuthorizationDenied),
+        Residual(Guard(ForeignInput)),
+        Residual(Guard(Measurement(InputValues, 0, 0, InvalidUnicode))),
+        InvalidState,
+      ] : Array[@rows.RowHostIssue]) {
+    assert_true(
+      site_read_work_issue(Some(native_file_row_failure(issue)))
+      is Configuration,
+    )
+  }
+}
+
+///|
 test "binding and Local residual refusals are not physical Source read failures" {
   let causes : Array[@resident.ResidentSourceComputeIssue] = [
     Acquisition(ForeignSource),
