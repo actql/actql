@@ -1,0 +1,13 @@
+{
+  "source": "435cc5245dddb9fedceebcef423e403eaa30fd0e",
+  "run": 52488194800,
+  "attempt": 1,
+  "archives": {
+    "native": 18129909100,
+    "runtime": 18131236471,
+    "node": 18130688340
+  },
+  "native_cli": "58161adb2312368e57e6c8637781f79b2fd1949502907b4c1e43e8aa44470e8c",
+  "node_component": "513ed27eafdd14974b793d88216ae050b4c0a3e70da608fad42c7152fb3b03f0",
+  "local_runtime": "fc3970bb502ec2278e84c486854c7ab9f7958e38d1f3401189999e15c56c2614"
+}
