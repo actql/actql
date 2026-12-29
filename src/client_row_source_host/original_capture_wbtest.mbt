@@ -110,9 +110,42 @@ test "shared original snapshot engine preserves omitted and explicit null cells"
   let read = @execution.prepare_supplied_relation_read(owner, 0, captured, () => {
     live.val
   }).unwrap()
-  let (schema_cid, rows_cid, rows) = row_original_capture_export_facts(
-    export_row_original_read(read).unwrap(),
+  let width = @schema.field_count(schema)
+  let wire_limits = { ..original_capture_wire_limits(), max_columns: width, }
+  let schema_limits : @execution.RelationSchemaIdentityLimits = {
+    max_fields: width,
+    max_bytes: wire_limits.max_bytes,
+    max_nodes: wire_limits.max_nodes,
+    max_depth: wire_limits.max_depth,
+  }
+  let measured = @execution.supplied_relation_read_rows_identity(
+    read, wire_limits,
+  ).unwrap()
+  let (bytes, _, measured_rows) = @execution.row_wire_usage(measured)
+  assert_eq(measured_rows, expected.length())
+  assert_true(
+    export_original_read_with_limits(
+      read,
+      expected.length(),
+      wire_limits,
+      schema_limits,
+      fund_rows=Some((request_bytes, _) => request_bytes <= bytes - 1),
+    )
+    is Err(Unavailable),
   )
+  let funding = []
+  let exported = export_original_read_with_limits(
+    read,
+    expected.length(),
+    wire_limits,
+    schema_limits,
+    fund_rows=Some((request_bytes, request_rows) => {
+      funding.push((request_bytes, request_rows))
+      request_bytes <= bytes
+    }),
+  ).unwrap()
+  assert_eq(funding, [(bytes, expected.length())])
+  let (schema_cid, rows_cid, rows) = row_original_capture_export_facts(exported)
   assert_eq(rows, expected)
   live.val = false
   discard_failed_original_input(input)
@@ -123,26 +156,40 @@ test "shared original snapshot engine preserves omitted and explicit null cells"
     schema_cid,
     rows_cid,
     rows,
-    100,
+    expected.length(),
     {
       max_nodes: 100000,
       max_text_bytes: 2000000,
       max_depth: 64,
       max_work: 20000000,
     },
-    original_capture_wire_limits(),
-    original_capture_schema_limits(),
+    wire_limits,
+    schema_limits,
     () => available.val,
   ).unwrap()
   let restored_read = restored_row_original_read(restored).unwrap()
   assert_eq(
     row_original_capture_export_facts(
-      export_row_original_read(restored_read).unwrap(),
+      export_original_read_with_limits(
+        restored_read,
+        expected.length(),
+        wire_limits,
+        schema_limits,
+      ).unwrap(),
     ),
     (schema_cid, rows_cid, expected),
   )
   available.val = false
   assert_true(restored_row_original_read(restored) is None)
+  assert_true(
+    export_original_read_with_limits(
+      restored_read,
+      expected.length(),
+      wire_limits,
+      schema_limits,
+    )
+    is Err(Unavailable),
+  )
   let mut closed = false
   for _ in 0..<20 {
     if close_restored_row_original_input(restored, 1) {
@@ -158,10 +205,10 @@ test "shared original snapshot engine preserves omitted and explicit null cells"
       schema_cid,
       rows_cid,
       ["{\"id\":1,\"p\":null}"],
-      100,
+      expected.length(),
       row_presence_retention(),
-      original_capture_wire_limits(),
-      original_capture_schema_limits(),
+      wire_limits,
+      schema_limits,
       () => true,
     )
     is Err(InvalidBinding),

@@ -103,10 +103,8 @@ fn source_capture_restore_json_units(
 fn source_capture_restoration_capacity(
   descriptor : String,
   rows : Array[String],
-  original_input : (String, String, Array[String])?,
   input_policy? : @row_source_host.RowInputLimits,
   input_columns? : Int32,
-  original_capacity? : (Int64, Int64),
   metadata_facts~ : @execution.RetainedReadmissionFacts? = None,
 ) -> @execution.ExecutionCapacity? {
   let wire = input_policy
@@ -284,14 +282,6 @@ fn source_capture_restoration_capacity(
     is Some(workspace) else {
     return None
   }
-  let (original_retained, original_execution) = match original_input {
-    None => (0L, 0L)
-    Some(_) =>
-      match original_capacity {
-        Some(value) => value
-        None => return None
-      }
-  }
   let header = if metadata_facts is Some(facts) {
     if @execution.retained_readmission_rows(facts) != rows.length() {
       return None
@@ -299,12 +289,6 @@ fn source_capture_restoration_capacity(
     source_readmission_header_retained_bytes
   } else {
     0L
-  }
-  guard @execution.checked_preparation_add_product(
-      original_retained, header, 1L,
-    )
-    is Some(retained_original) else {
-    return None
   }
   @execution.preparation_execution_capacity({
     retained,
@@ -314,7 +298,7 @@ fn source_capture_restoration_capacity(
     retained_nodes: total_nodes,
     workspace_nodes: total_nodes +
     Int32::min(largest, decode.max_nodes).to_int64(),
-    retained_bytes: retained_original,
-    workspace_bytes: original_execution - original_retained,
+    retained_bytes: header,
+    workspace_bytes: 0L,
   })
 }

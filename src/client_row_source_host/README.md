@@ -371,17 +371,12 @@ before using that capture port's schema width; descriptor counts cannot enlarge 
 fields, the late metadata/name overlap is 8576 logical execution bytes, alongside
 the separately charged 1664 retained bytes; no new Ledger or authority is issued.
 
-When the Host also retains original input for later dependent reads, its Query
-exporter checks the same nominal receiver/input binding against the original
-QueryRequirement. Export and reconstruction use that checked INPUT schema's
-width, independently of the capture SELECT schema and saved descriptor counts.
-The generic original-input export defaults stay unchanged. The original-input
-receiving quote retains its existing finite wire/tree envelope and adds the
-shared checked-input metadata inventory before allocation on the receiving
-Ledger. This issues no new Source observation or receiving permission; current
-custody and sliced physical backing cleanup remain required.
+Query recovery verifies the saved completion descriptor and projected rows
+against the checked QueryRequirement. It funds those rows on the receiving
+Ledger before construction and keeps them bound to current Source custody.
 
-Restored Whole Source identity likewise consumes its exact original
+Whole Source export checks the exact checked input's owner and position before
+encoding its live rows. Restored Whole Source identity consumes its original
 ClientInstalledWholeSourceCapacity, checks that Source's nominal acquisition and
 liveness, then forwards the actual checked input width. Constructor max_columns
 and saved counts are not width evidence; a foreign equal-schema capacity refuses.

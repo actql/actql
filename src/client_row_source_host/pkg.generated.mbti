@@ -195,11 +195,7 @@ pub fn encode_mock_seed_revision(MockSeedRevision) -> Bytes?
 
 pub fn ensure_row_run_response_transfer_capacity(RowRunResponseBorrow, Int64) -> Result[Unit, RowHostIssue]
 
-pub fn export_query_row_original_read(@execution_relation.SuppliedRelationRead, @query_planning.QueryRequirement) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]
-
 pub fn export_row_input_original_read(RowInputAcquisition, @execution_relation.SuppliedRelationRead, fund_rows? : ((Int32, Int32) -> Bool)?) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]
-
-pub fn export_row_original_read(@execution_relation.SuppliedRelationRead) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]
 
 pub fn extend_row_run_page_charge(RowRun, RowPageCharge, Bytes) -> Result[Unit, RowHostIssue]
 
@@ -443,8 +439,6 @@ pub fn restore_row_input_capture(RowInputAcquisition, String, String, Array[Stri
 
 pub fn restore_row_input_original_read(RowInputAcquisition, String, String, Array[String], () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[RowRestoredOriginalInput, RowOriginalCaptureIssue]
 
-pub fn restore_row_original_read(@query_planning.QueryRequirement, String, String, Array[String], () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[RowRestoredOriginalInput, RowOriginalCaptureIssue]
-
 pub fn restored_row_capture_input(RowInputAcquisition, RowRestoredOriginalInput, @execution_query.CapturedInputSource, @physical_resources.Ledger, @physical_resources.Reservation, @physical_resources.Holding, @ref.Ref[Bool]) -> RowCapturedInput?
 
 pub fn restored_row_original_read(RowRestoredOriginalInput) -> @execution_relation.SuppliedRelationRead?
@@ -622,8 +616,6 @@ pub fn row_observation_cid(RowObservation) -> String
 pub fn row_original_capture_export_facts(RowOriginalCaptureExport) -> (String, String, Array[String])
 
 pub fn row_original_input_capacity() -> (Int64, Int64)
-
-pub fn row_original_input_query_capacity(@query_planning.QueryRequirement) -> (Int64, Int64)?
 
 pub fn row_query_acquisition_completion_limits(RowAcquisition) -> RowCompletionLimits
 

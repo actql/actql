@@ -752,7 +752,7 @@ fn[I] prepare_request_recovered_model_plan(
           }
           Query(capacity, descriptor, rows) => {
             queries.push(capacity)
-            source_capture_restoration_capacity(descriptor, rows, None)
+            source_capture_restoration_capacity(descriptor, rows)
           }
         }
         guard amount is Some(capacity) else { raise Preparation(Policy) }

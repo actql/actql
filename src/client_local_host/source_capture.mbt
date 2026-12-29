@@ -682,11 +682,9 @@ pub fn restore_accounted_client_source_capture(
   capacity : ClientInstalledCaptureCapacity,
   custody_available : () -> Bool,
   reference_issuer? : @admitted.ReferenceIssuer,
-  original_input~ : (String, String, Array[String])? = None,
 ) -> Result[ClientAccountedSourceCapture, ClientSourceCaptureIssue] {
   if @planning.query_requirement_cid(capacity.requirement) !=
-    @planning.query_requirement_cid(requirement) ||
-    (original_input is Some(_) && !capacity.original_input) {
+    @planning.query_requirement_cid(requirement) {
     return Err(BindingMismatch)
   }
   // The same receiving Ledger backs reconstruction/import, not the physical
@@ -700,9 +698,7 @@ pub fn restore_accounted_client_source_capture(
   let metadata = source_capture_restoration_capacity(
     descriptor_wire,
     [],
-    None,
     input_columns=0,
-    original_capacity=(0L, 0L),
   )
   guard metadata is Some(metadata) &&
     @execution.checked_preparation_add_product(
@@ -786,23 +782,15 @@ pub fn restore_accounted_client_source_capture(
     }
     Ok(_) => ()
   }
-  let original_capacity = match original_input {
-    None => Some((0L, 0L))
-    Some(_) => @row_source_host.row_original_input_query_capacity(requirement)
-  }
-  let sized = original_capacity.bind(original_capacity => {
+  let restoring = match
     source_capture_restoration_capacity(
       descriptor_wire,
       rows,
-      original_input,
       input_columns=@execution.retained_readmission_schema_columns(
         prepared.facts,
       ),
-      original_capacity~,
       metadata_facts=Some(prepared.facts),
-    )
-  })
-  let restoring = match sized {
+    ) {
     Some(value) => value
     None => {
       @resources.settle_reservation(ledger, reservation) |> ignore
@@ -844,36 +832,11 @@ pub fn restore_accounted_client_source_capture(
       return Err(issue)
     }
   }
-  let original = match original_input {
-    None => None
-    Some((schema_cid, rows_cid, original_rows)) =>
-      match
-        @row_source_host.restore_row_original_read(
-          requirement,
-          schema_cid,
-          rows_cid,
-          original_rows,
-          () => client_source_capture_source(capture) is Some(_),
-          reference_issuer?,
-        ) {
-        Ok(value) => Some(value)
-        Err(issue) => {
-          close_client_source_capture(capture) |> ignore
-          @resources.settle_reservation(ledger, reservation) |> ignore
-          return Err(Original(issue))
-        }
-      }
-  }
   let holding = match
     @resources.retain_allocation(ledger, reservation, retained) {
     Ok(value) => value
     Err(issue) => {
       close_client_source_capture(capture) |> ignore
-      if original is Some(value) {
-        while !@row_source_host.close_restored_row_original_input(value, 64) {
-
-        }
-      }
       @resources.settle_reservation(ledger, reservation) |> ignore
       return Err(Physical(issue))
     }
@@ -882,11 +845,6 @@ pub fn restore_accounted_client_source_capture(
     Ok(_) => ()
     Err(issue) => {
       close_client_source_capture(capture) |> ignore
-      if original is Some(value) {
-        while !@row_source_host.close_restored_row_original_input(value, 64) {
-
-        }
-      }
       @resources.release_allocation(ledger, holding) |> ignore
       return Err(Physical(issue))
     }
@@ -897,7 +855,7 @@ pub fn restore_accounted_client_source_capture(
     holding,
     closed: Ref(false),
     close_requested: false,
-    original,
+    original: None,
     dag: None,
     input_dag: None,
     input_custody: None,

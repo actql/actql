@@ -13,7 +13,6 @@ fn whole_source_capture_restoration_capacity(
     source_capture_restoration_capacity(
       "",
       rows,
-      None,
       input_policy=policy,
       input_columns=columns,
     )
