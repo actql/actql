@@ -1969,6 +1969,16 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.equal(entryUnknown[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI, pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
   const nativeStage = composition.steps.findIndex(step => step.id === 'composition-native');
   assert(nativeStage >= 0 && composition.steps.indexOf(entryUnknown[0]!) > nativeStage);
+  const consecutive = composition.steps.filter(step => step.run?.includes('--model-approval-twice'));
+  assert.deepEqual(consecutive.flatMap(step => {
+    assert(composition.steps.indexOf(step) > nativeStage);
+    assert.equal(step.if, pure[0]!.if);
+    assert.equal(step.env.ACTQL_TEST_NATIVE_LOCAL_CLI, pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+    const execution = shell.run(step.run!);
+    assert.equal(execution.status, 0, execution.stderr);
+    return execution.calls.map(call => [call.command, ...call.argv]);
+  }), ['cli', 'sdk'].map(entry => ['node', 'scripts/test-packed-salesforce-source.mjs',
+    `--model-approval-${entry}-site-only`, '--model-approval-twice']));
   const unclassified = '--model-approval-cli-unclassified-site-only';
   const allRuns = Object.values(jobs).flatMap(job => (job.steps ?? []).map(step => step.run)).join('\n');
   for (const selection of [savedGeometry, unclassified, fileEffectWithUnusedModel]) {
