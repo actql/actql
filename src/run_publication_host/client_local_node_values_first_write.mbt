@@ -35,7 +35,6 @@ priv struct ClientFirstRunOwnedWrites {
 struct ClientLocalNodeValuesFirstWrite {
   original : ClientLocalNodeValuesAdmission
   publication : ClientLocalNodeValuesPublicationBinding
-  account : ClientLocalNodePolicyAccount
   // The pending-start reader also holds these original Run and locator rows.
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
@@ -304,7 +303,6 @@ pub fn[E] prepare_client_local_node_values_first_write(
   Ok({
     original,
     publication,
-    account: selected_policy.account,
     run,
     locator,
     control: { issued, by_id, max_records, },

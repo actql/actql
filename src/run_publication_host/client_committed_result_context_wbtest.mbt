@@ -24,10 +24,7 @@ fn verify_node_values_committed_context(
   let definition = first.original.definition
   let scope = client_request_authority_scope_cid(first.original.request)
   let run = @publication.publication_contract_identity(definition)
-  let policy = client_local_node_values_publication_policy_cid()
-  assert_eq(
-    policy, "sha256:77180d43d144df9cd5b8f6427308a25f312ede1b0f7e6da34ab9bd910b5cd869",
-  )
+  let policy = "sha256:77180d43d144df9cd5b8f6427308a25f312ede1b0f7e6da34ab9bd910b5cd869"
   assert_true(policy != account.configuration_cid())
   let request = @publication.seal_publication_contract(
     "publication_request",

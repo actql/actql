@@ -13,7 +13,6 @@ struct ClientLocalNodeValuesPendingStart {
   intent : ClientSubmittedIntent
   definition : @publication.PublicationContract
   publication : ClientLocalNodeValuesPublicationBinding
-  account : ClientLocalNodePolicyAccount
   run : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalMutation
   source_original : ClientJournalPhysicalExactRow?
@@ -79,7 +78,6 @@ pub fn[E] read_client_local_node_values_pending_start(
     intent: original.intent,
     definition: original.definition,
     publication: first.publication,
-    account: first.account,
     run: { key: first.run.key, revision: 0L, body: first.run.body, },
     locator: first.locator,
     source_original: first.owned.source_original.map(row => {
@@ -258,7 +256,6 @@ pub fn[E] restore_client_local_node_values_start(
     intent: snapshot.record.intent,
     definition,
     publication,
-    account: selected.account,
     run: row,
     locator: {
       target: {

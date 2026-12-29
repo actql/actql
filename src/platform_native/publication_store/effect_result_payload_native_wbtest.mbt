@@ -128,9 +128,26 @@ test "private direct Effect Result recovery keeps the original Run witness after
   let retained = store.database
     .read(EFFECT_RESULT_OWNER_NAMESPACE, generation)
     .unwrap()
+  let publication = @publication.project_publication_request_context(
+    fixture.request,
+  ).unwrap()
+  fn read_public_index(selected : Store) {
+    selected.with_publication_read(read => {
+      read.inspect_committed_publication(
+        publication.namespace_id,
+        publication.authority_scope_cid,
+        definition_cid,
+        65536,
+        4096,
+        64,
+      )
+    })
+  }
+  assert_true(read_public_index(store) is Ok(None))
   private_result_test_crash(store)
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   assert_eq(reopened.recover().unwrap().reclaimed, 0)
+  assert_true(read_public_index(reopened) is Ok(None))
   assert_eq(
     reopened
     .with_read(read => {
