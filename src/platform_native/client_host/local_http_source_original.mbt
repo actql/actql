@@ -750,6 +750,7 @@ fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     profile_cursor,
     project_signer: None,
     selected_site_file: Some(selected_site_file),
+    installation: Some(document.installation),
     principal: document.principal,
     revision: registration.name + version[version_separator:].to_owned(),
     max_ca_bytes,
@@ -783,6 +784,7 @@ priv struct NativeLocalHttpSourcePreparation {
   profile_cursor : @decode.Cursor
   project_signer : NativeLocalProjectSourceSigner?
   selected_site_file : NativeLocalSelectedFile?
+  installation : NativeLocalSourceInstallation?
   principal : String
   revision : String
   max_ca_bytes : Int64?
@@ -863,6 +865,7 @@ fn finish_native_local_http_source_preparation(
     declaration: definition.declaration,
     provider: Some(provider),
     listing_report: admitted.listing.map(listing => listing.1),
+    installation: input.installation,
     file_geometry: None,
     input_limits: budget.input,
     transfer_bytes: budget.bounds.transfer_bytes,
@@ -1141,56 +1144,6 @@ pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
 ) -> Bool {
   self.profile_version.bind(@http_sources.installed_http_source_registration)
   is Some(_)
-}
-
-///|
-/// Split only the common acquisition ports. Keyed or legacy providers
-/// continue to resolve against their own registered Source declarations.
-pub fn combine_native_local_site_sources(
-  sources : Array[NativeLocalSiteSources],
-  fallback : NativeLocalSiteSources?,
-) -> NativeLocalSiteSources? {
-  if sources.is_empty() {
-    return fallback
-  }
-  let select = source => {
-    let mut found : NativeLocalSiteSources? = None
-    for candidate in sources {
-      if (candidate.describe)(source) is Some(_) {
-        guard found is None else { return None }
-        found = Some(candidate)
-      }
-    }
-    match found {
-      Some(_) => found
-      None => fallback
-    }
-  }
-  let collections = []
-  for site in sources {
-    collections.append(site.collections)
-  }
-  if fallback is Some(site) {
-    collections.append(site.collections)
-  }
-  Some({
-    collections,
-    describe: source => select(source).bind(site => (site.describe)(source)),
-    read: async fn(request) noraise {
-      match select(request.source) {
-        Some(site) => (site.read)(request)
-        None =>
-          { capture: None, close: () => true, stopped: true, failure: None, }
-      }
-    },
-    read_keyed: async fn(request) noraise {
-      match select(request.source) {
-        Some(site) => (site.read_keyed)(request)
-        None =>
-          { capture: None, close: () => true, stopped: true, failure: None, }
-      }
-    },
-  })
 }
 
 ///|

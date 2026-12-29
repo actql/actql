@@ -5,7 +5,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
   runtime : @local_host.NativeLocalPackagedRuntime,
   originals : Array[@local_host.NativeLocalHttpSourceOriginal],
 ) -> Result[
-  @local_host.NativeLocalSiteSources?,
+  @local_host.NativeLocalSiteInventory?,
   @local_host.NativeLocalAdoptionIssue,
 ] {
   if originals.is_empty() {
@@ -193,7 +193,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     },
     sources=ports,
   )
-  .map(_ => @local_host.combine_native_local_site_sources(ports, None))
+  .map(_ => @local_host.combine_native_local_site_sources(ports))
 }
 
 ///|

@@ -106,7 +106,7 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
   guard self.original.runtime is Some(runtime) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let site = self.original.file.effect_source_site(self.site)
+  let site = self.site
   let declarations = match self.original.file.declared_sources() {
     Some(_) as declared => declared
     None =>
@@ -147,9 +147,7 @@ fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
       @local_host.select_native_local_registered_effect_inputs(
         prepared,
         query_contracts,
-        declarations,
         readers,
-        reference => site.bind(original => (original.describe)(reference)),
         self.installed_contracts,
       ) {
       Ok(inputs) => inputs
@@ -181,9 +179,9 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
     first.matches_model_work_before_store(business.model_work) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let site = self.original.file
-    .effect_source_site(self.site)
-    .map(site => (site, () => !self.original.closing && !self.original.closed))
+  let site = self.site.map(site => {
+    (site, () => !self.original.closing && !self.original.closed)
+  })
   self.original.with_business_request(self.capture, () => {
     match
       selected.adopt_work(

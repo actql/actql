@@ -39,9 +39,10 @@ fn LocalCommandConfiguration::declared_file_source_current(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
 ) -> Bool {
-  guard self.sources.declared_file() is Some(original) else { return true }
-  self.settings.source_configurations.contains(original.name) &&
-  capture.declared_file_source_current(original)
+  self.sources.file_originals_current(
+    capture,
+    self.settings.source_configurations,
+  )
 }
 
 ///|

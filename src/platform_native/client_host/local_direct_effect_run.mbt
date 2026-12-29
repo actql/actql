@@ -80,7 +80,7 @@ priv struct NativeLocalRegisteredEffectTargetInput {
 ///|
 struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
-  site : NativeLocalSiteSources
+  site : NativeLocalSiteInventory?
   live : () -> Bool
 }
 
@@ -715,6 +715,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
         raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
       }
       let source : NativeLocalEffectSiteSource = {
+        port: Some(file._retained_site),
         slot,
         source_ref: view.source_ref,
         resource: view.resource,
@@ -731,7 +732,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
         access,
         ledger,
         namespace_id,
-        { sources: [source], site: file._retained_site, live: current, },
+        { sources: [source], site: None, live: current, },
         source,
         stopped,
         () => (),

@@ -1001,8 +1001,11 @@ pub enum NativeLocalInstalledPureInputs {
 pub struct NativeLocalModelSource {
   declarations : NativeLocalDeclaredFileSources?
   resident : NativeLocalResidentSourceSettingsOriginal?
-  site : NativeLocalSiteSources?
-  priv project : NativeLocalSiteSources?
+  site : NativeLocalSiteInventory?
+  priv catalog : NativeLocalInputCatalog
+  priv inputs : Array[(String, String, NativeLocalInputSelection)]
+  priv approval : ModelApprovalSelection
+  priv project : NativeLocalSiteInventory?
 }
 
 ///|
@@ -1028,53 +1031,73 @@ pub enum NativeLocalInstalledPureInputsIssue {
 }
 
 ///|
-/// Match each checked View in the same order as the installed reader.
-fn select_installed_model_inputs(
+fn NativeLocalInputCatalog::model_inputs(
+  catalog : Self,
   prepared : @host.PreparedClientProgram,
-  file : NativeLocalDeclaredFileSources?,
-  project : NativeLocalSiteSources?,
-  site : NativeLocalSiteSources?,
-  installed : NativeLocalInstalledSources?,
 ) -> NativeLocalModelSource? {
-  let declared = file.map(source => source.site_rows())
-  let resident = installed.bind(source => source.resident())
-  let selected : Ref[NativeLocalModelSource] = Ref({
-    declarations: None,
-    resident: None,
-    site: None,
-    project: None,
-  })
+  let inputs = []
+  let mut declarations = None
+  let mut selected_project = None
+  let mut selected_site = None
+  let mut approval = ModelApprovalSelection::NoInput
+  let mut selected_engine = None
   guard checked_direct_inputs_match(
     prepared,
     (reference, cid) => {
-      if declared is Some(port) &&
-        installed_site_checked_profile(port, reference, cid) is Some(_) {
-        selected.val = { ..selected.val, declarations: file, }
-        true
-      } else if project is Some(port) &&
-        installed_site_checked_profile(port, reference, cid) is Some(_) {
-        selected.val = { ..selected.val, project, }
-        true
-      } else if site is Some(port) &&
-        installed_site_checked_profile(port, reference, cid) is Some(_) {
-        selected.val = { ..selected.val, site, }
-        true
-      } else if resident is Some(original) &&
-        installed_engine_binding(original.settings.sources, reference)
-        is Some(binding) &&
-        binding.source_contract_cid == cid {
-        selected.val = { ..selected.val, resident, }
-        true
-      } else {
-        false
+      guard catalog.resolve(reference, cid) is Some(input) else { return false }
+      inputs.push((reference, cid, input))
+      let position = input.position
+      match input.view {
+        Some({ owner: Declaration, .. }) => declarations = catalog.files
+        Some({ owner: Project, .. }) => selected_project = catalog.project
+        Some({ owner: Registered, .. }) => selected_site = catalog.site
+        None => {
+          guard position is Selected(_, source) &&
+            source.profile is EngineProfile(engine) else {
+            return false
+          }
+          selected_engine = Some(engine)
+        }
       }
+      approval = approval.participating(position)
+      true
     },
     every=true,
     direct_only=true,
   ) else {
     return None
   }
-  Some(selected.val)
+  Some({
+    catalog,
+    inputs,
+    declarations,
+    project: selected_project,
+    site: selected_site,
+    approval,
+    resident: selected_engine,
+  })
+}
+
+///|
+/// The single-engine optimization requires one owner for every direct View.
+/// A mixed request retains the ordinary per-occurrence readers.
+fn NativeLocalInputCatalog::direct_engine(
+  self : Self,
+  prepared : @host.PreparedClientProgram,
+) -> NativeLocalResidentSourceSettingsOriginal? {
+  guard self.model_inputs(prepared) is Some(binding) &&
+    binding.resident is Some(engine) else {
+    return None
+  }
+  for (_, _, input) in binding.inputs {
+    guard input.view is None &&
+      input.position is Selected(_, source) &&
+      source.profile is EngineProfile(original) &&
+      physical_equal(original, engine) else {
+      return None
+    }
+  }
+  Some(engine)
 }
 
 ///|
@@ -1087,15 +1110,16 @@ fn select_native_local_source_inputs(
   file : NativeLocalDeclaredFileSources?,
   normalization : @host.ClientLocalNormalization?,
   model : Bool,
-  site : NativeLocalSiteSources?,
+  site : NativeLocalSiteInventory?,
   project : NativeLocalFileRun,
 ) -> NativeLocalInstalledPureInputs? {
-  let resident = installed.bind(original => original.resident())
+  let catalog = project.input_catalog(file, site, installed)
+  let resident = if model { None } else { catalog.direct_engine(prepared) }
   if (
       file is Some(_) ||
       site is Some(_) ||
       project.has_project_source_inputs() ||
-      (model && resident is Some(_))
+      (model && installed is Some(sources) && sources.resident() is Some(_))
     ) &&
     normalization is Some(normalization) {
     let graph = @host.prepared_client_graph(prepared)
@@ -1113,24 +1137,9 @@ fn select_native_local_source_inputs(
         })
       ) {
       if !model {
-        let selected = resident.filter(original => {
-          installed_engine_owns_direct_inputs(
-            prepared,
-            original.settings.sources,
-            file.map(files => files.site_rows()),
-            project.project_site,
-            site,
-          )
-        })
-        return Some(Sources(normalization, selected))
+        return Some(Sources(normalization, resident))
       }
-      return select_installed_model_inputs(
-        prepared,
-        file,
-        project.project_site,
-        site,
-        installed,
-      ).map(inputs => Model(Some(inputs)))
+      return catalog.model_inputs(prepared).map(inputs => Model(Some(inputs)))
     }
   }
   if !model &&
@@ -1163,7 +1172,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
   model_installed~ : Bool,
   use_supplied_runtime_budget~ : Bool,
   source_free_max_work~ : Int32? = None,
-  site~ : NativeLocalSiteSources?,
+  site~ : NativeLocalSiteInventory?,
   project~ : NativeLocalFileRun,
 ) -> Result[NativeLocalInstalledPureInputs, NativeLocalInstalledPureInputsIssue] {
   let has_sources = @host.prepared_client_has_checked_sources(prepared)

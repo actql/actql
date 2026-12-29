@@ -53,6 +53,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
     declaration,
     provider: None,
     standard_account: None,
+    installation: None,
     file_geometry: None,
     listing_report: None,
     input_limits,
@@ -64,6 +65,7 @@ async test "registered Effect Source grants apply to the exact resource of one a
       (
         view.resource,
         NativeLocalEffectSiteSource::{
+          port: None,
           slot: 0,
           source_ref: view.source_ref,
           resource: view.resource,
@@ -121,22 +123,24 @@ async test "registered Effect Source grants apply to the exact resource of one a
     scratch_bytes: 2048L,
     selection: Ref(None),
   })
-  let try_restore = (inputs, account) => {
+  let try_restore = (inputs : Array[NativeRegisteredEffectInput], account) => {
     checked.clear()
-    let result = authorize_recovered_effect_inputs("operator", "cli", inputs, (
-      tuple,
-      _,
-    ) => {
-      checked.push(tuple.resource)
-      if tuple.connection == "cli" && tuple.resource == resident_source_ref {
-        return Ok(())
-      }
-      match @authorization.evaluate_account(account, tuple) {
-        @authorization.Allow(_) => Ok(())
-        @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
-        _ => Err(OtherDenied)
-      }
-    })
+    let result = authorize_recovered_effect_inputs(
+      "operator",
+      "cli",
+      inputs.map(input => (input, ModelApprovalSelection::NoInput)),
+      (tuple, _) => {
+        checked.push(tuple.resource)
+        if tuple.connection == "cli" && tuple.resource == resident_source_ref {
+          return Ok(())
+        }
+        match @authorization.evaluate_account(account, tuple) {
+          @authorization.Allow(_) => Ok(())
+          @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
+          _ => Err(OtherDenied)
+        }
+      },
+    )
     if result is Ok(_) {
       starts.val += 1
     }
@@ -239,12 +243,13 @@ async test "registered Effect Source grants apply to the exact resource of one a
   let occurrence = native_effect_input_occurrence(direct, 0).unwrap()
   let installed = select_native_local_effect_site_source(
     occurrence,
-    selected_site.describe,
+    (selected_site.describe)(source_ref),
+    Some(selected_site),
   ).unwrap()
   assert_eq(installed.coordinates, (0, 0, 0))
   assert_eq(installed.source_ref, source_ref)
   assert_true(
-    select_native_local_effect_site_source(occurrence, _ => None)
+    select_native_local_effect_site_source(occurrence, None, None)
     is Err(SourceInputUnavailable(0, 0)),
   )
   let acquisition = @rows.prepare_row_acquisition(

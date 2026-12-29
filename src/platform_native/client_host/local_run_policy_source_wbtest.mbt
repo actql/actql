@@ -91,7 +91,7 @@ fn source_policy_preparation(
   @host.PreparedClientProgram,
 ) raise {
   let document =
-    #|{"version":"actql/0.1","id":"policy-source","stages":[{"id":"read","inputs":{"remote":{"connector":"policy-source","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"read","result":"out"}}}}
+    $|{"version":"actql/0.1","id":"policy-source","stages":[{"id":"read","inputs":{"remote":{"connector":\{Json::string(declaration.connector_id).stringify()},"resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"read","result":"out"}}}}
   let intent = @host.prepare_client_submitted_intent(
     "{\"kind\":\"program\",\"input\":" + document + ",\"parameters\":null}",
     65536,
@@ -152,6 +152,7 @@ test "Model Source selection borrows the same classified Site View" {
         standard_account: None,
         declaration,
         provider: None,
+        installation: None,
         file_geometry: None,
         listing_report: None,
         input_limits: @local.installed_row_input_policy(1, 1000, 100, 8, 1),
@@ -172,46 +173,67 @@ test "Model Source selection borrows the same classified Site View" {
       { capture: None, close: () => true, stopped: true, failure: None, }
     },
   }
-  assert_true(installed_site_supplies_model_input(site, prepared))
   let different_policy = { ..site, describe: describe(other), }
-  assert_false(installed_site_supplies_model_input(different_policy, prepared))
   let view = original.views[0]
-  // The adopted Project includes ordinary rows as well as listing views.
-  // A saved Project has no fallback when its classified View changes.
-  assert_true(installed_site_supplies_model_input(site, prepared, every=true))
-  assert_false(
-    installed_site_supplies_model_input(different_policy, prepared, every=true),
+  let (_, recovered_project) = selection_test_project(Some(site))
+    .input_catalog(None, None, None)
+    .recovered_model_inputs(prepared)
+    .unwrap()
+  assert_true(
+    selection_test_project(Some(different_policy))
+    .input_catalog(None, None, None)
+    .recovered_model_inputs(prepared)
+    is Err(WholeModelFile(RecoveredFileSelection)),
   )
   let unused = native_local_project_file_sources([], None)
   assert_true(
-    select_installed_model_inputs(
-      prepared,
+    NativeLocalFileRun::new()
+    .input_catalog(
       Some(unused),
-      None,
-      Some(site),
+      combine_native_local_site_sources([site]),
       None,
     )
+    .model_inputs(prepared)
     is Some({ site: Some(_), declarations: None, resident: None, .. }),
   )
   assert_true(
-    select_installed_model_inputs(
-      prepared,
+    NativeLocalFileRun::new()
+    .input_catalog(
       Some(unused),
-      None,
-      Some(different_policy),
+      combine_native_local_site_sources([different_policy]),
       None,
     )
+    .model_inputs(prepared)
     is None,
   )
-  let restored = recovered_request_readers(Some(unused), Some(site), None)
-  let live = installed_request_readers(
-    Some(unused),
-    Some(different_policy),
-    Some(site),
-    None,
-    _ => abort("unexpected Engine"),
+  let (_, restored) = NativeLocalFileRun::new()
+    .input_catalog(
+      Some(unused),
+      combine_native_local_site_sources([site]),
+      None,
+    )
+    .recovered_model_inputs(prepared)
+    .unwrap()
+  let live = selection_test_project(Some(different_policy))
+    .input_catalog(
+      Some(unused),
+      combine_native_local_site_sources([site]),
+      None,
+    )
+    .model_inputs(prepared)
+    .unwrap()
+    .readers(None, _ => abort("unexpected Engine"))
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(
+      Some(unused),
+      combine_native_local_site_sources([different_policy]),
+      None,
+    )
+    .recovered_model_inputs(prepared)
+    is Err(WholeModelFile(RecoveredFileSelection)),
   )
-  for ports in [live, restored] {
+  for ports in [live, restored, recovered_project] {
     let resolved = Some(ports.select(view.source_ref, view.view_cid)) catch {
       FilePreparationStop(_) => None
     }
@@ -225,29 +247,59 @@ test "Model Source selection borrows the same classified Site View" {
     }
     assert_true(changed)
   }
-  let binding : NativeLocalResidentSourceBinding = {
-    source_ref: view.source_ref,
-    source_contract_cid: view.view_cid,
-    database_file: "records.db",
-    memory_bytes: 16777216L,
-    database_schema: "main",
-    table: "records",
-    acquisition_planning: None,
-  }
-  let selected = (rows, project, installed) => {
-    installed_engine_owns_direct_inputs(
-      prepared,
-      [binding],
-      rows,
-      project,
-      installed,
-    )
+  let engine = model_conformance_original(view.source_ref, view.view_cid)
+  let selected = (
+    rows : NativeLocalSiteSources?,
+    project : NativeLocalSiteSources?,
+    installed,
+  ) => {
+    NativeLocalInputCatalog::{
+      files: None,
+      declared: rows.bind(port => combine_native_local_site_sources([port])),
+      project: selection_test_project(project).project_site,
+      site: installed,
+      adopted: Some(engine),
+    }.direct_engine(prepared)
+    is Some(_)
   }
   assert_true(selected(None, None, None))
   assert_true(selected(Some(different_policy), None, None))
   assert_false(selected(Some(site), None, None))
   assert_false(selected(None, Some(site), None))
-  assert_false(selected(None, None, Some(site)))
+  assert_false(selected(None, None, combine_native_local_site_sources([site])))
+  for
+    candidates in [
+      [different_policy, site],
+      [site, different_policy],
+      [site, site],
+    ] {
+    let sites = combine_native_local_site_sources(candidates)
+    let inputs = NativeLocalFileRun::new().input_catalog(
+      None,
+      sites,
+      Some(engine),
+    )
+    let initial = NativeLocalFileRun::new()
+      .input_catalog(None, sites, Some(engine))
+      .model_inputs(prepared)
+    let cold = NativeLocalFileRun::new()
+      .input_catalog(None, sites, Some(engine))
+      .recovered_model_inputs(prepared)
+    let effect = inputs.effect_input(view.source_ref, view.view_cid)
+    assert_true(inputs.direct_engine(prepared) is None)
+    if physical_equal(candidates[0], candidates[1]) {
+      assert_true(initial is None)
+      assert_true(cold is Err(WholeModelFile(RecoveredFileSelection)))
+      assert_true(effect is None)
+    } else {
+      assert_true(initial is Some({ site: Some(_), resident: None, .. }))
+      assert_true(cold is Ok(_))
+      guard effect is Some({ view: Some({ port: Some(port), .. }), .. }) else {
+        fail("missing checked view")
+      }
+      assert_true(physical_equal(port, site))
+    }
+  }
   assert_eq(physical_calls.val, 0)
 }
 
@@ -1135,4 +1187,13 @@ async test "adopted Source answer binds the original acquisition and rechecks th
   )
   assert_true(capture.with_original_read(_ => admit(answer)).unwrap() is None)
   assert_eq(calls.val, 1)
+}
+
+///|
+fn selection_test_project(port : NativeLocalSiteSources?) -> NativeLocalFileRun {
+  let file = NativeLocalFileRun::new()
+  file.project_site = port.bind(site => {
+    combine_native_local_site_sources([site])
+  })
+  file
 }

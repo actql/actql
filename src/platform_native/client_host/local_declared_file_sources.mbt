@@ -121,6 +121,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
     let mut prepared = false
     defer (if !prepared { sources.retire() })
     for original in originals {
+      let installation = NativeLocalSourceInstallation::from_file(original)
       let (connections, catalog, data_file) = original.material
       if catalog.count() == 0 || catalog.count() != connections.count() {
         raise FilePreparationStop(Installation)
@@ -158,6 +159,7 @@ fn NativeLocalJournalCapture::prepare_selected_declared_file_sources(
             }
           }),
         )
+        let source = { ..source, installation: Some(installation), }
         declarations.push(source)
         if effect_runtime is Some(runtime) &&
           effect_runtime_cid is None &&

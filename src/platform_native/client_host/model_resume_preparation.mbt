@@ -1364,7 +1364,8 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
   policy : NativeLocalRunPolicyBinding,
   saved : @host.ClientModelResumePreparationOriginal,
   prepared : @host.PreparedClientProgram,
-  site : NativeLocalSiteSources?,
+  file : NativeLocalFileRun,
+  site : NativeLocalSiteInventory?,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   let project_selection = saved.project_source_selection
   self
@@ -1412,7 +1413,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
               sources.allows_project_directory() else {
               return Err(ModelAuthorizationSourceBindingRequired)
             }
-            Ok((context.environment, sources.declared_file()))
+            Ok((context.environment, Some(sources)))
           })
         },
         prepare_environment=prepare_project_environment,
@@ -1472,47 +1473,54 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       }
       let bind = (environment, files) => {
         let input = if saved.effect is Some(_) {
-          None
-        } else {
-          guard select_installed_model_inputs(
+          guard context.registered_effect is Some(effects) else {
+            return Err(ModelAuthorizationSourceBindingRequired)
+          }
+          let sites = if sources.https_site() is Some(_) {
+            match
+              self
+              .read_adopted_source_material(sources, settings.principal, true)
+              .bind(https_sites => {
+                self.prepare_shared_http_sources_in_original_read(
+                  { ..context, https_sites, },
+                  Checked(effects),
+                )
+              }) {
+              Ok(http) => Some(described_sites(http))
+              Err(issue) => return Err(ModelAuthorizationAdoption(issue))
+            }
+          } else {
+            None
+          }
+          match
+            checked_effect_approval_sources(
               prepared,
-              files,
-              None,
-              site,
-              Some(sources),
-            )
+              file.input_catalog(files, sites, Some(sources)),
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+        } else {
+          guard file
+            .input_catalog(files, site, Some(sources))
+            .model_inputs(prepared)
             is Some(selection) else {
             return Err(
               NativeLocalModelApprovalIssue::ModelAuthorizationSourceBindingRequired,
             )
           }
-          Some(selection)
+          selection.approval
         }
         self.selected_source_model_approval_in_original_read(
           settings, authorization, environment, input,
         )
       }
-      guard sources.declared_file() is Some(source) else {
-        return bind(context.environment, None)
-      }
-      self
-      .prepare_declared_file_sources(source, settings.principal, (
-        retained,
-        working,
-      ) => self.fund_saved_result_read_metadata(retained, working))
-      .map_err(issue => {
-        match issue {
-          Authority(cause) => ModelAuthorizationAdoption(cause)
-          _ => ModelAuthorizationSourceBindingRequired
-        }
-      })
-      .bind(file => {
-        defer file.retire()
-        file
-        .prepare_check_environment(context.environment)
-        .map_err(_ => ModelAuthorizationSourceBindingRequired)
-        .bind(environment => bind(environment, Some(file)))
-      })
+      self.with_model_declarations(
+        sources,
+        settings.principal,
+        context.environment,
+        bind,
+      )
     })
   })
 }

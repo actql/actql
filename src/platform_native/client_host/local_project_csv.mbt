@@ -50,6 +50,7 @@ fn native_project_csv_sources(
           standard_account: project.standard_account,
           declaration,
           provider: @execution.execution_capacity(0L, 0L),
+          installation: None,
           file_geometry: None,
           listing_report: None,
           input_limits: {

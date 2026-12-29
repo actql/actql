@@ -12,7 +12,7 @@ struct NativeLocalSiteKeyedPlan {
 ///|
 fn native_local_site_keyed_plan(
   prepared : @host.PreparedClientProgram,
-  site : NativeLocalSiteSources,
+  catalog : NativeLocalInputCatalog,
   count : Int32,
 ) -> Result[NativeLocalSiteKeyedPlan?, NativeClientSourceWorkIssue] {
   match @host.select_client_single_keyed_acquisition(prepared) {
@@ -20,6 +20,12 @@ fn native_local_site_keyed_plan(
     Ok(Some(acquisition)) => {
       guard count == 1 &&
         @host.client_keyed_pending_dag_input(prepared, acquisition) is Some(_) else {
+        return Err(FileWorkSourceBinding)
+      }
+      guard @host.client_keyed_acquisition_source_evidence_facts(acquisition)
+        is Some(facts) &&
+        catalog.resolve(facts.source_ref, facts.source_contract_cid)
+        is Some({ view: Some({ port: Some(site), .. }), .. }) else {
         return Err(FileWorkSourceBinding)
       }
       select_native_local_site_keyed_plan(site, acquisition).map(plan => {

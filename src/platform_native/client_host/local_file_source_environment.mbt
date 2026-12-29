@@ -414,7 +414,7 @@ fn collect_native_local_https_source_aliases(
   journal : NativeLocalJournalCapture?,
   checking : Bool,
   visible : (String, String) -> Bool,
-  describe : ((String) -> NativeLocalSiteProfile?)?,
+  describe : NativeLocalSiteInventory?,
   registered : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)?,
   updates : Array[Json],
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
@@ -442,7 +442,8 @@ fn collect_native_local_https_source_aliases(
     for entry in site.query_aliases {
       if checking {
         guard describe is Some(describe) &&
-          describe(entry.source_ref) is Some(profile) &&
+          describe.checked_view(entry.source_ref, entry.view_cid)
+          is Ok(Some({ profile, .. })) &&
           @rows.row_declaration_view(profile.declaration, entry.source_ref)
           is Some(view) &&
           visible(profile.connection, view.resource) else {
@@ -584,7 +585,7 @@ pub fn native_local_request_source_publication(
   journal~ : NativeLocalJournalCapture? = None,
   checking~ : (NativeLocalJournalCapture, String, String)? = None,
   https_visibility~ : ((String, String) -> Bool)? = None,
-  describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  describe_site~ : NativeLocalSiteInventory? = None,
   project? : (
     @checked.CheckEnvironment,
     @source_publication.PreparedPublishedQueryEnvironment,
@@ -630,7 +631,7 @@ pub fn native_local_request_source_publication(
     None
   }
   let aliases = if sources is Some(files) {
-    let installed = files.site_rows()
+    let installed = files.declared_inventory()
     let published_reader = (
       source : LocalProjectMockSourceDeclaration,
       resource,
@@ -647,12 +648,8 @@ pub fn native_local_request_source_publication(
         .iter()
         .find_first(view => view.resource == resource)
         is Some(view) &&
-        installed_site_checked_profile(
-          installed,
-          view.source_ref,
-          view.view_cid,
-        )
-        is Some(_)
+        installed is Some(ports) &&
+        ports.checked_view(view.source_ref, view.view_cid) is Ok(Some(_))
       } else {
         true
       }

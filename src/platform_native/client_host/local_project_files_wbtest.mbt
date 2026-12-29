@@ -257,6 +257,7 @@ test "a Project Check retains the declared File aliases visible to the same read
   let declared = native_local_project_file_sources(
     [
       {
+        installation: None,
         _retained_provider_namespace: "fixture",
         _retained_connection: "installed",
         _retained_entry: {

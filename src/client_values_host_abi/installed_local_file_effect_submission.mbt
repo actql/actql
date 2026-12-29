@@ -111,7 +111,7 @@ async fn InstalledLocalSubmission::run_file_effect(
   now : Double,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   let sources = self.file.declared_sources()
-  let effect_site = self.file.effect_source_site(physical.site)
+  let effect_site = physical.site
   guard self.parent is Some(parent) &&
     self.body is Some(@installed_host.Effect(body)) &&
     self.scope.original_execution() is Some((arena, execution)) &&
@@ -209,12 +209,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         require_installed_local_submission(
           self.with_request_preparation(journal, () => {
             @installed_host.select_native_local_registered_effect_inputs(
-              prepared,
-              query_contracts,
-              sources,
-              readers,
-              reference => effect_site.bind(site => (site.describe)(reference)),
-              contracts,
+              prepared, query_contracts, readers, contracts,
             ).map_err(issue => Managed(issue))
           }),
         ),
@@ -420,8 +415,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       require_installed_local_submission(
         journal
         .selected_sdk_model_submission_approval_in_original_read(
-          environment,
-          inputs.has_inputs(),
+          environment, inputs,
         )
         .map_err(issue => ModelApproval(issue)),
       )

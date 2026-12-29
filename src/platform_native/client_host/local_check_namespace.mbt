@@ -65,7 +65,7 @@ fn NativeLocalJournalCapture::check_namespace_source_views(
   self : Self,
   environment : @checked.CheckEnvironment,
   installed : NativeLocalInstalledSources,
-  describe_site : ((String) -> NativeLocalSiteProfile?)?,
+  describe_site : NativeLocalSiteInventory?,
 ) -> Bool {
   let wire = @checked.checking_environment_wire(environment)
   let count = @environment.member_count(wire, SchemaSnapshots)
@@ -109,7 +109,8 @@ fn NativeLocalJournalCapture::check_namespace_source_views(
       covered.insert(view_cid)
     } else if with_sites &&
       describe_site is Some(describe) &&
-      describe(reference) is Some(site) &&
+      describe.checked_view(reference, view_cid)
+      is Ok(Some({ profile: site, .. })) &&
       @rows.row_declaration_view(site.declaration, reference) is Some(view) &&
       view.view_cid == view_cid {
       covered.insert(view_cid)
@@ -146,7 +147,7 @@ pub fn NativeLocalFileRun::check_namespace_evidence_in_original_read(
   scope : String,
   format : @frontend.Format,
   https_subject~ : NativeLocalConfiguredHttpsCheckSubject? = None,
-  describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  describe_site~ : NativeLocalSiteInventory? = None,
 ) -> NativeLocalCheckNamespaceEvidence? {
   guard journal.retained_operator_settings() is Some((settings, _, _)) &&
     journal.opening is JournalAcquired(host) &&

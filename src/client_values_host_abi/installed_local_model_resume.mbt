@@ -334,6 +334,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 original.policy,
                 saved,
                 compiled.owner,
+                submission.file,
                 self.original.site_source_ports(),
               )
               .map_err(issue => ModelApproval(issue))
@@ -761,7 +762,7 @@ fn InstalledLocalSubmission::whole_model_admission(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
-  site : @installed_host.NativeLocalSiteSources?,
+  site : @installed_host.NativeLocalSiteInventory?,
   project_files : @installed_host.NativeLocalProjectFiles?,
 ) -> (
   @installed_host.NativeOriginalModelResumeRequest[

@@ -585,6 +585,7 @@ fn native_project_listing_sources(
           declaration: binding.catalog.declaration,
           provider: None,
           standard_account,
+          installation: None,
           file_geometry: None,
           listing_report: if content {
             None
@@ -986,10 +987,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
         principal,
         host.session.root_primitives,
       )
-      self.project_site = combine_native_local_site_sources(
-        [directory, csv],
-        None,
-      )
+      self.project_site = combine_native_local_site_sources([directory, csv])
       self.project_file_selection = Some(selection.selection_cid)
       self.recovered_project_listings = expected_selection.map(selection => {
         selection,
@@ -1022,7 +1020,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
   )
   .map_err(_ => Environment)
   .map(site => {
-    self.project_site = Some(site)
+    self.project_site = combine_native_local_site_sources([site])
     let check = project.check
     Some((check.environment, check.prepared, check.publication))
   })

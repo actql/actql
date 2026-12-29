@@ -143,19 +143,17 @@ fn prepare_local_existing_adoption_capture(
     }
     // Only the selected Check Environment shares the funded Source document
     // reader. Preserve the ordinary file bound on unrelated installation data.
-    if environment_file is Some(name) && sources.https_site() is Some(site) {
+    if environment_file is Some(name) && sources.https_site() is Some(_) {
       guard input.configuration_files.contains(name) else {
         return Err(InvalidInput)
       }
       source_documents.push(name)
-      if NativeLocalSourceInstallation::from_site(site).uses_funded_site_inventory_file() {
-        guard name != site.name else { return Err(InvalidInput) }
-      }
     }
     for original in sources.originals {
       if original.profile is SiteProfile(site) {
         if original.uses_funded_site_inventory_file() {
-          guard input.configuration_files.contains(site.name) else {
+          guard environment_file != Some(site.name) &&
+            input.configuration_files.contains(site.name) else {
             return Err(InvalidInput)
           }
           if !source_documents.contains(site.name) {

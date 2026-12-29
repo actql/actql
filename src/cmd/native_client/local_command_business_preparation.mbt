@@ -28,7 +28,7 @@ priv struct LocalCommandBusinessPreparation {
   normalization : @run_host.ClientLocalNormalization?
   authoring : @run_host.ClientAuthoringContextPreparation?
   file_source : @local_host.NativeLocalDeclaredFileSources?
-  site : @local_host.NativeLocalSiteSources?
+  site : @local_host.NativeLocalSiteInventory?
   resident_source : @local_host.NativeLocalResidentSourceSettingsOriginal?
   model_source : @local_host.NativeLocalModelSource?
   installed_contracts : @local_values.ClientInstalledSequenceContracts
@@ -233,10 +233,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       )
       (
         original.check.environment,
-        @local_host.combine_native_local_site_sources(
-          ports.map(value => [value]).unwrap_or([]),
-          http_ports,
-        ),
+        @local_host.join_native_local_site_sources(ports, http_ports),
       )
     }
     None => (environment, http_ports)

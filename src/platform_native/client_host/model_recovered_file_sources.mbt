@@ -164,16 +164,15 @@ pub(all) enum NativeInstalledWholeModelResumeIssue {
 }
 
 ///|
-/// A saved Project selection owns the recovery route, including its refusal.
-fn[Source, Issue] select_native_recovered_model_source(
-  saved_project : String?,
-  project : (String) -> Result[Source, Issue],
-  installed : () -> Result[Source, Issue],
-) -> Result[Source, Issue] {
-  match saved_project {
-    Some(cid) => project(cid)
-    None => installed()
+/// A missing or changed Project cannot fall back to another installed port.
+fn verify_recovered_project_selection(
+  expected : String?,
+  actual : String?,
+) -> Result[Unit, NativeInstalledWholeModelResumeIssue] {
+  if expected != actual {
+    return Err(WholeModelFile(RecoveredFileSelection))
   }
+  Ok(())
 }
 
 ///|
@@ -190,7 +189,13 @@ fn NativeLocalJournalCapture::adopted_model_source_in_original_read(
     return self
       .authorize_source_access(RequireSourceOriginal)
       .bind(_ => self.read_adopted_source_material(selected, principal, false))
-      .map(_ => Some(selected))
+      .map(_ => {
+        Some(selected).filter(source => {
+          source.model_positions_match(
+            host.session.operator_settings.map(value => value.0),
+          )
+        })
+      })
   }
   self
   .adopted_sdk_source_in_original_read()
@@ -212,7 +217,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   ) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
-  site~ : NativeLocalSiteSources? = None,
+  site~ : NativeLocalSiteInventory? = None,
   project_files~ : NativeLocalProjectFiles? = None,
   project_workspace~ : Int64 = 0L,
   query_contracts~ : (String, String)?,
@@ -225,18 +230,43 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   }
   let (principal, _) = request.subjects
   let operation = request.operation
-  let selected = select_native_recovered_model_source(
-    recovery.project_source_selection,
-    cid => {
-      guard project_files is Some(open_directory) else {
-        return Err(WholeModelFile(RecoveredFileSelection))
-      }
-      journal
-      .adopted_operator_environment_in_original_read()
-      .map_err(issue => WholeModelAdoption(issue))
-      .bind(environment => {
-        self
-        .prepare_project_directory(
+  let expected = recovery.project_source_selection
+  let installed = match
+    journal.adopted_model_source_in_original_read(principal) {
+    Ok(value) => value
+    Err(issue) => return Err(WholeModelAdoption(issue))
+  }
+  let files = if installed is Some(sources) {
+    match
+      self.prepare_installed_declarations(journal, sources, principal, (
+        retained,
+        working,
+      ) => journal.fund_saved_result_read_metadata(retained, working)) {
+      Ok(value) => value
+      Err(issue) => return Err(WholeModelFile(RecoveredFilePreparation(issue)))
+    }
+  } else {
+    None
+  }
+  // A saved Project extends the same declared Environment as submission.
+  if expected is Some(cid) {
+    guard project_files is Some(open_directory) &&
+      installed
+      .map(sources => sources.allows_project_directory())
+      .unwrap_or(true) else {
+      return Err(WholeModelFile(RecoveredFileSelection))
+    }
+    let base = match journal.adopted_operator_environment_in_original_read() {
+      Ok(value) => value
+      Err(issue) => return Err(WholeModelAdoption(issue))
+    }
+    let prepared = match files {
+      Some(declared) => declared.prepare_check_environment(base)
+      None => Ok(base)
+    }
+    match
+      prepared.bind(environment => {
+        self.prepare_project_directory(
           journal,
           environment,
           principal,
@@ -245,78 +275,27 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
           physical_workspace=project_workspace,
           expected_selection=Some(cid),
         )
-        .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
-        .bind(prepared => {
-          guard prepared is Some(_) &&
-            self.project_site is Some(original) &&
-            installed_site_supplies_model_input(
-              original,
-              recovery.plan.compiled.owner,
-              every=true,
-            ) else {
-            return Err(WholeModelFile(RecoveredFileSelection))
-          }
-          Ok(
-            (
-              {
-                declarations: None,
-                resident: None,
-                site: None,
-                project: Some(original),
-              },
-              recovered_request_readers(None, Some(original), None),
-            ),
-          )
-        })
-      })
-    },
-    () => {
-      let fund = (retained, working) => {
-        journal.fund_saved_result_read_metadata(retained, working)
-      }
-      let prepared = journal
-        .adopted_model_source_in_original_read(principal)
-        .map_err(issue => WholeModelAdoption(issue))
-        .bind(original => {
-          guard original is Some(sources) else {
-            return Err(WholeModelFile(RecoveredFileSelection))
-          }
-          self
-          .prepare_installed_declarations(journal, sources, principal, fund)
-          .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
-          .map(files => {
-            (
-              files,
-              site.filter(_ => sources.https_site() is Some(_)),
-              Some(sources),
-            )
-          })
-        })
-      prepared.bind(input => {
-        let (files, site, installed) = input
-        guard select_installed_model_inputs(
-            recovery.plan.compiled.owner,
-            files,
-            None,
-            site,
-            installed,
-          )
-          is Some(binding) else {
-          return Err(WholeModelFile(RecoveredFileSelection))
-        }
-        Ok(
-          (
-            binding,
-            recovered_request_readers(
-              binding.declarations,
-              binding.site,
-              installed.filter(_ => binding.resident is Some(_)),
-            ),
-          ),
-        )
-      })
-    },
-  )
+      }) {
+      Ok(Some(_)) => ()
+      Ok(None) => return Err(WholeModelFile(RecoveredFileSelection))
+      Err(issue) => return Err(WholeModelFile(RecoveredFilePreparation(issue)))
+    }
+  }
+  let selected = self
+    .input_catalog(
+      files,
+      site.filter(_ => {
+        installed.bind(sources => sources.https_site()) is Some(_)
+      }),
+      installed,
+    )
+    .recovered_model_inputs(recovery.plan.compiled.owner)
+    .bind(input => {
+      verify_recovered_project_selection(
+        expected,
+        self.selected_project_model_source(Some(input.0)),
+      ).map(_ => input)
+    })
   selected.bind(source => {
     operation
     .enter_business_from_original_read()

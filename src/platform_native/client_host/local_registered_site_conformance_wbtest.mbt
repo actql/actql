@@ -118,6 +118,7 @@ async fn check_registered_acquisition(fixture : @acquisition.Case) -> Unit {
         profile_cursor,
         project_signer: None,
         selected_site_file: None,
+        installation: None,
         principal: "operator",
         revision: registration.site_version,
         max_ca_bytes: None,

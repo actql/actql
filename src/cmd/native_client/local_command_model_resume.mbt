@@ -327,7 +327,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   let retain_work = fn(work : @local_host.NativeClientMockModelWork) {
     business.model_work.push(work)
   }
-  let selected_site : Ref[@local_host.NativeLocalSiteSources?] = Ref(None)
+  let selected_site : Ref[@local_host.NativeLocalSiteInventory?] = Ref(None)
   let file_admission = fn(
     request : @local_host.NativeOriginalModelResumeRequest[
       LocalCommandBusinessInput,
@@ -434,6 +434,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
               policy,
               saved,
               compiled.owner,
+              business.file,
               selected_site.val,
             )
             .map_err(_ => {

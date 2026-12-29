@@ -2,6 +2,7 @@
 // Original declaration DATA only. The actual Source owner must separately
 // open the retained payload locator under its checked Request/current scope.
 pub(all) struct LocalProjectMockSourceDeclaration {
+  installation : NativeLocalSourceInstallation?
   _retained_provider_namespace : String
   _retained_connection : String
   _retained_entry : Json
@@ -767,6 +768,7 @@ pub fn prepare_local_project_file_declaration(
     return Err(OverlappingWritableCollections)
   }
   Ok({
+    installation: None,
     _retained_provider_namespace: provider,
     _retained_connection: connection,
     _retained_entry: entry,

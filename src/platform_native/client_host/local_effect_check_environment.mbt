@@ -437,13 +437,17 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
               // visible target. The ordinary publication binds the Mapping
               // only after matching the alias's checked view and schema.
               if host.session.source_originals is Some(sources) &&
-                sources.https_site() is Some(source) &&
-                source.sites.any(selected => {
-                  selected.site_file == document.site_file &&
-                  selected.connector_id == Some(rows.connector_id) &&
-                  selected.profile_version == Some(registration.source_profile) &&
-                  !selected.query_aliases.is_empty()
-                }) {
+                sources.unique_input_position(original => {
+                  original.profile is SiteProfile(source) &&
+                  source.sites.any(selected => {
+                    selected.site_file == document.site_file &&
+                    selected.connector_id == Some(rows.connector_id) &&
+                    selected.profile_version ==
+                    Some(registration.source_profile) &&
+                    !selected.query_aliases.is_empty()
+                  })
+                })
+                is Selected(_, _) {
                 guard native_linked_target_inventory_cost(mappings.length())
                   is Some(cost) &&
                   fund(cost, cost) else {

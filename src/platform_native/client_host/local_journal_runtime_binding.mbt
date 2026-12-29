@@ -347,6 +347,7 @@ pub fn admit_native_local_check_environment(
 
 ///|
 pub struct NativeLocalAdoptedHttpsSiteDocuments {
+  priv installation : NativeLocalSourceInstallation
   profile : String
   profile_version : String?
   site_file : String
@@ -476,6 +477,7 @@ fn NativeLocalJournalCapture::read_adopted_source_material(
           Err(issue) => return Err(issue)
           Ok(site) =>
             sites.push({
+              installation: original,
               profile: selected.profile_wire,
               profile_version: selected.profile_version,
               site_file: selected.site_file,

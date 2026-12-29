@@ -64,7 +64,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   current_time : () -> String,
   decision_store~ : @publication_store.Store? = None,
   keyed_publisher~ : NativeLocalPublisherBinding? = None,
-  project_file_site~ : NativeLocalSiteSources? = None,
+  project_file_site~ : NativeLocalSiteInventory? = None,
   scheduled_model~ : @local.LocalScheduledModelDriver? = None,
   retain_model_sources~ : ((
     Array[@host.ClientInferComposedSources],
@@ -257,7 +257,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       (
         project_file_site is Some(original) &&
         input.read is Some(read) &&
-        physical_equal(read, original.read)
+        original.candidates.any(candidate => {
+          candidate.1 is Some(port) && physical_equal(read, port.read)
+        })
       )
     )
   }
@@ -273,7 +275,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             authority.file_locator is Some(_) ||
             (
               project_file_site is Some(original) &&
-              physical_equal(site, original)
+              original.candidates.any(candidate => {
+                candidate.1 is Some(port) && physical_equal(site, port)
+              })
             )
           )
         })

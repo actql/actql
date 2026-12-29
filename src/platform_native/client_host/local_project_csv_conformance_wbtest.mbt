@@ -35,10 +35,17 @@ async test "CSV Query retains every selected value across a wide filtered scan" 
 
 ///|
 #cfg(target="js")
+async test "saved Model resolves Project CSV and declared File by original position in either order" {
+  check_project_csv_acquisition(b"id,score\n1,4\n", None, mixed=true)
+}
+
+///|
+#cfg(target="js")
 async fn check_project_csv_acquisition(
   body : Bytes,
   count : Int32?,
   wide~ : Array[String]? = None,
+  mixed~ : Bool = false,
 ) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
     name="csv-conformance",
@@ -78,6 +85,21 @@ async fn check_project_csv_acquisition(
     path, opening, root, "local", "records",
   )
   defer close()
+  let files = if mixed {
+    Some(
+      native_local_project_file_sources(
+        [conformance_declared_records(path, "local-file")],
+        None,
+      ),
+    )
+  } else {
+    None
+  }
+  defer (if files is Some(file) { file.retire() })
+  let base = match files {
+    Some(file) => file.prepare_check_environment(base).unwrap()
+    None => base
+  }
   let (site, check) = journal
     .with_original_read(host => {
       let account = journal.configuration_in_original_read().unwrap()
@@ -105,6 +127,157 @@ async fn check_project_csv_acquisition(
       )
     })
     .unwrap()
+  if files is Some(declared) {
+    let engine = model_conformance_original(view.source_ref, view.view_cid)
+    let environment = check.environment
+    let (_, wire) = native_local_request_source_publication(
+      environment,
+      files,
+      project=(environment, check.prepared, check.publication),
+    ).unwrap()
+    let context = @source_publication.bind_published_query_context(
+      environment,
+      wire,
+      None,
+    ).unwrap()
+    for reverse in [false, true] {
+      let (left, right) = if reverse {
+        ("fixture.records", "local.records")
+      } else {
+        ("local.records", "fixture.records")
+      }
+      let sql = "SELECT a.id FROM " +
+        left +
+        " a JOIN " +
+        right +
+        " b ON a.id = b.id"
+      let escaped = Json::string(sql).stringify()
+      let submitted =
+        $|{"kind":"aql","input":{"text":\{escaped},"format":"sql"},"parameters":null}
+      let intent = @host.prepare_client_submitted_intent(
+        submitted, 65536, 8192, 64,
+      ).unwrap()
+      let prepared = prepare_native_client_submitted_program(
+        intent,
+        environment,
+        Some(context),
+        [],
+        @host.client_standard_effect_computation_limits(),
+      ).unwrap()
+      guard prepared.preparation is Computation(owner) else {
+        fail("expected JOIN")
+      }
+      let request = selection_test_project(Some(site))
+      let catalog = request.input_catalog(files, None, None)
+      let (binding, readers) = catalog.recovered_model_inputs(owner).unwrap()
+      assert_true(binding.declarations is Some(_) && binding.project is Some(_))
+      let live = catalog.model_inputs(owner).unwrap()
+      request.project_file_selection = Some("original-selection")
+      let initial = request
+        .model_request_readers(Some(live), None, journal)
+        .unwrap()
+        .unwrap()
+      assert_true(
+        verify_recovered_project_selection(
+          Some("original-selection"),
+          request.selected_project_model_source(Some(binding)),
+        )
+        is Ok(_),
+      )
+      let positions = []
+      assert_true(
+        checked_direct_inputs_match(
+          owner,
+          (reference, cid) => {
+            positions.push(binding.requires_whole_input(reference, cid))
+            try {
+              let current = initial.select(reference, cid)
+              let recovered = readers.select(reference, cid)
+              if current.max_rows != recovered.max_rows ||
+                current.scratch_bytes != recovered.scratch_bytes {
+                return false
+              }
+              true
+            } catch {
+              _ => false
+            }
+          },
+          every=true,
+          direct_only=true,
+        ),
+      )
+      assert_eq(positions, [!reverse, reverse])
+      // Bind the same two checked positions against the registered engine
+      // and the Site reader. No database, HTTP or File may open at Check.
+      for
+        offered in [
+          (combine_native_local_site_sources([site]), None),
+          (None, Some(engine)),
+        ] {
+        let (http, registered) = offered
+        let selected = NativeLocalFileRun::new()
+          .input_catalog(files, http, registered)
+          .model_inputs(owner)
+          .unwrap()
+        let live_ports = selected.readers(registered, original => {
+          registered_request_reader(original, Ok(None), None)
+        })
+        let (stored, restored) = NativeLocalFileRun::new()
+          .input_catalog(files, http, registered)
+          .recovered_model_inputs(owner)
+          .unwrap()
+        assert_true(
+          stored.declarations is Some(_) &&
+          (stored.site is Some(_)) == (http is Some(_)) &&
+          (stored.resident is Some(_)) == (registered is Some(_)),
+        )
+        assert_true(
+          checked_direct_inputs_match(
+            owner,
+            (reference, cid) => {
+              try {
+                let a = live_ports.select(reference, cid)
+                let b = restored.select(reference, cid)
+                a.max_rows == b.max_rows &&
+                a.scratch_bytes == b.scratch_bytes &&
+                selected.requires_whole_input(reference, cid) ==
+                stored.requires_whole_input(reference, cid)
+              } catch {
+                _ => false
+              }
+            },
+            every=true,
+            direct_only=true,
+          ),
+        )
+        assert_true(
+          NativeLocalFileRun::new()
+          .input_catalog(None, http, registered)
+          .model_inputs(owner)
+          is None,
+        )
+        assert_true(
+          NativeLocalFileRun::new()
+          .input_catalog(None, http, registered)
+          .recovered_model_inputs(owner)
+          is Err(WholeModelFile(RecoveredFileSelection)),
+        )
+      }
+      assert_true(
+        selection_test_project(Some(site))
+        .input_catalog(None, None, None)
+        .recovered_model_inputs(owner)
+        is Err(WholeModelFile(RecoveredFileSelection)),
+      )
+      assert_true(
+        NativeLocalFileRun::new()
+        .input_catalog(Some(declared), None, None)
+        .recovered_model_inputs(owner)
+        is Err(WholeModelFile(RecoveredFileSelection)),
+      )
+    }
+    return
+  }
   if count is Some(size) {
     if wide is Some(_) {
       assert_true(
@@ -232,4 +405,49 @@ test "Project CSV preserves file, field and page byte limits on the original Sit
       original.diagnostic().1.contains(@rows.local_csv_page_issue_code(issue)),
     )
   }
+}
+
+///|
+/// Use the tracked installation from the CLI inventory with the checked View
+/// as its catalog binding. Never load the library in this description test.
+fn model_conformance_original(
+  reference : String,
+  cid : String,
+  name~ : String = "source.json",
+) -> NativeLocalInstalledSources raise {
+  let root = model_conformance_root()
+  let (bytes, _) = local_adoption_read(root, "source-installation.json", 65536L).unwrap()
+  root.close().unwrap()
+  let value = @json.parse(@utf8.decode(bytes))
+  guard value is Object(object) &&
+    object.get("native") is Some(Object(native)) &&
+    native.get("source") is Some(Object(source)) else {
+    fail("original installation")
+  }
+  source["source_ref"] = Json::string(reference)
+  source["source_contract_cid"] = Json::string(cid)
+  let installed = NativeLocalInstalledSources::empty()
+  installed.originals.push(
+    admit_native_local_source_installation(name, value.stringify()),
+  )
+  installed
+}
+
+///|
+#cfg(target="js")
+fn model_conformance_root() -> @filesystem.Root {
+  @filesystem.open_root_in_current_read_context_with_custody(
+    @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli",
+    128,
+    primitives=@node_filesystem.node_local_filesystem(),
+  ).unwrap()
+}
+
+///|
+#cfg(target="native")
+fn model_conformance_root() -> @filesystem.Root {
+  @filesystem.open_root_in_current_read_context_with_custody(
+    @env.current_dir().unwrap() + "/scripts/fixtures/native-local-cli",
+    128,
+  ).unwrap()
 }

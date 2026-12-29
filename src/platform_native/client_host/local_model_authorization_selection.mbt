@@ -220,11 +220,11 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   let project = file.selected_project_model_source(source)
   self
-  .selected_sdk_model_submission_approval_in_original_read(
+  .model_submission_approval_in_original_read(
     file.model_approval_environment(source, environment),
     source is Some(_) && project is None,
     project_selection=project,
-    selected=source,
+    selected=source.map(value => value.approval).unwrap_or(NoInput),
   )
   .bind(approval => {
     match approval {
@@ -240,9 +240,66 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
 pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_original_read(
   self : Self,
   environment : @checked.CheckEnvironment,
+  inputs : NativeRegisteredEffectInputs,
+) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
+  let sources = match self.opening {
+    JournalAcquired(host) => host.session.source_originals
+    _ => None
+  }
+  self
+  .effect_input_positions(inputs, sources)
+  .bind(selected => {
+    self.model_submission_approval_in_original_read(
+      environment,
+      selected is Selected(_, _),
+      selected~,
+    )
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::effect_input_positions(
+  self : Self,
+  inputs : NativeRegisteredEffectInputs,
+  installed : NativeLocalInstalledSources?,
+) -> Result[ModelApprovalSelection, NativeLocalModelApprovalIssue] {
+  ordered_effect_approval_sources(inputs.ordered.length(), slot => {
+    let (row, selected) = inputs.ordered[slot]
+    guard installed is Some(sources) &&
+      inputs.direct is Some(direct) &&
+      native_effect_input_occurrence(direct, slot) is Some(occurrence) else {
+      return Err(ModelAuthorizationSourceBindingRequired)
+    }
+    let facts = occurrence.facts
+    guard (match row {
+        DeclaredFile(file) => file._retained_slot == slot
+        ResidentQuery(query) =>
+          query.slot == slot && query.source_ref == facts.source_ref
+        SiteRows(row) => row.slot == slot && row.source_ref == facts.source_ref
+      }) &&
+      selected is Selected(index, source) &&
+      sources.originals.get(index) is Some(current) &&
+      current.original_configuration() == source.original_configuration() else {
+      return Err(ModelAuthorizationSourceBindingRequired)
+    }
+    let (name, wire) = source.original_configuration()
+    match self.selected_configuration_in_original_read(name) {
+      Err(issue) => return Err(ModelAuthorizationAdoption(issue))
+      Ok(current) if current != wire =>
+        return Err(ModelAuthorizationOriginalChanged)
+      Ok(_) => ()
+    }
+    Ok(selected)
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::model_submission_approval_in_original_read(
+  self : Self,
+  environment : @checked.CheckEnvironment,
   requires_source_installation : Bool,
   project_selection~ : String? = None,
-  selected~ : NativeLocalModelSource? = None,
+  selected~ : ModelApprovalSelection,
 ) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
   self
   .adopted_sdk_model_authorization_in_original_read()
@@ -322,7 +379,7 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
   original : NativeLocalModelAuthorizationOriginal,
   expected : String,
   checker : () -> Result[
-    (@checked.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal?),
+    (@checked.CheckEnvironment, NativeLocalInstalledSources?),
     NativeLocalModelApprovalIssue,
   ],
   prepare_environment~ : (@checked.CheckEnvironment) -> Result[
@@ -337,22 +394,14 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
     let (selection, (base, declared)) = original_check
     let environment = match (settings.source_file, declared) {
       (None, None) => Ok(base)
-      (Some(name), Some(source)) if name == source.name =>
-        self
-        .prepare_declared_file_sources(source, settings.principal, (
-          retained,
-          working,
-        ) => self.fund_saved_result_read_metadata(retained, working))
-        .bind(file => {
-          defer file.retire()
-          file.prepare_check_environment(base)
-        })
-        .map_err(issue => {
-          match issue {
-            Authority(cause) => ModelAuthorizationAdoption(cause)
-            _ => ModelAuthorizationSourceBindingRequired
-          }
-        })
+      (Some(name), Some(sources)) if sources.model_positions_match(
+          Some(settings),
+        ) &&
+        settings.source_configurations.get(0) == Some(name) =>
+        self.with_model_declarations(sources, settings.principal, base, (
+          environment,
+          _,
+        ) => Ok(environment))
       _ => Err(ModelAuthorizationSourceBindingRequired)
     }
     // A selected Project extends the registered submission Environment.
@@ -384,36 +433,214 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
 }
 
 ///|
+/// Rebuild all adopted File declarations in their original order. The
+/// temporary readers are returned even when the approval comparison fails.
+fn[T] NativeLocalJournalCapture::with_model_declarations(
+  self : Self,
+  sources : NativeLocalInstalledSources,
+  principal : String,
+  base : @checked.CheckEnvironment,
+  consume : (@checked.CheckEnvironment, NativeLocalDeclaredFileSources?) -> Result[
+    T,
+    NativeLocalModelApprovalIssue,
+  ],
+) -> Result[T, NativeLocalModelApprovalIssue] {
+  NativeLocalFileRun::new()
+  .prepare_installed_declarations(self, sources, principal, (retained, working) => {
+    self.fund_saved_result_read_metadata(retained, working)
+  })
+  .map_err(issue => {
+    match issue {
+      Authority(cause) => ModelAuthorizationAdoption(cause)
+      _ => ModelAuthorizationSourceBindingRequired
+    }
+  })
+  .bind(selected => {
+    guard selected is Some(file) else { return consume(base, None) }
+    defer file.retire()
+    file
+    .prepare_check_environment(base)
+    .map_err(_ => ModelAuthorizationSourceBindingRequired)
+    .bind(environment => consume(environment, Some(file)))
+  })
+}
+
+///|
+priv enum ModelApprovalSelection {
+  NoInput
+  MissingOriginal
+  Selected(Int32, NativeLocalSourceInstallation)
+}
+
+///|
+/// A View is a loan from one adopted document. Check its exact contract and
+/// original bytes, not the ordering of physical readers or the profile kind.
+fn NativeLocalInstalledSources::input_position(
+  self : Self,
+  reference : String,
+  cid : String,
+  profile : NativeLocalSiteProfile?,
+) -> ModelApprovalSelection {
+  let owner = match profile {
+    Some(row) => {
+      guard @rows.row_declaration_view(row.declaration, reference) is Some(view) &&
+        view.view_cid == cid &&
+        row.installation is Some(source) else {
+        return MissingOriginal
+      }
+      Some(source.original_configuration())
+    }
+    None => None
+  }
+  self.unique_input_position(source => {
+    match owner {
+      Some(original) => source.original_configuration() == original
+      None =>
+        source.registered_engine() is Some(engine) &&
+        installed_engine_binding(engine.settings.sources, reference)
+        is Some(binding) &&
+        binding.source_contract_cid == cid
+    }
+  })
+}
+
+///|
+/// Selection is unique across the whole inventory, including multiple
+/// documents exposing the same kind of reader.
+fn NativeLocalInstalledSources::unique_input_position(
+  self : Self,
+  matches : (NativeLocalSourceInstallation) -> Bool,
+) -> ModelApprovalSelection {
+  let mut selected = ModelApprovalSelection::NoInput
+  for position, source in self.originals {
+    if matches(source) {
+      guard selected is NoInput else { return MissingOriginal }
+      selected = Selected(position, source)
+    }
+  }
+  match selected {
+    NoInput => MissingOriginal
+    _ => selected
+  }
+}
+
+///|
+/// Keep the first participating document in adoption order. A missing
+/// occurrence must never fall back to the primary or a sibling document.
+fn ModelApprovalSelection::participating(self : Self, next : Self) -> Self {
+  match (self, next) {
+    (MissingOriginal, _) | (_, MissingOriginal) => MissingOriginal
+    (NoInput, value) | (value, NoInput) => value
+    (Selected(i, _), Selected(j, _)) => if i <= j { self } else { next }
+  }
+}
+
+///|
+fn ordered_effect_approval_sources(
+  count : Int32,
+  at : (Int32) -> Result[ModelApprovalSelection, NativeLocalModelApprovalIssue],
+) -> Result[ModelApprovalSelection, NativeLocalModelApprovalIssue] {
+  let mut selected = NoInput
+  for slot in 0..<count {
+    let input = match at(slot) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard input is Selected(_, _) else {
+      return Err(ModelAuthorizationSourceBindingRequired)
+    }
+    selected = selected.participating(input)
+  }
+  Ok(selected)
+}
+
+///|
+// Before the claim there is no physical Work. Use the same ordered direct
+// occurrences as Effect preparation and check their adopted views in this Read.
+fn checked_effect_approval_sources(
+  prepared : @host.PreparedClientProgram,
+  catalog : NativeLocalInputCatalog,
+) -> Result[ModelApprovalSelection, NativeLocalModelApprovalIssue] {
+  guard @host.select_client_direct_acquisition_occurrences(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok(direct) else {
+    return Err(ModelAuthorizationSourceBindingRequired)
+  }
+  ordered_effect_approval_sources(
+    @host.client_direct_acquisition_occurrence_count(direct),
+    slot => {
+      guard native_effect_input_occurrence(direct, slot) is Some(input) else {
+        return Err(ModelAuthorizationSourceBindingRequired)
+      }
+      let reference = input.facts.source_ref
+      let cid = input.facts.source_contract_cid
+      guard catalog.effect_input(reference, cid) is Some({ position, .. }) else {
+        return Err(ModelAuthorizationSourceBindingRequired)
+      }
+      Ok(position)
+    },
+  )
+}
+
+///|
+/// The adopted configuration list has unique document names. An explicit
+/// operator Read may precede loading that list; in that case a repeated
+/// name cannot establish an original position from identical bytes alone.
+fn NativeLocalInstalledSources::model_positions_match(
+  self : Self,
+  settings : LocalHostSettings?,
+) -> Bool {
+  if settings is Some(original) {
+    guard original.source_configurations.length() == self.originals.length() else {
+      return false
+    }
+    for index, source in self.originals {
+      guard source.original_configuration().0 ==
+        original.source_configurations[index] else {
+        return false
+      }
+    }
+  } else {
+    for index, source in self.originals {
+      let name = source.original_configuration().0
+      for earlier in 0..<index {
+        if self.originals[earlier].original_configuration().0 == name {
+          return false
+        }
+      }
+    }
+  }
+  true
+}
+
+///|
 /// Keep installation order among participating originals. Effects without
 /// a direct Model input keep their original installation binding.
 fn NativeLocalInstalledSources::model_approval_configuration(
   self : Self,
   settings : LocalHostSettings,
-  selected : NativeLocalModelSource?,
+  selected : ModelApprovalSelection,
 ) -> (String, Bytes)? {
   guard settings.source_file is Some(primary) &&
-    self.originals.length() == settings.source_configurations.length() &&
+    self.model_positions_match(Some(settings)) &&
     settings.source_configurations.get(0) == Some(primary) else {
     return None
   }
-  let mut chosen = None
-  for index, source in self.originals {
-    let (name, body) = source.original_configuration()
-    guard settings.source_configurations[index] == name else { return None }
-    let participates = match selected {
-      None => name == primary
-      Some(input) =>
-        match source.profile {
-          FileProfile(_) => input.declarations is Some(_)
-          SiteProfile(_) => input.site is Some(_)
-          EngineProfile(_) => input.resident is Some(_)
-        }
-    }
-    if chosen is None && participates {
-      chosen = Some((name, body))
+  match selected {
+    NoInput =>
+      self.originals.get(0).map(source => source.original_configuration())
+    MissingOriginal => None
+    Selected(position, source) => {
+      let original = source.original_configuration()
+      guard self.originals.get(position) is Some(current) &&
+        current.original_configuration() == original else {
+        return None
+      }
+      Some(original)
     }
   }
-  chosen
 }
 
 ///|
@@ -422,7 +649,7 @@ fn NativeLocalJournalCapture::selected_source_model_approval_in_original_read(
   settings : LocalHostSettings,
   authorization : NativeLocalModelAuthorizationOriginal,
   environment : @checked.CheckEnvironment,
-  selected : NativeLocalModelSource?,
+  selected : ModelApprovalSelection,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   guard self.opening is JournalAcquired(host) &&
     host.session.source_originals is Some(sources) &&

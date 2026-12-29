@@ -1109,9 +1109,7 @@ fn InstalledLocalRuntime::check_installed_request(
           original.project_files,
           checking=true,
           https_visibility~,
-          describe_site=original
-            .site_source_ports()
-            .map(ports => ports.describe),
+          describe_site=original.site_source_ports(),
           project_http=original.project_http,
           https_subject~,
         )
@@ -1173,7 +1171,7 @@ fn InstalledLocalRuntime::check_installed_request(
         scope,
         input.format,
         https_subject~,
-        describe_site=original.site_source_ports().map(ports => ports.describe),
+        describe_site=original.site_source_ports(),
       )
     } else {
       None

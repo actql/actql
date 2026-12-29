@@ -485,7 +485,7 @@ fn LocalCheckContext::project_request(
       )
     None => None
   }
-  let mut namespace_site : ((String) -> @local_host.NativeLocalSiteProfile?)? = None
+  let mut namespace_site : @local_host.NativeLocalSiteInventory? = None
   let (environment, publication, publication_wire) = match
     (authored_http, project, http, original.runtime) {
     (Some(authored), _, context, _) => {
@@ -499,12 +499,7 @@ fn LocalCheckContext::project_request(
           )
         })
         .unwrap_or([])
-      let describe = reference => {
-        installed
-        .iter()
-        .filter_map(source => source.describe_source(reference))
-        .next()
-      }
+      let describe = @local_host.described_sites(installed)
       let pair = @local_host.native_local_request_source_publication(
         authored.check.environment,
         original.file.declared_sources(),
@@ -539,14 +534,7 @@ fn LocalCheckContext::project_request(
           Checked(self.registered_effect),
         ),
       )
-      let describe = reference => {
-        for source in originals {
-          if source.describe_source(reference) is Some(profile) {
-            return Some(profile)
-          }
-        }
-        None
-      }
+      let describe = @local_host.described_sites(originals)
       namespace_site = Some(describe)
       match
         original.file.prepare_request_source_context(

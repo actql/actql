@@ -40,7 +40,7 @@ pub type NodeInstalledEngineLoader = @engine.NodeInstalledEngineLoader
 ///|
 priv struct InstalledLocalSourcePorts {
   engine : NodeInstalledEngineLoader
-  site : @installed_host.NativeLocalSiteSources?
+  site : @installed_host.NativeLocalSiteInventory?
   site_stop : (() -> Unit)?
   site_request : NodeConfiguredHttpsSite
 }
@@ -572,7 +572,7 @@ async fn InstalledLocalSubmission::prepare(
   source : @installed_host.NativeLocalInstalledSources?,
   owner : InstalledLocalRuntime,
   installation : @client.ClientLocalRunInstallationData,
-  site : @installed_host.NativeLocalSiteSources?,
+  site : @installed_host.NativeLocalSiteInventory?,
 ) -> Result[
   (
     @installed_host.NativeClientSubmittedPreparation,
@@ -2490,11 +2490,7 @@ async fn run_installed_local_submission(
         let checked_site_visibility = () => {
           if context.source.bind(source => source.https_site()) is Some(_) {
             physical.site.map(site => {
-              policy.site_diagnostic_visibility(
-                journal,
-                publication,
-                site.describe,
-              )
+              policy.site_diagnostic_visibility(journal, publication, site)
             })
           } else {
             None
@@ -2618,17 +2614,15 @@ async fn run_installed_local_submission(
           return record_preparation_refusal(problem, None)
         }
         if resumed is Ok(_) && refusal is Some(problem) {
-          let (problem, refusal_report) = if context.source.bind(source => {
-              source.resident()
-            })
-            is Some(source) &&
+          let (problem, refusal_report) = if context.source is Some(source) &&
+            source.resident() is Some(_) &&
             @host.client_submission_problem_after_source_visibility(problem)
             is Some(disclosed_problem) {
             let visible = policy.source_diagnostic_visibility(journal)
             let disclosed = refusal_report is Some(_) &&
-              source.settings.query_aliases
-              .iter()
-              .all(entry => visible(connection, entry.source_ref))
+              source.catalog_aliases_visible(reference => {
+                visible(connection, reference)
+              })
             // Lookup can reproduce the admitted category without reopening the
             // Catalog. The diagnostic from the complete publication stays private.
             (if disclosed { disclosed_problem } else { problem }, None)

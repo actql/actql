@@ -48,7 +48,7 @@ priv enum NativeLocalPendingTransferCleanup {
 ///|
 /// Own the original File input and its cleanup until the Local execution returns.
 pub struct NativeLocalFileRun {
-  mut project_site : NativeLocalSiteSources?
+  mut project_site : NativeLocalSiteInventory?
   priv mut project_file_selection : String?
   priv mut recovered_project_listings : NativeRecoveredProjectListings?
   priv mut declared_model_environment : @checked.CheckEnvironment?
@@ -105,7 +105,7 @@ fn NativeLocalFileRun::project_source_selection_cid(self : Self) -> String? {
   if self.project_file_selection is Some(cid) &&
     self.project_site is Some(site) &&
     project_sources_include(sources, source => {
-      (site.describe)(source) is Some(_)
+      site.candidates.any(candidate => (candidate.0)(source) is Some(_))
     }) {
     return Some(cid)
   }
@@ -185,7 +185,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   environment : @checked.CheckEnvironment,
   checking~ : Bool = false,
   https_visibility~ : ((String, String) -> Bool)? = None,
-  describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  describe_site~ : NativeLocalSiteInventory? = None,
   registered_effect~ : NativeLocalRegisteredEffectCheck? = None,
 ) -> Result[
   (
@@ -231,7 +231,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   project : NativeLocalProjectFiles?,
   checking~ : Bool = false,
   https_visibility~ : ((String, String) -> Bool)? = None,
-  describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  describe_site~ : NativeLocalSiteInventory? = None,
   project_http~ : NativeLocalProjectHttpSources? = None,
   https_subject~ : NativeLocalConfiguredHttpsCheckSubject? = None,
 ) -> Result[
@@ -539,20 +539,6 @@ pub fn NativeLocalFileRun::has_project_source_inputs(self : Self) -> Bool {
 }
 
 ///|
-/// Lend the Project reader selected by Check to the original Effect Request.
-pub fn NativeLocalFileRun::effect_source_site(
-  self : Self,
-  installed : NativeLocalSiteSources?,
-) -> NativeLocalSiteSources? {
-  guard self.project_site is Some(project) else { return installed }
-  match installed {
-    Some(site) if !physical_equal(project, site) =>
-      combine_native_local_site_sources([project], installed)
-    _ => Some(project)
-  }
-}
-
-///|
 pub fn NativeLocalFileRun::selected_project_model_source(
   self : Self,
   source : NativeLocalModelSource?,
@@ -692,7 +678,7 @@ pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility(
   self : Self,
   capture : NativeLocalJournalCapture,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  describe : (String) -> NativeLocalSiteProfile?,
+  describe : NativeLocalSiteInventory,
 ) -> (String, String, String, String) -> Bool {
   let visible = self.source_diagnostic_visibility(capture)
   (connector, resource, view, view_cid) => {
@@ -700,7 +686,7 @@ pub fn NativeLocalRunPolicyBinding::site_diagnostic_visibility(
       return false
     }
     let reference = "connector://\{connector}/\{resource}#\{view}"
-    describe(reference) is Some(profile) &&
+    describe.checked_view(reference, view_cid) is Ok(Some({ profile, .. })) &&
     @rows.row_declaration_view(profile.declaration, reference) is Some(selected) &&
     selected.view_cid == view_cid &&
     visible(profile.connection, selected.resource)

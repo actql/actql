@@ -72,6 +72,7 @@ async fn check_registered_rest_pages(wide : Bool) -> Unit {
         profile_cursor,
         project_signer: None,
         selected_site_file: None,
+        installation: None,
         principal: "operator",
         revision: selected.registration.site_version,
         max_ca_bytes: None,

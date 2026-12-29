@@ -428,6 +428,47 @@ pub fn NativeLocalInstalledSources::resident(
 }
 
 ///|
+pub fn NativeLocalInstalledSources::file_originals_current(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  names : Array[String],
+) -> Bool {
+  self.originals.all(source => {
+    match source.profile {
+      FileProfile(original) =>
+        names.contains(original.name) &&
+        capture.declared_file_source_current(original)
+      _ => true
+    }
+  })
+}
+
+///|
+pub fn NativeLocalInstalledSources::configuration_file(
+  self : Self,
+  name : String,
+) -> NativeLocalDeclaredFileSourceOriginal? {
+  self.originals
+  .iter()
+  .filter_map(source => source.declared_file())
+  .find_first(file => file.name == name)
+}
+
+///|
+pub fn NativeLocalInstalledSources::catalog_aliases_visible(
+  self : Self,
+  visible : (String) -> Bool,
+) -> Bool {
+  self.originals.all(source => {
+    match source.profile {
+      EngineProfile(original) =>
+        original.settings.query_aliases.all(entry => visible(entry.source_ref))
+      _ => true
+    }
+  })
+}
+
+///|
 fn NativeLocalInstalledSources::catalog_source_bindings(
   self : Self,
 ) -> Array[(String, String)] {

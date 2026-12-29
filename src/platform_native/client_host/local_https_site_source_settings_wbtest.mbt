@@ -213,6 +213,41 @@ test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
 let installed_source_inventory_profile_version : String = "actql-installed-github-source/0.1"
 
 ///|
+let inventory_site_files : (String, String) = (
+  "github-site.json", "github-site-copy.json",
+)
+
+///|
+fn https_inventory_operator(first : Json, second : Json) -> String {
+  let operator : Json = {
+    "account_config": "account.json",
+    "version": "actql-config/0.1",
+    "native": {
+      "local": {
+        "account_id": "operator",
+        "principal": "operator",
+        "connection": "cli",
+        "state_parent": "/test/local",
+        "state_name": "state",
+        "managed_root": "/test/local",
+        "sqlite_library": "/test/libsqlite.dylib",
+        "signature_library": "/test/libcrypto.dylib",
+        "submission_ttl_ms": 60000,
+        "journal_record_limit": 8,
+        "journal_snapshot_bytes": 8388608,
+        "installation_files": [
+          "github-site-copy.json", "github-site.json", "profile.json", "read-installation.json",
+          "retention.json", "run-installation.json", "runtime.json", "store.json",
+        ],
+        "source_file": "config.json",
+      },
+      "source": { "kind": "https_site", "sites": [first, second] },
+    },
+  }
+  operator.stringify()
+}
+
+///|
 test "adopted HTTPS inventory retains both exact Site selections" {
   let selection = (connector : String, file : String) => {
     let provider : Json = {
@@ -225,8 +260,8 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     }
     site_selection
   }
-  let first = selection("gh-hello", "github-site.json")
-  let second = selection("gh-copy", "github-site-copy.json")
+  let first = selection("gh-hello", inventory_site_files.0)
+  let second = selection("gh-copy", inventory_site_files.1)
   let configured = (sites : Array[Json]) => {
     let body : Json = {
       "version": "actql-config/0.1",
@@ -255,32 +290,7 @@ test "adopted HTTPS inventory retains both exact Site selections" {
   assert_true(
     original.site_file_is_selected(["github-site-copy.json", "github-site.json"]),
   )
-  let operator : Json = {
-    "account_config": "account.json",
-    "version": "actql-config/0.1",
-    "native": {
-      "local": {
-        "account_id": "operator",
-        "principal": "operator",
-        "connection": "cli",
-        "state_parent": "/test/local",
-        "state_name": "state",
-        "managed_root": "/test/local",
-        "sqlite_library": "/test/libsqlite.dylib",
-        "signature_library": "/test/libcrypto.dylib",
-        "submission_ttl_ms": 60000,
-        "journal_record_limit": 8,
-        "journal_snapshot_bytes": 8388608,
-        "installation_files": [
-          "github-site-copy.json", "github-site.json", "profile.json", "read-installation.json",
-          "retention.json", "run-installation.json", "runtime.json", "store.json",
-        ],
-        "source_file": "config.json",
-      },
-      "source": { "kind": "https_site", "sites": [first, second] },
-    },
-  }
-  let operator_text = operator.stringify()
+  let operator_text = https_inventory_operator(first, second)
   let settings = admit_native_local_operator_settings(
     native_local_operator_settings_cursor(None, operator_text),
   )
@@ -359,37 +369,69 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     site.name == "source-installation.json",
   )
   // The same adopted pair must not bind a File-only Model to the
-  // unselected primary document. Effects keep the installation binding.
-  let selected : NativeLocalModelSource = {
-    declarations: Some(native_local_project_file_sources([], None)),
-    site: None,
-    resident: None,
-    project: None,
+  // unselected primary document, including an Effect with direct input.
+  let file_only = ordered_effect_approval_sources(1, _ => {
+    Ok(Selected(1, combined.originals[1]))
+  }).unwrap()
+  let no_direct = ordered_effect_approval_sources(0, _ => panic()).unwrap()
+  let file_configuration = ("config.json", @utf8.encode(reversed))
+  let site_configuration = (
+    "source-installation.json",
+    @utf8.encode(configured([first])),
+  )
+  assert_eq(
+    combined.model_approval_configuration(reversed_settings, file_only),
+    Some(file_configuration),
+  )
+  assert_eq(
+    combined.model_approval_configuration(reversed_settings, no_direct),
+    Some(site_configuration),
+  )
+  let both = ordered_effect_approval_sources(2, i => {
+    Ok(Selected(1 - i, combined.originals[1 - i]))
+  }).unwrap()
+  assert_eq(
+    combined.model_approval_configuration(reversed_settings, both),
+    Some(site_configuration),
+  )
+  let reordered = {
+    ..reversed_settings,
+    source_file: Some("config.json"),
+    source_configurations: ["config.json", "source-installation.json"],
   }
-  assert_eq(
-    combined.model_approval_configuration(reversed_settings, Some(selected)),
-    Some(("config.json", @utf8.encode(reversed))),
+  let swapped = {
+    ..combined,
+    originals: [combined.originals[1], combined.originals[0]],
+  }
+  assert_true(
+    swapped.model_approval_configuration(reordered, file_only) is None,
   )
+  assert_true(swapped.model_approval_configuration(reordered, both) is None)
   assert_eq(
-    combined.model_approval_configuration(reversed_settings, None),
-    Some(("source-installation.json", @utf8.encode(configured([first])))),
+    swapped.model_approval_configuration(
+      reordered,
+      ordered_effect_approval_sources(2, i => {
+        Ok(Selected(i, swapped.originals[i]))
+      }).unwrap(),
+    ),
+    Some(file_configuration),
   )
   assert_true(
-    combined.model_approval_configuration(
-      reversed_settings,
-      Some({ ..selected, declarations: None, }),
-    )
+    ordered_effect_approval_sources(2, i => {
+      if i == 0 {
+        Ok(file_only)
+      } else {
+        Ok(MissingOriginal)
+      }
+    })
+    is Err(ModelAuthorizationSourceBindingRequired),
+  )
+  assert_true(
+    combined.model_approval_configuration(reversed_settings, MissingOriginal)
     is None,
   )
   assert_true(
-    combined.model_approval_configuration(
-      {
-        ..reversed_settings,
-        source_configurations: ["config.json", "source-installation.json"],
-      },
-      Some(selected),
-    )
-    is None,
+    combined.model_approval_configuration(reordered, file_only) is None,
   )
   let missing = mixed.replace(
     old="\"source_file\":\"source-installation.json\"",
@@ -445,4 +487,345 @@ test "adopted HTTPS inventory retains both exact Site selections" {
       ),
     )
   }
+}
+
+///|
+#cfg(target="js")
+test "Model start and resume bind the selected second File, Site or Engine document" {
+  let site = (name : String, file : String) => {
+    let profile : Json = {
+      "version": Json::string(installed_source_inventory_profile_version),
+      "connectorId": Json::string(name),
+    }
+    let item : Json = {
+      "site_file": Json::string(file),
+      "profile_wire": Json::string(profile.stringify()),
+    }
+    item
+  }
+  let a = site("gh-copy", inventory_site_files.1)
+  let b = site("gh-hello", inventory_site_files.0)
+  let external : Json = {
+    "version": "actql-config/0.1",
+    "native": { "source": { "kind": "https_site", "sites": [a] } },
+  }
+  let operator = https_inventory_operator(a, b)
+    .replace(
+      old="\"source_file\":\"config.json\"",
+      new="\"source_file\":\"source.json\"",
+    )
+    .replace(old="\"profile.json\"", new="\"source.json\"")
+    .replace(
+      old=Json::array([a, b]).stringify(),
+      new=Json::array([b]).stringify(),
+    )
+  let settings = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, operator),
+  )
+  let primary = @utf8.encode(external.stringify())
+  let inline = @utf8.encode(operator)
+  let installed = settings.admit_source_originals("config.json", name => {
+    if name == "config.json" {
+      inline
+    } else {
+      primary
+    }
+  })
+  let file = conformance_declared_records("/test/local", "local-file")
+  let declaration = file._retained_declaration
+  let view = declaration.views[0]
+  let (_, _, prepared) = source_policy_preparation(declaration~)
+  let selected : NativeLocalSiteSources = {
+    collections: [],
+    describe: reference => {
+      @rows.row_declaration_view(declaration, reference).map(_ => NativeLocalSiteProfile::{
+        connection: "policy-source",
+        account: None,
+        standard_account: None,
+        declaration,
+        provider: None,
+        listing_report: None,
+        installation: Some(installed.originals[1]),
+        file_geometry: None,
+        input_limits: @local.installed_row_input_policy(1, 1000, 100, 8, 1),
+        transfer_bytes: 1000L,
+        execution_bytes: 1000L,
+      })
+    },
+    read: _ => panic(),
+    read_keyed: _ => panic(),
+  }
+  let other = conformance_declared_records(
+      "/test/local",
+      "local-file",
+      classification="public",
+    )._retained_declaration
+  assert_eq(other.views[0].source_ref, view.source_ref)
+  assert_true(other.views[0].view_cid != view.view_cid)
+  let unused = {
+    ..selected,
+    describe: reference => {
+      (selected.describe)(reference).map(profile => {
+        ..profile,
+        declaration: other,
+        installation: Some(installed.originals[0]),
+      })
+    },
+  }
+
+  let sites = combine_native_local_site_sources([unused, selected])
+  let file_config = (name : String, connection : String) => {
+    let connections : Json = {
+      "version": "actql-connectors/0.1",
+      "connections": Json::object(
+        Map([(connection, { "connector": "local-file" })]),
+      ),
+    }
+    let catalog : Json = {
+      "connections": Json::object(Map([(connection, file._retained_entry)])),
+    }
+    let value : Json = {
+      "version": "actql-config/0.1",
+      "native": {
+        "source": {
+          "kind": "declared_file",
+          "connections": Json::string(connections.stringify()),
+          "catalog": Json::string(catalog.stringify()),
+          "data_file": "/test/local/records.json",
+        },
+      },
+    }
+    admit_native_local_source_installation(name, value.stringify())
+  }
+  let documents = {
+    ..installed,
+    originals: [
+      file_config("source.json", "unused"),
+      file_config("config.json", "fixture"),
+    ],
+  }
+  let declared = native_local_project_file_sources(
+    [{ ..file, installation: Some(documents.originals[1]), }],
+    None,
+  )
+  let engine = model_conformance_original(
+    view.source_ref,
+    view.view_cid,
+    name="config.json",
+  )
+  let earlier = model_conformance_original(
+    source_policy_declaration().views[0].source_ref,
+    view.view_cid,
+  )
+  let engines = {
+    ..installed,
+    originals: [earlier.originals[0], engine.originals[0]],
+  }
+  // The first document also offers the exact same reference and View.
+  // It must not displace the checked row port during approval or replay.
+  let overlapping_engine = model_conformance_original(
+    view.source_ref,
+    view.view_cid,
+  )
+  let overlapping = {
+    ..installed,
+    originals: [overlapping_engine.originals[0], installed.originals[1]],
+  }
+  let foreign = {
+    ..overlapping,
+    originals: [overlapping_engine.originals[0], documents.originals[1]],
+  }
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(None, sites, Some(foreign))
+    .model_inputs(prepared)
+    is None,
+  )
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(None, sites, Some(foreign))
+    .recovered_model_inputs(prepared)
+    is Err(WholeModelFile(RecoveredFileSelection)),
+  )
+  assert_true(
+    NativeLocalInputCatalog::{
+      files: None,
+      declared: None,
+      project: None,
+      site: sites,
+      adopted: Some(foreign),
+    }.effect_input(view.source_ref, view.view_cid)
+    is None,
+  )
+  let request = NativeLocalFileRun::new()
+  request.project_site = combine_native_local_site_sources([selected])
+  let shadowed = request.input_catalog(None, sites, Some(overlapping))
+  assert_true(shadowed.effect_input(view.source_ref, view.view_cid) is None)
+  assert_true(
+    checked_effect_approval_sources(prepared, shadowed)
+    is Err(ModelAuthorizationSourceBindingRequired),
+  )
+  assert_true(shadowed.direct_engine(prepared) is None)
+  assert_true(
+    shadowed.resolve(view.source_ref, view.view_cid)
+    is Some({ view: Some({ owner: Project, .. }), .. }),
+  )
+  let duplicate = NativeLocalFileRun::new().input_catalog(
+    None,
+    combine_native_local_site_sources([selected, selected]),
+    Some(overlapping),
+  )
+
+  assert_true(duplicate.resolve(view.source_ref, view.view_cid) is None)
+  assert_true(
+    checked_effect_approval_sources(prepared, duplicate)
+    is Err(ModelAuthorizationSourceBindingRequired),
+  )
+  assert_true(duplicate.direct_engine(prepared) is None)
+  assert_true(duplicate.effect_input(view.source_ref, view.view_cid) is None)
+  let ordinary = NativeLocalFileRun::new()
+    .input_catalog(None, sites, Some(overlapping))
+    .request_readers(_ => (_, _) => panic())
+  let reader = ordinary.select(view.source_ref, view.view_cid)
+  assert_true(reader.effect is None)
+  assert_eq(reader.scratch_bytes, 1000L)
+  for
+    (sources, files, ports) in [
+      (installed, None, sites),
+      (installed, None, combine_native_local_site_sources([selected, unused])),
+      (overlapping, None, sites),
+      (documents, Some(declared), None),
+      (engines, None, None),
+    ] {
+    let start = NativeLocalFileRun::new()
+      .input_catalog(files, ports, Some(sources))
+      .model_inputs(prepared)
+      .unwrap()
+    let (restored, _) = NativeLocalFileRun::new()
+      .input_catalog(files, ports, Some(sources))
+      .recovered_model_inputs(prepared)
+      .unwrap()
+    let catalog = NativeLocalFileRun::new().input_catalog(
+      files,
+      ports,
+      Some(sources),
+    )
+    let input = catalog.effect_input(view.source_ref, view.view_cid).unwrap()
+    let profile = input.view.map(row => row.profile)
+    let effect = checked_effect_approval_sources(prepared, catalog).unwrap()
+    assert_true(
+      ordered_effect_approval_sources(2, _ => Ok(input.position))
+      is Ok(Selected(1, _)),
+    )
+    let expected = sources.originals[1].original_configuration()
+    for input in [start.approval, restored.approval, effect] {
+      assert_true(input is Selected(1, _))
+      let (name, body) = sources
+        .model_approval_configuration(settings, input)
+        .unwrap()
+      assert_eq(name, "config.json")
+      assert_eq(body, expected.1)
+      assert_eq(@sha.hex(body), @sha.hex(expected.1))
+      assert_true(
+        sources.model_approval_configuration(
+          settings,
+          Selected(0, sources.originals[1]),
+        )
+        is None,
+      )
+      let replacement = if expected.1 == inline {
+        documents.originals[1]
+      } else {
+        installed.originals[1]
+      }
+      let changed = {
+        ..sources,
+        originals: [sources.originals[0], replacement],
+      }
+      assert_true(changed.model_approval_configuration(settings, input) is None)
+    }
+    assert_true(
+      sources.input_position(view.source_ref, "foreign", profile)
+      is MissingOriginal,
+    )
+    assert_eq(
+      sources.model_approval_configuration(settings, NoInput),
+      Some(sources.originals[0].original_configuration()),
+    )
+  }
+  assert_eq(
+    installed.model_approval_configuration(settings, NoInput),
+    Some(("source.json", primary)),
+  )
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(
+      None,
+      combine_native_local_site_sources([selected, selected]),
+      Some(installed),
+    )
+    .model_inputs(prepared)
+    is None,
+  )
+}
+
+///|
+#cfg(target="js")
+test "selected original requires a unique reference and contract across the whole inventory" {
+  let declaration = source_policy_declaration()
+  let view = declaration.views[0]
+  let (_, _, prepared) = source_policy_preparation(declaration~)
+  let first = model_conformance_original(view.source_ref, view.view_cid)
+  let second = model_conformance_original(
+    view.source_ref,
+    view.view_cid,
+    name="config.json",
+  )
+  let ambiguous = {
+    ..first,
+    originals: [first.originals[0], second.originals[0]],
+  }
+  assert_true(
+    ambiguous.input_position(view.source_ref, view.view_cid, None)
+    is MissingOriginal,
+  )
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(None, None, Some(ambiguous))
+    .model_inputs(prepared)
+    is None,
+  )
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(None, None, Some(ambiguous))
+    .recovered_model_inputs(prepared)
+    is Err(WholeModelFile(RecoveredFileSelection)),
+  )
+  for (inventory, expected) in [(first, true), (ambiguous, false)] {
+    let ports = NativeLocalFileRun::new()
+      .input_catalog(None, None, Some(inventory))
+      .request_readers(original => {
+        registered_request_reader(original, Ok(None), None)
+      })
+    let selected = try {
+      ignore(ports.select(view.source_ref, view.view_cid))
+      true
+    } catch {
+      FilePreparationStop(Selection) => false
+      _ => panic()
+    }
+    assert_eq(selected, expected)
+  }
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(None, None, Some(ambiguous))
+    .direct_engine(prepared)
+    is None,
+  )
+  assert_true(
+    NativeLocalFileRun::new()
+    .input_catalog(None, None, Some(first))
+    .direct_engine(prepared)
+    is Some(_),
+  )
 }

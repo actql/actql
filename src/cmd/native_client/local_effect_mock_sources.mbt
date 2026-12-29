@@ -86,16 +86,10 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     state.first._retained_models.length() == 1 &&
     target_recovery is None &&
     registered_inputs is Some(inputs) {
-    if inputs.has_catalog_inputs() {
-      guard self.configuration.sources.resident() is Some(resident) &&
-        self.configuration.resident_source_current(self.capture, resident) else {
-        stop("LocalModelAuthorizationOriginalNotSelected")
-      }
-    }
     self.capture
     .selected_sdk_model_submission_approval_in_original_read(
       self.environment,
-      inputs.has_inputs(),
+      inputs,
     )
     .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
   } else {
