@@ -278,28 +278,6 @@ fn model_effect_keyed_sibling_import_matches(
 }
 
 ///|
-/// While the first Model still owns its lookup, each dependent Model must
-/// have a checked Result port that can borrow that same completed Unit.
-pub fn client_effect_keyed_model_sibling_imports_supported(
-  prepared : PreparedClientEffectComputation,
-  first : ClientInferPlanGraph,
-  following : Iter[ClientInferPlanGraph],
-) -> Bool {
-  guard select_client_effect_composed_model_keyed_acquisition(prepared, first)
-    is Ok(Some(keyed)) else {
-    return false
-  }
-  following.all(sibling => {
-    sibling.keyed is None &&
-    model_effect_keyed_sibling_import_matches(
-      first.occurrence,
-      sibling.occurrence,
-      keyed,
-    )
-  })
-}
-
-///|
 pub fn client_infer_composed_sources_needs_keyed_result(
   sources : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,

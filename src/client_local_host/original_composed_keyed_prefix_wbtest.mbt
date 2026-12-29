@@ -4107,13 +4107,21 @@ fn original_composed_keyed_consumer(
   if following {
     assert_eq(graphs.length(), 2)
     let second = graphs[1].occurrence
-    assert_eq(
-      @publication_host.client_effect_keyed_model_sibling_imports_supported(
-        prepared,
-        graphs[0],
-        graphs.iter().drop(1),
-      ),
-      !parallel,
+    let bound = @publication_host.bind_client_infer_effect_sibling(
+      source_closure,
+      second,
+      sources,
+      identities,
+      logicals,
+      observations,
+      authority,
+      started,
+      completed,
+      None,
+    ).unwrap()
+    assert_eq(physical_equal(bound, source_closure), !parallel)
+    assert_true(
+      @publication_host.client_infer_composed_sources_matches(bound, second),
     )
     if parallel {
       assert_true(
