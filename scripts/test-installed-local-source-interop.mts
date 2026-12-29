@@ -5496,9 +5496,9 @@ try {
     const entries = ['cli', 'sdk'] as const;
     if (storeCase === 'claim-recovery' || storeCase === 'receipt-recovery') {
       const cut = storeCase === 'claim-recovery' ? 'claim' : 'receipts';
-      const approvalEntries = cut === 'claim' ? entries : ['sdk'] as const;
-      for (const entry of approvalEntries) {
-        for (const reconcile of entries) {
+      for (const entry of entries) {
+        const reconcilerEntries = cut === 'receipts' && entry === 'cli' ? ['cli'] as const : entries;
+        for (const reconcile of reconcilerEntries) {
           const label = `${cut}-${entry}-to-${reconcile}`;
           await check({kind: 'recovery', entry, cut, reconcile}, label, label);
         }

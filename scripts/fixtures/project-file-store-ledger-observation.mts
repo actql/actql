@@ -109,6 +109,10 @@ export function observeProjectFileStoreClaim(stateDir: string, ref: Definition) 
     const row = database.prepare(`SELECT revision, CAST(body AS TEXT) AS wire,
       (SELECT count(*) FROM actql_records WHERE namespace = 'client_effect_ledger_entries'
         AND json_extract(CAST(body AS TEXT), '$.state') != 'prepared') AS dispatched,
+      (SELECT count(*) FROM actql_records WHERE namespace = 'client_effect_ledger_entries'
+        AND json_extract(CAST(body AS TEXT), '$.state') = 'applied') AS applied,
+      (SELECT count(*) FROM actql_records WHERE namespace = 'client_effect_row_receipt') AS row_receipts,
+      (SELECT count(*) FROM actql_records WHERE namespace IN ('public_index', 'committed_result')) AS publications,
       (SELECT count(*) FROM actql_records WHERE namespace IN ('client_effect_response_meta',
         'client_effect_response_bytes', 'client_effect_row_receipt', 'client_cancellable_save')) AS receipts
       FROM actql_records WHERE namespace = 'client_runs'
@@ -116,13 +120,14 @@ export function observeProjectFileStoreClaim(stateDir: string, ref: Definition) 
       .get(ref.runDefinitionCid);
     assert(row && typeof row.wire === 'string');
     const run = JSON.parse(row.wire);
-    const checkpoint = JSON.parse(run.checkpoint);
-    const lease = checkpoint.resume_intent && JSON.parse(checkpoint.resume_intent);
+    const checkpoint = run.checkpoint && JSON.parse(run.checkpoint);
+    const lease = checkpoint?.resume_intent && JSON.parse(checkpoint.resume_intent);
     return {runId: String(JSON.parse(run.run_definition).run_id), revision: Number(row.revision),
-      resolution: checkpoint.resolution_cid as string | null,
+      resolution: (checkpoint?.resolution_cid ?? null) as string | null,
       lease: lease ? {state: String(lease.state), generation: Number(lease.generation),
         expires: Number(lease.lease_expires_ms)} : undefined,
-      dispatched: Number(row.dispatched), receipts: Number(row.receipts)};
+      dispatched: Number(row.dispatched), receipts: Number(row.receipts),
+      applied: Number(row.applied), rowReceipts: Number(row.row_receipts), publications: Number(row.publications)};
   } finally {
     database.close();
   }

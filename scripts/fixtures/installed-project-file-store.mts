@@ -178,8 +178,8 @@ function compareSavedStoreState(saved: RunState, original: RunState) {
   assert.equal(saved.result_availability?.answer?.reason, original.result_availability?.answer?.reason);
 }
 
-async function cutNativeStoreClaim(executable: string, args: string[], cwd: string, env: NodeJS.ProcessEnv,
-  directory: string, ref: RunReference, timeout: number) {
+async function cutNativeStoreApproval(executable: string, args: string[], cwd: string, env: NodeJS.ProcessEnv,
+  directory: string, ref: RunReference, timeout: number, expectedWrites: number) {
   type Claim = ReturnType<typeof observeProjectFileStoreClaim>;
   // The installed JS launcher owns a separate child. Interrupt its already
   // admitted Native executable directly, so the approval cannot outlive us.
@@ -195,8 +195,12 @@ async function cutNativeStoreClaim(executable: string, args: string[], cwd: stri
     while (!exited && Date.now() < deadline) {
       try {
         const saved = observeProjectFileStoreClaim(directory, ref);
-        if (saved.lease?.state === 'claimed' && saved.lease.expires > Date.now() &&
-          saved.dispatched === 0 && saved.receipts === 0 && child.kill('SIGKILL')) {
+        // Take a single durable snapshot and require it again after the child
+        // exits. A missed window must fail the case rather than count as recovery.
+        if (saved.lease?.state === 'claimed' && saved.lease.expires > Date.now() && saved.resolution &&
+          saved.dispatched === 2 * expectedWrites && saved.applied === expectedWrites &&
+          saved.rowReceipts === expectedWrites && saved.receipts === 3 * expectedWrites &&
+          saved.publications === 0 && child.kill('SIGKILL')) {
           cut = saved;
           break;
         }
@@ -212,7 +216,9 @@ async function cutNativeStoreClaim(executable: string, args: string[], cwd: stri
   }
   const {error, signal} = await completed;
   assert.ifError(error);
-  assert(cut?.lease, 'The Native CLI must stop after the original empty claim COMMIT');
+  assert(cut?.lease, expectedWrites === 0
+    ? 'The Native CLI must stop after the original empty claim COMMIT'
+    : 'The Native CLI must stop after all original receipts COMMIT and before Result publication');
   assert.equal(signal, 'SIGKILL');
   assert(child.pid);
   assert.deepEqual(observeProjectFileStoreClaim(directory, ref), cut);
@@ -365,7 +371,6 @@ export async function checkInstalledProjectFileStore(
   const receiptCut = recovery?.cut === 'receipts';
   const claimCut = capacityBoundary === 'claim-cut' || recovery?.cut === 'claim';
   const resumeEntry = recovery?.reconcile ?? entry;
-  assert(!receiptCut || entry === 'sdk', 'The SDK receipt cut observes its original SQLite COMMIT');
   const capacityRefusal = capacityBoundary !== undefined && capacityBoundary !== 'exact';
   // The existing one-row generated result has 1,626 bytes in its public codec.
   const resultBytes = listingCapacityRefusal ? 64 * 1024
@@ -390,7 +395,11 @@ export async function checkInstalledProjectFileStore(
     const child = spawnSync(process.execPath, args, {cwd, env,
       timeout: splitListing ? 100_000 : timeout, encoding: 'utf8', maxBuffer: 1048576});
     options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
-      stdout: child.stdout, stderr: child.stderr, signal: child.signal, error: child.error?.message});
+      stdout: child.stdout, stderr: child.stderr, signal: child.signal, error: child.error?.message,
+      ...(recovery ? {recoveryCut: recovery.cut, reconcileEntry: resumeEntry} : {}),
+      ...(receiptCut && label === 'reconcile' &&
+        /\bLocalCheckpointContinuationUnavailable\b/u.test(child.stderr)
+        ? {checkpointContinuationUnavailable: true} : {})});
     assert.ifError(child.error);
     if (refused) {
       assert.equal(child.signal, null, child.stderr);
@@ -518,16 +527,16 @@ export async function checkInstalledProjectFileStore(
   const beforeConflict = conflicted ? await observeFile(destination, conflicted) : undefined;
   let interruptedPid: number | undefined;
   let claimedRevision: number | undefined;
-  let nativeClaim: Awaited<ReturnType<typeof cutNativeStoreClaim>> | undefined;
+  let nativeClaim: Awaited<ReturnType<typeof cutNativeStoreApproval>> | undefined;
   let savedRecoveryClaim: ReturnType<typeof observeProjectFileStoreClaim> | undefined;
   let committedBeforeReopen: Awaited<ReturnType<typeof observeProjectFileStoreLedger>> | undefined;
   let filesBeforeReopen: Awaited<ReturnType<typeof observeFile>>[] | undefined;
   if (claimCut || receiptCut) {
     let expires: number;
     if (entry === 'cli') {
-      nativeClaim = await cutNativeStoreClaim(join(options.platformPackage, 'bin/actql-native-client'),
+      nativeClaim = await cutNativeStoreApproval(join(options.platformPackage, 'bin/actql-native-client'),
         cliArguments('approve', waiting.checkpoint.checkpoint_id, '--wait', '--json').slice(1),
-        root, env, directory, ref, timeout);
+        root, env, directory, ref, timeout, receiptCut ? expected.length : 0);
       interruptedPid = nativeClaim.pid;
       assert.equal(nativeClaim.runId, waiting.run_id);
       assert.equal(nativeClaim.lease.generation, 1);
@@ -571,6 +580,9 @@ export async function checkInstalledProjectFileStore(
       assert.equal(saved.revision, nativeClaim?.revision ?? claimedRevision);
       assert.equal(saved.dispatched, receiptCut ? 2 * expected.length : 0);
       assert.equal(saved.receipts, receiptCut ? 3 * expected.length : 0);
+      assert.equal(saved.applied, receiptCut ? expected.length : 0);
+      assert.equal(saved.rowReceipts, receiptCut ? expected.length : 0);
+      assert.equal(saved.publications, 0);
       assert(Date.now() > expires);
       assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
       savedRecoveryClaim = saved;
