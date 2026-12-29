@@ -1290,6 +1290,8 @@ pub fn prepare_retained_effectful_publication_commit_check(EffectfulFinalRunEvid
 
 pub fn prepare_run_state_observation(String, String, Int64, Int32, Int32, Int32, control? : RunControlFacts?) -> Result[RunStateObservation, RunStateObservationIssue]
 
+pub fn prepare_saved_store_captured_content_reference(String, String, String, String, String, String, String, @value_admission.ReferenceLimits) -> Result[(CapturedContentReference, String)?, GeneratedContentReferenceIssue]
+
 pub fn prepare_stored_captured_content_reference(String, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[CapturedContentReference, GeneratedContentReferenceIssue]
 
 pub fn prepare_stored_generated_content_reference(String, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[StoredGeneratedContentReference, GeneratedContentReferenceIssue]

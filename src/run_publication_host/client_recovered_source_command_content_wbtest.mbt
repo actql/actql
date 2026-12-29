@@ -354,3 +354,69 @@ test "Source constructor quotes retain only their live role and preserve complet
     @resources.finish_original_ledger_inventory(original.ledger, true).unwrap(),
   )
 }
+
+///|
+test "saved STORE capture retains the original Content and holding under the same Run Read" {
+  let original = recovered_source_original_fixture()
+  let limits = recovered_source_reference_limits()
+  let namespace_id = @publication.run_definition_namespace(original.definition).unwrap()
+  let store = "sha256:" + "1".repeat(64)
+  let authority = "sha256:" + "5".repeat(64)
+  let scope = client_request_authority_scope_cid(original.request)
+  let binding = local_keyed_captured_content_binding(
+    original.definition,
+    original.keyed,
+    namespace_id,
+    store,
+    scope,
+    authority,
+  ).unwrap()
+  let candidate = @publication.prepare_captured_content_reference(
+    binding,
+    "Application/Octet-Stream",
+    "sha256:" + "6".repeat(64),
+    3113,
+    limits,
+  ).unwrap()
+  let prepared : ClientCapturedContent = {
+    acquisition: original.keyed,
+    request: None,
+    candidate,
+    run_definition: Some(original.definition),
+    capture_authority_cid: authority,
+  }
+  let wire = client_captured_content_wire(prepared)
+  let (saved, holding) = prepare_client_saved_store_content_capture(
+      original.definition,
+      namespace_id,
+      store,
+      scope,
+      wire,
+      limits,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(@publication.captured_content_reference_wire(saved), wire)
+  assert_eq(Some(holding), client_captured_content_holding_cid(prepared))
+  for
+    (checked_store, checked_scope, checked_wire) in [
+      ("sha256:" + "9".repeat(64), scope, wire),
+      (store, "sha256:" + "9".repeat(64), wire),
+      (store, scope, wire + " "),
+    ] {
+    assert_true(
+      prepare_client_saved_store_content_capture(
+        original.definition,
+        namespace_id,
+        checked_store,
+        checked_scope,
+        checked_wire,
+        limits,
+      )
+      is Err(_),
+    )
+  }
+  assert_true(
+    @resources.finish_original_ledger_inventory(original.ledger, true).unwrap(),
+  )
+}

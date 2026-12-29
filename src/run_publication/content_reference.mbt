@@ -162,6 +162,22 @@ fn stored_content_reference_parts(
     Ok(value) => value
     Err(_) => return Err(Encoding)
   }
+  stored_content_reference_parts_from_value(
+    original, original_wire, binding, issuer_kind, limits,
+  )
+}
+
+///|
+fn stored_content_reference_parts_from_value(
+  original : @json.CanonicalValue,
+  original_wire : String,
+  binding : GeneratedContentBinding,
+  issuer_kind : String,
+  limits : @admitted.ReferenceLimits,
+) -> Result[
+  (ContentReferenceBody, String, String, Int32),
+  GeneratedContentReferenceIssue,
+] {
   guard @json.object_field(original, "metadata") is Some(metadata) &&
     contract_string_from_value(original, "media_type") is Some(media_type) &&
     contract_string_from_value(metadata, "content_cid") is Some(content_cid) &&

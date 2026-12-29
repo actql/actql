@@ -12,6 +12,19 @@ test "stored Content issuer family requires complete canonical envelope and both
     recovered_content_issuer_kind(wire, limits),
     Ok("content_derivation"),
   )
+  assert_true(
+    prepare_saved_store_captured_content_reference(
+      wire,
+      binding.content_store_id,
+      binding.content_store_cid,
+      binding.workspace_scope_cid,
+      "2099-01-01T00:00:00.000Z",
+      binding.availability_evidence_cid,
+      binding.issuer_contract_cid,
+      limits,
+    )
+    is Ok(None),
+  )
   let captured = prepare_captured_content_reference(
     binding,
     "text/plain",

@@ -6,6 +6,64 @@ pub fn recovered_content_issuer_kind(
   original_wire : String,
   limits : @admitted.ReferenceLimits,
 ) -> Result[String, GeneratedContentReferenceIssue] {
+  recovered_content_binding(original_wire, limits).bind(parts => {
+    let (original, binding, kind) = parts
+    stored_content_reference_parts_from_value(
+      original, original_wire, binding, kind, limits,
+    ).map(_ => kind)
+  })
+}
+
+///|
+/// Select the provenance of the already authenticated STORE row. The sealed
+/// holding and the current original Read still have to confirm the result.
+pub fn prepare_saved_store_captured_content_reference(
+  original_wire : String,
+  namespace_id : String,
+  store : String,
+  scope : String,
+  expires : String,
+  availability : String,
+  issuer : String,
+  limits : @admitted.ReferenceLimits,
+) -> Result[(CapturedContentReference, String)?, GeneratedContentReferenceIssue] {
+  recovered_content_binding(original_wire, limits).bind(parts => {
+    let (original, binding, kind) = parts
+    if kind == "content_derivation" {
+      return Ok(None)
+    }
+    guard binding.content_store_id == namespace_id &&
+      binding.content_store_cid == store &&
+      binding.workspace_scope_cid == scope &&
+      binding.storage_scope == "workspace" &&
+      binding.retention_class == "local-content" &&
+      binding.expires_at == Some(expires) &&
+      binding.availability_evidence_cid == availability &&
+      binding.issuer_contract_cid == issuer else {
+      return Err(InvalidBinding("saved_reference"))
+    }
+    stored_content_reference_parts_from_value(
+      original, original_wire, binding, kind, limits,
+    ).map(parts => {
+      let (body, media_type, content_cid, size_bytes) = parts
+      Some(
+        (
+          { body, binding, media_type, content_cid, size_bytes, },
+          binding.capture_authority_cid,
+        ),
+      )
+    })
+  })
+}
+
+///|
+fn recovered_content_binding(
+  original_wire : String,
+  limits : @admitted.ReferenceLimits,
+) -> Result[
+  (@json.CanonicalValue, GeneratedContentBinding, String),
+  GeneratedContentReferenceIssue,
+] {
   let original = match
     parse_contract_wire(
       original_wire,
@@ -62,13 +120,5 @@ pub fn recovered_content_issuer_kind(
     issuer_contract_cid,
     capture_authority_cid,
   }
-  match stored_content_reference_parts(original_wire, binding, kind, limits) {
-    Err(issue) => Err(issue)
-    Ok(_) =>
-      if kind == "connector_capture" {
-        Ok("connector_capture")
-      } else {
-        Ok("content_derivation")
-      }
-  }
+  Ok((original, binding, kind))
 }

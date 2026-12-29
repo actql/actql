@@ -3669,6 +3669,8 @@ pub fn[E] prepare_client_saved_run_locators(ClientSubmissionReferenceRecord, Cli
 
 pub fn prepare_client_saved_run_state_update(ClientSavedSubmissionSnapshot, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, String, original_read? : (ClientJournalOriginalDataStamp, Int64)?) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue]
 
+pub fn prepare_client_saved_store_content_capture(@run_publication.PublicationContract, String, String, String, String, @value_admission.ReferenceLimits) -> Result[(@run_publication.CapturedContentReference, String)?, @run_publication.GeneratedContentReferenceIssue]
+
 pub fn[Plan] prepare_client_saved_submission_point_facts(ClientJournalOriginalDataStamp, ClientSavedSubmissionSnapshot, ClientJournalPhysicalRow, String, Bytes, ClientTaskMaterialsOriginal[Plan]?) -> ClientSavedSubmissionPointFacts?
 
 pub fn prepare_client_serialization(PreparedClientProgram, Int32, Int32, max_work~ : Int32) -> Result[@lowering_relation.PreparedSerialization, ClientSerializationPreparationIssue]

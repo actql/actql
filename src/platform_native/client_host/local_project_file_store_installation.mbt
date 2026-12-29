@@ -1748,9 +1748,9 @@ fn NativeLocalJournalCapture::prepare_saved_project_file_store_member(
 }
 
 ///|
-/// Use only the original generation of the Run's checked serialization.
-/// This does not re-enter its Compute or reconstruct any missing content.
-fn NativeLocalEffectResumeOriginal::restore_generated_store_input(
+/// Restore the original signed STORE input from the same captured holding.
+/// Provenance selects its inverse before opening the physical reader.
+fn NativeLocalEffectResumeOriginal::restore_saved_store_input(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
   operation : NativeLocalStoreOperation,
@@ -1760,36 +1760,12 @@ fn NativeLocalEffectResumeOriginal::restore_generated_store_input(
   cleanup : NativeLocalHttpSourceCleanup,
 ) -> NativeLocalProjectFileStoreInput? {
   let definition = original.materials.run_definition
-  guard @host.client_effect_allowed_serialization_run(
-      original.materials.allowed,
-    )
-    is Ok(compiled) &&
-    @publication.run_definition_namespace(definition) is Some(namespace_id) &&
+  guard @publication.run_definition_namespace(definition) is Some(namespace_id) &&
     store.custody_location() is Ok((store_authority, device, inode)) &&
     self.record.publication_binding is Some(original_store) &&
     installed_publication_binding(namespace_id, store_authority, device, inode)
     is Ok(current_store) &&
-    current_store == original_store &&
-    native_generated_content_binding(
-      compiled,
-      definition,
-      self.request,
-      namespace_id,
-      store_authority,
-    )
-    is Ok(binding) &&
-    @host.client_serialization_byte_holding_cid(
-      compiled, definition, store_authority,
-    )
-    is Some(holding) &&
-    @publication.captured_content_generation_storage_fixed(
-      original.captured,
-      definition,
-      store_authority,
-      0,
-    )
-    is Some((saved_holding, saved_reference, saved_digest, saved_size, _)) &&
-    holding == saved_holding else {
+    current_store == original_store else {
     return None
   }
   let wire = original.wire_limits
@@ -1805,32 +1781,96 @@ fn NativeLocalEffectResumeOriginal::restore_generated_store_input(
       controlled=operation,
     )
     is Ok(true)
-  guard read_allowed &&
-    current() &&
-    @publication.prepare_stored_generated_content_reference(
+  guard read_allowed && current() else { return None }
+  let restored : (@publication_store.NativeEffectContentOriginal, String) = match
+    @host.prepare_client_saved_store_content_capture(
+      definition,
+      namespace_id,
+      store_authority,
+      @host.client_request_authority_scope_cid(self.request),
       input.content_wire,
-      binding,
       limits,
-    )
-    is Ok(saved) &&
-    @publication.stored_generated_content_reference_storage(saved)
-    is (reference, _, _, digest, size) &&
-    reference == saved_reference &&
-    digest == saved_digest &&
-    size.to_int64() == saved_size &&
-    store.saved_generated_content_custody_construction_inventory(
-      terminal_content_read_bytes, saved,
-    )
-    is Some(layout) &&
+    ) {
+    Ok(Some((captured, saved_holding))) => {
+      let (_, _, digest, size) = @publication.captured_content_reference_storage(
+        captured,
+      )
+      guard @publication.captured_content_reference_identity(captured) ==
+        input.content_ref_cid &&
+        digest == input.content_cid &&
+        size == input.content_byte_count else {
+        return None
+      }
+      (Captured(captured), saved_holding)
+    }
+    Ok(None) => {
+      guard @host.client_effect_allowed_serialization_run(
+          original.materials.allowed,
+        )
+        is Ok(compiled) &&
+        native_generated_content_binding(
+          compiled,
+          definition,
+          self.request,
+          namespace_id,
+          store_authority,
+        )
+        is Ok(binding) &&
+        @host.client_serialization_byte_holding_cid(
+          compiled, definition, store_authority,
+        )
+        is Some(derived_holding) &&
+        @publication.captured_content_generation_storage_fixed(
+          original.captured,
+          definition,
+          store_authority,
+          0,
+        )
+        is Some((saved_holding, saved_reference, saved_digest, saved_size, _)) &&
+        derived_holding == saved_holding &&
+        @publication.prepare_stored_generated_content_reference(
+          input.content_wire,
+          binding,
+          limits,
+        )
+        is Ok(saved) &&
+        @publication.stored_generated_content_reference_storage(saved)
+        is (reference, _, _, digest, size) &&
+        reference == saved_reference &&
+        digest == saved_digest &&
+        size.to_int64() == saved_size else {
+        return None
+      }
+      (SavedGenerated(saved), saved_holding)
+    }
+    Err(_) => return None
+  }
+  let (candidate, holding) = restored
+  let layout = match candidate {
+    Captured(saved) =>
+      store.captured_content_custody_construction_inventory(
+        terminal_content_read_bytes,
+        candidate=Some(saved),
+      )
+    SavedGenerated(saved) =>
+      store.saved_generated_content_custody_construction_inventory(
+        terminal_content_read_bytes, saved,
+      )
+    Generated(_) => return None
+  }
+  guard layout is Some(layout) &&
     @execution.preparation_representation_cost(layout) is Some(bytes) &&
     @resources.reserve_capacity(ledger, bytes, bytes) is Ok(reservation) else {
     return None
   }
   cleanup.retain(() => @resources.settle_capacity(ledger, reservation) is Ok(_))
-  guard store.prepare_saved_generated_content_custody(saved, holding)
-    is Ok(custody) else {
-    return None
+  let prepared = match candidate {
+    Captured(saved) => store.prepare_captured_content_custody(saved, holding)
+    SavedGenerated(saved) =>
+      store.prepare_saved_generated_content_custody(saved, holding)
+    Generated(_) => return None
   }
+  guard prepared is Ok(custody) else { return None }
   cleanup.retain(() => custody.retry_cleanup() is Ok(true))
   guard custody.restore() is Ok(_) &&
     current() &&
@@ -1839,19 +1879,30 @@ fn NativeLocalEffectResumeOriginal::restore_generated_store_input(
     return None
   }
   let available = () => {
-    current() && custody.matches_saved_generated_confirmed(saved)
+    current() &&
+    (match candidate {
+      Captured(saved) => custody.matches_confirmed(saved)
+      SavedGenerated(saved) => custody.matches_saved_generated_confirmed(saved)
+      Generated(_) => false
+    })
   }
   let issuer = @values.bind_reference_issuer(
     (_, wire) => wire == input.content_wire && available(),
     _ => available(),
   )
-  guard @publication.issue_stored_generated_content_reference(
-      saved, issuer, limits,
-    )
-    is Ok({ value: @values.Reference(reference), .. }) else {
+  let issued = match candidate {
+    Captured(saved) =>
+      @publication.issue_captured_content_reference(saved, issuer, limits)
+    SavedGenerated(saved) =>
+      @publication.issue_stored_generated_content_reference(
+        saved, issuer, limits,
+      )
+    Generated(_) => return None
+  }
+  guard issued is Ok({ value: @values.Reference(reference), .. }) else {
     return None
   }
-  Some({ reference, custody, original: SavedGenerated(saved), })
+  Some({ reference, custody, original: candidate, })
 }
 
 ///|
@@ -1897,7 +1948,7 @@ async fn NativeLocalSavedEffectFileWork::drive_registered_store_attempt(
     @filesystem.project_file_store_staging_name(dispatch_key_cid),
     original.wire_limits.max_wire_bytes,
     () => {
-      continuation.restore_generated_store_input(
+      continuation.restore_saved_store_input(
         original, operation, store, ledger, request, cleanup,
       )
     },
