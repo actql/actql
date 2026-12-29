@@ -111,17 +111,32 @@ pub fn issue_client_effect_imported_evidence(
       relations.push(relation)
     }
   }
-  if keyed_completion is Some(completed) {
-    scopes.push(completed.scope)
-    relations.push(completed.relation)
+  let (scope_bytes, scope_nodes, scope_depth) = match keyed_completion {
+    None => (max_bytes, max_nodes, max_depth)
+    Some(completed) => {
+      scopes.push(completed.scope)
+      // The lookup Relation retains the Barrier and both original operands.
+      relations.push(completed.lookup_relation)
+      // This combined inventory also names each actual RowRun Request. Use
+      // the existing Effect dependency limits and the same body reservation.
+      let limits = client_standard_effect_computation_limits().effects
+      (
+        limits.max_admission_text_bytes,
+        limits.max_admission_nodes,
+        limits.max_admission_depth,
+      )
+    }
   }
   let scope = match
     @publication.issue_combined_acquisition_scope(
       scopes,
-      max_bytes,
-      max_nodes,
-      max_depth,
+      scope_bytes,
+      scope_nodes,
+      scope_depth,
       before_body~,
+      observed_requests=keyed_completion.map(completed => {
+        (completed.scope, completed.response_request_cids)
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Relation(issue))
