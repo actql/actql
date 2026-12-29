@@ -72,18 +72,41 @@ test "Effect Result borrowing requires the original Request while an owned pin s
 ///|
 test "same original dependency pin and static bodies retain measured numeric prefix with bounded current" {
   let calls = Ref(0)
+  let reenter : Ref[(() -> Unit)?] = Ref(None)
+  let refused = Ref(false)
   let (prepared, request, plan, owner, ledger, captured, execution) = dependency_original_fixture(current=() => {
       calls.val += 1
+      if reenter.val is Some(attempt) {
+        reenter.val = None
+        attempt()
+      }
     },
   )
   let before = @resources.ledger_usage(ledger)
+  reenter.val = Some(() => {
+    refused.val = pin_installed_effect_sources(
+        owner, prepared, request, plan, captured, 64,
+      )
+      is Err(AlreadyBound)
+  })
   let inputs = pin_installed_effect_sources(
     owner, prepared, request, plan, captured, 64,
   ).unwrap()
   let pinned = @resources.ledger_usage(ledger)
   assert_true(pinned.reserved_retention_bytes > before.reserved_retention_bytes)
   let original = owner.effect_operation_controls.unwrap()
-  assert_true(original.dependency_work is Some(_))
+  assert_true(refused.val)
+  let receipt = original.dependency_work.unwrap()
+  let remaining = () => {
+    @resources.resume_preparation_phase_work_continuation64(receipt).unwrap()
+    let available = @resources.remaining_preparation_phase_work_continuation64(
+      receipt,
+    ).unwrap()
+    @resources.return_preparation_phase_work_continuation64(receipt).unwrap()
+    available
+  }
+  let after_pin = remaining()
+  assert_true(after_pin > 0L)
   let current = calls.val
   let planning = pinned.planning_work
   let bodies = prepare_installed_effect_dependency_bodies(
@@ -95,6 +118,8 @@ test "same original dependency pin and static bodies retain measured numeric pre
   assert_true(
     physical_equal(original, owner.effect_operation_controls.unwrap()),
   )
+  assert_true(physical_equal(original.dependency_work.unwrap(), receipt))
+  assert_true(remaining() < after_pin)
   let held = @resources.ledger_usage(ledger)
   assert_true(held.reserved_retention_bytes > pinned.reserved_retention_bytes)
   assert_eq(held.attempts, before.attempts)
@@ -103,6 +128,9 @@ test "same original dependency pin and static bodies retain measured numeric pre
   assert_true(execution.close())
   retire_installed_managed_run(owner).unwrap()
   assert_true(owner.effect_operation_controls is None)
+  assert_true(
+    @resources.resume_preparation_phase_work_continuation64(receipt) is Err(_),
+  )
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
 }
 
@@ -182,6 +210,20 @@ test "dependency original refuses copied owner and foreign retained inputs befor
   )
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_eq(calls.val, current)
+  for
+    (selected_plan, selected_run) in [
+      (foreign_plan, captured),
+      (plan, foreign_capture),
+    ] {
+    assert_true(
+      pin_installed_effect_sources(
+        owner, prepared, request, selected_plan, selected_run, 64,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
+  assert_true(owner.effect_operation_controls.unwrap().dependency_work is None)
+  assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(@strategy.release_captured_effect_inputs(foreign_inputs))
   assert_true(foreign_execution.close())
   retire_installed_managed_run(foreign).unwrap()

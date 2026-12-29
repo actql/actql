@@ -99,7 +99,6 @@ options(
     "resource_lifecycle_regressions_wbtest.mbt": [ "js" ],
     "closed_values_copy_text_js_wbtest.mbt": [ "js" ],
     "closed_values_replace_text_js_wbtest.mbt": [ "js" ],
-    "installed_effect_result_publication_work_js_wbtest.mbt": [ "js" ],
     "installed_effect_catalog_group_js_wbtest.mbt": [ "js" ],
     "effect_model_catalog_selection_js_wbtest.mbt": [ "js" ],
     "client_local_normalization_union_request_js_wbtest.mbt": [ "js" ],

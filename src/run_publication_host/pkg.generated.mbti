@@ -503,10 +503,6 @@ pub fn capture_client_structural_explanation_plan_original(ClientCompiledRun, Pr
 
 pub fn[Plan, E] capture_client_task_materials_original(Plan, String, String, () -> Result[String, E], (ClientJournalEncodingIssue) -> E) -> Result[ClientTaskMaterialsOriginal[Plan], E]
 
-pub fn captured_client_result_transformation_matches_run(CapturedClientResultTransformation, @physical_strategy_host.CapturedDAG) -> Bool
-
-pub fn captured_client_result_transformation_retained(CapturedClientResultTransformation) -> Bool
-
 pub fn charge_client_keyed_lookup_verification(ClientKeyedLookupInput, ClientKeyedRequest, Int32) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn[E] check_client_captured_task_first_run_rows_current(ClientCapturedTaskFirstRunRows, ClientCapturedTaskRunMaterials, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, (Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E], definition_presence? : ((String) -> Result[Bool?, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?, indexed_store? : Bool) -> Result[Unit, ClientRunJournalAppendIssue[E]]

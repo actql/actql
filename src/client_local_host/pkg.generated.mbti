@@ -128,8 +128,6 @@ pub fn advance_installed_effect_dependency_capture(ClientInstalledManagedRun, @r
 
 pub fn advance_installed_effect_keyed_prefix(ClientInstalledEffectKeyedPrefix, Int32) -> Result[@local.ManagedProviderPoll, @connector_sdk.FixedComputeIssue]
 
-pub fn advance_installed_effect_result_publication(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.CapturedClientResultTransformation, Int32) -> Result[(Bool, Int32), ClientInstalledEffectResultPublicationIssue]
-
 pub fn advance_installed_relation_sample_debug_entry(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, InstalledRelationSampleEntryCommand, acknowledge_breakpoint? : (String, String, String) -> Bool) -> Result[Unit, InstalledRelationSampleStartIssue]
 
 pub fn advance_installed_relation_sample_start_control(ClientCheckedRelationSampleProfile, ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, @execution_authorization.AdmittedAccountConfiguration, String, String, Bool) -> Result[Unit, InstalledRelationSampleStartIssue]
@@ -1316,8 +1314,6 @@ pub fn prepare_installed_effect_preview_dispatch_keys(@run_publication.EffectPre
 
 pub fn prepare_installed_effect_registered_query_source_input(ClientRegisteredQuerySource) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_effect_result_publication_work(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectRunDAG) -> Result[Unit, ClientInstalledManagedRunIssue]
-
 pub fn prepare_installed_effect_row_source_input(@client_row_source_host.RowDeclaration, ClientInstalledEffectRowCapacity, input_limits? : @client_row_source_host.RowInputLimits?, projected_document? : Bool) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_source_unit_inputs(ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, Int32, Int32, Int32) -> Result[@run_publication_host.ClientEffectSourceUnitInputs, @run_publication.RunEvidenceValueIssue]
@@ -2385,11 +2381,6 @@ pub struct ClientInstalledEffectOperationBorrow {
 type ClientInstalledEffectOperationDemand
 
 type ClientInstalledEffectOperationExtent
-
-pub(all) enum ClientInstalledEffectResultPublicationIssue {
-  Operation(ClientInstalledManagedRunIssue)
-  Transform(@run_publication_host.CapturedClientResultTransformationIssue)
-}
 
 pub(all) enum ClientInstalledEffectRowCapacity {
   NoRowCapacity
