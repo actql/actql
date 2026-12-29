@@ -264,8 +264,8 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         self.prepare_published_effect_sites(
           documents,
           host,
-          material,
-          read.map(_ => runtime),
+          read.map(_ => material),
+          runtime,
           fund,
           operations.reads,
         ) {

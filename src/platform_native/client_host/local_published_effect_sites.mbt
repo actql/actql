@@ -50,8 +50,8 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
   self : Self,
   documents : Array[NativeRegisteredEffectDocumentsRead],
   host : NativeLocalHostConnection,
-  material : NativeLocalAdoptionMaterial,
-  selected : NativeLocalPackagedRuntime?,
+  site_owner : NativeLocalAdoptionMaterial?,
+  runtime : NativeLocalPackagedRuntime,
   fund : (Int64, Int64) -> Bool,
   reads : NativeClientJournalReadAccess,
 ) -> Result[
@@ -63,14 +63,6 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
 ] {
   guard reads.published_effect_environment_funding() is Some(fund_publication) else {
     return Err(ConfigurationLimit)
-  }
-  guard selected is Some(runtime) else {
-    return Ok(
-      (
-        NoPublishedSites,
-        self.published_effect_environment_in_original_read(fund_publication),
-      ),
-    )
   }
   let count = documents.fold(init=0L, (n, document) => {
     if document.document.restores_source_catalog() {
@@ -87,14 +79,45 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
       ),
     )
   }
-  // One index, at most one bucket and one borrowed Site per document.
-  // The registered reader has already charged its parsed strings and fields.
-  guard @execution.preparation_representation_cost(
-      operator_metadata_units(2L + 4L * count, 3L + 12L * count, 4L * count, 0L),
-    )
-    is Some(bytes) &&
-    fund(bytes, bytes) else {
-    return Err(ConfigurationLimit)
+  host.checked_publication_sites(
+    runtime, site_owner, count, fund, fund_publication,
+  )
+}
+
+///|
+fn NativeLocalHostConnection::checked_publication_sites(
+  host : Self,
+  runtime : NativeLocalPackagedRuntime,
+  site_owner : NativeLocalAdoptionMaterial?,
+  count : Int64,
+  fund : (Int64, Int64) -> Bool,
+  fund_publication : (Int64, Int64) -> Bool,
+) -> Result[
+  (
+    NativeLocalPublishedEffectSites,
+    @installed_effect.InstalledHttpEffectPublicationEnvironment,
+  ),
+  NativeLocalAdoptionIssue,
+] {
+  // A published mutation needs the adopted Runtime even without a Source
+  // Site. Only a Site owner may retain an index in this Read.
+  let sites = if site_owner is Some(material) {
+    // One index, at most one bucket and one borrowed Site per document.
+    guard @execution.preparation_representation_cost(
+        operator_metadata_units(
+          2L + 4L * count,
+          3L + 12L * count,
+          4L * count,
+          0L,
+        ),
+      )
+      is Some(bytes) &&
+      fund(bytes, bytes) else {
+      return Err(ConfigurationLimit)
+    }
+    NativeLocalPublishedEffectSites::PublishedSites(material, Map([]))
+  } else {
+    NoPublishedSites
   }
   if host.packaged_runtime is Some(bound) &&
     !physical_equal(bound.current, runtime) {
@@ -111,7 +134,7 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
       mappings,
     )
   }
-  Ok((PublishedSites(material, Map([])), restore))
+  Ok((sites, restore))
 }
 
 ///|
@@ -201,8 +224,8 @@ fn NativeLocalJournalCapture::installation_published_effect_sites(
       self.prepare_published_effect_sites(
         documents,
         host,
-        material,
-        Some(runtime),
+        Some(material),
+        runtime,
         fund,
         operations.reads,
       ) {

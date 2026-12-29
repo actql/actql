@@ -103,3 +103,62 @@ test "Checked Site construction borrows the adopted Runtime Catalog only on its 
     })
   }
 }
+
+///|
+#cfg(target="js")
+test "published Effect without a Source Site checks the selected Runtime before binding and rejects a replacement" {
+  let (path, sources, originals) = funded_adoption_settings_fixture(
+    environment_bytes=2,
+    inventory_bytes=256,
+  )
+  with_funded_adoption_settings(path, { ..sources, originals: [], }, true, (
+    journal,
+    issue,
+  ) => {
+    check_funded_adoption_settings_read(journal, issue, originals)
+    let assets = @host.client_local_product_assets()
+    let contracts = native_values_work_test_installed_contracts()
+    let open = () => {
+      let runtime = local_runtime_empty(None)
+      runtime.assets = Some(assets)
+      runtime.installed_contracts = Some(contracts)
+      runtime.ready = true
+      runtime
+    }
+    let selected = open()
+    defer selected.close().unwrap()
+    let other = open()
+    defer other.close().unwrap()
+    let result = journal
+      .with_original_read(host => {
+        let select = runtime => {
+          host.checked_publication_sites(runtime, None, 1L, (_, _) => false, (
+            _,
+            _,
+          ) => true)
+        }
+        let check = host.packaged_runtime is None &&
+          select(selected) is Ok((NoPublishedSites, _))
+        let principal = "operator"
+        let connection = "actql-remote-host"
+        let scope = journal
+          .authority_scope_cid_in_original_read(principal, connection)
+          .unwrap()
+        host.packaged_runtime = Some({
+          current: selected,
+          installed_assets: (assets, contracts),
+          files: host.session.settings.files,
+          pair: None,
+          principal,
+          connection,
+          scope,
+        })
+        let start = select(selected) is Ok((NoPublishedSites, _))
+        let changed = select(other) is Err(CustodyLost)
+        host.packaged_runtime = None
+        (check, start, changed)
+      })
+      .unwrap()
+    assert_eq(result, (true, true, true))
+  })
+}
