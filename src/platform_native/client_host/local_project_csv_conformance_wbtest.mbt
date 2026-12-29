@@ -30,6 +30,130 @@ async test "CSV Sequence preserves both filtered branches and repeated rows on t
 
 ///|
 #cfg(target="js")
+async test "CSV acquisition and downstream expressions share the installed work policy" {
+  let size = 100000
+  let padded = n => if n < 10 { "0\{n}" } else { n.to_string() }
+  let extra = Array::makei(16, i => "m" + padded(i))
+  let header = "id,grp,tag,amount," + extra.join(",")
+  let body = Array::makei(size, i => {
+    let id = i + 1
+    let rest = Array::makei(16, j => ((id + j * 7) % 101 - 50).to_string())
+    "\{id},\{id%128},t\{padded(id%97)},\{id%997-498}," + rest.join(",")
+  })
+  check_project_csv_acquisition(
+    @utf8.encode(header + "\n" + body.join("\n") + "\n"),
+    Some(size),
+    wide=Some(extra),
+    predicates=true,
+  )
+}
+
+///|
+#cfg(target="js")
+async fn check_csv_predicates(
+  journal : NativeLocalJournalCapture,
+  site : NativeLocalSiteSources,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  size : Int32,
+) -> Unit {
+  let project = "SELECT id, tag, amount FROM local.records WHERE "
+  let filtered = project + "grp < 13"
+  let ids = Array::makei(size, i => i + 1)
+  let selected = ids.filter(i => i % 128 < 13)
+  let ranked = selected.copy()
+  ranked.sort_by((a, b) => {
+    if a % 997 == b % 997 {
+      a.compare(b)
+    } else {
+      (b % 997).compare(a % 997)
+    }
+  })
+  let tag = id => if id % 97 < 10 { "t0\{id%97}" } else { "t\{id%97}" }
+  let row = id => "\{id}:\{tag(id)}:\{id%997-498}"
+  let counts = Array::make(13, 0)
+  let sums = Array::make(13, 0)
+  for id in selected {
+    let g = id % 128
+    counts[g] += 1
+    sums[g] += id % 997 - 498
+  }
+  let distinct : Map[String, Bool] = Map([])
+  for id in selected {
+    distinct["\{id%128}:\{tag(id)}"] = true
+  }
+  let fields = ["id", "tag", "amount"]
+  let cases = [
+    (filtered, fields, selected.map(row)),
+    (
+      "SELECT grp, COUNT(*) AS n, SUM(amount) AS total FROM local.records WHERE grp < 13 GROUP BY grp",
+      ["grp", "n", "total"],
+      Array::makei(13, g => "\{g}:\{counts[g]}:\{sums[g]}"),
+    ),
+    (
+      filtered + " ORDER BY amount DESC, id LIMIT 100",
+      fields,
+      Array::makei(100, i => row(ranked[i])),
+    ),
+    (
+      "SELECT DISTINCT grp, tag FROM local.records WHERE grp < 13",
+      ["grp", "tag"],
+      distinct.keys().to_array(),
+    ),
+    (
+      project + "grp IN (1, 3, 5)",
+      fields,
+      ids.filter(i => [1, 3, 5].contains(i % 128)).map(row),
+    ),
+    (project + "tag LIKE 't0%'", fields, ids.filter(i => i % 97 < 10).map(row)),
+  ]
+  for index, entry in cases {
+    let (sql, columns, expected) = entry
+    let rows = match
+      installed_acquisition_rows(
+        journal,
+        site,
+        environment,
+        publication,
+        sql,
+        index,
+        result_column=columns[0],
+      ) {
+      Ok(rows) => rows
+      Err((issue, _)) => {
+        let (code, detail) = issue
+          .response_diagnostic()
+          .unwrap_or(("unknown", "no diagnostic"))
+        fail("\{sql}: \{code} \{detail}")
+      }
+    }
+    let actual = rows.map(wire => {
+      guard @json.parse(wire) is Object(values) &&
+        values.length() == columns.length() else {
+        abort("invalid result row")
+      }
+      columns
+      .map(name => {
+        match (name, values.get(name)) {
+          ("n", Some(Number(value, ..))) => value.to_string()
+          ("n", _) => abort("expected numeric count")
+          (_, Some(String(text))) => text
+          _ => abort("expected string field in \{wire}")
+        }
+      })
+      .join(":")
+    })
+    if !sql.contains("ORDER BY") {
+      actual.sort()
+      expected.sort()
+    }
+    assert_eq(actual.length(), expected.length())
+    assert_true(actual == expected)
+  }
+}
+
+///|
+#cfg(target="js")
 async test "a downstream filter consumes two complete bounded source relations" {
   let count = 128
   let body = sign => {
@@ -69,6 +193,7 @@ async fn check_project_csv_acquisition(
   body : Bytes,
   count : Int32?,
   wide~ : Array[String]? = None,
+  predicates~ : Bool = false,
   mixed~ : Bool = false,
   second~ : Bytes? = None,
   sequence~ : Bool = false,
@@ -323,6 +448,16 @@ async fn check_project_csv_acquisition(
     return
   }
   if count is Some(size) {
+    if predicates {
+      check_csv_predicates(
+        journal,
+        site,
+        check.environment,
+        check.prepared,
+        size,
+      )
+      return
+    }
     if sequence || second is Some(_) {
       let bounded = (max_rows : Int32) => {
         ..site,

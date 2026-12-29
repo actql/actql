@@ -571,7 +571,6 @@ fn prepare_client_restored_serialization_sequence(
 ///|
 priv struct LocalSequenceFragmentInventory {
   sequence : @lower.PreparedSequence
-  acquiring : Bool
   rows : Int64
   contexts : Array[@execution.FragmentRuntimeContext]
 }
@@ -757,7 +756,6 @@ fn prepare_client_local_sequences_owned(
             )
         }).to_option()
     }
-    let acquiring = acquisition is Some(_)
     // Apply the admitted retained row domain only to its original consumer.
     // Capture guards remain per Source. Only downstream fragments consume the
     // installed Compute domain. This does not change lowering or output limits.
@@ -781,25 +779,6 @@ fn prepare_client_local_sequences_owned(
             .unwrap_or(owner_fragment_rows)
         }
     }
-    // Whole serialization-prefix preparation retains the original acquisition
-    // expression contexts even when the selected barrier has a later task
-    // ordinal. Its execution range still excludes the completed capture.
-    let acquiring = acquiring ||
-      (match (serialization_input, prepared) {
-        (Some((selected, barrier)), Pure(value)) if selected == task =>
-          match
-            @publication_host.select_client_single_keyed_acquisition(value) {
-            Ok(Some(keyed)) =>
-              @publication_host.client_keyed_acquisition_reaches_serialization(
-                value,
-                keyed,
-                task,
-                @lower.serialization_step(barrier),
-              )
-            _ => false
-          }
-        _ => false
-      })
     let sequence = match
       (match serialization_restore {
         Some((selected, producer, consumer)) if selected == task =>
@@ -862,12 +841,10 @@ fn prepare_client_local_sequences_owned(
       Err(issue) => return Err(Sequence(issue))
     }
     // A split physical task can use the same checked pipeline with a
-    // different input domain. Share only the exact lowering and compatible
-    // acquisition/Compute profile. Runtime budgets are made per sequence.
+    // different input domain. Share only the same lowering and row bound. Runtime budgets are made per sequence.
     let mut original = None
     for inventory in inventories {
       if physical_equal(inventory.sequence, sequence) &&
-        inventory.acquiring == acquiring &&
         inventory.rows == fragment_rows {
         original = Some(inventory.contexts)
         break
@@ -922,67 +899,37 @@ fn prepare_client_local_sequences_owned(
                   return Err(RuntimeFragmentWorkLimit(step, preparation_work))
                 Err(_) => return Err(Unsupported)
               }
-              // Work covers measuring every value these rows admit, with a small
-              // constant per byte. Live values are charged in the execution
-              // capacity (264 units each): an acquisition stage's residual
-              // evaluates the whole capture at once (up to 500 KB, the most one
-              // acquisition captures), while a compute stage keeps one
-              // evaluation's bound so several tasks fit the Run's budget.
-              // Compute uses the same finite row/measurement profile as its
-              // installed consumer. Acquisition keeps its independently selected
-              // query guard; neither path obtains storage or an execution grant.
-              let (value_bytes, semantic_work) = if acquiring {
-                (10000, 10000000L)
-              } else {
-                let (values, _, measurement) = client_local_execution_limits(
-                  source_free_max_work~,
-                )
-                (
-                  Int32::min(
-                    client_local_import_limits_for_rows(
-                      client_local_default_row_profile(),
-                      values,
-                    ).row.max_bytes,
-                    measurement.max_bytes,
-                  ),
-                  values.max_work.to_int64(),
-                )
-              }
+              // The source guard supplies the row domain. Every fragment uses
+              // the same value and work policy, including residual predicates.
+              let (values, _, measurement) = client_local_execution_limits(
+                source_free_max_work~,
+              )
               let logical : @lower.FragmentRowLimits = {
                 max_input_rows: fragment_rows,
-                max_value_bytes: value_bytes.to_int64(),
-                max_live_value_bytes: if acquiring {
-                  500000L
-                } else {
-                  100000L
-                },
-                // Same selected value-weight allowance. The fragment still owns
-                // one cumulative semantic counter; provider control work is distinct.
-                max_work: semantic_work,
+                max_value_bytes: Int32::min(
+                  client_local_import_limits_for_rows(
+                    client_local_default_row_profile(),
+                    values,
+                  ).row.max_bytes,
+                  measurement.max_bytes,
+                ).to_int64(),
+                max_live_value_bytes: 100000L,
+                max_work: values.max_work.to_int64(),
               }
               let ordered = @lower.kernel_body(kernel)
                 is @lower.OrderedBindings(_)
+              let wire = local_materialization_policy.relation_wire_bytes.to_int64()
               let request = match
                 @lower.prepare_fragment_request(
                   fragment,
                   fragment_rows,
-                  if acquiring {
-                    value_bytes.to_int64()
-                  } else {
-                    local_materialization_policy.relation_wire_bytes.to_int64()
-                  },
+                  wire,
                   row_limits=if ordered {
-                    Some(
-                      if acquiring {
-                        logical
-                      } else {
-                        {
-                          ..logical,
-                          max_value_bytes: local_materialization_policy.relation_wire_bytes.to_int64(),
-                          max_live_value_bytes: local_materialization_policy.execution_bytes,
-                        }
-                      },
-                    )
+                    Some({
+                      ..logical,
+                      max_value_bytes: wire,
+                      max_live_value_bytes: local_materialization_policy.execution_bytes,
+                    })
                   } else {
                     None
                   },
@@ -1030,7 +977,7 @@ fn prepare_client_local_sequences_owned(
         if observe_fragments is Some(observe) {
           observe(contexts.length())
         }
-        inventories.push({ sequence, acquiring, rows: fragment_rows, contexts, })
+        inventories.push({ sequence, rows: fragment_rows, contexts, })
         contexts
       }
     }
