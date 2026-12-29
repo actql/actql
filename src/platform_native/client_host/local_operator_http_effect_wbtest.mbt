@@ -174,7 +174,7 @@ test "Operator HTTP Effect selection requires its adopted originals" {
   }
   let usual = [
     "config.json", "environment.json", "runtime.json", "profile.json", "run.json",
-    "read.json", "retention.json", "store.json", "material-read.json", "file-read.json",
+    "read.json", "retention.json", "store.json", "file-read.json",
   ]
   let names = usual + [expected.profile, expected.site, expected.publication]
   assert_true(local_adoption_configuration_supported(usual, None))

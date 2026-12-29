@@ -3,10 +3,7 @@
 let finite_read_selection_fixture = "{\"native\":{\"result_read\":{\"connection\":\"local\",\"data_policy_cids\":[\"sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563\"],\"enabled\":true,\"formats\":[\"csv\",\"json\",\"jsonl\"],\"max_bytes\":536870912,\"max_uses\":1,\"principal\":\"local-cli\",\"purpose\":\"cli-read\",\"result_selection\":{\"authority\":\"original_result_read\",\"kind\":\"requested_original_result\"},\"retention_file\":\"retention.json\",\"run_file\":\"run.json\",\"run_policy_profile_cid\":\"sha256:1f4fe66d15e3cb0b6e2515d6f3734202d404fabf980c4939e0b41faef5be2243\",\"sink\":\"stdout\",\"store_file\":\"store.json\"}},\"version\":\"actql-config/0.1\"}"
 
 ///|
-let finite_material_selection_fixture = "{\"native\":{\"result_read\":{\"connection\":\"local\",\"data_policy_cids\":[\"sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563\"],\"enabled\":true,\"formats\":[\"json\"],\"max_bytes\":536870912,\"max_uses\":1,\"principal\":\"local-cli\",\"purpose\":\"cli-table\",\"result_selection\":{\"authority\":\"original_result_read\",\"kind\":\"requested_original_result\"},\"retention_file\":\"retention.json\",\"run_file\":\"run.json\",\"run_policy_profile_cid\":\"sha256:1f4fe66d15e3cb0b6e2515d6f3734202d404fabf980c4939e0b41faef5be2243\",\"sink\":\"material\",\"store_file\":\"store.json\"}},\"version\":\"actql-config/0.1\"}"
-
-///|
-// Independently authored File selection; no stdout or Material grant is reused.
+// Independently authored File selection; no stdout grant is reused.
 let finite_file_selection_fixture = "{\"native\":{\"result_read\":{\"connection\":\"local\",\"data_policy_cids\":[\"sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563\"],\"enabled\":true,\"formats\":[\"csv\",\"json\",\"jsonl\"],\"max_bytes\":536870912,\"max_uses\":1,\"principal\":\"local-cli\",\"purpose\":\"cli-file\",\"result_selection\":{\"authority\":\"original_result_read\",\"kind\":\"requested_original_result\"},\"retention_file\":\"retention.json\",\"run_file\":\"run.json\",\"run_policy_profile_cid\":\"sha256:1f4fe66d15e3cb0b6e2515d6f3734202d404fabf980c4939e0b41faef5be2243\",\"sink\":\"file\",\"store_file\":\"store.json\"}},\"version\":\"actql-config/0.1\"}"
 
 ///|
@@ -18,7 +15,7 @@ test "explicit finite install adds profile within existing selected limits" {
     "2026-10-12T00:00:00.000Z",
     product_test_assets(),
   ).unwrap()
-  assert_eq(originals.length(), 10)
+  assert_eq(originals.length(), 9)
   assert_eq(
     product_test_original(originals, "read.json"),
     finite_read_selection_fixture,
@@ -26,10 +23,6 @@ test "explicit finite install adds profile within existing selected limits" {
   assert_eq(
     product_test_original(originals, "profile.json"),
     run_profile_fixture,
-  )
-  assert_eq(
-    product_test_original(originals, "material-read.json"),
-    finite_material_selection_fixture,
   )
   assert_eq(
     product_test_original(originals, "file-read.json"),
@@ -74,7 +67,7 @@ test "explicit finite install adds profile within existing selected limits" {
   guard selected is @canonical.Array(values) else {
     fail("selected originals missing")
   }
-  assert_eq(@canonical.array_count(values), 7)
+  assert_eq(@canonical.array_count(values), 6)
   let legacy = product_test_originals()
   let legacy_account = product_test_original(legacy, "account.json")
   assert_true(legacy_account.contains("\"entry_id\":\"local-result-read\""))

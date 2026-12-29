@@ -17,7 +17,7 @@ test "CLI selection and SDK adoption bind the same operator policy and exact del
   }
   let body = policy("allow")
   let generation = local_adoption_write(root, "host.json", body)
-    |> material_choice_ok("operator policy")
+    |> operator_fixture_ok("operator policy")
   let capture = prepare_local_operator_host_capture(
       path,
       [],
@@ -25,8 +25,8 @@ test "CLI selection and SDK adoption bind the same operator policy and exact del
       false,
       root_opening,
     )
-    |> material_choice_ok("operator capture")
-  let original = capture.open() |> material_choice_ok("operator open")
+    |> operator_fixture_ok("operator capture")
+  let original = capture.open() |> operator_fixture_ok("operator open")
   let selected = select_native_local_configuration(
       root,
       "account.json",
@@ -35,11 +35,11 @@ test "CLI selection and SDK adoption bind the same operator policy and exact del
       crypto,
       operator_host=Some(original),
     )
-    |> material_choice_ok("SDK selection")
+    |> operator_fixture_ok("SDK selection")
   assert_eq(selected.files[0].generation, generation)
   assert_eq(selected.files[0].body, body)
   let admitted = original.operator_policy()
-    |> material_choice_ok("CLI selection")
+    |> operator_fixture_ok("CLI selection")
   let account = @authorization.admit_account_configuration_json(
     @authorization.local_mock_account_configuration({
       account_id: "operator-account",
@@ -102,14 +102,14 @@ test "CLI selection and SDK adoption bind the same operator policy and exact del
   )
   for decision in ["review", "deny"] {
     let other = native_operator_policy(policy(decision))
-      |> material_choice_ok("other policy")
+      |> operator_fixture_ok("other policy")
     assert_true(
       operator_effect_answer(other.effect, account, tuple, preview, context)
       is None,
     )
   }
   assert_true(native_operator_policy(policy("unexpected")) is Err(_))
-  capture.close() |> material_choice_ok("close")
+  capture.close() |> operator_fixture_ok("close")
   root.close().unwrap()
   crypto.close_checked().unwrap()
 }
@@ -123,7 +123,7 @@ test "operator Account reference must match the adopted bytes and stay current" 
   let wire = b"{\"version\":\"actql-host/0.1\",\"account_config\":\"./accounts.json\"}"
   let body = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"original\",\"entries\":[]}"
   local_adoption_write(root, "host.json", wire)
-  |> material_choice_ok("operator policy")
+  |> operator_fixture_ok("operator policy")
   |> ignore
   let capture = prepare_local_operator_host_capture(
       path,
@@ -132,21 +132,21 @@ test "operator Account reference must match the adopted bytes and stay current" 
       false,
       root_opening,
     )
-    |> material_choice_ok("operator capture")
-  let original = capture.open() |> material_choice_ok("operator open")
+    |> operator_fixture_ok("operator capture")
+  let original = capture.open() |> operator_fixture_ok("operator open")
   assert_true(original.bind_operator_account(body, None) is Err(_))
   let generation = local_adoption_write(root, "accounts.json", body)
-    |> material_choice_ok("account")
+    |> operator_fixture_ok("account")
   let other = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"replaced\",\"entries\":[]}"
   assert_true(
     original.bind_operator_account(other, None) is Err(ForeignAccount),
   )
   let selected = original.bind_operator_account(body, None)
-    |> material_choice_ok("bound")
+    |> operator_fixture_ok("bound")
   assert_true(selected.check_current() is Ok(_))
   root.reclaim_generation("accounts.json", generation).unwrap()
   assert_true(selected.check_current() is Err(SourceChanged))
-  capture.close() |> material_choice_ok("close")
+  capture.close() |> operator_fixture_ok("close")
   root.close().unwrap()
 }
 
@@ -155,7 +155,7 @@ test "a Host signer name selects only its registered principal key and Checkpoin
   let body = b"{\"version\":\"actql-host/0.1\",\"signers\":{\"operator-a\":{\"principal\":\"owner\",\"key_id\":\"registered\",\"private_key\":\"./private.pem\",\"public_key\":\"./public.pem\",\"checkpoint_kinds\":[\"model_invocation\"]}}}"
   assert_true(native_operator_policy(body) is Ok(_))
   let config = admit_native_local_public_host_configuration(body)
-    |> material_choice_ok("host signers")
+    |> operator_fixture_ok("host signers")
   let name = Some("operator-a")
   assert_true(
     operator_signer_selection(
@@ -270,11 +270,11 @@ test "CLI names and SDK proofs require the same adopted reviewer, kind and publi
   let config = admit_native_local_public_host_configuration(
       b"{\"version\":\"actql-host/0.1\",\"signers\":{\"release\":{\"principal\":\"owner\",\"key_id\":\"review\",\"private_key\":\"./private.pem\",\"public_key\":\"./public.pem\",\"checkpoint_kinds\":[\"effect_set\",\"read_access\"]}}}",
     )
-    |> material_choice_ok("registered effect reviewer")
+    |> operator_fixture_ok("registered effect reviewer")
   let generation = local_adoption_write(
       root, "public.pem", b"review public key",
     )
-    |> material_choice_ok("reviewer key")
+    |> operator_fixture_ok("reviewer key")
   for name in [Some("release"), None] {
     for kind in [@checkpoint.EffectSet, @checkpoint.ReadAccess] {
       let selected = (principal, key, pem) => {

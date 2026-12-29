@@ -271,7 +271,7 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
     let record = match
       read_binding_in_journal_snapshot(host.journal, operations.reads, () => {
         if !before_receiver {
-          match self.require_receiver(facts) {
+          match self.require_output_destination() {
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }

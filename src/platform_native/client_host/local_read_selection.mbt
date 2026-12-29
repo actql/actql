@@ -75,12 +75,9 @@ priv enum NativeLocalReadPolicySelection {
 }
 
 ///|
-/// An original destination choice only. Material still requires the actual
-/// same-Host receiver and funded workspace before any read or allocation.
 #derive(Eq, Debug)
 pub(all) enum NativeLocalReadSink {
   Stdout
-  Material
   File
 }
 
@@ -201,7 +198,6 @@ pub fn admit_native_local_read_purpose(
     purpose: original.purpose,
     sink: match original.sink {
       @local.ClientLocalReadSinkData::Stdout => Stdout
-      @local.ClientLocalReadSinkData::Material => Material
       @local.ClientLocalReadSinkData::File => File
     },
     policy: match original.policy {

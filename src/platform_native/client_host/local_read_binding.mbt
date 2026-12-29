@@ -43,8 +43,6 @@ struct NativeLocalReadPolicyBinding {
   scope : String
   expires_at : String
   selection_cid : String
-  material_receiver : @result_access.NativeResultMaterialReceiver?
-  material_original : NativeLocalReadMaterialOriginal?
   mut file_destination : NativeLocalReadFileDestination?
   mut file_original : NativeLocalReadFileOriginal?
   upgrade_packet : Bytes?
@@ -108,8 +106,6 @@ pub fn NativeLocalHostConnection::bind_result_read_policy(
     scope,
     expires_at,
     selection_cid: file.content_cid,
-    material_receiver: None,
-    material_original: None,
     file_destination: None,
     file_original: None,
     upgrade_packet: None,
@@ -174,8 +170,6 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   request : @host.ClientRequestIdentity,
   now : Double,
   capture~ : NativeLocalJournalCapture? = None,
-  material~ : @result_access.NativeResultMaterialReceiver? = None,
-  material_file~ : String? = None,
   file_configuration~ : String? = None,
   requested_result~ : (
     NativeClientOriginalRunSelection,
@@ -192,14 +186,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   if !physical_equal(self, policy.host) {
     return Err(SelectionMismatch)
   }
-  if material_file is Some(_) && file_configuration is Some(_) {
-    return Err(SelectionMismatch)
-  }
-  let independent_file = match material_file {
-    Some(_) => material_file
-    None => file_configuration
-  }
-  let file = match independent_file {
+  let file = match file_configuration {
     None => policy.read_file
     Some(name) => {
       if capture is None ||
@@ -220,8 +207,8 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     }
   }
   let (text, read_selection_cid) = if policy.sdk_read is Some(_) &&
-    independent_file is None {
-    if requested_result is None || capture is None || material is Some(_) {
+    file_configuration is None {
+    if requested_result is None || capture is None {
       return Err(SelectionMismatch)
     }
     match policy.standard_stdout_original(Some(requested_operations.reads)) {
@@ -236,7 +223,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
         }
       Upgraded(_, wire) => wire
     }
-    let cid = if independent_file is Some(_) {
+    let cid = if file_configuration is Some(_) {
       file.content_cid
     } else {
       policy.read_selection_cid
@@ -344,22 +331,8 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
       }
     }
   }
-  let material_original = match (selection.sink, material) {
-    (Stdout, None) => None
-    (File, None) if file_configuration is Some(_) && capture is Some(_) => None
-    (Material, None) if material_file is Some(_) && capture is Some(_) => None
-    (Material, Some(receiver)) => {
-      if !receiver.covers_read_limits(selection.max_bytes, selection.max_uses) {
-        return Err(MaterialUnavailable)
-      }
-      let identity = receiver.identity()
-      Some({
-        receiver_cid: identity.receiver_cid,
-        result_schema_cid: identity.result_schema_cid,
-        ordering_evidence_cid: identity.ordering_evidence_cid,
-      })
-    }
-    _ => return Err(MaterialUnavailable)
+  if selection.sink == File && (file_configuration is None || capture is None) {
+    return Err(MaterialUnavailable)
   }
   guard selection.expiry is AcceptedRunProfile(roles) &&
     roles.profile_cid ==
@@ -431,8 +404,6 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     scope: policy.scope,
     expires_at,
     selection_cid: read_selection_cid,
-    material_receiver: material,
-    material_original,
     file_destination: None,
     file_original: None,
     upgrade_packet: match policy.origin {
@@ -559,7 +530,7 @@ fn NativeLocalReadPolicyBinding::require_request(
   original : @host.ClientRequestIdentity,
   facts : @result_access.NativeResultReadFacts,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
-  match self.require_receiver(facts) {
+  match self.require_output_destination() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -567,9 +538,8 @@ fn NativeLocalReadPolicyBinding::require_request(
 }
 
 ///|
-fn NativeLocalReadPolicyBinding::require_receiver(
+fn NativeLocalReadPolicyBinding::require_output_destination(
   self : NativeLocalReadPolicyBinding,
-  facts : @result_access.NativeResultReadFacts,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   if self.selection.sink == File {
     guard self.file_destination is Some(destination) &&
@@ -582,23 +552,11 @@ fn NativeLocalReadPolicyBinding::require_receiver(
       Err(issue) => return Err(FileOutput(issue))
     }
   }
-  if self.selection.sink is Material {
-    guard self.material_receiver is Some(receiver) &&
-      self.material_original is Some(original) &&
-      receiver.matches_facts(facts) &&
-      receiver.identity().receiver_cid == original.receiver_cid &&
-      receiver.identity().result_schema_cid == original.result_schema_cid &&
-      receiver.identity().ordering_evidence_cid ==
-      original.ordering_evidence_cid else {
-      return Err(MaterialUnavailable)
-    }
-  }
   Ok(())
 }
 
 ///|
-// Shared current/Account/selection admission before material workspace and
-// again with its actual receiver before any payload read or delivery.
+// Check the current Account and the original destination before delivery.
 fn NativeLocalReadPolicyBinding::require_request_selection(
   self : NativeLocalReadPolicyBinding,
   original : @host.ClientRequestIdentity,

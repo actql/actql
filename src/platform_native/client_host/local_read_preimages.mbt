@@ -60,15 +60,6 @@ fn local_read_preimage_original_fields(
 }
 
 ///|
-// Archive comparison DATA only. A live binding independently retains and
-// checks the actual receiver; parsing these fields never reconstructs it.
-priv struct NativeLocalReadMaterialOriginal {
-  receiver_cid : String
-  result_schema_cid : String
-  ordering_evidence_cid : String
-}
-
-///|
 // Historical comparison DATA only. A live File binding separately retains its
 // actual Root/Writer and cannot be reconstructed from these saved strings.
 #derive(Eq)
@@ -95,15 +86,9 @@ priv struct NativeLocalReadAdmissionOriginals {
 fn local_read_preimage(
   crypto : @crypto.Library,
   fields : Array[(String, @host.ClientLocalReadEvidenceValue)],
-  material~ : NativeLocalReadMaterialOriginal? = None,
   file~ : NativeLocalReadFileOriginal? = None,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalReadPreimage, NativeClientRunJournalIssue] {
-  if material is Some(original) {
-    fields.push(("material_receiver_cid", Text(original.receiver_cid)))
-    fields.push(("result_schema_cid", Text(original.result_schema_cid)))
-    fields.push(("ordering_evidence_cid", Text(original.ordering_evidence_cid)))
-  }
   if file is Some(original) {
     fields.push(("destination_path", Text(original.path)))
     fields.push(("destination_name", Text(original.name)))
@@ -113,7 +98,7 @@ fn local_read_preimage(
     fields.push(("destination_writer_device", Text(original.writer_device)))
     fields.push(("destination_writer_inode", Text(original.writer_inode)))
   }
-  if material is Some(_) || file is Some(_) {
+  if file is Some(_) {
     fields.sort_by((left, right) => {
       @canonical_value.compare_utf16(left.0, right.0)
     })
@@ -203,16 +188,6 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  // The original stdout constructor cannot certify internal material. Its
-  // separate receiver/schema/ordering and physical-loan join is mandatory.
-  let material = if self.selection.sink == Material {
-    match self.material_original {
-      Some(value) => Some(value)
-      None => return Err(MaterialUnavailable)
-    }
-  } else {
-    None
-  }
   let file = if self.selection.sink == File {
     match self.file_original {
       Some(value) => Some(value)
@@ -258,7 +233,6 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
         ("result_name", Text(facts.request.result_name)),
         ("run_definition_cid", Text(facts.request.run_definition_cid)),
       ],
-      material~,
       file~,
       capture=self.capture,
     ) {
@@ -276,7 +250,6 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
         ("max_uses", Quantity(self.selection.max_uses.to_int64())),
         ("read_original_cid", Text(self.selection_cid)),
       ],
-      material~,
       file~,
       capture=self.capture,
     ) {
@@ -307,20 +280,8 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
         ("result_manifest_cid", Text(facts.result_manifest_cid)),
         ("result_name", Text(facts.request.result_name)),
         ("run_definition_cid", Text(facts.request.run_definition_cid)),
-        (
-          "sink",
-          Text(
-            if material is Some(_) {
-              "material"
-            } else if file is Some(_) {
-              "file"
-            } else {
-              "stdout"
-            },
-          ),
-        ),
+        ("sink", Text(if file is Some(_) { "file" } else { "stdout" })),
       ],
-      material~,
       file~,
       capture=self.capture,
     ) {

@@ -17,7 +17,7 @@ fn read_preimage_test_fields(
 ///|
 // Actual legacy Crypto hashes and Host cleanup, with controlled operation
 // flags selecting only pure DATA retention. No Native Read/pair, Account
-// permission, File Writer, material receiver or cleanup ACK is supplied.
+// permission, File Writer or cleanup ACK is supplied.
 #cfg(target="native")
 test "unchanged read preimages encode once and retire with their command" {
   let host = policy_host_fixture("read-preimage-retention")
@@ -87,36 +87,6 @@ test "unchanged read preimages encode once and retire with their command" {
     capture=Some(capture),
   ).unwrap()
   assert_true(other_target.cid != first.cid)
-  let material : NativeLocalReadMaterialOriginal = {
-    receiver_cid: "sha256:receiver",
-    result_schema_cid: "sha256:schema",
-    ordering_evidence_cid: "sha256:ordering",
-  }
-  let material_value = local_read_preimage(
-    crypto,
-    read_preimage_test_fields(policies),
-    material=Some(material),
-    capture=Some(capture),
-  ).unwrap()
-  assert_true(material_value.cid != first.cid)
-  assert_true(
-    physical_equal(
-      material_value,
-      local_read_preimage(
-        crypto,
-        read_preimage_test_fields(policies),
-        material=Some(material),
-        capture=Some(capture),
-      ).unwrap(),
-    ),
-  )
-  let other_material = local_read_preimage(
-    crypto,
-    read_preimage_test_fields(policies),
-    material=Some({ ..material, receiver_cid: "sha256:other-receiver", }),
-    capture=Some(capture),
-  ).unwrap()
-  assert_true(other_material.cid != material_value.cid)
   let file : NativeLocalReadFileOriginal = {
     path: ".",
     name: "answer.jsonl",
@@ -132,7 +102,31 @@ test "unchanged read preimages encode once and retire with their command" {
     file=Some(file),
     capture=Some(capture),
   ).unwrap()
-  assert_true(file_value.cid != material_value.cid)
+  assert_true(file_value.cid != first.cid)
+  assert_true(
+    physical_equal(
+      file_value,
+      local_read_preimage(
+        crypto,
+        read_preimage_test_fields(policies),
+        file=Some(file),
+        capture=Some(capture),
+      ).unwrap(),
+    ),
+  )
+  for
+    changed in [
+      { ..file, parent_inode: "4", },
+      { ..file, staging_name: "other.partial", },
+    ] {
+    let distinct = local_read_preimage(
+      crypto,
+      read_preimage_test_fields(policies),
+      file=Some(changed),
+      capture=Some(capture),
+    ).unwrap()
+    assert_true(distinct.cid != file_value.cid)
+  }
   let other_file = local_read_preimage(
     crypto,
     read_preimage_test_fields(policies),

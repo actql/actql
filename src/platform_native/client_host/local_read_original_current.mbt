@@ -86,7 +86,6 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
   result_name : String,
   now : Double,
   prepare : (Int64, Int64) -> Bool,
-  material_file~ : String? = None,
   file_configuration~ : String? = None,
   https_authority~ : NativeLocalPolicyAuthority? = None,
   https_download~ : Int64? = None,
@@ -122,7 +121,6 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
           original.request,
           now,
           capture=Some(self),
-          material_file~,
           file_configuration~,
           requested_result=Some(
             (original, store_read, namespace_id, result_name),

@@ -333,7 +333,7 @@ test "finite packaged profile retains File and runtime within eight installation
     runtime,
     shared_journal=true,
   ).unwrap()
-  assert_eq(originals.length(), 11)
+  assert_eq(originals.length(), 10)
   assert_eq(
     product_test_original(originals, "file-read.json"),
     finite_file_selection_fixture,
@@ -341,10 +341,6 @@ test "finite packaged profile retains File and runtime within eight installation
   assert_eq(
     product_test_original(originals, "profile.json"),
     run_profile_fixture,
-  )
-  assert_eq(
-    product_test_original(originals, "material-read.json"),
-    finite_material_selection_fixture,
   )
   assert_eq(
     product_test_original(originals, "runtime.json"),
@@ -378,7 +374,7 @@ test "finite packaged profile retains File and runtime within eight installation
       8192,
       64,
     ),
-    "[\"read.json\",\"run.json\",\"retention.json\",\"store.json\",\"runtime.json\",\"profile.json\",\"material-read.json\",\"file-read.json\"]",
+    "[\"read.json\",\"run.json\",\"retention.json\",\"store.json\",\"runtime.json\",\"profile.json\",\"file-read.json\"]",
   )
 }
 
@@ -413,7 +409,7 @@ test "fresh Mock signing selection validates its Host original without staging a
   }
   let host_wire = "{\"version\":\"actql-host/0.1\"}"
   let originals = select(subjects, Some(host_wire))
-  assert_eq(originals.length(), 11)
+  assert_eq(originals.length(), 10)
   assert_false(originals.any(original => original.0 == "host.json"))
   assert_true(
     client_native_local_finite_product_originals(
@@ -511,7 +507,7 @@ test "fresh Mock signing selection validates its Host original without staging a
     is @authorization.Delegate(_),
   )
   let absent = select({ ..subjects, signing_key_resource: None, }, None)
-  assert_eq(absent.length(), 11)
+  assert_eq(absent.length(), 10)
   assert_false(absent.any(entry => entry.0 == "host.json"))
   let absent = product_asset_value(product_test_original(absent, "config.json")).unwrap()
   assert_true(

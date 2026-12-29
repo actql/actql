@@ -2791,7 +2791,6 @@ pub(all) struct ClientLocalReadRunRolesData {
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientLocalReadSinkData {
   Stdout
-  Material
   File
 }
 

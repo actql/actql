@@ -263,28 +263,9 @@ fn NativeLocalHostConnection::validate_read_evidence(
       }
     }
   }
-  // Archive integrity only: preserve the saved material identities without
-  // reconstructing a receiver or obtaining another read/holding permission.
-  let material_original = if selection.sink == Material {
-    guard epoch_text(egress, "sink") == Some("material") &&
-      epoch_text(egress, "material_receiver_cid") is Some(receiver_cid) &&
-      !receiver_cid.is_empty() &&
-      epoch_text(egress, "result_schema_cid") is Some(result_schema_cid) &&
-      !result_schema_cid.is_empty() &&
-      epoch_text(egress, "ordering_evidence_cid") is Some(ordering_evidence_cid) &&
-      !ordering_evidence_cid.is_empty() else {
-      return Err(CustodyLost)
-    }
-    Some({ receiver_cid, result_schema_cid, ordering_evidence_cid, })
-  } else {
-    if epoch_text(egress, "sink") !=
-      Some(if selection.sink == File { "file" } else { "stdout" }) ||
-      @decode.lookup(egress, "material_receiver_cid") is Some(_) ||
-      @decode.lookup(egress, "result_schema_cid") is Some(_) ||
-      @decode.lookup(egress, "ordering_evidence_cid") is Some(_) {
-      return Err(CustodyLost)
-    }
-    None
+  if epoch_text(egress, "sink") !=
+    Some(if selection.sink == File { "file" } else { "stdout" }) {
+    return Err(CustodyLost)
   }
   let file_original = if selection.sink == File {
     match read_local_file_destination_original(egress) {
@@ -370,10 +351,9 @@ fn NativeLocalHostConnection::validate_read_evidence(
             is Some(profile_file) else {
             return Err(CustodyLost)
           }
-          let run_read_file = if selection.sink == Material ||
-            selection.sink == File {
+          let run_read_file = if selection.sink == File {
             // Duration/custody comes from the exact original Run admission;
-            // the independent Material file never replaces its read CID.
+            // the independent File selection never replaces its read CID.
             guard record.local_run_policy_originals is Some(wire) &&
               @host.client_saved_run_policy_read_references(@utf8.encode(wire))
               is Ok(references) &&
@@ -445,8 +425,6 @@ fn NativeLocalHostConnection::validate_read_evidence(
     scope,
     expires_at,
     selection_cid: read_cid,
-    material_receiver: None,
-    material_original,
     file_destination: None,
     file_original,
     upgrade_packet: upgrade.map(value => value.packet),
@@ -863,7 +841,7 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
       }
       // Original metadata mutation/CAS has no application callback or external
       // dispatch. Keep receiver lifetime without repeating current admission.
-      match self.require_receiver(facts) {
+      match self.require_output_destination() {
         Ok(_) => {
           committed_bodies.val = Some(bodies)
           let admission : @result_access.NativeResultReadAdmission = {
@@ -915,10 +893,9 @@ fn local_read_egress_fields(
       "domain", "effective_data_policy_cid", "expires_at", "format", "material_generation_cid",
       "max_bytes", "max_uses", "principal_id", "public_index_entry_cid", "purpose",
       "read_original_cid", "result_artifact_cid", "result_definition_cid", "result_manifest_cid",
-      "result_name", "run_definition_cid", "sink", "material_receiver_cid", "result_schema_cid",
-      "ordering_evidence_cid", "destination_path", "destination_name", "destination_staging_name",
-      "destination_parent_device", "destination_parent_inode", "destination_writer_device",
-      "destination_writer_inode",
+      "result_name", "run_definition_cid", "sink", "destination_path", "destination_name",
+      "destination_staging_name", "destination_parent_device", "destination_parent_inode",
+      "destination_writer_device", "destination_writer_inode",
     ],
     16384,
   )

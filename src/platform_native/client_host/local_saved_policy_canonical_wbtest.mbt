@@ -567,7 +567,7 @@ test "Native canonical Saved preserves authorised Effect compiler evidence and f
             )
             .unwrap()
           let record = finite_policy_saved_row(capture, request).unwrap()
-          for sink in [Stdout, File, Material] {
+          for sink in [Stdout, File] {
             assert_true(
               capture.lookup_run_policy_in_original_read_for_sink(
                 binding,

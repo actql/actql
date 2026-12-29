@@ -17,8 +17,6 @@ pub fn lookup_native_result_delivery_attempt(NativeResultAccessService, @run_pub
 
 pub fn open_native_result_access(NativeResultAccessService, NativeResultAccessRequest) -> Result[NativeResultAccessSession, NativeResultAccessIssue]
 
-pub fn prepare_native_result_material_receiver(@publication_store.Store, NativeResultAccessRequest, String, Int64, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> Result[NativeResultMaterialReceiver, NativeResultMaterialIssue]
-
 // Errors
 
 // Types and methods
@@ -66,36 +64,6 @@ pub(all) struct NativeResultDeliveryAuthorization {
   observed_at : String
 }
 
-pub struct NativeResultMaterialIdentity {
-  receiver_cid : String
-  result_schema_cid : String
-  ordering_evidence_cid : String
-}
-
-pub(all) enum NativeResultMaterialIssue {
-  MaterialInvalidLimits
-  MaterialForeignSession
-  MaterialNotComplete
-  MaterialClosed
-  MaterialOutputAlreadyAttempted
-  MaterialOutputUnknown(Int32)
-  MaterialAccess(NativeResultAccessIssue)
-  MaterialSink(NativeResultSinkIssue)
-  MaterialSchema(@run_publication.ResultMaterialIssue)
-  MaterialFrame(@run_publication.DurableResultRowFrameIssue)
-}
-
-type NativeResultMaterialReceiver
-pub fn NativeResultMaterialReceiver::attach(Self, NativeResultAccessSession) -> Result[Unit, NativeResultMaterialIssue]
-pub fn NativeResultMaterialReceiver::close(Self) -> Result[Unit, NativeResultAccessIssue]
-pub fn NativeResultMaterialReceiver::covers_read_limits(Self, Int64, Int32) -> Bool
-pub fn NativeResultMaterialReceiver::identity(Self) -> NativeResultMaterialIdentity
-pub fn NativeResultMaterialReceiver::matches_facts(Self, NativeResultReadFacts) -> Bool
-pub fn NativeResultMaterialReceiver::matches_request(Self, NativeResultAccessRequest) -> Bool
-pub fn NativeResultMaterialReceiver::poll(Self) -> Result[Bool, NativeResultMaterialIssue]
-pub fn NativeResultMaterialReceiver::table(Self, Int32) -> Result[String, NativeResultMaterialIssue]
-pub fn NativeResultMaterialReceiver::write_table(Self, Int32) -> Result[NativeResultTableWriteReceipt, NativeResultMaterialIssue]
-
 pub(all) struct NativeResultReadAdmission {
   authorization_context_cid : String
   data_ceiling_cid : String
@@ -139,10 +107,6 @@ pub(all) enum NativeResultSinkStep {
 pub(all) enum NativeResultSinkWrite {
   SinkChunkConfirmed
   SinkChunkFailed(Int32, Int32)
-}
-
-pub struct NativeResultTableWriteReceipt {
-  confirmed_bytes : Int32
 }
 
 // Type aliases

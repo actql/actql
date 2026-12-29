@@ -479,7 +479,6 @@ fn assemble_client_native_local_product_originals(
         ]
         if finite_run_profile {
           selected.push("profile.json")
-          selected.push("material-read.json")
           selected.push("file-read.json")
         }
         if finite_run_profile && mock is Some(subjects) {

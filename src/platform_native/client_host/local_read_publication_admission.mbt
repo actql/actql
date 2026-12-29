@@ -53,7 +53,7 @@ pub fn NativeLocalReadPolicyBinding::prepare_publication_read_admission(
       }) {
       return Err(Journal(PublicationPolicy(@checked.MissingDependency)))
     }
-    self.require_receiver(facts).map(_ => bodies)
+    self.require_output_destination().map(_ => bodies)
   })
   let bodies = match prepared {
     Ok(value) => value

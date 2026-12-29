@@ -45,15 +45,6 @@ fn NativeLocalReadPolicyBinding::read_authorized_run(
   observed_at : String,
   max_output_bytes~ : Int64? = None,
 ) -> Result[NativeClientRunRecord, NativeLocalReadBindingIssue] {
-  let facts : @result_access.NativeResultReadFacts = {
-    request,
-    public_index_entry_cid: "",
-    result_manifest_cid: "",
-    result_artifact_cid: "",
-    result_definition_cid: "",
-    material_generation_cid: "",
-    observed_at,
-  }
   fn resolve(
     authorize : () -> Result[Unit, NativeLocalReadBindingIssue],
     reads : NativeClientJournalReadAccess?,
@@ -62,7 +53,7 @@ fn NativeLocalReadPolicyBinding::read_authorized_run(
       (limit < 1 || limit > self.selection.max_bytes) {
       return Err(SelectionMismatch)
     }
-    if self.require_receiver(facts).bind(_ => authorize()) is Err(issue) {
+    if self.require_output_destination().bind(_ => authorize()) is Err(issue) {
       return Err(issue)
     }
     let record = match
@@ -75,7 +66,7 @@ fn NativeLocalReadPolicyBinding::read_authorized_run(
       request.run_definition_cid {
       return Err(Journal(ForeignRun))
     }
-    self.require_receiver(facts).map(_ => record)
+    self.require_output_destination().map(_ => record)
   }
   match self.capture {
     None =>

@@ -31,12 +31,9 @@ pub(all) enum ClientLocalReadPolicyData {
 }
 
 ///|
-/// An original destination choice only. Material still requires the actual
-/// same-Host receiver and funded workspace before any read or allocation.
 #derive(Eq, Debug)
 pub(all) enum ClientLocalReadSinkData {
   Stdout
-  Material
   File
 }
 
@@ -230,7 +227,6 @@ pub fn admit_client_local_read_purpose_data(
     )
     let sink = match local_read_data_text(fields, "sink", 16) {
       "stdout" => Stdout
-      "material" => Material
       "file" => File
       _ => return Err(UnsupportedSink)
     }

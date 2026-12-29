@@ -530,7 +530,7 @@ fn[Cause] NativeLocalReadPolicyBinding::prepare_saved_result_read_materials(
           Err(issue) => return Err(denied(issue))
         }
       }
-      if self.require_receiver(facts) is Err(issue) {
+      if self.require_output_destination() is Err(issue) {
         return Err(denied(issue))
       }
       let bodies = match

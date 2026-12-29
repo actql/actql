@@ -479,7 +479,7 @@ test "finite Mock product originals retain the closed selected Account and Resul
     expected_run.contains("\"store_capacity_bytes\":" + max_result_bytes + ","),
   )
   assert_eq(product_test_original(selected, "run.json"), expected_run)
-  for name in ["read.json", "material-read.json", "file-read.json"] {
+  for name in ["read.json", "file-read.json"] {
     let read = product_test_original(selected, name)
     assert_true(read.contains("\"max_bytes\":" + max_result_bytes + ","))
     let value = product_asset_value(read).unwrap()
@@ -529,7 +529,6 @@ test "finite Mock product originals retain the closed selected Account and Resul
     if name != "account.json" &&
       name != "run.json" &&
       name != "read.json" &&
-      name != "material-read.json" &&
       name != "file-read.json" {
       assert_eq(
         product_common_test_bytes(bytes),
@@ -650,8 +649,7 @@ test "finite Mock selected control stays original across Account and all Native 
     product_test_assets(),
     mock=Some(subjects),
   ).unwrap()
-  for
-    name in ["config.json", "read.json", "material-read.json", "file-read.json"] {
+  for name in ["config.json", "read.json", "file-read.json"] {
     let value = product_asset_value(product_test_original(originals, name)).unwrap()
     let section = if name == "config.json" { "local" } else { "result_read" }
     assert_eq(
