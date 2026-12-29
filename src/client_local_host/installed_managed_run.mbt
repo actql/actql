@@ -1714,7 +1714,7 @@ pub fn retire_installed_managed_run(
   value : ClientInstalledManagedRun,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   let original_ledger = value.ledger
-  retire_installed_managed_run_impl(value, false).map(_ => {
+  retire_installed_managed_run_impl(value).map(_ => {
     if value.ledger is None &&
       value.cleanup_observer is Some(observe) &&
       original_ledger is Some(ledger) {
@@ -1722,35 +1722,6 @@ pub fn retire_installed_managed_run(
       observe(ledger)
     }
   })
-}
-
-///|
-/// Array-only canonical Resource writer, scoped snapshot, returned String
-/// and its fixed JS handoff. The Journal separately funds hashing and storage.
-pub fn installed_debug_ledger_wire_backing() -> Int32 {
-  let writer = @encode.text_writer_live_key_inventory(2048, 0, 8).unwrap()
-  @execution.preparation_representation_cost({
-    record_headers: writer.record_headers + 24L,
-    reference_slots: writer.reference_slots + 48L,
-    scalar_words: writer.scalar_words + 96L,
-    owned_utf16_units: writer.owned_utf16_units + 2048L,
-    owned_wire_bytes: 2048L,
-  })
-  .unwrap()
-  .to_int()
-}
-
-///|
-/// Co-count the admitted JSON tree, scalar original and canonical comparison
-/// on the caller's already bounded recovery Read, before starting the Node child.
-pub fn installed_debug_ledger_read_backing() -> Int32 {
-  let read = program_artifact_parse_layout((2048, 64, 8)).unwrap()
-  let peak = @execution.compose_preparation_representation([
-    read.value,
-    read.temporary,
-  ]).unwrap()
-  @execution.preparation_representation_cost(peak).unwrap().to_int() +
-  installed_debug_ledger_wire_backing()
 }
 
 ///|
@@ -1785,25 +1756,15 @@ pub fn admit_installed_debug_ledger_wire(
 }
 
 ///|
-/// Selected source-free Debug retirement. The Host funds the fixed codec and
-/// its returned wire in an enclosing installation scope before invoking this.
-pub fn retire_installed_debug_run_with_ledger(
-  value : ClientInstalledManagedRun,
-) -> Result[String?, ClientInstalledManagedRunIssue] {
-  retire_installed_managed_run_impl(value, true)
-}
-
-///|
 fn retire_installed_managed_run_impl(
   value : ClientInstalledManagedRun,
-  capture_ledger : Bool,
-) -> Result[String?, ClientInstalledManagedRunIssue] {
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
   match quiesce_installed_managed_run(value) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
   if value.ledger is None {
-    return Ok(None)
+    return Ok(())
   }
   // The dispatch owner has already closed its captured work. Cut the Map
   // alias before returning the same adopted Plan's retained reservation.
@@ -1811,9 +1772,9 @@ fn retire_installed_managed_run_impl(
   if value.preparation_retirement is Some(original) {
     return match original {
       PurePreparation(original) =>
-        retire_preparation_owned_installed_run(value, original, capture_ledger)
+        retire_preparation_owned_installed_run(value, original)
       EffectPlanPreparation(original) =>
-        retire_preparation_owned_installed_run(value, original, false)
+        retire_preparation_owned_installed_run(value, original)
     }
   }
   // Use the original admission's complete cleanup path too. It retains an
@@ -1846,7 +1807,7 @@ fn retire_installed_managed_run_impl(
   value.source_free_preparation = None
   value.captured_preparation = None
   value.source_free_captured = None
-  Ok(None)
+  Ok(())
 }
 
 ///|

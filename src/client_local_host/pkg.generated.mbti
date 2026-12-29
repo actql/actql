@@ -752,10 +752,6 @@ pub fn installed_debug_control_allowed(@execution_authorization.AdmittedAccountC
 
 pub fn installed_debug_control_tuple(String, String, Bool) -> @execution_authorization.AccessTuple
 
-pub fn installed_debug_ledger_read_backing() -> Int32
-
-pub fn installed_debug_ledger_wire_backing() -> Int32
-
 pub fn installed_described_effect_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32, metadata_on_child? : Bool, control_wire_bytes? : Int32?, host_input_bytes? : Int32?, defer_ledger_codec? : Bool, metadata_occurrences? : Int32, target_occurrences? : Int32, target_on_child? : Bool, cold_includes_request? : Bool) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
 pub fn installed_discovery_query_subject_cid(String, String, String, FixedArray[String], Int32) -> String raise @encode_core.EncodeFailure
@@ -2003,8 +1999,6 @@ pub fn retained_relation_sample_profile_read_bytes(Int32, Int32, Int32, Int32) -
 pub fn[I] retire_backed_request_preparation_payload(ClientRequestPreparation[I]) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn retire_client_infer_input_materialization(ClientInferInputMaterialization) -> Unit
-
-pub fn retire_installed_debug_run_with_ledger(ClientInstalledManagedRun) -> Result[String?, ClientInstalledManagedRunIssue]
 
 pub fn retire_installed_effect_capture_recovery(ClientInstalledEffectCaptureRecovery) -> Result[Unit, ClientInstalledManagedRunIssue]
 
