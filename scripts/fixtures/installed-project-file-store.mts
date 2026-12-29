@@ -241,6 +241,7 @@ async function prepareInstalledStore(
   );
   if (sourceFiles?.length) account.entries.push(
     {...permission('read-source-files', 'files', 'read'), connection: {any_of: ['source']}},
+    {...permission('read-source-contents', 'contents', 'read'), connection: {any_of: ['source']}},
   );
   if (writeAuthorized) account.entries.push(
     {...permission('write-destination-files', 'files', 'files.write'), connection: {any_of: ['destination']}},
