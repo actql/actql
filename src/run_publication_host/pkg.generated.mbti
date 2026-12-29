@@ -1503,8 +1503,6 @@ pub fn client_inspect_park_bytes(Double, Double) -> Double
 
 pub fn client_inspect_park_wire(String, String, String) -> Result[String, String]
 
-pub async fn[Original, State, Cause] client_inspect_saved_run(String, String, ClientInspectPorts[Original, State, Cause]) -> Result[ClientInspectSelection[Original, State], ClientInspectIssue[Cause]]
-
 pub fn client_installed_local_execution_context_cid(String, (Bytes) -> Bytes) -> String
 
 pub fn[O] client_journal_epoch_opening_observation(Bool, O?) -> O?
@@ -2197,13 +2195,7 @@ pub fn client_query_time_preparation_created_at(ClientQueryTimePreparation) -> S
 
 pub fn client_query_time_preparation_invocation(ClientQueryTimePreparation, PreparedClientProgram) -> (ClientQueryTimePreparation, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract)?
 
-pub async fn[Value, Failure] client_read_result(ClientResultReadPorts[Value, Failure]) -> Result[Value, Failure]
-
 pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
-
-pub async fn[Value, Cause] client_read_static_explanation(Double, Double, Double, ClientStaticExplanationPorts[Value, Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]
-
-pub async fn[View, Value, Failure] client_read_static_plan(ClientStaticPlanReadPorts[View, Value, Failure]) -> Result[Value, Failure]
 
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
 
@@ -7164,50 +7156,6 @@ type ClientInferSourceInput
 
 type ClientInferWholeResultReaderOriginal
 
-pub(all) struct ClientInspectEvidence {
-  prepared : String
-  authorization : String
-}
-
-pub(all) enum ClientInspectIssue[Cause] {
-  RunObservationAccessDenied
-  ClientOperationUnavailable
-  InspectHostFailure(Cause)
-}
-
-pub(all) struct ClientInspectObservations[State] {
-  owners : FixedArray[ClientInspectOwner[State]]
-  revisions : FixedArray[ClientInspectRevision]
-}
-
-pub(all) struct ClientInspectOwner[State] {
-  kind : String
-  name : String
-  snapshot : State?
-}
-
-pub(all) struct ClientInspectPorts[Original, State, Cause] {
-  authorize : async () -> Result[Bool, Cause]
-  require_current : () -> Result[Unit, Cause]
-  lookup : () -> Result[Original?, Cause]
-  evidence : (Original) -> Result[ClientInspectEvidence?, Cause]
-  observe : async () -> Result[ClientInspectObservations[State], Cause]
-}
-
-pub(all) struct ClientInspectRevision {
-  kind : String
-  scope_cid : String
-  stream_cid : String
-  snapshot_cid : String?
-}
-
-pub(all) struct ClientInspectSelection[Original, State] {
-  original : Original
-  evidence : ClientInspectEvidence
-  state : State
-  snapshot_cid : String
-}
-
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientInteractivePlanIssue {
   ForeignCompilation
@@ -9611,15 +9559,6 @@ pub(all) enum ClientResultPlanPartsIssue {
   Encoding
 }
 
-pub(all) struct ClientResultReadPorts[Value, Failure] {
-  live : () -> Result[Unit, Failure]
-  authorize : async () -> Result[Bool, Failure]
-  begin : () -> Result[Unit, Failure]
-  read : async () -> Result[Value, Failure]
-  close : (Failure?) -> Result[Unit, Failure]
-  denied : () -> Failure
-}
-
 pub struct ClientResultRowContractIdentity {
   unit_definition_cid : String
   result_name : String
@@ -10522,36 +10461,6 @@ pub(all) enum ClientStageOwnerIssue {
 
 type ClientStaticEffectExplanationOriginal
 
-pub(all) struct ClientStaticExplanationFacets {
-  plan : String?
-  facts : String?
-  context : String?
-  source_pushdown : String?
-}
-
-pub(all) enum ClientStaticExplanationIssue[Cause] {
-  StaticExplanationReadLimit
-  StaticExplanationOriginalUnavailable
-  StaticExplanationAccessDenied
-  StaticExplanationEncodingRejected
-  StaticExplanationHostFailure(Cause)
-}
-
-pub(all) struct ClientStaticExplanationOriginal[Cause] {
-  has_current : Bool
-  read_facets : () -> Result[ClientStaticExplanationFacets, Cause]
-  current : () -> Result[Bool, Cause]
-}
-
-pub(all) struct ClientStaticExplanationPorts[Value, Cause] {
-  authorize : async () -> Result[Bool, Cause]
-  require_live : () -> Result[Unit, Cause]
-  authorize_egress : () -> Result[Bool, Cause]
-  authorize_debug : () -> Result[Bool, Cause]
-  with_original : async (async (ClientStaticExplanationOriginal[Cause]) -> Result[Value, ClientStaticExplanationIssue[Cause]]) -> Result[Value, Cause]
-  deliver : async (String) -> Result[Value, Cause]
-}
-
 #derive(@debug.Debug)
 pub(all) enum ClientStaticExplanationSourceIssue {
   Plan(ClientEffectfulStaticPlanIssue)
@@ -10559,17 +10468,6 @@ pub(all) enum ClientStaticExplanationSourceIssue {
   ForeignOriginal
   WorkLimit
   Encoding(@encode_core.EncodeFailure)
-}
-
-pub(all) struct ClientStaticPlanReadPorts[View, Value, Failure] {
-  authorize : async () -> Result[Bool, Failure]
-  live : () -> Result[Unit, Failure]
-  original : async ((() -> Unit) -> Bool) -> Result[View, Failure]
-  debug_entry : (View) -> Bool
-  authorize_debug : () -> Result[Bool, Failure]
-  current : (() -> Unit) -> Result[Unit, Failure]
-  deliver : (View, () -> Result[Unit, Failure]) -> Result[Value, Failure]
-  denied : () -> Failure
 }
 
 #derive(Eq, @debug.Debug)
