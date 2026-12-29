@@ -441,20 +441,15 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     row.cancellation_requested(),
   )
   assert_true(row.checkpoint is None)
+  let material_rows = candidate.material_chunks.map(chunk => {
+    (
+      CLIENT_TASK_MATERIAL_NAMESPACE,
+      inventory_row(chunk.0, @utf8.encode(chunk.1)),
+    )
+  })
   let packet = read_client_effect_material_journal_packet(
     row.effect_material_originals.unwrap(),
-    (namespace_name, key) => {
-      inventory_read(
-        candidate.material_chunks.map(chunk => {
-          (
-            CLIENT_TASK_MATERIAL_NAMESPACE,
-            inventory_row(chunk.0, @utf8.encode(chunk.1)),
-          )
-        }),
-        namespace_name,
-        key,
-      )
-    },
+    (namespace_name, key) => inventory_read(material_rows, namespace_name, key),
     "material custody lost",
   ).unwrap()
   assert_eq(packet.materials_wire, wire)
@@ -630,6 +625,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
 
   assert_eq(legacy_claimed.publication_binding, None)
   assert_eq(claimed.publication_binding, row.publication_binding)
+  let publication = binding
   let binding = client_publication_store_binding_body(
     "local", store_authority, 11UL, 22UL,
   ).unwrap()
@@ -744,6 +740,24 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     revision: 0L,
     body: target_plan.mutations[1].body,
   }
+  let model_rows = material_rows.copy()
+  model_rows.push(
+    ("client_run_reference_index", inventory_row(locator.0, locator.1)),
+  )
+  model_rows.push(
+    (
+      "client_submitted_intents",
+      inventory_row(preparing.key, ready, revision=8L),
+    ),
+  )
+  let model_capture = verify_model_effect_checkpoint_replacement(
+    claimed,
+    materials,
+    publication,
+    target_waiting,
+    artifact,
+    (namespace_name, key) => inventory_read(model_rows, namespace_name, key),
+  )
   let unauthorized_replacement = prepare_client_checkpoint_replacement(
     inventory_row(
       key,
@@ -760,15 +774,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     (_, _, _) => true,
     _ => Ok(()),
     effect_authorization=Some(target_approval),
-    target_capture=Some((node_claim.effect_capture_original().unwrap(), [])),
+    target_capture=Some((model_capture, [])),
   )
   assert_true(unauthorized_replacement is Err(ReplacementOriginalChanged))
-  verify_model_effect_checkpoint_replacement(
-    claimed,
-    node_claim.effect_capture_original().unwrap(),
-    target_waiting,
-    artifact,
-  )
   assert_true(
     node_claim.prepare_effect_waiting(target, resume_binding, at)
     is Err(Checkpoint(UnsupportedReview)),
@@ -1951,10 +1959,12 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
 // The portable Common fixture checks DATA binding without a physical signer.
 fn verify_model_effect_checkpoint_replacement(
   run : ClientRunJournalEncoding,
-  capture : ClientEffectCaptureOriginal,
+  materials : ClientEffectRunMaterials,
+  publication : ClientLocalNodeValuesPublicationBinding,
   waiting : ClientCheckpointJournalRecord,
   effect : @checkpoint.SealedCheckpoint,
-) -> Unit raise {
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, String],
+) -> ClientEffectCaptureOriginal raise {
   let limits = client_checkpoint_journal_limits()
   let at = effect.checkpoint.created_at
   let expires = effect.checkpoint.expires_at
@@ -2001,10 +2011,10 @@ fn verify_model_effect_checkpoint_replacement(
   let approval = @checkpoint.inspect_stored_checkpoint_decision(proof, limits).unwrap().approval.unwrap()
   let effect_binding = client_effect_waiting_resume_binding(
     run.request,
-    capture.materials.prepared,
+    materials.prepared,
   )
   let execution_context = @publication.run_publication_execution_context(
-    capture.materials.allowed.admission,
+    materials.allowed.admission,
   )
   let model_binding = model_checkpoint_resume_binding(execution_context, {
     authorization_context_cid: "sha256:" + "9".repeat(64),
@@ -2075,6 +2085,19 @@ fn verify_model_effect_checkpoint_replacement(
     )
     is Ok(_),
   )
+  let run = if run.publication_policy_originals is None {
+    let (_, policy) = client_local_run_policy_profile_with_result(
+      product_common_test_originals(),
+    ).unwrap()
+    {
+      ..run,
+      publication_policy_originals: Some(
+        encode_client_source_free_policy_originals(policy).unwrap(),
+      ),
+    }
+  } else {
+    run
+  }
   assert_true(run.effect_material_originals is Some(_))
   let before = inventory_row(
     client_request_scope_cid(run.request),
@@ -2089,10 +2112,61 @@ fn verify_model_effect_checkpoint_replacement(
     revision: 0L,
     body: client_checkpoint_locator_body(run.request, model, 2L).unwrap(),
   }
-  let captured = {
-    ..capture,
-    model_effect_packet_wire: run.effect_material_originals,
+  let closed : ClientClosedModelCheckpointOriginal = {
+    request: run.request,
+    checkpoint: original,
+    approval: Some(approval),
+    current: Some(
+      (
+        before,
+        decode_client_run_journal_row_with_observation_originals(before.body).unwrap(),
+      ),
+    ),
   }
+  let authority = client_request_authority_scope_cid(run.request)
+  let namespace_id = @publication.run_definition_namespace(run.definition).unwrap()
+  let preparation = closed
+    .read_preparation(namespace_id, authority, read, "custody", _ => Ok(()))
+    .unwrap()
+  assert_eq(preparation.effect_packet_wire, run.effect_material_originals)
+  let captured = closed
+    .effect_capture_from_local_original(
+      lease, now, preparation, materials, publication, authority,
+    )
+    .unwrap()
+  assert_true(
+    closed.effect_capture_from_local_original(
+      lease,
+      lease.grant_expires_ms,
+      preparation,
+      materials,
+      publication,
+      authority,
+    )
+    is None,
+  )
+  assert_true(
+    closed.effect_capture_from_local_original(
+      lease,
+      now,
+      { ..preparation, effect_packet_wire: None, },
+      materials,
+      publication,
+      authority,
+    )
+    is None,
+  )
+  assert_true(
+    closed.effect_capture_from_local_original(
+      lease,
+      now,
+      preparation,
+      { ..materials, original_materials_cid: None, },
+      publication,
+      authority,
+    )
+    is None,
+  )
   fn replace(
     binding,
     next_binding,
@@ -2104,7 +2178,7 @@ fn verify_model_effect_checkpoint_replacement(
       locator,
       claim,
       binding,
-      capture.publication.body,
+      publication.body,
       now,
       effect,
       at,
@@ -2199,6 +2273,7 @@ fn verify_model_effect_checkpoint_replacement(
     )
     is Err(ReplacementOriginalChanged),
   )
+  captured
 }
 
 ///|

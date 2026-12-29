@@ -9,15 +9,6 @@ pub struct ClientEffectCaptureOriginal {
 }
 
 ///|
-pub fn ClientLocalNodeValuesStartStep::effect_capture_original(
-  self : Self,
-) -> ClientEffectCaptureOriginal? {
-  let { request, companion, publication, .. } = self.pending
-  guard self.physical && companion is Effect(materials) else { return None }
-  Some({ request, materials, publication, model_effect_packet_wire: None, })
-}
-
-///|
 /// Select the Effect capture owner from a live Model claim. The approved
 /// Model scope permits Model calls only. The next Effect uses its own gate.
 pub fn ClientClosedModelCheckpointOriginal::effect_capture_original(
