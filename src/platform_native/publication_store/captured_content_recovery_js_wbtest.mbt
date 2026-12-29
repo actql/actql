@@ -11,6 +11,7 @@ fn captured_recovery_store(
   payload_bytes~ : Int64 = 64L,
   max_objects~ : Int64 = 4L,
   record_bytes~ : Int64 = 65536L,
+  journal_bytes~ : Int64? = None,
   run : (Store) -> Unit raise,
 ) -> Unit raise {
   let filesystem = @node_filesystem.node_local_filesystem()
@@ -50,7 +51,7 @@ fn captured_recovery_store(
     @local_journal.open_host_journal(
       path + "/" + filename,
       initialize,
-      record_bytes,
+      journal_bytes.unwrap_or(record_bytes),
     ) {
     Ok(database) => database
     Err(@sqlite.Physical(message)) => fail(message)

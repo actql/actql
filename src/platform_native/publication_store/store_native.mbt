@@ -3483,7 +3483,7 @@ fn retain_replayed_captured_run(
   let namespace_name = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
   let key = @publication.publication_contract_identity(contract)
   let wire = @utf8.encode(body.to_string())
-  match insert_publication_body_extent(write, namespace_name, key, wire) {
+  match store.insert_publication_body_extent(write, namespace_name, key, wire) {
     Ok(true) => Ok(true)
     Ok(false) =>
       verify_publication_body_extent(write, namespace_name, key, wire).map(_ => {
@@ -3496,12 +3496,22 @@ fn retain_replayed_captured_run(
 ///|
 /// Both the replay and the plan have admitted the wire against the Store.
 /// Borrow only its exact extent on the shared Journal.
-fn insert_publication_body_extent(
+fn Store::insert_publication_body_extent(
+  self : Store,
   write : @sqlite.NativeStoreWrite,
   namespace_name : String,
   key : String,
   body : Bytes,
+  lease_current~ : (() -> Bool)? = None,
 ) -> Result[Bool, NativePublicationStoreIssue] {
+  if body.length() > self.max_record_bytes {
+    return Err(Database(@sqlite.BodyTooLarge))
+  }
+  if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
+    lease_current is Some(current) &&
+    !current() {
+    return Err(RecoveryRequired)
+  }
   match
     write.insert_with_body_extent(
       namespace_name,
@@ -3606,15 +3616,13 @@ fn Store::apply_committed_publication_rows(
       _ => StateCollision,
       PublicationCommitConflict,
       (namespace_name, key, body) => {
-        if body.length() > self.max_record_bytes {
-          return Err(Database(@sqlite.BodyTooLarge))
-        }
-        if namespace_name == @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
-          lease_current is Some(current) &&
-          !current() {
-          return Err(RecoveryRequired)
-        }
-        insert_publication_body_extent(write, namespace_name, key, body)
+        self.insert_publication_body_extent(
+          write,
+          namespace_name,
+          key,
+          body,
+          lease_current~,
+        )
       },
       existing,
       retain_contract=contract => {

@@ -154,3 +154,81 @@ test "a Store reopens 101 original Content receipts without rewriting or reservi
     },
   )
 }
+
+///|
+#cfg(target="js")
+test "publication replay checks the Store extent and immutable original across Write returns" {
+  let authority = captured_recovery_cid("publication-extent")
+  let path = writer_loan_test_directory()
+  let scope = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let key = captured_recovery_cid("original")
+  let body = Bytes::make(330075, b'A')
+  captured_recovery_store(
+    path,
+    authority,
+    initialize=true,
+    record_bytes=1048576L,
+    journal_bytes=Some(@run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()),
+    store => {
+      let before = store.capacity_usage().unwrap()
+      let over = Bytes::make(store.max_record_bytes + 1, b'A')
+      assert_true(
+        store.with_write(write => {
+          store.insert_publication_body_extent(write, scope, key, over)
+        })
+        is Err(Database(@sqlite.BodyTooLarge)),
+      )
+      assert_false(
+        store.operation_body_active || store.operation_return_pending,
+      )
+      assert_true(
+        store.with_write(write => {
+          write
+          .read_access()
+          .read_header(scope, key)
+          .map_err(issue => Database(issue))
+        })
+        is Err(Database(@sqlite.NotFound)),
+      )
+      let after = store.capacity_usage().unwrap()
+      assert_eq(
+        (before.reserved_objects, before.reserved_bytes),
+        (after.reserved_objects, after.reserved_bytes),
+      )
+      let insert = () => {
+        store.with_write(write => {
+          store.insert_publication_body_extent(write, scope, key, body)
+        })
+      }
+      assert_true(
+        store.with_write(write => {
+          write.insert(scope, key, body).map_err(issue => Database(issue))
+        })
+        is Err(Database(@sqlite.BodyTooLarge)),
+      )
+      assert_true(insert().unwrap())
+      assert_false(insert().unwrap())
+      let verify = expected => {
+        store.with_write(write => {
+          verify_publication_body_extent(write, scope, key, expected)
+        })
+      }
+      verify(body).unwrap()
+      assert_true(
+        verify(Bytes::make(body.length(), b'B')) is Err(StateCollision),
+      )
+      assert_true(verify(b"short") is Err(StateCollision))
+      verify(body).unwrap()
+      store
+      .with_write(write => {
+        write
+        .compare_exchange(scope, key, 0L, b"changed")
+        .map_err(issue => Database(issue))
+      })
+      .unwrap()
+      |> ignore
+      assert_true(verify(b"changed") is Err(StateCollision))
+      assert_true(store.close().unwrap())
+    },
+  )
+}
