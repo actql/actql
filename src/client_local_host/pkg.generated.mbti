@@ -562,7 +562,7 @@ pub fn closed_values_preparation_capacity_refusal(ClientClosedValuesPreparationI
 
 pub fn[T, E] collect_client_capture_inputs(ClientCaptureInputInventory[T], () -> Bool, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 
-pub fn[I, T, E] collect_recovered_request_native_query_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, String, String, (@query_planning.QueryEvidenceContracts) -> Result[T, E], (ClientRequestProgramPlanIssue) -> E) -> Result[T, E]
+pub fn[I, T, E] collect_recovered_request_native_query_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, String, String, (@query_planning.QueryEvidenceContracts) -> Result[(T, ClientInstalledCapturePlanSources), E], (ClientRequestProgramPlanIssue) -> E) -> Result[(T, ClientInstalledCapturePlanSources), E]
 
 pub fn[I, T, E] collect_request_native_capture_inputs(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, () -> Result[T, E]) -> Result[T, ClientCaptureInputIssue[E]]
 

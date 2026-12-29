@@ -65,31 +65,14 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
       @execution.execution_capacity_execution_bytes(quote),
       retained_bytes=@execution.execution_capacity_retained_bytes(quote),
     )
-    let contracts = match
-      @row_source_host.admit_row_acquisition_contracts(query, evidence) {
-      Err(issue) => raise ModelSource(issue)
-      Ok(value) => value
-    }
-    // The immutable protocol bodies retain their actual container geometry
-    // and conservative text backing. The parser and hash writer have returned.
-    // The downstream Query issuers and their output backing are still funded.
-    guard @row_source_host.row_acquisition_contracts_retained_capacity(
-        query.length(),
-        evidence.length(),
-        contracts,
-      )
-      is Some(retained) &&
-      retained <= @execution.execution_capacity_retained_bytes(protocol_quote) else {
-      raise ClientRequestProgramPlanIssue::Preparation(Policy)
-    }
+    let (contracts, retained, execution) = admit_query_protocols_with_surplus(
+      query, evidence, protocol_quote,
+    )
     return_request_query_construction_workspace(
       owner,
       input,
-      @execution.execution_capacity_execution_bytes(protocol_quote) - retained,
-      retained_workspace=@execution.execution_capacity_retained_bytes(
-          protocol_quote,
-        ) -
-        retained,
+      execution,
+      retained_workspace=retained,
     )
     Ok(contracts)
   } catch {
@@ -107,6 +90,63 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
 }
 
 ///|
+// Only the original protocol trees survive parsing. Query issuers and
+// document backing stay funded until the matching capture is complete.
+fn admit_query_protocols_with_surplus(
+  query : String,
+  evidence : String,
+  quote : @execution.ExecutionCapacity,
+) -> (@planning.QueryEvidenceContracts, Int64, Int64) raise ClientRequestProgramPlanIssue {
+  let contracts = match
+    @row_source_host.admit_row_acquisition_contracts(query, evidence) {
+    Err(issue) => raise ModelSource(issue)
+    Ok(value) => value
+  }
+  guard @row_source_host.row_acquisition_contracts_retained_capacity(
+      query.length(),
+      evidence.length(),
+      contracts,
+    )
+    is Some(actual) &&
+    actual <= @execution.execution_capacity_retained_bytes(quote) else {
+    raise Preparation(Policy)
+  }
+  (
+    contracts,
+    @execution.execution_capacity_retained_bytes(quote) - actual,
+    @execution.execution_capacity_execution_bytes(quote) - actual,
+  )
+}
+
+///|
+fn[I, P] reconcile_query_workspace(
+  capacity : @resources.PreparationCapacity[I, P],
+  input : I,
+  extent : (Int64, Int64),
+  retained : Int64,
+  execution : Int64,
+  peak : Int64,
+) -> Unit raise ClientRequestProgramPlanIssue {
+  let (r, e) = extent
+  guard retained >= 0L &&
+    retained < r &&
+    execution >= retained &&
+    execution <= e else {
+    raise Preparation(ForeignOriginal)
+  }
+  match
+    @resources.reconcile_current_working_preparation_phase(
+      capacity,
+      input,
+      r - retained,
+      Int64::max(peak, e - execution),
+    ) {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
+}
+
+///|
 // Selection keeps the admitted Program in custody. The capacity reconciliation
 // checks the original input and may invoke the currentness callback.
 fn[I] return_request_query_construction_workspace(
@@ -117,26 +157,28 @@ fn[I] return_request_query_construction_workspace(
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting &&
     owner.program_capacity is Some(capacity) &&
-    owner.program_domain_quote is Some((r, e)) &&
-    retained_workspace >= 0L &&
-    retained_workspace < r &&
-    execution_workspace >= retained_workspace &&
-    execution_workspace <= e else {
+    owner.program_domain_quote is Some((r, e)) else {
     raise Preparation(ForeignOriginal)
   }
-  let result = @resources.reconcile_current_working_preparation_phase(
-    capacity,
-    input,
-    r - retained_workspace,
-    e - execution_workspace,
-  )
+  let result = Ok(
+    reconcile_query_workspace(
+      capacity,
+      input,
+      (r, e),
+      retained_workspace,
+      execution_workspace,
+      0L,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   // The original current callback may end selection. While selection still
   // owns this quote, the Request cannot replace its input, program or capacity.
   guard owner.phase == Selecting && owner.program_domain_quote == Some((r, e)) else {
     raise Preparation(ForeignOriginal)
   }
   match result {
-    Err(issue) => raise Preparation(Capacity(issue))
+    Err(issue) => raise issue
     Ok(_) => owner.program_domain_quote = None
   }
 }
@@ -317,9 +359,20 @@ pub fn[I, T, E] collect_recovered_request_native_query_inputs(
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   query : String,
   evidence : String,
-  collect : (@planning.QueryEvidenceContracts) -> Result[T, E],
+  collect : (@planning.QueryEvidenceContracts) -> Result[
+    (T, ClientInstalledCapturePlanSources),
+    E,
+  ],
   refuse : (ClientRequestProgramPlanIssue) -> E,
-) -> Result[T, E] {
+) -> Result[(T, ClientInstalledCapturePlanSources), E] {
+  // The recovery token has a sequential working peak shared with earlier
+  // constructors. Returning Query scratch must never lower that prior peak.
+  let (_, peak) = match
+    @resources.preparation_capacity_working_extents(owner.capacity, input) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(Preparation(Capacity(issue))))
+  }
+  let protocol = Ref(None)
   match
     reserve_request_model_recovery_construction(
       owner,
@@ -329,16 +382,70 @@ pub fn[I, T, E] collect_recovered_request_native_query_inputs(
       () => {
         request_query_acquisition_constructor_capacity(
           prepared, direct, query, evidence,
-        ).map(value => value.0)
+        ).map(pair => {
+          protocol.val = Some(pair.1)
+          pair.0
+        })
       },
     ) {
     Err(issue) => return Err(refuse(Preparation(issue)))
     Ok(_) => ()
   }
-  match @row_source_host.admit_row_acquisition_contracts(query, evidence) {
-    Err(issue) => Err(refuse(ModelSource(issue)))
-    Ok(protocols) => collect(protocols)
+  guard protocol.val is Some(quote) else {
+    return Err(refuse(Preparation(Policy)))
   }
+  let (contracts, r, e) = admit_query_protocols_with_surplus(
+    query, evidence, quote,
+  ) catch {
+    issue => return Err(refuse(issue))
+  }
+  guard owner.phase == ModelRecovery else {
+    return Err(refuse(Preparation(ForeignOriginal)))
+  }
+  owner.phase = Selecting
+  defer (if owner.phase == Selecting { owner.phase = ModelRecovery })
+  let release = (retained, execution) => {
+    let extent = match
+      @resources.preparation_capacity_working_extents(owner.capacity, input) {
+      Ok(value) => value
+      Err(issue) => return Err(refuse(Preparation(Capacity(issue))))
+    }
+    guard owner.phase == Selecting else {
+      return Err(refuse(Preparation(ForeignOriginal)))
+    }
+    let result = Ok(
+      reconcile_query_workspace(
+        owner.capacity,
+        input,
+        extent,
+        retained,
+        execution,
+        peak,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    guard owner.phase == Selecting else {
+      return Err(refuse(Preparation(ForeignOriginal)))
+    }
+    result.map_err(refuse)
+  }
+  if release(r, e) is Err(issue) {
+    return Err(issue)
+  }
+  let collected = match collect(contracts) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  guard request_query_finished_capture_capacity(
+      prepared,
+      direct,
+      collected.1.queries,
+    )
+    is Some((r, e)) else {
+    return Err(refuse(Preparation(ForeignOriginal)))
+  }
+  release(r, e).map(_ => collected)
 }
 
 ///|

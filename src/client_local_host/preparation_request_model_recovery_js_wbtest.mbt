@@ -1011,3 +1011,176 @@ test "original material Plan view admits its one reference before the same callb
     assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   }
 }
+
+///|
+test "recovered Query returns protocol and document surplus before one input snapshot" {
+  check_recovered_query_before_snapshot(1)
+}
+
+///|
+test "recovered Query returns protocol and document surplus before two input snapshots" {
+  check_recovered_query_before_snapshot(2)
+}
+
+///|
+test "recovered Query preserves the preceding working peak" {
+  check_recovered_query_before_snapshot(1, prior_peak=true)
+}
+
+///|
+fn check_recovered_query_before_snapshot(
+  count : Int32,
+  prior_peak~ : Bool = false,
+) -> Unit raise {
+  let query = original_row_query_contract_fixture
+  let evidence = original_row_evidence_contract_fixture
+  let f = request_serialized_model_fixture(
+    single_capture=count == 1,
+    two_captures=count == 2,
+    serialized=count == 1,
+  )
+  let input = [189]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  reserve_request_model_recovery_materials(
+    owner,
+    input,
+    f.request,
+    f.definition,
+    1,
+    _ => "{}",
+    1,
+  ).unwrap()
+  let direct = installed_direct_occurrences_owned(Pure(f.prepared)).unwrap()
+  let (quote, protocol) = request_query_acquisition_constructor_capacity(
+    f.prepared,
+    direct,
+    query,
+    evidence,
+  ).unwrap()
+  let extent = () => {
+    @resources.preparation_capacity_working_extents(owner.capacity, input).unwrap()
+  }
+  if prior_peak {
+    reserve_request_model_recovery_construction(
+      owner,
+      input,
+      f.request,
+      f.definition,
+      () => {
+        @execution.execution_capacity(
+          1L,
+          @execution.execution_capacity_execution_bytes(quote) + 2L,
+        )
+      },
+    ).unwrap()
+  }
+  let (base, peak) = extent()
+  let collect = (protocols : @planning.QueryEvidenceContracts) => {
+    let actual = @row_source_host.row_acquisition_contracts_retained_capacity(
+      query.length(),
+      evidence.length(),
+      protocols,
+    ).unwrap()
+    let declaration = f.declaration.unwrap()
+    let queries = Array::makei(count, index => {
+      let requirement = prepare_local_query_occurrence_requirement(
+        f.prepared,
+        direct,
+        index,
+        f.contracts,
+        f.contracts.original.values_body,
+        f.contracts.original.fragment_body,
+        f.contracts.original.ordered_body,
+      ).unwrap()
+      let selected = @row_source_host.prepare_row_source(
+        requirement, declaration,
+      ).unwrap()
+      let acquisition = @row_source_host.prepare_declared_row_acquisition_with_contracts(
+        selected,
+        declaration.connector_registration,
+        protocols,
+      ).unwrap()
+      installed_row_capture_capacity(acquisition).unwrap()
+    })
+    (actual, queries)
+  }
+  // Exercise both routes with the very same checked Program, occurrence
+  // ordering, declarations and contracts. The parent already owns its peak.
+  let initial_extent = () => {
+    @resources.preparation_capacity_working_extents(
+      f.parent.program_capacity.unwrap(),
+      f.input,
+    ).unwrap()
+  }
+  let (before_r, before_e) = initial_extent()
+  let start : Result[Int64, String] = collect_request_native_query_capture_inputs(
+    f.parent,
+    f.input,
+    f.prepared,
+    direct,
+    query,
+    evidence,
+    protocols => Ok(collect(protocols)),
+    _ => "start",
+  )
+  let initial_actual = start.unwrap()
+  let (after_r, after_e) = initial_extent()
+  let result : Result[(Int64, ClientInstalledCapturePlanSources), String] = collect_recovered_request_native_query_inputs(
+    owner,
+    input,
+    f.request,
+    f.definition,
+    f.prepared,
+    direct,
+    query,
+    evidence,
+    protocols => {
+      let (actual, queries) = collect(protocols)
+      Ok((actual, { queries, whole: [], }))
+    },
+    _ => "recovery",
+  )
+  let (actual, captures) = result.unwrap()
+  let (r, e) = request_query_finished_capture_capacity(
+    f.prepared,
+    direct,
+    captures.queries,
+  ).unwrap()
+  assert_true(r > 0L && e > r)
+  let retained = base +
+    @execution.execution_capacity_retained_bytes(quote) -
+    @execution.execution_capacity_retained_bytes(protocol) +
+    actual -
+    r
+  let working = base +
+    @execution.execution_capacity_execution_bytes(quote) -
+    @execution.execution_capacity_execution_bytes(protocol) +
+    actual -
+    e
+  assert_eq(initial_actual, actual)
+  assert_eq(after_r - before_r, retained - base)
+  assert_eq(after_e - before_e, working - base)
+  assert_eq(extent(), (retained, Int64::max(peak, working)))
+  let snapshot = model_recovery_snapshot_capacity(1024, 128, 16).unwrap()
+  reserve_request_model_recovery_snapshot(
+    owner,
+    input,
+    f.request,
+    f.definition,
+    1024,
+    128,
+    16,
+  ).unwrap()
+  assert_eq(
+    extent().0,
+    retained + @execution.execution_capacity_retained_bytes(snapshot),
+  )
+  abort_request_preparation_after_cleanup(owner).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+  @resources.return_preparation_body_borrow(f.holder).unwrap() |> ignore
+  abort_request_preparation_after_cleanup(f.parent).unwrap()
+}
