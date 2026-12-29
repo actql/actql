@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
 import {generateKeyPairSync} from 'node:crypto';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
@@ -16,7 +16,8 @@ import {
 } from './project-file-store-inventory-cases.mjs';
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
-  observeProjectFileStoreAttempts, observeProjectFileStoreLedger, observeProjectFileStoreSealedPayloadBytes,
+  observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreLedger,
+  observeProjectFileStoreSealedPayloadBytes,
 } from './project-file-store-ledger-observation.mjs';
 
 const sdkStorePhase = String.raw`
@@ -144,6 +145,47 @@ function compareSavedStoreState(saved: RunState, original: RunState) {
   assert.equal(saved.result_availability?.answer?.reason, original.result_availability?.answer?.reason);
 }
 
+async function cutNativeStoreClaim(executable: string, args: string[], cwd: string, env: NodeJS.ProcessEnv,
+  directory: string, ref: RunReference, timeout: number) {
+  type Claim = ReturnType<typeof observeProjectFileStoreClaim>;
+  // The installed JS launcher owns a separate child. Interrupt its already
+  // admitted Native executable directly, so the approval cannot outlive us.
+  const child = spawn(executable, args, {cwd, env, stdio: 'ignore'});
+  let exited = false;
+  const completed = new Promise<{signal?: NodeJS.Signals | null; error?: Error}>(resolve => {
+    child.once('error', error => {exited = true; resolve({error});});
+    child.once('close', (_code, signal) => {exited = true; resolve({signal});});
+  });
+  const deadline = Date.now() + timeout;
+  let cut: Claim | undefined;
+  try {
+    while (!exited && Date.now() < deadline) {
+      try {
+        const saved = observeProjectFileStoreClaim(directory, ref);
+        if (saved.lease?.state === 'claimed' && saved.lease.expires > Date.now() &&
+          saved.dispatched === 0 && saved.receipts === 0 && child.kill('SIGKILL')) {
+          cut = saved;
+          break;
+        }
+      } catch (error) {
+        const sqlite = error as {code?: string; errcode?: number};
+        if (sqlite.code !== 'ERR_SQLITE_ERROR' || ![5, 6].includes((sqlite.errcode ?? 0) & 255)) throw error;
+      }
+      await wait(1);
+    }
+  } finally {
+    if (!exited && !cut) child.kill('SIGKILL');
+    await completed;
+  }
+  const {error, signal} = await completed;
+  assert.ifError(error);
+  assert(cut?.lease, 'The Native CLI must stop after the original empty claim COMMIT');
+  assert.equal(signal, 'SIGKILL');
+  assert(child.pid);
+  assert.deepEqual(observeProjectFileStoreClaim(directory, ref), cut);
+  return {pid: child.pid, ...cut, lease: cut.lease};
+}
+
 type FixtureOptions = {
   root: string;
   entry: 'cli' | 'sdk';
@@ -238,9 +280,7 @@ async function observeFile(root: string, name: string) {
 export async function checkInstalledProjectFileStore(
   options: Omit<FixtureOptions, 'entry' | 'writeAuthorized' | 'resultBytes'> & {
     consumer: string; cli: string; report: object[];
-    publicationCapacityCase?:
-      {entry: 'cli' | 'sdk'; boundary: 'exact' | 'one-byte-over'} |
-      {entry: 'sdk'; boundary: 'claim-cut'};
+    publicationCapacityCase?: {entry: 'cli' | 'sdk'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'};
   },
 ) {
   const one = projectFileStoreMember1();
@@ -352,26 +392,46 @@ export async function checkInstalledProjectFileStore(
       const beforeConflict = conflicted ? await observeFile(destination, conflicted) : undefined;
       let interruptedPid: number | undefined;
       let claimedRevision: number | undefined;
+      let nativeClaim: Awaited<ReturnType<typeof cutNativeStoreClaim>> | undefined;
       if (claimCut) {
-        // The SDK hook observes the actual Store COMMIT and exits before the
-        // application can receive its claim. The next process uses the
-        // unchanged lease deadline and only the saved Run reference.
-        const cut = sdk('approve-claim-cut');
-        interruptedPid = cut.pid;
-        const claimed = JSON.parse(cut.stdout);
-        claimedRevision = claimed.revision;
-        assert.equal(claimed.runId, waiting.run_id);
-        assert.deepEqual(claimed.ref, ref);
-        assert(Number.isSafeInteger(claimed.generation) && claimed.generation > 0);
-        assert.equal(claimed.dispatched, 0);
-        assert.equal(claimed.receipts, 0);
-        assert.equal(claimed.starts, 0);
+        let expires: number;
+        if (entry === 'cli') {
+          nativeClaim = await cutNativeStoreClaim(join(options.platformPackage, 'bin/actql-native-client'),
+            cliArguments('approve', waiting.checkpoint.checkpoint_id, '--wait', '--json').slice(1),
+            root, env, directory, ref, timeout);
+          interruptedPid = nativeClaim.pid;
+          assert.equal(nativeClaim.runId, waiting.run_id);
+          assert.equal(nativeClaim.lease.generation, 1);
+          assert(nativeClaim.resolution);
+          const live = cli('claim-cut-live', 'status', waiting.run_id, '--json');
+          const observed: RunState = JSON.parse(live.stdout);
+          assert.notEqual(live.pid, interruptedPid);
+          assert.equal(observed.run_id, waiting.run_id);
+          assert.equal(observed.status, 'resuming');
+          const {pid: _pid, ...claim} = nativeClaim;
+          assert.deepEqual(observeProjectFileStoreClaim(directory, ref), claim);
+          expires = nativeClaim.lease.expires;
+          assert(expires > Date.now());
+        } else {
+          // Exit after the actual SDK Store COMMIT and before its caller can receive the claim.
+          const cut = sdk('approve-claim-cut');
+          interruptedPid = cut.pid;
+          const claimed = JSON.parse(cut.stdout);
+          claimedRevision = claimed.revision;
+          assert.equal(claimed.runId, waiting.run_id);
+          assert.deepEqual(claimed.ref, ref);
+          assert(Number.isSafeInteger(claimed.generation) && claimed.generation > 0);
+          assert.equal(claimed.dispatched, 0);
+          assert.equal(claimed.receipts, 0);
+          assert.equal(claimed.starts, 0);
+          expires = claimed.expires;
+        }
         await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
         assert.deepEqual(await readdir(destination), ['existing.txt']);
-        await wait(Math.max(0, claimed.expires - Date.now()) + 1);
+        await wait(Math.max(0, expires - Date.now()) + 1);
       }
       const approved = claimCut
-        ? sdk('reconcile')
+        ? (entry === 'cli' ? cli('reconcile', 'reconcile', waiting.run_id) : sdk('reconcile'))
         : (entry === 'cli'
           ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve'));
       const approval = JSON.parse(approved.stdout);
@@ -398,11 +458,26 @@ export async function checkInstalledProjectFileStore(
           assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
           assert(terminal.revision > claimedRevision);
         }
+        if (nativeClaim) {
+          assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
+          const ended = observeProjectFileStoreClaim(directory, ref);
+          assert.equal(ended.runId, nativeClaim.runId);
+          assert.equal(ended.resolution, nativeClaim.resolution);
+          assert(ended.lease);
+          assert.equal(ended.lease.state, 'completed');
+          assert.equal(ended.lease.generation, nativeClaim.lease.generation + 1);
+          assert(ended.revision > nativeClaim.revision);
+          assert.equal(ended.dispatched, 0);
+          assert.equal(ended.receipts, 0);
+          claimedRevision = nativeClaim.revision;
+        }
         compareSavedStoreState(entry === 'cli' ? observed : observed.state, terminal);
         await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
+        assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
         assert.deepEqual(await readdir(destination), ['existing.txt']);
         assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-        options.report.push({case: authored.name, entry, resultBytes, ref, runId: terminal.run_id,
+        options.report.push({case: authored.name, entry, publicationCapacityCase: capacityCase.boundary,
+          resultBytes, ref, runId: terminal.run_id,
           terminal, ...(interruptedPid ? {interruptedPid, claimedRevision} : {}),
           successfulStores: 0, additionalWrites: 0, additionalAttempts: 0});
         continue;
@@ -485,7 +560,8 @@ export async function checkInstalledProjectFileStore(
         assert(observeProjectFileStoreSealedPayloadBytes(directory).includes(resultBytes));
       }
       options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
-        ...(capacityCase ? {resultBytes} : {}), successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0});
+        ...(capacityCase ? {publicationCapacityCase: capacityCase.boundary, resultBytes} : {}),
+        successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0});
     }
   }
 }

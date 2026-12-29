@@ -4631,8 +4631,25 @@ try {
   } else if (selection === '--initial-fragment-work-refusal') {
     await checkInitialFragmentWorkRefusal();
   } else if (selection === '--project-file-store') {
-    await checkInstalledProjectFileStore({root: join(scratch.path, 'project-file-store'), artifact,
-      consumer, platformPackage, cli, report});
+    const root = join(scratch.path, 'project-file-store');
+    const installed = {artifact, consumer, platformPackage, cli, report};
+    const failures: unknown[] = [];
+    for (const entry of ['cli', 'sdk'] as const) {
+      for (const boundary of ['exact', 'one-byte-over', 'claim-cut'] as const) {
+        try {
+          await checkInstalledProjectFileStore({...installed, root: join(root, `${entry}-${boundary}`),
+            publicationCapacityCase: {entry, boundary}});
+        } catch (cause) {
+          failures.push(new Error(`Project File STORE ${entry} ${boundary}`, {cause}));
+        }
+      }
+    }
+    try {
+      await checkInstalledProjectFileStore({...installed, root: join(root, 'ordinary')});
+    } catch (cause) {
+      failures.push(new Error('Ordinary approved Project File STORE', {cause}));
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
   } else if (selection === '--project-model-approval') {
     await checkProjectModelApproval();
   } else if (selection === '--project-csv-bindings') {

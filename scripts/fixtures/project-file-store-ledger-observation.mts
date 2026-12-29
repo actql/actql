@@ -101,6 +101,31 @@ export function observeProjectFileStoreSealedPayloadBytes(stateDir: string) {
   }
 }
 
+export function observeProjectFileStoreClaim(stateDir: string, ref: Definition) {
+  const database = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly: true, timeout: 100});
+  try {
+    const row = database.prepare(`SELECT revision, CAST(body AS TEXT) AS wire,
+      (SELECT count(*) FROM actql_records WHERE namespace = 'client_effect_ledger_entries'
+        AND json_extract(CAST(body AS TEXT), '$.state') != 'prepared') AS dispatched,
+      (SELECT count(*) FROM actql_records WHERE namespace IN ('client_effect_response_meta',
+        'client_effect_response_bytes', 'client_effect_row_receipt', 'client_cancellable_save')) AS receipts
+      FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(ref.runDefinitionCid);
+    assert(row && typeof row.wire === 'string');
+    const run = JSON.parse(row.wire);
+    const checkpoint = JSON.parse(run.checkpoint);
+    const lease = checkpoint.resume_intent && JSON.parse(checkpoint.resume_intent);
+    return {runId: String(JSON.parse(run.run_definition).run_id), revision: Number(row.revision),
+      resolution: checkpoint.resolution_cid as string | null,
+      lease: lease ? {state: String(lease.state), generation: Number(lease.generation),
+        expires: Number(lease.lease_expires_ms)} : undefined,
+      dispatched: Number(row.dispatched), receipts: Number(row.receipts)};
+  } finally {
+    database.close();
+  }
+}
+
 export function observeProjectFileStoreOpens(stateDir: string) {
   return observeLegacyModelDatabaseOpens(join(stateDir, 'state', 'client.sqlite3'));
 }
