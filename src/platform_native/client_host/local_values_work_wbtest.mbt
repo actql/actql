@@ -288,24 +288,36 @@ test "Values terminal identifies confirmed physical quota refusals" {
 
 ///|
 test "File Result capacity closes only a confirmed preparation refusal" {
+  assert_true(
+    original_file_publication_capacity_failure(
+      SourceWork(InstalledRun(Resource(Resource(ExecutionLimit)))),
+    )
+    is Some(ValuesCapacityExceeded(_)),
+  )
+  assert_true(
+    original_file_publication_capacity_failure(
+      SourceWork(InstalledRun(Resource(Resource(ForeignOwner)))),
+    )
+    is None,
+  )
   let capacity : @native_publication.NativeCapturedRunPublicationPrimaryIssue = Output(
     0,
     Store(Database(CapacityExceeded)),
   )
   assert_true(
-    original_file_result_store_capacity_failure(
+    original_file_publication_capacity_failure(
       SourceSave(Prepare(CapturedPublication(Prepare(capacity)))),
     )
     is Some(ResultStoreCapacityExceeded),
   )
   assert_true(
-    original_file_result_store_capacity_failure(
+    original_file_publication_capacity_failure(
       Preparation(Prepare(Publication(Prepare(capacity)))),
     )
     is Some(ResultStoreCapacityExceeded),
   )
   assert_true(
-    original_file_result_store_capacity_failure(
+    original_file_publication_capacity_failure(
       SourceSave(
         Prepare(
           CapturedPublication(
@@ -323,10 +335,10 @@ test "File Result capacity closes only a confirmed preparation refusal" {
     is None,
   )
   assert_true(
-    original_file_result_store_capacity_failure(CancelUnconfirmed) is None,
+    original_file_publication_capacity_failure(CancelUnconfirmed) is None,
   )
   assert_true(
-    original_file_result_store_capacity_failure(Commit(CommitFenceUnavailable))
+    original_file_publication_capacity_failure(Commit(CommitFenceUnavailable))
     is None,
   )
 }

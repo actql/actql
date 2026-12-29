@@ -95,6 +95,7 @@ fn NativeClientRelationFileWork::query_file_source_evidence(
   scope : String,
   completed : String,
   result_limits : @host.PublicationOutputExportLimits,
+  model_source_bindings~ : Int32,
 ) -> Result[
   (
     @execution_query.CapturedSourceRelationIdentity,
@@ -152,6 +153,7 @@ fn NativeClientRelationFileWork::query_file_source_evidence(
       bounds.logical_wire,
       bounds.schema,
       bounds.max_batch_bytes,
+      model_source_bindings~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -289,7 +291,13 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       let original = @local.installed_whole_source_original(capacity)
       let (identity, logical) = match
         self.whole_input_identity(
-          input, metadata, acquisition, original, task, 0,
+          input,
+          metadata,
+          acquisition,
+          original,
+          task,
+          @local.installed_whole_source_dependency_body_limit(capacity),
+          model_source_bindings=0,
         ) {
         Err(issue) => return Err(issue)
         Ok(pair) => pair
@@ -316,7 +324,17 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     }
     let (identity, requirement, logical, evidence) = match
       self.query_file_source_evidence(
-        plan, run, index, task, captured, input, metadata, scope, completed, result_limits,
+        plan,
+        run,
+        index,
+        task,
+        captured,
+        input,
+        metadata,
+        scope,
+        completed,
+        result_limits,
+        model_source_bindings=0,
       ) {
       Err(issue) => return Err(issue)
       Ok(value) => value
@@ -440,6 +458,7 @@ fn NativeClientRelationFileWork::scan_file_identity(
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
   body_limit : Int32,
+  model_source_bindings~ : Int32,
 ) -> Result[
   @execution_query.CapturedSourceRelationIdentity,
   NativeClientSourceWorkIssue,
@@ -466,7 +485,13 @@ fn NativeClientRelationFileWork::scan_file_identity(
       schema,
       values.max_work,
       slots,
-      body_limit,
+      // Ordinary publication retains identities, not dependency bodies.
+      // The original Model bindings require both bodies on capture and replay.
+      if model_source_bindings > 0 {
+        body_limit
+      } else {
+        0
+      },
     ) {
     Err(issue) => return Err(CaptureIdentity(issue))
     Ok(value) => value

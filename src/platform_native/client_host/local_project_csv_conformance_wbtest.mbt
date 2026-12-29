@@ -216,6 +216,7 @@ async fn check_csv_predicates(
         sql,
         index,
         result_column=columns[0],
+        prepare_evidence=expressions is OverlappingBranches,
       ) {
       Ok(rows) => rows
       Err((issue, _)) => {

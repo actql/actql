@@ -558,7 +558,7 @@ fn identity_scan_next_capacity(
       Int32::min(slice, IDENTITY_BODY_SLICE_PARTS).to_int64()
     identity_scan_body_capacity(
       base,
-      Int64::max(parts.capacity().to_int64(), 12L + 3L * entries),
+      entries,
       value.retained_body_units +
       Int64::min(
         IDENTITY_BODY_SLICE_UNITS,
@@ -602,7 +602,7 @@ fn identity_scan_add_retained_body_capacity(
   }
   identity_scan_body_capacity(
     base,
-    parts.capacity().to_int64(),
+    parts.length().to_int64(),
     value.retained_body_units,
   )
 }
@@ -610,7 +610,7 @@ fn identity_scan_add_retained_body_capacity(
 ///|
 fn identity_scan_body_capacity(
   base : PreparationRepresentationUnits,
-  parts_capacity : Int64,
+  parts_count : Int64,
   retained_units : Int64,
 ) -> ExecutionCapacity? {
   guard @shape.collection_construction_extent({
@@ -618,7 +618,9 @@ fn identity_scan_body_capacity(
       record_references: 8L,
       record_words: 4L,
       reference_arrays: 1L,
-      reference_items: parts_capacity + 3L,
+      // The parts array only grows until finish. Its logical count plus
+      // the final fragments funds the old/new backing exactly once here.
+      reference_items: parts_count + 3L,
       scalar_arrays: 0L,
       scalar_items: 0L,
       maps: 0L,

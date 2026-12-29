@@ -49,6 +49,7 @@ fn NativeClientRelationFileWork::whole_input_identity(
   original : @sourceviews.SourceAcquisition,
   task : Int32,
   dependency_limit : Int32,
+  model_source_bindings~ : Int32,
 ) -> Result[
   (
     @execution_query.CapturedSourceRelationIdentity,
@@ -74,6 +75,7 @@ fn NativeClientRelationFileWork::whole_input_identity(
         max_depth: wire.max_depth,
       },
       dependency_limit,
+      model_source_bindings~,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -283,8 +285,17 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
             .original_input(@strategy.captured_dag_ledger(run))
             .bind(input => {
               self.query_file_source_evidence(
-                plan, run, index, task, capture, input, metadata, scope, completed,
+                plan,
+                run,
+                index,
+                task,
+                capture,
+                input,
+                metadata,
+                scope,
+                completed,
                 limits,
+                model_source_bindings~,
               )
             })
           })
@@ -314,6 +325,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
             bounds.logical_wire,
             bounds.schema,
             bounds.max_batch_bytes,
+            model_source_bindings~,
           )
           .bind(identity => {
             let original = @host.issue_captured_source_input_logical(
@@ -368,11 +380,8 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         acquisition,
         original,
         task,
-        if model_source_binding {
-          @local.installed_whole_source_dependency_body_limit(capacity)
-        } else {
-          0
-        },
+        @local.installed_whole_source_dependency_body_limit(capacity),
+        model_source_bindings~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)

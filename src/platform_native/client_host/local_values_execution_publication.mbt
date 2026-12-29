@@ -849,7 +849,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
       now,
       stop_requested,
       Some(issue),
-      values_failure=original_file_result_store_capacity_failure(issue),
+      values_failure=original_file_publication_capacity_failure(issue),
     )
   }
   match saved {
@@ -907,10 +907,16 @@ fn finish_stopped_source_execution(
 ///|
 /// The Store releases its original Read before any DuckDB callback waits.
 /// Preparation, close duties and terminal publication retain that same Run.
-fn original_file_result_store_capacity_failure(
+fn original_file_publication_capacity_failure(
   issue : NativeLocalValuesExecutionPublicationIssue,
 ) -> NativeLocalValuesTerminalFailure? {
   match issue {
+    SourceWork(InstalledRun(Resource(Resource(ExecutionLimit)))) =>
+      Some(
+        ValuesCapacityExceeded(
+          "File publication exceeded its execution_bytes limit",
+        ),
+      )
     SourceSave(
       Prepare(
         CapturedPublication(
@@ -1051,9 +1057,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         work.start is FirstValuesStart(start) {
         let start_fenced = work.access.base.primary
           is Some(Start(NeedsOriginalReconciliation))
-        let capacity_failure = original_file_result_store_capacity_failure(
-          issue,
-        )
+        let capacity_failure = original_file_publication_capacity_failure(issue)
         let managed = match (work.access.source, issue) {
           (
             ManagedRelationFiles(owner, _)

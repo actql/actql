@@ -155,6 +155,7 @@ async fn installed_acquisition_rows(
   transfer~ : Int64? = None,
   whole~ : Bool = false,
   cancel~ : Bool = false,
+  prepare_evidence~ : Bool = false,
 ) -> Result[
   Array[String],
   (NativeClientSourceWorkIssue, NativeLocalSourceReadFailure?),
@@ -294,6 +295,14 @@ async fn installed_acquisition_rows(
       let record = host.journal
         .bind_run(identity, prepared, compiled, definition, true)
         .unwrap()
+      if prepare_evidence {
+        journal
+        .retain_publication_policy_in_original_read(
+          "operator", "cli", identity, prepared, compiled, definition,
+        )
+        .unwrap()
+        |> ignore
+      }
       if cancel {
         host.journal.accept_fixture_cancellation(record)
       }
@@ -323,6 +332,10 @@ async fn installed_acquisition_rows(
       )
       let rows = match work {
         Ok(work) => {
+          if prepare_evidence {
+            let (bytes, nodes, depth) = file_publication_contract_limits
+            work.publication_invocation(bytes, nodes, depth).unwrap() |> ignore
+          }
           let rows = work.execution.unwrap().rows().unwrap()
           guard work.close() else { abort("file work pending") }
           Ok(rows)
