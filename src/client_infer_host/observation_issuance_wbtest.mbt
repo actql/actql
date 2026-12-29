@@ -69,11 +69,32 @@ test "common observation issuer includes every adopted slot and retains custody"
   )
   evidence_authorize(active)
   assert_true(fixture_finish(active) is Complete(_, ..))
+  // One opening step, one step per adopted slot (including failures),
+  // and a final acceptance step. One work unit short cannot issue a set.
+  let short = issuance_ledger(65792L)
+  let pending = start_observation_issuance(
+    active,
+    short,
+    issuance_limits(work=3),
+  ).unwrap()
+  for work in 1..<=3 {
+    assert_eq(
+      advance_observation_issuance(pending, 1).unwrap(),
+      (false, work.to_int64()),
+    )
+    assert_true(observation_issuance_value(pending) is None)
+  }
+  assert_true(
+    advance_observation_issuance(pending, 1) is Err(Model(@model.WorkLimit)),
+  )
+  assert_false(cleanup(active).unwrap())
+  assert_true(cleanup_observation_issuance(pending).unwrap())
+  assert_eq(@resources.ledger_usage(short).reserved_retention_bytes, 0L)
   // Declared wire workspace: 16 * 4096 + 2 * 128, not an observed peak.
   let ledger = issuance_ledger(65792L)
   let issued = start_observation_issuance(active, ledger, issuance_limits()).unwrap()
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 65792L)
-  assert_true(!cleanup(active).unwrap())
+  assert_false(cleanup(active).unwrap())
   issuance_finish(issued)
   let (observation, invocation) = observation_issuance_value(issued).unwrap()
   assert_eq(@publication.model_observation_slot_count(observation), Some(2))

@@ -69,8 +69,6 @@ pub fn advance_model_execution(ModelExecution, Int32) -> Result[ModelObservation
 
 pub fn advance_model_http_chat_request_projection(ModelHttpChatProjection, full_evaluation? : Bool) -> Result[PreparedModelHttpChatRequest?, ChatProjectionIssue]
 
-pub fn advance_model_observation_verification(ModelObservationVerification, Int32) -> Result[(Bool, Int64), ModelExecutionIssue]
-
 pub fn advance_model_output_preparation(ModelOutputPreparation, Int32) -> Result[@execution_relation.AdmittedOutputPoll, ModelExecutionIssue]
 
 pub fn advance_model_reconciled_raw_usage(ModelPhysicalCall, ModelPhysicalChatResponse, Int32) -> Result[(Bool, Int64), ModelExecutionIssue]
@@ -105,8 +103,6 @@ pub fn bound_structured_model_async_request_plan(AdmittedStructuredModelProvider
 
 pub fn cancel_model_capture_export(ModelCaptureExport) -> Bool
 
-pub fn cancel_model_observation_verification(ModelObservationVerification) -> Bool
-
 pub fn cancel_model_output_preparation(ModelOutputPreparation) -> Bool
 
 pub fn charge_original_model_observation_step(OriginalModelPublicationCapacity) -> Result[Unit, ModelExecutionIssue]
@@ -120,8 +116,6 @@ pub fn check_original_model_http_chat_preflight_capacity(OriginalModelStartup, A
 pub fn cleanup_model_capture_export(ModelCaptureExport) -> Result[Bool, ModelExecutionIssue]
 
 pub fn cleanup_model_execution(ModelExecution) -> Result[Bool, ModelExecutionIssue]
-
-pub fn cleanup_model_observation_verification(ModelObservationVerification) -> Result[Bool, ModelExecutionIssue]
 
 pub fn cleanup_model_output_preparation(ModelOutputPreparation) -> Result[Bool, ModelExecutionIssue]
 
@@ -264,10 +258,6 @@ pub fn model_http_chat_preflight_capacity(@check_environment.ModelResponseProfil
 pub fn model_http_original_credential_reference(AdmittedStructuredModelProvider, String) -> String?
 
 pub fn model_http_rejected_response_failure(Int32) -> ModelProviderFailure
-
-pub fn model_observation_verification_matches(ModelObservationVerification, ModelExecution) -> Bool
-
-pub fn model_observation_verification_value(ModelObservationVerification) -> @run_publication.RunEvidenceValue?
 
 pub fn model_original_http_response_headers() -> Array[String]
 
@@ -560,8 +550,6 @@ pub fn start_model_execution(@execution_relation.PreparedInferRows, ModelProvide
 pub fn start_model_http_chat_preflight(AdmittedStructuredModelProvider, ModelRequest, @check_environment.ModelResponseProfileInstallation, @physical_resources.QuantityAmounts, Int32, (@execution_relation.ExecutionCapacity) -> Result[Unit, ModelExecutionIssue], ((PreparedModelHttpChatRequest, ModelCallEntry) -> ModelPhysicalCall?)?, measured_transfer? : Bool) -> Result[ModelRequestPreflight, ModelExecutionIssue]
 
 pub fn start_model_http_chat_request_projection(AdmittedStructuredModelProvider, ModelRequest, @check_environment.ModelResponseProfileInstallation, Int32) -> Result[ModelHttpChatProjection, ChatProjectionIssue]
-
-pub fn start_model_observation_verification(VerifiedModelCapture, @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], ModelObservationVerificationLimits) -> Result[ModelObservationVerification, ModelExecutionIssue]
 
 pub fn start_model_output_preparation(ModelExecution, @execution_relation.CompletionPreparation, Int32, @execution_relation.ValueLimits, Int32, Int32, working? : @execution_relation.GeneratedSequence?, task_workspace? : @physical_strategy_host.TaskOutputWorkspace?) -> Result[ModelOutputPreparation, ModelExecutionIssue]
 
@@ -908,23 +896,6 @@ pub(all) enum ModelObservation {
   Failed(ModelExecutionIssue, Int64, Int64)
   Stopped(@bounded_execution.StopReason, Int64, Int64)
 }
-
-pub struct ModelObservationVerification {
-  state : ModelObservationVerificationState
-  session : @bounded_execution.Session[ModelObservationVerificationState, Unit, ModelExecutionIssue]
-  control : @bounded_execution.Control
-  mut token : @bounded_execution.Token
-  mut accepted : Bool
-  mut reclaimed : Bool
-}
-
-pub(all) struct ModelObservationVerificationLimits {
-  max_slots : Int32
-  max_slot_wire_units : Int32
-  max_work : Int32
-}
-
-type ModelObservationVerificationState
 
 pub struct ModelOriginalHttpDispatch {
   use_cid : String

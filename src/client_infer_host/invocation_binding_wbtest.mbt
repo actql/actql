@@ -123,33 +123,6 @@ fn invocation_fixture_observation(
 }
 
 ///|
-fn invocation_fixture_verification(
-  capture : @model.VerifiedModelCapture,
-  observation : @publication.RunEvidenceValue,
-  records : Array[@publication.RunEvidenceValue],
-) -> @model.ModelObservationVerification raise {
-  let verified = @model.start_model_observation_verification(
-    capture,
-    observation,
-    records,
-    {
-      max_slots: 10,
-      max_slot_wire_units: 16384,
-      max_work: records.length() + 1,
-    },
-  ).unwrap()
-  for _ in 0..<records.length() {
-    assert_true(
-      !@model.advance_model_observation_verification(verified, 1).unwrap().0,
-    )
-  }
-  assert_true(
-    @model.advance_model_observation_verification(verified, 1).unwrap().0,
-  )
-  verified
-}
-
-///|
 fn invocation_fixture_invocation(
   compiled : @publication_host.ClientCompiledRun,
   observation : @publication.RunEvidenceValue,
@@ -193,21 +166,8 @@ test "Infer Run output stays independently retained after canonical Definition r
     ),
   ]
   let observation = invocation_fixture_observation(active, compiled, records)
-  let verified = invocation_fixture_verification(capture, observation, records)
   let invocation = invocation_fixture_invocation(
     compiled, observation, capture, records,
-  )
-  assert_true(
-    @model.model_observation_verification_matches(
-      verified,
-      active.model.unwrap(),
-    ),
-  )
-  assert_true(
-    physical_equal(
-      @model.model_observation_verification_value(verified).unwrap(),
-      observation,
-    ),
   )
   let artifact = @publication_host.client_infer_call_scope_artifact(
     active.call_scope.unwrap(),
@@ -279,7 +239,6 @@ test "Infer Run output stays independently retained after canonical Definition r
   assert_true(
     @relation.completed_cell(completed, 1, 1) is Some(@relation.Text("ok")),
   )
-  assert_true(@model.cleanup_model_observation_verification(verified).unwrap())
   assert_true(@model.release_verified_model_capture(capture))
   assert_false(cleanup(active).unwrap())
   assert_true(release_output(original))
@@ -288,85 +247,6 @@ test "Infer Run output stays independently retained after canonical Definition r
   assert_true(output(consumer) is Some(_))
   assert_true(!cleanup(active).unwrap())
   assert_true(release_output(consumer))
-  assert_true(cleanup(active).unwrap())
-  assert_eq(calls.val, 2)
-}
-
-///|
-test "Infer observation verification refuses unfinished or foreign execution owners" {
-  let calls = Ref(0)
-  let active = failed_outcome_start(@model.Timeout, calls)
-  let (compiled, definition) = invocation_fixture_compiled(active)
-  assert_true(fixture_finish(active) is Complete(_, ..))
-  let capture = acquire_capture(active).unwrap()
-  let records = [observation_failure_record(capture, 0)]
-  let observation = invocation_fixture_observation(active, compiled, records)
-  let unverified = @model.start_model_observation_verification(
-    capture,
-    observation,
-    records,
-    observation_verification_limits(),
-  ).unwrap()
-  assert_false(
-    @model.model_observation_verification_matches(
-      unverified,
-      active.model.unwrap(),
-    ),
-  )
-  assert_true(@model.model_observation_verification_value(unverified) is None)
-  assert_true(@model.cancel_model_observation_verification(unverified))
-  assert_true(
-    @model.advance_model_observation_verification(unverified, 1)
-    is Err(@model.Cancelled),
-  )
-  assert_true(
-    @model.cleanup_model_observation_verification(unverified).unwrap(),
-  )
-  let verified = invocation_fixture_verification(capture, observation, records)
-  let (another_plan, another_definition) = invocation_fixture_compiled(
-    active,
-    alternate_plan=true,
-  )
-  assert_true(
-    bind_run(active, another_plan, another_definition) is Err(ForeignRun),
-  )
-  let another = failed_outcome_start(@model.Timeout, calls)
-  let (foreign, foreign_definition) = invocation_fixture_compiled(another)
-  assert_true(bind_run(active, foreign, foreign_definition) is Err(ForeignRun))
-  assert_true(fixture_finish(another) is Complete(_, ..))
-  let other_capture = acquire_capture(another).unwrap()
-  let other_verified = invocation_fixture_verification(
-    other_capture, observation, records,
-  )
-  assert_true(
-    @model.model_observation_verification_matches(
-      verified,
-      active.model.unwrap(),
-    ),
-  )
-  assert_true(
-    @model.model_observation_verification_matches(
-      other_verified,
-      another.model.unwrap(),
-    ),
-  )
-  assert_false(
-    @model.model_observation_verification_matches(
-      other_verified,
-      active.model.unwrap(),
-    ),
-  )
-  assert_true(
-    physical_equal(active.run_binding.unwrap().definition, definition),
-  )
-  assert_eq(active.output_uses, 0)
-  assert_true(
-    @model.cleanup_model_observation_verification(other_verified).unwrap(),
-  )
-  assert_true(@model.release_verified_model_capture(other_capture))
-  assert_true(cleanup(another).unwrap())
-  assert_true(@model.cleanup_model_observation_verification(verified).unwrap())
-  assert_true(@model.release_verified_model_capture(capture))
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 2)
 }
@@ -468,6 +348,17 @@ test "an Infer execution cannot acquire a Run retrospectively or switch Runs" {
   assert_true(
     bind_run(active, another_compilation, same_definition) is Err(ForeignRun),
   )
+  let (alternate_plan, alternate_definition) = invocation_fixture_compiled(
+    active,
+    alternate_plan=true,
+  )
+  assert_true(
+    bind_run(active, alternate_plan, alternate_definition) is Err(ForeignRun),
+  )
+  assert_true(
+    physical_equal(active.run_binding.unwrap().definition, definition),
+  )
+
   assert_true(cleanup(active).unwrap())
   assert_true(
     bind_run(active, compiled, definition) is Err(IncompleteExecution),

@@ -1,4 +1,80 @@
 ///|
+// External roots below exercise exact all-slot matching only. They are not
+// authority, accounting, adopted-attempt or durable Store evidence.
+fn observation_failure_record(
+  saved : @model.VerifiedModelCapture,
+  index : Int32,
+) -> @publication.RunEvidenceValue raise {
+  let call = @model.verified_model_capture_call_at(saved, index).unwrap()
+  guard @json.parse(@publication.run_evidence_value_json(call))
+    is Object(fields) else {
+    abort("invalid checked call")
+  }
+  let root : Json = Json::string("sha256:" + "a".repeat(64))
+  slot_binding_seal(
+    Json::object({
+      "version": Json::string("actql-model-slot-capture/0.1"),
+      "slot_cid": fields["model_call_slot_cid"],
+      "model_task_cid": fields["model_task_cid"],
+      "fixed_request_cid": fields["fixed_request_cid"],
+      "input_artifact_cid": fields["input_artifact_cid"],
+      "input_key_cid": fields["input_key_cid"],
+      "ordered_attempt_cids": Json::array([root]),
+      "adopted_attempt_cid": root,
+      "outcome": Json::string(
+        @model.verified_model_capture_outcome(saved, index).unwrap(),
+      ),
+      "typed_value_artifact_cid": Json::null(),
+      "accounting_evidence_cid": root,
+      "authority_evidence_cid": root,
+      "policy_cid": root,
+      "outcome_evidence_cid": root,
+      "response_artifact_cid": Json::null(),
+      "response_issuer_evidence_cid": Json::null(),
+      "attachment_admission_cids": Json::array([]),
+    }),
+  )
+}
+
+///|
+fn slot_observation(
+  identities : Array[String]?,
+) -> @publication.RunEvidenceValue raise {
+  slot_observation_admit(identities).unwrap()
+}
+
+///|
+fn slot_observation_admit(
+  identities : Array[String]?,
+) -> Result[@publication.RunEvidenceValue, @publication.RunEvidenceValueIssue] raise {
+  let root : Json = Json::string("sha256:" + "a".repeat(64))
+  let fields : Map[String, Json] = {
+    "version": Json::string("actql-observation-set/0.1"),
+    "invocation_template_cid": root,
+    "captured_input_artifact_cids": Json::array([]),
+    "source_evidence_cids": Json::array([]),
+    "data_policy_cid": root,
+    "consistency": Json::string("no_external_sources"),
+    "capture_started_at": Json::null(),
+    "capture_completed_at": Json::null(),
+    "replayability": Json::object({
+      "materialized": Json::boolean(false),
+      "availability_evidence_cids": Json::array([]),
+    }),
+  }
+  if identities is Some(values) {
+    fields["model_slot_capture_cids"] = Json::array(values.map(Json::string))
+  }
+  @publication.seal_run_evidence_value(
+    "observation_set",
+    fixture_canonical(Json::object(fields)),
+    16384,
+    1024,
+    20,
+  )
+}
+
+///|
 // These component fixtures use symbolic external evidence roots. Store
 // authentication and formal attempt/policy/usage adoption remain Host duties;
 // a structural read cannot certify them or authorize public completion.
@@ -222,38 +298,72 @@ test "saved inventory rejects omission reorder mutation and changed input" {
     @model.Timeout,
     rows~,
     mixed=true,
+    success_first=true,
   )
-  let observation = slot_observation(
-    Some(records.map(@publication.run_evidence_value_identity)),
+  let identities = records.map(@publication.run_evidence_value_identity)
+  let observation = slot_observation(Some(identities))
+  // The successful response subset does not set the logical slot allowance.
+  assert_eq(@publication.model_capture_bundle_count(bundle), 1)
+  assert_true(
+    @model.read_model_slot_replay(observation, records, bundle, 1, 16384)
+    is Err(@model.ItemLimit),
   )
-  for supplied in [[], [records[1]], [records[0], records[1], records[0]]] {
+  for supplied in [[], [records[0]], [records[0], records[1], records[0]]] {
     assert_true(
       @model.read_model_slot_replay(observation, supplied, bundle, 3, 16384)
       is Err(@model.OutputIdentity),
     )
   }
-  let read = @model.read_model_slot_replay(
-    observation,
-    [records[1], records[0]],
-    bundle,
-    2,
-    16384,
-  ).unwrap()
-  let replay = restored_slots_start(read, rows~)
   assert_true(
-    fixture_finish(replay)
-    is Failed(
-      Model(
-        @model.InvocationEvidence(
-          @publication.RunEvidenceReferenceMismatch("model_slot_capture_cids"),
-        ),
-      ),
-      ..
-    ),
+    slot_observation_admit(Some([identities[0], identities[0]]))
+    is Err(@publication.RunEvidenceInvalidShape),
   )
-  assert_true(acquire_output(replay) is None)
-  assert_true(cleanup(replay).unwrap())
-  assert_true(@model.release_model_slot_replay(read))
+  for
+    supplied in [
+      None,
+      Some([]),
+      Some([identities[0]]),
+      Some([..identities, "sha256:" + "0".repeat(64)]),
+    ] {
+    assert_true(
+      @model.read_model_slot_replay(
+        slot_observation(supplied),
+        records,
+        bundle,
+        3,
+        16384,
+      )
+      is Err(@model.OutputIdentity),
+    )
+  }
+  let reversed = [records[1], records[0]]
+  let reversed_observation = slot_observation(
+    Some([identities[1], identities[0]]),
+  )
+  for
+    (selected, saved, expected) in [
+      (observation, reversed, "model_slot_capture_cids"),
+      (reversed_observation, records, "model_slot_capture_cids"),
+      (reversed_observation, reversed, "model_slot_capture.slot_cid"),
+    ] {
+    let read = @model.read_model_slot_replay(selected, saved, bundle, 2, 16384).unwrap()
+    let replay = restored_slots_start(read, rows~)
+    guard fixture_finish(replay)
+      is Failed(
+        Model(
+          @model.InvocationEvidence(
+            @publication.RunEvidenceReferenceMismatch(field),
+          ),
+        ),
+        ..
+      ) else {
+      abort("saved replay must report the mismatched reference")
+    }
+    assert_eq(field, expected)
+    assert_true(acquire_output(replay) is None)
+    assert_true(cleanup(replay).unwrap())
+    assert_true(@model.release_model_slot_replay(read))
+  }
   let read = restored_slots_read(bundle, records)
   let changed = restored_slots_start(
     read,
@@ -278,13 +388,32 @@ test "saved inventory rejects omission reorder mutation and changed input" {
   let supplied = records.copy()
   let read = restored_slots_read(bundle, supplied)
   let replay = restored_slots_start(read, rows~)
+  assert_true(@model.release_model_slot_replay(read))
+  // Read the first exact saved success and enter its response conversion
+  // before removing the pending second record from the same caller array.
+  for _ in 0..<2000 {
+    if restoring(replay) {
+      break
+    }
+    assert_true(advance(replay, 1).unwrap() is Continue(_))
+  }
+  assert_true(restoring(replay))
   supplied.pop() |> ignore
   assert_true(
-    fixture_finish(replay) is Failed(Model(@model.OutputIdentity), ..),
+    fixture_finish(replay, initial_work=replay.work)
+    is Failed(Model(@model.OutputIdentity), ..),
   )
   assert_true(acquire_output(replay) is None)
+  let outcomes = acquire_outcomes(replay).unwrap()
+  assert_false(@model.model_outcomes_accepted(outcomes))
+  assert_eq(@model.model_outcomes_count(outcomes), Some(1))
+  assert_eq(@model.model_outcomes_outcome(outcomes, 0), Some("ok"))
+  assert_true(@model.model_outcomes_outcome(outcomes, 1) is None)
+  assert_false(cleanup(replay).unwrap())
+  assert_true(@model.release_model_outcomes(outcomes))
   assert_true(cleanup(replay).unwrap())
-  assert_true(@model.release_model_slot_replay(read))
+  assert_eq(records.length(), 2)
+  assert_eq(supplied.length(), 1)
   assert_true(@publication.release_model_capture_bundle_read(bundle))
   assert_eq(calls.val, 2)
 }
