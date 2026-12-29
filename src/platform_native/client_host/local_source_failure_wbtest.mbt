@@ -136,6 +136,16 @@ test "Source execution retains an input row refusal without treating an unknown 
             LocalExecution(Driver(Configuration(cause))),
             LocalExecution(Driver(Execution(Compute(cause)))),
           ] : Array[NativeClientSourceWorkIssue]) {
+        guard issue is LocalExecution(execution) else {
+          fail("missing local execution")
+        }
+        let saved = original_values_terminal_failure(Execution(execution)).diagnostic()
+        if row is LogicalRows(InputRowLimit) {
+          let (code, message) = native_local_compute_row_limit_diagnostic()
+          assert_eq(saved, (Some(code), Some(message)))
+        } else {
+          assert_true(saved.0 is None)
+        }
         let actual = original_source_compute_refusal(issue).map(failure => {
           failure.diagnostic()
         })

@@ -782,6 +782,11 @@ fn original_values_terminal_failure(
   guard failure is Execution(Driver(issue)) else {
     return UnpublishedValues(None)
   }
+  // A logical input count identifies the exhausted resource. The generic
+  // RowLimit below can also describe a workspace or control limit.
+  if driver_row_limit(issue) is Some(LogicalRows(InputRowLimit)) {
+    return ValuesCapacityExceeded(native_local_compute_row_limit_diagnostic().1)
+  }
   match issue {
     Configuration(@connector.Execution(@execution.InputLimit)) =>
       return UnpublishedValues(@local_driver.local_managed_failure_cause(issue))

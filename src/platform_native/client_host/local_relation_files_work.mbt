@@ -1097,11 +1097,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
 }
 
 ///|
-fn source_compute_row_limit(cause : @connector.FixedComputeIssue) -> Bool {
+fn source_compute_row_limit(
+  cause : @connector.FixedComputeIssue,
+) -> @execution.RowIssue? {
   match cause {
-    Execution(Rows(_, row)) | Guard(Execution(Rows(_, row))) =>
-      @execution.row_failure_is_row_limit(row)
-    _ => false
+    Execution(Rows(_, row)) | Guard(Execution(Rows(_, row))) if @execution.row_failure_is_row_limit(
+        row,
+      ) => Some(row)
+    _ => None
   }
 }
 
@@ -1109,10 +1112,17 @@ fn source_compute_row_limit(cause : @connector.FixedComputeIssue) -> Bool {
 pub fn native_local_driver_row_limit(
   issue : @local_driver.LocalDispatchIssue,
 ) -> Bool {
+  driver_row_limit(issue) is Some(_)
+}
+
+///|
+fn driver_row_limit(
+  issue : @local_driver.LocalDispatchIssue,
+) -> @execution.RowIssue? {
   match issue {
     Configuration(cause) | Execution(@strategy.Compute(cause)) =>
       source_compute_row_limit(cause)
-    _ => false
+    _ => None
   }
 }
 

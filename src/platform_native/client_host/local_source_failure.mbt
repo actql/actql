@@ -1487,7 +1487,8 @@ fn native_row_residual_failure(
     ResidualCapacity(refusal) => ResidualCapacity(refusal)
     Residual(Execution(Rows(_, LogicalRows(LiveValueLimit)))) =>
       ComputeCapacity("The Source residual exceeded its live value limit")
-    Residual(cause) if source_compute_row_limit(cause) => ComputeRowLimit
+    Residual(cause) if source_compute_row_limit(cause) is Some(_) =>
+      ComputeRowLimit
     Residual(Guard(InputRows | OutputRows) | CommonInputRows) => ComputeRowLimit
     Residual(
       Guard(
