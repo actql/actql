@@ -381,9 +381,9 @@ fn store_local_initial_resolution_signature_locked(
   }
   let charged = packet.length().to_int64() +
     candidate.map(bytes => bytes.length().to_int64()).unwrap_or(0L)
-  guard debit.scoped is Some((_, scoped)) else { return Err(CustodyLost) }
-  if charged > NATIVE_GRANT_RESERVATION_MIN_BYTES - scoped.bytes {
-    return Err(CapacityExceeded)
+  if host.grow_local_grant_debit_locked(debit, charged, operations)
+    is Err(issue) {
+    return Err(issue)
   }
   if candidate is Some(bytes) {
     match

@@ -766,9 +766,10 @@ grant/use, public-key identity and proof preimage. Missing or changed signature
 custody cannot be repaired from a Succeeded tag. The same transaction retains
 the complete Resolution emitted by the existing Checkpoint codec, authenticating
 its exact byte digest in that small signature record. The wire, signature packet
-and original grant spend the same existing 64 KiB per-Run grant bucket; no new
-capacity or physical holding is issued. Missing, changed or orphan wire rows
-refuse. Legacy signature-only records remain metadata and cannot be backfilled.
+and original grant share the Run's grant reservation. It starts at 64 KiB and
+grows to cover the actual encoded bytes within the existing installation-wide
+byte and object limits. Missing, changed or orphan wire rows refuse. Legacy
+signature-only records remain metadata and cannot be backfilled.
 The current original Reviewer binding can restore only that complete retained
 candidate, rechecking its original Credential expiry/revocation, actual paired
 subject and physical Reviewer signature. It neither chooses a new decision time
@@ -864,8 +865,10 @@ complete wire together with the finite original Host-purpose grant. Its small
 HMAC issue metadata binds the selected Sign resource and first issue sample;
 the existing 2048-byte issue packet bound is unchanged. The complete wrapper
 occupies a distinct immutable preparation row in the existing signing-candidate
-namespace and is counted in the same 64 KiB per-Run grant bucket. Inventory
-requires every such row and rejects orphan, missing or changed rows.
+namespace. Its encoded bytes share the same Run reservation, with the 64 KiB
+minimum and installation-wide limits applied in the transaction that retains
+the preparation. Inventory requires every such row and rejects orphan, missing
+or changed rows.
 
 Only after that preparation transaction returns does the same Host prepare its
 physical signing child. A separate confirmed transaction claims the fixed

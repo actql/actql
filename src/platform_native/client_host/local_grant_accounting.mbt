@@ -196,6 +196,36 @@ fn NativeLocalHostConnection::read_local_grant_balance(
 }
 
 ///|
+/// Both a debit and a replay must see the same accounting and physical row.
+fn NativeLocalHostConnection::read_scoped_local_grant_reservation(
+  self : Self,
+  scope : String,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[(Int64, NativeLocalGrantBalance)?, NativeClientRunJournalIssue] {
+  self
+  .read_local_grant_balance(scope, Some(operations.reads))
+  .bind(scoped => {
+    match
+      (
+        scoped,
+        read_client_journal_capacity(
+          self.database,
+          "client_local_grant_originals",
+          scope,
+          operations,
+        ),
+      ) {
+      (None, Err(@sqlite.NotFound)) => Ok(None)
+      (Some((_, balance)), Ok(value)) if value.reserved_bytes ==
+        balance.charged_bytes &&
+        value.reserved_objects == 1L => Ok(scoped)
+      (_, Err(issue)) if !(issue is @sqlite.NotFound) => Err(Physical(issue))
+      _ => Err(CustodyLost)
+    }
+  })
+}
+
+///|
 fn NativeLocalHostConnection::read_local_grant_debit_locked(
   self : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
@@ -227,47 +257,33 @@ fn NativeLocalHostConnection::read_local_grant_debit_locked(
     Ok(_) => return Err(CustodyLost)
     Err(issue) => return Err(Physical(issue))
   }
-  let scoped = match self.read_local_grant_balance(scope, reads) {
+  let scoped = match
+    self.read_scoped_local_grant_reservation(scope, operations) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match
-    (
-      scoped,
-      read_client_journal_capacity(
+  if scoped is Some((_, balance)) {
+    guard balance.originals <= total.1.originals &&
+      balance.companions <= total.1.companions &&
+      balance.bytes <= total.1.bytes else {
+      return Err(CustodyLost)
+    }
+    let limit = self.journal.max_records.to_int64()
+    match
+      reserve_client_journal_capacity(
         self.database,
         "client_local_grant_originals",
         scope,
+        balance.charged_bytes,
+        1L,
+        limit * NATIVE_GRANT_RESERVATION_MIN_BYTES,
+        limit,
         operations,
-      ),
-    ) {
-    (None, Err(@sqlite.NotFound)) => ()
-    (Some((_, balance)), Ok(value)) if value.reserved_bytes ==
-      balance.charged_bytes &&
-      value.reserved_objects == 1L &&
-      balance.originals <= total.1.originals &&
-      balance.companions <= total.1.companions &&
-      balance.bytes <= total.1.bytes => {
-      let limit = self.journal.max_records.to_int64()
-      match
-        reserve_client_journal_capacity(
-          self.database,
-          "client_local_grant_originals",
-          scope,
-          balance.charged_bytes,
-          1L,
-          limit * NATIVE_GRANT_RESERVATION_MIN_BYTES,
-          limit,
-          operations,
-        ) {
-        Ok(false) => ()
-        Ok(true) => return Err(CustodyLost)
-        Err(issue) => return Err(Physical(issue))
-      }
+      ) {
+      Ok(false) => ()
+      Ok(true) => return Err(CustodyLost)
+      Err(issue) => return Err(Physical(issue))
     }
-    (_, Err(issue)) if !(issue is @sqlite.NotFound) =>
-      return Err(Physical(issue))
-    _ => return Err(CustodyLost)
   }
   Ok({ scope, scoped, total, })
 }
@@ -292,6 +308,47 @@ fn NativeLocalHostConnection::read_existing_local_grant_debit_locked(
     return Err(CustodyLost)
   }
   Ok(debit)
+}
+
+///|
+// Grant preparation and signing results occupy the same physical reservation.
+// Grow only its measured byte deficit in the caller's existing transaction.
+fn NativeLocalHostConnection::grow_local_grant_debit_locked(
+  self : Self,
+  debit : NativeLocalGrantDebit,
+  appended_bytes : Int64,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard self.journal.transaction_active && !self.journal.fenced else {
+    return Err(Fenced)
+  }
+  let bytes = debit.scoped.map(entry => entry.1.bytes).unwrap_or(0L)
+  guard @execution.checked_preparation_add_product(bytes, appended_bytes, 1L)
+    is Some(next_bytes) else {
+    return Err(CapacityExceeded)
+  }
+  let previous = native_grant_reservation_bytes(bytes)
+  let needed = native_grant_reservation_bytes(next_bytes) - previous
+  if needed == 0L {
+    return Ok(())
+  }
+  let max_objects = self.journal.max_records.to_int64()
+  match
+    (operations.grow_capacity)(
+      false,
+      "client_local_grant_originals",
+      debit.scope,
+      { reserved_bytes: previous, reserved_objects: 1L, },
+      needed,
+      0L,
+      max_objects * NATIVE_GRANT_RESERVATION_MIN_BYTES,
+      max_objects,
+    ) {
+    Ok(_) => Ok(())
+    Err(@sqlite.CapacityExceeded) => Err(CapacityExceeded)
+    Err(@sqlite.Collision) => Err(CustodyLost)
+    Err(issue) => Err(Physical(issue))
+  }
 }
 
 ///|

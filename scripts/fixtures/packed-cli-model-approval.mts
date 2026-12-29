@@ -505,6 +505,22 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const beforeColdStatus = sqliteSnapshot();
   const records = beforeColdStatus.find(table => table.name === 'actql_records');
   assert(records);
+  if (twice && siteInput === 'site' && completion === 'review') {
+    const capacity = beforeColdStatus.find(table => table.name === 'actql_capacity');
+    assert(capacity);
+    const grant = capacity.rows.filter(row => row.namespace === 'client_local_grant_originals');
+    assert.equal(grant.length, 1);
+    assert.equal(grant[0].reserved_objects, 1n);
+    const accounted = new Set(['client_local_grant_originals', 'client_local_preparation_target_originals',
+      'client_local_host_attestation_prepared_originals', 'client_local_signing_candidate_originals',
+      'client_local_signing_result_originals']);
+    const retained = records.rows.reduce((bytes, row) => {
+      if (typeof row.namespace !== 'string' || !accounted.has(row.namespace)) return bytes;
+      assert(row.body instanceof Uint8Array);
+      return bytes + BigInt(row.body.byteLength);
+    }, 0n);
+    assert.equal(grant[0].reserved_bytes, retained > 65_536n ? retained : 65_536n);
+  }
   assert.equal(records.rows.filter(row => row.namespace === 'delivery_record_head').length, 0,
     'Approval observes availability without starting Result delivery');
   const cold = await withoutPhysicalInputs('cold-status', ['status', state.run_id, '--json']);

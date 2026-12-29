@@ -26,26 +26,39 @@ fn NativeLocalJournalCapture::initial_checkpoint_signing_time(
   self
   .with_original_journal_queries((host, queries) => {
     let operations = queries.operation_access()
-    let original = operations.reads
-    let reads : NativeClientJournalReadAccess = {
-      ..original,
-      read: (table, key) => {
-        match table {
-          "client_local_grant_originals"
-          | "client_local_signing_result_originals"
-          | "client_local_signing_candidate_originals"
-          | "client_local_host_attestation_prepared_originals" =>
-            (original.read_bounded)(
-              table,
-              key,
-              NATIVE_GRANT_RESERVATION_MIN_BYTES,
-            )
-          _ => (original.read)(table, key)
-        }
-      },
-    }
-    let operations = { ..operations, reads, }
-    queries.with_original_journal_snapshot(reads, () => {
+    queries.with_original_journal_snapshot(operations.reads, () => {
+      let original = operations.reads
+      let scope = @host.client_request_scope_cid(request)
+      let balance = match
+        host.read_scoped_local_grant_reservation(scope, operations) {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(issue))
+      }
+      let wire_max = native_checkpoint_limits().max_wire_bytes.to_int64()
+      let maximum = match balance {
+        Some((_, saved)) => Int64::min(saved.charged_bytes, wire_max)
+        None => wire_max
+      }
+      let reads : NativeClientJournalReadAccess = {
+        ..original,
+        read: (table, key) => {
+          match table {
+            "client_local_grant_originals"
+            | "client_local_signing_result_originals"
+            | "client_local_signing_candidate_originals"
+            | "client_local_host_attestation_prepared_originals" => {
+              let row = (original.read_bounded)(table, key, maximum)
+              if balance is None && row is Ok(_) {
+                Err(@sqlite.Collision)
+              } else {
+                row
+              }
+            }
+            _ => (original.read)(table, key)
+          }
+        },
+      }
+      let operations = { ..operations, reads, }
       let read = fn(step) {
         host.read_initial_checkpoint_signing_step_locked(
           request, artifact, subject, step, operations,

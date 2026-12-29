@@ -75,6 +75,87 @@ test "initial original signature and exact terminal outcome share one confirmed 
 
 ///|
 #cfg(target="native")
+test "signing companions grow the same original grant to the installation byte limit" {
+  let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
+    "initial-signature-grant-growth",
+  )
+  let host = key.original.host
+  let crypto = host.epoch.crypto
+  let operations = standalone_journal_access(host.database)
+  let bucket = "client_local_grant_originals"
+  let original_bytes = local_grant_original_packet(original)
+    .unwrap()
+    .length()
+    .to_int64()
+  let initial = host.database.capacity_usage(bucket).unwrap()
+  assert_eq(initial.reserved_objects, 1L)
+  assert_eq(initial.reserved_bytes, NATIVE_GRANT_RESERVATION_MIN_BYTES)
+  let ceiling = host.journal.max_records.to_int64() *
+    NATIVE_GRANT_RESERVATION_MIN_BYTES
+  let probe = fn(
+    additional : Int64,
+  ) -> Result[Unit, NativeClientRunJournalIssue] {
+    host.journal.transaction(() => {
+      let debit = host
+        .read_existing_local_grant_debit_locked(
+          original, original_bytes, operations,
+        )
+        .unwrap()
+      host
+      .grow_local_grant_debit_locked(debit, additional, operations)
+      .bind(_ => {
+        let measured = host.database.capacity_usage(bucket).unwrap()
+        guard measured.reserved_bytes == ceiling &&
+          measured.reserved_objects == initial.reserved_objects else {
+          return Err(CustodyLost)
+        }
+        // Only the sizing boundary is being probed. There are no companion
+        // records for this quote, so the original reservation must roll back.
+        Err(ChangedIntent)
+      })
+    })
+  }
+  let existing = local_grant_test_usage(host, original).unwrap().1
+  assert_true(probe(ceiling - existing) is Err(ChangedIntent))
+  assert_true(probe(ceiling - existing + 1L) is Err(CapacityExceeded))
+  let returned = host.database.capacity_usage(bucket).unwrap()
+  assert_eq(returned.reserved_objects, initial.reserved_objects)
+  assert_eq(returned.reserved_bytes, initial.reserved_bytes)
+  assert_true(
+    host.database.read(
+      "client_local_signing_result_originals",
+      original.operation_cid,
+    )
+    is Err(@sqlite.NotFound),
+  )
+  assert_eq(local_grant_test_usage(host, original).unwrap().1, existing)
+  host.journal
+  .transaction(() => {
+    store_local_initial_resolution_signature_locked(
+      host,
+      original,
+      signing_use,
+      signature,
+      operations~,
+    )
+  })
+  .unwrap()
+  assert_eq(
+    host.journal
+    .transaction(() => {
+      local_initial_resolution_signature_locked(host, original, signing_use)
+    })
+    .unwrap(),
+    signature,
+  )
+  assert_true(physical.sign_once() is Err(@crypto.Signing(_)))
+  physical.close_checked().unwrap()
+  host.close().unwrap()
+  crypto.close_checked().unwrap()
+}
+
+///|
+#cfg(target="native")
 test "initial signature storage rolls back a foreign use and rejects a changed authenticated packet" {
   let (key, original, signing_use, physical, signature) = initial_resolution_physical_fixture(
     "initial-signature-foreign",
