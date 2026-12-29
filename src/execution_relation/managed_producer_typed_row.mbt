@@ -146,27 +146,20 @@ fn managed_dense_transfer_bytes(receipt : ManagedOutputValueReceipt) -> Int64? {
 }
 
 ///|
-fn managed_typed_row_construction_bytes(
-  width : Int32,
-  reference_arrays : Int64,
-  reference_entries : Int64,
-  retained_text : Int64,
-) -> Int64? {
-  guard preparation_array_representation(
-      3L + reference_arrays,
-      3L * width.to_int64() + reference_entries,
-      true,
-    )
-    is Some(arrays) &&
-    preparation_representation_cost({
-      ..arrays,
-      record_headers: arrays.record_headers + 2L * width.to_int64(),
-      reference_slots: arrays.reference_slots + 3L * width.to_int64(),
-    })
-    is Some(cells) else {
+// The bound transfer already owns the schema, receipt and measuring cursor.
+// The new view owns an empty presence array, AdmittedOutputRows (seven
+// references), its measure (usage, depth, funding), two Some wrappers and
+// the imported funding tag with the original byte count.
+fn managed_shared_view_bytes() -> Int64? {
+  guard preparation_array_representation(1L, 0L, false) is Some(empty) else {
     return None
   }
-  execution_capacity_inventory_add(cells, DecodedTextBytes, retained_text, 1)
+  preparation_representation_cost({
+    ..empty,
+    record_headers: empty.record_headers + 5L,
+    reference_slots: empty.reference_slots + 11L,
+    scalar_words: empty.scalar_words + 5L,
+  })
 }
 
 ///|
@@ -175,7 +168,7 @@ fn managed_typed_row_construction_bytes(
 pub fn[T] share_managed_producer_typed_rows(
   bridge : ManagedProducerBridge[T],
   current : () -> Bool,
-  fund : (Int32, ValueUsage, Int64, Int32, Int64, Int64) -> Bool,
+  fund : (Int32, ValueUsage, Int64, Int64) -> Bool,
 ) -> Result[Bool, ManagedProducerBridgeIssue] {
   guard bridge.typed_rows is Some(plan) &&
     plan.positions is None &&
@@ -226,11 +219,19 @@ pub fn[T] share_managed_producer_typed_rows(
       width,
       Int32::min(plan.limits.max_bytes, plan.limits.max_text_bytes),
     )
-    is Some(max_wire) &&
+    is Some(_) &&
     receipt.storage_bytes is Some(backing) &&
-    managed_typed_row_construction_bytes(width, 0L, 0L, max_wire.to_int64())
-    is Some(scratch) &&
+    managed_shared_view_bytes() is Some(view_bytes) &&
     managed_dense_transfer_bytes(receipt) is Some(transfer_bytes) else {
+    return Ok(false)
+  }
+  // A compact external representation need not cover the dense in-memory
+  // rows. In that case the receiver must fund its own measured copy.
+  guard managed_completed_output_storage_bytes(bridge.input.output)
+    is Some(held) else {
+    return Err(Unavailable)
+  }
+  if held < backing {
     return Ok(false)
   }
   if !current() ||
@@ -238,7 +239,7 @@ pub fn[T] share_managed_producer_typed_rows(
     !completed_output_available(original) {
     return Err(Unavailable)
   }
-  if !fund(rows, usage, backing, max_wire, scratch, transfer_bytes) {
+  if !fund(rows, usage, view_bytes, transfer_bytes) {
     return Err(Admission(CaptureLimit))
   }
   if !current() ||

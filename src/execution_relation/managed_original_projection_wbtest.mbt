@@ -697,36 +697,47 @@ test "shared typed backing preserves independent accounting and cleanup" {
     _ : Unit,
   ) => Some(rows)).unwrap()
   let original = complete_trusted_output(port, ()).unwrap()
-  let values = managed_projection_stream(owner, original)
-  let retention = prepare_managed_output_retention_port(values, receipt => {
-    Some((receipt, 7, 128L, () => true))
-  }).unwrap()
-  for row in 0..<2 {
-    append_completed_projection_managed_values(values, original, row).unwrap()
+  let issue_output = fn(short : Int64) {
+    let values = managed_projection_stream(owner, original)
+    let retention = prepare_managed_output_retention_port(values, receipt => {
+      Some(
+        (
+          receipt,
+          7,
+          managed_output_value_storage_bytes(receipt).unwrap() - short,
+          () => true,
+        ),
+      )
+    }).unwrap()
+    for row in 0..<2 {
+      append_completed_projection_managed_values(values, original, row).unwrap()
+    }
+    let receipt = finish_managed_output_values(values).unwrap()
+    // The funded flat lane omits the empty per-row reference lists.
+    // This unbudgeted Number fixture builds them before sealing.
+    receipt.reference_rows.clear()
+    let material = retain_managed_output(retention, receipt).unwrap()
+    let port = prepare_managed_completion_port(
+      selected_managed_execution_profile(),
+      preparation,
+      Step(0),
+      1000,
+      10000,
+      (_ : Unit) => Some(material),
+    ).unwrap()
+    complete_managed_output(port, ()).unwrap()
   }
-  let receipt = finish_managed_output_values(values).unwrap()
-  // The funded flat lane omits the empty per-row reference lists.
-  // This unbudgeted Number fixture builds them before sealing.
-  receipt.reference_rows.clear()
-  let material = retain_managed_output(retention, receipt).unwrap()
-  let port = prepare_managed_completion_port(
-    selected_managed_execution_profile(),
-    preparation,
-    Step(0),
-    1000,
-    10000,
-    (_ : Unit) => Some(material),
-  ).unwrap()
-  let output = complete_managed_output(port, ()).unwrap()
+  let output = issue_output(0L)
   let receiver = typed_receiver(
     owner,
     "[{\"select\":[\"a\",\"b\"]}]",
     target=Step(0),
   )
-  let input = prepare_managed_producer_read(
-    receiver, 0, owner, output, 1000, 10000,
-  ).unwrap()
-  let prepare = fn(limits) {
+  let prepare_for = fn(output, limits) {
+    let input = prepare_managed_producer_read(
+      receiver, 0, owner, output, 1000, 10000,
+    ).unwrap()
+
     let bridge = prepare_managed_producer_bridge(
       input,
       2,
@@ -742,6 +753,15 @@ test "shared typed backing preserves independent accounting and cleanup" {
   }
 
   let limits = retained_row_test_limits()
+  let prepare = limits => prepare_for(output, limits)
+  let underfunded = prepare_for(issue_output(1L), limits)
+  assert_false(
+    share_managed_producer_typed_rows(underfunded, () => true, (_, _, _, _) => {
+      abort("an uncovered backing cannot be borrowed")
+    }).unwrap(),
+  )
+  assert_eq(underfunded.imported_rows, 0)
+  assert_true(advance_close_managed_producer_bridge(underfunded, 1))
   let legacy = prepare(limits)
   let mut transfer_bytes = 0L
   for row in 0..<2 {
@@ -759,12 +779,22 @@ test "shared typed backing preserves independent accounting and cleanup" {
     fail("expected the copied rows to fund their exact backing")
   }
   let backing_bytes = bytes
-  let paid = fn(count, usage, bytes, max_wire, scratch, transfer) {
+  assert_eq(managed_completed_output_storage_bytes(output), Some(backing_bytes))
+  assert_true(
+    managed_output_value_row_wire_bound(
+      output.material.receipt,
+      None,
+      2,
+      limits.max_bytes,
+    ).unwrap() >=
+    13,
+  )
+  // The receiver pays the same descriptor even for a tiny original whose
+  // calibrated DATA cost differs between the JS and Native targets.
+  let paid = fn(count, usage, view, transfer) {
     count == 2 &&
     usage == legacy_usage &&
-    bytes == backing_bytes &&
-    max_wire >= 13 &&
-    scratch > 0L &&
+    view == 328L &&
     transfer == transfer_bytes &&
     transfer == 26L
   }
@@ -787,8 +817,8 @@ test "shared typed backing preserves independent accounting and cleanup" {
 
   let rejected = prepare(limits)
   assert_true(
-    share_managed_producer_typed_rows(rejected, () => true, (_, _, _, _, _, _) => {
-      false
+    share_managed_producer_typed_rows(rejected, () => true, (_, _, view, _) => {
+      view <= 327L
     })
     is Err(Admission(CaptureLimit)),
   )
@@ -800,14 +830,7 @@ test "shared typed backing preserves independent accounting and cleanup" {
   let revoked = prepare(limits)
   let current = Ref(true)
   assert_true(
-    share_managed_producer_typed_rows(revoked, () => current.val, (
-      _,
-      _,
-      _,
-      _,
-      _,
-      _,
-    ) => {
+    share_managed_producer_typed_rows(revoked, () => current.val, (_, _, _, _) => {
       current.val = false
       true
     })
@@ -822,7 +845,7 @@ test "shared typed backing preserves independent accounting and cleanup" {
 
   let stopped = prepare(limits)
   assert_true(
-    share_managed_producer_typed_rows(stopped, () => true, (_, _, _, _, _, _) => {
+    share_managed_producer_typed_rows(stopped, () => true, (_, _, _, _) => {
       close_managed_producer_bridge(stopped)
       true
     })
@@ -868,6 +891,11 @@ test "shared typed backing preserves independent accounting and cleanup" {
   assert_true(shared.admitted.buffer.rows.is_empty())
   let read = finish_managed_producer_bridge(shared, 1000, 10000).unwrap()
   let shared_rows = shared.rows.val.unwrap()
+  assert_true(
+    shared_rows.projection_measure
+    is Some({ funding: ProjectionImported(bytes), .. }) &&
+    bytes == backing_bytes,
+  )
   assert_true(physical_equal(shared_rows.rows, backing))
   assert_true(physical_equal(shared_rows.owner, shared.admitted.owner))
   assert_true(physical_equal(shared_rows.schema, shared.admitted.buffer.schema))

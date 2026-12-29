@@ -2073,27 +2073,17 @@ pub fn[T] start_local_managed_dispatch(
               let shared = @execution.share_managed_producer_typed_rows(
                 bridge,
                 current,
-                fn(rows, usage, backing, max_wire, scratch, transfer_bytes) {
+                fn(rows, usage, view_bytes, transfer_bytes) {
                   let limits = setup.imports
-                  // The retained fields are the complete observed prefix. One
-                  // bounded wire row above it covers the old in-flight text
-                  // and scratch quote at every prefix without reading the rows.
+                  // The running DAG edge keeps the producer holding live
+                  // through this read. Completion transfers an independent
+                  // output holding before the parent can be acknowledged.
                   guard rows <= limits.max_rows &&
                     usage.nodes <= limits.values.max_nodes &&
                     usage.text_bytes <= limits.values.max_text_bytes &&
-                    @local.local_import_next_typed_retention_extent(
-                      limits,
-                      rows.to_int64() - 1L,
-                      usage.nodes.to_int64(),
-                      usage.text_bytes.to_int64(),
-                      0L,
-                      max_wire.to_int64(),
-                      scratch,
-                    )
-                    is Some((_, _, _, reserved)) &&
                     @execution.checked_preparation_add_product(
                       import_extra.val,
-                      Int64::max(reserved, backing),
+                      view_bytes,
                       1L,
                     )
                     is Some(next) else {

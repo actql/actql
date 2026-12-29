@@ -2,7 +2,7 @@
 priv enum ProjectionStorageFunding {
   ProjectionUnfunded
   ProjectionOriginal(OutputWorkspaceOriginal)
-  // This backing is already measured by the consuming Task's typed import.
+  // The typed import measured either copied DATA or the original pinned rows.
   // The Result must independently reserve it before using the immutable rows.
   ProjectionImported(Int64)
 }
