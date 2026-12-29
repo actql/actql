@@ -18,19 +18,6 @@ pub(all) struct ClientJournalDebugObservation {
 }
 
 ///|
-fn ClientLocalSavedRunOriginal::debug_observation(
-  self : Self,
-) -> ClientJournalDebugObservation {
-  let (row, run) = self.run()
-  {
-    run,
-    revision: row.revision,
-    intent: self.snapshot.record.intent,
-    state: self.snapshot.state_original.map(state => state.original),
-  }
-}
-
-///|
 fn ClientJournalDebugObservation::superseded(self : Self) -> Bool {
   guard self.state is Some(state) else { return false }
   @checkpoint.run_outcome_terminal(state.status) ||
@@ -68,44 +55,6 @@ pub fn ClientJournalDebugObservation::unstarted_entry(
     return None
   }
   Some(park)
-}
-
-///|
-fn combined_debug_run_successor(
-  saved : ClientLocalSavedRunOriginal,
-  row : ClientJournalPhysicalRow,
-  changed : ClientRunJournalEncoding,
-  fund_run : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[
-  ClientJournalPhysicalExactReplacement,
-  ClientCombinedDebugResumeIssue,
-] {
-  let body = match
-    client_run_journal_row_body(
-      changed,
-      local_run_policy_originals=Some(saved.run_policy_wire),
-      run_observation_originals=Some(saved.run_observation_wire),
-      before_construction=Some(fund_run),
-    ) {
-    Ok(body) if body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => body
-    Ok(_) => return Err(CombinedDebugResumeEncoding(CapacityExceeded))
-    Err(issue) => return Err(CombinedDebugResumeEncoding(issue))
-  }
-  Ok({
-    original: { namespace_name: "client_runs", row, },
-    revision: row.revision + 1L,
-    body,
-  })
-}
-
-///|
-fn combined_debug_submission_guard(
-  saved : ClientLocalSavedRunOriginal,
-) -> ClientJournalPhysicalExactRow {
-  {
-    namespace_name: "client_submitted_intents",
-    row: client_saved_submission_row(saved.snapshot),
-  }
 }
 
 ///|
@@ -194,17 +143,6 @@ pub fn ClientJournalDebugObservation::select_park(
 }
 
 ///|
-/// Observe only a current and unexpired park on the exact authorized Run.
-pub fn read_client_combined_debug_park(
-  saved : ClientLocalSavedRunOriginal,
-  observed_at : String,
-  current : () -> Bool,
-  refuse_expired~ : Bool = false,
-) -> Result[(Int32, ClientDebugPark)?, ClientCombinedDebugResumeIssue] {
-  saved.debug_observation().read_park(observed_at, current, refuse_expired~)
-}
-
-///|
 pub fn ClientJournalDebugObservation::read_park(
   self : Self,
   observed_at : String,
@@ -235,30 +173,6 @@ pub fn ClientJournalDebugObservation::read_park(
   } else {
     Ok(None)
   }
-}
-
-///|
-/// Project the authorized park using the existing Inspect envelope. The
-/// continuation owner, not the persisted bytes, decides resume availability.
-pub fn inspect_client_combined_debug_park(
-  saved : ClientLocalSavedRunOriginal,
-  observe_clock : () -> Int64,
-  clock_floor : () -> Int64,
-  current : () -> Bool,
-  fund : (Int32, Int32, Int32) -> Bool,
-  can_resume~ : Bool = false,
-  live_task~ : Bool = false,
-) -> Result[String?, ClientCombinedDebugResumeIssue] {
-  saved
-  .debug_observation()
-  .inspect_park(observe_clock, clock_floor, current, fund, during_task => {
-    can_resume &&
-    (if during_task {
-      live_task
-    } else {
-      client_local_saved_debug_entry_resume(saved) is Some(_)
-    })
-  })
 }
 
 ///|
@@ -307,65 +221,6 @@ pub fn ClientJournalDebugObservation::inspect_park(
   }
   guard current() else { return Err(CombinedDebugResumeDenied) }
   Ok(Some(wire))
-}
-
-///|
-/// Persist the currently owned boundary and its original lookup deadline.
-/// The exact originals are checked by the same Journal Write that parks.
-pub fn prepare_client_combined_debug_park(
-  saved : ClientLocalSavedRunOriginal,
-  deadline : ClientJournalPhysicalRow,
-  boundary : ClientCombinedDebugBoundary,
-  observed_at : String,
-  expected_revision : Int32,
-  current : () -> Bool,
-  fund_run : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[
-  (ClientJournalPhysicalWritePlan, ClientDebugPark),
-  ClientCombinedDebugResumeIssue,
-] {
-  guard current() else { return Err(CombinedDebugResumeDenied) }
-  let (row, run) = saved.run()
-  guard row.key == client_request_scope_cid(run.request) &&
-    row.revision == expected_revision.to_int64() else {
-    return Err(CombinedDebugResumeChanged)
-  }
-  let park = match
-    saved
-    .debug_observation()
-    .select_park(
-      saved.snapshot.record.reference,
-      deadline,
-      boundary,
-      observed_at,
-    ) {
-    Ok(park) => park
-    Err(issue) => return Err(issue)
-  }
-  let replacement = match
-    combined_debug_run_successor(
-      saved,
-      row,
-      { ..run, debug_park: Some(park), },
-      fund_run,
-    ) {
-    Ok(replacement) => replacement
-    Err(issue) => return Err(issue)
-  }
-  guard current() else { return Err(CombinedDebugResumeDenied) }
-  let plan = {
-    guards: [
-      replacement.original,
-      combined_debug_submission_guard(saved),
-      {
-        namespace_name: CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
-        row: deadline,
-      },
-    ],
-    mutations: [],
-    exact_replacement: Some(replacement),
-  }
-  Ok((plan, park))
 }
 
 ///|
@@ -455,118 +310,4 @@ pub fn ClientJournalDebugObservation::resume_receipt(
     Err(issue) => return Err(CombinedDebugResumeEncoding(issue))
   }
   Ok(receipt_write)
-}
-
-///|
-/// Prepare one acceptance Write under the existing physical owner. The plan
-/// consumes the park and inserts its receipt together. A caller may start
-/// the continuation only after it has acknowledged this exact Write.
-/// The caller holds the funded command and receipt construction workspace.
-pub fn prepare_client_combined_debug_resume(
-  saved : ClientLocalSavedRunOriginal,
-  command : @publication.RunEvidenceValue,
-  accepted_at : String,
-  current : () -> Bool,
-  fund_run : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[
-  (ClientJournalPhysicalWritePlan, ClientCombinedDebugAcceptedEntry?),
-  ClientCombinedDebugResumeIssue,
-] {
-  let receipt_write = match
-    saved.debug_observation().resume_receipt(command, accepted_at, current) {
-    Ok(write) => write
-    Err(issue) => return Err(issue)
-  }
-  let (row, run) = saved.run()
-  guard run.debug_park is Some(park) else {
-    return Err(CombinedDebugResumeChanged)
-  }
-  let replacement = match
-    combined_debug_run_successor(
-      saved,
-      row,
-      { ..run, debug_park: None, },
-      fund_run,
-    ) {
-    Ok(replacement) => replacement
-    Err(issue) => return Err(issue)
-  }
-  guard current() else { return Err(CombinedDebugResumeDenied) }
-  let plan : ClientJournalPhysicalWritePlan = {
-    guards: [replacement.original, combined_debug_submission_guard(saved)],
-    mutations: [receipt_write],
-    exact_replacement: Some(replacement),
-  }
-  let entry = if park.task is None {
-    Some({
-      run: replacement,
-      receipt: {
-        namespace_name: receipt_write.target.namespace_name,
-        row: {
-          key: receipt_write.target.key,
-          revision: 0L,
-          body: receipt_write.body,
-        },
-      },
-    })
-  } else {
-    None
-  }
-  Ok((plan, entry))
-}
-
-///|
-/// The accepted entry authorizes one physical start with its original
-/// dispatch. A resumed task already owns its physical start.
-struct ClientCombinedDebugAcceptedEntry {
-  run : ClientJournalPhysicalExactReplacement
-  receipt : ClientJournalPhysicalExactRow
-}
-
-///|
-fn ClientCombinedDebugAcceptedEntry::matches_dispatch(
-  self : Self,
-  dispatch : ClientJournalPhysicalRow,
-  reopened~ : Bool = false,
-) -> Bool {
-  if reopened {
-    let parked = self.run.original.row
-    return parked.key == dispatch.key &&
-      parked.revision == dispatch.revision &&
-      parked.body == dispatch.body &&
-      self.run.revision == parked.revision + 1L
-  }
-  self.run.original.row.key == dispatch.key &&
-  self.run.original.row.revision == dispatch.revision + 1L &&
-  self.run.revision == dispatch.revision + 2L &&
-  self.run.body == dispatch.body
-}
-
-///|
-/// Only an unstarted entry park can be rebuilt for a cold resume.
-pub fn client_local_saved_debug_entry_resume(
-  saved : ClientLocalSavedRunOriginal,
-) -> (
-  @publication.PublicationContract,
-  @publication.PublicationContract,
-  ClientDebugPark,
-  ClientSubmittedIntent,
-  ClientRequestIdentity,
-  String,
-)? {
-  let observed = saved.debug_observation()
-  guard observed.unstarted_entry() is Some(park) && saved.support() is None else {
-    return None
-  }
-  let run = observed.run
-  Some(
-    (
-      run.definition,
-      saved.policy.retention,
-      park,
-      saved.snapshot.record.intent,
-      run.request,
-      client_submission_reference_record_wire(saved.snapshot.record.reference),
-    ),
-  )
 }

@@ -5,8 +5,6 @@ struct ClientLocalSavedRunOriginal {
   snapshot : ClientSavedSubmissionSnapshot
   policy : ClientLocalRunPolicyOriginal
   original : ClientSavedRunOriginal
-  run_policy_wire : String
-  run_observation_wire : String
   checkpoint_status_original : @checkpoint.RunStateView?
   completed_effect_checkpoint : Bool
   checkpoint_outcome : (
@@ -48,7 +46,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
   custody_lost : E,
   fund_nested~ : ((Int32, Int32, Int32) -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedRunInspection[ClientLocalSavedRunOriginal, E], E] {
-  let (original, run_policy_wire, run_observation_wire, companion) = match
+  let (original, _, _, companion) = match
     inspect_client_saved_run_with_wires(
       reference,
       row,
@@ -333,8 +331,6 @@ pub fn[E] inspect_client_local_saved_run_reference(
           },
           policy,
           original,
-          run_policy_wire,
-          run_observation_wire,
           checkpoint_status_original,
           completed_effect_checkpoint: companion &&
           checkpoint is Some(value) &&

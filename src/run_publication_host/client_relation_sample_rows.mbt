@@ -101,6 +101,44 @@ pub fn decode_client_relation_sample_start(
 }
 
 ///|
+/// The checked driver's Sample start shares the physical claim's Write.
+/// A dispatch reservation alone cannot supply the start revision.
+pub fn client_relation_sample_start_write(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  intent : ClientSubmittedIntent,
+  revision : Int64,
+  control_admission_cid : String,
+  resolved_profile_cid : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> ClientJournalPhysicalMutation? {
+  guard revision > 0L &&
+    revision <= 2147483647L &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) &&
+    fund(SAMPLE_START_HEADER_BYTES + @utf8.encode(namespace_id).length(), 1, 1) &&
+    encode_client_relation_sample_start({
+      run_definition_cid: @publication.publication_contract_identity(definition),
+      authority_scope_cid: client_request_authority_scope_cid(request),
+      submitted_intent_cid: client_submitted_intent_cid(intent),
+      control_admission_cid,
+      resolved_profile_cid,
+      namespace_id,
+      start_revision: revision.to_int(),
+    })
+    is Some(body) else {
+    return None
+  }
+  Some({
+    target: {
+      namespace_name: CLIENT_RELATION_SAMPLE_STARTS,
+      key: client_request_scope_cid(request),
+    },
+    expected_revision: None,
+    body,
+  })
+}
+
+///|
 pub struct ClientRelationSampleStartFacts {
   original : ClientRelationSampleStart
   compiled_plan_cid : String

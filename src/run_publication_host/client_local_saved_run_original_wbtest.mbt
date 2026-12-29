@@ -186,14 +186,17 @@ fn verify_local_saved_run_original(
   let cold_original = observe(restored_rows).unwrap()
   let cold = restore(cold_original).unwrap()
   let same_reservation = reserve(cold)
-  let dispatch = observe_client_local_node_values_start_step(
-    same_reservation,
-    reference,
-    read_restored,
-    _ => Ok(()),
-    "foreign",
-  ).unwrap()
-  verify_combined_debug_write_plan(cold_original, dispatch, read_restored)
+  assert_true(
+    observe_client_local_node_values_start_step(
+      same_reservation,
+      reference,
+      read_restored,
+      _ => Ok(()),
+      "foreign",
+    )
+    is Ok(_),
+  )
+  verify_original_debug_observation(cold_original)
   assert_true(same_reservation.retained_reservation())
   let (_, unchanged_row, unchanged_body) = client_local_node_values_start_step_rows(
     same_reservation,

@@ -1,6 +1,6 @@
 ///|
 priv enum ClientLocalNodeRunCompanion {
-  Compiled(ClientCompiledRun)
+  Compiled
   Effect(ClientEffectRunMaterials)
 }
 
@@ -18,7 +18,6 @@ struct ClientLocalNodeValuesPendingStart {
   source_original : ClientJournalPhysicalExactRow?
   submission : ClientJournalPhysicalRow
   preparing_revision : Int64?
-  reopened_debug_park : ClientDebugPark?
   companion : ClientLocalNodeRunCompanion
 }
 
@@ -29,7 +28,6 @@ struct ClientLocalNodeValuesStartStep {
   retained_reservation : Bool
   before : ClientJournalPhysicalRow
   submission : ClientJournalPhysicalRow
-  debug_receipt : ClientJournalPhysicalExactRow?
   body : Bytes
 }
 
@@ -38,11 +36,6 @@ struct ClientLocalNodeValuesObservedStartStep {
   selected : ClientLocalNodeValuesStartStep
   row : ClientJournalPhysicalRow
   submission : ClientJournalPhysicalRow
-}
-
-///|
-pub fn ClientLocalNodeValuesObservedStartStep::revision(self : Self) -> Int64 {
-  self.row.revision
 }
 
 ///|
@@ -86,8 +79,7 @@ pub fn[E] read_client_local_node_values_pending_start(
     }),
     submission: original.preparing,
     preparing_revision: Some(original.preparing.revision),
-    reopened_debug_park: None,
-    companion: Compiled(original.compiled),
+    companion: Compiled,
   }
   read_node_values_start_submission(
     pending,
@@ -168,7 +160,7 @@ fn[E] confirm_no_saved_source_original(
 
 ///|
 fn ClientLocalNodeValuesPendingStart::is_restored_values(self : Self) -> Bool {
-  self.preparing_revision is None && self.companion is Compiled(_)
+  self.preparing_revision is None && self.companion is Compiled
 }
 
 ///|
@@ -187,22 +179,12 @@ pub fn[E] restore_client_local_node_values_start(
     ClientJournalEncodingIssue,
   ],
   custody_lost : E,
-  reopen_debug~ : Bool = false,
 ) -> Result[
   ClientLocalNodeValuesPendingStart,
   ClientLocalNodeValuesStartIssue[E],
 ] {
   let (row, original) = saved.run()
-  let (selection, reopened_debug_park) = if reopen_debug {
-    match client_local_saved_debug_entry_resume(saved) {
-      Some((_, values_retention, park, _, _, _)) =>
-        (Some((original.definition, Some(values_retention))), Some(park))
-      None => (None, None)
-    }
-  } else {
-    (client_local_saved_values_resume(saved), None)
-  }
-  guard selection is Some((_, saved_retention)) &&
+  guard client_local_saved_values_resume(saved) is Some((_, saved_retention)) &&
     client_request_identity_relation(request, original.request) is SameRequest &&
     @publication.publication_contract_identity(definition) ==
     @publication.publication_contract_identity(original.definition) &&
@@ -268,8 +250,7 @@ pub fn[E] restore_client_local_node_values_start(
     source_original: original_source,
     submission: snapshot.submission,
     preparing_revision: None,
-    reopened_debug_park,
-    companion: Compiled(compiled),
+    companion: Compiled,
   })
 }
 
@@ -476,7 +457,6 @@ pub fn[E] prepare_client_local_node_values_start_step(
   ],
   custody_lost : E,
   dispatch~ : ClientLocalNodeValuesObservedStartStep? = None,
-  debug_entry~ : ClientCombinedDebugAcceptedEntry? = None,
 ) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]] {
   if !current_authorization {
     return Err(Start(AuthorizationDenied))
@@ -491,33 +471,15 @@ pub fn[E] prepare_client_local_node_values_start_step(
     publication.body != pending.publication.body {
     return Err(ChangedOriginal)
   }
-  let debug = client_submitted_intent_execution_profile(original.intent)
-    is Debug
-  let (submission, revision, expected, debug_receipt) = match dispatch {
-    None if debug_entry is None =>
-      (pending.submission, pending.run.revision, pending.run.body, None)
-    None => return Err(ChangedOriginal)
+  let (submission, revision, expected) = match dispatch {
+    None => (pending.submission, pending.run.revision, pending.run.body)
     Some(observed) => {
-      if !physical_equal(observed.selected.pending, pending) ||
-        observed.selected.physical {
+      guard physical_equal(observed.selected.pending, pending) &&
+        !observed.selected.physical &&
+        client_submitted_intent_execution_profile(original.intent) != Debug else {
         return Err(ChangedOriginal)
       }
-      match debug_entry {
-        None if !debug =>
-          (observed.submission, observed.row.revision, observed.row.body, None)
-        Some(entry) if debug &&
-          entry.matches_dispatch(
-            observed.row,
-            reopened=pending.reopened_debug_park is Some(_),
-          ) =>
-          (
-            observed.submission,
-            entry.run.revision,
-            entry.run.body,
-            Some(entry.receipt),
-          )
-        _ => return Err(ChangedOriginal)
-      }
+      (observed.submission, observed.row.revision, observed.row.body)
     }
   }
   match
@@ -557,14 +519,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
     is Ok((record, Some(policy), Some(observation))) &&
     record.publication_binding == Some(publication.body) &&
     record.checkpoint is None &&
-    (
-      record.debug_park is None ||
-      (
-        dispatch is None &&
-        pending.reopened_debug_park is Some(park) &&
-        record.debug_park == Some(park)
-      )
-    ) &&
+    record.debug_park is None &&
     !record.cancellation_requested() &&
     !record.physical_start_claimed else {
     return Err(ChangedOriginal)
@@ -572,18 +527,6 @@ pub fn[E] prepare_client_local_node_values_start_step(
   let definition_cid = @publication.publication_contract_identity(
     original.definition,
   )
-  if dispatch is None && pending.reopened_debug_park is Some(_) {
-    guard record.dispatch_reserved else { return Err(ChangedOriginal) }
-    return Ok({
-      pending,
-      physical: false,
-      retained_reservation: true,
-      before,
-      submission,
-      debug_receipt: None,
-      body: before.body,
-    })
-  }
   let changed = if dispatch is None {
     match
       prepare_client_run_start(
@@ -602,7 +545,6 @@ pub fn[E] prepare_client_local_node_values_start_step(
           retained_reservation: true,
           before,
           submission,
-          debug_receipt: None,
           body: before.body,
         })
       Ok(ReconcileReservedDispatch) => return Err(ChangedOriginal)
@@ -641,7 +583,6 @@ pub fn[E] prepare_client_local_node_values_start_step(
         retained_reservation: false,
         before,
         submission,
-        debug_receipt,
         body,
       })
     }
@@ -667,77 +608,7 @@ pub fn client_local_node_values_start_step_rows(
   if first.source_original is Some(row) {
     guards.push(row)
   }
-  if value.debug_receipt is Some(row) {
-    guards.push(row)
-  }
   (guards, value.before, value.body)
-}
-
-///|
-/// The Sample start shares the physical Run claim's Write. The profile
-/// supplies its own checked compilation and original admission identities.
-pub fn client_local_node_values_sample_start(
-  value : ClientLocalNodeValuesStartStep,
-  compiled : ClientCompiledRun,
-  control_admission_cid : String,
-  resolved_profile_cid : String,
-  fund : (Int32, Int32, Int32) -> Bool,
-) -> ClientJournalPhysicalMutation? {
-  let pending = value.pending
-  let revision = value.before.revision + 1L
-  guard value.physical &&
-    value.debug_receipt is Some(_) &&
-    pending.companion is Compiled(original) &&
-    physical_equal(compiled, original) else {
-    return None
-  }
-  client_relation_sample_start_write(
-    pending.request,
-    pending.definition,
-    pending.intent,
-    revision,
-    control_admission_cid,
-    resolved_profile_cid,
-    fund,
-  )
-}
-
-///|
-/// Both Journal owners supply their checked driver and the physical claim's
-/// revision. No Sample can be attached to a mere dispatch reservation.
-pub fn client_relation_sample_start_write(
-  request : ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  intent : ClientSubmittedIntent,
-  revision : Int64,
-  control_admission_cid : String,
-  resolved_profile_cid : String,
-  fund : (Int32, Int32, Int32) -> Bool,
-) -> ClientJournalPhysicalMutation? {
-  guard revision > 0L &&
-    revision <= 2147483647L &&
-    @publication.run_definition_namespace(definition) is Some(namespace_id) &&
-    fund(SAMPLE_START_HEADER_BYTES + @utf8.encode(namespace_id).length(), 1, 1) &&
-    encode_client_relation_sample_start({
-      run_definition_cid: @publication.publication_contract_identity(definition),
-      authority_scope_cid: client_request_authority_scope_cid(request),
-      submitted_intent_cid: client_submitted_intent_cid(intent),
-      control_admission_cid,
-      resolved_profile_cid,
-      namespace_id,
-      start_revision: revision.to_int(),
-    })
-    is Some(body) else {
-    return None
-  }
-  Some({
-    target: {
-      namespace_name: CLIENT_RELATION_SAMPLE_STARTS,
-      key: client_request_scope_cid(request),
-    },
-    expected_revision: None,
-    body,
-  })
 }
 
 ///|
@@ -764,20 +635,6 @@ pub fn[E] observe_client_local_node_values_start_step(
   if client_submission_reference_record_wire(first.reference) !=
     client_submission_reference_record_wire(reference) {
     return Err(custody_lost)
-  }
-  if value.debug_receipt is Some({ namespace_name, row, }) {
-    match
-      confirm_node_values_exact_row(
-        read,
-        namespace_name,
-        row.key,
-        row.revision,
-        row.body,
-        custody_lost,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
   }
   read_node_values_start_original(
     first,
