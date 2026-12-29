@@ -5,6 +5,7 @@ import {copyFile, mkdir, readFile, readdir, realpath, writeFile} from 'node:fs/p
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {retainedResultInventory} from './native-local-journal-observation.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
@@ -93,9 +94,16 @@ const runtime = join(local, '_build/local-runtime');
 const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
 const connectorRoots = join(root, 'connector-table-hosts');
 await mkdir(connectorRoots, {mode: 0o700});
-for (const directory of [join(root, 'state'), ...['first', 'other', 'empty', 'http'].map(name => join(connectorRoots, name))]) {
+// Each process reads the same payload via rows, prefix, paused batches,
+// the sibling connection and a fresh connection.
+const valuesDirectory = join(root, 'state');
+const deliveriesPerProcess = 5;
+const initial = retainedResultInventory(1, [deliveriesPerProcess]);
+const restarted = retainedResultInventory(1, [2 * deliveriesPerProcess]);
+for (const directory of [valuesDirectory, ...['first', 'other', 'empty', 'http'].map(name => join(connectorRoots, name))]) {
   const configurationDirectory = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime,
-    artifact, directory, resultName: 'answer'});
+    artifact, directory, resultName: 'answer',
+    ...(directory === valuesDirectory ? {storeObjects: restarted.storeObjects} : {})});
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment});
 }
 for (const name of ['packed-connector-table.mjs', 'installed-connector-table-acceptance.mjs']) {
@@ -174,7 +182,9 @@ for (const phase of ['fresh', 'cold']) {
     mockResultProject, {...mockInferEnvironment, HOME: mockResultHome}).trimEnd());
 }
 console.log(run(process.execPath, ['acceptance.mjs', 'initial']).trimEnd());
+initial.check(valuesDirectory);
 console.log(run(process.execPath, ['acceptance.mjs', 'restart']).trimEnd());
+restarted.check(valuesDirectory);
 for (const fixture of ['sealed-result-replay.mjs', 'packed-sealed-result-replay.mjs']) {
   await copyFile(join(repository, 'scripts', 'fixtures', fixture), join(root, fixture));
 }

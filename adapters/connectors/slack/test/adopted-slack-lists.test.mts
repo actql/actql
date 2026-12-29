@@ -8,7 +8,7 @@ import {promisify} from 'node:util';
 import {connect} from '@actql/node';
 import type {RunReference, RunState} from '@actql/sdk';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {inspectNativeLocalJournal} from '../../../../scripts/native-local-journal-observation.mjs';
+import {retainedResultInventory} from '../../../../scripts/native-local-journal-observation.mjs';
 import {slackListTransportFixture} from './user-list-read.fixture.mjs';
 import {slackListAdoption, slackListResources as resources} from './adopted-slack-list.fixture.mjs';
 
@@ -50,20 +50,12 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
   };
   const directory = join(fixture.root, 'adopted');
   const adoption = await slackListAdoption(fixture, {directory});
-  // Each successful Run retains one payload and one evidence object per delivery.
-  const storeObjects = resources.length * (1 + 2);
-  function checkReservations(deliveries: number) {
-    const {capacity} = inspectNativeLocalJournal(join(directory, 'state', 'client.sqlite3'));
-    for (const [namespace, objects] of [['publication_payload', 1],
-      ['client_local_read_evidence', deliveries]] as const) {
-      assert.deepEqual(capacity.filter(row => row.namespace === namespace).map(row => row.reserved_objects),
-        resources.map(() => objects), namespace);
-    }
-  }
+  const warm = retainedResultInventory(resources.length, resources.map(() => 1));
+  const coldInventory = retainedResultInventory(resources.length, resources.map(() => 2));
   await adoptHttpsSiteForTest({directory, environment: adoption.environment,
     profile: adoption.profile, site: adoption.site, siteFile: adoption.siteFile,
     realization: 'row-source-acquired', sourceConnection: 'slack:workspace',
-    resources, results: ['rows'], storeObjects});
+    resources, results: ['rows'], storeObjects: coldInventory.storeObjects});
   const originals: {ref: RunReference; readRows: boolean; state: RunState; rows?: unknown}[] = [];
   const expected = {users: [{id: 'U1', name: 'member'}],
     channels: [{id: 'C1', name: 'channel'}], conversations: [{id: 'D1', name: null}]};
@@ -110,7 +102,7 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
     assert.equal(fixture.state.requests.length, start + 1);
   }
 
-  checkReservations(1);
+  warm.check(directory);
   const observedSends = fixture.state.requests.length;
   const observations = join(fixture.root, 'original-runs.json');
   await writeFile(observations, JSON.stringify(originals.map(({ref, readRows}) => ({ref, readRows}))), {flag: 'wx'});
@@ -131,5 +123,5 @@ test('adopted Slack lists share workspace observation and refuse a foreign works
     assert.deepEqual(retained.rows, original.rows);
   }
   assert.equal(fixture.state.requests.length, observedSends);
-  checkReservations(2);
+  coldInventory.check(directory);
 });

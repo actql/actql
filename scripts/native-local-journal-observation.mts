@@ -2,6 +2,7 @@
 // This observes existing custody; it never creates or repairs a journal.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 
 type OriginalRow = {namespace: string; record_key: string; revision: number; body: Uint8Array};
@@ -50,6 +51,21 @@ export function inspectNativeLocalJournal(path: ConstructorParameters<typeof Dat
       database.prepare('SELECT * FROM actql_capacity ORDER BY namespace, reservation_key').all(),
       database.prepare('SELECT * FROM actql_claims ORDER BY namespace, claim_key').all());
   } finally { database.close(); }
+}
+
+// Payloads are reserved individually. Delivery evidence grows a single
+// reservation per original Run, including prefix and interrupted attempts.
+export function retainedResultInventory(payloads: number, deliveriesPerRun: readonly number[]) {
+  return {
+    storeObjects: payloads + deliveriesPerRun.reduce((sum, count) => sum + count, 0),
+    check(directory: string) {
+      const {capacity} = inspectNativeLocalJournal(join(directory, 'state', 'client.sqlite3'));
+      const objects = (namespace: string) => capacity.filter(row => row.namespace === namespace)
+        .map(row => row.reserved_objects).sort();
+      assert.deepEqual(objects('publication_payload'), Array(payloads).fill(1));
+      assert.deepEqual(objects('client_local_read_evidence'), [...deliveriesPerRun].sort());
+    },
+  };
 }
 
 type Snapshot = ReturnType<typeof describeNativeLocalJournal>;
