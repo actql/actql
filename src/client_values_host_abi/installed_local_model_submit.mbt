@@ -30,12 +30,11 @@ fn InstalledLocalSubmission::prepare_original_model_request(
   let approval = if mock {
     Ok(None)
   } else {
-    let project_selection = self.file.selected_project_model_source(source)
     journal
     .adopted_sdk_model_submission_approval_in_original_read(
-      self.file.model_approval_environment(source, environment),
-      source is Some(_) && project_selection is None,
-      project_selection~,
+      self.file,
+      source,
+      environment,
     )
     .map(value => Some(value))
     .map_err(issue => ModelApproval(issue))

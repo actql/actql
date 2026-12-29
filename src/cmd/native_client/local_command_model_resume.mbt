@@ -327,6 +327,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   let retain_work = fn(work : @local_host.NativeClientMockModelWork) {
     business.model_work.push(work)
   }
+  let selected_site : Ref[@local_host.NativeLocalSiteSources?] = Ref(None)
   let file_admission = fn(
     request : @local_host.NativeOriginalModelResumeRequest[
       LocalCommandBusinessInput,
@@ -335,50 +336,6 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     retain_reads : (@local_host.NativeLocalModelReadOwnership) -> Unit,
     retain_managed : (@local_values.ClientInstalledManagedRun) -> Unit,
   ) {
-    let site = if configuration.sources.https_site() is Some(_) &&
-      @run_host.client_compiled_run_serialization(recovery.plan.compiled)
-      is Some(_) {
-      let environment = local_resume_environment(capture, configuration) catch {
-        ClientStop(message) => return Err(CommandApplication(message))
-      }
-      let context = match
-        capture.adopted_operator_https_source_in_original_read(
-          configuration.sources,
-          principal,
-          environment,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(CommandAdoption(issue))
-      }
-      match context {
-        None => None
-        Some(original) => {
-          let registered = local_command_registered_effect_check(
-            Some(capture),
-            settings,
-            environment,
-            preparing=configuration.adopted_sdk().map(value => value.policy),
-            runtime=Some(runtime),
-          ) catch {
-            ClientStop(message) => return Err(CommandApplication(message))
-          }
-          let sources = match
-            capture.prepare_shared_http_sources_in_original_read(
-              original,
-              Checked(registered),
-            ) {
-            Ok(value) => value
-            Err(issue) => return Err(CommandAdoption(issue))
-          }
-          match self.prepare_http_source_ports(capture, runtime, sources) {
-            Ok(value) => value
-            Err(issue) => return Err(CommandAdoption(issue))
-          }
-        }
-      }
-    } else {
-      None
-    }
     business.file
     .admit_installed_whole_model_resume(
       capture,
@@ -396,8 +353,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       },
       retain_reads,
       retain_managed,
-      declared_source=configuration.sources.declared_file(),
-      site~,
+      site=selected_site.val,
       project_files=if configuration.sources.allows_project_directory() {
         Some(open_native_project_directory)
       } else {
@@ -415,124 +371,68 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           runtime,
           checkpoint,
           request,
-          saved => {
-            let project_selection = saved.project_source_selection
-            // The saved Effect selects the adopted approval, including
-            // when the CLI opened the original Run with explicit settings.
-            let approval = if configuration.adopted_sdk() is Some(_) ||
-              saved.effect is Some(_) {
-              let policy = local_registered_checkpoint_policy(
-                capture, configuration,
-              ) catch {
-                ClientStop(message) => return Err(CommandApplication(message))
-              }
-              capture.adopted_sdk_model_recovery_approval_in_original_read(
-                policy, saved,
-              )
-            } else {
-              guard configuration.model_authorization is Some(authorization) else {
-                return Err(
-                  CommandApplication(
-                    "LocalModelAuthorizationOriginalNotSelected",
-                  ),
-                )
-              }
-              let prepare_environment = environment => {
-                local_command_registered_effect_check_in_original_read(
-                  capture,
-                  settings,
-                  environment,
-                  runtime=Some(runtime),
-                )
-                .map(check => check.environment)
-                .map_err(issue => @local_host.ModelAuthorizationAdoption(issue))
-              }
-              if project_selection is Some(cid) {
-                return capture
-                  .project_file_model_recovery_approval_in_original_read(
-                    settings,
-                    authorization,
-                    cid,
-                    () => {
-                      let base = local_resume_base_environment(
-                        capture, configuration,
-                      ) catch {
-                        ClientStop(_) =>
-                          return Err(
-                            @local_host.ModelAuthorizationBindingUnavailable,
-                          )
-                      }
-                      Ok((base, configuration.sources.declared_file()))
-                    },
-                    prepare_environment~,
-                  )
-                  .map_err(_ => {
-                    CommandApplication(
-                      "LocalModelAuthorizationOriginalNotSelected",
-                    )
-                  })
-              }
+          (saved, compiled) => {
+            let policy = local_registered_checkpoint_policy(
+              capture, configuration,
+            ) catch {
+              ClientStop(message) => return Err(CommandApplication(message))
+            }
+            selected_site.val = if saved.effect is None &&
+              configuration.sources.https_site() is Some(_) &&
+              @run_host.prepared_client_has_checked_sources(compiled.owner) {
               let environment = local_resume_environment(capture, configuration) catch {
                 ClientStop(message) => return Err(CommandApplication(message))
               }
-              let prepare_declared_environment = environment => {
-                self.prepare_model_resume_file_environment(
-                  capture, configuration, environment, prepare_environment,
-                )
+              let context = match
+                capture.adopted_operator_https_source_in_original_read(
+                  configuration.sources,
+                  principal,
+                  environment,
+                ) {
+                Ok(value) => value
+                Err(issue) => return Err(CommandAdoption(issue))
               }
-              match configuration.sources.declared_file() {
-                Some(source) if self.file.declared_sources() is None &&
-                  self.project is None =>
-                  capture.declared_file_model_recovery_approval_in_original_read(
+              match context {
+                None => None
+                Some(original) => {
+                  let registered = local_command_registered_effect_check(
+                    Some(capture),
                     settings,
-                    authorization,
                     environment,
-                    source,
-                    prepare_environment=prepare_declared_environment,
-                  )
-                Some(source) =>
-                  prepare_declared_environment(environment).bind(environment => {
-                    capture.declared_file_model_approval_in_original_read(
-                      settings, authorization, environment, source,
-                    )
-                  })
-                None if settings.source_file is Some(_) =>
-                  prepare_environment(environment).bind(environment => {
-                    capture.selected_source_model_approval_in_original_read(
-                      settings, authorization, environment,
-                    )
-                  })
-                None =>
-                  self
-                  .prepare_model_resume_file_environment(
-                    capture,
-                    configuration,
-                    environment,
-                    prepare_environment,
-                    include_project_files=true,
-                  )
-                  .bind(environment => {
-                    capture
-                    .prepare_project_http_sources_in_original_read(
-                      environment, principal,
-                    )
-                    .map_err(issue => {
-                      @local_host.ModelAuthorizationAdoption(issue)
-                    })
-                    .map(project => {
-                      project
-                      .map(value => value.check.environment)
-                      .unwrap_or(environment)
-                    })
-                  })
-                  .bind(environment => {
-                    capture.source_free_model_approval_in_original_read(
-                      settings, authorization, environment,
-                    )
-                  })
+                    preparing=configuration
+                      .adopted_sdk()
+                      .map(value => value.policy),
+                    runtime=Some(runtime),
+                  ) catch {
+                    ClientStop(message) =>
+                      return Err(CommandApplication(message))
+                  }
+                  let sources = match
+                    capture.prepare_shared_http_sources_in_original_read(
+                      original,
+                      Checked(registered),
+                    ) {
+                    Ok(value) => value
+                    Err(issue) => return Err(CommandAdoption(issue))
+                  }
+                  match
+                    self.prepare_http_source_ports(capture, runtime, sources) {
+                    Ok(value) => value
+                    Err(issue) => return Err(CommandAdoption(issue))
+                  }
+                }
               }
+            } else {
+              None
             }
-            approval.map_err(_ => {
+            capture
+            .adopted_sdk_model_recovery_approval_in_original_read(
+              policy,
+              saved,
+              compiled.owner,
+              selected_site.val,
+            )
+            .map_err(_ => {
               CommandApplication("LocalModelAuthorizationOriginalNotSelected")
             })
           },
@@ -885,53 +785,6 @@ fn local_original_model_resume_issue(
 ///|
 /// Check the Project on the same registered base as submission.
 /// A declared File's own approval still uses the pre-Project Environment.
-fn LocalCommandPreparationOriginal::prepare_model_resume_file_environment(
-  self : Self,
-  capture : @local_host.NativeLocalJournalCapture,
-  configuration : LocalCommandConfiguration,
-  environment : @checked.CheckEnvironment,
-  prepare_registered : (@checked.CheckEnvironment) -> Result[
-    @checked.CheckEnvironment,
-    @local_host.NativeLocalModelApprovalIssue,
-  ],
-  include_project_files~ : Bool = false,
-) -> Result[
-  @checked.CheckEnvironment,
-  @local_host.NativeLocalModelApprovalIssue,
-] {
-  let environment = match prepare_registered(environment) {
-    Ok(registered) => registered
-    Err(issue) => return Err(issue)
-  }
-  guard configuration.sources.allows_project_directory() &&
-    self.project.bind(project => project.mock_declarations) is None else {
-    return Ok(environment)
-  }
-  if include_project_files {
-    return capture
-      .prepare_current_project_file_environment_in_original_read(
-        environment,
-        configuration.settings.principal,
-      )
-      .map_err(_ => @local_host.ModelAuthorizationBindingUnavailable)
-  }
-  capture
-  .project_source_selection_in_original_read()
-  .map_err(issue => @local_host.ModelAuthorizationAdoption(issue))
-  .bind(project => {
-    guard project is Some(selection) else { return Ok(environment) }
-    capture
-    .prepare_selected_project_file_check(
-      selection,
-      environment,
-      configuration.settings.principal,
-    )
-    .map_err(_ => @local_host.ModelAuthorizationBindingUnavailable)
-    .map(_ => environment)
-  })
-}
-
-///|
 fn local_resume_environment(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,

@@ -568,7 +568,7 @@ pub fn NativeLocalFileRun::selected_project_model_source(
 ///|
 /// Keep an installed File's existing approval preimage when the same Check
 /// also offers a Project. The Program still compiles against both sources.
-pub fn NativeLocalFileRun::model_approval_environment(
+fn NativeLocalFileRun::model_approval_environment(
   self : Self,
   source : NativeLocalModelSource?,
   environment : @checked.CheckEnvironment,

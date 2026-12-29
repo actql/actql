@@ -143,7 +143,6 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   ) -> @compute_local.ManagedProvider,
   retain_reads : (NativeLocalModelReadOwnership) -> Unit,
   retain_managed : (@local.ClientInstalledManagedRun) -> Unit,
-  declared_source~ : NativeLocalDeclaredFileSourceOriginal? = None,
   site~ : NativeLocalSiteSources? = None,
   project_files~ : NativeLocalProjectFiles? = None,
   project_workspace~ : Int64 = 0L,
@@ -205,32 +204,24 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
       let fund = (retained, working) => {
         journal.fund_saved_result_read_metadata(retained, working)
       }
-      let prepared = match declared_source {
-        Some(source) =>
+      let prepared = journal
+        .adopted_model_source_in_original_read(principal)
+        .map_err(issue => WholeModelAdoption(issue))
+        .bind(original => {
+          guard original is Some(sources) else {
+            return Err(WholeModelFile(RecoveredFileSelection))
+          }
           self
-          .prepare_declarations(journal, source, principal, fund)
+          .prepare_installed_declarations(journal, sources, principal, fund)
           .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
-          .map(files => (Some(files), None, None))
-        None =>
-          journal
-          .adopted_model_source_in_original_read(principal)
-          .map_err(issue => WholeModelAdoption(issue))
-          .bind(original => {
-            guard original is Some(sources) else {
-              return Err(WholeModelFile(RecoveredFileSelection))
-            }
-            self
-            .prepare_installed_declarations(journal, sources, principal, fund)
-            .map_err(issue => WholeModelFile(RecoveredFilePreparation(issue)))
-            .map(files => {
-              (
-                files,
-                site.filter(_ => sources.https_site() is Some(_)),
-                Some(sources),
-              )
-            })
+          .map(files => {
+            (
+              files,
+              site.filter(_ => sources.https_site() is Some(_)),
+              Some(sources),
+            )
           })
-      }
+        })
       prepared.bind(input => {
         let (files, site, installed) = input
         guard select_installed_model_inputs(

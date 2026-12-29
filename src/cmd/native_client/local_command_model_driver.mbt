@@ -190,53 +190,19 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
   accepted : @local_host.NativeClientSubmittedIntentRecord,
   store_record_bytes : Int64,
 ) -> @local_values.LocalScheduledModelDriver? raise ClientStop {
-  let configuration = selection.configuration
-  guard configuration.model_authorization is Some(authorization) else {
+  guard selection.configuration.model_authorization is Some(_) else {
     return None
   }
   guard business.model_run is Some(model) else {
     stop("LocalOriginalModelDecisionUnavailable")
   }
-  let project = business.file.selected_project_model_source(
-    selection.model_source,
-  )
-  let approval = (match
-    (selection.model_source, configuration.sources.declared_file()) {
-    (_, _) if project is Some(cid) =>
-      selection.capture.project_file_model_approval_in_original_read(
-        configuration.settings,
-        authorization,
-        selection.environment,
-        cid,
-      )
-    (Some({ site: Some(_), .. }), _) =>
-      selection.capture.selected_source_model_approval_in_original_read(
-        configuration.settings,
-        authorization,
-        selection.environment,
-      )
-    (_, Some(source)) =>
-      selection.capture.declared_file_model_approval_in_original_read(
-        configuration.settings,
-        authorization,
-        business.file.model_approval_environment(
-          selection.model_source,
-          selection.environment,
-        ),
-        source,
-      )
-    (_, None) if selection.resident_source is Some(_) =>
-      selection.capture.adopted_sdk_model_submission_approval_in_original_read(
-        selection.environment,
-        true,
-      )
-    (_, None) =>
-      selection.capture.source_free_model_approval_in_original_read(
-        configuration.settings,
-        authorization,
-        selection.environment,
-      )
-  }).unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
+  let approval = selection.capture
+    .adopted_sdk_model_submission_approval_in_original_read(
+      business.file,
+      selection.model_source,
+      selection.environment,
+    )
+    .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
   match
     model.owner.original_model_group_wait_driver(
       business.model_work,

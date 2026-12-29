@@ -876,6 +876,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     (source_names is Some(_) || selector_names is Some(_))
   if settings.effect_http_installation is Some(_) ||
     settings.initial_host_signing is Some(_) ||
+    configuration.model_authorization is Some(_) ||
     namespaced_check {
     local_host_result(
       session.retain_operator_configuration(

@@ -143,6 +143,7 @@ fn local_command_project_publication(
             @local_host.native_local_request_source_publication(
               environment,
               Some(sources),
+              installed~,
               checking~,
             ) {
             Ok(result) => Ok(result)

@@ -328,11 +328,13 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               claimant,
               clock,
             },
-            saved => {
+            (saved, compiled) => {
               journal
               .adopted_sdk_model_recovery_approval_in_original_read(
                 original.policy,
                 saved,
+                compiled.owner,
+                self.original.site_source_ports(),
               )
               .map_err(issue => ModelApproval(issue))
             },

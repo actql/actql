@@ -73,10 +73,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   runtime : NativeLocalPackagedRuntime,
   selected : NativeLocalCheckpointSelection,
   request : NativeOriginalModelResumeRequest[Input],
-  approval : (@host.ClientModelResumePreparationOriginal) -> Result[
-    NativeLocalModelApproval,
-    Issue,
-  ],
+  approval : (
+    @host.ClientModelResumePreparationOriginal,
+    @host.ClientCompiledRun,
+  ) -> Result[NativeLocalModelApproval, Issue],
   provider : (
     NativeOriginalModelHttpRecoveryPlan,
     Int32,

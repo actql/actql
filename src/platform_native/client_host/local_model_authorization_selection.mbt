@@ -194,7 +194,7 @@ pub(all) enum NativeLocalModelApprovalIssue {
 ///|
 /// Use the original Account, environment and registered answering authorities
 /// of an installed source-free Run.
-pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
+fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
   self : Self,
   settings : LocalHostSettings,
   original : NativeLocalModelAuthorizationOriginal,
@@ -214,15 +214,17 @@ pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
 /// selection when an independent operator Source is also installed.
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(
   self : Self,
+  file : NativeLocalFileRun,
+  source : NativeLocalModelSource?,
   environment : @checked.CheckEnvironment,
-  requires_source_installation : Bool,
-  project_selection~ : String? = None,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  let project = file.selected_project_model_source(source)
   self
   .selected_sdk_model_submission_approval_in_original_read(
-    environment,
-    requires_source_installation,
-    project_selection~,
+    file.model_approval_environment(source, environment),
+    source is Some(_) && project is None,
+    project_selection=project,
+    selected=source,
   )
   .bind(approval => {
     match approval {
@@ -240,6 +242,7 @@ pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_orig
   environment : @checked.CheckEnvironment,
   requires_source_installation : Bool,
   project_selection~ : String? = None,
+  selected~ : NativeLocalModelSource? = None,
 ) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
   self
   .adopted_sdk_model_authorization_in_original_read()
@@ -263,7 +266,7 @@ pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_orig
     if requires_source_installation {
       return self
         .selected_source_model_approval_in_original_read(
-          settings, authorization, environment,
+          settings, authorization, environment, selected,
         )
         .map(value => Some(value))
     }
@@ -274,7 +277,7 @@ pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_orig
 ///|
 /// An already selected Project read binds the current document, not the
 /// settings of an independent declared File.
-pub fn NativeLocalJournalCapture::project_file_model_approval_in_original_read(
+fn NativeLocalJournalCapture::project_file_model_approval_in_original_read(
   self : Self,
   settings : LocalHostSettings,
   original : NativeLocalModelAuthorizationOriginal,
@@ -313,7 +316,7 @@ fn NativeLocalJournalCapture::current_model_project_selection(
 ///|
 /// Rebind a saved Project Model to its current Project. Declared File metadata
 /// can reproduce the Check Environment, but supplies no acquired Model rows.
-pub fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_read(
+fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_read(
   self : Self,
   settings : LocalHostSettings,
   original : NativeLocalModelAuthorizationOriginal,
@@ -381,90 +384,63 @@ pub fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_origin
 }
 
 ///|
-/// Bind an acquired Model to the selected Source configuration in the current
-/// Read. The Native command and SDK can obtain the same authorization original
-/// from their respective opening, but the approval borrows the same originals.
-pub fn NativeLocalJournalCapture::selected_source_model_approval_in_original_read(
+/// Keep installation order among participating originals. Effects without
+/// a direct Model input keep their original installation binding.
+fn NativeLocalInstalledSources::model_approval_configuration(
+  self : Self,
+  settings : LocalHostSettings,
+  selected : NativeLocalModelSource?,
+) -> (String, Bytes)? {
+  guard settings.source_file is Some(primary) &&
+    self.originals.length() == settings.source_configurations.length() &&
+    settings.source_configurations.get(0) == Some(primary) else {
+    return None
+  }
+  let mut chosen = None
+  for index, source in self.originals {
+    let (name, body) = source.original_configuration()
+    guard settings.source_configurations[index] == name else {
+      return None
+    }
+    let participates = match selected {
+      None => name == primary
+      Some(input) =>
+        match source.profile {
+          FileProfile(_) => input.declarations is Some(_)
+          SiteProfile(_) => input.site is Some(_)
+          EngineProfile(_) => input.resident is Some(_)
+        }
+    }
+    if chosen is None && participates {
+      chosen = Some((name, body))
+    }
+  }
+  chosen
+}
+
+///|
+fn NativeLocalJournalCapture::selected_source_model_approval_in_original_read(
   self : Self,
   settings : LocalHostSettings,
   authorization : NativeLocalModelAuthorizationOriginal,
   environment : @checked.CheckEnvironment,
+  selected : NativeLocalModelSource?,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
-  guard settings.source_file is Some(name) else {
+  guard self.opening is JournalAcquired(host) &&
+    host.session.source_originals is Some(sources) &&
+    sources.model_approval_configuration(settings, selected) is Some((name, body)) else {
     return Err(ModelAuthorizationSourceBindingRequired)
   }
   self
   .selected_configuration_in_original_read(name)
   .map_err(issue => ModelAuthorizationAdoption(issue))
-  .bind(body => {
+  .bind(current => {
+    guard current == body else { return Err(ModelAuthorizationOriginalChanged) }
     self.model_approval_on_selected_configuration(
       settings,
       authorization,
       environment,
       Some(body),
-    )
-  })
-}
-
-///|
-/// Authorize an ordinary CLI Model with its selected Whole File installation.
-pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(
-  self : Self,
-  settings : LocalHostSettings,
-  original : NativeLocalModelAuthorizationOriginal,
-  environment : @checked.CheckEnvironment,
-  source : NativeLocalDeclaredFileSourceOriginal,
-) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
-  guard settings.source_file == Some(source.name) &&
-    self.declared_file_source_current(source) else {
-    return Err(ModelAuthorizationSourceBindingRequired)
-  }
-  self.model_approval_on_selected_configuration(
-    settings,
-    original,
-    environment,
-    Some(source.body),
-  )
-}
-
-///|
-/// Restore the checker Environment from the current File's declarations
-/// before claiming saved Model work. The eventual Work owns payload access.
-pub fn NativeLocalJournalCapture::declared_file_model_recovery_approval_in_original_read(
-  self : Self,
-  settings : LocalHostSettings,
-  original : NativeLocalModelAuthorizationOriginal,
-  base : @checked.CheckEnvironment,
-  source : NativeLocalDeclaredFileSourceOriginal,
-  prepare_environment~ : (@checked.CheckEnvironment) -> Result[
-    @checked.CheckEnvironment,
-    NativeLocalModelApprovalIssue,
-  ] = environment => Ok(environment),
-) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
-  guard settings.source_file == Some(source.name) else {
-    return Err(ModelAuthorizationSourceBindingRequired)
-  }
-  self
-  .prepare_declared_file_sources(source, settings.principal, (retained, working) => {
-    self.fund_saved_result_read_metadata(retained, working)
-  })
-  .bind(file => {
-    defer file.retire()
-    file.prepare_check_environment(base)
-  })
-  .map_err(issue => {
-    match issue {
-      Authority(cause) => ModelAuthorizationAdoption(cause)
-      _ => ModelAuthorizationSourceBindingRequired
-    }
-  })
-  .bind(prepare_environment)
-  .bind(environment => {
-    self.model_approval_on_selected_configuration(
-      settings,
-      original,
-      environment,
-      Some(source.body),
     )
   })
 }

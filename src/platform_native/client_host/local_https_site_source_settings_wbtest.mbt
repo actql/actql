@@ -358,6 +358,39 @@ test "adopted HTTPS inventory retains both exact Site selections" {
     combined.https_site() is Some(site) &&
     site.name == "source-installation.json",
   )
+  // The same adopted pair must not bind a File-only Model to the
+  // unselected primary document. Effects keep the installation binding.
+  let selected : NativeLocalModelSource = {
+    declarations: Some(native_local_project_file_sources([], None)),
+    site: None,
+    resident: None,
+    project: None,
+  }
+  assert_eq(
+    combined.model_approval_configuration(reversed_settings, Some(selected)),
+    Some(("config.json", @utf8.encode(reversed))),
+  )
+  assert_eq(
+    combined.model_approval_configuration(reversed_settings, None),
+    Some(("source-installation.json", @utf8.encode(configured([first])))),
+  )
+  assert_true(
+    combined.model_approval_configuration(
+      reversed_settings,
+      Some({ ..selected, declarations: None, }),
+    )
+    is None,
+  )
+  assert_true(
+    combined.model_approval_configuration(
+      {
+        ..reversed_settings,
+        source_configurations: ["config.json", "source-installation.json"],
+      },
+      Some(selected),
+    )
+    is None,
+  )
   let missing = mixed.replace(
     old="\"source_file\":\"source-installation.json\"",
     new="\"source_file\":\"missing.json\"",
