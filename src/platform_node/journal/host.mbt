@@ -21,15 +21,6 @@ pub fn[T] attempt(action : () -> T) -> Result[T, HostError] {
 }
 
 ///|
-fn[T] receive(action : ((T) -> Unit) -> Unit) -> Result[T, HostError] {
-  attempt(() => {
-    let result = Ref(None)
-    action(value => result.val = Some(value))
-    result.val.unwrap()
-  })
-}
-
-///|
 pub async fn[T, Issue] await_host(
   action : ((T) -> Unit, (HostError) -> Unit) -> @js_async.Promise[Unit],
   refused : (HostError) -> Issue,
@@ -42,21 +33,6 @@ pub async fn[T, Issue] await_host(
     _ => return Err(unavailable)
   }
   result.val
-}
-
-///|
-extern "js" fn clock(monotonic : Bool) -> Int64 = "(monotonic) => monotonic ? process.hrtime.bigint() / 1000000n : BigInt(Date.now())"
-
-///|
-pub fn host_clock() -> @publication_host.ClientStatusClock[HostError] {
-  {
-    read: source => {
-      attempt(() => clock(source is @publication_host.MonotonicMilliseconds)).map_err(cause => {
-          @publication_host.StatusClockFailure(cause)
-        },
-      )
-    },
-  }
 }
 
 ///|
@@ -74,9 +50,6 @@ fn[T] erase_host_promise(
 fn[T] restore_host_value(value : HostValue) -> T = "%identity"
 
 ///|
-fn[T] erase_host_value(value : T) -> HostValue = "%identity"
-
-///|
 extern "js" fn invoke_async(
   action : () -> @js_async.Promise[HostValue],
   done : (HostValue) -> Unit,
@@ -89,7 +62,7 @@ extern "js" fn invoke_async(
   #|}
 
 ///|
-pub async fn[T, Issue] await_value(
+async fn[T, Issue] await_value(
   action : () -> @js_async.Promise[T],
   refused : (HostError) -> Issue,
   unavailable : Issue,
@@ -117,27 +90,7 @@ pub async fn[Issue] await_action(
 }
 
 ///|
-extern "js" fn host_value_is_true(value : HostValue) -> Bool = "(value) => value === true"
-
-///|
-pub fn[T] is_true(value : T) -> Bool {
-  host_value_is_true(erase_host_value(value))
-}
-
-///|
 pub extern "js" fn coded_error(code : String) -> HostError = "(code) => Object.assign(new Error(code), {code})"
 
 ///|
-pub extern "js" fn type_error(message : String) -> HostError = "(message) => new TypeError(message)"
-
-///|
-#external
-pub type HostOperationOutcome
-
-///|
-pub extern "js" fn operation_failure(cause : HostError) -> HostOperationOutcome = "(cause) => ({failure: cause})"
-
-///|
-pub fn operation_refusal(code : String) -> HostOperationOutcome {
-  operation_failure(coded_error(code))
-}
+pub extern "js" fn abort_write(cause : HostError) -> Unit = "(cause) => { throw cause; }"

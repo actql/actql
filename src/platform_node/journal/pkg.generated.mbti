@@ -2,8 +2,6 @@
 package "actql/actql/platform_node/journal"
 
 import {
-  "actql/actql/platform_node/sqlite_scope",
-  "actql/actql/run_publication_host",
   "moonbitlang/core/async/js_async",
 }
 
@@ -16,71 +14,13 @@ pub async fn[Issue] await_action(() -> @js_async.Promise[Unit], (HostError) -> I
 
 pub async fn[T, Issue] await_host(((T) -> Unit, (HostError) -> Unit) -> @js_async.Promise[Unit], (HostError) -> Issue, Issue) -> Result[T, Issue]
 
-pub async fn[T, Issue] await_value(() -> @js_async.Promise[T], (HostError) -> Issue, Issue) -> Result[T, Issue]
-
 pub fn coded_error(String) -> HostError
-
-pub fn host_clock() -> @run_publication_host.ClientStatusClock[HostError]
-
-pub fn[T] is_true(T) -> Bool
-
-pub fn operation_failure(HostError) -> HostOperationOutcome
-
-pub fn operation_refusal(String) -> HostOperationOutcome
-
-pub fn same_stamp(@run_publication_host.ClientJournalOriginalDataStamp, @run_publication_host.ClientJournalOriginalDataStamp) -> Bool
-
-pub fn stage_publication_run_write(@sqlite_scope.SqliteRecordWriteLoan, @run_publication_host.ClientJournalPhysicalWritePlan) -> Bool
-
-pub fn[Cause] status_journal_failure(@run_publication_host.ClientStatusIssue[Cause]) -> JournalFailure[@run_publication_host.ClientStatusIssue[Cause]]
-
-pub fn type_error(String) -> HostError
 
 // Errors
 
 // Types and methods
 #external
 pub type HostError
-
-#external
-pub type HostOperationOutcome
-
-#external
-pub type Journal
-pub fn[Plan, Original, Evidence, Issue] Journal::bind(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp?, Plan) -> Result[Original, Issue], (Evidence, WriteRows, @run_publication_host.ClientJournalPhysicalWritePlan, () -> Unit) -> Unit, () -> Unit, (HostError) -> JournalFailure[Issue]) -> @run_publication_host.ClientOperationJournal[Plan, Original, @run_publication_host.ClientJournalOriginalDataStamp, Evidence, HostError, HostError, Issue]
-pub fn Journal::commit_run_write(Self, (WriteRows) -> @run_publication_host.ClientJournalPhysicalWritePlan?, () -> Unit, retire? : @run_publication_host.ClientJournalPhysicalExactRow?, observe_unchanged? : (() -> Unit)?) -> @run_publication_host.ClientJournalCommitObservation[@run_publication_host.ClientJournalOriginalDataStamp, HostError, HostError, HostError]
-pub fn[Issue] Journal::drive_write(Self, (WriteRows, (@run_publication_host.ClientJournalPhysicalWritePlan) -> Unit) -> Unit, () -> Unit, (HostError) -> JournalFailure[Issue], retire? : @run_publication_host.ClientJournalPhysicalExactRow?) -> @run_publication_host.ClientJournalCommitObservation[@run_publication_host.ClientJournalOriginalDataStamp, HostError, HostError, Issue]
-pub fn[T] Journal::read(Self, (ReadRows, @run_publication_host.ClientJournalOriginalDataStamp) -> T) -> Result[T, HostError]
-pub fn[T] Journal::read_snapshot(Self, (ReadRows) -> T) -> Result[T, HostError]
-pub fn Journal::recover(Self, HostError, (ReadRows) -> Bool) -> Result[Bool, HostError]
-pub fn Journal::write(Self, (WriteRows, @run_publication_host.ClientJournalStampedWrite) -> Unit, () -> Unit) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, HostError]
-
-pub(all) enum JournalFailure[Issue] {
-  OriginalChanged(Issue)
-  JournalFailed(Issue)
-}
-
-pub struct NodeRelationSampleOriginal {
-  reader : ReadRows
-  key : String
-  point : @sqlite_scope.SqliteRecordHeader
-  header : @run_publication_host.ClientRelationSampleAdoptionHeader
-}
-
-#external
-pub type ReadRows
-pub fn ReadRows::matches_exact(Self, String, String, Int64, Bytes) -> Bool
-pub fn ReadRows::observe_relation_sample(Self, String, String, String, (Int64) -> Bool) -> Result[NodeRelationSampleOriginal?, @sqlite_scope.SqlitePointIssue]
-pub fn ReadRows::read_pending_checkpoints(Self, @run_publication_host.ClientCheckpointPendingPage, (Int64, Int32) -> Bool) -> Result[FixedArray[@run_publication_host.ClientCheckpointPendingRow], @sqlite_scope.SqlitePointIssue]
-pub fn ReadRows::read_relation_sample_wires(Self, NodeRelationSampleOriginal, Bool, (Int64) -> Bool) -> Result[Bytes, @sqlite_scope.SqlitePointIssue]
-pub fn ReadRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
-
-#external
-pub type WriteRows
-pub fn WriteRows::insert(Self, String, String, Bytes) -> Unit
-pub fn WriteRows::insert_relation_sample(Self, String, @run_publication_host.ClientRelationSampleAdoption, Bytes, @run_publication_host.ClientRelationSamplePayload, Int64, Int64, () -> Bool, (Int64) -> Bool) -> Result[Unit, @sqlite_scope.SqlitePointIssue]
-pub fn WriteRows::record_reader(Self) -> @sqlite_scope.SqliteRecordLoan
-pub fn WriteRows::record_writer(Self) -> @sqlite_scope.SqliteRecordWriteLoan
 
 // Type aliases
 
