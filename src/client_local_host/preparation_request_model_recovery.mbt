@@ -964,7 +964,10 @@ pub fn[I] request_model_recovery_source_routes(
   definition : @publication.PublicationContract,
   prepared : @publication_host.PreparedClientProgram,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
-  select_whole : (String, String) -> Bool,
+  requirement_for : (
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisitionRoute],
@@ -979,7 +982,7 @@ pub fn[I] request_model_recovery_source_routes(
     prepared,
     request,
     occurrences,
-    Some(select_whole),
+    Some(requirement_for),
     _ => (),
     route => Some(route),
   ) catch {

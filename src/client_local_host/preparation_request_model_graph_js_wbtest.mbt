@@ -869,7 +869,7 @@ test "acquired Model and terminal Content adopt the same Request and configured 
     f.parent,
     f.input,
     f.request,
-    select_whole=Some((_, _) => true),
+    requirement_for=Some((_, _) => Some(CompleteInput)),
   )
   guard sources is [@sourceviews.WholeInputRoute(original)] else {
     fail("expected the original Whole input route")
@@ -3518,11 +3518,16 @@ fn request_captured_models_original_case(
     "two-model-captured",
   ).unwrap()
   let selected_positions = Ref(0)
-  let select_whole = whole_position.map(position => {
-    (_, _) => {
-      let slot = selected_positions.val
+  let requirement_for = whole_position.map(position => {
+    (subject : @checked.SourceExecutionSubject, _) => {
       selected_positions.val += 1
-      position == slot
+      Some(
+        if position == subject.stage {
+          ModelSourceRequirement::CompleteInput
+        } else {
+          CheckedRoute
+        },
+      )
     }
   })
   let (direct, sources) = if native {
@@ -3540,7 +3545,7 @@ fn request_captured_models_original_case(
       parent,
       input,
       request,
-      select_whole~,
+      requirement_for~,
     )
   }
   assert_true(
@@ -3604,7 +3609,7 @@ fn request_captured_models_original_case(
       saved, saved_input, request, definition, prepared,
     ).unwrap()
     selected_positions.val = 0
-    let select = select_whole.unwrap()
+    let select = requirement_for.unwrap()
     assert_true(
       request_model_recovery_source_routes(
         saved,
@@ -3618,6 +3623,20 @@ fn request_captured_models_original_case(
       is None,
     )
     assert_eq(selected_positions.val, 0)
+    let before = @resources.ledger_usage(saved.ledger)
+    assert_true(
+      request_model_recovery_source_routes(
+        saved,
+        saved_input,
+        request,
+        definition,
+        prepared,
+        original,
+        (_, _) => None,
+      )
+      is None,
+    )
+    assert_eq(@resources.ledger_usage(saved.ledger), before)
     guard request_model_recovery_source_routes(
         saved, saved_input, request, definition, prepared, original, select,
       )

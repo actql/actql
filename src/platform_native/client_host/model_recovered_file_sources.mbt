@@ -443,7 +443,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     definition,
     program,
     occurrences,
-    (reference, cid) => source.0.requires_whole_input(reference, cid),
+    (subject, facts) => source.0.requirement_for(subject, facts),
   ) catch {
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }

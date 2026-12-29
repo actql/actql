@@ -1,4 +1,13 @@
 ///|
+/// A complete acquisition must be selected before Query lowering. A missing
+/// checked occurrence is never a request for a complete acquisition.
+#derive(Eq)
+pub(all) enum ModelSourceRequirement {
+  CheckedRoute
+  CompleteInput
+}
+
+///|
 /// Select the source at the original occurrence position. The retained
 /// occurrence inventory belongs to this exact prepared program.
 fn select_request_source_input_at(
@@ -6,7 +15,10 @@ fn select_request_source_input_at(
   request : @publication_host.ClientRequestIdentity,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
   position : Int32,
-  select_whole : ((String, String) -> Bool)?,
+  requirement_for : ((
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?)?,
   before_selection : (Bool) -> Unit raise ClientRequestProgramPlanIssue,
 ) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
   guard @publication_host.client_direct_acquisition_occurrences_match_program(
@@ -18,15 +30,16 @@ fn select_request_source_input_at(
     is Some((stage, source_index, _)) else {
     raise Preparation(ForeignOriginal)
   }
-  let whole_model = if select_whole is Some(select) {
+  let whole_model = if requirement_for is Some(select) {
     guard @publication_host.client_direct_acquisition_occurrence_subject(
         occurrences, position,
       )
       is Some(subject) &&
-      @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+      @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
+      select(subject, facts) is Some(requirement) else {
       raise Preparation(ForeignOriginal)
     }
-    select(facts.source_ref, facts.source_contract_cid)
+    requirement is CompleteInput
   } else {
     false
   }
@@ -83,7 +96,10 @@ fn[I, Route] reserve_request_source_routes(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   select_query : Bool,
-  select_whole : ((String, String) -> Bool)?,
+  requirement_for : ((
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?)?,
   phase : ClientRequestPreparationPhase,
   query_if_unforced~ : Bool,
   retain~ : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
@@ -171,7 +187,7 @@ fn[I, Route] reserve_request_source_routes(
     }
   }
   let sources = collect_request_source_routes(
-    prepared, request, direct, select_whole, fund_selection, retain,
+    prepared, request, direct, requirement_for, fund_selection, retain,
   )
   (direct, sources)
 }
@@ -183,7 +199,10 @@ fn[Route] collect_request_source_routes(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
-  select_whole : ((String, String) -> Bool)?,
+  requirement_for : ((
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?)?,
   before_selection : (Bool) -> Unit raise ClientRequestProgramPlanIssue,
   retain : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
 ) -> Array[Route] raise ClientRequestProgramPlanIssue {
@@ -193,7 +212,7 @@ fn[Route] collect_request_source_routes(
   let sources = []
   for index in 0..<count {
     let route = select_request_source_input_at(
-      prepared, request, direct, index, select_whole, before_selection,
+      prepared, request, direct, index, requirement_for, before_selection,
     )
     if retain(route) is Some(original) {
       sources.push(original)

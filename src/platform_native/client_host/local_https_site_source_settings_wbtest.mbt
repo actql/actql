@@ -778,8 +778,8 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   for
     input in [
       shadowed.resolve(view.source_ref, view.view_cid).unwrap(),
-      start.inputs[0].2,
-      restored.inputs[0].2,
+      start.inputs[0].selected,
+      restored.inputs[0].selected,
     ] {
     guard input.view is Some({ owner: Project, profile, port: Some(port), }) else {
       fail("missing selected Project reader")
@@ -804,7 +804,11 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   let ordinary = NativeLocalFileRun::new()
     .input_catalog(None, sites, Some(overlapping))
     .request_readers(_ => _ => panic())
-  let reader = ordinary.select(view.source_ref, view.view_cid)
+  let reader = ordinary.select(
+    source_policy_subject(prepared),
+    view.source_ref,
+    view.view_cid,
+  )
   assert_true(reader.effect is None)
   assert_eq(reader.scratch_bytes, 1000L)
   for
@@ -930,7 +934,13 @@ test "selected original requires a unique reference and contract across the whol
         registered_request_reader(original, Ok(None), None)
       })
     let selected = try {
-      ignore(ports.select(view.source_ref, view.view_cid))
+      ignore(
+        ports.select(
+          source_policy_subject(prepared),
+          view.source_ref,
+          view.view_cid,
+        ),
+      )
       true
     } catch {
       FilePreparationStop(Selection) => false
@@ -998,7 +1008,9 @@ test "one installed engine document selects a unique checked contract before app
     let reader = catalog.request_readers(original => {
       installed_engine_reader({ original, physical: None, })
     })
-    let measured = Some(reader.select(view.source_ref, cid).scratch_bytes) catch {
+    let measured = Some(
+      reader.select(source_policy_subject(prepared), view.source_ref, cid).scratch_bytes,
+    ) catch {
       FilePreparationStop(Selection) => None
       _ => panic()
     }
@@ -1016,7 +1028,10 @@ test "one installed engine document selects a unique checked contract before app
         selected.original_configuration(),
         sources.originals[0].original_configuration(),
       )
-      assert_eq(ports.select(view.source_ref, cid).scratch_bytes, bytes)
+      assert_eq(
+        ports.select(source_policy_subject(prepared), view.source_ref, cid).scratch_bytes,
+        bytes,
+      )
     } else {
       assert_true(initial is None && catalog.direct_engine(prepared) is None)
       assert_true(restored is Err(WholeModelFile(RecoveredFileSelection)))

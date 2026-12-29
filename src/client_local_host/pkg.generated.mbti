@@ -1792,7 +1792,7 @@ pub fn request_model_recovery_material_capacity(String, @decode_core.SubtreeCons
 
 pub fn request_model_recovery_program_capacity(@stage_syntax.ProgramConstructorInventory, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, (String, String) -> Bool) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)? raise ClientRequestProgramPlanIssue
+pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, (@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)? raise ClientRequestProgramPlanIssue
 
 pub fn[I] request_model_recovery_usage_isolated(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG) -> Bool
 
@@ -1902,7 +1902,7 @@ pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I
 
 pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, select_whole? : ((String, String) -> Bool)?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute]) raise ClientRequestProgramPlanIssue
+pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, requirement_for? : ((@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?)?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute]) raise ClientRequestProgramPlanIssue
 
 pub fn[I] reserve_request_model_recovery_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, () -> @execution_relation.ExecutionCapacity?) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -4116,6 +4116,12 @@ pub(all) enum LocalWholeUnitResultExportIssue {
   Bridge(@execution_relation.ManagedProducerBridgeIssue)
   Export(@execution_relation.CompletedExportIssue)
   Handoff(@physical_strategy_host.RunIssue)
+}
+
+#derive(Eq)
+pub(all) enum ModelSourceRequirement {
+  CheckedRoute
+  CompleteInput
 }
 
 #external

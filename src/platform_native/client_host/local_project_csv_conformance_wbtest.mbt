@@ -442,25 +442,32 @@ async fn check_project_csv_acquisition(
       )
       let positions = []
       assert_true(
-        checked_direct_inputs_match(
-          owner,
-          (reference, cid) => {
-            positions.push(binding.requires_whole_input(reference, cid))
-            try {
-              let current = initial.select(reference, cid)
-              let recovered = readers.select(reference, cid)
-              if current.max_rows != recovered.max_rows ||
-                current.scratch_bytes != recovered.scratch_bytes {
-                return false
-              }
-              true
-            } catch {
-              _ => false
+        checked_direct_inputs_match(owner, (subject, facts) => {
+          guard binding.requirement_for(subject, facts) is Some(route) &&
+            live.requirement_for(subject, facts) == Some(route) else {
+            return false
+          }
+          positions.push(route is @local.CompleteInput)
+          try {
+            let current = initial.select(
+              subject,
+              facts.source_ref,
+              facts.source_contract_cid,
+            )
+            let recovered = readers.select(
+              subject,
+              facts.source_ref,
+              facts.source_contract_cid,
+            )
+            if current.max_rows != recovered.max_rows ||
+              current.scratch_bytes != recovered.scratch_bytes {
+              return false
             }
-          },
-          every=true,
-          direct_only=true,
-        ),
+            true
+          } catch {
+            _ => false
+          }
+        }),
       )
       assert_eq(positions, [!reverse, reverse])
       // Bind the same two checked positions against the registered engine
@@ -488,23 +495,26 @@ async fn check_project_csv_acquisition(
           (stored.resident is Some(_)) == (registered is Some(_)),
         )
         assert_true(
-          checked_direct_inputs_match(
-            owner,
-            (reference, cid) => {
-              try {
-                let a = live_ports.select(reference, cid)
-                let b = restored.select(reference, cid)
-                a.max_rows == b.max_rows &&
-                a.scratch_bytes == b.scratch_bytes &&
-                selected.requires_whole_input(reference, cid) ==
-                stored.requires_whole_input(reference, cid)
-              } catch {
-                _ => false
-              }
-            },
-            every=true,
-            direct_only=true,
-          ),
+          checked_direct_inputs_match(owner, (subject, facts) => {
+            try {
+              let a = live_ports.select(
+                subject,
+                facts.source_ref,
+                facts.source_contract_cid,
+              )
+              let b = restored.select(
+                subject,
+                facts.source_ref,
+                facts.source_contract_cid,
+              )
+              a.max_rows == b.max_rows &&
+              a.scratch_bytes == b.scratch_bytes &&
+              selected.requirement_for(subject, facts) is Some(route) &&
+              stored.requirement_for(subject, facts) == Some(route)
+            } catch {
+              _ => false
+            }
+          }),
         )
         assert_true(
           NativeLocalFileRun::new()

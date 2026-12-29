@@ -998,12 +998,21 @@ pub enum NativeLocalInstalledPureInputs {
 }
 
 ///|
+priv struct NativeModelInputOriginal {
+  subject : @checked.SourceExecutionSubject
+  reference : String
+  contract_cid : String
+  selected : NativeLocalInputSelection
+  requirement : @local.ModelSourceRequirement
+}
+
+///|
 pub struct NativeLocalModelSource {
   declarations : NativeLocalDeclaredFileSources?
   resident : NativeLocalResidentSourceSettingsOriginal?
   site : NativeLocalSiteInventory?
   priv catalog : NativeLocalInputCatalog
-  priv inputs : Array[(String, String, NativeLocalInputSelection)]
+  priv inputs : Array[NativeModelInputOriginal]
   priv approval : ModelApprovalSelection
   priv project : InstalledView?
 }
@@ -1041,30 +1050,46 @@ fn NativeLocalInputCatalog::model_inputs(
   let mut selected_site = None
   let mut approval = ModelApprovalSelection::NoInput
   let mut selected_engine = None
-  guard checked_direct_inputs_match(
-    prepared,
-    (reference, cid) => {
-      guard catalog.resolve(reference, cid) is Some(input) else { return false }
-      inputs.push((reference, cid, input))
-      let position = input.position
-      match input.view {
-        Some({ owner: Declaration, .. }) => declarations = catalog.files
-        Some({ owner: Project, .. }) as selected => selected_project = selected
-        Some({ owner: Registered, .. }) => selected_site = catalog.site
-        None => {
-          guard position is Selected(_, source) &&
-            source.profile is EngineProfile(engine) else {
-            return false
-          }
-          selected_engine = Some(engine)
-        }
+  guard checked_direct_inputs_match(prepared, (subject, facts) => {
+    guard catalog.resolve(facts.source_ref, facts.source_contract_cid)
+      is Some(input) else {
+      return false
+    }
+    let position = input.position
+    // Keep the original capture requirement with its reader. Recovery may
+    // use a saved complete input but cannot reopen its physical provider.
+    let requirement = match input.view {
+      Some({ owner: Declaration, .. }) => {
+        declarations = catalog.files
+        @local.CheckedRoute
       }
-      approval = approval.participating(position)
-      true
-    },
-    every=true,
-    direct_only=true,
-  ) else {
+      Some({ owner: Project, .. }) as selected => {
+        selected_project = selected
+        @local.CompleteInput
+      }
+      Some({ owner: Registered, .. }) => {
+        selected_site = catalog.site
+        @local.CompleteInput
+      }
+      None => {
+        guard position is Selected(_, source) &&
+          source.profile is EngineProfile(engine) else {
+          return false
+        }
+        selected_engine = Some(engine)
+        @local.CompleteInput
+      }
+    }
+    inputs.push(NativeModelInputOriginal::{
+      subject,
+      reference: facts.source_ref,
+      contract_cid: facts.source_contract_cid,
+      selected: input,
+      requirement,
+    })
+    approval = approval.participating(position)
+    true
+  }) else {
     return None
   }
   Some({
@@ -1089,7 +1114,8 @@ fn NativeLocalInputCatalog::direct_engine(
     binding.resident is Some(engine) else {
     return None
   }
-  for (_, _, input) in binding.inputs {
+  for original in binding.inputs {
+    let input = original.selected
     guard input.view is None &&
       input.position is Selected(_, source) &&
       source.profile is EngineProfile(original) &&

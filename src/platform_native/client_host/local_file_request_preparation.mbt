@@ -258,16 +258,16 @@ fn NativeLocalInputCatalog::resolve(
 /// physical reader nor admits an acquisition on behalf of another occurrence.
 fn checked_direct_inputs_match(
   prepared : @host.PreparedClientProgram,
-  matches : (String, String) -> Bool,
-  every~ : Bool,
-  direct_only~ : Bool = false,
+  matches : (
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> Bool,
 ) -> Bool {
   let checked = @strategy.graph_program(@host.prepared_client_graph(prepared))
   let mut found = false
   for index in 0..<@checked.source_execution_count(checked) {
     let execution = @checked.source_execution_at(checked, index).unwrap()
-    if direct_only &&
-      @checked.source_execution_kind(execution) is @checked.KeyedResponse(_) {
+    if @checked.source_execution_kind(execution) is @checked.KeyedResponse(_) {
       return false
     }
     let subject = @checked.source_execution_subject(execution)
@@ -277,13 +277,13 @@ fn checked_direct_inputs_match(
         is Some(facts) else {
         return false
       }
-      if matches(facts.source_ref, facts.source_contract_cid) != every {
-        return !every
+      if !matches(subject, facts) {
+        return false
       }
       found = true
     }
   }
-  every && found
+  found
 }
 
 ///|
@@ -352,7 +352,7 @@ pub struct NativeLocalFileCompute {
 
 ///|
 pub struct NativeLocalRequestSourceReaders {
-  priv selected : Array[(String, String, NativeLocalInputSelection)]?
+  priv selected : NativeLocalModelSource?
   priv catalog : NativeLocalInputCatalog
   priv engine : (NativeLocalInputSelection) -> NativeLocalSelectedReader?
   priv compute : Result[
@@ -506,7 +506,7 @@ fn NativeLocalModelSource::readers(
     adopted: adopted.filter(_ => self.resident is Some(_)),
   }
   let readers = catalog.request_readers(engine)
-  { ..readers, selected: Some(self.inputs), }
+  { ..readers, selected: Some(self), }
 }
 
 ///|
@@ -522,7 +522,8 @@ pub fn NativeLocalFileRun::model_request_readers(
     binding.project is None else {
     return Err(CustodyLost)
   }
-  for (_, _, input) in binding.inputs {
+  for original in binding.inputs {
+    let input = original.selected
     if input.position is Selected(index, source) {
       guard adopted is Some(current) &&
         current.originals.get(index) is Some(owner) &&
@@ -670,15 +671,15 @@ fn installed_row_reader(
 ///|
 fn NativeLocalRequestSourceReaders::select(
   self : Self,
+  subject : @checked.SourceExecutionSubject,
   source_ref : String,
   contract_cid : String,
 ) -> NativeLocalSelectedReader raise LocalFilePreparationStop {
   let selected = match self.selected {
-    Some(inputs) =>
-      inputs
-      .iter()
-      .find_first(item => item.0 == source_ref && item.1 == contract_cid)
-      .map(item => item.2)
+    Some(original) =>
+      original
+      .input(subject, source_ref, contract_cid)
+      .map(view => view.selected)
     None => self.catalog.resolve(source_ref, contract_cid)
   }
   guard selected is Some(input) else { raise FilePreparationStop(Selection) }
@@ -816,7 +817,7 @@ fn NativeLocalRequestSourceReaders::select_query_occurrence(
     @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
     raise FilePreparationStop(Selection)
   }
-  (facts, self.select(facts.source_ref, facts.source_contract_cid))
+  (facts, self.select(subject, facts.source_ref, facts.source_contract_cid))
 }
 
 ///|
@@ -1244,10 +1245,16 @@ fn native_local_whole_file_input(
     @host.client_source_acquisition_matches_program(
       prepared, stage, source_index, source,
     ) &&
+    @host.client_direct_acquisition_occurrence_subject(direct, index)
+    is Some(subject) &&
     @planning.source_acquisition_evidence_facts(source) is Some(facts) else {
     raise FilePreparationStop(Selection)
   }
-  let selected = readers.select(facts.source_ref, facts.source_contract_cid)
+  let selected = readers.select(
+    subject,
+    facts.source_ref,
+    facts.source_contract_cid,
+  )
   (selected.whole)(prepared, source, contracts, serialization, input_only)
 }
 
@@ -1298,18 +1305,32 @@ fn[Route] native_local_whole_file_inputs(
 }
 
 ///|
-fn NativeLocalModelSource::requires_whole_input(
+/// Task order can differ from declaration order. Borrow the checked subject
+/// itself, never the first equal reference of a different occurrence.
+fn NativeLocalModelSource::input(
   self : Self,
+  subject : @checked.SourceExecutionSubject,
   reference : String,
   contract_cid : String,
-) -> Bool {
-  // A declared File keeps its ordinary checked route. Model capture from
-  // Project, Site, and resident providers uses their complete-input original.
-  !self.inputs.any(input => {
-    input.0 == reference &&
-    input.1 == contract_cid &&
-    input.2.view is Some({ owner: Declaration, .. })
+) -> NativeModelInputOriginal? {
+  self.inputs
+  .iter()
+  .find_first(original => {
+    physical_equal(original.subject, subject) &&
+    original.reference == reference &&
+    original.contract_cid == contract_cid
   })
+}
+
+///|
+fn NativeLocalModelSource::requirement_for(
+  self : Self,
+  subject : @checked.SourceExecutionSubject,
+  facts : @planning.QuerySourceEvidenceFacts,
+) -> @local.ModelSourceRequirement? {
+  self
+  .input(subject, facts.source_ref, facts.source_contract_cid)
+  .map(original => original.requirement)
 }
 
 ///|
@@ -1413,8 +1434,8 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     parent,
     input,
     request,
-    select_whole=Some((reference, cid) => {
-      source.requires_whole_input(reference, cid)
+    requirement_for=Some((subject, facts) => {
+      source.requirement_for(subject, facts)
     }),
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))

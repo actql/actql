@@ -740,7 +740,10 @@ pub fn[I] reserve_request_model_file_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-  select_whole~ : ((String, String) -> Bool)? = None,
+  requirement_for~ : ((
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?)? = None,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisitionRoute],
@@ -765,8 +768,8 @@ pub fn[I] reserve_request_model_file_source_inputs(
         owner,
         input,
         request,
-        select_whole is None,
-        select_whole,
+        requirement_for is None,
+        requirement_for,
         ModelPlanReserved,
         query_if_unforced=true,
         retain=route => Some(route),

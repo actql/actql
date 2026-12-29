@@ -113,6 +113,18 @@ fn source_policy_preparation(
 }
 
 ///|
+fn source_policy_subject(
+  prepared : @host.PreparedClientProgram,
+) -> @checked.SourceExecutionSubject {
+  @checked.source_execution_subject(
+    @checked.source_execution_at(
+      @strategy.graph_program(@host.prepared_client_graph(prepared)),
+      0,
+    ).unwrap(),
+  )
+}
+
+///|
 test "Model Source selection borrows the same classified Site View" {
   let schema = "{\"id\":{\"nullable\":false,\"type\":\"number\"}}"
   let view : @rows.RowRelationViewSpec = {
@@ -233,13 +245,33 @@ test "Model Source selection borrows the same classified Site View" {
     .recovered_model_inputs(prepared)
     is Err(WholeModelFile(RecoveredFileSelection)),
   )
+  let subject = source_policy_subject(prepared)
+  let (_, _, other_program) = source_policy_preparation(declaration=original)
+  let foreign = source_policy_subject(other_program)
+  let same_facts = @planning.selected_source_evidence_facts(foreign.source).unwrap()
+  assert_eq(same_facts.source_ref, view.source_ref)
+  assert_eq(same_facts.source_contract_cid, view.view_cid)
   for ports in [live, restored, recovered_project] {
-    let resolved = Some(ports.select(view.source_ref, view.view_cid)) catch {
+    let selected = ports.selected.unwrap()
+    assert_true(
+      selected.requirement_for(subject, same_facts)
+      is Some(@local.CompleteInput),
+    )
+    assert_true(selected.requirement_for(foreign, same_facts) is None)
+    let refused = try {
+      ignore(ports.select(foreign, view.source_ref, view.view_cid))
+      false
+    } catch {
+      FilePreparationStop(Selection) => true
+      _ => false
+    }
+    assert_true(refused)
+    let resolved = Some(ports.select(subject, view.source_ref, view.view_cid)) catch {
       FilePreparationStop(_) => None
     }
     assert_true(resolved is Some({ scratch_bytes: 1000L, .. }))
     let changed = try {
-      ignore(ports.select(view.source_ref, "sha256:" + "0".repeat(64)))
+      ignore(ports.select(subject, view.source_ref, "sha256:" + "0".repeat(64)))
       false
     } catch {
       FilePreparationStop(Selection) => true
