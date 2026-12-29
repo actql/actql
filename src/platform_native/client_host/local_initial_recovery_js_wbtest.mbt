@@ -43,6 +43,30 @@ fn exercise_initial_recovery_open(
   request_preparation? : @resources.LedgerLimits,
   crypto~ : @crypto.Library = epoch_test_crypto(),
 ) -> Unit raise {
+  let (result, journal, close, live) = open_initial_recovery_fixture(
+    path, parent, filesystem, journal_open, return_read_children, request_preparation,
+    crypto,
+  )
+  defer close().unwrap()
+  observe(result, journal, close, live)
+}
+
+///|
+#cfg(target="js")
+fn open_initial_recovery_fixture(
+  path : String,
+  parent : String,
+  filesystem : @filesystem.LocalRootPrimitives,
+  journal_open : NativeLocalJournalOpen,
+  return_read_children : () -> Result[Unit, NativeLocalHostCloseIssue],
+  request_preparation : @resources.LedgerLimits?,
+  crypto : @crypto.Library,
+) -> (
+  Result[String?, NativeLocalAdoptedSdkOpenIssue],
+  NativeLocalJournalCapture?,
+  () -> Result[Unit, NativeLocalHostCloseIssue],
+  () -> Bool,
+) {
   let resources = open_fixed_test_read_resources(request_preparation?)
   let (host, read, pair) = resources.originals().unwrap()
   let opening = prepare_native_local_retained_product_opening(
@@ -76,7 +100,6 @@ fn exercise_initial_recovery_open(
       close_host().map(_ => closed.val = true)
     }
   }
-  defer close().unwrap()
   let result = opening.open_adopted_sdk_journal(
     filesystem.read_effective_account,
     value => adoption.val = Some(value),
@@ -87,7 +110,7 @@ fn exercise_initial_recovery_open(
     https=None,
     fresh_at=Some("1970-01-01T00:00:01.000Z"),
   )
-  observe(result, journal.val, close, () => resources.originals() is Some(_))
+  (result, journal.val, close, () => resources.originals() is Some(_))
 }
 
 ///|
