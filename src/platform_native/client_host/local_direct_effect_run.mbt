@@ -968,21 +968,33 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   })
   let waiting = match (approval, models) {
     (Some(approval), [only]) => {
-      let occurrences = require_model_effect_step(
-        self.checked_model_effect_acquisitions(run),
-      )
-      if occurrences is Some(_) || registered is Some(_) {
+      let source_free = if registered is Some(_) &&
+        self.acquisition.catalog_captures.is_empty() {
+        self.checked_source_free_model_plan(run)
+      } else {
+        None
+      }
+      if source_free is None && self.acquisition.catalog_captures.is_empty() {
+        None
+      } else {
         guard only.enable_model_waiting() else {
           raise NativeLocalFileEffectModelIssue::WorkUnavailable
         }
         Some((model, report) => {
           self.save_effect_model_waiting(
-            run, model, operation, store, accepted, policy, approval, started, completed,
-            report, occurrences,
+            run,
+            model,
+            operation,
+            store,
+            accepted,
+            policy,
+            approval,
+            started,
+            completed,
+            report,
+            source_free~,
           )
         })
-      } else {
-        None
       }
     }
     _ => None

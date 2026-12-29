@@ -107,13 +107,14 @@ async test "registered Effect Source grants apply to the exact resource of one a
     ("fixture:workspace", "messages"),
   ])
 
-  // The current Account must authorize each held input independently.
+  // The engine is the approval selector. Its read alone cannot authorize
+  // a sibling holding on a different connection during recovery.
   let starts = Ref(0)
-  let try_restore = (resident, row, account) => {
+  let try_restore = (row, account) => {
     let result = authorize_recovered_effect_inputs(
       "operator",
       "cli",
-      resident,
+      ["connector://db/r#v"],
       [row],
       (tuple, _) => {
         if tuple.connection == "cli" && tuple.resource == "connector://db/r#v" {
@@ -131,19 +132,13 @@ async test "registered Effect Source grants apply to the exact resource of one a
     }
     result
   }
-  for resident in [[], ["connector://db/r#v"]] {
-    let before = starts.val
-    assert_true(
-      try_restore(resident, authorized, channel_account)
-      is Err(AccountDenied(Some(_))),
-    )
-    assert_true(
-      try_restore(resident, messages, both_account) is Err(AccountDenied(None)),
-    )
-    assert_eq(starts.val, before)
-    assert_true(try_restore(resident, authorized, both_account) is Ok(_))
-    assert_eq(starts.val, before + 1)
-  }
+  assert_true(
+    try_restore(authorized, channel_account) is Err(AccountDenied(Some(_))),
+  )
+  assert_true(try_restore(messages, both_account) is Err(AccountDenied(None)))
+  assert_eq(starts.val, 0)
+  assert_true(try_restore(authorized, both_account) is Ok(_))
+  assert_eq(starts.val, 1)
 
   let (wire, cid) = relation_snapshot_fixture_environment(declaration)
   let environment = @host.admit_client_check_environment(

@@ -50,25 +50,6 @@ export function compositionProgram(mappingRef: string) {
   return program;
 }
 
-// Keep the same Model, Effect and Named Results, using one adopted Site table.
-export function siteApprovalProgram(mapping: string) {
-  const program = compositionProgram(mapping);
-  const [left, , classify, apply] = program.stages;
-  const choose = (amount: number) => ({if: [
-    {eq: [{field: 'Name'}, {literal: 'record-1'}]}, {literal: amount}, {literal: 2 * amount},
-  ]});
-  const site = {...left, inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
-    steps: [{filter: "Name = 'record-1' OR Name = 'record-2'"},
-      {select: ['Name']}, {derive: {id: choose(1), left_amount: choose(10), right_amount: choose(100)},
-        as: 'captured'}],
-    results: {rows: {from: 'captured', fields: ['id', 'left_amount', 'right_amount']}}};
-  return {...program, id: program.id + '.site', stages: [site, {
-    ...classify,
-    inputs: {left_rows: {result: {stage: site.id, result: 'rows'}}},
-    steps: classify.steps.slice(1).map((step, index) => index === 0 ? {...step, from: 'left_rows'} : step),
-  }, apply]};
-}
-
 // Independently authored text: bind only the installed MappingRef, never a
 // generated Program, operation or Effect. Exact bytes are persisted on submit.
 export const compositionTextTemplate = readFileSync(new URL(

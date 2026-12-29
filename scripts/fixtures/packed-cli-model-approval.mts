@@ -78,10 +78,9 @@ export function mixedApprovalProgram(mapping: string, input: MixedInput) {
 
 export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
   expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, requests, modelRequests, writes,
-  initialOnly = false, mixed, siteOnlyQueries}: {
+  initialOnly = false, mixed}: {
   root: string; adoption: PackedCliAdoption; environment: NodeJS.ProcessEnv; artifactDirectory: string; document: object;
   initialOnly?: boolean;
-  siteOnlyQueries?: () => number;
   mixed?: {input: MixedInput; database: string; queries: () => number};
   expectedModelInputs: readonly number[]; expectedClassified: readonly object[];
   expectedUpdates: readonly object[]; expectedWrites: readonly object[];
@@ -98,8 +97,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const originalDatabase = await stat(databasePath, {bigint: true});
   await appendFile(trace, JSON.stringify({phase: 'adopted-cli-location', adoptionCid, accountConfigurationCid,
     device: String(originalDatabase.dev), inode: String(originalDatabase.ino)}) + '\n');
-  const prefix = siteOnlyQueries ? 'cli-site-model-approval' : mixed ? 'cli-085-' + mixed.input : 'cli-085';
-  const sourceQueries = siteOnlyQueries ?? mixed?.queries ?? (() => 0);
+  const prefix = mixed ? 'cli-085-' + mixed.input : 'cli-085';
   const reference = prefix + '-submission.json', program = prefix + '-program.json';
   const nonce = 'packed-cli-independent-model-approval';
   assert.match(adoptionCid, cids);
@@ -245,16 +243,8 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(model?.kind, 'model_invocation');
   assert.match(model!.checkpoint_cid, cids);
   assert.equal(modelRequests(), modelBefore);
-  const expectedQueries = siteOnlyQueries || mixed?.input === 'http' ? 1 : 0;
-  assert.equal(sourceQueries(), expectedQueries);
-  if (siteOnlyQueries) {
-    const db = new DatabaseSync(databasePath, {readOnly: true});
-    try {
-      const keys = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'model_evidence_custody' " +
-        'AND record_key GLOB ? ORDER BY record_key').all(model!.checkpoint_cid + '/source/*');
-      assert.deepEqual(keys.map(row => row.record_key), [model!.checkpoint_cid + '/source/0']);
-    } finally {db.close();}
-  }
+  const expectedQueries = mixed?.input === 'http' ? 1 : 0;
+  assert.equal(mixed?.queries() ?? 0, expectedQueries);
   assert.equal(requests() - requestsBefore, expectedQueries);
   assert.equal(writes().length, 0);
   if (initialOnly) return;
@@ -265,14 +255,15 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(original.ref.runDefinitionCid, journal().definition.run_definition_cid);
 
   const approve = (phase: string, checkpoint: string) => cli(phase, ['approve', checkpoint, '--wait', '--json']);
-  if (mixed || siteOnlyQueries) {
-    // Restore the exact adoption before signing the original waiting checkpoint.
-    const deniedRead = siteOnlyQueries ? 'target-read' : mixed?.input === 'file' ? 'read-drive-files' : undefined;
-    const path = join(configurationDirectory, deniedRead ? 'account.json' : 'source-installation.json');
+  if (mixed) {
+    // Change only the sibling of the selected approval environment. Restore
+    // the exact adoption before signing the original waiting checkpoint.
+    const file = mixed.input === 'file';
+    const path = join(configurationDirectory, file ? 'account.json' : 'source-installation.json');
     const originalBytes = await readFile(path);
     const replacement = JSON.parse(originalBytes.toString());
-    if (deniedRead) {
-      const grant = replacement.entries.find((entry: {entry_id: string}) => entry.entry_id === deniedRead);
+    if (file) {
+      const grant = replacement.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-drive-files');
       assert.equal(grant.outcome, 'allow');
       grant.outcome = 'deny';
     } else {
@@ -282,8 +273,8 @@ export async function observePackedCliModelApproval({root, adoption, environment
     const before = journal();
     try {
       // Match the installation writer. Only the chosen grant or table changes.
-      await writeFile(path, deniedRead ? canonicalJson(replacement) : JSON.stringify(replacement));
-      const denied = await approve(deniedRead ? deniedRead + '-revoked' : 'duckdb-replaced', model!.checkpoint_id);
+      await writeFile(path, file ? canonicalJson(replacement) : JSON.stringify(replacement));
+      const denied = await approve(file ? 'file-read-revoked' : 'duckdb-replaced', model!.checkpoint_id);
       assert.equal(denied.code, 1);
       assert.match(denied.stderr, /LocalConfigurationChanged|AccountChangedInPlace|SourceChanged/u);
       assert.deepEqual(journal(), before);
@@ -313,7 +304,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.notEqual(effect!.checkpoint_cid, model!.checkpoint_cid);
   assert.equal(held.result_available, false);
   assert.equal(writes().length, 0);
-  assert.equal(sourceQueries(), expectedQueries);
+  assert.equal(mixed?.queries() ?? 0, expectedQueries);
   const modelSignature = journal().resolutions.find(row => row.checkpointCid === model!.checkpoint_cid);
   assert(modelSignature);
   assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
@@ -345,7 +336,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert(effectSignature && effectSignature.resolutionCid !== modelSignature.resolutionCid);
   await unlink(join(root, program));
   const provider = requests(), models = modelRequests();
-  assert.equal(sourceQueries(), expectedQueries);
+  assert.equal(mixed?.queries() ?? 0, expectedQueries);
   const beforeColdStatus = sqliteSnapshot();
   const cold = await coldDelivery('cold-status', ['status', state.run_id, '--json']);
   const difference = sqliteDifference(beforeColdStatus, sqliteSnapshot());
@@ -379,7 +370,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(Buffer.from(nextClockBody).toString('utf8'), coldState.updated_at);
   assert.ok(coldObservation.timestamp > appliedObservation.timestamp);
   const assertNoAdditionalWork = () => {
-    assert.equal(sourceQueries(), expectedQueries);
+    assert.equal(mixed?.queries() ?? 0, expectedQueries);
     assert.equal(requests(), provider);
     assert.equal(modelRequests(), models);
     assert.deepEqual(writes(), expectedWrites);

@@ -151,7 +151,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   @local.ClientInstalledManagedRun,
   NativeInstalledWholeModelResumeIssue,
 ] {
-  guard recovery.plan.materials is TaskMaterials(_) else {
+  guard recovery.plan.materials is TaskMaterials(materials) else {
     return Err(WholeModelFile(RecoveredFileSelection))
   }
   let (principal, _) = request.subjects
@@ -189,12 +189,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
           }
           Ok(
             (
-              {
-                declarations: None,
-                resident: None,
-                site: None,
-                project: Some(original),
-              },
+              SiteModelSource(original),
               recovered_request_readers(None, Some(original), None),
             ),
           )
@@ -233,26 +228,20 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
       }
       prepared.bind(input => {
         let (files, site, installed) = input
-        guard select_installed_model_inputs(
+        guard installed_model_approval_binding(
             recovery.plan.compiled.owner,
             files,
-            None,
             site,
             installed,
           )
           is Some(binding) else {
           return Err(WholeModelFile(RecoveredFileSelection))
         }
-        Ok(
-          (
-            binding,
-            recovered_request_readers(
-              binding.declarations,
-              binding.site,
-              installed.filter(_ => binding.resident is Some(_)),
-            ),
-          ),
-        )
+        if binding is SiteModelSource(_) &&
+          native_file_model_content(materials.compilation) is None {
+          return Err(WholeModelFile(RecoveredFileSelection))
+        }
+        Ok((binding, recovered_request_readers(files, site, installed)))
       })
     },
   )
@@ -340,18 +329,12 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   for index in 0..<count {
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((stage, source_index, _)) &&
-      @host.client_direct_acquisition_occurrence_subject(occurrences, index)
-      is Some(subject) &&
-      @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
       @local.select_installed_source_input(
         program,
         request,
         stage,
         source_index,
-        whole_model=source.0.requires_whole_input(
-          facts.source_ref,
-          facts.source_contract_cid,
-        ),
+        whole_model=source.0.requires_whole_input(),
       )
       is Ok(@sourceviews.WholeInputRoute(original)) else {
       return Err(RecoveredFileSelection)

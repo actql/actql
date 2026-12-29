@@ -732,6 +732,7 @@ fn native_effect_has_no_source_acquisitions(
 pub fn native_local_file_effect_model_occurrences(
   prepared : @host.PreparedClientEffectComputation,
   registered : NativeRegisteredEffectPlan?,
+  has_sources : Bool,
   file_keyed~ : Bool = false,
 ) -> Result[
   Array[@host.ClientInferOccurrence],
@@ -747,9 +748,12 @@ pub fn native_local_file_effect_model_occurrences(
     ) else {
     return Err(Unsupported)
   }
-  if !@host.client_infer_occurrence_has_captured_sources(first) &&
-    !native_effect_accepts_source_free_model(prepared, registered) {
-    return Err(Unsupported)
+  if @host.client_infer_occurrence_has_captured_sources(first) {
+    guard has_sources else { return Err(Unsupported) }
+  } else {
+    guard native_effect_accepts_source_free_model(prepared, registered) else {
+      return Err(Unsupported)
+    }
   }
   Ok(occurrences)
 }
@@ -791,6 +795,7 @@ pub fn native_local_effect_keyed_model_profile(
 pub fn[I, E] prepare_native_local_file_effect_mock_models(
   prepared : @host.PreparedClientEffectComputation,
   registered : NativeRegisteredEffectPlan?,
+  has_sources : Bool,
   listings : Array[LocalProjectMockFileSource]?,
   parent : @local.ClientRequestPreparation[I],
   input : I,
@@ -807,6 +812,7 @@ pub fn[I, E] prepare_native_local_file_effect_mock_models(
       native_local_file_effect_model_occurrences(
         prepared,
         registered,
+        has_sources,
         file_keyed=listings is Some(_),
       )
       .map_err(refuse)
@@ -863,6 +869,7 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
   parent : @local.ClientRequestPreparation[I],
   input : I,
   contracts : @local.ClientInstalledSequenceContracts,
+  has_sources : Bool,
   in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
   refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
   registered~ : NativeRegisteredEffectPlan? = None,
@@ -871,7 +878,9 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
   let mut occurrences = []
   match
     in_preparation(() => {
-      native_local_file_effect_model_occurrences(prepared, registered)
+      native_local_file_effect_model_occurrences(
+        prepared, registered, has_sources,
+      )
       .map_err(refuse)
       .map(selected => occurrences = selected)
     }) {

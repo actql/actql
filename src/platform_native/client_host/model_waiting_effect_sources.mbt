@@ -6,7 +6,6 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
-  direct : @host.ClientDirectAcquisitionOccurrences,
   started : String,
   completed : String,
 ) -> Result[
@@ -20,10 +19,13 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
   let count = originals.length() + rows.length()
   let plan = self._retained_plan
   guard self.model_read is Some(held) &&
+    !originals.is_empty() &&
     count == held.captures.length() &&
     count == held.identities.length() &&
     count == held.observations.length() &&
     count == held.logicals.length() &&
+    @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
+    is Ok(Some(direct)) &&
     @host.client_direct_acquisition_occurrence_count(direct) == count &&
     self.read_lifetime.is_live() &&
     @local.installed_effect_source_acquisition_ledger(run, prepared, request)
@@ -295,26 +297,21 @@ fn read_waiting_effect_query_source(
 }
 
 ///|
-fn NativeLocalFileEffectWork::checked_model_effect_acquisitions(
+fn NativeLocalFileEffectWork::checked_source_free_model_plan(
   self : Self,
   run : @local.ClientInstalledManagedRun,
-) -> Result[
-  @host.ClientDirectAcquisitionOccurrences?,
-  NativeClientMockModelIssue,
-] {
+) -> @local.ClientInstalledEffectManagedPlan? {
   let prepared = self._retained_prepared
   let request = self.first.request
-  guard @local.installed_effect_managed_operation_plan(run, prepared, request)
+  guard native_effect_has_no_source_acquisitions(prepared) &&
+    @local.installed_effect_managed_operation_plan(run, prepared, request)
     is Ok(plan) &&
     physical_equal(plan, self._retained_plan) &&
     @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
-    is Ok(occurrences) else {
-    return Err(ForeignOriginal)
+    is Ok(None) else {
+    return None
   }
-  if occurrences is None && !native_effect_has_no_source_acquisitions(prepared) {
-    return Err(ForeignOriginal)
-  }
-  Ok(occurrences)
+  Some(plan)
 }
 
 ///|
@@ -330,7 +327,7 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
   started : String,
   completed : String,
   report : (Error) -> Unit,
-  occurrences : @host.ClientDirectAcquisitionOccurrences?,
+  source_free~ : @local.ClientInstalledEffectManagedPlan?,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
   guard work.awaiting_model_approval() &&
     physical_equal(work.graph, self.model_graph()) &&
@@ -362,17 +359,16 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
     connection,
     approval,
     () => {
-      guard self.read_lifetime.is_live() else {
-        return Err(model_issue(ForeignOriginal))
-      }
-      match occurrences {
-        None => Ok([])
-        Some(direct) =>
-          self
-          .capture_waiting_effect_query_sources(
-            journal, run, direct, started, completed,
-          )
-          .map_err(model_issue)
+      if source_free is Some(plan) {
+        guard physical_equal(plan, self._retained_plan) &&
+          self.read_lifetime.is_live() else {
+          return Err(model_issue(ForeignOriginal))
+        }
+        Ok([])
+      } else {
+        self
+        .capture_waiting_effect_query_sources(journal, run, started, completed)
+        .map_err(model_issue)
       }
     },
     model_issue,

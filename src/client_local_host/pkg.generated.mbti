@@ -1996,7 +1996,7 @@ pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I
 
 pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, select_whole? : ((String, String) -> Bool)?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) raise ClientRequestProgramPlanIssue
+pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, whole_model? : Bool) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]) raise ClientRequestProgramPlanIssue
 
 pub fn[I] reserve_request_model_recovery_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, () -> @execution_relation.ExecutionCapacity?) -> Result[Unit, ClientRequestPreparationIssue]
 

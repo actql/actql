@@ -384,14 +384,21 @@ pub fn NativeLocalFileRun::model_request_readers(
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> Result[NativeLocalRequestSourceReaders?, NativeLocalAdoptionIssue] {
   guard source is Some(binding) else { return Ok(None) }
-  let adopted = adopted.filter(_ => binding.resident is Some(_))
+  let site = match binding {
+    SiteModelSource(selected) => Some(selected)
+    _ => None
+  }
+  let declarations = match binding {
+    DeclaredModelSource(files) => Some(files)
+    _ => self.declared_sources()
+  }
   Ok(
     Some(
       self.request_source_readers(
         adopted,
         journal,
-        binding.site,
-        declarations=binding.declarations,
+        site,
+        declarations~,
         cooperative~,
       ),
     ),
@@ -750,7 +757,7 @@ struct NativeLocalEffectBorrowedQuery {
 ///|
 fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
   self : Self,
-  direct : @host.ClientDirectAcquisitionOccurrences,
+  prepared : @host.PreparedClientEffectComputation,
   query_contracts : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
@@ -759,6 +766,13 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
 ] {
   if self.ports.is_empty() {
     return Ok([])
+  }
+  guard @host.select_client_effect_direct_acquisition_occurrences(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok(direct) else {
+    return Err(ForeignOriginal)
   }
   let selected = []
   for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
@@ -1117,16 +1131,8 @@ fn native_local_whole_file_inputs(
 }
 
 ///|
-fn NativeLocalModelSource::requires_whole_input(
-  self : Self,
-  reference : String,
-  contract_cid : String,
-) -> Bool {
-  // A declared File keeps its ordinary checked route. Model capture from
-  // Project, Site, and resident providers uses their complete-input original.
-  !(self.declarations is Some(file) &&
-  installed_site_checked_profile(file.site_rows(), reference, contract_cid)
-  is Some(_))
+fn NativeLocalModelSource::requires_whole_input(self : Self) -> Bool {
+  self is (ResidentModelSource(_) | SiteModelSource(_))
 }
 
 ///|
@@ -1216,15 +1222,12 @@ pub fn[I] NativeLocalFileRun::prepare_original_local_file_model_module(
     parent,
     input,
     request,
-    select_whole=Some((reference, cid) => {
-      source.requires_whole_input(reference, cid)
-    }),
+    whole_model=source.requires_whole_input(),
   ) catch {
     issue => return Err(ModelFileSourceSelection(issue))
   }
   let (occurrences, originals) = direct
-  if originals.length() !=
-    @host.client_direct_acquisition_occurrence_count(occurrences) {
+  if originals.is_empty() {
     return Err(ModelFileSourceMissing)
   }
   guard readers is Some(readers) else { return Err(ModelFileSourceMissing) }

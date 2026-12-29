@@ -234,16 +234,6 @@ async fn local_effect_prepare_start_with_clocks(
       )
     _ => None
   }
-  let registered_inputs = match
-    (
-      business,
-      registered_effect,
-      @local_host.native_client_submitted_preparation(preparation),
-    ) {
-    (Some(selected), Some(_), EffectComputation(prepared)) =>
-      Some(selected.select_registered_effect_inputs(prepared))
-    _ => None
-  }
   let original = match business {
     None =>
       local_effect_first_compilation(
@@ -269,7 +259,6 @@ async fn local_effect_prepare_start_with_clocks(
           utc_now,
           settings.model_http_installations,
           registered_effect~,
-          registered_inputs~,
           values=run.source_free,
         ) {
         Err(issue) if target_recovery is None &&
@@ -298,9 +287,8 @@ async fn local_effect_prepare_start_with_clocks(
     stop("LocalEffectSourceExecutionProfileNotSupported")
   }
   let native_effect = match business {
-    Some(selected) if registered_effect is Some(plan) &&
-      registered_inputs is Some(sources) =>
-      selected.prepare_registered_effect_plan(original, plan, sources)
+    Some(selected) if registered_effect is Some(plan) =>
+      selected.prepare_registered_effect_plan(original, plan)
     Some(selected) if original.can_prepare_file_effect(run.source_free) &&
       selected.original.project is Some(project) &&
       project.mock_declarations is Some(_) => {
@@ -324,7 +312,6 @@ async fn local_effect_prepare_start_with_clocks(
       binding,
       submission,
       registered_effect~,
-      registered_inputs~,
       target_recovery~,
     )
     return AlreadyAccepted

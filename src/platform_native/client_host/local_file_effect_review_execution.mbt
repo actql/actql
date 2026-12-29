@@ -282,17 +282,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
     if self.resumed_model is Some(saved) {
       guard self.source_start is None &&
         registered is Some(_) &&
-        self.checked_model_effect_acquisitions(run) is Ok(occurrences) &&
+        self.checked_source_free_model_plan(run) is Some(_) &&
         models is [work] &&
-        work.claimed_model_resume() is Some(claim) else {
-        raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
-      }
-      let expected = match occurrences {
-        None => 0
-        Some(direct) => @host.client_direct_acquisition_occurrence_count(direct)
-      }
-      guard claim.source_captures().length() == expected &&
-        self.acquisition.restored_queries.length() == expected else {
+        work.claimed_model_resume() is Some(claim) &&
+        claim.source_captures().is_empty() else {
         raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
       }
       let start = journal.with_original_journal_queries((host, queries) => {

@@ -417,10 +417,13 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           request,
           saved => {
             let project_selection = saved.project_source_selection
-            // The saved Effect selects the adopted approval, including
-            // when the CLI opened the original Run with explicit settings.
+            // A registered Effect resumes with the same adopted resident
+            // Source even when the CLI opened it with explicit settings.
             let approval = if configuration.adopted_sdk() is Some(_) ||
-              saved.effect is Some(_) {
+              (
+                saved.effect is Some(_) &&
+                configuration.sources.resident() is Some(_)
+              ) {
               let policy = local_registered_checkpoint_policy(
                 capture, configuration,
               ) catch {
@@ -496,13 +499,14 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                       settings, authorization, environment, source,
                     )
                   })
-                None if settings.source_file is Some(_) =>
+                None if configuration.sources.https_site() is Some(_) &&
+                  configuration.sources.resident() is None =>
                   prepare_environment(environment).bind(environment => {
                     capture.selected_source_model_approval_in_original_read(
                       settings, authorization, environment,
                     )
                   })
-                None =>
+                None if settings.source_file is None =>
                   self
                   .prepare_model_resume_file_environment(
                     capture,
@@ -530,6 +534,10 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                       settings, authorization, environment,
                     )
                   })
+                None =>
+                  capture.source_free_model_approval_in_original_read(
+                    settings, authorization, environment,
+                  )
               }
             }
             approval.map_err(_ => {

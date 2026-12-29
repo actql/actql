@@ -17,7 +17,7 @@ import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import {loadTwoSourceFixtures, installTwoSourceFixtures} from
   './fixtures/two-source-public-query.mjs';
-import {compositionProgram, compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs, siteApprovalProgram,
+import {compositionProgram, compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs,
   publicFixtureEnvironment} from
   './fixtures/composed-infer-effect-input.mjs';
 import {canonicalJson, contentCid} from './fixtures/configuration-wire.mjs';
@@ -99,13 +99,8 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalCliInitialOnly = process.argv.includes('--model-approval-cli-initial-only');
-const siteModelApprovalCliOnly = process.argv.includes('--model-approval-cli-site-only');
-const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
-const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
-assert(!(siteModelApprovalCliOnly && siteModelApprovalSdkOnly));
-const modelApprovalCliOnly = modelApprovalCliInitialOnly || siteModelApprovalCliOnly ||
-  process.argv.includes('--model-approval-cli-only');
-const modelApprovalOnly = modelApprovalCliOnly || siteModelApprovalSdkOnly || process.argv.includes('--model-approval-only');
+const modelApprovalCliOnly = modelApprovalCliInitialOnly || process.argv.includes('--model-approval-cli-only');
+const modelApprovalOnly = modelApprovalCliOnly || process.argv.includes('--model-approval-only');
 assert(!modelApprovalCliOnly || !immediateAfterApprovalOnly);
 const graphRawCapacityOnly = process.argv.includes('--graph-raw-capacity-only');
 const targetReadApprovalEnabled = !graphRawCapacityOnly && !effectRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
@@ -687,7 +682,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
   const hostBaseEnvironment = JSON.parse(hostBaseEnvironmentWire);
   await writeFile(join(root, 'base-environment.json'), hostBaseEnvironmentWire);
   let duckDbComposition: DuckDbComposition | undefined;
-  if (composed && !siteModelApprovalOnly) {
+  if (composed) {
     const fixture = await loadTwoSourceFixtures(join(repository,
       'adapters/host-node/fixtures/two-source'));
     fixture.rows = {...databaseRows, equal_content: databaseRows.left};
@@ -809,7 +804,7 @@ import {userInfo} from 'node:os';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect} from '@actql/node';
 import {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} from '@actql/sdk';
-import {compositionProgram, compositionText, twoSourceEffectProgram, siteApprovalProgram,
+import {compositionProgram, compositionText, twoSourceEffectProgram,
   compositionExpectations} from
   './composed-infer-effect-input.mjs';
 import {graphCompositionProgram, graphCompositionExpectations,
@@ -833,7 +828,6 @@ if (expiredTargetRecovery || expiredEffectRecovery) {
   mock.timers.enable({apis: ['Date'], now: Math.max(Date.now(), expiry)});
 }
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
-const siteOnlyModelApproval = process.env.PACKED_MODEL_SITE_ONLY === '1';
 const targetReadApprovalExpected = JSON.parse(readFileSync(
   'effect-target-read-approval.expected.json', 'utf8'));
 const sourceReadApprovalExpected = JSON.parse(readFileSync(
@@ -1812,7 +1806,7 @@ try {
       'utf8'));
     const mapping = generation.mappings.find(entry =>
       entry.write.resource === 'Test_Record__c');
-    const program = siteOnlyModelApproval ? siteApprovalProgram(mapping.mapping_ref) : immediateAfterModel ? modelEffectProgram({
+    const program = immediateAfterModel ? modelEffectProgram({
       target: 'connector://crm-main/Test_Record__c', mappingRef: mapping.mapping_ref,
     }) : optionalKind ? undefined : composed ? graphFamily
       ? graphCompositionProgram(mapping.mapping_ref,graphFamily)
@@ -2205,24 +2199,6 @@ try {
     passed = true;
     break acceptance;
   }
-  function modelSiteView() {
-    const view = published.declared.evidence_schemas.map(wire => JSON.parse(wire))
-      .find(view => view.source_ref === 'connector://crm-main/Test_Record__c#records');
-    assert(view);
-    return view;
-  }
-
-  function siteOnlyModelPolicy() {
-    const view = modelSiteView();
-    return canonicalJson({version: 'actql-effective-data-policy/0.1',
-      classification: view.data_classification, unknown_provenance: view.data_classification === 'unknown',
-      source_data_policy_cids: [view.source_data_policy_cid],
-      source_response_policy_cids: [contentCid({version: 'actql-source-response-policy/0.1',
-        classification: view.data_classification, minimum_classification: null,
-        source_data_policy_cid: view.source_data_policy_cid, source_ref: view.source_ref,
-        source_view_contract_cid: view.source_view_contract_cid})]});
-  }
-
   let cliModelAdoption: PackedCliAdoption | undefined;
   async function adoptPackedEffect(environment: ProfileEnvironment, profile: object,
     publicationPath: string, accountWire: string, storeObjects?: number,
@@ -2231,7 +2207,7 @@ try {
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
     const graph = environment.PACKED_GRAPH_ROWS !== undefined;
-    const modelApprovalTargets = (sources !== undefined || siteModelApprovalOnly) &&
+    const modelApprovalTargets = sources !== undefined &&
       environment.PACKED_MODEL_APPROVAL === '1';
     const configuration = sources
       ? (await writeNativeDuckDbSources(sources, join(root, 'node_modules/@actql/local-node'),
@@ -2241,7 +2217,7 @@ try {
         // The measured retained requirement of the single PATCH application is 96,784,456 B.
         ...(environment.PACKED_EFFECT_APPLICATION_CAPACITY === '1'
           ? {requestMemory: {retainedBytes: 96_784_455, executionBytes: 536_870_912}} : {}),
-        ...(graph || siteModelApprovalOnly ? {resultNames: ['classified', 'updates']} : {})});
+        ...(graph ? {resultNames: ['classified', 'updates']} : {})});
     if (modelApprovalTargets) {
       assert(sourceDataPolicy !== undefined);
       const environmentPath = join(configuration, 'environment.json');
@@ -2924,12 +2900,7 @@ try {
         model: inferEnabled, delegateSource: sourceReadApproval, filenames, configuredHttps,
       });
     }
-    if (siteModelApprovalOnly) {
-      const authorization = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
-      rceEnvironment = await adoptPackedEffect({...rceEnvironment, PACKED_MODEL_SITE_ONLY: '1'}, coinstalledProfile,
-        join(root, 'effect-publication.json'), authorization.accountConfiguration, undefined,
-        undefined, siteOnlyModelPolicy());
-    } else if (composed && !immediateAfterApprovalOnly) {
+    if (composed && !immediateAfterApprovalOnly) {
       rceEnvironment = await adoptComposition(rceEnvironment, {storeObjects: graphStoreObjects});
     }
     if (!composed) {
@@ -2959,8 +2930,7 @@ try {
       const publication = JSON.parse(await readFile(join(root, 'effect-publication.json'), 'utf8'));
       const mapping = publication.mappings.find((entry: {write: {resource: string}}) =>
         entry.write.resource === 'Test_Record__c');
-      const variants: (MixedInput | undefined)[] = modelApprovalCliInitialOnly || siteModelApprovalCliOnly
-        ? [undefined] : [undefined, 'file', 'http'];
+      const variants: (MixedInput | undefined)[] = modelApprovalCliInitialOnly ? [undefined] : [undefined, 'file', 'http'];
       for (const input of variants) {
         let environment = rceEnvironment;
         if (input) {
@@ -2970,15 +2940,12 @@ try {
         }
         assert(cliModelAdoption);
         const providerStart = server.seen.length;
-        const queries = () => server.seen.slice(providerStart).filter(item => item.path.endsWith('/query')).length;
         const mixed = input && {input, database: JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8')).right,
-          queries};
+          queries: () => server.seen.slice(providerStart).filter(item => item.path.endsWith('/query')).length};
         await observePackedCliModelApproval({root, adoption: cliModelAdoption, environment,
           artifactDirectory: sourceAdoption.artifactDirectory,
-          document: siteModelApprovalCliOnly ? siteApprovalProgram(mapping.mapping_ref)
-            : input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
+          document: input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
           initialOnly: modelApprovalCliInitialOnly, mixed,
-          siteOnlyQueries: siteModelApprovalCliOnly ? queries : undefined,
           expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites,
           requests: () => server.seen.length, modelRequests: server.modelRequests,
           writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
@@ -3216,9 +3183,8 @@ try {
         {step: 'rce-resume', argument: 'resubmit', exit: 0},
       ];
       const expectedCalls = [[], [], [100, 200], [100, 200], [100, 200], [100, 200]];
-      const expectedReads = [siteModelApprovalSdkOnly ? 0 : 2, 0, 0, 0, 0, 0];
+      const expectedReads = [2, 0, 0, 0, 0, 0];
       const expectedWriteCounts = [0, 0, 0, 0, 1, 1];
-      const queriesBefore = server.seen.length;
       const modelCalls = [];
       const selectionOriginals: {runDefinitionCid: string; selectionCount: number;
         selectionCid: string; inferExecutionContractCid: string}[] = [];
@@ -3251,10 +3217,6 @@ try {
           phase.step + ': restoration must use saved Source input');
         if (index > 0) assert.deepEqual(sourceObservations[index].sourceProviderOpens, [],
           phase.step + ': captured Source providers must not be reopened');
-        if (siteModelApprovalSdkOnly) {
-          const queries = server.seen.slice(queriesBefore).filter(call => call.path.endsWith('/query'));
-          assert.equal(queries.length, 1, phase.step + ': only the initial SDK process may acquire the Site input');
-        }
         effectWriteCounts.push(patches().length);
         assert.equal(patches().length, expectedWriteCounts[index],
           phase.step + ': only separate Effect approval permits writes');
@@ -3287,12 +3249,6 @@ try {
           const [{record_key: requestKey, body}] = runs;
           assert(body instanceof Uint8Array);
           const retained = JSON.parse(Buffer.from(body).toString('utf8'));
-          if (siteModelApprovalSdkOnly && index === 0) {
-            const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
-            const saved = database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'model_evidence_custody' " +
-              'AND record_key GLOB ? ORDER BY record_key').all(checkpoint.checkpointCid + '/source/*');
-            assert.deepEqual(saved.map(row => row.record_key), [checkpoint.checkpointCid + '/source/0']);
-          }
           const definition = JSON.parse(retained.run_definition);
           const request = JSON.parse(retained.request);
           assert.deepEqual([definition.run_definition_cid, definition.scope_id, request.authority_scope_cid],

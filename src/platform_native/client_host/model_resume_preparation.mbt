@@ -1445,30 +1445,32 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       guard context.source is Some(sources) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
-      // The primary configuration still binds approval. Every companion
-      // is the same installed document checked by the original Read above.
-      guard sources.originals.length() ==
-        settings.source_configurations.length() &&
-        sources.originals.get(0) is Some(selected_source) else {
-        return Err(ModelAuthorizationSourceBindingRequired)
-      }
-      for index, source in sources.originals {
-        guard source.original_configuration().0 ==
-          settings.source_configurations[index] else {
-          return Err(ModelAuthorizationSourceBindingRequired)
-        }
-      }
-      if saved.effect is Some(effect) {
-        guard @host.client_request_identity_relation(
-            effect.request,
-            saved.request,
-          )
-          is SameRequest &&
-          effect.materials.run_definition_cid ==
-          @publication.publication_contract_identity(saved.definition) &&
-          context.registered_effect is Some(_) else {
-          return Err(ModelAuthorizationSourceBindingRequired)
-        }
+      let selected_source = match sources.originals {
+        [original] => original
+        // The primary document still signs the binding. The other document
+        // must be the very same inline installation checked in this Read.
+        [primary, companion] if settings.source_configurations is [name, inline] &&
+          primary.original_configuration().0 == name &&
+          companion.original_configuration().0 == inline &&
+          name != inline &&
+          sources.resident() is Some(_) &&
+          (
+            sources.declared_file() is Some(_) ||
+            sources.https_site() is Some(_)
+          ) &&
+          (match saved.effect {
+            None => true
+            Some(effect) =>
+              @host.client_request_identity_relation(
+                effect.request,
+                saved.request,
+              )
+              is SameRequest &&
+              effect.materials.run_definition_cid ==
+              @publication.publication_contract_identity(saved.definition) &&
+              context.registered_effect is Some(_)
+          }) => primary
+        _ => return Err(ModelAuthorizationSourceBindingRequired)
       }
       let (name, body) = selected_source.original_configuration()
       guard settings.source_file == Some(name) else {
