@@ -150,8 +150,7 @@ export function prepareProductionRuntimeModule() {
 
 export function prepareRuntimeModules() {
   prepareProductionRuntimeModule();
-  prepareSelectedRuntimeModules([['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}],
-    ['async_bridge', 'connectors_workers_async_bridge', {adaptNextTurnScheduler: true}]]);
+  prepareSelectedRuntimeModules([['fixture', 'workers_conformance', {adaptNextTurnScheduler: true}]]);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) prepareRuntimeModules();
