@@ -69,7 +69,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const {stateDirectory, journalDatabaseFile} = layout.storeLocation;
   const databasePath = join(directory, stateDirectory, journalDatabaseFile);
   const modelBefore = modelRequests(), requestsBefore = requests();
-  const trace = join(root, 'cli-085-observations.jsonl');
+  const trace = process.env.ACTQL_TEST_CLI_APPROVAL_TRACE ?? join(root, 'cli-085-observations.jsonl');
   const originalDatabase = await stat(databasePath, {bigint: true});
   await appendFile(trace, JSON.stringify({phase: 'adopted-cli-location', adoptionCid, accountConfigurationCid,
     device: String(originalDatabase.dev), inode: String(originalDatabase.ino)}) + '\n');

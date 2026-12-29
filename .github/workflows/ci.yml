@@ -2819,13 +2819,16 @@ jobs:
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
-        run: node scripts/test-packed-salesforce-source.mjs --model-approval-cli-only --keep-artifacts
+          ACTQL_TEST_CLI_APPROVAL_TRACE: ${{ runner.temp }}/cli-085-observations.jsonl
+        run: |
+          node scripts/test-packed-salesforce-source.mjs --model-approval-cli-only --keep-artifacts
+          test -s "$ACTQL_TEST_CLI_APPROVAL_TRACE"
       - name: Retain the packed CLI approval and Result observations
         if: ${{ !cancelled() && steps.packed-cli-model-approval.outcome != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: packed-cli-model-approval-${{ github.sha }}
-          path: ../.codex-scratch/actql-packed-salesforce-*/cli-085-observations.jsonl
+          path: ${{ runner.temp }}/cli-085-observations.jsonl
           if-no-files-found: ignore
           retention-days: 7
       - name: Test packed Graph Raw capacity refusal and cold replay
