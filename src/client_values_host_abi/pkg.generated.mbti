@@ -2819,11 +2819,10 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelApproval(@client_host.NativeLocalModelApprovalIssue)
   ModelRead(@run_publication_host.ClientModelReadPreparationIssue)
   SourceSave(@client_host.NativeLocalSourceSavePreparationIssue)
-  SourceAcquisitionDeferred
-  SourceAcquisitionUnsupported
   FilePreparation(@client_host.NativeLocalFilePreparationIssue)
   FileWorkPreparation(@client_host.NativeLocalFileWorkPreparationIssue)
   SourceInstallationCapacity(@physical_resources.LedgerIssue)
+  AdoptionRefusal((String, String))
   SourcePreparationRefused((String, String))
   Publication(@client_host.NativeClientValuesPublicationIssue)
   Commit(@actql/actql/platform_native/run_publication.NativeRunPublicationIssue)

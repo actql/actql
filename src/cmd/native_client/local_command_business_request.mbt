@@ -346,12 +346,11 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
           issue => issue,
         ) {
         Ok(value) => value
-        Err(ResidentInstallationCapacity(issue)) =>
-          return Err(InstallationCapacity(issue))
-        Err(AcquisitionDeferred) => return Err(AcquisitionDeferred)
-        Err(AcquisitionUnsupported) => return Err(AcquisitionUnsupported)
         Err(issue) =>
-          local_command_file_preparation_failure(self.original, issue)
+          match issue.submission_refusal() {
+            Some(problem) => return Err(AcquisitionRefused(problem))
+            None => local_command_file_preparation_failure(self.original, issue)
+          }
       }
     } else {
       None
@@ -371,6 +370,8 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         }),
       ) {
       Ok(run) => run
+      Err(issue) if issue.submission_refusal() is Some(problem) =>
+        return Err(AcquisitionRefused(problem))
       Err(ComputationCaptureRequest(BodyReturn(_))) =>
         stop("LocalRequestBodyReturnPending")
       Err(ComputationTerminalRequest(issue)) =>

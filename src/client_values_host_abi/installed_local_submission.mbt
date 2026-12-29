@@ -117,11 +117,10 @@ pub(all) enum InstalledLocalSubmissionIssue {
   ModelApproval(@installed_host.NativeLocalModelApprovalIssue)
   ModelRead(@host.ClientModelReadPreparationIssue)
   SourceSave(@installed_host.NativeLocalSourceSavePreparationIssue)
-  SourceAcquisitionDeferred
-  SourceAcquisitionUnsupported
   FilePreparation(@installed_host.NativeLocalFilePreparationIssue)
   FileWorkPreparation(@installed_host.NativeLocalFileWorkPreparationIssue)
   SourceInstallationCapacity(@resources.LedgerIssue)
+  AdoptionRefusal((String, String))
   SourcePreparationRefused((String, String))
   Publication(@installed_host.NativeClientValuesPublicationIssue)
   Commit(@local_publication.NativeRunPublicationIssue)
@@ -797,7 +796,7 @@ fn[T] InstalledLocalSubmission::with_request_preparation(
   .bind(result => {
     let (prepared, returned) = result
     let must_return = returned is Err(LeavePreparation(_)) ||
-      prepared is Err(SourceInstallationCapacity(_))
+      prepared is Err(SourceInstallationCapacity(_) | AdoptionRefusal(_))
     let returned = returned.map_err(
       installed_local_request_preparation_scope_issue,
     )
@@ -1217,6 +1216,9 @@ fn InstalledLocalSubmission::adopt_run(
 fn installed_local_computation_request_issue(
   issue : @installed_host.NativeLocalComputationRequestIssue,
 ) -> InstalledLocalSubmissionIssue {
+  if issue.submission_refusal() is Some(problem) {
+    return AdoptionRefusal(problem)
+  }
   match issue {
     ComputationTerminalRequest(cause) =>
       installed_local_terminal_request_issue(cause)
@@ -1528,12 +1530,9 @@ async fn InstalledLocalSubmission::run_computation(
           readers,
           () => runtime.query_contract_assets().map_err(_ => Environment),
           issue => {
-            match issue {
-              ResidentInstallationCapacity(original) =>
-                SourceInstallationCapacity(original)
-              AcquisitionDeferred => SourceAcquisitionDeferred
-              AcquisitionUnsupported => SourceAcquisitionUnsupported
-              _ => FilePreparation(issue)
+            match issue.submission_refusal() {
+              Some(problem) => AdoptionRefusal(problem)
+              None => FilePreparation(issue)
             }
           },
         )
@@ -1680,8 +1679,7 @@ async fn InstalledLocalSubmission::run_computation(
           match issue {
             SourceInstallationCapacity(original) =>
               InstallationCapacity(original)
-            SourceAcquisitionDeferred => AcquisitionDeferred
-            SourceAcquisitionUnsupported => AcquisitionUnsupported
+            AdoptionRefusal(problem) => AcquisitionRefused(problem)
             _ => CallbackFailed(issue)
           }
         })

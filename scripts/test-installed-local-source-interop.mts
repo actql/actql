@@ -320,6 +320,7 @@ try {
         assert.deepEqual(error.outcome, observed);
         return true;
       });
+      console.log(JSON.stringify(observed));
     } else {
       assert.equal(observed.kind, 'ready');
       assert.deepEqual(observed.admission.ref, JSON.parse(await readFile(reference, 'utf8')));
@@ -862,11 +863,35 @@ async function checkSourceAcquisitionRefusals() {
     const submission = join(sourceDirectory, 'submission.json');
     const expected = JSON.stringify({code, classification});
     const call = (action: 'refuse' | 'lookup-failed') => child(['--input-type=module', '-e', sdkOperation,
-      root, action, program, reference, submission, JSON.stringify(names), '', expected], consumer, env,
+      root, action, program, reference, submission, JSON.stringify(names),
+    JSON.stringify({files: installed.sourceFiles}), expected], consumer, env,
     `source-acquisition-${fault}-${action}`);
     const first = call('refuse');
-    assert.notEqual(call('lookup-failed').pid, first.pid);
-    if (fault === 'unsupported') await checkCliSourceRefusal(installed, 'unsupported-source', {code, classification});
+    const cold = call('lookup-failed');
+    assert.notEqual(cold.pid, first.pid);
+    if (fault === 'unsupported') {
+      // The SDK's refusal precedes admission. All readers must identify the
+      // very same intent, without manufacturing a Run to report the failure.
+      const saved = JSON.parse(cold.stdout);
+      const lookup = child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
+        'lookup-submission', '--submission-ref-file', basename(submission)], root, env, 'cli-lookup-sdk-refusal');
+      const cliSaved = JSON.parse(lookup.stdout);
+      assert.equal(cliSaved.phase, 'preparation_failed');
+      assert.deepEqual(cliSaved.submissionRef, saved.submissionRef);
+      assert.equal(cliSaved.intentCid, saved.intentCid);
+      assert.deepEqual(cliSaved.problem, saved.problem);
+      assert.equal(cliSaved.ref, undefined);
+      const remote = httpsSourceCaller(installed, env)('lookup-sdk-refusal');
+      assert.deepEqual(JSON.parse(remote.stdout), saved);
+      const database = new DatabaseSync(installed.journal, {readOnly: true});
+      try {
+        const count = database.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?');
+        assert.equal(count.get('client_submitted_intents')?.n, 1);
+        for (const name of ['client_runs', 'public_index', 'committed_result', 'client_effect_row_receipt', 'client_model_call_originals',
+          'client_model_call_settlements']) assert.equal(count.get(name)?.n, 0, name);
+      } finally { database.close(); }
+      await checkCliSourceRefusal(installed, 'unsupported-source', {code, classification});
+    }
   }
 }
 
@@ -1135,9 +1160,10 @@ try {
       }
       assert.deepEqual(starts, []);
     }
-  } else if (operation === 'lookup-refusal') {
+  } else if (operation === 'lookup-refusal' || operation === 'lookup-sdk-refusal') {
     client = await connect(connection);
-    const submission = JSON.parse(await readFile(join(sourceDirectory, 'cli-refusal.json'), 'utf8'));
+    const file = operation === 'lookup-sdk-refusal' ? 'submission.json' : 'cli-refusal.json';
+    const submission = JSON.parse(await readFile(join(sourceDirectory, file), 'utf8'));
     console.log(JSON.stringify(await client.lookupSubmission(submission)));
     assert.deepEqual(starts, []);
   } else if (operation === 'check-source-namespace' || operation === 'check-incomplete-source-namespace') {

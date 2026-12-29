@@ -2053,6 +2053,7 @@ pub(all) enum NativeLocalComputationRequestIssue {
   ComputationCaptureRequest(NativeLocalCaptureAdmissionIssue)
   ComputationTerminalRequest(NativeLocalTerminalRequestIssue)
 }
+pub fn NativeLocalComputationRequestIssue::submission_refusal(Self) -> (String, String)?
 
 pub(all) enum NativeLocalConfiguredEffectAction {
   Approve
@@ -2838,6 +2839,7 @@ pub enum NativeLocalFilePreparationIssue {
   ResidentInstallationCapacity(@physical_resources.LedgerIssue)
   Capture(Bool, @client_local_host.ClientRequestCapturePlanIssue)
 }
+pub fn NativeLocalFilePreparationIssue::submission_refusal(Self) -> (String, String)?
 
 type NativeLocalFileProducer
 
@@ -4247,8 +4249,7 @@ pub fn NativeLocalReviewerSigningGrantOperation::operation_cid(Self) -> String
 pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
   CallbackFailed(Failure)
   InstallationCapacity(@physical_resources.LedgerIssue)
-  AcquisitionDeferred
-  AcquisitionUnsupported
+  AcquisitionRefused((String, String))
 }
 
 type NativeLocalRunPolicyBinding

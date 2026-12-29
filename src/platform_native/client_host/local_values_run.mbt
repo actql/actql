@@ -56,8 +56,7 @@ pub(all) enum NativeLocalCompiledRunIssue {
 pub(all) enum NativeLocalRunAdoptionIssue[Failure] {
   CallbackFailed(Failure)
   InstallationCapacity(@resources.LedgerIssue)
-  AcquisitionDeferred
-  AcquisitionUnsupported
+  AcquisitionRefused((String, String))
 }
 
 ///|
@@ -403,18 +402,15 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   let managed = match (ports.adopt)(run) {
     Ok(originals) => originals
     Err(CallbackFailed(issue)) => return Err(issue)
-    Err(AcquisitionDeferred | AcquisitionUnsupported as acquisition) => {
-      let code = if acquisition is AcquisitionDeferred {
-        "ClientProgramRejected"
-      } else {
-        "ClientProgramUnsupported"
+    Err(AcquisitionRefused(problem)) => {
+      let scope = @host.client_request_authority_scope_cid(selection.request)
+      guard reopened is None &&
+        policy.site_diagnostic_visibility_current(self, scope) else {
+        return Err((ports.refuse)(SourceRefusalAuthority))
       }
       return Err(
         self.record_compiled_preparation_refusal(
-          policy,
-          selection,
-          ports,
-          (code, @host.client_submit_problem_classification(code)),
+          policy, selection, ports, problem,
         ),
       )
     }
