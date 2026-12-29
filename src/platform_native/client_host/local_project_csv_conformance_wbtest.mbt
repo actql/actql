@@ -701,9 +701,12 @@ async fn check_project_csv_acquisition(
           .input_catalog(files, http, registered)
           .model_inputs(owner)
           .unwrap()
-        let live_ports = selected.readers(registered, original => {
-          registered_request_reader(original, Ok(None), None)
-        })
+        let live_ports = selected.readers(
+          registered,
+          AcquireInputs(original => {
+            registered_request_reader(original, Ok(None), None)
+          }),
+        )
         let (stored, restored) = NativeLocalFileRun::new()
           .input_catalog(files, http, registered)
           .recovered_model_inputs(owner)

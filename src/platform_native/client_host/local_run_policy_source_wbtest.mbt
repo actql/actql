@@ -234,7 +234,7 @@ test "Model Source selection borrows the same classified Site View" {
     )
     .model_inputs(prepared)
     .unwrap()
-    .readers(None, _ => abort("unexpected Engine"))
+    .readers(None, AcquireInputs(_ => abort("unexpected Engine")))
   assert_true(
     NativeLocalFileRun::new()
     .input_catalog(
@@ -252,7 +252,7 @@ test "Model Source selection borrows the same classified Site View" {
   assert_eq(same_facts.source_ref, view.source_ref)
   assert_eq(same_facts.source_contract_cid, view.view_cid)
   for ports in [live, restored, recovered_project] {
-    let selected = ports.selected.unwrap()
+    let (selected, _) = ports.selected.unwrap()
     assert_true(
       selected.requirement_for(subject, same_facts)
       is Some(@local.CompleteInput),

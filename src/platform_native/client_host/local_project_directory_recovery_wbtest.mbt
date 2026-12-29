@@ -201,7 +201,7 @@ async test "Project Model start and recovery omit an excluded directory but keep
   assert_eq(start.selected_project_model_source(Some(input)), Some(cid))
   assert_true(live.model_inputs(directory_owner) is None)
 
-  let (binding, denied) = journal
+  let ((binding, readers), denied) = journal
     .with_original_read(_ => {
       restored
       .restore_model_project_in_original_read(
@@ -221,10 +221,64 @@ async test "Project Model start and recovery omit an excluded directory but keep
         restored.recovered_request_sites(None),
         engine,
       )
-      let (binding, _) = recovered.recovered_model_inputs(http_owner).unwrap()
-      (binding, recovered.recovered_model_inputs(directory_owner))
+      (
+        recovered.recovered_model_inputs(http_owner).unwrap(),
+        recovered.recovered_model_inputs(directory_owner),
+      )
     })
     .unwrap()
+  let subject = source_policy_subject(http_owner)
+  let facts = @planning.selected_source_evidence_facts(subject.source).unwrap()
+  assert_true(
+    binding.requirement_for(subject, facts) is Some(@local.CompleteInput),
+  )
+  let source = @host.prepare_client_source_acquisition(http_owner, 0, 0).unwrap()
+  let reader = readers.select(
+    subject,
+    facts.source_ref,
+    facts.source_contract_cid,
+  ) catch {
+    _ => fail("the bound snapshot must retain its original description")
+  }
+  let contracts = native_values_work_test_installed_contracts()
+  let (snapshot, _, _, _) = (reader.whole)(
+    http_owner,
+    source,
+    contracts,
+    None,
+    true,
+  ) catch {
+    _ => fail("the saved input must retain the original Whole capacity")
+  }
+  assert_true(snapshot.read is None)
+  assert_eq(snapshot.source_ref, facts.source_ref)
+  assert_eq(snapshot.contract_cid, facts.source_contract_cid)
+  let unavailable = try {
+    ignore((reader.whole)(http_owner, source, contracts, None, false))
+    false
+  } catch {
+    FilePreparationStop(Selection) => true
+    _ => false
+  }
+  assert_true(unavailable)
+  let live_only = input.readers(
+    engine,
+    AcquireInputs(_ => abort("unused Engine")),
+  )
+  for
+    (ports, contract) in [
+      (live_only, facts.source_contract_cid),
+      (readers, unused.view_cid),
+    ] {
+    let refused = try {
+      ignore(ports.select(subject, facts.source_ref, contract))
+      false
+    } catch {
+      FilePreparationStop(Selection) => true
+      _ => false
+    }
+    assert_true(refused)
+  }
   assert_true(restored.project_site is None)
   assert_eq(restored.selected_project_model_source(Some(binding)), Some(cid))
   assert_true(denied is Err(WholeModelFile(RecoveredFileSelection)))

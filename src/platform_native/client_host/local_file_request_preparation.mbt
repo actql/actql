@@ -352,8 +352,16 @@ pub struct NativeLocalFileCompute {
 }
 
 ///|
+priv enum ModelReaderAccess {
+  AcquireInputs(
+    (NativeLocalResidentSourceSettingsOriginal) -> NativeLocalRequestReadPort,
+  )
+  RestoreInputs
+}
+
+///|
 pub struct NativeLocalRequestSourceReaders {
-  priv selected : NativeLocalModelSource?
+  priv selected : (NativeLocalModelSource, ModelReaderAccess)?
   priv catalog : NativeLocalInputCatalog
   priv engine : (NativeLocalInputSelection) -> NativeLocalSelectedReader?
   priv compute : Result[
@@ -471,14 +479,20 @@ fn registered_request_reader(
 fn NativeLocalModelSource::readers(
   self : Self,
   adopted : NativeLocalInstalledSources?,
-  engine : (NativeLocalResidentSourceSettingsOriginal) -> NativeLocalRequestReadPort,
+  access : ModelReaderAccess,
 ) -> NativeLocalRequestSourceReaders {
   let catalog = {
     ..self.catalog,
     adopted: adopted.filter(_ => self.resident is Some(_)),
   }
-  let readers = catalog.request_readers(engine)
-  { ..readers, selected: Some(self), }
+  let readers = catalog.request_readers(
+    match access {
+      AcquireInputs(engine) => engine
+      RestoreInputs =>
+        original => installed_engine_reader({ original, physical: None, })
+    },
+  )
+  { ..readers, selected: Some((self, access)), }
 }
 
 ///|
@@ -511,9 +525,12 @@ pub fn NativeLocalFileRun::model_request_readers(
   }
   Ok(
     Some(
-      binding.readers(adopted, original => {
-        registered_request_reader(original, root, cooperative)
-      }),
+      binding.readers(
+        adopted,
+        AcquireInputs(original => {
+          registered_request_reader(original, root, cooperative)
+        }),
+      ),
     ),
   )
 }
@@ -521,7 +538,7 @@ pub fn NativeLocalFileRun::model_request_readers(
 ///|
 fn installed_row_reader(
   catalog : NativeLocalInputCatalog,
-  site : NativeLocalSiteSources,
+  site : NativeLocalSiteSources?,
   profile : NativeLocalSiteProfile,
   source_ref : String,
   contract_cid : String,
@@ -535,6 +552,7 @@ fn installed_row_reader(
     scratch_bytes: profile.execution_bytes,
     effect: None,
     query: (prepared, count, _, requirement, protocols, _, _) => {
+      guard site is Some(site) else { raise FilePreparationStop(Selection) }
       let keyed = match native_local_site_keyed_plan(prepared, catalog, count) {
         Ok(value) => value
         Err(_) => raise FilePreparationStop(Selection)
@@ -603,9 +621,14 @@ fn installed_row_reader(
       }
       let declaration = profile.declaration
       let provider_capacity = profile.provider
-      let reader = profile.file_geometry
-        .map(file => file.read)
-        .unwrap_or(site.read)
+      // Restored complete inputs keep their original capacity but may
+      // consume only the authenticated snapshot, never a physical reader.
+      guard input_only || site is Some(_) else {
+        raise FilePreparationStop(Selection)
+      }
+      let reader = site.map(port => {
+        profile.file_geometry.map(file => file.read).unwrap_or(port.read)
+      })
       let limits = profile.input_limits
       let listing_report = profile.listing_report
       let projected_document = profile.file_geometry
@@ -633,7 +656,7 @@ fn installed_row_reader(
         authority: Some(profile.source_authority()),
         capacity,
         provider: provider_capacity,
-        read: Some(reader),
+        read: reader,
       }
       (input, profile.transfer_bytes, profile.execution_bytes, None)
     },
@@ -647,24 +670,37 @@ fn NativeLocalRequestSourceReaders::select(
   source_ref : String,
   contract_cid : String,
 ) -> NativeLocalSelectedReader raise LocalFilePreparationStop {
-  let selected = match self.selected {
-    Some(original) =>
-      original
-      .input(subject, source_ref, contract_cid)
-      .map(view => view.selected)
-    None => self.catalog.resolve(source_ref, contract_cid)
+  let (input, restored) = match self.selected {
+    Some((original, access)) => {
+      guard original.input(subject, source_ref, contract_cid) is Some(bound) else {
+        raise FilePreparationStop(Selection)
+      }
+      (
+        bound.selected,
+        access is RestoreInputs && bound.requirement is @local.CompleteInput,
+      )
+    }
+    None => {
+      guard self.catalog.resolve(source_ref, contract_cid) is Some(selected) else {
+        raise FilePreparationStop(Selection)
+      }
+      (selected, false)
+    }
   }
-  guard selected is Some(input) else { raise FilePreparationStop(Selection) }
   match input.view {
-    Some({ port: Some(port), profile, .. }) =>
+    Some({ port, profile, .. }) => {
+      guard restored || port is Some(_) else {
+        raise FilePreparationStop(Selection)
+      }
+      let physical = if restored { None } else { port }
       installed_row_reader(
         self.catalog,
-        port,
+        physical,
         profile,
         source_ref,
         contract_cid,
       )
-    Some(_) => raise FilePreparationStop(Selection)
+    }
     None => {
       guard (self.engine)(input) is Some(reader) else {
         raise FilePreparationStop(Selection)
@@ -1317,9 +1353,7 @@ fn NativeLocalInputCatalog::recovered_model_inputs(
     (self.project_selection is None || binding.project is Some(_)) else {
     return Err(WholeModelFile(RecoveredFileSelection))
   }
-  let readers = binding.readers(self.adopted, original => {
-    installed_engine_reader({ original, physical: None, })
-  })
+  let readers = binding.readers(self.adopted, RestoreInputs)
   Ok((binding, readers))
 }
 
