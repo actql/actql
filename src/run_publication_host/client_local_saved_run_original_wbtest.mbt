@@ -11,12 +11,23 @@ fn verify_local_saved_run_original(
   let definition_cid = @publication.publication_contract_identity(definition)
   let scope = client_request_authority_scope_cid(request)
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
-  let points : Array[(String, Int64)] = []
+  let points : Array[(String, String, Int64)] = []
+  let locator_point = ("client_run_reference_index", first_rows[2].1.key, 4096L)
+  // The point selector exposes the codec ceiling. Funding uses the exact
+  // observed row length and the adopted retained-intent budget.
+  let submission_point = (
+    "client_submitted_intents",
+    preparing.key,
+    2147483518L,
+  )
+  let run_point = ("client_runs", first_rows[1].1.key, 131072L)
+  let submitted_decode : Array[ClientSubmittedJournalConstruction] = []
   let task_funding : Array[Int64] = []
   let task_decode_funding : Array[(Int32, Int32, Int32)] = []
   let refuse_task_decode = Ref(false)
   fn observe_with(rows, selected_namespace : String, fund_tasks : Bool) {
     points.clear()
+    submitted_decode.clear()
     task_funding.clear()
     task_decode_funding.clear()
     fn read(table, key) {
@@ -27,7 +38,7 @@ fn verify_local_saved_run_original(
         is Some(limit) else {
         return Err("foreign")
       }
-      points.push((table, limit))
+      points.push((table, key, limit))
       match inventory_read(rows, table, key) {
         Ok(Some(row)) if row.body.length().to_int64() > limit => Err("foreign")
         observed => observed
@@ -58,7 +69,10 @@ fn verify_local_saved_run_original(
         )
       },
       "foreign",
-      before_construction=Some(_ => Ok(())),
+      before_construction=Some(stage => {
+        submitted_decode.push(stage)
+        Ok(())
+      }),
       fund_task_read=Some(bytes => {
         task_funding.push(bytes)
         if fund_tasks {
@@ -71,10 +85,22 @@ fn verify_local_saved_run_original(
   }
 
   let observe = rows => observe_with(rows, namespace_id, true)
+  fn verify_submitted_decode(body : Bytes) raise {
+    assert_submitted_decode_handoffs(submitted_decode, 1)
+    guard submitted_decode[0] is SubmittedJournalParse(bytes) &&
+      submitted_decode[1] is SubmittedJournalIntent(_, intent_bytes, _, _) else {
+      fail("expected original Submitted row and intent extents")
+    }
+    assert_eq(bytes, body.length())
+    assert_eq(intent_bytes, intent.wire_bytes)
+  }
+  verify_saved_submitted_append_budget(reference, intent, preparing)
 
   // The internal exact first group still has Preparing and cannot disclose a
   // Saved snapshot before the independent outer owner settles the Submission.
   assert_true(observe(first_rows) is Err("foreign"))
+  assert_eq(points, [locator_point, submission_point])
+  verify_submitted_decode(preparing.body)
   let ready = client_submitted_intent_journal_row_body(
     client_submission_reference_record_wire(reference),
     intent,
@@ -85,7 +111,24 @@ fn verify_local_saved_run_original(
     "client_submitted_intents",
     { ..preparing, revision: preparing.revision + 1L, body: ready, },
   )
+  let same_revision_preparing = settled.copy()
+  same_revision_preparing[3] = (
+    "client_submitted_intents",
+    { ..preparing, revision: settled[3].1.revision, },
+  )
+  assert_true(observe(same_revision_preparing) is Err("foreign"))
+  assert_eq(points, [locator_point, submission_point])
+  verify_submitted_decode(preparing.body)
+
   let observed = observe(settled).unwrap()
+  assert_eq(points, [locator_point, submission_point, run_point])
+  verify_submitted_decode(ready)
+  let (snapshot, policy, observation) = observed.originals()
+  let submitted = client_saved_submission_row(snapshot)
+  assert_eq(
+    (submitted.key, submitted.revision, submitted.body),
+    (preparing.key, preparing.revision + 1L, ready),
+  )
   let restored_rows = settled.copy()
   let acquisition = client_source_acquisition_original_point(
     request, definition,
@@ -160,12 +203,8 @@ fn verify_local_saved_run_original(
   assert_true(observed.support() is None)
   assert_true(observed.model_original_retirement_preimage() is None)
   assert_true(task_funding.is_empty())
-  assert_eq(points, [
-    ("client_run_reference_index", 4096L),
-    ("client_submitted_intents", 262144L),
-    ("client_runs", 131072L),
-  ])
-  let (snapshot, policy, observation) = observed.originals()
+  assert_eq(points, [locator_point, submission_point, run_point])
+  verify_submitted_decode(ready)
   assert_eq(
     client_saved_submission_run_row(snapshot).unwrap().body,
     first_rows[1].1.body,
@@ -507,7 +546,7 @@ fn verify_local_saved_run_original(
   assert_true(observe(settled) is Err("foreign"))
   settled[2] = (locator.0, { ..locator.1, body: Bytes::makei(4097, _ => 65), })
   assert_true(observe(settled) is Err("foreign"))
-  assert_eq(points, [("client_run_reference_index", 4096L)])
+  assert_eq(points, [locator_point])
   settled[2] = locator
   let run = settled[1]
   let (record, _, wire) = decode_client_run_journal_row_with_observation_originals(
@@ -546,12 +585,10 @@ fn verify_local_saved_run_original(
     client_saved_submission_task_materials_original(task_snapshot),
     Some(material),
   )
-  assert_eq(points.filter(point => point.0 == task_table), [
-    (task_table, 131072L),
-    (task_table, 131072L),
-    (task_table, 131072L),
-    (task_table, 131072L),
-  ])
+  assert_eq(
+    points.filter(point => point.0 == task_table),
+    material_keys.map(key => (task_table, key, 131072L)),
+  )
   assert_eq(task_funding.length(), 3)
   assert_true(
     task_funding[0] < task_funding[1] && task_funding[1] < task_funding[2],
@@ -714,11 +751,11 @@ fn verify_local_saved_run_original(
   let (unclaimed, _, _) = observe(settled).unwrap().originals()
   assert_true(unclaimed.physical_start_unclaimed)
   assert_eq(points, [
-    ("client_run_reference_index", 4096L),
-    ("client_submitted_intents", 262144L),
-    ("client_runs", 131072L),
-    ("client_cancellations", 262144L),
-    ("client_cancel_originals", 64L),
+    locator_point,
+    submission_point,
+    run_point,
+    ("client_cancellations", cancellation_key, 262144L),
+    ("client_cancel_originals", cancellation_key, 64L),
   ])
   let claimed = client_run_journal_row_body(
     {
@@ -736,6 +773,58 @@ fn verify_local_saved_run_original(
   settled[1] = (run.0, { ..run.1, revision: 1L, body: claimed, })
   let (claimed, _, _) = observe(settled).unwrap().originals()
   assert_false(claimed.physical_start_unclaimed)
+}
+
+///|
+fn verify_saved_submitted_append_budget(
+  reference : ClientSubmissionReferenceRecord,
+  intent : ClientSubmittedIntent,
+  preparing : ClientJournalPhysicalRow,
+) -> Unit raise {
+  let intent_bytes = intent.wire_bytes.to_int64()
+  let issued = inventory_row("issued", b"0")
+  let usage = inventory_row("retained", b"0:0")
+  let quotes : Array[Int32] = []
+  fn append(adopted_bytes : Int64) {
+    prepare_client_submitted_journal_append(
+      reference,
+      intent,
+      @request_scope.Admissible,
+      8,
+      (_, _) => Err("unexpected inventory scan"),
+      (table, key) => {
+        match (table, key) {
+          ("client_submitted_intent_custody", "issued") => Ok(Some(issued))
+          ("client_submitted_intents", id) if id == preparing.key => Ok(None)
+          _ => Err("unexpected point")
+        }
+      },
+      _ => Err("unexpected retained intent"),
+      _ => Err("unexpected Run"),
+      "foreign",
+      usage=Some(() => Ok(Some(usage))),
+      before_construction=Some((bytes, _, _) => {
+        quotes.push(bytes)
+        Ok(())
+      }),
+      max_retained_intent_bytes=adopted_bytes,
+    )
+  }
+  assert_true(append(intent_bytes - 1L) is Err(CapacityExceeded))
+  assert_true(quotes.is_empty())
+  guard append(intent_bytes) is Ok(Append(plan)) else {
+    fail("adopted capacity must fund the exact original intent")
+  }
+  let (key, body, _, _) = client_submitted_journal_append_rows(plan)
+  assert_eq((key, body), (preparing.key, preparing.body))
+  assert_true(quotes.any(bytes => bytes >= preparing.body.length()))
+  assert_true(quotes.all(bytes => bytes < CLIENT_SUBMITTED_JOURNAL_BODY_BYTES))
+  let (revision, charged) = client_submitted_journal_append_usage(plan).unwrap()
+  assert_eq(revision, usage.revision)
+  assert_eq(
+    client_submitted_journal_usage(inventory_row("retained", charged), 1, 8).unwrap(),
+    intent_bytes,
+  )
 }
 
 ///|
