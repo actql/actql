@@ -393,46 +393,30 @@ fn NativeLocalEffectCompilation::prepare_direct_file_plan(
 }
 
 ///|
-// Borrow the exact ordered acquisition owned by this prepared Effect Plan.
-// A typed row reader for another installed declaration cannot replace it.
-fn native_http_effect_whole_source_matches(
-  plan : @local.ClientInstalledEffectManagedPlan,
-  index : Int32,
-  source : LocalProjectMockEffectSourceInput,
-) -> Bool {
-  guard @local.prepared_installed_effect_managed_whole_source(plan, index)
-    is Ok((whole, acquisition, capacity)) else {
-    return false
-  }
-  guard source._retained_profile.provider is Some(provider) else {
-    return false
-  }
-  @local.check_installed_whole_source_capacity(capacity, acquisition, provider) &&
-  @rows.check_row_input_acquisition_original(
-    acquisition,
-    source._retained_source._retained_declaration,
-    whole,
-  )
-  is Ok(_)
-}
-
-///|
-fn NativeLocalEffectCompilation::http_effect_whole_sources_match(
+fn NativeLocalEffectCompilation::effect_source_readers_match(
   self : Self,
   plan : @local.ClientInstalledEffectManagedPlan,
 ) -> Bool {
-  if self._retained_models.any(selected => selected.provider is HttpModel(_)) {
-    for source in self._retained_sources {
-      if !native_http_effect_whole_source_matches(
-          plan,
-          source._retained_slot,
-          source,
-        ) {
-        return false
-      }
-    }
+  if self._retained_sources.is_empty() {
+    return true
   }
-  true
+  guard @local.prepared_installed_effect_source_occurrences(
+      plan,
+      self.materials.prepared,
+      self.request,
+    )
+    is Ok(Some(_)) else {
+    return false
+  }
+  self._retained_sources.all(source => {
+    source._retained_profile.provider is Some(provider) &&
+    plan.matches_row_reader(
+      source._retained_slot,
+      source._retained_coordinates,
+      source._retained_source._retained_declaration,
+      provider,
+    )
+  })
 }
 
 ///|
@@ -528,7 +512,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
         query_contracts~,
         provider_factory=_ => model.providers,
       )
-      if !self.http_effect_whole_sources_match(plan) {
+      if !self.effect_source_readers_match(plan) {
         raise NativeLocalFileEffectPlanIssue::HttpSourceUnavailable
       }
       plan

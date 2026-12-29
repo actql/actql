@@ -2462,6 +2462,7 @@ type ClientInstalledEffectContentPreparation
 type ClientInstalledEffectKeyedPrefix
 
 type ClientInstalledEffectManagedPlan
+pub fn ClientInstalledEffectManagedPlan::matches_row_reader(Self, Int32, (Int32, Int32, Int32), @client_row_source_host.RowDeclaration, @execution_relation.ExecutionCapacity) -> Bool
 
 type ClientInstalledEffectModelDemand
 

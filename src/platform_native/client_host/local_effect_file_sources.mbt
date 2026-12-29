@@ -661,7 +661,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   )
   .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
   .bind(plan => {
-    if !first.http_effect_whole_sources_match(plan) {
+    if !first.effect_source_readers_match(plan) {
       return Err(Plan(Unsupported))
     }
     let demands = []

@@ -1105,3 +1105,51 @@ test "SQL prefilter uses the checked Source and falls back when the request does
     retire_installed_managed_run(owner).unwrap()
   }
 }
+
+///|
+test "Effect reader checks retain the planned Filter and complete inputs without substituting another owner" {
+  let provider = @execution.execution_capacity(1111L, 2222L).unwrap()
+  let other = @execution.execution_capacity(1111L, 2222L).unwrap()
+  for whole in [false, true] {
+    let make = fn() raise {
+      effect_operation_source_plan_fixture(
+        whole_inputs=whole,
+        provider=Some(provider),
+      )
+    }
+    let plan = make()
+    let foreign = make()
+    let direct = plan.direct_occurrences.unwrap()
+    let count = @publication_host.client_direct_acquisition_occurrence_count(
+      direct,
+    )
+    assert_eq(count, if whole { 2 } else { 1 })
+    for slot in 0..<count {
+      let position = @publication_host.client_direct_acquisition_occurrence_at(
+        direct, slot,
+      ).unwrap()
+      let selected = (owner : ClientInstalledEffectManagedPlan) => {
+        if whole {
+          owner.whole_sources[slot].unwrap().0
+        } else {
+          owner.declarations[slot]
+        }
+      }
+      let original = selected(plan)
+      assert_true(plan.matches_row_reader(slot, position, original, provider))
+      assert_false(
+        plan.matches_row_reader(slot, position, selected(foreign), provider),
+      )
+      assert_false(plan.matches_row_reader(slot, position, original, other))
+      assert_false(
+        plan.matches_row_reader(
+          slot,
+          (position.0, position.1 + 1, position.2),
+          original,
+          provider,
+        ),
+      )
+      assert_false(plan.matches_row_reader(count, position, original, provider))
+    }
+  }
+}

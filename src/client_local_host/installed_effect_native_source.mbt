@@ -387,6 +387,55 @@ pub fn prepared_installed_effect_managed_whole_source(
 }
 
 ///|
+/// Check the reader against the route already selected for this occurrence.
+/// No new selection, provider installation, or permission is issued here.
+pub fn ClientInstalledEffectManagedPlan::matches_row_reader(
+  self : Self,
+  slot : Int32,
+  coordinates : (Int32, Int32, Int32),
+  declaration : @row_source_host.RowDeclaration,
+  provider : @execution.ExecutionCapacity,
+) -> Bool {
+  guard self.direct_occurrences is Some(direct) &&
+    @publication_host.client_direct_acquisition_occurrence_at(direct, slot) ==
+    Some(coordinates) else {
+    return false
+  }
+  match self.whole_sources.get(slot) {
+    Some(Some((selected, capacity))) =>
+      physical_equal(selected, declaration) &&
+      check_installed_whole_source_capacity(
+        capacity,
+        capacity.acquisition,
+        provider,
+      ) &&
+      @row_source_host.check_row_input_acquisition_original(
+        capacity.acquisition,
+        declaration,
+        capacity.original,
+      )
+      is Ok(_)
+    Some(None) => {
+      guard prepared_installed_effect_managed_source(self, slot)
+        is Ok((selected, requirement, acquisition, capacity)) else {
+        return false
+      }
+      physical_equal(selected, declaration) &&
+      capacity.acquisition is Some(original) &&
+      physical_equal(original, acquisition) &&
+      installed_provider_row_capture_capacity_matches(
+        capacity, acquisition, provider,
+      ) &&
+      @row_source_host.check_row_acquisition_original(
+        acquisition, declaration, requirement,
+      )
+      is Ok(_)
+    }
+    None => false
+  }
+}
+
+///|
 fn installed_effect_source_capture_index(
   plan : ClientInstalledEffectManagedPlan,
   occurrence : Int32,
