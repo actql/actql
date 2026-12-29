@@ -964,34 +964,6 @@ fn installed_relation_sample_profile_current(
 }
 
 ///|
-/// Match a write candidate against the policy and exact port already admitted
-/// by this checked profile. The caller separately proves the live prefix.
-pub fn installed_relation_sample_adoption_matches_profile(
-  profile : ClientCheckedRelationSampleProfile,
-  logical_map_cid : String,
-  output_port_id : String,
-  max_items : String,
-  max_bytes : String,
-  max_artifacts : String,
-  ttl_seconds : String,
-  required : Bool,
-) -> Bool {
-  guard profile.logical_map_cid == logical_map_cid &&
-    @publication.interactive_relation_sample_output_limits(
-      profile.selection,
-      output_port_id,
-    )
-    is Some(limits) else {
-    return false
-  }
-  limits.max_items.to_string() == max_items &&
-  limits.max_bytes.to_string() == max_bytes &&
-  limits.max_artifacts.to_string() == max_artifacts &&
-  limits.ttl_seconds.to_string() == ttl_seconds &&
-  limits.required == required
-}
-
-///|
 /// Resolve the supplied original output identity against the checked policy.
 /// An absent port has no retention selection. The capture owner still proves
 /// the actual logical output, committed prefix and independent authority.
@@ -1307,15 +1279,6 @@ pub fn installed_relation_sample_driver_requirement(
     profile.selection,
     port,
   ).map(limits => limits.required)
-}
-
-///|
-/// A declined physical return stays on the original Run. The installed
-/// Driver must stop before publication while that return is unresolved.
-pub fn installed_relation_sample_driver_cleanup_pending(
-  profile : ClientCheckedRelationSampleProfile,
-) -> Bool {
-  @strategy.captured_task_boundary_cleanup_pending(profile.captured)
 }
 
 ///|
