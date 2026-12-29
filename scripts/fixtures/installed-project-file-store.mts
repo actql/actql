@@ -503,23 +503,13 @@ export async function checkInstalledProjectFileStore(
       let rows: StorePhase['rows'];
       if (entry === 'cli') {
         const observed: RunState = JSON.parse(cold.stdout);
-        if (conflict) {
-          compareSavedStoreState(observed, terminal);
-        } else {
-          // The first status verifies the published Result after approve --wait.
-          assert.equal(terminal.result_available, false);
-          assert.deepEqual(terminal.next_action, {kind: 'refresh_availability', results: [authored.resultName]});
-          assert.equal(terminal.result_availability?.answer?.state, 'unknown');
-          assert.equal(terminal.result_availability?.answer?.reason, 'verification_pending');
-          assert.equal(observed.run_id, terminal.run_id);
-          assert.equal(observed.status, terminal.status);
-          assert.deepEqual(observed.control, terminal.control);
-          assert.deepEqual(observed.terminal_error, terminal.terminal_error);
-          assert.equal(observed.revision, terminal.revision + 1);
-          assert.equal(observed.result_available, true);
-          assert.deepEqual(observed.next_action, {kind: 'read_result', results: [authored.resultName]});
-          assert.equal(observed.result_availability?.answer?.state, 'available');
-          assert.equal(observed.result_availability?.answer?.reason, 'confirmed_present');
+        compareSavedStoreState(observed, terminal);
+        if (!conflict) {
+          // approve --wait returns the verified Result before a cold observer.
+          assert.equal(terminal.result_available, true);
+          assert.deepEqual(terminal.next_action, {kind: 'read_result', results: [authored.resultName]});
+          assert.equal(terminal.result_availability?.answer?.state, 'available');
+          assert.equal(terminal.result_availability?.answer?.reason, 'confirmed_present');
           const reread = cli('cold-confirmed', 'status', waiting.run_id, '--json');
           assert.notEqual(reread.pid, cold.pid);
           compareSavedStoreState(JSON.parse(reread.stdout), observed);
