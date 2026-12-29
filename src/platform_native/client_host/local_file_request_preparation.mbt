@@ -748,75 +748,67 @@ struct NativeLocalEffectBorrowedQuery {
 }
 
 ///|
-fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
+fn NativeLocalRequestSourceReaders::select_effect_borrowed_query(
   self : Self,
   direct : @host.ClientDirectAcquisitionOccurrences,
-  query_contracts : (String, String)?,
+  occurrence : NativeEffectInputOccurrence,
+  bodies : (String, String),
+  admitted : Ref[@planning.QueryEvidenceContracts?],
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[
-  Array[NativeLocalEffectBorrowedQuery],
+  NativeLocalEffectBorrowedQuery?,
   @local.ClientInstalledManagedRunIssue,
 ] {
-  if self.ports.is_empty() {
-    return Ok([])
+  let facts = occurrence.facts
+  let reader = self.select(facts.source_ref, facts.source_contract_cid) catch {
+    FilePreparationStop(Selection) => return Ok(None)
+    FilePreparationStop(_) => return Err(ForeignOriginal)
   }
-  let selected = []
-  for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
-    let (facts, reader) = self.select_query_occurrence(direct, index) catch {
-      FilePreparationStop(Selection) => continue
-      FilePreparationStop(_) => return Err(ForeignOriginal)
-    }
-    match reader.effect {
-      Some(prepare) => selected.push((index, facts, reader, prepare))
-      None => ()
-    }
-  }
-  if selected.is_empty() {
-    return Ok([])
-  }
-  guard query_contracts is Some((query, evidence) as bodies) &&
-    @rows.admit_row_acquisition_contracts(query, evidence) is Ok(protocols) else {
+  guard reader.effect is Some(prepare) else { return Ok(None) }
+  guard @host.client_direct_acquisition_binding_at(direct, occurrence.slot)
+    is Some(@host.CaptureTask(task)) else {
     return Err(Unsupported)
   }
-  let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
-  let queries = []
-  for (index, facts, reader, prepare) in selected {
-    guard @host.client_direct_acquisition_binding_at(direct, index)
-      is Some(@host.CaptureTask(task)) else {
-      return Err(Unsupported)
-    }
-    let selection = Ref(None)
-    let input = @local.prepare_installed_effect_registered_query_source_input({
-      rows: { source_ref: facts.source_ref, max_rows: reader.max_rows, },
-      capture: requirement => {
-        if selection.val is Some((capacity, _, _)) {
-          if @local.installed_selected_query_matches(capacity, requirement) {
-            Some(capacity)
-          } else {
-            None
-          }
-        } else {
-          let original = prepare(task, requirement, protocols, bodies, fragment) catch {
-            FilePreparationStop(_) => return None
-          }
-          selection.val = Some(original)
-          Some(original.0)
-        }
-      },
-    })
-    match input {
-      Ok(input) =>
-        queries.push({
-          slot: index,
-          source_ref: facts.source_ref,
-          input,
-          scratch_bytes: reader.scratch_bytes,
-          selection,
-        })
-      Err(issue) => return Err(issue)
+  let protocols = match admitted.val {
+    Some(original) => original
+    None => {
+      let (query, evidence) = bodies
+      guard @rows.admit_row_acquisition_contracts(query, evidence)
+        is Ok(original) else {
+        return Err(Unsupported)
+      }
+      admitted.val = Some(original)
+      original
     }
   }
-  Ok(queries)
+  let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
+  let selection = Ref(None)
+  @local.prepare_installed_effect_registered_query_source_input({
+    rows: { source_ref: facts.source_ref, max_rows: reader.max_rows, },
+    capture: requirement => {
+      if selection.val is Some((capacity, _, _)) {
+        if @local.installed_selected_query_matches(capacity, requirement) {
+          Some(capacity)
+        } else {
+          None
+        }
+      } else {
+        let original = prepare(task, requirement, protocols, bodies, fragment) catch {
+          FilePreparationStop(_) => return None
+        }
+        selection.val = Some(original)
+        Some(original.0)
+      }
+    },
+  }).map(input => {
+    Some({
+      slot: occurrence.slot,
+      source_ref: facts.source_ref,
+      input,
+      scratch_bytes: reader.scratch_bytes,
+      selection,
+    })
+  })
 }
 
 ///|

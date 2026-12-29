@@ -109,41 +109,66 @@ async test "registered Effect Source grants apply to the exact resource of one a
 
   // The current Account must authorize each held input independently.
   let starts = Ref(0)
-  let try_restore = (resident, row, account) => {
-    let result = authorize_recovered_effect_inputs(
-      "operator",
-      "cli",
-      resident,
-      [row],
-      (tuple, _) => {
-        if tuple.connection == "cli" && tuple.resource == "connector://db/r#v" {
-          return Ok(())
-        }
-        match @authorization.evaluate_account(account, tuple) {
-          @authorization.Allow(_) => Ok(())
-          @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
-          _ => Err(OtherDenied)
-        }
-      },
-    )
+  let checked = []
+  let resident_source_ref = "connector://db/r#v"
+  let resident = NativeRegisteredEffectInput::ResidentQuery({
+    slot: 1,
+    source_ref: resident_source_ref,
+    input: @local.prepare_installed_effect_registered_query_source_input({
+      rows: { source_ref: resident_source_ref, max_rows: 3, },
+      capture: _ => None,
+    }).unwrap(),
+    scratch_bytes: 2048L,
+    selection: Ref(None),
+  })
+  let try_restore = (inputs, account) => {
+    checked.clear()
+    let result = authorize_recovered_effect_inputs("operator", "cli", inputs, (
+      tuple,
+      _,
+    ) => {
+      checked.push(tuple.resource)
+      if tuple.connection == "cli" && tuple.resource == resident_source_ref {
+        return Ok(())
+      }
+      match @authorization.evaluate_account(account, tuple) {
+        @authorization.Allow(_) => Ok(())
+        @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
+        _ => Err(OtherDenied)
+      }
+    })
     if result is Ok(_) {
       starts.val += 1
     }
     result
   }
-  for resident in [[], ["connector://db/r#v"]] {
-    let before = starts.val
-    assert_true(
-      try_restore(resident, authorized, channel_account)
-      is Err(AccountDenied(Some(_))),
-    )
-    assert_true(
-      try_restore(resident, messages, both_account) is Err(AccountDenied(None)),
-    )
-    assert_eq(starts.val, before)
-    assert_true(try_restore(resident, authorized, both_account) is Ok(_))
-    assert_eq(starts.val, before + 1)
-  }
+  let denied = NativeRegisteredEffectInput::SiteRows(authorized)
+  let locally_denied = NativeRegisteredEffectInput::SiteRows(messages)
+  let original = NativeRegisteredEffectInput::SiteRows(channels)
+  assert_true(
+    try_restore([denied], channel_account) is Err(AccountDenied(Some(_))),
+  )
+  assert_eq(checked, ["messages"])
+  assert_true(
+    try_restore([locally_denied], both_account) is Err(AccountDenied(None)),
+  )
+  assert_eq(checked, [])
+  assert_true(
+    try_restore([denied, resident], channel_account)
+    is Err(AccountDenied(Some(_))),
+  )
+  assert_eq(checked, ["messages"])
+  assert_true(
+    try_restore([resident, denied], channel_account)
+    is Err(AccountDenied(Some(_))),
+  )
+  assert_eq(checked, [resident_source_ref, "messages"])
+  assert_eq(starts.val, 0)
+  assert_true(try_restore([original, resident], both_account) is Ok(_))
+  assert_eq(checked, ["channels", resident_source_ref])
+  assert_true(try_restore([resident, original], both_account) is Ok(_))
+  assert_eq(checked, [resident_source_ref, "channels"])
+  assert_eq(starts.val, 2)
 
   let (wire, cid) = relation_snapshot_fixture_environment(declaration)
   let environment = @host.admit_client_check_environment(
@@ -211,15 +236,15 @@ async test "registered Effect Source grants apply to the exact resource of one a
     prepared,
     @host.client_standard_effect_computation_limits().effects.max_work,
   ).unwrap()
+  let occurrence = native_effect_input_occurrence(direct, 0).unwrap()
   let installed = select_native_local_effect_site_source(
-    direct,
-    0,
+    occurrence,
     selected_site.describe,
   ).unwrap()
   assert_eq(installed.coordinates, (0, 0, 0))
   assert_eq(installed.source_ref, source_ref)
   assert_true(
-    select_native_local_effect_site_source(direct, 0, _ => None)
+    select_native_local_effect_site_source(occurrence, _ => None)
     is Err(SourceInputUnavailable(0, 0)),
   )
   let acquisition = @rows.prepare_row_acquisition(

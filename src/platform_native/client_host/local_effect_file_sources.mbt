@@ -44,6 +44,28 @@ pub fn prepare_native_local_file_effect_sources(
 }
 
 ///|
+priv struct NativeEffectInputOccurrence {
+  slot : Int32
+  coordinates : (Int32, Int32, Int32)
+  facts : @planning.QuerySourceEvidenceFacts
+}
+
+///|
+fn native_effect_input_occurrence(
+  occurrences : @host.ClientDirectAcquisitionOccurrences,
+  slot : Int32,
+) -> NativeEffectInputOccurrence? {
+  guard @host.client_direct_acquisition_occurrence_at(occurrences, slot)
+    is Some(coordinates) &&
+    @host.client_direct_acquisition_occurrence_subject(occurrences, slot)
+    is Some(subject) &&
+    @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+    return None
+  }
+  Some({ slot, coordinates, facts, })
+}
+
+///|
 fn select_native_local_file_effect_sources(
   occurrences : @host.ClientDirectAcquisitionOccurrences,
   installed : (
@@ -54,80 +76,94 @@ fn select_native_local_file_effect_sources(
   guard installed is Some((declarations, listings)) else { return Some([]) }
   let selected = []
   let site = native_local_project_file_sources(declarations, listings).site_rows()
-  for index in 0..<@host.client_direct_acquisition_occurrence_count(occurrences) {
-    guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
-      is Some(coordinates) &&
-      @host.client_direct_acquisition_occurrence_subject(occurrences, index)
-      is Some(subject) else {
-      return None
-    }
-    guard @planning.selected_source_evidence_facts(subject.source)
-      is Some(facts) else {
-      return None
-    }
-    guard installed_site_checked_profile(
-        site,
-        facts.source_ref,
-        facts.source_contract_cid,
+  for slot in 0..<@host.client_direct_acquisition_occurrence_count(occurrences) {
+    guard native_effect_input_occurrence(occurrences, slot) is Some(occurrence) &&
+      select_native_local_file_effect_source(
+        occurrence, declarations, listings, site,
       )
-      is Some(profile) else {
-      continue
-    }
-    guard declarations
-      .iter()
-      .find_first(source => {
-        physical_equal(source._retained_declaration, profile.declaration)
-      })
-      is Some(source) &&
-      @rows.row_declaration_view(profile.declaration, facts.source_ref)
-      is Some(view) else {
+      is Ok(source) else {
       return None
     }
-    // The installed Plan chooses the original Query/whole-input constructor.
-    // This metadata adapter needs no second route derivation or dispatcher.
-    let reader = match
-      source._retained_rows
-      .iter()
-      .find_first(row => row.view.source_ref == facts.source_ref) {
-      Some(row) => Rows(row)
-      None => {
-        guard listings is Some(files) &&
-          files
-          .iter()
-          .find_first(file => physical_equal(file._retained_original, source))
-          is Some(file) &&
-          file._retained_listings
-          .iter()
-          .find_first(pair => pair.1.listing.resource == view.resource)
-          is Some((provider, _)) else {
-          return None
-        }
-        Files(file, provider)
+    if source is Some(original) {
+      selected.push(original)
+    }
+  }
+  Some(selected)
+}
+
+///|
+fn select_native_local_file_effect_source(
+  occurrence : NativeEffectInputOccurrence,
+  declarations : Array[LocalProjectMockSourceDeclaration],
+  listings : Array[LocalProjectMockFileSource]?,
+  site : NativeLocalSiteSources,
+) -> Result[
+  LocalProjectMockEffectSourceInput?,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  let facts = occurrence.facts
+  guard installed_site_checked_profile(
+      site,
+      facts.source_ref,
+      facts.source_contract_cid,
+    )
+    is Some(profile) else {
+    return Ok(None)
+  }
+  guard declarations
+    .iter()
+    .find_first(source => {
+      physical_equal(source._retained_declaration, profile.declaration)
+    })
+    is Some(source) &&
+    @rows.row_declaration_view(profile.declaration, facts.source_ref)
+    is Some(view) else {
+    return Err(ForeignOriginal)
+  }
+  // The installed Plan chooses the Query or Whole constructor for this input.
+  let reader = match
+    source._retained_rows
+    .iter()
+    .find_first(row => row.view.source_ref == facts.source_ref) {
+    Some(row) => Rows(row)
+    None => {
+      guard listings is Some(files) &&
+        files
+        .iter()
+        .find_first(file => physical_equal(file._retained_original, source))
+        is Some(file) &&
+        file._retained_listings
+        .iter()
+        .find_first(pair => pair.1.listing.resource == view.resource)
+        is Some((provider, _)) else {
+        return Err(ForeignOriginal)
       }
+      Files(file, provider)
     }
-    guard profile.file_geometry is Some(file) &&
-      profile.provider is Some(provider) &&
-      @local.prepare_installed_effect_row_source_input(
-        profile.declaration,
-        RowProviderCapacity(provider),
-        input_limits=Some(profile.input_limits),
-        projected_document=file.projected_document,
-      )
-      is Ok(input) else {
-      return None
-    }
-    selected.push({
-      _retained_slot: index,
-      _retained_coordinates: coordinates,
+  }
+  guard profile.file_geometry is Some(file) &&
+    profile.provider is Some(provider) &&
+    @local.prepare_installed_effect_row_source_input(
+      profile.declaration,
+      RowProviderCapacity(provider),
+      input_limits=Some(profile.input_limits),
+      projected_document=file.projected_document,
+    )
+    is Ok(input) else {
+    return Err(ForeignOriginal)
+  }
+  Ok(
+    Some({
+      _retained_slot: occurrence.slot,
+      _retained_coordinates: occurrence.coordinates,
       _retained_resource: view.resource,
       _retained_source: source,
       _retained_input: input,
       _retained_profile: profile,
       _retained_reader: reader,
       _retained_site: { ..site, read: file.read, },
-    })
-  }
-  Some(selected)
+    }),
+  )
 }
 
 ///|
@@ -157,17 +193,11 @@ pub struct NativeLocalEffectSiteSource {
 
 ///|
 fn select_native_local_effect_site_source(
-  direct : @host.ClientDirectAcquisitionOccurrences,
-  index : Int32,
+  occurrence : NativeEffectInputOccurrence,
   describe : (String) -> NativeLocalSiteProfile?,
 ) -> Result[NativeLocalEffectSiteSource, @local.ClientInstalledManagedRunIssue] {
-  guard @host.client_direct_acquisition_occurrence_at(direct, index)
-    is Some((stage, ordinal, _) as coordinates) &&
-    @host.client_direct_acquisition_occurrence_subject(direct, index)
-    is Some(subject) &&
-    @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
-    return Err(ForeignOriginal)
-  }
+  let facts = occurrence.facts
+  let (stage, ordinal, _) = occurrence.coordinates
   guard describe(facts.source_ref) is Some(profile) &&
     @rows.row_declaration_view(profile.declaration, facts.source_ref)
     is Some(view) &&
@@ -191,12 +221,12 @@ fn select_native_local_effect_site_source(
     projected_document=profile.file_geometry
       is Some({ projected_document: true, .. }),
   ).map(input => {
-    slot: index,
+    slot: occurrence.slot,
     source_ref: facts.source_ref,
     resource: view.resource,
     profile,
     input,
-    coordinates,
+    coordinates: occurrence.coordinates,
   })
 }
 
@@ -284,40 +314,43 @@ pub fn select_native_local_registered_effect_inputs(
   guard runtime.query_contract_assets() is Ok(Some(bodies)) else {
     return Err(Unsupported)
   }
-  let protocols = Some(bodies)
-  guard select_native_local_file_effect_sources(
-      direct,
-      declared.map(files => (files.declarations, files.listings)),
-    )
-    is Some(files) else {
-    return Err(ForeignOriginal)
-  }
-  readers
-  .select_effect_borrowed_queries(direct, protocols, contracts)
-  .bind(catalog => {
-    let ordered = []
-    let mut file_index = 0
-    let mut resident_index = 0
-    for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
-      if files.get(file_index) is Some(file) && file._retained_slot == index {
-        file_index += 1
-        ordered.push(DeclaredFile(file))
-      } else if catalog.get(resident_index) is Some(query) &&
-        query.slot == index {
-        resident_index += 1
-        ordered.push(ResidentQuery(query))
-      } else {
-        match select_native_local_effect_site_source(direct, index, describe) {
+  let protocols : Ref[@planning.QueryEvidenceContracts?] = Ref(None)
+  let declared = declared.map(files => (files, files.site_rows()))
+  let ordered = []
+  for slot in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
+    guard native_effect_input_occurrence(direct, slot) is Some(occurrence) else {
+      return Err(ForeignOriginal)
+    }
+    if declared is Some((files, site)) {
+      match
+        select_native_local_file_effect_source(
+          occurrence,
+          files.declarations,
+          files.listings,
+          site,
+        ) {
+        Ok(Some(file)) => {
+          ordered.push(DeclaredFile(file))
+          continue
+        }
+        Ok(None) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    match
+      readers.select_effect_borrowed_query(
+        direct, occurrence, bodies, protocols, contracts,
+      ) {
+      Ok(Some(query)) => ordered.push(ResidentQuery(query))
+      Ok(None) =>
+        match select_native_local_effect_site_source(occurrence, describe) {
           Ok(row) => ordered.push(SiteRows(row))
           Err(issue) => return Err(issue)
         }
-      }
+      Err(issue) => return Err(issue)
     }
-    guard file_index == files.length() && resident_index == catalog.length() else {
-      return Err(ForeignOriginal)
-    }
-    Ok({ prepared, protocols, ordered, })
-  })
+  }
+  Ok({ prepared, protocols: Some(bodies), ordered, })
 }
 
 ///|
@@ -756,10 +789,8 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         guard authorize_recovered_effect_inputs(
             principal,
             connection,
-            selected.catalog().map(input => input.source_ref),
-            rows,
+            selected.ordered,
             check,
-            files=selected.files(),
           )
           is Ok(_) else {
           return Err(Journal(AuthorizationDenied))
@@ -781,45 +812,27 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
 fn authorize_recovered_effect_inputs(
   principal : String,
   connection : String,
-  resident : Array[String],
-  rows : Array[NativeLocalEffectSiteSource],
+  inputs : Array[NativeRegisteredEffectInput],
   check : NativeLocalSourceReadCheck,
-  files~ : Array[LocalProjectMockEffectSourceInput] = [],
 ) -> Result[Unit, NativeLocalWorkSourceRefusal] {
-  if !resident.is_empty() {
+  for input in inputs {
+    let source : NativeLocalWorkSourceOriginal = match input {
+      DeclaredFile(file) =>
+        RegisteredEffectKeyedSource({
+          authority: file._retained_profile.source_authority(),
+          resource: file._retained_resource,
+        })
+      ResidentQuery(query) => ResidentSourceRefs([query.source_ref])
+      SiteRows(row) => RegisteredEffectSources([row])
+    }
     let allowed = authorize_native_local_work_source(
-      principal,
-      connection,
-      ResidentSourceRefs(resident),
-      check,
+      principal, connection, source, check,
     )
     if allowed is Err(_) {
       return allowed
     }
   }
-  for file in files {
-    let allowed = authorize_native_local_work_source(
-      principal,
-      connection,
-      RegisteredEffectKeyedSource({
-        authority: file._retained_profile.source_authority(),
-        resource: file._retained_resource,
-      }),
-      check,
-    )
-    if allowed is Err(_) {
-      return allowed
-    }
-  }
-  if rows.is_empty() {
-    return Ok(())
-  }
-  authorize_native_local_work_source(
-    principal,
-    connection,
-    RegisteredEffectSources(rows),
-    check,
-  )
+  Ok(())
 }
 
 ///|
