@@ -737,12 +737,6 @@ pub fn client_checkpoint_review_parts(Bytes) -> (String, BytesView)?
 
 pub fn client_checkpoint_waiting_projection(ClientCheckpointJournalRecord) -> (String, String, @checkpoint_runtime.RunStateView)
 
-pub fn client_combined_debug_deadline_point(ClientLocalSavedRunOriginal) -> ClientJournalPhysicalBodyTarget
-
-pub fn client_combined_debug_resumed_task(ClientLocalSavedRunOriginal, ClientJournalPhysicalExactReplacement) -> ClientCombinedDebugTaskBoundary?
-
-pub fn client_combined_debug_task_boundary(ClientCombinedDebugBoundary, ClientJournalPhysicalExactReplacement) -> ClientCombinedDebugTaskBoundary?
-
 pub fn client_compilation_barrier_manifest_cid(ClientCompilationManifests) -> String
 
 pub fn client_compilation_grammar_manifest_cid(ClientCompilationManifests) -> String
@@ -4229,7 +4223,7 @@ pub fn read_client_local_initial_signing_payload(Bytes) -> Result[ClientLocalIni
 
 pub fn[E] read_client_local_node_values_pending_start(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord, ClientRequestIdentity, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[ClientLocalNodeValuesPendingStart, E]
 
-pub fn[E] read_client_local_node_values_settled_owner(ClientLocalNodeValuesStartStep, ClientLocalNodeValuesExecutionOwnerReceipt, ClientSavedSubmissionSnapshot, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, waiting_stop? : ((ClientJournalPhysicalRow) -> Bool)?, debug_boundary? : ClientCombinedDebugTaskBoundary?, fund_run? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_encode? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientLocalNodeValuesSettledOwner, E]
+pub fn[E] read_client_local_node_values_settled_owner(ClientLocalNodeValuesStartStep, ClientLocalNodeValuesExecutionOwnerReceipt, ClientSavedSubmissionSnapshot, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, waiting_stop? : ((ClientJournalPhysicalRow) -> Bool)?, fund_run? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_encode? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientLocalNodeValuesSettledOwner, E]
 
 pub fn[E] read_client_local_node_values_submission(String, ClientSubmissionReferenceRecord, ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, lookup_only? : Bool, retained? : (ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E])?) -> Result[ClientLocalNodeValuesSubmission?, E]
 
@@ -5248,8 +5242,6 @@ pub(all) enum ClientCombinedDebugResumeIssue {
   CombinedDebugResumeReceipt(@run_publication.RunControlReadIssue)
   CombinedDebugResumeEncoding(ClientJournalEncodingIssue)
 }
-
-type ClientCombinedDebugTaskBoundary
 
 pub(all) enum ClientCombinedReconciliationIssue {
   CombinedReconciliationNotCurrent
@@ -7904,7 +7896,6 @@ pub(all) enum ClientLocalNodeValuesStartIssue[E] {
 }
 
 type ClientLocalNodeValuesStartStep
-pub fn ClientLocalNodeValuesStartStep::accept_debug_boundary(Self, ClientCombinedDebugTaskBoundary?, ClientCombinedDebugTaskBoundary) -> Bool
 pub fn ClientLocalNodeValuesStartStep::captured_result_names(Self, @run_publication.PublicationContract) -> Array[String]
 pub fn ClientLocalNodeValuesStartStep::effect_capture_original(Self) -> ClientEffectCaptureOriginal?
 pub fn ClientLocalNodeValuesStartStep::effect_model_journal_original(Self, ClientCompiledRun) -> ClientLocalNodeModelJournalOriginal?

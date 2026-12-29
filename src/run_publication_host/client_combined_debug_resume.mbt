@@ -109,15 +109,6 @@ fn combined_debug_submission_guard(
 }
 
 ///|
-/// The Run's existing lookup deadline point. Its exact body is part of the
-/// guarded park Write.
-pub fn client_combined_debug_deadline_point(
-  saved : ClientLocalSavedRunOriginal,
-) -> ClientJournalPhysicalBodyTarget {
-  saved.debug_observation().deadline_point()
-}
-
-///|
 pub fn ClientJournalDebugObservation::deadline_point(
   self : Self,
 ) -> ClientJournalPhysicalBodyTarget {
@@ -522,35 +513,6 @@ pub fn prepare_client_combined_debug_resume(
     None
   }
   Ok((plan, entry))
-}
-
-///|
-/// The original physical owner advances this proof only after an acknowledged
-/// task park or resume. A cold observer cannot construct a live stop right.
-struct ClientCombinedDebugTaskBoundary {
-  start_revision : Int32
-  replacement : ClientJournalPhysicalExactReplacement
-}
-
-///|
-pub fn client_combined_debug_task_boundary(
-  boundary : ClientCombinedDebugBoundary,
-  replacement : ClientJournalPhysicalExactReplacement,
-) -> ClientCombinedDebugTaskBoundary? {
-  boundary.task.map(task => {
-    start_revision: task.start_revision,
-    replacement,
-  })
-}
-
-///|
-pub fn client_combined_debug_resumed_task(
-  saved : ClientLocalSavedRunOriginal,
-  replacement : ClientJournalPhysicalExactReplacement,
-) -> ClientCombinedDebugTaskBoundary? {
-  saved.original.run.debug_park.bind(park => {
-    park.task.map(task => { start_revision: task.start_revision, replacement, })
-  })
 }
 
 ///|
