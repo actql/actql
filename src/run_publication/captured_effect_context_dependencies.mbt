@@ -5,7 +5,6 @@ fn effect_context_dependency_roots(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Array[CapturedEffectDependencyBody], CapturedEffectDependencyIssue] {
   let roots : Array[CapturedEffectDependencyBody] = []
   let seen : Map[String, Bool] = Map([])
@@ -22,8 +21,7 @@ fn effect_context_dependency_roots(
     // several members borrow that Result. Deduplicate only after comparing
     // the full body. Values with no recorded dependencies keep no root.
     let recorded = if observations.is_empty() && relations.is_empty() {
-      match
-        effect_context_recorded_source_free_result(source, inventory, work) {
+      match effect_context_recorded_source_free_result(source, inventory) {
         Ok(Some(body)) => Some(body)
         Ok(None) => continue
         Err(issue) => return Err(issue)
@@ -42,9 +40,6 @@ fn effect_context_dependency_roots(
       return Err(InvalidBody)
     }
     if recorded is Some(body) {
-      if !dependency_validation_work(work, wire.length()) {
-        return Err(ReferenceLimit)
-      }
       if !captured_effect_dependency_wire_matches(
           body, wire, max_bytes, max_nodes, max_depth,
         ) {
@@ -78,7 +73,6 @@ fn effect_context_dependency_roots(
 fn effect_context_recorded_source_free_result(
   source : @json.CanonicalValue,
   inventory : @json.CanonicalValue,
-  work : ((Int32) -> Bool)?,
 ) -> Result[@json.CanonicalValue?, CapturedEffectDependencyIssue] {
   guard @json.object_field(source, "definition") is Some(definition) &&
     evidence_string(definition, "version") ==
@@ -90,9 +84,6 @@ fn effect_context_recorded_source_free_result(
   }
   guard inventory is @json.Array(entries) else { return Err(InvalidBody) }
   for index in 0..<@json.array_count(entries) {
-    if !dependency_validation_work(work, 1 + cid.length()) {
-      return Err(ReferenceLimit)
-    }
     let entry = @json.array_at(entries, index).unwrap()
     if evidence_string(entry, "kind") == Some("result_artifact") &&
       evidence_string(entry, "cid") == Some(cid) {

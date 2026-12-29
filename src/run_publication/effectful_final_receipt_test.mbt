@@ -1467,12 +1467,8 @@ test "Effectful publication index binds the final Receipt, not computation" {
     )
     is Ok(_),
   )
-  let prepared = @run_publication.prepare_recovered_captured_effect_run(
-    captured,
-    65536,
-    4096,
-    32,
-    _ => true,
+  let prepared = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
   ).unwrap()
   assert_true(
     @run_publication.validate_effectful_publication_commit(
@@ -2699,12 +2695,8 @@ test "final Receipt codec extent is independent of its already captured computat
     )
     is Err(References(ForeignEffectContext)),
   )
-  let prepared = @run_publication.prepare_recovered_captured_effect_run(
-    captured,
-    65536,
-    4096,
-    32,
-    _ => true,
+  let prepared = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
   ).unwrap()
   let issued = @run_publication.issue_effectful_final_run_receipt(
     chain.run,

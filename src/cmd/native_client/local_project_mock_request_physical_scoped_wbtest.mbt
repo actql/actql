@@ -4231,12 +4231,11 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
       @publication.bind_prepared_captured_effect_run(captured, rootless)
       is Err(InvalidBody),
     )
-    let recovered = @publication.prepare_recovered_captured_effect_run(
+    let recovered = @publication.prepare_saved_captured_effect_run(
       captured,
       max_bytes,
       policy.max_admission_nodes,
       policy.max_admission_depth,
-      _ => true,
     ).unwrap()
     assert_eq(
       @publication.captured_effect_dependency_inventory_json(

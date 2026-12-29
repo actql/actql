@@ -1268,8 +1268,6 @@ pub fn prepare_recorded_run_publication(RunPublicationAdmission, PublicationCont
 
 pub fn prepare_recovered_captured_content_reference(String, String, String, String, String, String, String, @value_admission.ReferenceLimits) -> Result[(CapturedContentReference, String)?, GeneratedContentReferenceIssue]
 
-pub fn prepare_recovered_captured_effect_run(PublicationContract, Int32, Int32, Int32, (Int32) -> Bool) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue]
-
 pub fn prepare_result_arrow_delivery(String, Array[String], CommittedPublicationLimits, CommittedPublicationLimits, Int32) -> Result[ResultArrowDelivery, DeliverySerializationIssue]
 
 pub fn prepare_result_definition(String, String) -> Result[ResultDefinition, ResultDefinitionIssue]
@@ -1303,10 +1301,6 @@ pub fn prepared_captured_effect_run_contract(PreparedCapturedEffectRun) -> Publi
 pub fn prepared_captured_effect_run_inventory(PreparedCapturedEffectRun) -> CapturedEffectDependencyInventory
 
 pub fn prepared_captured_effect_run_limits(PreparedCapturedEffectRun) -> (Int32, Int32, Int32)
-
-pub fn prepared_captured_effect_run_payloads(PreparedCapturedEffectRun) -> Array[String]
-
-pub fn prepared_captured_effect_run_schemas(PreparedCapturedEffectRun) -> Array[(String, String)]
 
 pub fn prepared_captured_effect_run_sources(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PreparedCapturedEffectRun, EffectPreviewIdentity, Array[Int32], Array[PublicationContract], String, Int32, Int32, Int32) -> Result[Array[CapturedEffectSourceArtifact], RunEvidenceChainIssue]
 

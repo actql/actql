@@ -14,12 +14,8 @@ fn source_context_fixture(
   let preview = final_test_preview(chain)
   let artifact = final_test_source_artifact(chain)
   let source = if prepared {
-    let original = @run_publication.prepare_recovered_captured_effect_run(
-      captured,
-      65536,
-      4096,
-      32,
-      _ => true,
+    let original = @run_publication.prepare_saved_captured_effect_run(
+      captured, 65536, 4096, 32,
     ).unwrap()
     prepared_source_test_project(
       chain,

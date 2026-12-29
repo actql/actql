@@ -63,67 +63,6 @@ pub fn prepare_saved_captured_effect_run(
 }
 
 ///|
-pub fn prepare_recovered_captured_effect_run(
-  captured : PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  work : (Int32) -> Bool,
-) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue] {
-  guard captured.name == "captured_run" &&
-    @json.object_field(captured.value, "effect_context") is Some(context) &&
-    @json.object_field(context, "effect_source_local_inventory")
-    is Some(sources) &&
-    object_fields(sources) is Ok(sources) &&
-    @json.object_field(context, "effect_dependency_inventory") is Some(value) &&
-    value is @json.Array(entries) else {
-    return Err(InvalidBody)
-  }
-  if !work(sources.length()) || !work(@json.array_count(entries)) {
-    return Err(ReferenceLimit)
-  }
-  let roots = match
-    effect_context_dependency_roots(
-      sources.map(pair => pair.1),
-      value,
-      max_bytes,
-      max_nodes,
-      max_depth,
-      work=Some(work),
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  guard canonical_value_wire(value, max_bytes, max_nodes, max_depth)
-    is Some(wire) else {
-    return Err(InvalidBody)
-  }
-  let limits : CapturedEffectDependencyLimits = {
-    // Actual semantic array inventory; byte/node observations never become
-    // an entry allowance. All family/depth/reference rules remain unchanged.
-    max_entries: Int32::max(@json.array_count(entries), roots.length()),
-    max_total_bytes: max_bytes,
-    max_depth: 64,
-    max_references: 65536,
-  }
-  let inventory = match
-    admit_captured_effect_dependency_inventory_material(
-      value,
-      wire,
-      roots,
-      limits,
-      max_nodes,
-      max_depth,
-      prepared=true,
-      work=Some(work),
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  Ok({ captured, inventory, max_bytes, max_nodes, max_depth, })
-}
-
-///|
 pub fn prepared_captured_effect_run_contract(
   value : PreparedCapturedEffectRun,
 ) -> PublicationContract {
@@ -176,31 +115,4 @@ pub fn validate_prepared_effectful_computation_evidence_chain(
     Int32::max(max_depth, prepared.max_depth),
     dependency_inventory=Some(prepared.inventory),
   )
-}
-
-///|
-pub fn prepared_captured_effect_run_schemas(
-  value : PreparedCapturedEffectRun,
-) -> Array[(String, String)] {
-  let schemas = []
-  for body in value.inventory.bodies {
-    if body.node.kind == "relation_schema" {
-      schemas.push((body.node.identity, body.wire))
-    }
-  }
-  schemas
-}
-
-///|
-pub fn prepared_captured_effect_run_payloads(
-  value : PreparedCapturedEffectRun,
-) -> Array[String] {
-  let identities = []
-  for body in value.inventory.bodies {
-    if body.node.kind == "result_artifact" ||
-      body.node.kind == "table_input_artifact" {
-      identities.push(body.node.identity)
-    }
-  }
-  identities
 }

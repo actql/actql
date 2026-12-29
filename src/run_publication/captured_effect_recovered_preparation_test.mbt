@@ -1,17 +1,9 @@
 ///|
-test "recovered captured Effect inventory retains complete typed DATA and binds the exact contract" {
+test "saved Capture hands the exact admitted dependency evidence to Effect restoration" {
   let chain = captured_run_test_chain()
   let captured = final_test_captured(chain)
-  let spent = Ref(0)
-  let prepared = @run_publication.prepare_recovered_captured_effect_run(
-    captured,
-    65536,
-    4096,
-    32,
-    units => {
-      spent.val += units
-      true
-    },
+  let prepared = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
   ).unwrap()
   assert_true(
     physical_equal(
@@ -25,77 +17,6 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
     ),
     "[]",
   )
-  assert_eq(@run_publication.prepared_captured_effect_run_schemas(prepared), [])
-  assert_eq(@run_publication.prepared_captured_effect_run_payloads(prepared), [])
-  let preview = final_test_preview(chain)
-  assert_true(
-    @run_publication.validate_prepared_effectful_computation_evidence_chain(
-      chain.run,
-      chain.invocation,
-      [chain.definition],
-      [chain.artifact],
-      chain.manifest,
-      chain.receipt,
-      captured,
-      prepared,
-      preview,
-      65536,
-      4096,
-      32,
-    )
-    is Ok(_),
-  )
-  let foreign = final_test_captured(chain)
-  assert_eq(
-    @run_publication.publication_contract_json(foreign),
-    @run_publication.publication_contract_json(captured),
-  )
-  assert_true(
-    @run_publication.validate_prepared_effectful_computation_evidence_chain(
-      chain.run,
-      chain.invocation,
-      [chain.definition],
-      [chain.artifact],
-      chain.manifest,
-      chain.receipt,
-      foreign,
-      prepared,
-      preview,
-      65536,
-      4096,
-      32,
-    )
-    is Err(EvidenceInventoryMismatch(_)),
-  )
-  assert_true(
-    @run_publication.prepare_recovered_captured_effect_run(
-      chain.receipt,
-      65536,
-      4096,
-      32,
-      _ => true,
-    )
-    is Err(InvalidBody),
-  )
-  assert_true(
-    @run_publication.prepare_recovered_captured_effect_run(
-      captured,
-      65536,
-      4096,
-      32,
-      _ => false,
-    )
-    is Err(ReferenceLimit),
-  )
-}
-
-///|
-test "saved Capture hands the exact admitted dependency evidence to Effect restoration" {
-  let chain = captured_run_test_chain()
-  let captured = final_test_captured(chain)
-  let prepared = @run_publication.prepare_saved_captured_effect_run(
-    captured, 65536, 4096, 32,
-  ).unwrap()
   let preview = final_test_preview(chain)
   let restore = captured => {
     @run_publication.admit_retained_effectful_computation(

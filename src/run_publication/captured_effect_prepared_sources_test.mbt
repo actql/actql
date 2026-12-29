@@ -40,12 +40,8 @@ test "prepared Source combined call preserves legacy Result and Table binding se
     let chain = captured_run_test_chain()
     let captured = final_test_captured(chain, table~)
     let preview = final_test_preview(chain, plan=!table, table~)
-    let prepared = @run_publication.prepare_recovered_captured_effect_run(
-      captured,
-      65536,
-      4096,
-      32,
-      _ => true,
+    let prepared = @run_publication.prepare_saved_captured_effect_run(
+      captured, 65536, 4096, 32,
     ).unwrap()
     let artifact = final_test_source_artifact(chain, table~)
     let sources = prepared_source_test_project(
@@ -88,12 +84,8 @@ test "prepared Source combined call rejects foreign capture changed chain body S
   let chain = captured_run_test_chain()
   let captured = final_test_captured(chain)
   let preview = final_test_preview(chain)
-  let prepared = @run_publication.prepare_recovered_captured_effect_run(
-    captured,
-    65536,
-    4096,
-    32,
-    _ => true,
+  let prepared = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
   ).unwrap()
   let artifact = final_test_source_artifact(chain)
   for
@@ -394,12 +386,8 @@ test "prepared Source combined call validates one actual N-member chain instead 
   for n in [1, 2, 17] {
     let chain = captured_run_test_chain()
     let (captured, preview, artifacts) = prepared_source_test_members(chain, n)
-    let prepared = @run_publication.prepare_recovered_captured_effect_run(
-      captured,
-      2097152,
-      100000,
-      32,
-      _ => true,
+    let prepared = @run_publication.prepare_saved_captured_effect_run(
+      captured, 2097152, 100000, 32,
     ).unwrap()
     let indices = Array::makei(n, index => index)
     let projected = prepared_source_test_project(

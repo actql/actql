@@ -83,8 +83,6 @@ fn dependency_inventory_validate_size(
   roots : Array[CapturedEffectDependencyBody],
   wire_bytes : Int32,
   limits : CapturedEffectDependencyLimits,
-  prepared~ : Bool = false,
-  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Unit, CapturedEffectDependencyIssue] {
   if wire_bytes > limits.max_total_bytes {
     return Err(ByteLimit)
@@ -97,12 +95,7 @@ fn dependency_inventory_validate_size(
     envelope -= body.node.canonical_bytes
   }
   validate_selected_captured_effect_dependency_bodies(
-    bodies,
-    roots,
-    envelope,
-    limits,
-    prepared~,
-    work~,
+    bodies, roots, envelope, limits,
   )
 }
 
@@ -201,8 +194,6 @@ fn admit_captured_effect_dependency_inventory_material(
   limits : CapturedEffectDependencyLimits,
   max_nodes : Int32,
   max_json_depth : Int32,
-  prepared~ : Bool = false,
-  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
   if !captured_effect_dependency_wire_matches(
       value,
@@ -217,17 +208,11 @@ fn admit_captured_effect_dependency_inventory_material(
   if @json.array_count(entries) > limits.max_entries {
     return Err(EntryLimit)
   }
-  if !dependency_validation_work(work, @json.array_count(entries)) {
-    return Err(ReferenceLimit)
-  }
   let entries = @json.array_values(entries)
   let bodies : Array[CapturedEffectDependencyBody] = []
   let mut previous = ""
   let mut previous_kind = ""
   for entry in entries {
-    if !dependency_validation_work(work, 1) {
-      return Err(ReferenceLimit)
-    }
     guard object_fields(entry) is Ok(fields) &&
       fields.length() == 3 &&
       evidence_string(entry, "kind") is Some(kind) &&
@@ -260,11 +245,6 @@ fn admit_captured_effect_dependency_inventory_material(
     }
     previous = identity
     previous_kind = kind
-    for _ in 0..<6 {
-      if !dependency_validation_work(work, body_wire.length()) {
-        return Err(ReferenceLimit)
-      }
-    }
     let admitted = admit_captured_effect_dependency_body(
       kind,
       Some(identity),
@@ -288,8 +268,6 @@ fn admit_captured_effect_dependency_inventory_material(
       roots,
       @utf8.encode(wire).length(),
       limits,
-      prepared~,
-      work~,
     ) {
     Ok(_) => Ok({ bodies, roots: roots.copy(), wire, })
     Err(issue) => Err(issue)

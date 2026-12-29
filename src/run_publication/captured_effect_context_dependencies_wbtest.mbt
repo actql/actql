@@ -164,17 +164,6 @@ test "two Values members must match their one recorded Result on capture and rec
     is Err(InvalidBody),
   )
   assert_true(
-    effect_context_dependency_roots(
-      values,
-      entries,
-      10000,
-      1000,
-      32,
-      work=Some(_ => false),
-    )
-    is Err(ReferenceLimit),
-  )
-  assert_true(
     admit_captured_effect_source_dependencies(
       [first, second],
       "[]",
