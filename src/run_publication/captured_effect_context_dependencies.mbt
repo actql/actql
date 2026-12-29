@@ -164,13 +164,12 @@ pub fn admit_captured_effect_source_dependencies(
 }
 
 ///|
-fn captured_effect_context_dependencies_valid(
+fn captured_effect_context_dependency_inputs(
   context : @json.CanonicalValue,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  prepared~ : CapturedEffectDependencyInventory? = None,
-) -> Bool {
+) -> (Array[(String, @json.CanonicalValue)], String)? {
   guard @json.object_field(context, "effect_source_local_inventory")
     is Some(local_sources) &&
     object_fields(local_sources) is Ok(entries) &&
@@ -178,12 +177,33 @@ fn captured_effect_context_dependencies_valid(
     is Some(inventory) &&
     canonical_value_wire(inventory, max_bytes, max_nodes, max_depth)
     is Some(wire) else {
+    return None
+  }
+  Some((entries, wire))
+}
+
+///|
+fn captured_effect_context_dependencies_valid(
+  context : @json.CanonicalValue,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared~ : CapturedEffectDependencyInventory? = None,
+) -> Bool {
+  guard captured_effect_context_dependency_inputs(
+      context, max_bytes, max_nodes, max_depth,
+    )
+    is Some((entries, wire)) else {
     return false
   }
   if prepared is Some(original) {
     return original.wire == wire &&
-      captured_effect_context_dependency_roots_match(
-        context, original, max_bytes, max_nodes, max_depth,
+      captured_effect_dependency_source_values_match(
+        ContextSources(entries),
+        original,
+        max_bytes,
+        max_nodes,
+        max_depth,
       )
   }
   admit_effect_context_dependencies(

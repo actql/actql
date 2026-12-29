@@ -39,6 +39,65 @@ test "saved application preserves restoration and scratch before entered backing
 }
 
 ///|
+test "saved Capture uses its full codec peak before the restored Effect peak" {
+  // The admitted Capture's original codec and the earlier restoration quote
+  // from the 51+50 receipt-bearing STORE. These are inputs to the same lifecycle
+  // arithmetic, not overrides for the configured ledger limits.
+  let capture = @local.installed_effect_contract_response_construction_capacity(
+    806089, 16427, 11,
+  ).unwrap()
+  let capture_retained = @execution.execution_capacity_retained_bytes(capture)
+  assert_eq(@execution.execution_capacity_execution_bytes(capture), 257195632L)
+  let restore = @execution.execution_capacity(
+    346733152L - capture_retained,
+    476607216L,
+  ).unwrap()
+  let former = @execution.add_execution_capacity(restore, capture).unwrap()
+  assert_eq(@execution.execution_capacity_execution_bytes(former), 733802848L)
+  let ordered = saved_effect_capture_then_restore_capacity(capture, restore).unwrap()
+  let retained = @execution.execution_capacity_retained_bytes(ordered)
+  let peak = @execution.execution_capacity_execution_bytes(ordered)
+  assert_eq(retained, 346733152L)
+  assert_eq(peak, 476607216L + capture_retained)
+  assert_true(peak <= 536870912L)
+  let limits : @resources.LedgerLimits = {
+    planning_work: 0,
+    attempts: 0,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }
+  let ledger = @resources.create_ledger(limits).unwrap()
+  let opening = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.reserve_capacity(
+      ledger,
+      retained,
+      @execution.execution_capacity_execution_bytes(former),
+    )
+    is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), opening)
+  let token = @resources.reserve_capacity(ledger, retained, peak).unwrap()
+  let used = @resources.ledger_usage(ledger)
+  assert_eq(used.reserved_retention_bytes, retained)
+  assert_eq(used.reserved_execution_bytes, peak)
+  @resources.settle_capacity(ledger, token).unwrap() |> ignore
+  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
+  assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+  let byte_short = @resources.create_ledger({
+    ..limits,
+    execution_bytes: peak - 1L,
+  }).unwrap()
+  assert_true(
+    @resources.reserve_capacity(byte_short, retained, peak)
+    is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(byte_short).reserved_execution_bytes, 0L)
+}
+
+///|
 test "saved target transfer shares funded working bytes and retains consumed history" {
   let ledger = @resources.create_ledger({
     planning_work: 0,

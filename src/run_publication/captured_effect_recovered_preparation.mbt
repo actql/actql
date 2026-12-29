@@ -32,6 +32,32 @@ pub fn bind_prepared_captured_effect_run(
 }
 
 ///|
+/// Retain the saved Capture's dependency original under the existing
+/// saved-computation bounds before restoring the other Effect materials.
+pub fn prepare_saved_captured_effect_run(
+  captured : PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue] {
+  guard captured.name == "captured_run" &&
+    @json.object_field(captured.value, "effect_context") is Some(context) &&
+    captured_effect_context_dependency_inputs(
+      context, max_bytes, max_nodes, max_depth,
+    )
+    is Some((sources, wire)) else {
+    return Err(InvalidBody)
+  }
+  admit_effect_context_dependencies(
+    sources.map(pair => pair.1),
+    wire,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  ).map(inventory => { captured, inventory, max_bytes, max_nodes, max_depth, })
+}
+
+///|
 pub fn prepare_recovered_captured_effect_run(
   captured : PublicationContract,
   max_bytes : Int32,

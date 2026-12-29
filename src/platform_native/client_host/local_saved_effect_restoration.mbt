@@ -647,13 +647,38 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
       geometry.depth_upper,
     )
     is Some(construction) &&
-    @execution.add_execution_capacity(restoration.capacity, construction)
+    saved_effect_capture_then_restore_capacity(
+      construction,
+      restoration.capacity,
+    )
     is Some(combined) else {
     return Err(StoreOperationCapture(ConfigurationLimit))
   }
   restoration.capacity = combined
   restoration.phase = CaptureReady
   Ok(combined)
+}
+
+///|
+// The saved Capture codec and its dependency admission use consecutive
+// workspaces. Fund the unchanged complete codec peak with the returned
+// Capture/receipt family live during dependency admission. Only the typed
+// Capture and dependencies, and the Read's borrowed wire, reach restoration.
+fn saved_effect_capture_then_restore_capacity(
+  capture : @execution.ExecutionCapacity,
+  restoration : @execution.ExecutionCapacity,
+) -> @execution.ExecutionCapacity? {
+  let retained = @execution.execution_capacity_retained_bytes(capture)
+  guard @execution.checked_preparation_add_product(
+      @execution.execution_capacity_execution_bytes(capture),
+      retained,
+      1L,
+    )
+    is Some(peak) &&
+    @execution.execution_capacity(retained, peak) is Some(capture_phase) else {
+    return None
+  }
+  saved_effect_file_next_phase_capacity(capture_phase, restoration)
 }
 
 ///|
@@ -897,6 +922,34 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       Some(@host.client_request_caller_id(request)) {
       return Err(Journal(CustodyLost))
     }
+    let captured = match restoration.capture_wire {
+      None => None
+      Some(wire) => {
+        guard epoch_text(fields, "captured_run_cid") is Some(cid) &&
+          @publication.admit_publication_contract(
+            "captured_run",
+            wire,
+            wire_limits.max_wire_bytes,
+            wire_limits.max_nodes,
+            wire_limits.max_depth,
+          )
+          is Ok(contract) &&
+          @publication.publication_contract_identity(contract) == cid &&
+          @publication.publication_contract_json(contract) == wire else {
+          return Err(Journal(CustodyLost))
+        }
+        match
+          @publication.prepare_saved_captured_effect_run(
+            contract,
+            wire_limits.max_wire_bytes,
+            wire_limits.max_nodes,
+            wire_limits.max_depth,
+          ) {
+          Ok(prepared) => Some(prepared)
+          Err(_) => return Err(Journal(CustodyLost))
+        }
+      }
+    }
     let materials = match
       restore_original_effect_material_packet(
         restoration.packet,
@@ -956,9 +1009,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     if target {
       return Ok(PreflightRead(materials))
     }
-    guard restoration.capture_wire is Some(capture_wire) else {
-      return Err(Journal(CustodyLost))
-    }
+    guard captured is Some(captured) else { return Err(Journal(CustodyLost)) }
     saved_effect_approval_original_from_fields(
       fields,
       materials,
@@ -968,8 +1019,8 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       wire_limits,
       effect_limits,
       publication_present,
+      captured,
       schema_cursors=restoration.schema_cursors,
-      capture_wire~,
     ).map(value => ComputedEffect(value))
   })()
   restoration.candidate = Some(result)

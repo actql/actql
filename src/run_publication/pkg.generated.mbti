@@ -1292,6 +1292,8 @@ pub fn prepare_retained_effectful_publication_commit_check(EffectfulFinalRunEvid
 
 pub fn prepare_run_state_observation(String, String, Int64, Int32, Int32, Int32, control? : RunControlFacts?) -> Result[RunStateObservation, RunStateObservationIssue]
 
+pub fn prepare_saved_captured_effect_run(PublicationContract, Int32, Int32, Int32) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue]
+
 pub fn prepare_stored_captured_content_reference(String, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[CapturedContentReference, GeneratedContentReferenceIssue]
 
 pub fn prepare_stored_generated_content_reference(String, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[StoredGeneratedContentReference, GeneratedContentReferenceIssue]

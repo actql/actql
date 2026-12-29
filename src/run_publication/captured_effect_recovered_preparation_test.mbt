@@ -90,6 +90,45 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
 }
 
 ///|
+test "saved Capture hands the exact admitted dependency evidence to Effect restoration" {
+  let chain = captured_run_test_chain()
+  let captured = final_test_captured(chain)
+  let prepared = @run_publication.prepare_saved_captured_effect_run(
+    captured, 65536, 4096, 32,
+  ).unwrap()
+  let preview = final_test_preview(chain)
+  let restore = captured => {
+    @run_publication.admit_retained_effectful_computation(
+      chain.run,
+      chain.invocation,
+      [chain.definition],
+      [chain.artifact],
+      chain.manifest,
+      chain.receipt,
+      captured,
+      preview,
+      65536,
+      4096,
+      32,
+      prepared=Some(prepared),
+    )
+  }
+  assert_true(restore(captured) is Ok(_))
+  assert_true(
+    restore(final_test_captured(chain)) is Err(EvidenceInventoryMismatch(_)),
+  )
+  assert_true(
+    @run_publication.prepare_saved_captured_effect_run(
+      chain.receipt,
+      65536,
+      4096,
+      32,
+    )
+    is Err(InvalidBody),
+  )
+}
+
+///|
 test "prepared dependency inventory retains exact nonempty root DATA without caller array aliases" {
   // Independent canonical empty acquisition-scope vector.
   let cid = "sha256:58aca71c9645edf63bfebadb8d0717cccebbc1a7092ad6f12ee9192304401bc3"

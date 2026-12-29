@@ -315,7 +315,7 @@ fn saved_effect_approval_original_from_fields(
   effect_limits : @host.ClientEffectComputationLimits,
   publication_present : Bool,
   schema_cursors~ : Array[@decode.Cursor] = [],
-  capture_wire~ : String,
+  prepared_capture : @publication.PreparedCapturedEffectRun,
 ) -> Result[NativeLocalSavedEffectApprovalOriginal, NativeLocalAdoptionIssue] {
   if epoch_text(fields, "run_definition_wire") !=
     Some(@publication.publication_contract_json(materials.run_definition)) {
@@ -405,19 +405,6 @@ fn saved_effect_approval_original_from_fields(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  guard epoch_text(fields, "captured_run_cid") is Some(cid) &&
-    @publication.admit_publication_contract(
-      "captured_run",
-      capture_wire,
-      wire_limits.max_wire_bytes,
-      wire_limits.max_nodes,
-      wire_limits.max_depth,
-    )
-    is Ok(captured) &&
-    @publication.publication_contract_identity(captured) == cid &&
-    @publication.publication_contract_json(captured) == capture_wire else {
-    return Err(Journal(CustodyLost))
-  }
   let (preview, preview_original) = match
     @host.admit_client_effect_review_checkpoint_preview_with_original(
       persisted.artifact,
@@ -434,6 +421,9 @@ fn saved_effect_approval_original_from_fields(
     Some(@publication.effect_preview_authoring_context_cid(preview)) {
     return Err(Journal(CustodyLost))
   }
+  let captured = @publication.prepared_captured_effect_run_contract(
+    prepared_capture,
+  )
   let computation = match
     @publication.admit_retained_effectful_computation(
       materials.run_definition,
@@ -447,6 +437,7 @@ fn saved_effect_approval_original_from_fields(
       wire_limits.max_wire_bytes,
       wire_limits.max_nodes,
       wire_limits.max_depth,
+      prepared=Some(prepared_capture),
     ) {
     Ok(value) => value
     Err(_) => return Err(Journal(CustodyLost))
