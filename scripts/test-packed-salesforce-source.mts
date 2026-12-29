@@ -1004,10 +1004,14 @@ const installation = immediateSeed ? {directory: process.env.ACTQL_LOCAL_STATE_D
 };
 let sourceObservation;
 if (composed) {
+  // A Site-only adoption has no database originals. Keep the scan observer
+  // armed with no allowed databases; the parent counts the actual Site GET.
+  if (siteOnlyModelApproval) assert.equal(adoptedDuckDb, false);
+  const databases = siteOnlyModelApproval ? {} : JSON.parse(readFileSync(
+    process.env.PACKED_COMPOSITION_DATABASES ?? 'composition-databases.json', 'utf8'));
   sourceObservation = observeTwoSourceProvider(createRequire(
     new URL('./node_modules/@actql/local-node/package.json', import.meta.url))(
-      '@duckdb/node-api'), JSON.parse(readFileSync(
-        process.env.PACKED_COMPOSITION_DATABASES ?? 'composition-databases.json', 'utf8')));
+      '@duckdb/node-api'), databases);
   delete installation.sourceProfilePath;
   assert.equal(installedEffect, true, 'Composition requires an explicitly adopted Project');
   assert.equal(process.env.ACTQL_LOCAL_SOURCE_PROFILE, undefined);
