@@ -1986,8 +1986,11 @@ test('Source distribution and external REST acceptance use the prepared packages
     const execution = shell.run(step.run!);
     assert.equal(execution.status, 0, execution.stderr);
     return execution.calls.map(call => [call.command, ...call.argv]);
-  }), ['cli', 'sdk'].map(entry => ['node', 'scripts/test-packed-salesforce-source.mjs',
-    `--model-approval-${entry}-site-only`, '--model-approval-twice']));
+  }), [
+    ['--model-approval-cli-site-only', '--model-approval-twice'],
+    ['--model-approval-sdk-site-only', '--model-approval-twice'],
+    ['--model-approval-sdk-site-only', '--model-approval-twice', '--model-approval-store-capacity'],
+  ].map(flags => ['node', 'scripts/test-packed-salesforce-source.mjs', ...flags]));
   const unclassified = '--model-approval-cli-unclassified-site-only';
   const allRuns = Object.values(jobs).flatMap(job => (job.steps ?? []).map(step => step.run)).join('\n');
   for (const selection of [savedGeometry, unclassified, fileEffectWithUnusedModel]) {

@@ -2944,6 +2944,11 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --model-approval-sdk-site-only --model-approval-twice
+      - name: Test confirmed Model store capacity refusal after approval on Local and HTTPS SDK
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --model-approval-sdk-site-only --model-approval-twice --model-approval-store-capacity
       - name: Test packed Model recovery after Entry persistence and before settlement
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
