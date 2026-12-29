@@ -320,6 +320,7 @@ async fn read_native_local_file_source_rows(
                   reader,
                   generation,
                   chunk_bytes=codec.chunk_bytes,
+                  require_eof=true,
                   live=() => (input.live)() && (input.current)(),
                   observe_chunk=bytes => {
                     let first = received.val == 0L

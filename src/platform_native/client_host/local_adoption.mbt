@@ -227,6 +227,7 @@ fn local_adoption_read_reader(
   generation : @filesystem.NativeFileGeneration,
   original~ : @filesystem.NativeFileObservation? = None,
   chunk_bytes~ : Int32 = 65536,
+  require_eof~ : Bool = false,
   live~ : () -> Bool = () => true,
   observe_chunk~ : (Int32) -> Unit = _ => (),
 ) -> Result[(Bytes, @filesystem.NativeFileGeneration), NativeLocalAdoptionIssue] {
@@ -234,21 +235,26 @@ fn local_adoption_read_reader(
   let body : FixedArray[Byte] = FixedArray::make(generation.size.to_int(), 0)
   let mut offset = 0
   let mut failure : NativeLocalAdoptionIssue? = None
-  while offset < body.length() {
+  while offset < body.length() || require_eof {
     // The next physical chunk must still belong to the active Read.
     if !live() {
       failure = Some(Fenced)
       break
     }
-    match reader.next(chunk_bytes) {
+    // Source responses must reach EOF on this same descriptor before
+    // release. At the generation boundary no further payload can be admitted.
+    let remaining = body.length() - offset
+    match reader.next(if remaining == 0 { 1 } else { chunk_bytes }) {
       Err(issue) => {
         failure = Some(Filesystem(issue))
         break
       }
       Ok(chunk) => {
         observe_chunk(chunk.bytes.length())
-        if chunk.bytes.is_empty() ||
-          chunk.bytes.length() > body.length() - offset {
+        if chunk.eof && chunk.bytes.is_empty() && remaining == 0 {
+          break
+        }
+        if chunk.bytes.is_empty() || chunk.bytes.length() > remaining {
           failure = Some(Filesystem(@filesystem.GenerationMismatch))
           break
         }

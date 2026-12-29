@@ -3052,10 +3052,11 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
           "SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_runs'",
         ).get()!.rows;
         assert.equal(runs, 1);
-        const modelOrEffect = database.prepare(`SELECT count(*) AS rows FROM actql_records
+        const records = database.prepare(`SELECT namespace, count(*) AS total FROM actql_records
           WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements',
-            'client_effect_row_receipt')`).get()!.rows;
-        assert.equal(modelOrEffect, 0);
+            'client_effect_row_receipt') GROUP BY namespace ORDER BY namespace`).all();
+        const modelOrEffect = records.reduce((sum, row) => sum + Number(row.total), 0);
+        assert.equal(modelOrEffect, 0, JSON.stringify(records));
       } finally { database.close(); }
       report.push({case: 'ordered-mock-query-return-refused', sourceReturns: 1, modelAttempts: 0, writes: 0});
       continue;
