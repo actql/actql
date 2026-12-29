@@ -15,9 +15,11 @@ int32_t actql_native_sqlite_journal_batch_prepare(
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
       database->database, (const char *)sql, sql_length, &statement, NULL);
-  if (code == SQLITE_OK) code = database->library->bind_int64(statement, first_geometry, base_bytes);
-  if (code == SQLITE_OK) code = database->library->bind_int64(statement, first_geometry + 1, slot_bytes);
-  if (code == SQLITE_OK) code = database->library->bind_int64(statement, first_geometry + 2, maximum);
+  if (code == SQLITE_OK && first_geometry != 0) {
+    code = database->library->bind_int64(statement, first_geometry, base_bytes);
+    if (code == SQLITE_OK) code = database->library->bind_int64(statement, first_geometry + 1, slot_bytes);
+    if (code == SQLITE_OK) code = database->library->bind_int64(statement, first_geometry + 2, maximum);
+  }
   if (code != SQLITE_OK) {
     actql_database_error(database, "prepare bounded journal batch failed");
     if (statement != NULL) database->library->finalize(statement);

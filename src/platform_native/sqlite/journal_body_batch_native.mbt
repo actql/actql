@@ -186,6 +186,38 @@ fn Database::collect_original_journal_batch(
 }
 
 ///|
+fn[T] Database::with_original_journal_batch_statement(
+  self : Database,
+  statement : () -> String,
+  geometry : (Int32, Int64, Int64, Int64),
+  read : () -> Result[T, NativeSqliteIssue],
+) -> Result[T, NativeSqliteIssue] {
+  self.with_original_store_sql(true, fn() {
+    let sql = @utf8.encode(statement())
+    let (first_geometry, base_bytes, slot_bytes, maximum) = geometry
+    let setup = journal_batch_prepare_ffi(
+      self.legacy_handle(),
+      sql,
+      sql.length(),
+      first_geometry,
+      base_bytes,
+      slot_bytes,
+      maximum,
+    )
+    if setup != 0 {
+      return Err(self.journal_batch_issue(setup))
+    }
+    let result = read()
+    let finalized = journal_batch_finish_ffi(self.legacy_handle())
+    match result {
+      Err(_) => result
+      Ok(_) if finalized != 0 => Err(self.journal_batch_issue(finalized))
+      Ok(_) => result
+    }
+  })
+}
+
+///|
 fn Database::legacy_read_original_journal_batch(
   self : Database,
   targets : Array[NativeJournalBatchTarget],
@@ -194,26 +226,46 @@ fn Database::legacy_read_original_journal_batch(
   base_bytes : Int64,
   slot_bytes : Int64,
 ) -> Result[NativeJournalBatchResult, NativeSqliteIssue] {
-  self.with_original_store_sql(true, fn() {
-    let sql = @utf8.encode(@batch.select(targets.length(), guards.length()))
-    let setup = journal_batch_prepare_ffi(
-      self.legacy_handle(),
-      sql,
-      sql.length(),
+  self.with_original_journal_batch_statement(
+    () => @batch.select(targets.length(), guards.length()),
+    (
       1 + 3 * targets.length() + 4 * guards.length(),
       base_bytes,
       slot_bytes,
       maximum,
-    )
-    if setup != 0 {
-      return Err(self.journal_batch_issue(setup))
-    }
-    let result = self.collect_original_journal_batch(targets, guards, maximum)
-    let finalized = journal_batch_finish_ffi(self.legacy_handle())
-    match result {
-      Err(_) => result
-      Ok(_) if finalized != 0 => Err(self.journal_batch_issue(finalized))
-      Ok(_) => result
-    }
-  })
+    ),
+    () => self.collect_original_journal_batch(targets, guards, maximum),
+  )
+}
+
+///|
+fn Database::legacy_match_original_journal_rows(
+  self : Database,
+  guards : FixedArray[@host.ClientJournalPhysicalExactRow],
+) -> Result[Bool, NativeSqliteIssue] {
+  self.with_original_journal_batch_statement(
+    () => @batch.select_exact_guards(guards.length()),
+    (0, 0L, 0L, 0L),
+    () => {
+      for index, item in guards {
+        let { key, revision, body, } = item.row
+        if revision < 0L {
+          return Err(InvalidLimit)
+        }
+        match
+          self.bind_original_journal_batch(
+            1 + 4 * index,
+            item.namespace_name,
+            key,
+            revision,
+            body,
+            body.length(),
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+      }
+      self.journal_batch_next()
+    },
+  )
 }

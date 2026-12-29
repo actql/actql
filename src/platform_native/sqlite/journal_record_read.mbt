@@ -287,6 +287,25 @@ pub fn Database::scan_exact_body_extent(
 }
 
 ///|
+/// Match the original rows without returning their stored bodies.
+pub fn Database::match_original_journal_rows(
+  self : Database,
+  guards : FixedArray[@host.ClientJournalPhysicalExactRow],
+) -> Result[Bool, NativeSqliteIssue] {
+  guard guards.length() <= @batch.BATCH_SLOTS else { return Err(InvalidLimit) }
+  for item in guards {
+    guard valid_name(@utf8.encode(item.namespace_name)) &&
+      valid_name(@utf8.encode(item.row.key)) else {
+      return Err(InvalidName)
+    }
+  }
+  if self is Pinned(journal) {
+    return (journal.connection.match_exact_rows)(guards)
+  }
+  self.legacy_match_original_journal_rows(guards)
+}
+
+///|
 /// Execute one ordered, physically scoped SQLite SELECT. Selection, input
 /// funding and response geometry are supplied by the caller. SQLite's actual
 /// finalizer and scope return must both succeed before a result is usable.

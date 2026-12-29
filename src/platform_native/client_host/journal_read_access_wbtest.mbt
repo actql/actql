@@ -78,6 +78,36 @@ fn journal_test_read_access(
 
 ///|
 #cfg(target="js")
+test "pinned Journal exact guards borrow the row only when key revision and bytes match" {
+  let database = epoch_test_database("journal-exact-current")
+  defer database.close_checked().unwrap()
+  initialize_native_client_run_journal(database).unwrap()
+  let scope = "guard"
+  let key = "run"
+  let body = b"original"
+  let revision = database.insert(scope, key, body).unwrap()
+  let original : @host.ClientJournalPhysicalExactRow = {
+    namespace_name: scope,
+    row: { key, revision, body, },
+  }
+  assert_true(database.match_original_journal_rows([original]).unwrap())
+  for
+    different in [
+      { ..original.row, body: b"physical", },
+      { ..original.row, revision: revision + 1L, },
+      { ..original.row, key: "missing", },
+    ] {
+    let guard_row = { ..original, row: different, }
+    assert_false(database.match_original_journal_rows([guard_row]).unwrap())
+    assert_false(
+      database.match_original_journal_rows([original, guard_row]).unwrap(),
+    )
+  }
+  assert_true(database.match_original_journal_rows([original]).unwrap())
+}
+
+///|
+#cfg(target="js")
 test "routed delivery commits one exact terminal successor to the pinned SQLite Journal" {
   let name = "journal-routed-delivery-terminal"
   let database = epoch_test_database(name)

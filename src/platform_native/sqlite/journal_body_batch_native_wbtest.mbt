@@ -77,14 +77,27 @@ test "native Journal batch uses one statement and caps before selected body copi
     native_test_batch(database, targets, [original], 83L)
     is NativeJournalBatchResponseTooSmall(84L),
   )
-  assert_true(
-    native_test_batch(database, [], [original], 16L)
-    is NativeJournalBatchRows([]),
-  )
-  assert_true(
-    native_test_batch(database, [], [{ ..original, body: b"physical", }], 16L)
-    is NativeJournalBatchExactRowsChanged,
-  )
+  let exact : @host.ClientJournalPhysicalExactRow = {
+    namespace_name: original.namespace_name,
+    row: {
+      key: original.key,
+      revision: original.revision,
+      body: original.body,
+    },
+  }
+  assert_true(database.match_original_journal_rows([exact]).unwrap())
+  for
+    different in [
+      { ..exact.row, body: b"physical", },
+      { ..exact.row, revision: 1L, },
+      { ..exact.row, key: "missing", },
+    ] {
+    assert_false(
+      database
+      .match_original_journal_rows([{ ..exact, row: different, }])
+      .unwrap(),
+    )
+  }
   assert_eq(database.insert("rows", "empty", b"").unwrap(), 0L)
   let empty : NativeJournalBatchTarget = {
     namespace_name: "rows",

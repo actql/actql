@@ -9,3 +9,11 @@ fn Database::legacy_read_original_journal_batch(
 ) -> Result[NativeJournalBatchResult, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
+
+///|
+fn Database::legacy_match_original_journal_rows(
+  _self : Database,
+  _guards : FixedArray[@host.ClientJournalPhysicalExactRow],
+) -> Result[Bool, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}

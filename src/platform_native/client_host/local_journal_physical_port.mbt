@@ -379,29 +379,7 @@ fn NativeLocalJournalReadQueries::physical_match_exact_rows(
   self : NativeLocalJournalReadQueries,
   guards : FixedArray[@host.ClientJournalPhysicalExactRow],
 ) -> Result[Bool, NativeLocalJournalPhysicalIssue] {
-  let (base_bytes, slot_bytes) = @host.client_journal_physical_body_response_layout()
-  self
-  .physical_sql(() => {
-    self.database.read_original_journal_batch(
-      [],
-      native_batch_guards(guards),
-      base_bytes,
-      base_bytes,
-      slot_bytes,
-    )
-  })
-  .bind(value => {
-    match value {
-      @sqlite.NativeJournalBatchExactRowsChanged => Ok(false)
-      @sqlite.NativeJournalBatchRows(rows) if rows.is_empty() => Ok(true)
-      _ =>
-        Err(
-          PhysicalSqlite(
-            @sqlite.Physical("invalid original journal guard response"),
-          ),
-        )
-    }
-  })
+  self.physical_sql(() => self.database.match_original_journal_rows(guards))
 }
 
 ///|

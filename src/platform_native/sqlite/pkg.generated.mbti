@@ -68,6 +68,7 @@ pub fn Database::legacy_sqlite_original(Self) -> @legacy_handle.LegacyDatabase?
 pub fn Database::lookup_claim_ordinal(Self, String, String) -> Result[Int64?, NativeSqliteIssue]
 pub fn Database::managed_store_operation(Self, @operation_ports.ManagedStorePorts) -> Result[NativeStoreOperationOriginal, NativeSqliteIssue]
 pub fn Database::match_local_journal_singleton(Self, String, String, Int64, Bytes) -> Result[Bool, NativeSqliteIssue]
+pub fn Database::match_original_journal_rows(Self, FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]) -> Result[Bool, NativeSqliteIssue]
 pub fn Database::matches_original_store_operation(Self, NativeStoreOperationOriginal) -> Bool
 pub fn Database::observe_body_extent(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn Database::observe_scan_body_extent(Self, String, String) -> Result[(String, NativeJournalHeader), NativeSqliteIssue]
