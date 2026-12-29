@@ -1332,6 +1332,38 @@ jobs:
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-file-store
+      - name: Exercise the 82- and 101-entry Project File listing publication limits
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        env:
+          TMPDIR: ${{ runner.temp }}/project-file-listing-publication
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          mkdir -p "$TMPDIR"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-file-store listing-publication-capacity
+      - name: Exercise recovery of the second joined HTTPS Model lease
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        env:
+          TMPDIR: ${{ runner.temp }}/joined-https-model-lease
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
+        run: |
+          mkdir -p "$TMPDIR"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --joined-https-model-lease
+      - name: Retain the listing publication and second lease reports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase2-source-listing-and-lease-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/project-file-listing-publication/actql-installed-source-interop-*/report.json
+            ${{ runner.temp }}/joined-https-model-lease/actql-installed-source-interop-*/report.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Exercise one approved ordered File Model Effect through the installed SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
         run: |
@@ -2847,6 +2879,23 @@ jobs:
         with:
           name: packed-cli-model-approval-${{ github.sha }}
           path: ${{ runner.temp }}/cli-085-observations.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Test packed CLI Model approval for a composed File and HTTP Pure program
+        id: packed-cli-file-http-pure
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+          ACTQL_TEST_CLI_APPROVAL_TRACE: ${{ runner.temp }}/cli-file-http-pure-observations.jsonl
+        run: |
+          node scripts/test-packed-salesforce-source.mjs --model-approval-cli-file-http-pure --keep-artifacts
+          test -s "$ACTQL_TEST_CLI_APPROVAL_TRACE"
+      - name: Retain the packed File and HTTP Pure CLI observations
+        if: ${{ !cancelled() && steps.packed-cli-file-http-pure.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: packed-cli-file-http-pure-${{ github.sha }}
+          path: ${{ runner.temp }}/cli-file-http-pure-observations.jsonl
           if-no-files-found: ignore
           retention-days: 7
       - name: Test packed Graph Raw capacity refusal and cold replay

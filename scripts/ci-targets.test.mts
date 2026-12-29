@@ -1908,15 +1908,16 @@ test('Source distribution and external REST acceptance use the prepared packages
     /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
   const orderedFileCli = '--ordered-file-model-effect-cli';
   const orderedFileModelReplyLoss = '--ordered-file-model-reply-loss';
-  const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git']);
+  const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git', 'mkdir']);
   const interopCalls = interop.map(step => {
     assert(phase2.steps.indexOf(step) > installed);
     const revision = 'f'.repeat(40);
-    const observed = shell.run(step.run!, {stdout: {git: revision}});
+    const observed = shell.run(step.run!, {stdout: {git: revision}, env: {TMPDIR: '/case-evidence'}});
     assert.equal(observed.status, 0, observed.stderr);
-    assert.deepEqual(observed.calls.map(call => call.command), ['git', 'node']);
-    assert.deepEqual(observed.calls[0]!.argv, ['rev-parse', 'HEAD']);
-    const invocation = observed.calls[1]!.argv;
+    const commands = observed.calls.filter(call => call.command !== 'mkdir');
+    assert.deepEqual(commands.map(call => call.command), ['git', 'node']);
+    assert.deepEqual(commands[0]!.argv, ['rev-parse', 'HEAD']);
+    const invocation = commands[1]!.argv;
     assert(invocation.includes(revision));
     assert.equal(step.if, invocation.at(-1) === orderedFileCli || invocation.at(-1) === orderedFileModelReplyLoss
       ? "${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}"
@@ -1927,14 +1928,22 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(!interopCalls[0].includes(orderedFileCli));
   assert(!interopCalls[0].includes(orderedFileModelReplyLoss));
   assert.deepEqual(interopCalls.slice(1), [
-    '--terminal-serialization-capacity',
-    '--project-file-store',
-    '--ordered-file-model-effect',
-    orderedFileCli,
-    orderedFileModelReplyLoss,
-    '--ordered-mock-model-effect',
-    '--ordered-mock-model-effect-three-stage',
-  ].map(caseSelection => [...interopCalls[0], caseSelection]));
+    ['--terminal-serialization-capacity'],
+    ['--project-file-store'],
+    ['--project-file-store', 'listing-publication-capacity'],
+    ['--joined-https-model-lease'],
+    ['--ordered-file-model-effect'],
+    [orderedFileCli],
+    [orderedFileModelReplyLoss],
+    ['--ordered-mock-model-effect'],
+    ['--ordered-mock-model-effect-three-stage'],
+  ].map(caseSelection => [...interopCalls[0], ...caseSelection]));
+  const composition = jobs['client-packed-composition'];
+  const pure = composition.steps.filter(step => step.run?.includes('--model-approval-cli-file-http-pure'));
+  assert.equal(pure.length, 1);
+  assert.equal(pure[0]!.if, composition.steps.find(step => step.id === 'packed-cli-model-approval')!.if);
+  assert.equal(pure[0]!.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
+    composition.steps.find(step => step.id === 'packed-cli-model-approval')!.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
   assert(!remote.calls.some(call => sourceBackedCases.some(file => call.argv.includes(file))));
