@@ -75,8 +75,7 @@ const nativeMapEach = Map.prototype.forEach;
 const isArray = Array.isArray as (value: unknown) => value is unknown[],
   safeInteger = Number.isSafeInteger as (value: unknown) => value is number;
 const nativeStartsWith = String.prototype.startsWith, nativeEndsWith = String.prototype.endsWith;
-const nativeCharCodeAt = String.prototype.charCodeAt, nativeSlice = String.prototype.slice,
-  nativeIndexOf = String.prototype.indexOf;
+const nativeCharCodeAt = String.prototype.charCodeAt, nativeSlice = String.prototype.slice;
 const preloading = descriptor(NodeModule.prototype, 'isPreloading')?.get as ((this: NodeModule) => boolean) | undefined;
 const registerHooks = NodeModule.registerHooks, register = NodeModule.register;
 const stockLoad = NodeModule._load, stockCache = NodeModule._cache;
