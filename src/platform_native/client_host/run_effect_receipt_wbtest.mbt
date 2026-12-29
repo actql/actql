@@ -368,7 +368,7 @@ fn receipt_test_dispatch(
         locator,
         key,
         "sha256:" + "c".repeat(64),
-        "sha256:" + "d".repeat(64),
+        @publication.effect_preview_member_identity(preview, 0).unwrap(),
         "sha256:" + "e".repeat(64),
         "sha256:" + "f".repeat(64),
         "sha256:" + "0".repeat(64),
