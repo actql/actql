@@ -9,7 +9,6 @@ struct CheckedProgram {
   mut local_legacy_audit_prepared : Bool
   has_effects : Bool
   keyed_input_proofs : Array[KeyedInputProof]
-  request_value_policy_binding_sha256 : String?
   nest_limits : Array[Array[NestLimits]]
   traversal_limits : Array[Array[TraversalLimit]]
   sequence_limits : Array[Array[SequenceLimit]]
@@ -383,11 +382,6 @@ fn check_after_prelude(
   ) catch {
     error => raise Units(error)
   }
-  let request_value_policy_binding_sha256 = if keyed_input_proofs.is_empty() {
-    None
-  } else {
-    Some(request_value_policy_binding_sha256(request_value_policies))
-  }
   {
     source: program,
     artifact_bytes: limits.identity.identity.max_hash_bytes,
@@ -398,7 +392,6 @@ fn check_after_prelude(
     local_legacy_audit_prepared: false,
     has_effects,
     keyed_input_proofs,
-    request_value_policy_binding_sha256,
     nest_limits,
     traversal_limits,
     sequence_limits,
