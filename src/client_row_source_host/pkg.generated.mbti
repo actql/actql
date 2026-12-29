@@ -121,6 +121,8 @@ pub fn bind_installed_row_read_profile(RowDeclaration, String) -> Result[RowDecl
 
 pub fn bind_query_response_original(RowAcquisition, RowDeclaration, @query_planning.QueryRequirement) -> Result[RowResponseSelection, RowHostIssue]
 
+pub fn bind_row_run_listing_evidence_response_capacity(RowRun) -> Result[Unit, RowHostIssue]
+
 pub fn bind_row_run_response_borrow_cleanup(RowRunResponseBorrow, () -> Bool) -> Result[Unit, RowHostIssue]
 
 pub fn borrow_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int32) -> RowCapturedInputs?
@@ -617,6 +619,8 @@ pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
 
 pub fn row_listing_report_inventory(Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
+pub fn row_listing_response_workspace(Int32) -> Int64
+
 pub fn row_mapping_target_fields(RowMapping, RowDeclarationLimits) -> Result[Array[String], RowMappingIssue]
 
 pub fn row_observation_cid(RowObservation) -> String
@@ -634,6 +638,8 @@ pub fn row_query_acquisition_target_resource(RowAcquisition) -> String
 pub fn row_run_attempt(RowRun) -> RowAttempt
 
 pub fn row_run_listing_complete(RowRun) -> Bool
+
+pub fn row_run_listing_walk_counts(RowRun) -> Result[(Int64, Int64), RowHostIssue]
 
 pub fn row_run_normal_available(RowRun) -> Bool
 

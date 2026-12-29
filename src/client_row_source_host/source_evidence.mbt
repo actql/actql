@@ -128,6 +128,7 @@ pub fn issue_row_source_evidence(
       fields,
       rows.length(),
       rows,
+      max_bytes=reports.wire_limit,
     ).map_err(issue => SourceEvidence(Evidence(issue)))
   }
   @publication.seal_completed_source_observation(fields).map_err(issue => {
@@ -225,6 +226,7 @@ pub fn issue_row_input_source_evidence(
       fields,
       rows.length(),
       rows,
+      max_bytes=reports.wire_limit,
     ).map_err(issue => SourceEvidence(Evidence(issue)))
   }
   @publication.seal_completed_source_observation(fields).map_err(issue => {

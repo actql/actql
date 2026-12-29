@@ -1773,8 +1773,8 @@ try {
 } finally {await client.close();}
 `;
 
-async function checkLocalProjectStoreStaging() {
-  const project = join(scratch.path, 'project-file-store-staging');
+async function prepareLocalProjectListing(name: string) {
+  const project = join(scratch.path, name);
   const directory = join(project, '.actql');
   const configuration = join(project, 'actql.config.json');
   const home = join(project, 'home');
@@ -1793,9 +1793,61 @@ async function checkLocalProjectStoreStaging() {
   for (const [name, body] of Object.entries(documents)) await writeFile(join(project, name), canonicalText(body));
   const env = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
   child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: directory})],
-    project, env, 'project-file-store-staging-adopt');
+    project, env, name + '-adopt');
+  return {project, directory, configuration, env};
+}
+
+async function checkLocalProjectStoreStaging() {
+  const {project, directory, env} = await prepareLocalProjectListing('project-file-store-staging');
   child(['--input-type=module', '-e', localProjectStoreStaging, project, directory],
     consumer, env, 'project-file-store-staging-list');
+}
+
+const localProjectListingRows = String.raw`
+import assert from 'node:assert/strict';
+import {connect} from '@actql/node';
+
+const [project, directory, query] = process.argv.slice(1);
+process.chdir(project);
+const client = await connect({mode: 'local', durability: 'durable', installation: {directory}});
+try {
+  const run = await client.startSource(query, {format: 'aql'});
+  const state = await run.wait();
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  console.log(JSON.stringify(await run.result('main').all()));
+} finally {await client.close();}
+`;
+
+async function checkLocalProjectListingCapacity() {
+  const name = 'project-file-listing-capacity';
+  const {project, directory, configuration, env} = await prepareLocalProjectListing(name);
+  const data = join(project, 'data');
+  const matching = Array.from({length: 256}, (_, index) => ({
+    path: 'file-' + String(index).padStart(3, '0') + '.csv',
+  }));
+  const outside = {path: 'other.txt'};
+  for (const {path} of matching) await writeFile(join(data, path), '', {flag: 'wx'});
+
+  const native = (label: string, args: string[]) => child(
+    [cli, '--config', configuration, ...args], project, env, name + '-' + label);
+  for (const [label, source, expected] of [
+    ['256', 'LIST_FILES(local)', matching],
+    ['257', 'LIST_FILES(local)', [...matching, outside]],
+    ['256-of-257', "LIST_FILES(local, glob => '*.csv')", matching],
+  ] as const) {
+    if (label === '257') await writeFile(join(data, outside.path), '', {flag: 'wx'});
+    const query = 'FROM ' + source + ' |> SELECT path |> ORDER BY path';
+    const program = 'listing-' + label + '.aql';
+    await writeFile(join(project, program), query, {flag: 'wx'});
+    const run = JSON.parse(native(label + '-run',
+      ['run', '--format', 'aql', '--program-file', program, '--json']).stdout);
+    assert.equal(run.status, 'succeeded', JSON.stringify(run));
+    const rows = native(label + '-result', ['result', run.run_id, '--result', 'main', '--format', 'json']);
+    assert.deepEqual(JSON.parse(rows.stdout), expected);
+    const sdk = child(['--input-type=module', '-e', localProjectListingRows, project, directory, query],
+      consumer, env, name + '-sdk-' + label);
+    assert.deepEqual(JSON.parse(sdk.stdout), expected);
+  }
 }
 
 async function checkInitialFragmentWorkRefusal() {
@@ -5396,7 +5448,8 @@ async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(), checkInstalledSigned64Sum(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
-    checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectCsvExtent(), checkProjectCsvRecovery(),
+    checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectListingCapacity(),
+    checkLocalProjectCsvExtent(), checkProjectCsvRecovery(),
     checkInitialFragmentWorkRefusal(),
     checkInstalledLeftJoins(), checkProjectCsvBindings(), checkLocalFilePredicates(), checkProjectRequestLookup(), checkProjectFileCancelReadRace(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption({platformPackage, artifact, cli, scratch: scratch.path}, child),

@@ -381,3 +381,44 @@ test "incremental listing report separates measured byte exhaustion from invalid
     is Err(RunEvidenceEncoding),
   )
 }
+
+///|
+test "admitted listing response bytes bound all original file reports" {
+  let fields = listing_report_codec_fields(
+    "connector://local/project/files#records",
+  )
+  let row = {
+    ..listing_report_codec_row(Some("text/csv"), Some("text/csv")),
+    version: Some("sha256:" + "b".repeat(64)),
+  }
+  let rows = Array::makei(257, index => { ..row, row_ordinal: index, })
+  assert_true(
+    seal_completed_file_listing_observation(fields, rows.length(), rows)
+    is Err(FileListingEvidenceCapacity),
+  )
+  let value = seal_completed_file_listing_observation(
+    fields,
+    rows.length(),
+    rows,
+    max_bytes=1048576,
+  ).unwrap()
+  let (bytes, _, _) = run_evidence_value_wire_usage(value).unwrap()
+  assert_true(bytes > COMPLETED_SOURCE_EVIDENCE_MAX_BYTES)
+  let exact = seal_completed_file_listing_observation(
+    fields,
+    rows.length(),
+    rows,
+    max_bytes=bytes,
+  ).unwrap()
+  assert_eq(run_evidence_value_json(exact), run_evidence_value_json(value))
+  assert_true(
+    seal_completed_file_listing_observation(
+      fields,
+      rows.length(),
+      rows,
+      max_bytes=bytes - 1,
+    )
+    is Err(FileListingEvidenceCapacity),
+  )
+  assert_false(completed_source_observation_within_limits(exact))
+}

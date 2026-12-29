@@ -176,6 +176,28 @@ fn select_listing_path(
 }
 
 ///|
+/// Borrow the selected and examined item budgets from this original RowRun.
+/// A directory walk spends examined items before filtering, and selected items
+/// only when opening matching files.
+pub fn row_run_listing_walk_counts(
+  run : RowRun,
+) -> Result[(Int64, Int64), RowHostIssue] {
+  guard !run.closed &&
+    run.attempt.state is Reading(read) &&
+    read.listing is Some(progress) &&
+    progress.request_pending else {
+    return Err(InvalidState)
+  }
+  row_listing_maximum(progress, ListingItems)
+  .bind(selected => {
+    row_listing_maximum(progress, ExaminedItems).map(examined => {
+      (selected, examined)
+    })
+  })
+  .map_err(issue => Source(issue))
+}
+
+///|
 /// Borrow the pending listing Request before the directory opens a file.
 /// An error ends the attempt, never silently dropping an unexamined path.
 pub fn select_row_run_listing_path(

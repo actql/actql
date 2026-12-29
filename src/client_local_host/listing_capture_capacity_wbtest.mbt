@@ -7,11 +7,11 @@ test "listing capture planner adds exact report amounts to the same original req
     acquisition,
     Some(report),
   ).unwrap()
-  assert_eq(complete.retained_bytes, original.retained_bytes + 7L + 40L)
-  assert_eq(complete.execution_bytes, original.execution_bytes + 9L + 40L)
+  assert_eq(complete.retained_bytes, original.retained_bytes + 7L + 48L)
+  assert_eq(complete.execution_bytes, original.execution_bytes + 9L + 48L)
   assert_true(physical_equal(complete.requirement, original.requirement))
   assert_eq(complete.original_input, original.original_input)
-  // Independently counted original configuration binding: H1/R2/W1 = 40.
+  // Independently counted original configuration binding: H1/R2/W2 = 48.
   assert_true(
     installed_provider_row_capture_capacity_matches(
       complete, acquisition, report,

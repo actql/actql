@@ -55,9 +55,17 @@ const FILE_LISTING_REPORT_ROW_NODES : Int32 = 6
 pub fn completed_source_observation_within_limits(
   value : RunEvidenceValue,
 ) -> Bool {
+  completed_source_observation_fits(value, COMPLETED_SOURCE_EVIDENCE_MAX_BYTES)
+}
+
+///|
+fn completed_source_observation_fits(
+  value : RunEvidenceValue,
+  max_bytes : Int32,
+) -> Bool {
   guard value.name == "source_evidence" &&
     value.wire_usage is Some((bytes, nodes, depth)) &&
-    bytes <= COMPLETED_SOURCE_EVIDENCE_MAX_BYTES &&
+    bytes <= max_bytes &&
     depth <= COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH else {
     return false
   }
@@ -105,16 +113,13 @@ fn finish_completed_source_observation(
 pub fn advance_completed_file_listing_report_bytes(
   previous_bytes : Int32,
   row : CompletedFileListingReportRow,
+  max_bytes~ : Int32 = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
 ) -> Result[Int32, RunEvidenceValueIssue] {
-  if previous_bytes < 0 ||
-    previous_bytes > COMPLETED_SOURCE_EVIDENCE_MAX_BYTES ||
-    row.row_ordinal < 0 {
+  if previous_bytes < 0 || previous_bytes > max_bytes || row.row_ordinal < 0 {
     return Err(RunEvidenceEncoding)
   }
   let separator = if row.row_ordinal == 0 { 0 } else { 1 }
-  let remaining = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES -
-    previous_bytes -
-    separator
+  let remaining = max_bytes - previous_bytes - separator
   if remaining <= 0 {
     return Err(FileListingEvidenceCapacity)
   }
@@ -140,17 +145,22 @@ pub fn seal_completed_file_listing_observation(
   fields : CompletedSourceObservationBody,
   row_count : Int32,
   rows : Array[CompletedFileListingReportRow],
+  max_bytes~ : Int32 = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   if row_count < 0 || row_count != rows.length() {
     return Err(RunEvidenceReferenceMismatch("file_listing_reports.row_count"))
   }
-  seal_completed_source_observation_owned(fields, Some(rows))
+  if max_bytes <= 0 {
+    return Err(RunEvidenceEncoding)
+  }
+  seal_completed_source_observation_owned(fields, Some(rows), max_bytes~)
 }
 
 ///|
 fn seal_completed_source_observation_owned(
   fields : CompletedSourceObservationBody,
   listing : Array[CompletedFileListingReportRow]?,
+  max_bytes~ : Int32 = COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
   let input = fields.input
   if input.name != "source_input_logical" ||
@@ -160,7 +170,7 @@ fn seal_completed_source_observation_owned(
     return Err(RunEvidenceReferenceMismatch("source_input"))
   }
   let nodes = if listing is Some(_) {
-    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES
+    max_bytes
   } else {
     COMPLETED_SOURCE_EVIDENCE_MAX_NODES
   }
@@ -168,9 +178,9 @@ fn seal_completed_source_observation_owned(
   // that member inside the existing report byte budget before writing.
   let bytes = if listing is Some(_) {
     let seal_bytes = 1 + "\"source_evidence_cid\":\"sha256:\"".length() + 64
-    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES - seal_bytes
+    max_bytes - seal_bytes
   } else {
-    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES
+    max_bytes
   }
   let writer = @encode.writer(bytes, nodes, COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH) catch {
     _ => return Err(RunEvidenceEncoding)
@@ -248,10 +258,16 @@ fn seal_completed_source_observation_owned(
   seal_run_evidence_value(
     "source_evidence",
     body,
-    COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
+    max_bytes,
     nodes,
     COMPLETED_SOURCE_EVIDENCE_MAX_DEPTH,
-  ).bind(finish_completed_source_observation)
+  ).bind(value => {
+    if completed_source_observation_fits(value, max_bytes) {
+      Ok(value)
+    } else {
+      Err(RunEvidenceEncoding)
+    }
+  })
 }
 
 ///|

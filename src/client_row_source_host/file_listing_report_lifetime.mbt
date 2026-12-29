@@ -5,6 +5,7 @@
 priv struct RowListingReports {
   mut rows : Array[@publication.CompletedFileListingReportRow]?
   mut wire_bytes : Int32
+  mut wire_limit : Int32
   mut scan : @execution.CapturedRows?
   empty : @publication.CompletedFileListingReportRow
   mut original_configuration : RowHostConfiguration?
@@ -15,6 +16,7 @@ fn new_row_listing_reports() -> RowListingReports {
   {
     rows: Some([]),
     wire_bytes: 0,
+    wire_limit: @publication.COMPLETED_SOURCE_EVIDENCE_MAX_BYTES,
     scan: None,
     original_configuration: None,
     // This invalid data sentinel only severs non-JS backing references before
@@ -73,6 +75,7 @@ fn append_row_listing_report(
     @publication.advance_completed_file_listing_report_bytes(
       reports.wire_bytes,
       report,
+      max_bytes=reports.wire_limit,
     ) {
     Ok(bytes) => bytes
     Err(FileListingEvidenceCapacity) =>

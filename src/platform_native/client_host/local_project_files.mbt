@@ -119,19 +119,47 @@ priv enum NativeLocalProjectFileDeclaration {
 }
 
 ///|
+const PROJECT_FILE_LISTING_RESPONSE_BYTES : Int32 = 1048576
+
+///|
+// Each emitted ResourceRef carries four full CIDs. Use that lower bound on
+// its wire extent to quote the number of rows in a bounded response.
 let project_file_listing_limits : @rows.LocalFileSourceDeclarationLimits = {
-  max_files: 256,
+  max_files: PROJECT_FILE_LISTING_RESPONSE_BYTES /
+  (4 * ("sha256:".length() + 64)),
   max_entries: 100000,
   max_pages: 1,
   max_attempts: 1,
-  max_listing_bytes: 1048576,
+  max_listing_bytes: PROJECT_FILE_LISTING_RESPONSE_BYTES,
   max_duration_ms: 30000,
   max_path_bytes: 4096,
-  max_page_bytes: 1048576,
+  max_page_bytes: PROJECT_FILE_LISTING_RESPONSE_BYTES,
 }
 
 ///|
 let project_file_max_body_bytes : Int32 = 16777216
+
+///|
+// A single directory response must fit the existing wire and value
+// envelopes. The number of paths examined by the directory is independent.
+let project_file_listing_input_limits : @rows.RowInputLimits = {
+  let declaration = project_file_listing_limits
+  let input = @local.installed_row_input_policy(
+    declaration.max_files,
+    declaration.max_page_bytes,
+    declaration.max_page_bytes,
+    16,
+    declaration.max_files,
+  )
+  let page = input.page
+  {
+    ..input,
+    page: {
+      ..page,
+      max_nodes: Int32::min(page.max_nodes, input.retention.max_nodes),
+    },
+  }
+}
 
 ///|
 fn project_file_lookup_policy() -> Json {
@@ -545,7 +573,8 @@ fn native_project_listing_sources(
 ) -> Result[NativeLocalSiteSources, Unit] {
   let limits = project_file_listing_limits
   let bytes = limits.max_page_bytes.to_int64()
-  let working = 4L * bytes + physical_workspace
+  let working = @rows.row_listing_response_workspace(limits.max_page_bytes) +
+    physical_workspace
   guard @rows.row_listing_report_inventory(
       limits.max_files.to_int64(),
       bytes,
@@ -593,13 +622,7 @@ fn native_project_listing_sources(
           } else {
             Some(report)
           },
-          input_limits: @local.installed_row_input_policy(
-            limits.max_files,
-            limits.max_page_bytes,
-            4096,
-            16,
-            limits.max_files,
-          ),
+          input_limits: project_file_listing_input_limits,
           transfer_bytes: bytes,
           execution_bytes: working,
         }
@@ -693,19 +716,15 @@ async fn receive_project_directory(
 ) -> NativeLocalSiteReadOutcome noraise {
   let allowed = () => current() && selected.current()
   let limits = project_file_listing_limits
-  let known : Set[String] = Set([], capacity=limits.max_files)
+  let page_limits = project_file_listing_input_limits.page
+  let known : Set[String] = Set([])
   let issuer = @values.bind_reference_issuer(
     (_, wire) => known.contains(wire),
     _ => true,
   )
   guard @row_file.prepare_native_file_listing_rows(
       run,
-      {
-        max_bytes: limits.max_page_bytes,
-        max_nodes: 4096,
-        max_depth: 16,
-        max_rows: limits.max_files,
-      },
+      page_limits,
       issuer,
       () => selected.borrow(run),
       _ => (),
@@ -713,7 +732,11 @@ async fn receive_project_directory(
     )
     is Ok(listing) &&
     listing.begin_request() is Ok(_) &&
+    @rows.bind_row_run_listing_evidence_response_capacity(run) is Ok(_) &&
     listing.begin_response() is Ok(_) &&
+    @rows.row_run_listing_walk_counts(run) is Ok((files, entries)) &&
+    files <= page_limits.max_rows.to_int64() &&
+    entries <= limits.max_entries.to_int64() &&
     allowed() else {
     return project_file_read_refused(read=Some(selected.read))
   }
@@ -724,8 +747,8 @@ async fn receive_project_directory(
     {
       depth: 32,
       path_bytes: limits.max_path_bytes,
-      entries: limits.max_entries,
-      files: limits.max_files,
+      entries: entries.to_int(),
+      files: files.to_int(),
       select_file: path => {
         guard allowed() else { return Err(()) }
         if @filesystem.is_project_file_store_staging_path(path) {
@@ -757,7 +780,7 @@ async fn receive_project_directory(
     nanos,
   ) => {
     guard allowed() &&
-      items.length() < limits.max_files &&
+      items.length() < page_limits.max_rows &&
       @values.epoch_parts_timestamp(seconds, nanos) is Some(modified) else {
       return false
     }
@@ -779,7 +802,7 @@ async fn receive_project_directory(
       "modified_at": modified,
     }
     let extent = @utf8.encode(item.stringify()).length() + 1
-    guard extent <= limits.max_page_bytes - page_bytes else { return false }
+    guard extent <= page_limits.max_bytes - page_bytes else { return false }
     page_bytes += extent
     known.insert(wire)
     items.push(item)

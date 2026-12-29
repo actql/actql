@@ -13,6 +13,11 @@ pub(all) struct LocalFileSourceDeclarationLimits {
 }
 
 ///|
+// The explicit request array has its own admission limit. It does not bound
+// a directory walk or the number of rows returned by a glob or listing.
+const LOCAL_FILE_LISTING_REQUEST_PATHS : Int32 = 256
+
+///|
 fn local_file_source_wire(
   value : Json,
   limits : RowDeclarationLimits,
@@ -284,7 +289,9 @@ fn local_file_source_specification(
       "paths": {
         "type": "array",
         "nullable": true,
-        "max_items": Json(selected.max_files),
+        "max_items": Json(
+          Int32::min(selected.max_files, LOCAL_FILE_LISTING_REQUEST_PATHS),
+        ),
         "items": string(false),
       },
       "glob": string(true),

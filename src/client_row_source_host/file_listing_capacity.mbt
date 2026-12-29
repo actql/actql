@@ -1,12 +1,11 @@
 ///|
-// Existing report holder's new original-configuration field (R1) and its
-// Some carrier (H1/R1/W1). The same Row owner quotes and reserves it before
-// constructing either, independently of the supplier's unchanged report data.
+// Original-configuration field and its optional carrier, plus the report
+// encoding ceiling retained by the same Row owner.
 fn row_listing_original_binding_bytes() -> Int64? {
   @execution.preparation_representation_cost({
     record_headers: 1L,
     reference_slots: 2L,
-    scalar_words: 1L,
+    scalar_words: 2L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })

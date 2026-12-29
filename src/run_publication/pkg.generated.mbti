@@ -172,7 +172,7 @@ pub fn admit_source_effect_dependency_body(String, String, Int32, Int32, Int32) 
 
 pub fn admit_stored_publication_contract(String, String, String, Int32, Int32, Int32) -> Result[PublicationContract?, PublicationContractIssue]
 
-pub fn advance_completed_file_listing_report_bytes(Int32, CompletedFileListingReportRow) -> Result[Int32, RunEvidenceValueIssue]
+pub fn advance_completed_file_listing_report_bytes(Int32, CompletedFileListingReportRow, max_bytes? : Int32) -> Result[Int32, RunEvidenceValueIssue]
 
 pub fn advance_content_byte_pieces(ContentByteEncoder, Int32, (Bytes) -> Unit) -> (Result[Bool, ContentSerializationIssue], Int32)
 
@@ -1662,7 +1662,7 @@ pub fn saved_run_definition_validation_construction(Int32) -> @decode_shape.Coll
 
 pub fn saved_run_template_environment(RunEvidenceValue, PublicationContract, String, String) -> String?
 
-pub fn seal_completed_file_listing_observation(CompletedSourceObservationBody, Int32, Array[CompletedFileListingReportRow]) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+pub fn seal_completed_file_listing_observation(CompletedSourceObservationBody, Int32, Array[CompletedFileListingReportRow], max_bytes? : Int32) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
 pub fn seal_completed_source_observation(CompletedSourceObservationBody) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
