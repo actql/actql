@@ -166,6 +166,7 @@ fn prepare_installed_managed_serialization(
         meter_unbounded_inner_join=@publication_host.prepared_client_meters_inner_join(
           prepared,
         ),
+        runtime_admission=false,
       )
       (plan.execution, plan.measurement)
     }
@@ -667,6 +668,7 @@ fn price_settled_whole_serialization_prefix(
     meter_unbounded_inner_join=@publication_host.prepared_client_meters_inner_join(
       selected.prepared,
     ),
+    runtime_admission=false,
   )
   guard @local.local_bounded_relation_provider(
       plan.execution,

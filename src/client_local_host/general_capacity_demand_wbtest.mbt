@@ -53,6 +53,7 @@ test "closed text UNION keeps its checked finite demand through installed prepar
     rows,
     scalar_values=true,
     graph=Some(graph),
+    runtime_admission=false,
   )
   let mut provider = 0L
   for sequence in sequences {
@@ -231,6 +232,7 @@ test "leaf demand preserves Unicode nullable text and nested fallback budgets" {
       rows,
       scalar_values=true,
       graph=Some(graph),
+      runtime_admission=false,
     )
     assert_eq(plan.value_node_demand is Some(_), leaf)
     assert_true(client_local_capacity_plan_matches(plan, sequences, rows))
@@ -306,6 +308,7 @@ test "closed nested value demand keeps the original bounded rectangle instead of
     rows,
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
+    runtime_admission=false,
   )
   guard plan.value_node_demand is Some(demand) else {
     fail(
@@ -496,6 +499,7 @@ test "Decimal SUM CTE keeps its original checked source through the Local Plan" 
     max_rows,
     scalar_values=true,
     graph=Some(@publication_host.prepared_client_graph(prepared)),
+    runtime_admission=false,
   )
   let preliminary = source_free_installed_managed_preparation_owned(
       Pure(prepared),

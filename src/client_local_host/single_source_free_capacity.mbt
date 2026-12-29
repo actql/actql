@@ -70,7 +70,7 @@ pub fn prepare_source_free_local_requirements(
   fragment_body : String?,
   ordered_body : String?,
 ) -> ClientLocalRequirements? {
-  prepare_local_requirements(
+  prepare_simultaneous_local_requirements(
     prepared, installed_contracts, values_body, fragment_body, ordered_body, 0,
   )
 }
@@ -131,20 +131,19 @@ pub fn prepare_captured_local_requirements(
   fragment_body : String?,
   ordered_body : String?,
 ) -> ClientLocalRequirements? {
-  prepare_local_requirements(
+  prepare_simultaneous_local_requirements(
     prepared, installed_contracts, values_body, fragment_body, ordered_body, 1,
   )
 }
 
 ///|
-fn prepare_local_requirements(
+fn prepare_simultaneous_local_requirements(
   prepared : @publication_host.PreparedClientProgram,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
   first : Int32,
-  runtime_admission~ : Bool = false,
 ) -> ClientLocalRequirements? {
   prepare_local_requirements_result(
     prepared,
@@ -153,7 +152,7 @@ fn prepare_local_requirements(
     fragment_body,
     ordered_body,
     first,
-    runtime_admission~,
+    runtime_admission=false,
   ).to_option()
 }
 
@@ -165,7 +164,7 @@ fn prepare_local_requirements_result(
   fragment_body : String?,
   ordered_body : String?,
   first : Int32,
-  runtime_admission~ : Bool = false,
+  runtime_admission~ : Bool,
   runtime_budget~ : (Int64, Int64)? = None,
   source_free_max_work~ : Int32? = None,
   graph_storage~ : Bool = false,

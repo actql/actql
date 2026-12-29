@@ -106,6 +106,7 @@ test "set output expression Whole Source preparation retains its original graph"
     scalar_values=true,
     graph=Some(graph),
     graph_offset=first,
+    runtime_admission=false,
   )
   let inputs = Array::makei(tail.length(), index => {
     @strategy.graph_task_input_count(graph, first + index).unwrap()
@@ -117,6 +118,7 @@ test "set output expression Whole Source preparation retains its original graph"
       capacity_plan=Some(capacity_plan),
       retained_inputs=Some(inputs),
       max_rows~,
+      runtime_admission=false,
     )
     is None,
   )
@@ -146,53 +148,25 @@ test "set output expression Whole Source preparation retains its original graph"
     full_retained += @execution.execution_capacity_retained_bytes(quote)
   }
   assert_true(full_retained > client_local_retained_byte_ceiling())
-  assert_true(
-    prepare_installed_compute_preparation(
-      Pure(prepared),
-      None,
-      sequences,
-      installed_capture_rows(prepared, graph, [], [source], false),
-      [],
-      [10000000L],
-      [239908928L],
-      false,
-      _ => [],
-      physical_graph=Some(graph),
-      whole_capacities=[source],
-    )
-    is Err(Unsupported),
-  )
+  // The simultaneous inventory above cannot fit. Installed runs always
+  // meter the actual transfers against the original finite Ledger.
+  let rows = installed_capture_rows(prepared, graph, [], [source])
+  assert_eq(rows.metered, Some(max_rows))
   let runtime = prepare_installed_compute_preparation(
     Pure(prepared),
     None,
     sequences,
-    installed_capture_rows(prepared, graph, [], [source], true),
+    rows,
     [],
     [10000000L],
     [239908928L],
     false,
     _ => [],
-    runtime_admission=true,
     physical_graph=Some(graph),
     whole_capacities=[source],
   ).unwrap()
   assert_true(physical_equal(runtime.capacity_plan.graph.unwrap(), graph))
-  assert_true(
-    prepare_installed_managed_whole_source_plan(
-      prepared,
-      request,
-      source,
-      10000000L,
-      239908928L,
-      contracts,
-      source_query_original_values,
-      Some(source_query_original_fragment),
-      None,
-      retained_output=false,
-      provider_factory=_ => [],
-    )
-    is Err(Unsupported),
-  )
+  assert_true(runtime.capacity_plan.runtime_admission)
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,
     request,
@@ -205,7 +179,6 @@ test "set output expression Whole Source preparation retains its original graph"
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   assert_true(physical_equal(plan.prepared, prepared))
   assert_true(physical_equal(plan.request, request))

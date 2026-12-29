@@ -83,7 +83,6 @@ test "three Source occurrences use the complete original capture capacity invent
       assets.ordered,
       retained_output=true,
       provider_factory=_ => [],
-      runtime_admission=true,
     )
   }
   let plan = match construct(sources) {

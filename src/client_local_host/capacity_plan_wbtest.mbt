@@ -102,6 +102,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
       max_rows,
       scalar_values=true,
       graph=Some(graph),
+      runtime_admission=false,
     )
     assert_true(client_local_capacity_plan_matches(plan, sequences, max_rows))
     let general = client_local_capacity_plan(
@@ -109,6 +110,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
       max_rows,
       scalar_values=false,
       graph=Some(graph),
+      runtime_admission=false,
     )
     assert_eq(
       general.metadata_retained_bytes,
@@ -347,6 +349,7 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
       admitted_rows,
       scalar_values=true,
       graph=Some(@publication_host.prepared_client_graph(prepared)),
+      runtime_admission=false,
     )
     assert_eq(plan.admitted_rows, terms)
     assert_eq(plan.execution.rows.max_rows, terms)

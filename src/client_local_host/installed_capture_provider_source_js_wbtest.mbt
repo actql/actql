@@ -133,7 +133,6 @@ fn pure_provider_capture_fixture(
   transport_execution~ : Int64 = 2048L,
   original_declaration~ : @row_source_host.RowDeclaration? = None,
   original_environment~ : @checked.CheckEnvironment? = None,
-  runtime_admission~ : Bool = false,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
@@ -212,7 +211,6 @@ fn pure_provider_capture_fixture(
     None,
     retained_output=true,
     provider_factory=_ => [],
-    runtime_admission~,
   ).unwrap()
   complete_request_capture_preparation(parent, input, plan).unwrap()
   let run = begin_request_capture_managed_run(parent, request).unwrap()
@@ -221,9 +219,7 @@ fn pure_provider_capture_fixture(
 
 ///|
 test "runtime capture keeps the original finite parent and refuses capacity before new work" {
-  let (parent, owner, plan, declaration) = pure_provider_capture_fixture(
-    runtime_admission=true,
-  )
+  let (parent, owner, plan, declaration) = pure_provider_capture_fixture()
   assert_true(
     physical_equal(require_installed_managed_run(owner).unwrap(), parent.ledger),
   )

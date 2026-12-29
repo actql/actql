@@ -67,7 +67,6 @@ test "shared acquired CTE joined rows keep full parents and original Ledger thro
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let pricing_registry = @connector.prepare_capability_registry(
     [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],

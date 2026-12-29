@@ -50,6 +50,7 @@ test "original installed nearest Host capacity is derived from its checked tasks
       compute,
       count,
       max_rows=@publication_host.prepared_client_values_max_rows(prepared),
+      runtime_admission=false,
     )
     is Some(_),
   )
@@ -357,6 +358,7 @@ fn nearest_failed_offer_boundary(
     compute,
     all.length(),
     max_rows~,
+    runtime_admission=false,
   ).unwrap()
   // Exact existing selected Node VecA profile, not a new implementation limit.
   let provider = @nearest_provider.provider(

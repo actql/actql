@@ -18,9 +18,7 @@ async test "a REST transform funds its actual second parser on the charged Reade
   let first = b"{\"entries\":[{\"key\":\"one\"}],\"more\":true,\"cursor\":\"opaque/+\"}"
   let last = b"{\"entries\":[{\"key\":\"two\"}],\"more\":false,\"cursor\":null}"
   for exhausted in [false, true] {
-    let (parent, owner, plan, declaration) = pure_provider_capture_fixture(
-      runtime_admission=true,
-    )
+    let (parent, owner, plan, declaration) = pure_provider_capture_fixture()
     let ledger = parent.ledger
     let limits = @resources.ledger_limits(ledger)
     let blocked = Ref(None)

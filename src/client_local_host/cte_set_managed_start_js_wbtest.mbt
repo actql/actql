@@ -35,7 +35,6 @@ test "set expression starts its first task beside the original whole Source" {
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let limits = {
     ..plan.limits,

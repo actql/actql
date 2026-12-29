@@ -32,7 +32,6 @@ pub fn prepare_installed_capture_plan_for_sources(
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   invocation~ : ClientInstalledCapturePlanInvocation? = None,
-  runtime_admission~ : Bool = false,
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if !sources.whole.is_empty() && query_time is Some(selected) {
@@ -60,7 +59,6 @@ pub fn prepare_installed_capture_plan_for_sources(
     retained_output~,
     provider_factory~,
     query_time~,
-    runtime_admission~,
     whole_sources=sources.whole,
     compute_engine~,
   )

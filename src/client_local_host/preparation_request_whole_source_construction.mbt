@@ -690,7 +690,6 @@ pub fn[I] prepare_request_whole_file_module(
       contracts.original.ordered_body,
       retained_output~,
       provider_factory~,
-      runtime_admission=true,
     ) {
     Err(issue) => return Err(WholeFilePlan(issue))
     Ok(value) => value

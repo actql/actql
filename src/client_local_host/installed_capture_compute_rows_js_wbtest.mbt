@@ -23,7 +23,6 @@ test "captured Source row bounds survive into the same Compute configuration" {
     @publication_host.prepared_client_graph(prepared),
     [capture],
     [],
-    true,
   )
   let sequences = prepare_client_local_sequences_owned(
     Pure(prepared),
@@ -43,7 +42,6 @@ test "captured Source row bounds survive into the same Compute configuration" {
     [0L],
     true,
     _ => [],
-    runtime_admission=true,
   ).unwrap()
   let rows = Int64::min(
     @planning.query_requirement_guards(requirement).max_rows.to_int64(),

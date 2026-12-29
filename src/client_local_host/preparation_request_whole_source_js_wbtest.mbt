@@ -417,7 +417,6 @@ test "Project File Request preserves two named Results over one original acquisi
     assets.ordered,
     retained_output=false,
     provider_factory~,
-    runtime_admission=true,
   ).unwrap()
   prepare_request_capture_module_body(
     parent,
@@ -1954,7 +1953,6 @@ test "Request Whole domain retains each original route before its plural Plan" {
     None,
     retained_output=true,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   assert_eq(plan.whole_sources.length(), 2)
   assert_eq(plan.captures.length(), 0)

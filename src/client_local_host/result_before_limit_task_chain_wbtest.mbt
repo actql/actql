@@ -103,7 +103,6 @@ test "Result before LIMIT retains both original outputs through the actual task 
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let limits = {
     ..plan.limits,

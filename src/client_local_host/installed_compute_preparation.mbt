@@ -51,7 +51,6 @@ fn installed_compute_row_limits(
   graph : @strategy.CheckedDAG,
   captures : Array[ClientInstalledCaptureCapacity],
   whole : Iter[@row_source_host.RowInputLimits],
-  runtime_admission : Bool,
 ) -> InstalledComputeRows {
   let mut max_rows = client_local_owner_sequence_limits(owner).max_rows
   for capture in captures {
@@ -71,21 +70,17 @@ fn installed_compute_row_limits(
   let mut meter = false
   for limits in whole {
     input = Int32::max(input, limits.max_rows)
-    if runtime_admission {
-      meter = true
-      max_rows = Int32::max(
-        max_rows,
-        Int32::min(limits.page.max_rows, limits.max_rows),
-      )
-    } else {
-      max_rows = input
-    }
+    meter = true
+    max_rows = Int32::max(
+      max_rows,
+      Int32::min(limits.page.max_rows, limits.max_rows),
+    )
   }
   // Only an edge produced by Compute can carry more than a Source read.
   // Its rows are funded as they materialize, not from the initial quote.
   // Keep the original Source and publication domains independent.
   let mut intermediate = None
-  if runtime_admission && (meter || !captures.is_empty()) {
+  if meter || !captures.is_empty() {
     for index in 0..<@strategy.graph_data_count(graph) {
       if @strategy.graph_data_at(graph, index) is Some(edge) &&
         !graph.is_capture_task(@strategy.data_edge_producer(edge)) {
@@ -113,7 +108,6 @@ fn installed_capture_rows(
   graph : @strategy.CheckedDAG,
   captures : Array[ClientInstalledCaptureCapacity],
   whole : Array[ClientInstalledWholeSourceCapacity],
-  runtime_admission : Bool,
 ) -> InstalledComputeRows {
   installed_compute_row_limits(
     Pure(prepared),
@@ -124,7 +118,6 @@ fn installed_capture_rows(
     .map(source => {
       @row_source_host.row_input_acquisition_limits(source.acquisition)
     }),
-    runtime_admission,
   )
 }
 
@@ -141,7 +134,6 @@ fn prepare_installed_compute_preparation(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  runtime_admission~ : Bool = false,
   direct~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   physical_graph~ : @strategy.CheckedDAG? = None,
   whole_capacities~ : Array[ClientInstalledWholeSourceCapacity] = [],
@@ -178,7 +170,7 @@ fn prepare_installed_compute_preparation(
         graph_offset=first,
         // The original Run funds measured growth for every captured input.
         // Only the Whole page quote needs its full row bound restored here.
-        runtime_admission~,
+        runtime_admission=true,
         metered_rows=rows.metered,
       )
       let inputs = Array::make(tail.length(), 0)
@@ -197,7 +189,7 @@ fn prepare_installed_compute_preparation(
           // Preparation-owned Runs reserve each actual provider/import/output
           // on their original finite Ledger. A whole-Run maximum is only an
           // estimate; legacy quote callers keep their strict inventory.
-          runtime_admission~,
+          runtime_admission=true,
         )
         is Some(capacity) else {
         return Err(Unsupported)

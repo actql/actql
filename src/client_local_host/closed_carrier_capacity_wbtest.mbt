@@ -61,6 +61,7 @@ test "closed Carrier facts configure every original task without replacing provi
       100,
       scalar_values=true,
       graph=Some(graph),
+      runtime_admission=false,
     )
     let demand = plan.demand_inventory.unwrap()
     assert_true(demand.carrier_values)
@@ -157,6 +158,7 @@ test "captured Event suffix uses original record schemas without a closed Source
     scalar_values=true,
     graph=Some(graph),
     graph_offset=1,
+    runtime_admission=false,
   )
   let demand = plan.value_node_demand.unwrap()
   assert_true(plan.demand_inventory.unwrap().carrier_values)
@@ -197,7 +199,6 @@ test "captured Event suffix uses original record schemas without a closed Source
     assets.ordered,
     retained_output=true,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   // This legacy quote includes each configured future Task maximum plus
   // the separately coheld Source and occurrence selector. It reserves none
@@ -354,7 +355,6 @@ test "two captured Sources retain every Event task under the original execution 
     assets.ordered,
     retained_output=true,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let plan = capture.capacity_plan
   println(

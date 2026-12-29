@@ -252,7 +252,6 @@ fn whole_source_result_publication_fixture(
     ordered_body,
     retained_output~,
     provider_factory=_ => [],
-    runtime_admission=projected_file || producer_result,
   ).unwrap()
   assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
   assert_eq(plan.captures.length(), 0)

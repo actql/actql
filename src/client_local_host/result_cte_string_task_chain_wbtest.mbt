@@ -68,7 +68,6 @@ test "exact CTE string Results keep both original exports and same Ledger cleanu
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let pricing_registry = @connector.prepare_capability_registry(
     [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],

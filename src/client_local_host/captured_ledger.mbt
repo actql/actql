@@ -354,7 +354,7 @@ fn client_local_sequence_capacity(
   retained_inputs~ : Array[Int32]? = None,
   max_rows~ : Int32 = client_local_default_row_profile(),
   retained_output~ : Bool = true,
-  runtime_admission~ : Bool = false,
+  runtime_admission~ : Bool,
 ) -> (@resources.LedgerLimits, Int64, Int64)? {
   client_local_sequence_capacity_original(
     sequences,
@@ -379,7 +379,7 @@ fn client_local_sequence_capacity_original(
   retained_output~ : Bool = true,
   include_simultaneous~ : Bool = false,
   simultaneous_graph~ : @strategy.CheckedDAG? = None,
-  runtime_admission~ : Bool = false,
+  runtime_admission~ : Bool,
   runtime_budget~ : (Int64, Int64)? = None,
 ) -> ClientLocalSequenceCapacity? {
   if task_count < 1 || sequences.length() > task_count {
@@ -401,7 +401,7 @@ fn client_local_sequence_capacity_original(
     )
   }
   let plan = capacity_plan.unwrap_or_else(() => {
-    client_local_capacity_plan(sequences, max_rows)
+    client_local_capacity_plan(sequences, max_rows, runtime_admission~)
   })
   if !client_local_capacity_plan_matches(plan, sequences, max_rows) {
     return None
@@ -687,10 +687,11 @@ pub fn client_effect_local_ledger_limits(
   for task in @strategy.graph_captured_prefix(graph)..<sequences.length() {
     compute.push(sequences[task])
   }
-  client_local_sequence_capacity(compute, @strategy.graph_task_count(graph)).map(value => {
-      value.0
-    },
-  )
+  client_local_sequence_capacity(
+    compute,
+    @strategy.graph_task_count(graph),
+    runtime_admission=false,
+  ).map(value => value.0)
 }
 
 ///|
@@ -1048,6 +1049,7 @@ fn single_captured_compute_limits(
     count,
     retained_inputs=Some(inputs),
     max_rows=@publication_host.prepared_client_values_max_rows(prepared),
+    runtime_admission=false,
   ).map(value => value.0)
 }
 

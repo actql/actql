@@ -103,7 +103,6 @@ fn managed_import_data_chain(
     None,
     retained_output=false,
     provider_factory~,
-    runtime_admission=true,
   ).unwrap()
   let limits = {
     ..plan.limits,

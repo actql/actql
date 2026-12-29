@@ -50,6 +50,7 @@ pub fn configure_source_free_effect_local_retained_host(
     sequences,
     max_rows,
     graph=Some(graph),
+    runtime_admission=false,
   )
   guard client_local_sequence_capacity(
       sequences,
@@ -57,6 +58,7 @@ pub fn configure_source_free_effect_local_retained_host(
       capacity_plan=Some(capacity_plan),
       retained_inputs=Some([0]),
       max_rows~,
+      runtime_admission=false,
     )
     is Some((required, retained_bytes, execution_bytes)) else {
     return None

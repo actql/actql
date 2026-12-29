@@ -629,6 +629,7 @@ fn installed_model_terminal_content_provider(
       demand.generation_rows,
       scalar_values=true,
       serialization_prefix=Some(component.barrier),
+      runtime_admission=false,
     )
     (plan.execution, plan.measurement)
   } else {
@@ -1164,7 +1165,6 @@ pub fn[I] prepare_request_model_capture_module(
           },
           query_time~,
           direct_occurrences=Some(direct),
-          runtime_admission=true,
           whole_sources~,
           terminal_content~,
         ) {

@@ -108,6 +108,7 @@ test "simultaneous capacity refuses a same-byte foreign graph selector" {
       max_rows=@publication_host.prepared_client_values_max_rows(prepared),
       include_simultaneous=true,
       simultaneous_graph=Some(foreign),
+      runtime_admission=false,
     )
     is None,
   )

@@ -774,7 +774,6 @@ fn[I] prepare_request_recovered_model_plan(
           retained_output=true,
           provider_factory=installed,
           direct_occurrences=Some(inputs.occurrences),
-          runtime_admission=true,
           whole_sources~,
           terminal_content~,
         ) {

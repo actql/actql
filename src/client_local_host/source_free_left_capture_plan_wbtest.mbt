@@ -90,7 +90,6 @@ test "source-free expanded left preserves the independent acquired right capture
     invocation=Some((time, request, compiled, definition)),
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   )
   match plan {
     Ok(value) => {

@@ -98,7 +98,6 @@ pub fn prepare_installed_managed_capture_plan(
     @local.ManagedProvider,
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  runtime_admission~ : Bool = false,
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
@@ -115,7 +114,6 @@ pub fn prepare_installed_managed_capture_plan(
     retained_output~,
     provider_factory~,
     query_time~,
-    runtime_admission~,
     compute_engine~,
   )
 }
@@ -140,7 +138,6 @@ fn prepare_installed_managed_capture_plan_owned(
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   model~ : @publication_host.ClientInferPlanGraph? = None,
   model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
-  runtime_admission~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
@@ -257,7 +254,7 @@ fn prepare_installed_managed_capture_plan_owned(
     Ok(value) => value
   }
   let rows = installed_capture_rows(
-    prepared, physical_graph, captures, whole_sources, runtime_admission,
+    prepared, physical_graph, captures, whole_sources,
   )
   let sequences = match
     prepare_client_local_sequences_owned(
@@ -283,7 +280,6 @@ fn prepare_installed_managed_capture_plan_owned(
       transport_execution_bytes,
       retained_output,
       provider_factory,
-      runtime_admission~,
       physical_graph=Some(physical_graph),
       whole_capacities=whole_sources,
       direct=Some(direct),
@@ -438,7 +434,7 @@ pub fn prepare_installed_managed_whole_serialization_sources_plan(
     ordered_body: installed.ordered_body,
     sequences: [],
     compute_sequences: [],
-    capacity_plan: client_local_capacity_plan([], 0),
+    capacity_plan: client_local_capacity_plan([], 0, runtime_admission=false),
     configuration: None,
     serialization: Some(component),
     model_input_prefix: None,
@@ -550,7 +546,7 @@ pub fn prepare_installed_managed_query_serialization_source_plan(
     ordered_body: installed.ordered_body,
     sequences: [],
     compute_sequences: [],
-    capacity_plan: client_local_capacity_plan([], 0),
+    capacity_plan: client_local_capacity_plan([], 0, runtime_admission=false),
     configuration: None,
     serialization: Some(component),
     model_input_prefix: None,

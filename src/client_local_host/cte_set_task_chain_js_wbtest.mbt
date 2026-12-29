@@ -34,7 +34,6 @@ test "set expression complete task chain keeps original Source and duplicate res
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let limits = {
     ..plan.limits,

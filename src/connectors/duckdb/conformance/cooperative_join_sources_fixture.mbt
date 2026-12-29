@@ -175,7 +175,6 @@ pub fn cooperative_join_sources_fixture(
       None,
       retained_output=false,
       provider_factory=_ => [],
-      runtime_admission=true,
     ).unwrap()
     let inputs = @resident_host.prepare_resident_source_inputs(
       prepared,

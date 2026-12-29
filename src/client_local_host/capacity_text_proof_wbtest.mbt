@@ -129,6 +129,7 @@ test "text-free capacity proof checks every typed child and original step" {
       rows,
       scalar_values=true,
       graph=Some(@publication_host.prepared_client_graph(prepared)),
+      runtime_admission=false,
     )
     if expected {
       assert_eq(
@@ -204,6 +205,7 @@ test "capacity plan funds checked leaf nodes separately from text and Result met
     rows,
     scalar_values=true,
     graph=Some(graph),
+    runtime_admission=false,
   )
   assert_eq(plan.imports.wire.max_nodes, plan.values.max_nodes + 3)
   assert_eq(plan.imports.wire.max_bytes, 30 + 6 * 20000000 + 3 + 29 * 7)
@@ -242,6 +244,7 @@ test "capacity plan funds checked leaf nodes separately from text and Result met
       sequences.length(),
       capacity_plan=Some(plan),
       max_rows=rows,
+      runtime_admission=false,
     )
     is None,
   )
@@ -310,6 +313,7 @@ test "Decimal text proof retains unbounded and dormant child fallback" {
       @publication_host.prepared_client_values_max_rows(prepared),
       scalar_values=true,
       graph=Some(@publication_host.prepared_client_graph(prepared)),
+      runtime_admission=false,
     )
     guard plan.value_node_demand is Some(demand) else {
       fail("Decimal output node proof missing")

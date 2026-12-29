@@ -452,7 +452,6 @@ fn whole_source_selected_capture_bytes_fixture(
       None,
       retained_output=true,
       provider_factory=_ => [],
-      runtime_admission=true,
     ) {
     Ok(value) => value
     Err(Unsupported) => fail("whole Plan unsupported")

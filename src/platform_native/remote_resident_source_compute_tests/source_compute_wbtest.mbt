@@ -412,7 +412,6 @@ test "resident joins two checked captures of one installed Source" {
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   assert_true(
     @resident.prepare_resident_source_inputs(

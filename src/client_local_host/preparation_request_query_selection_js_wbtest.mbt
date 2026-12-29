@@ -476,6 +476,7 @@ test "large Source module retains its actual generated capacity before factory" 
     scalar_values=true,
     graph=Some(graph),
     source_free_max_work=Some(30000000),
+    runtime_admission=false,
   )
   let details : Array[String] = []
   for index, sequence in sequences {

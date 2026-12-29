@@ -134,7 +134,6 @@ pub fn prepare_installed_mock_model_capture_plan(
   ],
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  runtime_admission~ : Bool = false,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
   terminal_content~ : ClientInstalledModelContentProvider? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
@@ -181,7 +180,6 @@ pub fn prepare_installed_mock_model_capture_plan(
         None
       },
       direct_occurrences~,
-      runtime_admission~,
       whole_sources~,
     ) {
     Err(issue) => return Err(issue)

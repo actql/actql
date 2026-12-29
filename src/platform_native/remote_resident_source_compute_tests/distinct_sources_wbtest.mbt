@@ -131,7 +131,6 @@ async fn check_resident_distinct_sources(
       None,
       retained_output=false,
       provider_factory=_ => [],
-      runtime_admission=true,
     )
   }
   let bound = selected.map(input => {

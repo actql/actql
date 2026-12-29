@@ -68,7 +68,6 @@ pub fn[I] prepare_request_installed_capture_inventory(
           provider_factory~,
           query_time=invocation.map(parts => parts.0),
           invocation~,
-          runtime_admission=true,
           compute_engine~,
         )
       })

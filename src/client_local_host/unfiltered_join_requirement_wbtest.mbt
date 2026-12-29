@@ -212,7 +212,6 @@ test "plural Whole Plan binds checked Source order and refuses equal foreign or 
       None,
       retained_output=true,
       provider_factory=_ => [],
-      runtime_admission=true,
     )
   }
   let plan = construct(sources).unwrap()

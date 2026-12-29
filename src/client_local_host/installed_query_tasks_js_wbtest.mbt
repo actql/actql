@@ -275,7 +275,6 @@ fn installed_query_tasks_fixture(
     ordered,
     retained_output=!original_filter,
     provider_factory=factory,
-    runtime_admission=true,
   ).unwrap()
   if compiled_body {
     prepare_request_capture_module_body(

@@ -1082,7 +1082,6 @@ pub fn prepare_installed_managed_whole_source_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_whole_sources_plan(
     prepared,
@@ -1096,7 +1095,6 @@ pub fn prepare_installed_managed_whole_source_plan(
     ordered_body,
     retained_output~,
     provider_factory~,
-    runtime_admission~,
   )
 }
 
@@ -1118,7 +1116,6 @@ pub fn prepare_installed_managed_whole_sources_plan(
     @local.ManagedProvider,
   ],
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
-  runtime_admission~ : Bool = false,
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if sources.is_empty() {
@@ -1138,7 +1135,6 @@ pub fn prepare_installed_managed_whole_sources_plan(
     retained_output~,
     provider_factory~,
     query_time~,
-    runtime_admission~,
     whole_sources=sources,
     compute_engine~,
   )

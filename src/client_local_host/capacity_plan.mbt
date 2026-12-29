@@ -47,7 +47,7 @@ fn client_local_capacity_plan(
   content~ : ClientInstalledEffectContentPreparation? = None,
   source_free_max_work~ : Int32? = None,
   meter_unbounded_inner_join~ : Bool = false,
-  runtime_admission~ : Bool = false,
+  runtime_admission~ : Bool,
   metered_rows~ : Int32? = None,
   serialization_prefix~ : @lower.PreparedSerialization? = None,
 ) -> ClientLocalCapacityPlan {

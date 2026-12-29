@@ -350,6 +350,7 @@ fn open_checked_local_host(
         max_rows,
         graph=Some(graph),
         graph_offset=first_compute,
+        runtime_admission=false,
       )
     _ => return None
   }
@@ -398,6 +399,7 @@ fn open_checked_local_host(
         retained_inputs~,
         max_rows~,
         retained_output~,
+        runtime_admission=false,
       )
     (Some(_), Some(_)) => None
   }

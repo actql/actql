@@ -35,7 +35,6 @@ test "set expression keeps original tasks beside measured installed execution ov
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let limits = {
     ..plan.limits,
@@ -256,7 +255,6 @@ test "nested set startup keeps full parents and original Ledger through final cl
     None,
     retained_output=false,
     provider_factory=_ => [],
-    runtime_admission=true,
   ).unwrap()
   let limits = {
     ..plan.limits,

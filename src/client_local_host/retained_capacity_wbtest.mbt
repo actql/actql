@@ -416,6 +416,7 @@ test "Source-free whole-run maximum does not veto finite runtime admission" {
       capacity_plan=Some(original.capacity_plan),
       retained_inputs=Some(inputs),
       max_rows=@publication_host.prepared_client_values_max_rows(prepared),
+      runtime_admission=false,
     )
     is None,
   )
