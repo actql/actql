@@ -2807,7 +2807,7 @@ jobs:
   # The preceding installed-query workloads must not consume its execution time.
   client-packed-composition:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'full' || inputs.diagnostic_job == 'client-packed-composition') }}
-    needs: [select-targets, client-packages, native-cli-linux-local]
+    needs: [select-targets, client-packages, native-cli-linux-local, client-distribution-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -2834,12 +2834,16 @@ jobs:
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
       - name: Test packed CLI Model and Effect approval and cold Result delivery
         id: packed-cli-model-approval
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           ACTQL_TEST_CLI_APPROVAL_TRACE: ${{ runner.temp }}/cli-085-observations.jsonl
         run: |
-          node scripts/test-packed-salesforce-source.mjs --model-approval-cli-only --keep-artifacts
+          if [[ "${{ inputs.diagnostic_job == 'client-packed-composition' }}" == true ]]; then
+            node scripts/test-packed-salesforce-source.mjs --model-approval-cli-original-only --keep-artifacts
+          else
+            node scripts/test-packed-salesforce-source.mjs --model-approval-cli-only --keep-artifacts
+          fi
           test -s "$ACTQL_TEST_CLI_APPROVAL_TRACE"
       - name: Retain the packed CLI approval and Result observations
         if: ${{ !cancelled() && steps.packed-cli-model-approval.outcome != 'skipped' }}
@@ -2850,22 +2854,107 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Test packed Graph Raw capacity refusal and cold replay
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --graph-raw-capacity-only
       - name: Test packed PATCH application capacity refusal and cold replay
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs --effect-application-capacity-only
       - name: Test packed Source JOIN INFER Effect approval and process recovery
-        if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.client-inputs.outcome == 'success' }}
         # One installation of this job's exact tarballs covers ordinary Source
         # and composed Programs on Local/HTTPS; flags only narrow local probes.
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-salesforce-source.mjs
+      - name: Check ordinary Local inference on the original Source
+        id: ordinary-local
+        if: ${{ !cancelled() && inputs.diagnostic_job == 'client-packed-composition' && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+        run: node scripts/test-packed-salesforce-source.mjs --ordinary-infer-local
+      - name: Check installed CSV recovery through CLI and SDK
+        id: csv-sort
+        if: ${{ !cancelled() && inputs.diagnostic_job == 'client-packed-composition' && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        run: |
+          packages="$ACTQL_PACKED_CLIENT_PACKAGES"
+          consumer="$RUNNER_TEMP/phase2-source-consumer"
+          release="$RUNNER_TEMP/client-native-local/release"
+          mkdir "$consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > "$consumer/package.json"
+          version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
+          npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
+            "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
+          node scripts/test-installed-local-source-interop.mjs "$consumer" \
+            "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
+            "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" --project-csv-sort-10001
+      - name: Download the source-backed distribution runtime
+        id: runtime-download
+        if: ${{ !cancelled() && inputs.diagnostic_job == 'client-packed-composition' && steps.client-inputs.outcome == 'success' && steps.composition-native.outcome == 'success' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-distribution-runtime
+          merge-multiple: true
+      - name: Restore source-backed distribution runtime
+        id: distribution-runtime
+        if: ${{ !cancelled() && steps.runtime-download.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: |
+          printf 'ACTQL_TEST_NATIVE_LOCAL_CLI=%s\n' "$RUNNER_TEMP/client-native-local/actql-native-client" >> "$GITHUB_ENV"
+          node scripts/ci-distribution-runtime.mjs restore "$RUNNER_TEMP/actql-distribution-runtime"
+      - name: Build source-backed distribution adapters
+        id: distribution-adapters
+        if: ${{ !cancelled() && steps.distribution-runtime.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: node scripts/build-local-node-adapters.mjs
+      - name: Check publication wire freshness
+        id: distribution-publication-wire-check
+        if: ${{ !cancelled() && steps.distribution-adapters.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: node scripts/generate-client-publication-wire.mjs
+      - name: Check Host wire freshness
+        id: distribution-preparation
+        if: ${{ !cancelled() && steps.distribution-publication-wire-check.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: node scripts/generate-client-host-wire.mjs
+      - name: Test distribution caller client-numeric-scale-public.test.mjs
+        id: numeric-scale
+        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ github.workspace }}/_build
+        run: |
+          node --input-type=module <<'NODE'
+          import {runFocusedTests} from './scripts/test-execution.mjs';
+          process.exitCode = runFocusedTests('node', [
+            '--test-name-pattern=^ordinary (?:JSON Source )?numeric 100000 rows streams exact values across separate-process Saved with confirmed stop$',
+            'adapters/host-node/client-numeric-scale-public.test.mjs',
+          ], {timeout: 1_200_000, expectedTests: 2, requireAllPassed: true});
+          NODE
+      - name: Record diagnostic inputs and independent outcomes
+        if: ${{ !cancelled() && inputs.diagnostic_job == 'client-packed-composition' }}
+        env:
+          NATIVE_ID: ${{ needs.native-cli-linux-local.outputs.artifact-id }}
+          NATIVE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+          NODE_ID: ${{ needs.client-packages.outputs.artifact-id }}
+          RUNTIME_ID: ${{ needs.client-distribution-runtime.outputs.artifact-id }}
+          CLI_OUTCOME: ${{ steps.packed-cli-model-approval.outcome }}
+          LOCAL_OUTCOME: ${{ steps.ordinary-local.outcome }}
+          SORT_OUTCOME: ${{ steps.csv-sort.outcome }}
+          NUMERIC_OUTCOME: ${{ steps.numeric-scale.outcome }}
+        run: |
+          echo "$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT Native=$NATIVE_ID Node=$NODE_ID Runtime=$RUNTIME_ID"
+          echo "CLI=$CLI_OUTCOME Local=$LOCAL_OUTCOME Sort=$SORT_OUTCOME Numeric=$NUMERIC_OUTCOME"
+          test "$NATIVE_SHA" = "$GITHUB_SHA"
+          test "$CLI_OUTCOME/$LOCAL_OUTCOME/$SORT_OUTCOME/$NUMERIC_OUTCOME" = success/success/success/success
   # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
     needs: [select-targets, native-cli-linux-local]

@@ -60,7 +60,7 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 assert(duckdbLibrary && extra.length === 0 &&
-  (selection === undefined || selection === '--project-source-diagnostics' ||
+  (selection === undefined || selection === '--project-csv-sort-10001' || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' ||
     selection === '--ordered-file-model-reply-loss' ||
@@ -2385,7 +2385,7 @@ async function collectCsvCheck<T>(failures: Error[], label: string, check: () =>
   }
 }
 
-async function checkProjectCsvRecovery() {
+async function checkProjectCsvRecovery(counts = [4097, 5000, 10001]) {
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
   const failures: Error[] = [];
@@ -2425,7 +2425,7 @@ async function checkProjectCsvRecovery() {
       join(project, 'sdk.json')], consumer, env, 'csv-return-sdk-' + count));
     assert.deepEqual(countSourceCredentialJournalEntries(directory), {grants: 0, uses: 0, claims: 0});
   };
-  for (const count of [4097, 5000, 10001]) {
+  for (const count of counts) {
     await collectCsvCheck(failures, count + ' fixture', () => check(count));
   }
   if (failures.length) throw new AggregateError(failures, 'Installed CSV recovery failed');
@@ -5000,7 +5000,9 @@ async function checkInstalledSourceInterop() {
 }
 
 try {
-  if (selection === '--project-source-diagnostics') {
+  if (selection === '--project-csv-sort-10001') {
+    await checkProjectCsvRecovery([10001]);
+  } else if (selection === '--project-source-diagnostics') {
     await checkProjectCsvResponseDiagnostics();
   } else if (selection === '--ordered-file-model-effect') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});

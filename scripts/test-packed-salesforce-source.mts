@@ -99,14 +99,16 @@ const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-so
   : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalCliInitialOnly = process.argv.includes('--model-approval-cli-initial-only');
-const modelApprovalCliOnly = modelApprovalCliInitialOnly || process.argv.includes('--model-approval-cli-only');
+const modelApprovalCliOriginalOnly = process.argv.includes('--model-approval-cli-original-only');
+const modelApprovalCliOnly = modelApprovalCliInitialOnly || modelApprovalCliOriginalOnly || process.argv.includes('--model-approval-cli-only');
 const modelApprovalOnly = modelApprovalCliOnly || process.argv.includes('--model-approval-only');
 assert(!modelApprovalCliOnly || !immediateAfterApprovalOnly);
 const graphRawCapacityOnly = process.argv.includes('--graph-raw-capacity-only');
-const targetReadApprovalEnabled = !graphRawCapacityOnly && !effectRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
+const ordinaryLocalOnly = process.argv.includes('--ordinary-infer-local');
+const targetReadApprovalEnabled = !ordinaryLocalOnly && !graphRawCapacityOnly && !effectRefusalOnly && !immediateAfterApprovalOnly && !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
-const optionalCases = graphRawCapacityOnly || effectRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
-const selectedCompositionCases = effectRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
+const optionalCases = ordinaryLocalOnly || graphRawCapacityOnly || effectRefusalOnly || immediateEffectOnly || immediateAfterApprovalOnly || admissionOnly || twoSourceReadApproval || targetReadOnly || modelApprovalOnly ? [] : optionalEffectCases(process.argv);
+const selectedCompositionCases = ordinaryLocalOnly ? ['infer'] : effectRefusalOnly ? [] : immediateAfterApprovalOnly ? modelApprovalOnly ? ['infer-model-approval']
   : twoSourceReadApproval ? ['read-approval'] : ['read-approval', 'infer-model-approval']
   : immediateEffectOnly ? [] : admissionOnly ? ['source'] : targetReadOnly ? [] : twoSourceReadApproval ? ['read-approval']
   : modelApprovalOnly ? ['infer-model-approval']
@@ -2466,7 +2468,7 @@ try {
     passed = true;
     break acceptance;
   }
-  if (!immediateAfterApprovalOnly && !modelApprovalCliOnly) {
+  if (!ordinaryLocalOnly && !immediateAfterApprovalOnly && !modelApprovalCliOnly) {
   await writeFile(join(root, 'effect-original-identity.mjs'), `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -2871,7 +2873,7 @@ try {
     ? compositionKind.slice('infer-graph-'.length) as GraphFamily : undefined;
   const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
-  for (const transport of graphRawCapacityOnly || modelApprovalCliOnly ? ['local']
+  for (const transport of ordinaryLocalOnly || graphRawCapacityOnly || modelApprovalCliOnly ? ['local']
     : admissionHttpsOnly ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
@@ -2930,7 +2932,7 @@ try {
       const publication = JSON.parse(await readFile(join(root, 'effect-publication.json'), 'utf8'));
       const mapping = publication.mappings.find((entry: {write: {resource: string}}) =>
         entry.write.resource === 'Test_Record__c');
-      const variants: (MixedInput | undefined)[] = modelApprovalCliInitialOnly ? [undefined] : [undefined, 'file', 'http'];
+      const variants: (MixedInput | undefined)[] = modelApprovalCliInitialOnly || modelApprovalCliOriginalOnly ? [undefined] : [undefined, 'file', 'http'];
       for (const input of variants) {
         let environment = rceEnvironment;
         if (input) {
@@ -4006,7 +4008,7 @@ try {
   if (composed && !immediateAfterApprovalOnly && !graphRawCapacityOnly) {
     const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
       .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-    for (const transport of ['local', 'https']) {
+    for (const transport of ordinaryLocalOnly ? ['local'] : ['local', 'https']) {
       assert.ok(boundaries.some(item => item.transport === transport &&
         item.boundary === 'capture-waiting'));
       assert.ok(boundaries.some(item => item.transport === transport &&
