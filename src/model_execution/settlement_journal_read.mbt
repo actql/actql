@@ -211,14 +211,6 @@ pub(all) enum ModelCallSettlementOutcome {
 }
 
 ///|
-pub struct SavedModelCallSettlement {
-  outcome : ModelCallSettlementOutcome
-  capture : @publication.RunEvidenceValue
-  records : ModelAttemptRecords
-  attachment : @publication.RunEvidenceValue?
-}
-
-///|
 /// Read one retained evidence location under the original Store, Scope and
 /// attempt. This identifies a holding; the Store still authenticates its
 /// bytes before the response can be reused.
@@ -317,84 +309,4 @@ pub fn read_model_call_settlement_original(
   original
   .read_locations(authority, slot_cid, 4, 8)
   .map(locations => { settled_at, locations, })
-}
-
-///|
-/// Check the retained response against the original attempt before offering it
-/// to the bounded replay owner.
-pub fn verify_saved_model_call_settlement(
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  scope : @publication.BoundModelInvocationScope,
-  entry : SavedModelCallEntry,
-  call : @publication.RunEvidenceValue,
-  leaves : Array[@publication.RunEvidenceValue],
-  bundle : @publication.ModelCaptureBundleRead,
-  raw : @publication.RunEvidenceValue?,
-) -> Result[SavedModelCallSettlement, ModelCallEntryJournalIssue] {
-  guard leaves.length() >= 5 else { return Err(ForeignOriginal) }
-  let attempt = leaves[0]
-  let accounting = leaves[1]
-  let outcome = leaves[2]
-  let authority = leaves[3]
-  let capture = leaves[4]
-  guard @publication.run_evidence_value_json(attempt) ==
-    @publication.run_evidence_value_json(entry.attempt) &&
-    @publication.run_evidence_value_json(authority) ==
-    @publication.run_evidence_value_json(entry.authority) &&
-    @publication.bind_model_slot_capture(call, capture) is Ok(bound_capture) &&
-    @publication.bind_model_slot_attempt_evidence(
-      bound_capture,
-      attempt,
-      accounting,
-      outcome,
-      authority,
-      compiled.admission,
-      definition,
-    )
-    is Ok(bound_attempt) &&
-    @publication.verify_model_attempt_reported_raw(bound_attempt, scope, raw)
-    is Ok(_) &&
-    @publication.verify_model_slot_capture_bundle([bound_capture], bundle)
-    is Ok(_) &&
-    @publication.bound_model_slot_capture_outcome(bound_capture) is Some(result) else {
-    return Err(ForeignOriginal)
-  }
-  let (classification, after_observation) : (ModelCallSettlementOutcome, Int32) = if result ==
-    "ok" {
-    guard leaves.length() >= 6 &&
-      @publication.model_capture_bundle_record(bundle, 0) is Ok(record) &&
-      @publication.run_evidence_value_identity(record.evidence) ==
-      @publication.run_evidence_value_identity(leaves[5]) else {
-      return Err(ForeignOriginal)
-    }
-    (Succeeded, 6)
-  } else {
-    guard @publication.verify_model_slot_no_response_failure(
-        bound_capture, result,
-      )
-      is Ok(_) else {
-      return Err(ForeignOriginal)
-    }
-    (Failed, 5)
-  }
-  let attachment = if leaves.length() == after_observation {
-    None
-  } else if leaves.length() == after_observation + 1 {
-    Some(leaves[after_observation])
-  } else {
-    return Err(ForeignOriginal)
-  }
-  guard @publication.verify_model_slot_attachment_admission(
-      capture, authority, attachment,
-    )
-    is Ok(_) else {
-    return Err(ForeignOriginal)
-  }
-  Ok({
-    outcome: classification,
-    capture,
-    records: { attempt, accounting, outcome, authority, },
-    attachment,
-  })
 }

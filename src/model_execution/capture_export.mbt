@@ -384,17 +384,6 @@ pub fn admit_model_call_settlement_bundle(
 }
 
 ///|
-/// A physical progress observation, not evidence or a completion token.
-pub fn model_capture_export_response_pending(
-  active : ModelCaptureExport,
-) -> Bool {
-  !active.reclaimed &&
-  !@bounded.session_stopped(active.session) &&
-  active.state.pass == 0 &&
-  active.state.phase is Response(_)
-}
-
-///|
 pub fn cancel_model_capture_export(active : ModelCaptureExport) -> Bool {
   if check_model_original_resources_mutable(active.state.owner.state) is Err(_) {
     return false

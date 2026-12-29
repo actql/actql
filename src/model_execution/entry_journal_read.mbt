@@ -76,17 +76,6 @@ pub fn quote_model_journal_evidence(
 }
 
 ///|
-pub fn quote_model_journal_capture_bundle(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> (Int64, Int64)? {
-  @publication.model_capture_bundle_read_construction_inventory(
-    bytes, nodes, depth,
-  ).bind(quote_model_evidence_construction)
-}
-
-///|
 fn quote_model_evidence_construction(
   quote : @publication.RunEvidenceAdmissionConstruction,
 ) -> (Int64, Int64)? {

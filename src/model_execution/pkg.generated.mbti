@@ -225,8 +225,6 @@ pub fn model_capture_bundle_json(ModelCaptureBundle, Int32, Int32, Int32) -> Str
 
 pub fn model_capture_export_identity(ModelCaptureExport) -> String?
 
-pub fn model_capture_export_response_pending(ModelCaptureExport) -> Bool
-
 pub fn model_capture_export_wire_usage(ModelCaptureExport) -> (Int32, Int32, Int32)?
 
 pub fn model_cleanup_progress(ModelExecution) -> Int32
@@ -477,8 +475,6 @@ pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublica
 
 pub fn project_saved_sdk_response(@check_environment.ModelResponseProfile, (String?, String, Int64?, Int64?, String?, String?, String?, Bool?, String?, String?)) -> ModelSavedStructuredDecoded
 
-pub fn quote_model_journal_capture_bundle(Int32, Int32, Int32) -> (Int64, Int64)?
-
 pub fn quote_model_journal_evidence(Int32, Int32, Int32) -> (Int64, Int64)?
 
 pub fn read_model_call_entry_wire_fields(@decode_core.Cursor) -> Result[ModelCallEntryWireOriginal, ModelCallEntryJournalIssue]
@@ -618,8 +614,6 @@ pub fn verified_model_capture_owned_slot(VerifiedModelCapture, Int32) -> Result[
 pub fn verify_completed_model_capture_value(ModelExecution, Int32, @run_publication.ModelCaptureRecordRead, (Int64) -> Bool, remaining_work? : @ref.Ref[Int32]?) -> Result[Unit, ModelExecutionIssue]
 
 pub fn verify_model_execution_attempt_evidence(ModelExecution, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[Unit, ModelExecutionIssue]
-
-pub fn verify_saved_model_call_settlement(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.BoundModelInvocationScope, SavedModelCallEntry, @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, @run_publication.RunEvidenceValue?) -> Result[SavedModelCallSettlement, ModelCallEntryJournalIssue]
 
 // Errors
 
@@ -1303,13 +1297,6 @@ pub struct SavedModelCallEntry {
   authority : @run_publication.RunEvidenceValue
   identity_cid : String
   // private fields
-}
-
-pub struct SavedModelCallSettlement {
-  outcome : ModelCallSettlementOutcome
-  capture : @run_publication.RunEvidenceValue
-  records : ModelAttemptRecords
-  attachment : @run_publication.RunEvidenceValue?
 }
 
 pub(all) enum SavedModelResponseAdmission {
