@@ -57,8 +57,6 @@ pub fn[Store, E] confirm_local_run_publication_binding(LocalRunPublicationBindin
 
 pub fn export_local_run_materials(LocalRunPlan, @program_check.CheckEnvironment, String, String?) -> Result[String, LocalRunIssue]
 
-pub fn[E] inspect_local_saved_submission(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, task_material_count? : ((Int32) -> Result[Bool?, E])?) -> Result[LocalSavedSubmissionObservation, LocalSavedSubmissionObservationIssue[E]]
-
 pub fn install_local_preflight_publisher_port(LocalPublicationPreflight, String, @execution_authorization.AdmittedAccountConfiguration, () -> @execution_authorization.AdmittedAccountConfiguration, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
 pub fn issue_local_preflight_result_publication(LocalPublicationPreflight, Int32, @run_publication_host.PublicationOutputExport, @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32) -> Result[LocalResultPublication, LocalPublicationIntentIssue]
@@ -136,12 +134,6 @@ pub fn local_run_request(LocalRunPlan) -> @run_publication_host.ClientRequestIde
 pub fn local_run_task_materials_original_chunks(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> Array[(String, String)]
 
 pub fn local_run_task_materials_original_cid(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> String
-
-pub fn local_saved_submission_admission_wire(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, durability~ : @run_publication_host.ClientJournalDurability) -> Result[String, @run_publication_host.ClientSavedSubmissionViewIssue]
-
-pub fn local_saved_submission_revisions(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[(Int64, Int64, Int64), LocalSubmittedRunRowsIssue]
-
-pub fn local_saved_submission_snapshot(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[@run_publication_host.ClientSavedSubmissionSnapshot, LocalSubmittedRunRowsIssue]
 
 pub fn[E] local_sdk_ordered_body_reader(FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], () -> Result[FixedArray[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E], E, leading? : (String, (String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E])?) -> (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]
 
@@ -252,10 +244,6 @@ pub fn prepare_source_free_local_publication_run(@client_local_preparation.Local
 pub fn prepare_source_free_local_run(@client_local_preparation.LocalPreparedInput, String, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, String, String, String, String, submitted? : @client_local_preparation.LocalSubmittedPreparation?) -> Result[LocalRunPlan, LocalRunIssue]
 
 pub fn read_local_compute_logical_boundary(LocalComputeHost, @run_publication_host.ClientStructuralExplanationOriginal, @physical_strategy_host.CapturedTaskBoundaryPhase, Int32) -> Result[@run_publication_host.ClientLogicalTaskBoundaryProjection, @run_publication_host.ClientLogicalTaskBoundaryIssue]
-
-pub fn[E] read_local_current_saved_submission(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], E, require_claimed? : Bool, row_original? : (() -> @run_publication_host.ClientRunJournalRowOriginal?)?) -> Result[LocalSavedSubmissionObservation, LocalSavedSubmissionObservationIssue[E]]
-
-pub fn[E] read_local_first_saved_submission(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], E) -> Result[LocalSavedSubmissionObservation, LocalSavedSubmissionObservationIssue[E]]
 
 pub fn[E] read_local_node_values_sdk_delivery_attempt(@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCommittedResultRead, String, String, String, String, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]]
 
@@ -709,20 +697,6 @@ pub(all) enum LocalSavedResultDescriptionIssue {
   DescriptionInvalidClock
   DescriptionTooLarge
   DescriptionGrantDenied
-}
-
-pub struct LocalSavedSubmissionObservation {
-  rows : LocalSubmittedRunRows
-  plan : LocalRunPlan
-  preparation : @client_local_preparation.LocalSubmittedPreparation
-  snapshot : @run_publication_host.ClientSavedSubmissionSnapshot
-}
-
-pub(all) enum LocalSavedSubmissionObservationIssue[E] {
-  Rows(LocalSubmittedRunRowsIssue)
-  Inspection(E)
-  UnresolvedHistory
-  NotAdmitted
 }
 
 pub struct LocalSubmittedRunRows {

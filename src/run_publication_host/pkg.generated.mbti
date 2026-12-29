@@ -2829,10 +2829,6 @@ pub fn[E] inspect_client_saved_run_original(ClientSubmissionReferenceRecord, Cli
 
 pub fn[E] inspect_client_saved_run_policy_evidence(ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, ClientRequestIdentity, @run_publication.PublicationContract, String, () -> Result[ClientRunObservationOriginals, E], E) -> Result[ClientSavedRunPolicyEvidence, E]
 
-pub fn[E] inspect_client_saved_submission(ClientSubmissionReferenceRecord, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, task_material_count? : ((Int32) -> Result[Bool?, E])?) -> Result[ClientSavedSubmissionSnapshot?, E]
-
-pub fn[Plan, E] inspect_client_saved_submission_with_task_original(ClientSubmissionReferenceRecord, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, ClientTaskMaterialsOriginal[Plan]?, task_funding? : ((Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E])?, task_material_count? : ((Int32) -> Result[Bool?, E])?) -> Result[ClientSavedSubmissionSnapshot?, E]
-
 pub fn[E] inspect_client_submitted_journal_inventory(Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], E) -> Result[(Int32, Int64, Int64), E]
 
 pub fn[E] inspect_client_submitted_name_inventory_with_retained(ClientSubmittedNameKey, Int32, (String?) -> Result[(String, Int64, () -> Result[ClientJournalPhysicalRow?, E])?, E], () -> Result[(String, Int64)?, E], (String) -> Result[(String, Int64)?, E], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[(ClientSubmittedNameInventory, ClientJournalPhysicalRow, ClientJournalPhysicalRow), E]

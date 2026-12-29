@@ -530,6 +530,17 @@ test "submitted inventory rejects count omissions foreign request and malformed 
   let rows = inventory_submission_rows(saved_submission_ready)
   rows[0] = ("client_submitted_intent_custody", inventory_row("issued", b"2"))
   assert_eq(inventory_submission_check(rows), Err("custody"))
+  rows.push(
+    (
+      "client_submitted_intents",
+      inventory_row("unknown-target", @utf8.encode(saved_submission_preparing)),
+    ),
+  )
+  // Both an extra row and its foreign key remain unowned by the census.
+  rows[0] = ("client_submitted_intent_custody", inventory_row("issued", b"1"))
+  assert_eq(inventory_submission_check(rows), Err("custody"))
+  rows[0] = ("client_submitted_intent_custody", inventory_row("issued", b"2"))
+  assert_eq(inventory_submission_check(rows), Err("custody"))
   let rows = inventory_submission_rows(saved_submission_ready)
   rows[1] = (
     "client_submitted_intents",

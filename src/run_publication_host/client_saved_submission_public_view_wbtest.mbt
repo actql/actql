@@ -12,7 +12,7 @@ fn public_admission_snapshot(
     old="9007199254740993",
     new=revision,
   )
-  saved_snapshot_inspect(saved_snapshot_rows(body)).unwrap().unwrap()
+  saved_snapshot_read(saved_snapshot_rows(body)).unwrap().unwrap()
 }
 
 ///|
@@ -137,13 +137,10 @@ fn namespace_admission_snapshot(
       new=@publication.publication_contract_identity(definition),
     )
   let rows = saved_snapshot_rows(body)
-  inspect_client_saved_submission(
+  read_client_saved_submission(
     saved_snapshot_reference(),
-    1024,
-    (table, cursor) => inventory_scan(rows, table, cursor),
     (table, key) => inventory_read(rows, table, key),
     _ => Ok({ ..saved_snapshot_run(), definition, }),
-    () => Ok(()),
     "custody",
   )
   .unwrap()

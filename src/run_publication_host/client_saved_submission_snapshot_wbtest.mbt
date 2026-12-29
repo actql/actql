@@ -44,16 +44,13 @@ fn saved_snapshot_rows(
 }
 
 ///|
-fn saved_snapshot_inspect(
+fn saved_snapshot_read(
   rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Result[ClientSavedSubmissionSnapshot?, String] {
-  inspect_client_saved_submission(
+  read_client_saved_submission(
     saved_snapshot_reference(),
-    1024,
-    (table, cursor) => inventory_scan(rows, table, cursor),
     (table, key) => inventory_read(rows, table, key),
     _ => Ok(saved_snapshot_run()),
-    () => Ok(()),
     "custody",
   )
 }
@@ -92,7 +89,7 @@ test "original preparing and missing saved observations do not claim Run admissi
 
 ///|
 test "saved snapshot preserves actual rows and original admission rather than later revision" {
-  let snapshot = saved_snapshot_inspect(
+  let snapshot = saved_snapshot_read(
       saved_snapshot_rows(saved_submission_ready),
     )
     .unwrap()
@@ -153,7 +150,7 @@ test "saved ready record requires actual retained Run original identity and suff
       revision=9007199254740992L,
     ),
   )
-  assert_true(saved_snapshot_inspect(rows) is Err("custody"))
+  assert_true(saved_snapshot_read(rows) is Err("custody"))
   let missing = saved_snapshot_rows(saved_submission_ready)
   assert_true(
     read_client_saved_submission(
@@ -190,7 +187,7 @@ test "saved ready record requires actual retained Run original identity and suff
       new="sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
     ),
   )
-  assert_true(saved_snapshot_inspect(changed_definition) is Err("custody"))
+  assert_true(saved_snapshot_read(changed_definition) is Err("custody"))
 }
 
 ///|
@@ -253,70 +250,6 @@ test "reference lookup reports an unreadable saved admission without opening a R
       assert_true(result is Err("custody"))
     }
   }
-}
-
-///|
-test "whole saved observation refuses orphan inventory before reading target Submission" {
-  let rows = saved_snapshot_rows(saved_submission_ready)
-  rows.push(
-    ("client_effect_response_bytes", inventory_row("orphan", b"not-owned")),
-  )
-  let targets : Array[String] = []
-  assert_true(
-    inspect_client_saved_submission(
-      saved_snapshot_reference(),
-      1024,
-      (table, cursor) => inventory_scan(rows, table, cursor),
-      (table, key) => {
-        if table == "client_submitted_intents" {
-          targets.push(key)
-        }
-        inventory_read(rows, table, key)
-      },
-      _ => Ok(saved_snapshot_run()),
-      () => Ok(()),
-      "custody",
-    )
-    is Err("custody"),
-  )
-  assert_eq(targets, [])
-}
-
-///|
-test "whole saved observation cannot omit unknown Submitted row behind fixed count" {
-  let rows = saved_snapshot_rows(saved_submission_ready)
-  rows.push(
-    (
-      "client_submitted_intents",
-      inventory_row("unknown-target", @utf8.encode(saved_submission_preparing)),
-    ),
-  )
-  assert_true(saved_snapshot_inspect(rows) is Err("custody"))
-  rows[1] = ("client_submitted_intent_custody", inventory_row("issued", b"2"))
-  // Updating a count alone does not validate a forged row/key relationship.
-  assert_true(saved_snapshot_inspect(rows) is Err("custody"))
-}
-
-///|
-test "whole saved observation preserves unresolved complete empty history and cancellation failure" {
-  let empty = [
-    ("client_run_custody", inventory_row("issued", b"0")),
-    ("client_submitted_intent_custody", inventory_row("issued", b"0")),
-  ]
-  assert_true(saved_snapshot_inspect(empty) is Ok(None))
-  let rows = saved_snapshot_rows(saved_submission_ready)
-  assert_true(
-    inspect_client_saved_submission(
-      saved_snapshot_reference(),
-      1024,
-      (table, cursor) => inventory_scan(rows, table, cursor),
-      (table, key) => inventory_read(rows, table, key),
-      _ => Ok(saved_snapshot_run()),
-      () => Err("cancel-custody"),
-      "custody",
-    )
-    is Err("cancel-custody"),
-  )
 }
 
 ///|
@@ -538,9 +471,7 @@ test "retained material saved reader retains original construction and physical 
 
 ///|
 test "target cancellation reads only a checked Run's accepted head" {
-  let ready = saved_snapshot_inspect(
-      saved_snapshot_rows(saved_submission_ready),
-    )
+  let ready = saved_snapshot_read(saved_snapshot_rows(saved_submission_ready))
     .unwrap()
     .unwrap()
   let preparing_rows = saved_snapshot_rows(saved_submission_preparing)
