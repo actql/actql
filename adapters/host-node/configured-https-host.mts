@@ -1,4 +1,4 @@
-import {setTimeout as sleep} from 'node:timers/promises';
+import {setImmediate as nextCheck, setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {bindHostDecision, initializeInstalledSite,
   type InstalledSiteAbi, type InstalledSiteCredentials, type ResourceDiscoveryAdmission} from './installed-site-initialization.mjs';
@@ -9,6 +9,13 @@ import {requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
 import {installProjectDirectory, type InstalledProjectDirectoryAbi} from './installed-project-directory.mjs';
 
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
+
+// A due timer can resume a checkpoint before the next socket poll. Cross
+// two check phases so the original Model transport gets a poll between them.
+async function yieldCheckpointTurn(): Promise<boolean> {
+  await nextCheck();
+  return nextCheck(true);
+}
 
 type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type CurrentAccount = () => Uint8Array | undefined;
@@ -307,7 +314,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       async resolve({principalId, items, signal}) {
         signal?.throwIfAborted();
         const result = await abi.clientInstalledConfiguredHttpsResolve(
-          original, principalId, currentAccount, items, now, () => sleep(0, true), requestPorts(), realization);
+          original, principalId, currentAccount, items, now, yieldCheckpointTurn, requestPorts(), realization);
         return JSON.parse(operationReply(result));
       },
       async lookupRequest({principalId, requestId, signal}) {

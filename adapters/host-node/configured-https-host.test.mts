@@ -185,7 +185,7 @@ test('configured HTTPS lends the authenticated account and installed ports to a 
     clientCloseConfiguredHttpsRequestBody() {returned++; return ok(undefined);},
     clientAdmitInstalledConfiguredHttpsPeer: () => ok(undefined),
     async clientInstalledConfiguredHttpsResolve(
-      ...[owner, principal, current, submitted, , , ports, realization]:
+      ...[owner, principal, current, submitted, , yieldTurn, ports, realization]:
         Parameters<HostInputs['abi']['clientInstalledConfiguredHttpsResolve']>
     ) {
       assert.equal(returned, 1);
@@ -194,6 +194,12 @@ test('configured HTTPS lends the authenticated account and installed ports to a 
       assert.strictEqual(current(principal), account);
       assert.deepEqual(submitted, items);
       assert.equal(realization, 'local-file');
+      // A checkpoint step must allow I/O scheduled by the current check
+      // phase to progress before resuming the original Read.
+      let polled = false;
+      setImmediate(() => setImmediate(() => {polled = true;}));
+      assert.equal(await yieldTurn(), true);
+      assert.equal(polled, true);
       assert.strictEqual(ports.engine, engine);
       assert.equal(typeof ports.site?.abort, 'function');
       assert(ports.decide && !ports.decide.cancelled());
