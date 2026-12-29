@@ -597,6 +597,19 @@ fn InstalledLocalStoreAccess::open_saved_run_observation(
 }
 
 ///|
+fn InstalledModelAnswerReturn::owns_sibling_read(
+  self : Self,
+  active : InstalledLocalRunRef?,
+  published : InstalledLocalRunRef,
+) -> Bool {
+  !self.unconfirmed &&
+  active == Some(self.reference) &&
+  self.reference.namespace_id == published.namespace_id &&
+  self.reference.scope == published.scope &&
+  self.reference.definition_cid != published.definition_cid
+}
+
+///|
 async fn refresh_original_publication_status(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
@@ -606,6 +619,30 @@ async fn refresh_original_publication_status(
   published : Bool,
   observe_owner~ : (@publication.RunOwnerObservation) -> Unit,
 ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
+  // A resumed Model lends control for its own Run. Its Business Store
+  // cannot observe another Run's published manifest. Wait outside both
+  // loans, then let with_saved_run reselect the exact Run and current peer.
+  if published &&
+    owner is ConfiguredHttpsStatus(_, _, _, _) &&
+    original.journal is Some(journal) {
+    let busy = () => {
+      original.foreground_submission() is Some(work) &&
+      work.model.answer_return is Some(answer) &&
+      answer.owns_sibling_read(work.model.resume_reference, reference) &&
+      !original.submission_return_blocked()
+    }
+    if busy() {
+      journal.wait_for_original_read_return(() => !busy()) catch {
+        _ => return Err(Adoption(OriginalResourceScopePending))
+      }
+      guard original.journal is Some(current) &&
+        physical_equal(current, journal) &&
+        !original.submission_return_blocked() &&
+        original.foreground_submission() is None else {
+        return Err(Adoption(OriginalResourceScopePending))
+      }
+    }
+  }
   let (runtime, read, store, owned) = match
     begin_saved_run_observation(
       original,
