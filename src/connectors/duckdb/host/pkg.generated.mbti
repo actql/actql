@@ -99,6 +99,8 @@ pub fn configured_broad_host_source(BroadHostConfiguration) -> (String, String)
 
 pub fn configured_broad_physical_capacity(BroadHostConfiguration, Int64) -> NativeCapacity?
 
+pub fn configured_broad_receive_frame_scratch(BroadHostConfiguration) -> Int64?
+
 pub fn configured_capture_capacity(CaptureConfiguration) -> NativeCapacity?
 
 pub fn configured_capture_owner(CaptureConfiguration) -> CaptureConfigurationOwner
