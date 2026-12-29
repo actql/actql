@@ -45,7 +45,8 @@ import {assertSalesforceSourceRead, observePackedCliModelApproval, mixedApproval
   fileHttpPureApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
-import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
+import {assertModelCallHistory, committedEffectApprovalExit, readApprovalWork,
+  readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -3734,6 +3735,7 @@ try {
       const selectionOriginals: {runDefinitionCid: string; selectionCount: number;
         selectionCid: string; inferExecutionContractCid?: string; inferExecutionContractCids?: string[]}[] = [];
       let retainedContracts: string | undefined;
+      let priorWork: ReturnType<typeof readApprovalWork> | undefined;
       let sourceObservations;
       let applied: {state: Record<string, unknown>;
         receipts: ReturnType<typeof readCommittedEffectReceipts>; requests: number; starts: number} | undefined;
@@ -3808,6 +3810,11 @@ try {
           const [{record_key: requestKey, body}] = runs;
           assert(body instanceof Uint8Array);
           const retained = JSON.parse(Buffer.from(body).toString('utf8'));
+          if (twice) {
+            const work = readApprovalWork(database);
+            assertModelCallHistory(work, expectedCalls[index].length, priorWork);
+            priorWork = work;
+          }
           if (siteModelApprovalSdkOnly && (index === 0 || phase.step === 'model-next')) {
             const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
             assert.deepEqual(modelApprovalSourceKeys(directory, checkpoint.checkpointCid, database),

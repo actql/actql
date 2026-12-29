@@ -5,7 +5,7 @@ import {appendFile, readFile, rename, stat, unlink, writeFile} from 'node:fs/pro
 import {join} from 'node:path';
 import {DatabaseSync, type SQLOutputValue} from 'node:sqlite';
 import {isDeepStrictEqual, promisify} from 'node:util';
-import {readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
+import {assertModelCallHistory, readApprovalWork, readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
 import {compositionProgram} from './composed-infer-effect-input.mjs';
 import {canonicalJson} from './configuration-wire.mjs';
@@ -205,12 +205,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
         return [{checkpointCid: resolution.checkpoint_cid, resolutionCid: resolution.resolution_cid,
           keyId: resolution.proof.key_id, signatureSha256: createHash('sha256').update(signature).digest('hex')}];
       });
-      const work = db.prepare(`
-        SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
-        WHERE namespace IN ('client_run_execution_decisions', 'client_model_call_originals',
-          'client_model_call_settlements', 'client_effect_ledger_entries', 'client_effect_row_receipt', 'public_index')
-        ORDER BY namespace, record_key
-      `).all();
+      const work = readApprovalWork(db);
       return {runCount: runs.length, definition, resolutions, work};
     } finally { db.close(); }
   }
@@ -425,9 +420,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.notEqual(next.checkpoint_id, model!.checkpoint_id);
     prior = journal();
     assert.deepEqual(prior.resolutions.map(item => item.checkpointCid), [model!.checkpoint_cid]);
-    for (const namespace of ['client_model_call_originals', 'client_model_call_settlements']) {
-      assert.equal(prior.work.filter(row => row.namespace === namespace).length, expectedModelInputs.length);
-    }
+    assertModelCallHistory(prior.work, expectedModelInputs.length);
     assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
     assert.equal(sourceQueries(), expectedQueries);
     assert.equal(writes().length, 0);
@@ -495,13 +488,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     assert.deepEqual(prior.resolutions, [modelSignature]);
     const secondSignature = finished.resolutions.find(row => row.checkpointCid === next.checkpoint_cid);
     assert(secondSignature && secondSignature.resolutionCid !== modelSignature.resolutionCid);
-    for (const namespace of ['client_model_call_originals', 'client_model_call_settlements']) {
-      const records = finished.work.filter(row => row.namespace === namespace);
-      assert.equal(records.length, expectedScores.length);
-      for (const entry of prior.work.filter(row => row.namespace === namespace)) {
-        assert.deepEqual(records.find(row => row.record_key === entry.record_key), entry);
-      }
-    }
+    assertModelCallHistory(finished.work, expectedScores.length, prior.work);
   }
   if (completion === 'review') {
     const effectSignature = finished.resolutions.find(row => row.checkpointCid === effect?.checkpoint_cid);

@@ -3,7 +3,31 @@ import {writeFileSync} from 'node:fs';
 import {readFile, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {isDeepStrictEqual} from 'node:util';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
+
+export function readApprovalWork(db: DatabaseSync) {
+  return db.prepare(`
+    SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
+    WHERE namespace IN ('client_run_execution_decisions', 'client_model_call_originals',
+      'client_model_call_settlements', 'client_effect_ledger_entries', 'client_effect_row_receipt', 'public_index')
+    ORDER BY namespace, record_key
+  `).all();
+}
+
+// The two Tasks have identical scores. A later call must not replace any
+// earlier Entry or settlement, even when the total send count is unchanged.
+export function assertModelCallHistory(work: ReturnType<typeof readApprovalWork>, count: number,
+  prior: ReturnType<typeof readApprovalWork> = []) {
+  for (const namespace of ['client_model_call_originals', 'client_model_call_settlements']) {
+    const records = work.filter(row => row.namespace === namespace);
+    assert.equal(records.length, count, namespace);
+    for (const entry of prior.filter(row => row.namespace === namespace)) {
+      assert(isDeepStrictEqual(records.find(row => row.record_key === entry.record_key), entry),
+        namespace + ': original signed Model work changed');
+    }
+  }
+}
 
 export const committedEffectApprovalExit = 77;
 
