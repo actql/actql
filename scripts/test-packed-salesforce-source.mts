@@ -3278,13 +3278,14 @@ try {
       assert.deepEqual((await lines(modelTrace)).slice(modelBefore).map(item => item.score),
         modelApproval ? [100, 200] : []);
       if (siteImmediateModelApproval) assert.equal(siteReads(), 1);
-      console.log(`packed immediately allowed Effect after ${compositionKind} (${transport}): same Run on reopen, no Source, Compute, Model, or Effect replay`);
       if (siteModelWriteRevoked) {
         console.log('packed Model approval revoked Effect ' + JSON.stringify({
           runId: live.runId, status: live.status, writes: expectedWriteCount,
           revokedAfterModelSlots: revokedSlots, coldPid: cold.pid,
           coldAdditionalRequests: server.seen.length - providerRequests,
         }));
+      } else {
+        console.log(`packed immediately allowed Effect after ${compositionKind} (${transport}): same Run on reopen, no Source, Compute, Model, or Effect replay`);
       }
       if (immediateAfterApprovalOnly) continue;
     }
