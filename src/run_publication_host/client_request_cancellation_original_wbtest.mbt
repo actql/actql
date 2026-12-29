@@ -1,6 +1,6 @@
 ///|
 fn request_cancellation_fixture_attempt(
-  original : ClientLocalNodeValuesAdmission,
+  original : SavedValuesJournalTestOriginal,
 ) -> ClientJournalPhysicalRow {
   inventory_row(
     client_request_scope_cid(original.request),
@@ -16,7 +16,7 @@ fn request_cancellation_fixture_attempt(
 
 ///|
 fn verify_saved_request_cancellation_transfer(
-  original : ClientLocalNodeValuesAdmission,
+  original : SavedValuesJournalTestOriginal,
   rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
   let namespace_id = @publication.run_definition_namespace(original.definition).unwrap()

@@ -1,12 +1,133 @@
 ///|
+priv struct SavedValuesJournalTestOriginal {
+  preparing : ClientJournalPhysicalRow
+  reference : ClientSubmissionReferenceRecord
+  request : ClientRequestIdentity
+  definition : @publication.PublicationContract
+  intent : ClientSubmittedIntent
+  observation : ClientRunObservationOriginals
+}
+
+///|
+fn saved_values_journal_test_original(
+  scope : String,
+  started : String,
+) -> SavedValuesJournalTestOriginal raise {
+  let (prepared, fixture, _) = local_values_invocation_fixture(false)
+  guard fixture.compilation is Values(compilation) else {
+    fail("Values fixture")
+  }
+  let valid_until = "2026-10-13T00:00:00.000Z"
+  let compiled = issue_client_values_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    valid_until,
+  ).unwrap()
+  let definition = issue_client_compiled_run_definition(
+    compiled, "local-values", "original-run", started, valid_until,
+  ).unwrap()
+  let reference = prepare_client_submission_reference_record(
+    admit_client_submission_epoch_token(
+      original_submission_token.replace(
+        old="sha256:" + "b".repeat(64),
+        new=scope,
+      ),
+    ).unwrap(),
+    "original-submit",
+  ).unwrap()
+  let key = client_submission_reference_record_request_id(reference)
+  let request = prepare_source_free_client_request_identity(
+    prepared, scope, key,
+  ).unwrap()
+  let intent = prepare_client_submitted_intent(
+    "{\"kind\":\"aql\",\"input\":{\"format\":\"json\",\"text\":" +
+    Json::string(run_materials_document).stringify() +
+    "},\"parameters\":null}",
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let body = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+  ).unwrap()
+  let original_wire = @utf8.decode(body)
+  let fields = original_wire.unsafe_substring(
+    start=1,
+    end=original_wire.length(),
+  )
+  let changed_shape = @utf8.encode("{\"accepted_at\":1200," + fields)
+  assert_true(
+    decode_client_submitted_journal_row(changed_shape) is Err(CustodyLost),
+  )
+  let preparing : ClientJournalPhysicalRow = { key, revision: 3L, body, }
+  assert_true(
+    validate_client_run_binding(request, prepared, compiled, definition)
+    is Ok(_),
+  )
+  let (_, foreign, _) = local_values_invocation_fixture(false)
+  assert_true(
+    validate_client_run_binding(request, prepared, foreign, definition)
+    is Err(ChangedIntent),
+  )
+  assert_true(
+    client_compiled_run_matches_pure_compilation(
+      compiled,
+      prepared,
+      fixture.compilation,
+    ),
+  )
+  assert_false(
+    client_compiled_run_matches_pure_compilation(
+      compiled,
+      prepared,
+      foreign.compilation,
+    ),
+  )
+  let bounds = []
+  let saved = read_client_saved_submission(
+      reference,
+      (table, key) => {
+        inventory_read([("client_submitted_intents", preparing)], table, key)
+      },
+      _ => abort("Preparing cannot disclose a Run"),
+      "foreign original",
+      before_construction=Some(stage => {
+        bounds.push(stage)
+        Ok(())
+      }),
+    )
+    .unwrap()
+    .unwrap()
+  let row = client_saved_submission_row(saved)
+  assert_eq((row.key, row.revision, row.body), (key, 3L, body))
+  let record = client_saved_submission_record(saved)
+  assert_eq(
+    client_submission_reference_record_wire(record.reference),
+    reference.wire,
+  )
+  assert_eq(
+    client_submitted_intent_wire(record.intent),
+    client_submitted_intent_wire(intent),
+  )
+  assert_true(record.run_admission is None)
+  assert_submitted_decode_handoffs(bounds, 1)
+  let observation = capture_client_run_observation_originals(
+    compiled, definition,
+  ).unwrap()
+  assert_true(physical_equal(observation.prepared(), compiled.prepared))
+  { preparing, reference, request, definition, intent, observation, }
+}
+
+///|
 fn verify_original_values_journal_rows(
-  first : ClientLocalNodeValuesAdmission,
+  first : SavedValuesJournalTestOriginal,
   installed : ClientLocalNodeValuesInstalledPolicy,
   policy : ClientLocalRunPolicyOriginal,
 ) -> Unit raise {
-  let (preparing, reference, request, definition, _, observation) = client_local_node_values_admission_originals(
-    first,
-  )
+  let { preparing, reference, request, definition, observation, .. } = first
   let publication_namespace = "local-results"
   let store_authority = "sha256:" + "d".repeat(64)
   let binding = select_client_local_node_values_publication_binding(

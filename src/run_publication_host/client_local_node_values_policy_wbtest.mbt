@@ -1,8 +1,6 @@
 ///|
-fn verify_node_values_original_finite_policy(
-  issued : String,
-  admit : (String) -> ClientLocalNodeValuesAdmission raise,
-) -> Unit raise {
+test "saved Values Journal keeps its original Preparing and finite Policy" {
+  let issued = "2026-10-12T00:00:00.000Z"
   let principal = "owner"
   let connection = "node-control"
   let subjects : @authorization.LocalStandardAccountSubjects = {
@@ -328,24 +326,25 @@ fn verify_node_values_original_finite_policy(
     configured.profile,
     issued,
   ).unwrap()
-  let first = admit(client_local_node_values_installed_scope_cid(selected))
-  let (_, reference, request, definition, _, _) = client_local_node_values_admission_originals(
-    first,
+  let first = saved_values_journal_test_original(
+    client_local_node_values_installed_scope_cid(selected),
+    issued,
   )
+  let { reference, request, definition, .. } = first
   let read_cid = @publication.local_sdk_result_read_selection_cid(selected.read)
-  fn bind(policy) {
+  fn bind(policy, observed_at) {
     bind_client_local_run_policy_original(
       selected.profile,
       reference,
       request,
       definition,
       policy,
-      issued,
+      observed_at,
       selected.adoption_cid,
       read_cid,
     )
   }
-  let original = bind(retention).unwrap()
+  let original = bind(retention, issued).unwrap()
   let body = client_local_run_policy_original_body(original)
   assert_true(
     @utf8.decode(body).contains("actql-local-run-policy-original/0.1"),
@@ -374,7 +373,10 @@ fn verify_node_values_original_finite_policy(
     configured.profile,
     "2026-10-12T00:00:00.001Z",
   ).unwrap()
-  assert_true(bind(shifted) is Err(InvalidOriginal))
+  assert_true(bind(shifted, issued) is Err(InvalidOriginal))
+  assert_true(
+    bind(retention, "2026-10-12T00:00:00.001Z") is Err(InvalidOriginal),
+  )
   assert_true(
     admit_client_local_run_policy_original(
       body,

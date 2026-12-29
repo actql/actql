@@ -1,4 +1,25 @@
 ///|
+const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int32 = 262144
+
+///|
+// The funded row codec takes Int32 byte counts and uses the existing
+// writer's addressable extent. This is not a retained-intent budget.
+const CLIENT_FUNDED_SUBMITTED_JOURNAL_BODY_BYTES : Int32 = 2147483518
+
+///|
+pub fn client_local_node_values_preparing_point(
+  reference : ClientSubmissionReferenceRecord,
+) -> (ClientJournalPhysicalKey, Int64) {
+  (
+    {
+      namespace_name: "client_submitted_intents",
+      key: client_submission_reference_record_request_id(reference),
+    },
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+  )
+}
+
+///|
 /// Decoded original row fields, not a committed admission or Run authority.
 /// The retained Run, complete inventories, authenticated epoch and physical
 /// transaction must still be checked by their existing Owners.

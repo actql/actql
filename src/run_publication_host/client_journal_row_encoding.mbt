@@ -1,4 +1,7 @@
 ///|
+pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
+
+///|
 #derive(Eq, Debug)
 pub(all) enum ClientJournalEncodingIssue {
   Encoding

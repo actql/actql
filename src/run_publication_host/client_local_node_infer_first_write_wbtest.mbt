@@ -43,50 +43,30 @@ fn verify_node_infer_first_write(
     None,
     (_, _, _, _) => true,
   ).unwrap()
-  let writer = @encode.writer(65536, 8192, 64)
-  @syntax.emit_program_source(prepared.source, writer)
-  let intent = prepare_client_submitted_intent(
-    "{\"kind\":\"aql\",\"input\":{\"format\":\"json\",\"text\":" +
-    Json::string(@encode.finish(writer)).stringify() +
-    "},\"parameters\":null}",
-    65536,
-    8192,
-    64,
-  ).unwrap()
-  let preparing : ClientJournalPhysicalRow = {
-    key: submission_key,
-    revision: 0L,
-    body: client_submitted_intent_journal_row_body(
-      client_submission_reference_record_wire(reference),
-      intent,
-    ).unwrap(),
-  }
-  fn admit(original_material : ClientCapturedInferRunMaterials?) {
-    prepare_client_local_node_values_admission(
-      prepared,
-      compiled,
-      Some(Tasks(original)),
-      definition,
-      request,
-      reference,
-      intent,
-      preparing,
-      started,
-      1500.0,
-      _ => Ok(()),
-      infer_materials=original_material,
-    )
-  }
-  assert_true(admit(None) is Err(ForeignValues))
   let equivalent = prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "b".repeat(64),
     submission_key,
   ).unwrap()
   assert_true(
-    admit(Some({ ..material, request: equivalent, })) is Err(ForeignValues),
+    client_local_node_infer_first_write_matches_run(
+      material,
+      prepared,
+      request,
+      Tasks(original),
+    ),
   )
-  let admitted = admit(Some(material)).unwrap()
+  assert_false(
+    client_local_node_infer_first_write_matches_run(
+      material,
+      prepared,
+      equivalent,
+      Tasks(original),
+    ),
+  )
+  let observation = capture_client_run_observation_originals(
+    compiled, definition,
+  ).unwrap()
   let key = client_request_scope_cid(request)
   let chunk_keys = client_task_material_read_keys(key)
   let quotes : Array[(Int64, Int64)] = []
@@ -157,7 +137,7 @@ fn verify_node_infer_first_write(
     request,
     definition,
     (0, 0L),
-    run_observation_originals=Some(admitted.observation.wire().unwrap()),
+    run_observation_originals=Some(observation.wire().unwrap()),
     task_materials_cid=Some(materials_cid),
     publication_policy_originals=Some(publication_policy),
   ).unwrap()

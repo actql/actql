@@ -1567,8 +1567,6 @@ pub fn client_local_node_accountless_https_operation(String) -> Bool
 
 pub fn client_local_node_infer_first_write_matches_run(ClientCapturedInferRunMaterials, PreparedClientProgram, ClientRequestIdentity, ClientRunCompilation) -> Bool
 
-pub fn client_local_node_values_admission_originals(ClientLocalNodeValuesAdmission) -> (ClientJournalPhysicalRow, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, ClientSubmittedIntent, ClientRunObservationOriginals)
-
 pub fn client_local_node_values_allows_submission(ClientLocalNodeValuesInstalledPolicy, @execution_authorization.AdmittedAccountConfiguration, String) -> Bool
 
 pub fn client_local_node_values_installed_control(ClientLocalNodeValuesInstalledPolicy) -> (String, String, Bool)
@@ -3386,8 +3384,6 @@ pub fn prepare_client_local_journal_settings_original(Array[ClientLocalJournalSe
 pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCapturedTaskRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeCapturedTaskFirstWriteMaterials, ClientJournalEncodingIssue]
 
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
-
-pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation?, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, terminal_content? : ClientSerializationPlanGraph?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
 
 pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
 
@@ -6977,16 +6973,6 @@ pub fn ClientLocalNodePublicationClock::selection(Self) -> (String, String?)
 
 type ClientLocalNodeReadClock
 pub fn ClientLocalNodeReadClock::selection(Self) -> (String, String)
-
-type ClientLocalNodeValuesAdmission
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ClientLocalNodeValuesAdmissionIssue {
-  ForeignValues
-  ForeignPreparation
-  InvalidRunClock
-  InactiveSubmission
-}
 
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?

@@ -1,12 +1,17 @@
 ///|
 fn verify_local_saved_run_original(
-  first : ClientLocalNodeValuesAdmission,
+  first : SavedValuesJournalTestOriginal,
   installed : ClientLocalNodeValuesInstalledPolicy,
   first_rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
-  let (preparing, reference, request, definition, intent, source) = client_local_node_values_admission_originals(
-    first,
-  )
+  let {
+    preparing,
+    reference,
+    request,
+    definition,
+    intent,
+    observation: source,
+  } = first
   let definition_cid = @publication.publication_contract_identity(definition)
   let scope = client_request_authority_scope_cid(request)
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()

@@ -519,16 +519,3 @@ pub fn client_local_node_values_installed_read_originals(
 ) {
   (selected.read, selected.result_policy, selected.adoption_cid)
 }
-
-///|
-fn client_local_node_values_run_lifetime(
-  definition : @publication.PublicationContract,
-  started_at : String,
-) -> Bool {
-  guard @values.timestamp_epoch_milliseconds(started_at) is Some(start) &&
-    @values.epoch_milliseconds_timestamp(start + 86400000L) is Some(valid_until) else {
-    return false
-  }
-  @publication.run_definition_lifetime(definition) ==
-  Some((started_at, valid_until))
-}

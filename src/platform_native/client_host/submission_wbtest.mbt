@@ -182,6 +182,9 @@ test "Native original Submission preparation custody survives reopen without a R
   assert_eq(again.revision, record.revision)
   assert_eq(journal.submitted_intent_custody().unwrap().0, 1)
   assert_eq(run_journal_custody(database, 8).unwrap().0, 0)
+  let prepared_row = database
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
   let wire = native_client_submission_reference_wire(reference)
   database.close_checked().unwrap()
   let database = epoch_test_database("client-submission-original")
@@ -200,6 +203,14 @@ test "Native original Submission preparation custody survives reopen without a R
   }
   assert_eq(@host.client_submitted_intent_wire(restored.intent), expected_wire)
   assert_eq(restored.revision, record.revision)
+  assert_true(restored.run_admission is None)
+  let reopened_row = database
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
+  assert_eq(
+    (reopened_row.revision, reopened_row.body),
+    (prepared_row.revision, prepared_row.body),
+  )
   // No new admission or provider is implied by authenticated lookup. Expired
   // replay may return the original intent; a different nonce cannot admit it.
   assert_true(

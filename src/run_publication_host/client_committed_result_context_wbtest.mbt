@@ -1,6 +1,6 @@
 ///|
 fn verify_node_values_committed_context(
-  first : ClientLocalNodeValuesAdmission,
+  first : SavedValuesJournalTestOriginal,
   run_row : ClientJournalPhysicalRow,
   installed : ClientLocalNodeValuesInstalledPolicy,
   namespace_name : String,
