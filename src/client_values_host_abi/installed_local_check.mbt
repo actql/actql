@@ -429,11 +429,7 @@ fn InstalledLocalCheckWork::prepare_static_model_graphs(
   guard self.enter_static_preparation(journal) else { return Err(pending) }
   outcome.map_err(issue => {
     match issue {
-      StaticConflict(conflict) =>
-        conflict
-        .submission_refusal()
-        .map(problem => problem.0)
-        .unwrap_or(refused)
+      StaticConflict => @installed_host.UNSUPPORTED_MODEL_PROFILE
       _ => refused
     }
   })

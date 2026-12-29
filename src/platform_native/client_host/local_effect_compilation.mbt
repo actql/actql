@@ -1,4 +1,7 @@
 ///|
+pub const UNSUPPORTED_MODEL_PROFILE = "ClientProgramUnsupported"
+
+///|
 pub(all) enum NativeLocalEffectCompilationIssue {
   PreparationRequired
   RequestUnavailable
@@ -21,7 +24,7 @@ pub fn NativeLocalEffectCompilationIssue::submission_refusal(
   guard self is (NormalizationProfileNotInstalled | ModelRegistrationConflict) else {
     return None
   }
-  let code = "ClientProgramUnsupported"
+  let code = UNSUPPORTED_MODEL_PROFILE
   Some((code, @host.client_submit_problem_classification(code)))
 }
 

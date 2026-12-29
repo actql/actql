@@ -213,7 +213,7 @@ fn LocalCommandPreparationOriginal::static_model_failure(
 ) -> String raise ClientStop {
   match issue {
     StaticReturn => "LocalRequestBodyReturnPending"
-    StaticConflict(conflict) => conflict.submission_refusal().unwrap().0
+    StaticConflict => @local_host.UNSUPPORTED_MODEL_PROFILE
     StaticScope(message) => message
     StaticKeyed => "LocalOriginalModelKeyedPlanUnavailable"
     StaticPortable => "LocalProjectBindingsUnavailable"

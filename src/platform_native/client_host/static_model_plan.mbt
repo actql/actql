@@ -117,7 +117,7 @@ pub fn NativeLocalModelRegistrations::static_settings(
 ///|
 pub(all) enum NativeStaticModelIssue {
   StaticUnavailable
-  StaticConflict(NativeLocalEffectCompilationIssue)
+  StaticConflict
   StaticPortable
   StaticKeyed
   StaticBounds
@@ -148,7 +148,7 @@ fn StaticModelRead::select(
   let limits = @host.client_local_model_task_limits()
   let effect = kind == @local.Effect
   if route is ConflictingRegistrations {
-    return Err(StaticConflict(ModelRegistrationConflict))
+    return Err(StaticConflict)
   }
   if route is MockRoute {
     guard (settings.mock)(task) is Some(execution) else {

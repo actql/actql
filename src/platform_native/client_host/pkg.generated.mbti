@@ -87,6 +87,8 @@ pub const SOURCE_CREDENTIAL_COMMAND_OUTPUT_BYTES : Int32 = 65536
 
 pub const SOURCE_CREDENTIAL_COMMAND_TIMEOUT_MS : Int32 = 30000
 
+pub const UNSUPPORTED_MODEL_PROFILE : String = "ClientProgramUnsupported"
+
 pub fn add_local_mock_account_task(@execution_authorization.LocalMockAccountSubjects, @check_environment.NormalizedPublicModelTask) -> Unit
 
 pub fn admit_native_client_submission_epoch(String) -> Result[NativeClientSubmissionEpoch, NativeClientEpochIssue]
@@ -5666,7 +5668,7 @@ type NativeSettledModelCompletion
 
 pub(all) enum NativeStaticModelIssue {
   StaticUnavailable
-  StaticConflict(NativeLocalEffectCompilationIssue)
+  StaticConflict
   StaticPortable
   StaticKeyed
   StaticBounds
