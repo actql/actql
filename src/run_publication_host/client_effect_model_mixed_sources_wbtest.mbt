@@ -384,3 +384,112 @@ test "Effect plans retain a same-stage Source before either a successor Model or
     }
   }
 }
+
+///|
+// Real checked Source and Model occurrence, explicit semantic Model observation.
+// A saved owner may lend the original Source but cannot invent a Result import.
+test "a restored inline Source retains the live Model evidence before and after a successor boundary" {
+  for following in [false, true] {
+    let prepared = prepare_model_source_fixture(following, true)
+    let (allowed, definition) = combined_unit_model_compilation(prepared, true)
+    let compiled = client_effect_allowed_component_run(allowed, None)
+    let plan = allowed.compilation.compiled.infers[0]
+    let occurrence = plan.occurrence
+    let (input, identity, acquisition, observation, original) = combined_unit_whole_capture(
+      prepared,
+      Ref(true),
+      0,
+    )
+    let sources = admit_client_infer_composed_whole_sources(
+      occurrence,
+      [input],
+      [identity],
+      [acquisition],
+      [original],
+      [observation],
+      "sha256:" + "a".repeat(64),
+      "2026-11-11T00:00:01.000Z",
+      "2026-11-11T00:00:02.000Z",
+    ).unwrap()
+    let (_, base, model) = model_local_invocation_for(
+      compiled, plan, occurrence,
+    )
+    let scope = {
+      ..base,
+      sources: client_infer_composed_source_observations(sources),
+      named_sources: client_infer_composed_named_source_observations(sources),
+    }
+    let current = Ref(true)
+    let saved : ClientInferSavedCallScope = {
+      compiled,
+      definition,
+      occurrence,
+      plan,
+      artifact: scope.artifact,
+      effective: scope.effective,
+      named_sources: scope.named_sources.copy(),
+      result_inputs: [],
+      available: () => current.val,
+    }
+    let retention = product_expiry_original_retention(product_test_originals())
+    let live = issue_single_model_client_effect_acquired_evidence(
+      compiled, scope, model, sources, retention, 100000, 10000, 100,
+    ).unwrap()
+    let restored = { ..scope, saved_origin: Some(saved), }
+    let resumed = issue_single_model_client_effect_acquired_evidence(
+      compiled,
+      restored,
+      model,
+      sources,
+      retention,
+      100000,
+      10000,
+      100,
+      saved_scope=Some(saved),
+    ).unwrap()
+    assert_eq(resumed.invocation.wire, live.invocation.wire)
+    assert_eq(resumed.direct.length(), 1)
+    assert_eq(
+      @publication.publication_contract_json(resumed.scope),
+      @publication.publication_contract_json(live.scope),
+    )
+    let other = { ..saved, named_sources: saved.named_sources.copy(), }
+    for owner in [None, Some(other)] {
+      assert_true(
+        issue_single_model_client_effect_acquired_evidence(
+          compiled,
+          restored,
+          model,
+          sources,
+          retention,
+          100000,
+          10000,
+          100,
+          saved_scope=owner,
+        )
+        is Err(Invocation(ForeignCapturedInput)),
+      )
+    }
+    assert_true(
+      issue_single_model_client_effect_acquired_evidence(
+        compiled,
+        restored,
+        model,
+        sources,
+        retention,
+        100000,
+        10000,
+        100,
+        saved_scope=Some(saved),
+        before_body=Some((kind, _) => {
+          if kind == "acquisition_scope" {
+            current.val = false
+          }
+          true
+        }),
+      )
+      is Err(Invocation(ForeignCapturedInput)),
+    )
+    assert_false(current.val)
+  }
+}

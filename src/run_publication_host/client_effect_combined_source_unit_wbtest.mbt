@@ -182,6 +182,78 @@ fn combined_unit_output_limits(
 }
 
 ///|
+fn combined_unit_model_compilation(
+  prepared : PreparedClientEffectComputation,
+  consumer_model : Bool,
+) -> (ClientEffectAllowedRun, @publication.PublicationContract) raise {
+  let bounds = run_materials_limits()
+  let infers = if consumer_model {
+    prepared_client_effect_infer_occurrences(prepared)
+    .unwrap()
+    .map(occurrence => {
+      match
+        issue_installed_client_composed_infer_plan_graph(
+          occurrence,
+          client_infer_graph_test_execution(
+            occurrence.owner,
+            occurrence=Some(occurrence),
+          ),
+          bounds.sequence,
+          bounds.max_evidence_bytes,
+          bounds.max_evidence_nodes,
+          bounds.max_evidence_depth,
+        ) {
+        Ok(value) => value
+        Err(UnsupportedProgram) => fail("later Model graph UnsupportedProgram")
+        Err(ForeignExecution) => fail("later Model graph ForeignExecution")
+        Err(InvalidDependency) => fail("later Model graph InvalidDependency")
+        Err(ItemLimit(_)) => fail("later Model graph ItemLimit")
+        Err(Input(_)) => fail("later Model graph Input")
+        Err(Mapping(_)) => fail("later Model graph Mapping")
+        Err(Result(_)) => fail("later Model graph Result")
+        Err(Encoding) => fail("later Model graph Encoding")
+        Err(_) => fail("later Model graph other typed issue")
+      }
+    })
+  } else {
+    []
+  }
+  let compilation = issue_prepared_client_effect_compilation(
+    prepared,
+    run_materials_manifests(),
+    bounds.sequence,
+    bounds.max_sequence_steps,
+    bounds.max_sequence_work,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+    infer=if infers.length() == 1 { Some(infers[0]) } else { None },
+    infers=if infers.length() == 1 { [] } else { infers },
+  )
+  let compilation = match compilation {
+    Ok(value) => value
+    Err(UnsupportedProgram) =>
+      fail("later Model whole compilation UnsupportedProgram")
+    Err(ForeignInferOwner) =>
+      fail("later Model whole compilation ForeignInferOwner")
+    Err(Graph(_)) => fail("later Model whole compilation Graph")
+    Err(EffectPlan(_)) => fail("later Model whole compilation EffectPlan")
+    Err(_) => fail("later Model whole compilation other typed issue")
+  }
+  let allowed = issue_client_effect_allowed_run(
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2027-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = issue_client_effect_run_definition(
+    allowed, "combined-unit", "original-combined-run", "2026-11-11T00:00:00.000Z",
+    "2027-01-01T00:00:00.000Z",
+  ).unwrap()
+  (allowed, definition)
+}
+
+///|
 fn combined_source_unit_completed_fixture(
   foreign_controls~ : Bool = false,
   canonical_request~ : Bool = false,
@@ -318,70 +390,11 @@ fn combined_source_unit_completed_fixture(
     [],
     client_standard_effect_computation_limits(),
   ).unwrap()
-  let bounds = run_materials_limits()
-  let infers = if consumer_model {
-    prepared_client_effect_infer_occurrences(prepared)
-    .unwrap()
-    .map(occurrence => {
-      match
-        issue_installed_client_composed_infer_plan_graph(
-          occurrence,
-          client_infer_graph_test_execution(
-            occurrence.owner,
-            occurrence=Some(occurrence),
-          ),
-          bounds.sequence,
-          bounds.max_evidence_bytes,
-          bounds.max_evidence_nodes,
-          bounds.max_evidence_depth,
-        ) {
-        Ok(value) => value
-        Err(UnsupportedProgram) => fail("later Model graph UnsupportedProgram")
-        Err(ForeignExecution) => fail("later Model graph ForeignExecution")
-        Err(InvalidDependency) => fail("later Model graph InvalidDependency")
-        Err(ItemLimit(_)) => fail("later Model graph ItemLimit")
-        Err(Input(_)) => fail("later Model graph Input")
-        Err(Mapping(_)) => fail("later Model graph Mapping")
-        Err(Result(_)) => fail("later Model graph Result")
-        Err(Encoding) => fail("later Model graph Encoding")
-        Err(_) => fail("later Model graph other typed issue")
-      }
-    })
-  } else {
-    []
-  }
-  let compilation = issue_prepared_client_effect_compilation(
-    prepared,
-    run_materials_manifests(),
-    bounds.sequence,
-    bounds.max_sequence_steps,
-    bounds.max_sequence_work,
-    bounds.max_evidence_bytes,
-    bounds.max_evidence_nodes,
-    bounds.max_evidence_depth,
-    infer=if infers.length() == 1 { Some(infers[0]) } else { None },
-    infers=if infers.length() == 1 { [] } else { infers },
+  let (allowed, definition) = combined_unit_model_compilation(
+    prepared, consumer_model,
   )
-  let compilation = match compilation {
-    Ok(value) => value
-    Err(UnsupportedProgram) =>
-      fail("later Model whole compilation UnsupportedProgram")
-    Err(ForeignInferOwner) =>
-      fail("later Model whole compilation ForeignInferOwner")
-    Err(Graph(_)) => fail("later Model whole compilation Graph")
-    Err(EffectPlan(_)) => fail("later Model whole compilation EffectPlan")
-    Err(_) => fail("later Model whole compilation other typed issue")
-  }
-  let allowed = issue_client_effect_allowed_run(
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    "2027-01-01T00:00:00.000Z",
-  ).unwrap()
-  let definition = issue_client_effect_run_definition(
-    allowed, "combined-unit", "original-combined-run", "2026-11-11T00:00:00.000Z",
-    "2027-01-01T00:00:00.000Z",
-  ).unwrap()
+  let compilation = allowed.compilation
+  let infers = compilation.compiled.infers
   let direct = select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
