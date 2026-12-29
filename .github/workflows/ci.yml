@@ -85,7 +85,7 @@ concurrency:
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
   focused-cohort-regression-consumer:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-focused-consumer-183500' && inputs.diagnostic_job == 'focused-cohort-regression-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-focused-consumer-183500' && inputs.diagnostic_job == 'focused-cohort-regression-consumer' && (!inputs.diagnostic_test_pattern || inputs.diagnostic_test_pattern == 'registered-checkpoints') && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
     name: Verify fixed f5fc artifacts in release priority order
     permissions:
       contents: read
@@ -152,6 +152,7 @@ jobs:
           binary_sha="$(sha256sum "$native_package/bin/actql-native-client" | cut -d ' ' -f 1)"
           jq -e --arg digest "$binary_sha" '.binarySha256 == $digest' "$runtime/artifact.json" > /dev/null
       - name: Verify approved Project File STORE
+        if: '!inputs.diagnostic_test_pattern'
         run: |
           cat > "$RUNNER_TEMP/focused-interop.sh" <<'BASH'
           set -euo pipefail
@@ -192,7 +193,7 @@ jobs:
           BASH
           bash "$RUNNER_TEMP/focused-interop.sh" project-file-store
       - name: Verify the existing approved Model and Effect routes
-        if: ${{ !cancelled() && steps.fixed-packages.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fixed-packages.outcome == 'success' && !inputs.diagnostic_test_pattern }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/focused-cohort-evidence"
@@ -224,7 +225,7 @@ jobs:
           cat "$evidence/model-routes.txt"
           exit "$failed"
       - name: Verify static Model selection and conditional aggregates
-        if: ${{ !cancelled() && steps.fixed-packages.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fixed-packages.outcome == 'success' && !inputs.diagnostic_test_pattern }}
         run: bash "$RUNNER_TEMP/focused-interop.sh" source-checks
       - name: Verify registered Model checkpoint selection
         if: ${{ !cancelled() && steps.fixed-packages.outcome == 'success' }}
@@ -232,14 +233,15 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/focused-cohort-evidence"
           consumer="$RUNNER_TEMP/fixed-consumer"
+          mkdir -p "$evidence"
           export ACTQL_PACKED_CLIENT_PACKAGES="$RUNNER_TEMP/fixed-cohort/node"
           export ACTQL_TEST_NPM_CACHE="$RUNNER_TEMP/actql-npm-cache"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --experimental-strip-types scripts/prepare-packed-client-install-cache.mts "$ACTQL_TEST_NPM_CACHE"
-          node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/registered-checkpoints" --registered-checkpoints-only \
+          GITHUB_SHA="$PRODUCT_SOURCE" node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/registered-checkpoints" --registered-checkpoints-only \
             2>&1 | tee "$evidence/registered-checkpoints.tap"
       - name: Verify the existing source-free installed CLI suite
-        if: ${{ !cancelled() && steps.fixed-packages.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.fixed-packages.outcome == 'success' && !inputs.diagnostic_test_pattern }}
         run: >-
           node scripts/test-native-cli-source-free-install.mjs "$RUNNER_TEMP/fixed-cohort/native/release"
           --require-model-terminal --require-dependent-model
