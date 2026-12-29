@@ -89,66 +89,18 @@ fn verify_node_infer_first_write(
   let admitted = admit(Some(material)).unwrap()
   let key = client_request_scope_cid(request)
   let chunk_keys = client_task_material_read_keys(key)
-  let id = client_saved_run_id_locator_point(
-    client_request_authority_scope_cid(request),
-    "original-infer-first-run",
-  )
-  let (locator, _) = client_saved_run_reference_locator(
-    reference, request, definition,
-  ).unwrap()
-  let retention = issue_client_local_run_retention_policy(
-    installed.profile,
-    started,
-  ).unwrap()
-  let binding = select_client_local_node_values_publication_binding(
-    definition,
-    "local-results",
-    "sha256:" + "d".repeat(64),
-    7UL,
-    9UL,
-  ).unwrap()
   let quotes : Array[(Int64, Int64)] = []
-  let header_keys : Array[(String, String)] = []
-  fn select(
-    materials : ClientLocalNodeInferFirstWriteMaterials?,
-    orphan : Bool,
-  ) {
-    prepare_client_local_node_values_first_write(
-      admitted,
-      installed,
-      retention,
-      binding,
-      1024,
-      (namespace_name, row_key, bound) => {
-        if namespace_name == CLIENT_REQUEST_CANCELLATION_NAMESPACE &&
-          row_key == key {
-          return Ok(None)
-        }
-        if namespace_name == id.key.namespace_name && row_key == id.key.key {
-          return Ok(None)
-        }
-        if namespace_name == CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE &&
-          row_key == locator &&
-          bound == CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64() {
-          return Ok(None)
-        }
-        if namespace_name == "client_run_custody" && row_key == "issued" {
-          return Ok(Some(inventory_row("issued", b"0")))
-        }
-        Err("unexpected point")
-      },
+  let points : Array[(String, String)] = []
+  fn check(rows : ArrayView[(String, Bytes)], orphan : Bool) {
+    points.clear()
+    check_client_first_task_material_slots(
+      key,
+      rows,
       (namespace_name, row_key) => {
-        header_keys.push((namespace_name, row_key))
-        if orphan &&
-          namespace_name == "client_task_run_materials" &&
-          row_key == chunk_keys[3] {
-          return Ok(Some({ key: row_key, revision: 0L, body_bytes: 1L, }))
-        }
-        Ok(None)
+        points.push((namespace_name, row_key))
+        Ok(!orphan || row_key != chunk_keys[3])
       },
-      (_, _, _) => Ok(()),
       "custody lost",
-      infer_materials=materials,
     )
   }
   fn construct(refuse : Bool, original : ClientCapturedInferRunMaterials) {
@@ -163,11 +115,22 @@ fn verify_node_infer_first_write(
   }
   assert_true(construct(true, material) is Err(CapacityExceeded))
   assert_eq(quotes.length(), 1)
-  assert_eq(header_keys.length(), 0)
+  assert_eq(points.length(), 0)
   let paid = construct(false, material).unwrap()
   let other = construct(false, { ..material, request: equivalent, }).unwrap()
   let paid_quotes = quotes.length()
-  assert_true(select(Some(other), false) is Err(InvalidOriginal))
+  assert_true(other.journal_inputs(request, compiled, definition) is None)
+  assert_true(paid.journal_inputs(equivalent, compiled, definition) is None)
+  let (publication_policy, materials_cid, rows) = paid
+    .journal_inputs(request, compiled, definition)
+    .unwrap()
+  assert_eq(
+    materials_cid,
+    client_task_material_original_cid(material.wire).unwrap(),
+  )
+  assert_eq(publication_policy, source_free_policy_originals_wire)
+  assert_eq(rows.length(), 1)
+  assert_eq(rows[0], (chunk_keys[0], @utf8.encode(material.wire)))
   let foreign_request = prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "b".repeat(64),
@@ -177,59 +140,44 @@ fn verify_node_infer_first_write(
       client_request_scope_cid(foreign_request),
     )[0]
   assert_not_eq(foreign_key, chunk_keys[0])
-  let foreign_material = { ..paid, rows: [(foreign_key, paid.rows[0].1)], }
-  assert_true(select(Some(foreign_material), false) is Err(ForeignRun))
-  assert_true(select(Some(paid), true) is Err(Observation("custody lost")))
-  assert_eq(quotes.length(), paid_quotes)
-  header_keys.clear()
-  let staged = select(Some(paid), false).unwrap()
+  let foreign = [(foreign_key, rows[0].1)]
+  assert_true(check(foreign[:], false) is Err(ForeignRun))
+  assert_true(points.is_empty())
+  assert_true(check(rows, true) is Err(Observation("custody lost")))
   assert_eq(
-    header_keys,
-    [
-      ("client_runs", key),
-      ..chunk_keys.map(chunk => ("client_task_run_materials", chunk)),
-    ],
+    points[points.length() - 1],
+    ("client_task_run_materials", chunk_keys[3]),
   )
-  let mutations : Array[(String, String, Int64?, Bytes)] = []
-  assert_true(
-    visit_client_local_node_values_first_writes(staged, (
-      ns,
-      row_key,
-      revision,
-      body,
-    ) => {
-      mutations.push((ns, row_key, revision, body))
-      true
-    }),
+  assert_true(check(rows, false) is Ok(_))
+  assert_eq(
+    points,
+    chunk_keys.map(chunk => ("client_task_run_materials", chunk)),
   )
-  assert_eq(mutations[0].0, "client_run_custody")
-  assert_eq(mutations[1].0, "client_runs")
-  assert_eq(mutations[2].0, "client_run_reference_index")
-  assert_eq(mutations[3].0, id.key.namespace_name)
-  assert_eq(mutations[4].0, "client_task_run_materials")
-  assert_eq(mutations.length(), 5)
+  let staged = prepare_client_run_journal_initial_append(
+    request,
+    definition,
+    (0, 0L),
+    run_observation_originals=Some(admitted.observation.wire().unwrap()),
+    task_materials_cid=Some(materials_cid),
+    publication_policy_originals=Some(publication_policy),
+  ).unwrap()
+  let (_, run) = staged.admission_writes()
+  let run = run.physical()
   let (stored, policy, observation) = decode_client_run_journal_row_with_retained_identity(
-    mutations[1].3,
+    run.body,
     request,
     definition,
     require_retained_identity=true,
   ).unwrap()
-  assert_eq(
-    stored.task_materials_cid,
-    Some(client_task_material_original_cid(material.wire).unwrap()),
-  )
-  assert_eq(
-    stored.publication_policy_originals,
-    Some(source_free_policy_originals_wire),
-  )
-  assert_eq(mutations[4].3, @utf8.encode(material.wire))
+  assert_eq(stored.task_materials_cid, Some(materials_cid))
+  assert_eq(stored.publication_policy_originals, Some(publication_policy))
   assert_eq(
     client_run_journal_row_body(
       stored,
       local_run_policy_originals=policy,
       run_observation_originals=observation,
     ).unwrap(),
-    mutations[1].3,
+    run.body,
   )
   assert_eq(quotes.length(), paid_quotes)
 }

@@ -393,8 +393,6 @@ pub fn[Store, E] bind_client_local_adopted_host_material(Store, () -> Result[Cli
 
 pub fn[Store, E] bind_client_local_combined_adopted_host_material(Store, () -> Result[ClientLocalAdoptionCurrentObservation[Store], E], (ClientLocalJournalAdoptionSelection, String), (UInt64, UInt64)) -> Result[ClientLocalAdoptedHostMaterial[Store, E], ClientLocalAdoptedCurrentIssue[E]]
 
-pub fn bind_client_local_node_values_policy(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
-
 pub fn bind_client_local_run_policy_original(ClientLocalRunPolicyProfile, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, project_source_selection? : String?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
 pub fn bind_client_local_run_policy_upgrade(ClientLocalRunPolicyProfile, String, String, String, String, Array[(String, String)], Array[ClientLocalLegacyPolicyRun]) -> Result[ClientLocalRunPolicyUpgrade, ClientLocalRunPolicyProfileIssue]
@@ -1572,10 +1570,6 @@ pub fn client_local_node_infer_first_write_matches_run(ClientCapturedInferRunMat
 pub fn client_local_node_values_admission_originals(ClientLocalNodeValuesAdmission) -> (ClientJournalPhysicalRow, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, ClientSubmittedIntent, ClientRunObservationOriginals)
 
 pub fn client_local_node_values_allows_submission(ClientLocalNodeValuesInstalledPolicy, @execution_authorization.AdmittedAccountConfiguration, String) -> Bool
-
-pub fn client_local_node_values_first_write_guards(ClientLocalNodeValuesFirstWrite) -> Array[ClientJournalPhysicalExactRow]
-
-pub fn client_local_node_values_first_write_issued_point(Int32) -> (ClientJournalPhysicalKey, Int64)?
 
 pub fn client_local_node_values_installed_control(ClientLocalNodeValuesInstalledPolicy) -> (String, String, Bool)
 
@@ -3395,8 +3389,6 @@ pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInfer
 
 pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation?, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, captured_task_materials? : ClientCapturedTaskRunMaterials?, terminal_content? : ClientSerializationPlanGraph?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
 
-pub fn[E] prepare_client_local_node_values_first_write(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract, ClientLocalNodeValuesPublicationBinding, Int32, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalHeader?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, infer_materials? : ClientLocalNodeInferFirstWriteMaterials?, captured_task_materials? : ClientLocalNodeCapturedTaskFirstWriteMaterials?, explanation_facts? : String?, source_originals? : ClientSourceAcquisitionOriginals?, legacy_source_inventory? : String?) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]]
-
 pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
 
 pub fn prepare_client_model_provider_originals(String, String, String, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
@@ -4176,8 +4168,6 @@ pub fn verify_client_retained_source_cleanup_observation(ClientRetainedSourceCle
 pub fn verify_client_whole_model_egress_original(ClientInferEgressAdmission, ClientInferCallScope, @execution_relation.CompletedOutput, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest) -> Result[ClientWholeModelEgressOriginal, ClientInferEgressIssue]
 
 pub fn visit_client_effect_captured_plan_wires(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectPreviewInputs, Array[@physical_strategy_host.CapturedEffectPlanProof], @run_publication.PublicationContract, Int32, Int32, Int32, Int32, Int32, (String, String) -> Unit, before_wire? : ((Int32, Int32, Int32) -> Bool)?) -> Result[Unit, ClientEffectCapturedRunIssue]
-
-pub fn visit_client_local_node_values_first_writes(ClientLocalNodeValuesFirstWrite, (String, String, Int64?, Bytes) -> Bool) -> Bool
 
 pub fn visit_client_node_submission_preparing_writes(ClientNodeSubmissionPreparing, (String, String, Int64?, Bytes) -> Bool, remove? : ((String, String, Int64, Bytes) -> Bool)?) -> Bool
 
@@ -6997,8 +6987,6 @@ pub(all) enum ClientLocalNodeValuesAdmissionIssue {
   InvalidRunClock
   InactiveSubmission
 }
-
-type ClientLocalNodeValuesFirstWrite
 
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?

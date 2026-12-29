@@ -521,28 +521,6 @@ pub fn client_local_node_values_installed_read_originals(
 }
 
 ///|
-pub fn bind_client_local_node_values_policy(
-  original : ClientLocalNodeValuesAdmission,
-  selected : ClientLocalNodeValuesInstalledPolicy,
-  retention : @publication.PublicationContract,
-) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue] {
-  guard @publication.run_definition_lifetime(original.definition)
-    is Some((issued_at, _)) else {
-    return Err(InvalidOriginal)
-  }
-  bind_client_local_run_policy_original(
-    selected.profile,
-    original.reference,
-    original.request,
-    original.definition,
-    retention,
-    issued_at,
-    selected.adoption_cid,
-    @publication.local_sdk_result_read_selection_cid(selected.read),
-  )
-}
-
-///|
 fn client_local_node_values_run_lifetime(
   definition : @publication.PublicationContract,
   started_at : String,

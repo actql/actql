@@ -332,9 +332,20 @@ fn verify_node_values_original_finite_policy(
   let (_, reference, request, definition, _, _) = client_local_node_values_admission_originals(
     first,
   )
-  let original = bind_client_local_node_values_policy(
-    first, selected, retention,
-  ).unwrap()
+  let read_cid = @publication.local_sdk_result_read_selection_cid(selected.read)
+  fn bind(policy) {
+    bind_client_local_run_policy_original(
+      selected.profile,
+      reference,
+      request,
+      definition,
+      policy,
+      issued,
+      selected.adoption_cid,
+      read_cid,
+    )
+  }
+  let original = bind(retention).unwrap()
   let body = client_local_run_policy_original_body(original)
   assert_true(
     @utf8.decode(body).contains("actql-local-run-policy-original/0.1"),
@@ -343,7 +354,6 @@ fn verify_node_values_original_finite_policy(
     @publication.result_retention_available_until(retention),
     Ok("2026-10-13T00:00:00.000Z"),
   )
-  let read_cid = @publication.local_sdk_result_read_selection_cid(selected.read)
   let restored = admit_client_local_run_policy_original(
     body,
     selected.profile,
@@ -364,10 +374,7 @@ fn verify_node_values_original_finite_policy(
     configured.profile,
     "2026-10-12T00:00:00.001Z",
   ).unwrap()
-  assert_true(
-    bind_client_local_node_values_policy(first, selected, shifted)
-    is Err(InvalidOriginal),
-  )
+  assert_true(bind(shifted) is Err(InvalidOriginal))
   assert_true(
     admit_client_local_run_policy_original(
       body,
@@ -380,13 +387,7 @@ fn verify_node_values_original_finite_policy(
     )
     is Err(InvalidOriginal),
   )
-  let unrelated_dependency = client_local_run_policy_retention_bodies(
-      selected.profile,
-      configured.original.common.retention_dependencies,
-    ).unwrap()[0]
-  verify_node_values_first_write(
-    first, selected, unrelated_dependency, retention,
-  )
+  verify_original_values_journal_rows(first, selected, original)
   verify_node_infer_first_write(selected, issued)
 }
 

@@ -15,20 +15,6 @@ fn request_cancellation_fixture_attempt(
 }
 
 ///|
-fn request_cancellation_fixture_row(
-  original : ClientLocalNodeValuesAdmission,
-) -> ClientJournalPhysicalRow {
-  inventory_row(
-    client_request_scope_cid(original.request),
-    client_request_cancellation_body(
-      original.reference,
-      original.intent,
-      request_cancellation_fixture_attempt(original).body,
-    ),
-  )
-}
-
-///|
 fn verify_saved_request_cancellation_transfer(
   original : ClientLocalNodeValuesAdmission,
   rows : Array[(String, ClientJournalPhysicalRow)],

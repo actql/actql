@@ -1,6 +1,7 @@
 ///|
 fn verify_node_values_committed_context(
-  first : ClientLocalNodeValuesFirstWrite,
+  first : ClientLocalNodeValuesAdmission,
+  run_row : ClientJournalPhysicalRow,
   installed : ClientLocalNodeValuesInstalledPolicy,
   namespace_name : String,
   store_authority : String,
@@ -22,8 +23,8 @@ fn verify_node_values_committed_context(
   let selected = select_client_local_publication_store(
     installation, namespace_name, store_authority, store_authority, location,
   ).unwrap()
-  let definition = first.original.definition
-  let scope = client_request_authority_scope_cid(first.original.request)
+  let definition = first.definition
+  let scope = client_request_authority_scope_cid(first.request)
   let run = @publication.publication_contract_identity(definition)
   let policy = "sha256:77180d43d144df9cd5b8f6427308a25f312ede1b0f7e6da34ab9bd910b5cd869"
   assert_true(policy != account.configuration_cid())
@@ -47,8 +48,8 @@ fn verify_node_values_committed_context(
     16,
   ).unwrap()
   let saved = inspect_client_saved_run_original(
-    first.original.reference,
-    { key: first.run.key, body: first.run.body, revision: 0L, },
+    first.reference,
+    run_row,
     "foreign original",
   ).unwrap()
   let (profile, adoption, read_selection) = installed.saved_policy()
@@ -66,8 +67,8 @@ fn verify_node_values_committed_context(
   let policy_wire = @utf8.decode(accepted.body)
   let write_context = bind_client_committed_run_write_context(
     selected,
-    first.original.request,
-    first.original.definition,
+    first.request,
+    first.definition,
     policy_wire,
     Some(original_binding),
     request,

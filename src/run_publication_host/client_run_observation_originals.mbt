@@ -692,3 +692,14 @@ pub fn restore_client_run_observation_originals_wire(
     issue => issue,
   )
 }
+
+///|
+pub let client_local_run_explanation_facts_limit : Int32 = 1000000
+
+///|
+/// The exact compiler Facts stored with the first confirmed Values Run.
+pub fn client_local_run_explanation_facts_point(
+  run_key : String,
+) -> ClientJournalPhysicalKey {
+  { namespace_name: "client_run_explanation_originals", key: run_key, }
+}

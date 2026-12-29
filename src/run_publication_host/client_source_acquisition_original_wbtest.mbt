@@ -1,38 +1,4 @@
 ///|
-test "Source admission counts legacy JSON escapes and the submitted intent at 65536 bytes" {
-  let prepared = "{\"kind\":\"prepared\",\"text\":\"é\"}"
-  let authorization = "{\"kind\":\"authorization\"}"
-  let intent = "sha256:" + "a".repeat(64)
-  fn request(payload : String) -> String {
-    let inventory : Json = { "target": Json::string(payload) }
-    inventory.stringify()
-  }
-  fn admission(inventory : String) -> Bytes {
-    let document : Json = {
-      "prepared": Json::string(prepared),
-      "authorization": Json::string(authorization),
-      "sourceInventory": Json::string(inventory),
-      "submittedIntentCid": Json::string(intent),
-    }
-    @utf8.encode(document.stringify())
-  }
-  let target = "a\\b\"é😃\n"
-  let padding = 65536 - admission(request(target)).length()
-  let exact = request(target + "x".repeat(padding))
-  let over = request(target + "x".repeat(padding + 1))
-  assert_eq(admission(exact).length(), 65536)
-  assert_eq(admission(over).length(), 65537)
-  assert_true(
-    client_source_admission_evidence_fits(
-      prepared, authorization, exact, intent,
-    ),
-  )
-  assert_false(
-    client_source_admission_evidence_fits(prepared, authorization, over, intent),
-  )
-}
-
-///|
 test "Source admits exact delegated read evidence and observes it without acquisition" {
   verify_delegated_source_original(resident_source_program, 1)
 }
@@ -174,20 +140,35 @@ fn verify_delegated_source_original(
     },
   )
   let tuples = members.iter().map(selection => selection.1).collect()
-  let make = (originals, permits) => {
+  fn prepare(originals, permits, fund) {
     prepare_client_source_delegation_original(
-      prepared,
-      request,
-      definition,
-      originals,
-      permits,
-      "operator",
-      tuples,
-      (_, _, _) => Ok(()),
+      prepared, request, definition, originals, permits, "operator", tuples, fund,
     )
+  }
+  let make = (originals, permits) => {
+    prepare(originals, permits, (_, _, _) => Ok(()))
   }
   let accepted = make(inventory, decisions).unwrap()
   let exact = accepted.mutation_for(request, definition).unwrap()
+  let bytes = exact.body.length()
+  let paid = prepare(inventory, decisions, (required, _, _) => {
+    if required <= bytes {
+      Ok(())
+    } else {
+      Err(CapacityExceeded)
+    }
+  }).unwrap()
+  assert_eq(paid.mutation_for(request, definition).unwrap().body, exact.body)
+  assert_true(
+    prepare(inventory, decisions, (required, _, _) => {
+      if required <= bytes - 1 {
+        Ok(())
+      } else {
+        Err(CapacityExceeded)
+      }
+    })
+    is Err(CapacityExceeded),
+  )
   assert_true(accepted.current_account(account))
   let changed_account = @authorization.admit_account_configuration_json(
     wire.replace(old="\"delegate\"", new="\"deny\""),

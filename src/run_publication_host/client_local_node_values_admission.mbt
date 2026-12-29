@@ -18,11 +18,7 @@ struct ClientLocalNodeValuesAdmission {
   request : ClientRequestIdentity
   definition : @publication.PublicationContract
   intent : ClientSubmittedIntent
-  submission_observed_at : Double
   observation : ClientRunObservationOriginals
-  compiled : ClientCompiledRun
-  infer_materials : ClientCapturedInferRunMaterials?
-  captured_task_materials : ClientCapturedTaskRunMaterials?
 }
 
 ///|
@@ -182,18 +178,7 @@ pub fn prepare_client_local_node_values_admission(
     Ok(value) => value
     Err(_) => return Err(ForeignValues)
   }
-  Ok({
-    preparing,
-    reference,
-    request,
-    definition,
-    intent,
-    submission_observed_at,
-    observation,
-    compiled,
-    infer_materials,
-    captured_task_materials,
-  })
+  Ok({ preparing, reference, request, definition, intent, observation, })
 }
 
 ///|
