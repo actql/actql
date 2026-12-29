@@ -492,16 +492,13 @@ fn CapturedContentCustody::persist_in_scope(
   }
   match
     allocation_prepare(self.store, "captured-content-terminal-return", fn() {
-      // The successful seal has closed the descriptor and synced the final
-      // name and staging unlink. The terminal CAS changes only SQLite.
-      // Recheck custody without syncing the unchanged parent again.
-      match filesystem(self.store.root.inspect_generation(self.name)) {
-        Ok(Some(found)) if found == generation => Ok(())
-        Ok(_) => Err(StateCollision)
-        Err(issue) => Err(issue)
-      }
+      Ok(())
     }) {
     Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  match filesystem(writer.close_retaining_files()) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   self.writer = None
