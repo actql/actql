@@ -389,6 +389,20 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
 }
 
 ///|
+fn[T] LocalCommandPreparationOriginal::require_effect_sources(
+  self : Self,
+  result : Result[T, @local_values.ClientInstalledManagedRunIssue],
+) -> T raise ClientStop {
+  match result {
+    Ok(value) => value
+    Err(issue) => {
+      self.retain_primary(CommandBusinessEffectProposals(Managed(issue)))
+      stop("LocalOriginalSourceUnavailable")
+    }
+  }
+}
+
+///|
 // Consume the already checked Effect and its same Request borrow inside the
 // original backed execution. This is the first sequence compiler, never a
 // second input/check compiler or a durable admission/approval/write permit.
@@ -429,14 +443,14 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
         let declared = self.original.project
           .bind(project => project.mock_declarations)
           .bind(original => original.active_source_declarations())
-        self.original.file
-        .prepare_declared_effect_sources(
-          prepared,
-          declared,
-          self.site,
-          Some(self.configuration.sources),
+        self.original.require_effect_sources(
+          self.original.file.prepare_declared_effect_sources(
+            prepared,
+            declared,
+            self.site,
+            Some(self.configuration.sources),
+          ),
         )
-        .unwrap_or_else(() => stop("LocalOriginalSourceUnavailable"))
       }
     }
   })

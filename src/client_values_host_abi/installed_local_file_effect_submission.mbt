@@ -218,15 +218,14 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let source_inputs = match registered_inputs {
       Some(inputs) => inputs.files()
-      None => {
-        guard self.file.prepare_declared_effect_sources(
+      None =>
+        require_installed_local_submission(
+          self.file
+          .prepare_declared_effect_sources(
             prepared, sources, effect_site, adopted_sources,
           )
-          is Some(inputs) else {
-          return Err(UnsupportedProfile)
-        }
-        inputs
-      }
+          .map_err(issue => Managed(issue)),
+        )
     }
     let route = match
       journal

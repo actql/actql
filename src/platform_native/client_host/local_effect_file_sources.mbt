@@ -19,6 +19,37 @@ pub(all) struct LocalProjectMockEffectSourceInput {
 }
 
 ///|
+fn[T] effect_source_inventory(
+  result : Result[T, @host.ClientDirectAcquisitionOccurrenceIssue],
+) -> Result[T, @local.ClientInstalledManagedRunIssue] {
+  result.map_err(issue => {
+    match issue {
+      WorkLimit => InsufficientCapacity
+      InvalidLimits
+      | ForeignRequest
+      | UnsupportedShape
+      | DuplicateCapture
+      | MissingCapture => ForeignOriginal
+    }
+  })
+}
+
+///|
+fn effect_source_occurrences(
+  prepared : @host.PreparedClientEffectComputation,
+) -> Result[
+  @host.ClientDirectAcquisitionOccurrences,
+  @local.ClientInstalledManagedRunIssue,
+] {
+  effect_source_inventory(
+    @host.select_client_effect_direct_acquisition_occurrences(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    ),
+  )
+}
+
+///|
 /// Bind the checked acquisition occurrences to their adopted file readers.
 pub fn NativeLocalFileRun::prepare_declared_effect_sources(
   self : Self,
@@ -26,21 +57,18 @@ pub fn NativeLocalFileRun::prepare_declared_effect_sources(
   declarations : NativeLocalDeclaredFileSources?,
   site : NativeLocalSiteInventory?,
   adopted : NativeLocalInstalledSources?,
-) -> Array[LocalProjectMockEffectSourceInput]? {
-  guard @host.select_client_effect_direct_acquisition_occurrences(
-      prepared,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    )
-    is Ok(occurrences) else {
-    return None
-  }
-  if @host.client_direct_acquisition_occurrence_count(occurrences) == 0 {
-    return Some([])
-  }
-  self
-  .input_catalog(declarations, site, adopted)
-  .declared_effect_rows(occurrences)
-  .to_option()
+) -> Result[
+  Array[LocalProjectMockEffectSourceInput],
+  @local.ClientInstalledManagedRunIssue,
+] {
+  effect_source_occurrences(prepared).bind(occurrences => {
+    if @host.client_direct_acquisition_occurrence_count(occurrences) == 0 {
+      return Ok([])
+    }
+    self
+    .input_catalog(declarations, site, adopted)
+    .declared_effect_rows(occurrences)
+  })
 }
 
 ///|
@@ -277,12 +305,15 @@ pub fn borrow_native_local_registered_effect_query_contracts(
   runtime : NativeLocalPackagedRuntime,
   prepared : @host.PreparedClientEffectComputation,
 ) -> Result[(String, String)?, @local.ClientInstalledManagedRunIssue] {
-  guard @host.client_effect_direct_acquisition_count(
-      prepared,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    )
-    is Ok(count) else {
-    return Err(ForeignOriginal)
+  let count = match
+    effect_source_inventory(
+      @host.client_effect_direct_acquisition_count(
+        prepared,
+        @host.client_standard_effect_computation_limits().effects.max_work,
+      ),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if count == 0 {
     return Ok(None)
@@ -300,12 +331,9 @@ pub fn select_native_local_registered_effect_inputs(
   readers : NativeLocalRequestSourceReaders,
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> Result[NativeRegisteredEffectInputs, @local.ClientInstalledManagedRunIssue] {
-  guard @host.select_client_effect_direct_acquisition_occurrences(
-      prepared,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    )
-    is Ok(direct) else {
-    return Err(ForeignOriginal)
+  let direct = match effect_source_occurrences(prepared) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if @host.client_direct_acquisition_occurrence_count(direct) == 0 {
     return Ok({

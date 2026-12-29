@@ -665,9 +665,23 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   let project_cid = "sha256:" + @sha.hex(@utf8.encode("project-original"))
   request.project_file_selection = Some(project_cid)
   let shadowed = request.input_catalog(None, sites, Some(overlapping))
-  let direct = @host.select_client_direct_acquisition_occurrences(
-    prepared,
-    @host.client_standard_effect_computation_limits().effects.max_work,
+  assert_true(
+    effect_source_inventory(
+      @host.select_client_direct_acquisition_occurrences(prepared, 0),
+    )
+    is Err(InsufficientCapacity),
+  )
+  assert_true(
+    effect_source_inventory(
+      @host.select_client_direct_acquisition_occurrences(prepared, -1),
+    )
+    is Err(ForeignOriginal),
+  )
+  let direct = effect_source_inventory(
+    @host.select_client_direct_acquisition_occurrences(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    ),
   ).unwrap()
   let assets = @host.client_local_product_assets()
   let contracts = @local.prepare_installed_sequence_contracts(
