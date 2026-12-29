@@ -152,8 +152,11 @@ fn configured_checkpoint_batch_failure(
   // commit has already wrapped the issue in CheckpointAnswerUnconfirmed.
   match issue {
     Adoption(Journal(AuthorizationDenied))
-    | CheckpointAnswer(@installed_host.RegisteredModelAnswerOriginal(Journal(AuthorizationDenied))) =>
-      "CheckpointAnswerDenied"
+    | CheckpointAnswer(
+      @installed_host.RegisteredModelAnswerOriginal(
+        Journal(AuthorizationDenied),
+      ),
+    ) => "CheckpointAnswerDenied"
     _ => installed_checkpoint_resolution_failure_code(issue)
   }
 }
