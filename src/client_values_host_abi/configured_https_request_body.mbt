@@ -32,9 +32,8 @@ pub fn client_begin_configured_https_request_body(
       let lane = @client.client_http_request_body_lane(operation, target_read_active=() => {
         original.active_target_checkpoint() is Some(_)
       })
-      original.acquire_configured_https_body_turn(lane, operation)
       original
-      .begin_configured_https_request_body(lane)
+      .admit_configured_https_request_body(lane, operation)
       .map(body => (body, body.lane is Submit))
     },
     abort_signal=signal,
@@ -82,15 +81,45 @@ async fn InstalledLocalRuntime::acquire_configured_https_body_turn(
 }
 
 ///|
+async fn InstalledLocalRuntime::admit_configured_https_request_body(
+  self : Self,
+  lane : @client.ClientHttpRequestBodyLane,
+  operation : String,
+) -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue] {
+  self.acquire_configured_https_body_turn(lane, operation)
+  let answer = self
+    .foreground_submission()
+    .bind(work => work.model.answer_return)
+  let mut opened = false
+  let first = self.begin_configured_https_request_body(lane, () => {
+    opened = true
+    self.open_configured_https_request_body(lane)
+  })
+  // The body has not acquired a Request or consumed any input. Returning
+  // after a failed preparation would require that same body's own cleanup.
+  guard lane is SourceControl &&
+    !opened &&
+    self.configured_https_scope is Some(_) &&
+    self.https_body is None &&
+    first is Err(issue) &&
+    answer is Some(owner) &&
+    owner.defers_original_read(issue) &&
+    self.await_installed_model_answer_read_return(owner) else {
+    return first
+  }
+  self.acquire_configured_https_body_turn(lane, operation)
+  self.begin_configured_https_request_body(lane, () => {
+    self.open_configured_https_request_body(lane)
+  })
+}
+
+///|
 fn InstalledLocalRuntime::begin_configured_https_request_body(
   original : InstalledLocalRuntime,
-  requested : @client.ClientHttpRequestBodyLane,
+  lane : @client.ClientHttpRequestBodyLane,
+  open : () -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue],
 ) -> Result[ConfiguredHttpsRequestBody, InstalledLocalRuntimeIssue] {
   let active = original.active_run_control_store() is Some(_)
-  let lane = match requested {
-    SourceControl if !active => @client.Independent
-    other => other
-  }
   guard original.configured_https_scope is Some(_) &&
     original.https_body is None &&
     (!active || lane is SourceControl) else {
@@ -99,9 +128,9 @@ fn InstalledLocalRuntime::begin_configured_https_request_body(
   }
   // Acquire the original control Read before retaining a request body. A
   // stopped Work may still own cleanup without an active control Read.
-  let prepared = original.prepare_configured_https_in_original_scope(lane, () => {
-    original.open_configured_https_request_body(lane)
-  })
+  // The lane belongs to the wire operation. Streaming can yield between
+  // preparation and return, so each phase selects the current control Read.
+  let prepared = original.prepare_configured_https_in_original_scope(lane, open)
   if prepared is Err(_) {
     match original.https_body {
       Some(body) => ignore(body.close())
@@ -133,7 +162,10 @@ fn InstalledLocalRuntime::open_configured_https_request_body(
     input,
     @client.client_local_resource_policy(),
     original.request_limits,
-    grow_window=lane is SourceControl || original.has_yielded_submission(),
+    grow_window=(
+        lane is SourceControl && original.active_run_control_store() is Some(_)
+      ) ||
+      original.has_yielded_submission(),
   )
   .map_err(issue => Submission(issue))
   .bind(_ => body.park_request().map(_ => body))

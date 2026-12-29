@@ -492,6 +492,8 @@ pub fn native_model_output_policy_valid(Bytes, @check_environment.Limits) -> Boo
 
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
 
+pub fn native_model_resume_observation(NativeModelResumeReply?, NativeStoppedPublishedRun?) -> (String, Bool)?
+
 pub fn native_operator_policy(Bytes) -> Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
 
 pub fn native_original_managed_model_provider(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits, Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, () -> NativeClientMockModelWork?, () -> NativeLocalModelReadOwnership?, (NativeClientMockModelIssue) -> Unit, group? : (() -> Array[NativeClientMockModelWork])?) -> @local.ManagedProvider
@@ -1665,7 +1667,7 @@ type NativeClientWorkFirstStart
 
 pub(all) enum NativeCompletedOriginalModelWork {
   WaitingOriginalModel(String)
-  WaitingOriginalEffectReview
+  CompletedOriginalEffectModel(NativeModelResumeReply?)
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal

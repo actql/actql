@@ -40,7 +40,7 @@ async fn InstalledLocalSdkLease::publish_original_model_work(
     physical_equal(submission.connection, self.connection) else {
     return Err(Submission(Configuration))
   }
-  if work is @installed_host.WaitingOriginalEffectReview {
+  if work is @installed_host.CompletedOriginalEffectModel(_) {
     return Ok(())
   }
   guard submission.model.publication is Some(publication) &&

@@ -1,4 +1,21 @@
 ///|
+test "a resumed Model needs a state, a next checkpoint or a returned stop" {
+  let state =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":8}
+  let waiting =
+    #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"waiting_checkpoint","revision":7}
+  assert_eq(native_model_resume_observation(None, None), None)
+  assert_eq(
+    native_model_resume_observation(Some(ResumeState(state)), None),
+    Some((state, false)),
+  )
+  assert_eq(
+    native_model_resume_observation(Some(ResumeWaiting(waiting)), None),
+    Some((waiting, true)),
+  )
+}
+
+///|
 async test "the original wait yields while Model owns the Read and waits for a newer revision" {
   let previous =
     #|{"version":"actql-run-state/0.1","run_id":"original-run","status":"succeeded","revision":7,"updated_at":"2026-10-17T00:00:00.000Z","next_action":{"kind":"none"},"result_available":false,"result_availability":{}}

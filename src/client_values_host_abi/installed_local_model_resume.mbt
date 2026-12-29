@@ -580,7 +580,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
       issue => if proposal is None { proposal = Some(issue) },
       issue => if target_issue is None { target_issue = Some(issue) },
     )
-    let _ = work.run_resumed_model_in_original_read(
+    let reply = work.run_resumed_model_in_original_read(
       journal,
       managed,
       self.policy,
@@ -602,7 +602,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
           installed_local_file_effect_issue(issue, proposal, target_issue),
         )
     }
-    Ok(@installed_host.WaitingOriginalEffectReview)
+    Ok(@installed_host.CompletedOriginalEffectModel(reply))
   })
   Ok(())
 }

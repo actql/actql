@@ -53,7 +53,7 @@ test "published status waits for a sibling Model answer in the same authority sc
 }
 
 ///|
-test "status parks only for the matching Model answer's pending Read return" {
+test "the original Model answer defers a contended Read but keeps refusal and unknown return" {
   let run : InstalledLocalRunRef = {
     namespace_id: "workspace",
     scope: "scope",
@@ -66,14 +66,12 @@ test "status parks only for the matching Model answer's pending Read return" {
   let pending = InstalledLocalRuntimeIssue::Adoption(
     OriginalResourceScopePending,
   )
-  assert_true(answer.defers_status_read(run, pending))
+  assert_true(answer.defers_original_read(pending))
+  assert_false(answer.matches({ ..run, definition_cid: "other", }))
   assert_false(
-    answer.defers_status_read({ ..run, definition_cid: "other", }, pending),
+    answer.defers_original_read(Adoption(Journal(AuthorizationDenied))),
   )
-  assert_false(
-    answer.defers_status_read(run, Adoption(Journal(AuthorizationDenied))),
-  )
-  assert_false(answer.defers_status_read(run, Adoption(CustodyLost)))
+  assert_false(answer.defers_original_read(Adoption(CustodyLost)))
   answer.unconfirmed = true
-  assert_false(answer.defers_status_read(run, pending))
+  assert_false(answer.defers_original_read(pending))
 }

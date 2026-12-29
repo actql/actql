@@ -314,14 +314,27 @@ pub fn client_installed_configured_https_status(
 }
 
 ///|
-fn InstalledModelAnswerReturn::defers_status_read(
+fn InstalledModelAnswerReturn::defers_original_read(
   self : Self,
-  reference : InstalledLocalRunRef,
   issue : InstalledLocalRuntimeIssue,
 ) -> Bool {
-  self.matches(reference) &&
-  !self.unconfirmed &&
-  issue is Adoption(OriginalResourceScopePending)
+  !self.unconfirmed && issue is Adoption(OriginalResourceScopePending)
+}
+
+///|
+async fn InstalledLocalRuntime::await_installed_model_answer_read_return(
+  self : Self,
+  answer : InstalledModelAnswerReturn,
+) -> Bool {
+  guard self.journal is Some(journal) else { return false }
+  journal.wait_for_original_read_return(() => {
+    answer.unconfirmed ||
+    !(self.pending_model_answer_return(answer.reference) is Some(active) &&
+    physical_equal(answer, active))
+  })
+  !answer.unconfirmed &&
+  self.journal is Some(current) &&
+  physical_equal(current, journal)
 }
 
 ///|
@@ -350,25 +363,16 @@ async fn read_authorized_installed_status(
   }
   let first = read()
   guard first is Err(issue) &&
-    original.journal is Some(journal) &&
     original.pending_model_answer_return(reference) is Some(answer) &&
-    answer.defers_status_read(reference, issue) else {
+    answer.defers_original_read(issue) else {
     return first
   }
   // Release the original authorization transfer before parking. Only this
   // answer owns the contested Read. Reauthorize and reselect after return.
-  journal.wait_for_original_read_return(() => {
-    answer.unconfirmed ||
-    !(original.pending_model_answer_return(reference) is Some(active) &&
-    physical_equal(answer, active))
-  }) catch {
-    _ => return first
+  let returned = original.await_installed_model_answer_read_return(answer) catch {
+    _ => false
   }
-  guard !answer.unconfirmed &&
-    original.journal is Some(current) &&
-    physical_equal(current, journal) else {
-    return first
-  }
+  guard returned else { return first }
   read()
 }
 

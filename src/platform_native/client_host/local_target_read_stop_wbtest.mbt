@@ -461,6 +461,15 @@ test "signed Target rejection observes the stopped producer in a Journal read sn
   let observed = restored.owner_observation().unwrap()
   assert_eq(observed.status, @publication.Cancelled)
   assert_true(observed.physical_stop_confirmed)
+  let original = restored.original.unwrap()
+  let returned : NativeStoppedPublishedRun = {
+    run_id: @publication.run_definition_run_id(run.definition).unwrap(),
+    state: original,
+  }
+  assert_eq(
+    native_model_resume_observation(None, Some(returned)),
+    Some((restored.wire(), false)),
+  )
   client_journal_transaction_operation(database, JournalRollback, Some(reads)).unwrap()
   database.close_checked().unwrap()
 }

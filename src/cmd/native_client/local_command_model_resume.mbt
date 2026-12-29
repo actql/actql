@@ -170,13 +170,11 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       command_preparation_result(
         self.close_business_children(Some(run => stopped.val = Some(run))),
       )
-      match (stopped.val, reply) {
-        (Some(run), _) =>
-          (run.state.state_wire(), run.state.original_manifest() is Some(_))
-        (None, Some(ResumeWaiting(wire))) => (wire, true)
-        (None, Some(ResumeState(wire))) => (wire, false)
-        (None, None) => stop("LocalOriginalModelClaimUnavailable")
+      guard @local_host.native_model_resume_observation(reply, stopped.val)
+        is Some(observation) else {
+        stop("LocalOriginalModelClaimUnavailable")
       }
+      observation
     },
   )
   self.reply_outcome = Some(Ok(wire))

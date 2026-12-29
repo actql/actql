@@ -583,7 +583,7 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
 ///|
 pub(all) enum NativeCompletedOriginalModelWork {
   WaitingOriginalModel(String)
-  WaitingOriginalEffectReview
+  CompletedOriginalEffectModel(NativeModelResumeReply?)
   CompletedOriginalModelValues(NativeClientValuesWork, String)
   CompletedOriginalWholeModelFiles(NativeClientRelationFileWork, Array[String])
   DeferredOriginalFileModelRefusal

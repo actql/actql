@@ -1089,6 +1089,22 @@ pub(all) enum NativeModelResumeReply {
 }
 
 ///|
+/// Select the reply only after the original return. A scheduled stop can
+/// supply the reply, but absence of both the reply and that stop is a refusal.
+pub fn native_model_resume_observation(
+  reply : NativeModelResumeReply?,
+  returned : NativeStoppedPublishedRun?,
+) -> (String, Bool)? {
+  match (returned, reply) {
+    (Some(run), _) =>
+      Some((run.state.state_wire(), run.state.original_manifest() is Some(_)))
+    (None, Some(ResumeWaiting(wire))) => Some((wire, true))
+    (None, Some(ResumeState(wire))) => Some((wire, false))
+    (None, None) => None
+  }
+}
+
+///|
 /// Drive the same Effect Plan from the approved Model claim. The Query
 /// acquisitions are already stopped and only their rated receivers reopen.
 pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_original_read(

@@ -396,8 +396,11 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     Ok(work) => self.publish_original_model_work(submission, work)
     Err(issue) => Err(issue)
   }
+  let stopped = Ref(None)
   let closed = if submission.effect_work is Some(_) {
-    submission.close_after_physical_children()
+    submission.close_after_physical_children(observe_published_stop=run => {
+      stopped.val = Some(run)
+    })
   } else {
     submission.finish_original_model_transport().bind(_ => submission.close())
   }
@@ -418,7 +421,16 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
   if closed is Ok(_) && submission.model.acknowledged_capacity_failure {
     return Ok(())
   }
-  published.bind(_ => closed)
+  published
+  .bind(_ => closed)
+  .bind(_ => {
+    if driven is Ok(@installed_host.CompletedOriginalEffectModel(reply)) &&
+      @installed_host.native_model_resume_observation(reply, stopped.val)
+      is None {
+      return Err(Submission(PublicationUnavailable))
+    }
+    Ok(())
+  })
 }
 
 ///|
