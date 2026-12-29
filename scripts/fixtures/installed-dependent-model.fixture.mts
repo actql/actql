@@ -313,11 +313,26 @@ function describeJoinedModelResumeFailure(project: string, ref: RunReference) {
   try {
     const saved = readJoinedModelRun(database, ref);
     if (typeof saved?.body !== 'string') return {found: false};
-    const {checkpoint} = JSON.parse(saved.body);
-    const {resume_intent: intent} = typeof checkpoint === 'string' ? JSON.parse(checkpoint) : {};
+    const {checkpoint, request} = JSON.parse(saved.body);
+    const {checkpoint: artifact, resume_intent: intent} = typeof checkpoint === 'string' ? JSON.parse(checkpoint) : {};
     const lease = typeof intent === 'string' ? JSON.parse(intent) : undefined;
+    const checkpointId = typeof artifact === 'string' ? JSON.parse(artifact).checkpoint_id : undefined;
+    const locator = typeof checkpointId === 'string' ? database.prepare(`
+      SELECT json_extract(CAST(body AS TEXT), '$.waiting_revision') AS waitingRevision
+      FROM actql_records WHERE namespace = 'client_checkpoint_id_index'
+        AND json_extract(CAST(body AS TEXT), '$.checkpoint_id') = ?
+        AND json_extract(CAST(body AS TEXT), '$.request') = ?`).get(checkpointId, request) : undefined;
+    const producer = database.prepare(`
+      SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') AS state
+      FROM actql_records WHERE namespace = 'client_submitted_intents'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_admission'), '$.run_definition_cid') = ?
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_admission'), '$.request') = ?`)
+      .get(ref.runDefinitionCid, request);
+    const state = typeof producer?.state === 'string' ? JSON.parse(producer.state) : undefined;
     return {found: true, revision: saved.revision, hasCheckpoint: typeof checkpoint === 'string',
-      claimState: lease?.state, claimGeneration: lease?.generation};
+      claimState: lease?.state, claimGeneration: lease?.generation, waitingRevision: locator?.waitingRevision,
+      producerStatus: state?.status, producerControlRevision: state?.control?.revision,
+      producerPhysicalStop: state?.control?.physical_stop};
   } finally {database.close();}
 }
 
