@@ -87,13 +87,48 @@ fn open_native_confirmed_delivery_for_test(
 }
 
 ///|
+// These fixtures start below Result admission. The delivery state still
+// borrows the physical Store Read and cleanup scopes used by ResultDelivery.
+fn PayloadDelivery::next_for_test(
+  self : PayloadDelivery,
+  chunk_bytes : Int32,
+) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
+  self.reader.store.with_read(_ => self.next_in_scope(chunk_bytes))
+}
+
+///|
+fn PayloadDelivery::finish_for_test(
+  self : PayloadDelivery,
+) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
+  self.reader.store.with_read(_ => self.finish_in_scope())
+}
+
+///|
+fn ConfirmedPayloadDelivery::confirm_sink_for_test(
+  self : ConfirmedPayloadDelivery,
+) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
+  self.source.reader.store.with_read(_ => self.confirm_sink_finished_in_scope())
+}
+
+///|
+fn ConfirmedPayloadDelivery::return_for_test(
+  self : ConfirmedPayloadDelivery,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.source.reader.store.with_write(
+    _ => self.close_in_scope(),
+    physical_cleanup=true,
+    cleanup_work=true,
+  )
+}
+
+///|
 fn native_delivery_all(
   stream : PayloadDelivery,
   chunk_bytes : Int32,
 ) -> (String, NativePublicationDeliverySummary) {
   let output : Array[Byte] = []
   while true {
-    let chunk = stream.next(chunk_bytes).unwrap()
+    let chunk = stream.next_for_test(chunk_bytes).unwrap()
     for byte in chunk.bytes {
       output.push(byte)
     }
@@ -101,7 +136,7 @@ fn native_delivery_all(
       break
     }
   }
-  let summary = stream.finish().unwrap()
+  let summary = stream.finish_for_test().unwrap()
   (@utf8.decode_lossy(Bytes::from_array(output)), summary)
 }
 
@@ -1097,10 +1132,10 @@ test "empty native JSONL still reaches an explicit delivery end" {
     { wire_bytes: 256, nodes: 8, depth: 4, },
     0L,
   ).unwrap()
-  let terminal = stream.next(1).unwrap()
+  let terminal = stream.next_for_test(1).unwrap()
   assert_true(terminal.eof)
   assert_eq(terminal.bytes, b"")
-  let summary = stream.finish().unwrap()
+  let summary = stream.finish_for_test().unwrap()
   assert_eq(summary.bytes, 0L)
   assert_eq(summary.rows, 0L)
   assert_eq(
@@ -1155,7 +1190,7 @@ test "native delivery separates source reads from sink confirmation" {
       break
     }
   }
-  let summary = stream.confirm_sink_finished().unwrap()
+  let summary = stream.confirm_sink_for_test().unwrap()
   let expected = "{\"n\":1}\n"
   assert_eq(@utf8.decode_lossy(Bytes::from_array(output)), expected)
   assert_eq(summary.bytes, @utf8.encode(expected).length().to_int64())
@@ -1192,7 +1227,7 @@ test "empty native delivery needs explicit sink finish confirmation" {
   let terminal = stream.next(1).unwrap()
   assert_true(terminal.eof)
   assert_eq(terminal.bytes, b"")
-  let summary = stream.confirm_sink_finished().unwrap()
+  let summary = stream.confirm_sink_for_test().unwrap()
   assert_eq(summary.bytes, 0L)
   assert_eq(
     summary.delivery_digest,
@@ -2872,8 +2907,8 @@ test "native delivery limit failure keeps its reader until explicit close" {
     { wire_bytes: 256, nodes: 8, depth: 4, },
     2L,
   ).unwrap()
-  assert_eq(stream.next(1).unwrap().bytes, b"[")
-  assert_true(stream.next(1) is Err(DeliveryLimit))
+  assert_eq(stream.next_for_test(1).unwrap().bytes, b"[")
+  assert_true(stream.next_for_test(1) is Err(DeliveryLimit))
   assert_true(
     store.reclaim_payload(info.material_generation_cid) is Err(ReaderBusy),
   )

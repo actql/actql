@@ -65,12 +65,6 @@ pub fn CapturedContentCustody::retained_inventory(Self) -> @execution_relation.P
 pub fn CapturedContentCustody::retry_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn CapturedContentCustody::stage_effect_content(Self, NativeEffectContentOriginal, @value_admission.ReferenceValue, Int32, () -> Bool, (Bytes) -> Result[Unit, @filesystem.NativeFilesystemIssue]) -> Result[Unit, NativePublicationStoreIssue]
 
-type ConfirmedPayloadDelivery
-pub fn ConfirmedPayloadDelivery::close(Self) -> Result[Unit, NativePublicationStoreIssue]
-pub fn ConfirmedPayloadDelivery::confirm_chunk(Self) -> Result[Int64, NativePublicationStoreIssue]
-pub fn ConfirmedPayloadDelivery::confirm_sink_finished(Self) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue]
-pub fn ConfirmedPayloadDelivery::next(Self, Int32) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue]
-
 type EffectCaptureCustody
 pub fn EffectCaptureCustody::confirm(Self) -> Result[@run_publication.PublicationContract, NativePublicationStoreIssue]
 pub fn EffectCaptureCustody::persist(Self) -> Result[Unit, NativePublicationStoreIssue]
@@ -367,11 +361,6 @@ pub fn NativeStagedResult::seal(Self, @publication_payload.PublicationPayloadReq
 type PayloadCleanupOwner
 pub fn PayloadCleanupOwner::pending(Self) -> Bool
 pub fn PayloadCleanupOwner::retry(Self) -> Result[Bool, NativePublicationStoreIssue]
-
-type PayloadDelivery
-pub fn PayloadDelivery::close(Self) -> Result[Unit, NativePublicationStoreIssue]
-pub fn PayloadDelivery::finish(Self) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue]
-pub fn PayloadDelivery::next(Self, Int32) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue]
 
 type PayloadReader
 pub fn PayloadReader::close(Self) -> Result[Unit, NativePublicationStoreIssue]

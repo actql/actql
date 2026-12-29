@@ -1269,7 +1269,7 @@ priv enum NativePayloadSerialization {
 }
 
 ///|
-struct PayloadDelivery {
+priv struct PayloadDelivery {
   reader : PayloadReader
   frames : @publication.DurableResultRowFrames
   serializer : NativePayloadSerialization
@@ -1308,7 +1308,7 @@ priv struct PayloadDeliveryReadWorkspace {
 }
 
 ///|
-struct ConfirmedPayloadDelivery {
+priv struct ConfirmedPayloadDelivery {
   source : PayloadDelivery
   progress : @publication.DeliverySinkProgress
   mut closed : Bool
@@ -5680,14 +5680,6 @@ fn PayloadDelivery::finished(self : Self) -> Bool {
 }
 
 ///|
-pub fn PayloadDelivery::next(
-  self : PayloadDelivery,
-  max_bytes : Int32,
-) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  self.reader.store.with_read(fn(_) { self.next_in_scope(max_bytes) })
-}
-
-///|
 fn PayloadDelivery::next_in_scope(
   self : PayloadDelivery,
   max_bytes : Int32,
@@ -5793,13 +5785,6 @@ fn PayloadDelivery::next_row_in_scope(
 }
 
 ///|
-pub fn PayloadDelivery::finish(
-  self : PayloadDelivery,
-) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  self.reader.store.with_read(fn(_) { self.finish_in_scope() })
-}
-
-///|
 fn PayloadDelivery::finish_in_scope(
   self : PayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
@@ -5827,7 +5812,7 @@ fn PayloadDelivery::finish_in_scope(
 }
 
 ///|
-pub fn PayloadDelivery::close(
+fn PayloadDelivery::close(
   self : PayloadDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.reader.store.with_write(
@@ -5857,7 +5842,7 @@ fn PayloadDelivery::close_in_scope(
 }
 
 ///|
-pub fn ConfirmedPayloadDelivery::next(
+fn ConfirmedPayloadDelivery::next(
   self : ConfirmedPayloadDelivery,
   max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
@@ -5889,7 +5874,7 @@ fn ConfirmedPayloadDelivery::next_in_scope(
 ///|
 /// Record a physical sink acknowledgement in the retained memory state.
 /// The next read or terminal record borrows the Store in its own scope.
-pub fn ConfirmedPayloadDelivery::confirm_chunk(
+fn ConfirmedPayloadDelivery::confirm_chunk(
   self : ConfirmedPayloadDelivery,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed {
@@ -5941,15 +5926,6 @@ fn ConfirmedPayloadDelivery::fail_in_scope(
 }
 
 ///|
-pub fn ConfirmedPayloadDelivery::confirm_sink_finished(
-  self : ConfirmedPayloadDelivery,
-) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  self.source.reader.store.with_read(fn(_) {
-    self.confirm_sink_finished_in_scope()
-  })
-}
-
-///|
 fn ConfirmedPayloadDelivery::confirm_sink_finished_in_scope(
   self : ConfirmedPayloadDelivery,
 ) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
@@ -5970,17 +5946,6 @@ fn ConfirmedPayloadDelivery::confirm_sink_finished_in_scope(
   }
   self.closed = true
   Ok(source)
-}
-
-///|
-pub fn ConfirmedPayloadDelivery::close(
-  self : ConfirmedPayloadDelivery,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self.source.reader.store.with_write(
-    fn(_) { self.close_in_scope() },
-    physical_cleanup=true,
-    cleanup_work=true,
-  )
 }
 
 ///|

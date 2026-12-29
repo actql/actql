@@ -86,12 +86,12 @@ test "native delivery fills selected chunks across original rows and confirms ex
     }
     assert_eq(chunks, (expected.length() + 63) / 64)
     assert_eq(constructions.val, 1)
-    let summary = stream.confirm_sink_finished().unwrap()
+    let summary = stream.confirm_sink_for_test().unwrap()
     assert_eq(summary.bytes, expected.length().to_int64())
     assert_eq(summary.rows, 32L)
     assert_eq(summary.delivery_digest, "sha256:" + @sha.hex(expected))
-    stream.close().unwrap()
-    stream.close().unwrap()
+    stream.return_for_test().unwrap()
+    stream.return_for_test().unwrap()
     assert_true(stream.next(64) is Err(Closed))
   }
   store.reclaim_payload(info.material_generation_cid).unwrap()
@@ -143,7 +143,7 @@ test "native delivery spans a row and stops before a later serialization refusal
   assert_true(
     store.reclaim_payload(info.material_generation_cid) is Err(ReaderBusy),
   )
-  stream.close().unwrap()
+  stream.return_for_test().unwrap()
   assert_true(stream.next(64) is Err(Closed))
 
   let held = store.capacity_usage().unwrap()
@@ -155,7 +155,7 @@ test "native delivery spans a row and stops before a later serialization refusal
   assert_true(
     store.reclaim_payload(info.material_generation_cid) is Err(ReaderBusy),
   )
-  stopped.close().unwrap()
+  stopped.return_for_test().unwrap()
   assert_true(stopped.next(64) is Err(Closed))
   assert_eq(stopped.source.rows.row_count(), 1L)
   let after_close = store.capacity_usage().unwrap()
@@ -196,16 +196,16 @@ test "native delivery refuses construction before advancing and leaves unmanaged
     calls.val += 1
     Err(DeliveryLimit)
   })
-  assert_true(stream.next(64) is Err(DeliveryLimit))
+  assert_true(stream.next_for_test(64) is Err(DeliveryLimit))
   assert_eq(calls.val, 1)
   assert_eq(stream.funded_chunk_bytes, 0)
   assert_eq(stream.emitted_bytes, 0L)
   assert_eq(stream.rows.row_count(), 0L)
   assert_eq(stream.pending_offset, 0)
   stream.chunk_construction = Some(_ => Ok(()))
-  assert_eq(stream.next(64).unwrap().bytes, b"{\"n\":0}\n{\"n\":1}\n")
+  assert_eq(stream.next_for_test(64).unwrap().bytes, b"{\"n\":0}\n{\"n\":1}\n")
   stream.close().unwrap()
-  assert_true(stream.next(64) is Err(Closed))
+  assert_true(stream.next_for_test(64) is Err(Closed))
   let unmanaged = open_native_delivery_for_test(
     store,
     info.material_generation_cid,
@@ -218,7 +218,7 @@ test "native delivery refuses construction before advancing and leaves unmanaged
     1024L,
   ).unwrap()
   assert_true(unmanaged.chunk_construction is None)
-  assert_eq(unmanaged.next(64).unwrap().bytes, b"{\"n\":0}\n")
+  assert_eq(unmanaged.next_for_test(64).unwrap().bytes, b"{\"n\":0}\n")
   unmanaged.close().unwrap()
   let retired = open_native_delivery_for_test(
     store,
@@ -235,7 +235,7 @@ test "native delivery refuses construction before advancing and leaves unmanaged
     retired.close().unwrap()
     Ok(())
   })
-  assert_true(retired.next(64) is Err(Closed))
+  assert_true(retired.next_for_test(64) is Err(Closed))
   assert_eq(retired.funded_chunk_bytes, 0)
   assert_eq(retired.rows.row_count(), 0L)
   store.reclaim_payload(info.material_generation_cid).unwrap()

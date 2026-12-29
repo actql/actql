@@ -108,12 +108,6 @@ type PayloadCleanupOwner
 type PayloadReader
 
 ///|
-type PayloadDelivery
-
-///|
-type ConfirmedPayloadDelivery
-
-///|
 type ResultDelivery
 
 ///|
@@ -307,57 +301,6 @@ pub fn Store::open_saved_result_material(
   _limits : @publication.CommittedPublicationLimits,
   _max_delivery_bytes : Int64,
 ) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn PayloadDelivery::next(
-  _self : PayloadDelivery,
-  _max_bytes : Int32,
-) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn PayloadDelivery::finish(
-  _self : PayloadDelivery,
-) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn PayloadDelivery::close(
-  _self : PayloadDelivery,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn ConfirmedPayloadDelivery::next(
-  _self : ConfirmedPayloadDelivery,
-  _max_bytes : Int32,
-) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn ConfirmedPayloadDelivery::confirm_chunk(
-  _self : ConfirmedPayloadDelivery,
-) -> Result[Int64, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn ConfirmedPayloadDelivery::confirm_sink_finished(
-  _self : ConfirmedPayloadDelivery,
-) -> Result[NativePublicationDeliverySummary, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn ConfirmedPayloadDelivery::close(
-  _self : ConfirmedPayloadDelivery,
-) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
