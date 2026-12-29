@@ -2719,6 +2719,16 @@ test "final Receipt codec extent is independent of its already captured computat
     prepared_capture=Some(prepared),
   ).unwrap()
   assert_eq(@run_publication.publication_contract_json(issued), final_wire)
+  let (computation_bytes, computation_nodes, computation_depth) = @run_publication.publication_contract_wire_usage(
+    chain.receipt,
+  ).unwrap()
+  // Three new CID fields add exactly 293 ASCII bytes and three nodes. Their
+  // context is already captured, so the final codec has no deeper value.
+  assert_eq(
+    @run_publication.publication_contract_wire_usage(issued),
+    Some((computation_bytes + 293, computation_nodes + 3, computation_depth)),
+  )
+  assert_eq(@utf8.encode(final_wire).length(), computation_bytes + 293)
   assert_true(
     @run_publication.admit_effectful_final_run_evidence_chain(
       chain.run,
@@ -2774,4 +2784,64 @@ test "final Receipt codec extent is independent of its already captured computat
     )
     is Err(References(FinalReceipt(_))),
   )
+}
+
+///|
+test "final Effectful Receipt preserves exact Set and member codec bounds and their roles" {
+  let chain = captured_run_test_chain()
+  let captured = final_test_captured(chain)
+  let preview = final_test_preview(chain)
+  let (set_wire, members, _) = final_test_receipts(preview)
+  let member_wire = members[0]
+  for
+    (kind, wire, nodes, depth) in [
+      ("effect_set_apply_receipt", set_wire, 13, 3),
+      ("effect_apply_receipt", member_wire, 8, 2),
+    ] {
+    let bytes = @utf8.encode(wire).length()
+    let receipt = @run_publication.admit_publication_contract(
+      kind, wire, bytes, nodes, depth,
+    ).unwrap()
+    assert_eq(
+      @run_publication.publication_contract_wire_usage(receipt),
+      Some((bytes, nodes, depth)),
+    )
+    for
+      (limited_bytes, limited_nodes, limited_depth) in [
+        (bytes - 1, nodes, depth),
+        (bytes, nodes - 1, depth),
+        (bytes, nodes, depth - 1),
+      ] {
+      assert_true(
+        @run_publication.admit_publication_contract(
+          kind, wire, limited_bytes, limited_nodes, limited_depth,
+        )
+        is Err(_),
+      )
+    }
+  }
+  let issue = (set, members) => {
+    @run_publication.issue_effectful_final_run_receipt(
+      chain.run,
+      chain.receipt,
+      captured,
+      preview,
+      set,
+      members,
+      65536,
+      4096,
+      32,
+    )
+  }
+  assert_true(issue(set_wire, members) is Ok(_))
+  for
+    (set, members) in [
+      (set_wire, []),
+      (set_wire, [""]),
+      (set_wire, ["\"unterminated"]),
+      (member_wire, [set_wire]),
+      ("", members),
+    ] {
+    assert_true(issue(set, members) is Err(_))
+  }
 }

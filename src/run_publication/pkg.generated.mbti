@@ -738,8 +738,6 @@ pub fn effectful_final_run_evidence_receipt(EffectfulFinalRunEvidence) -> Public
 
 pub fn effectful_final_run_evidence_reconciliation_state(EffectfulFinalRunEvidence, String, Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
-pub fn effectful_publication_construction_inventory(Bool, Array[PublicationContract], Array[String], Int32, Int32, Int32, prepared? : PreparedCapturedEffectRun?, work? : ((Int32) -> Bool)?) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
-
 pub fn emit_bound_model_scope_originals(BoundModelInvocationScope, String, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_content_serialization_options(ContentSerializationProfile, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
@@ -1609,8 +1607,6 @@ pub fn[E] retain_publication_store_materials(Int32, (Int32) -> Result[Publicatio
 pub fn retained_effectful_computation_result_at(RetainedEffectfulComputation, Int32) -> CapturedResultSnapshot?
 
 pub fn retained_effectful_computation_result_count(RetainedEffectfulComputation) -> Int32
-
-pub fn retained_effectful_final_issuance_inventory(RetainedEffectfulComputation, String, Array[String], Int32, Int32, Int32) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn run_definition_compiled_plan_cid(PublicationContract) -> String?
 
