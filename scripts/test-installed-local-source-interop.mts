@@ -76,6 +76,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-listing-capacity' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
+    selection === '--adopted-dependent-model-recovery' ||
     selection === '--project-request-lookup' || selection === '--project-file-cancel-read-race' || selection === '--project-csv-bindings' ||
     selection === '--project-model-approval' || selection === '--joined-https-model-lease' ||
     selection === '--saved-result-read-geometry' || selection === '--local-file-predicates'),
@@ -4460,6 +4461,15 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', scenario: 'allow
     : `Installed ${mode} joined Model published both provider replies and reread the Run without a resend`);
 }
 
+async function checkAdoptedDependentModelRecovery() {
+  const cases: PromiseSettledResult<void>[] = [];
+  for (const scenario of ['dependent-allow', 'dependent-approval'] as const) {
+    cases.push(...await Promise.allSettled([checkJoinedModelClient('local', scenario),
+      checkJoinedModelClient('remote', scenario)]));
+  }
+  return cases;
+}
+
 function checkAdoptedDependentModelReplyLoss() {
   return Promise.allSettled([checkJoinedModelClient('local', 'reply-loss'),
     checkJoinedModelClient('remote', 'reply-loss')]);
@@ -5499,10 +5509,7 @@ async function checkInstalledSourceInterop() {
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local', 'approval'), checkJoinedModelClient('remote', 'approval')]));
-  for (const scenario of ['dependent-allow', 'dependent-approval'] as const) {
-    checks.push(...await Promise.allSettled([checkJoinedModelClient('local', scenario),
-      checkJoinedModelClient('remote', scenario)]));
-  }
+  checks.push(...await checkAdoptedDependentModelRecovery());
   checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([checkProjectModelApproval()]));
   checks.push(...await Promise.allSettled([checkHttpsModelResumeAuthority()]));
@@ -5631,6 +5638,10 @@ try {
     await checkProjectFileCancelReadRace();
   } else if (selection === '--project-request-lookup') {
     await checkProjectRequestLookup();
+  } else if (selection === '--adopted-dependent-model-recovery') {
+    const cases = await checkAdoptedDependentModelRecovery();
+    const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    if (failures.length > 0) throw new AggregateError(failures, 'Adopted dependent Model recovery checks failed');
   } else if (selection === '--adopted-dependent-model-reply-loss') {
     const cases = await checkAdoptedDependentModelReplyLoss();
     const failures = cases.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
