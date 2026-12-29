@@ -107,6 +107,11 @@ test('initial failure reads the saved Run and only bounded categories of phase c
         privateBody: 'private-run-body'})));
     db.prepare("INSERT INTO actql_records VALUES ('captured_content', 'capture', 1, ?)")
       .run(Buffer.from('private-captured-content'));
+    db.prepare("INSERT INTO actql_records VALUES ('client_submitted_intents', 'submission', 2, ?)")
+      .run(Buffer.from(JSON.stringify({run_state_original: JSON.stringify({state: JSON.stringify({
+        run_id: runId, status: 'failed', control: {physical_stop: 'confirmed', revision: 7},
+        result_available: false, terminal_error: {message: 'private-terminal-text'},
+      })})})));
     db.prepare("INSERT INTO actql_records VALUES ('private-namespace', 'secret', 2, ?)")
       .run(Buffer.from('private-foreign-body'));
   } finally {db.close();}
@@ -114,6 +119,8 @@ test('initial failure reads the saved Run and only bounded categories of phase c
   const saved = observeProjectFileStoreInitialRecords(root);
   assert(saved.available);
   assert.equal(saved.runId, runId);
+  assert.deepEqual(saved.saved, {status: 'failed', stop: 'confirmed',
+    controlRevision: 7, resultAvailable: false});
   assert.deepEqual(saved.counts.find(row => row.namespace === 'client_runs'),
     {namespace: 'client_runs', records: 1, revision: 7});
   assert.deepEqual(saved.counts.find(row => row.namespace === 'captured_content'),
