@@ -153,14 +153,19 @@ test "Operator adoption keeps registered Task policy originals separate from por
 }
 
 ///|
-test "one submitted Model Program selects the adopted route before dispatch and operator recovery" {
+fn risk_operator_settings_original() -> String {
   let (portable, configure) = model_operator_settings_fixture()
-  let original = configure(
+  configure(
     portable.replace(
       old="model-task:portable.v1",
       new="model-task:risk-score.v1",
     ),
   )
+}
+
+///|
+test "one submitted Model Program selects the adopted route before dispatch and operator recovery" {
+  let original = risk_operator_settings_original()
   let installed = fn() raise {
     admit_native_local_operator_settings(
       native_local_operator_settings_cursor(None, original),
@@ -283,4 +288,65 @@ test "one submitted Model Program selects the adopted route before dispatch and 
       }
     }
   }
+}
+
+///|
+#cfg(target="js")
+test "no approval loan cannot bypass conflicting HTTP and Mock Effect registrations" {
+  let original = risk_operator_settings_original()
+  let installed = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, original),
+  ).model_http_installations.unwrap()
+  let (first, calls) = native_file_effect_model_demand_fixture(2)
+  guard first._retained_models[0].provider is MockModel(profile, _) else {
+    fail("expected the original Mock provider")
+  }
+  let registrations = native_local_model_registrations(
+    Some((Some(profile), ["model-task:risk-score.v1"])),
+    installed[:],
+  )
+  let (environment, _) = file_model_program(2, @local.Effect)
+  let inputs : NativeRegisteredEffectInputs = {
+    prepared: first.materials.prepared,
+    project_selection: None,
+    sites: None,
+    protocols: None,
+    direct: None,
+    ordered: [],
+  }
+  let (path, sources, originals) = funded_adoption_settings_fixture(
+    environment_bytes=2,
+    inventory_bytes=256,
+  )
+  with_funded_adoption_settings(path, sources, true, (journal, issue) => {
+    check_funded_adoption_settings_read(journal, issue, originals)
+    // Both submission ports check the route before requesting approval.
+    // Even observing no HTTP loan for the Mock work cannot grant a route.
+    let loan = journal
+      .with_original_read(_ => {
+        journal.submitted_effect_model_approval_in_original_read(
+          environment,
+          first,
+          Some(inputs),
+          None,
+        )
+      })
+      .unwrap()
+    assert_true(loan is Ok(None))
+    let count = @host.prepared_client_effect_infer_count(inputs.prepared)
+    assert_eq(count, Some(2))
+    guard registrations.effect_route(count)
+      is Err(ModelRegistrationConflict as refusal) else {
+      fail("expected the original registration conflict")
+    }
+    assert_eq(
+      refusal.submission_refusal(),
+      Some(("ClientProgramUnsupported", "implementation_limit")),
+    )
+    assert_true(
+      registrations.resume_http(@local.Effect)
+      is Err(SavedModelGraphUnavailable),
+    )
+    assert_eq(calls.val, 0)
+  })
 }
