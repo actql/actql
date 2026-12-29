@@ -315,9 +315,42 @@ fn native_effect_mutation_extents(
     is Ok([fixed, per_row, logical, write, row_controls, _, target, metadata]) &&
     installed_effect_command_workspace(sizing.secret_bytes, command)
     is Some(command_workspace) &&
-    @execution.add_execution_capacity(write, command_workspace) is Some(write) &&
-    @execution.add_execution_capacity(target, command_workspace) is Some(target) &&
-    @execution.add_execution_capacity(metadata, command_workspace)
+    registered_mutation_target_preparation_capacity(
+      target,
+      if target_checks > 0 {
+        Some(recipe.target)
+      } else {
+        None
+      },
+    )
+    is Some((target_receive, target_projection)) &&
+    registered_mutation_command_capacity(
+      write, mutation_response, 0L, command_workspace, sizing,
+    )
+    is Some(write) &&
+    registered_mutation_command_capacity(
+      target,
+      target_response,
+      if target_checks > 0 {
+        recipe.target.execution_bytes - recipe.target.retained_bytes
+      } else {
+        0L
+      },
+      command_workspace,
+      sizing,
+    )
+    is Some(target) &&
+    registered_mutation_command_capacity(
+      target_receive, target_response, 0L, command_workspace, sizing,
+    )
+    is Some(target_receive) &&
+    registered_mutation_command_capacity(
+      metadata,
+      metadata_response,
+      metadata_peak - metadata_retained,
+      command_workspace,
+      sizing,
+    )
     is Some(metadata) &&
     @local.prepare_installed_effect_host_input_capture_recipe_extent(
       mutation_operation,
@@ -344,17 +377,6 @@ fn native_effect_mutation_extents(
     is Ok(mutation) else {
     return None
   }
-  guard registered_mutation_target_preparation_capacity(
-      target,
-      if target_checks > 0 {
-        Some(recipe.target)
-      } else {
-        None
-      },
-    )
-    is Some((target_receive, target_projection)) else {
-    return None
-  }
   Some({
     recovery,
     logical_request,
@@ -370,6 +392,57 @@ fn native_effect_mutation_extents(
       Int32::max(metadata_response, target_response),
     ),
   })
+}
+
+///|
+/// Registered transports await the command's returned output and finish the
+/// original connection checks before constructing the HTTP receiver. The
+/// original request and Grant/control reservations stay live in both stages.
+/// Keep the secret and all other physical backing in the command stage, plus
+/// the original response and its projector in the following stage. Hold the
+/// resulting peak on the same occurrence until ordinary cleanup.
+fn registered_mutation_command_capacity(
+  physical : @execution.ExecutionCapacity,
+  response_bytes : Int32,
+  projection_workspace : Int64,
+  command : @execution.ExecutionCapacity,
+  sizing : NativeSavedCreateTransportSizing,
+) -> @execution.ExecutionCapacity? {
+  if command.execution_bytes == 0L {
+    return Some(physical)
+  }
+  guard @execution.add_execution_capacity(physical, command)
+    is Some(simultaneous) else {
+    return None
+  }
+  guard command.retained_bytes == 0L &&
+    projection_workspace >= 0L &&
+    @local.installed_effect_http_response_construction_capacity(
+      response_bytes,
+      sizing.response_header_bytes,
+      response_read_quantum=sizing.response_read_quantum,
+    )
+    is Some(receive) &&
+    physical.retained_bytes >= receive.retained_bytes &&
+    physical.execution_bytes >= receive.execution_bytes else {
+    return Some(simultaneous)
+  }
+  let before_receive = physical.execution_bytes - receive.execution_bytes
+  guard before_receive >= projection_workspace else {
+    return Some(simultaneous)
+  }
+  let coheld = before_receive - projection_workspace
+  guard coheld >= physical.retained_bytes - receive.retained_bytes &&
+    @execution.checked_preparation_add_product(
+      coheld,
+      command.execution_bytes,
+      1L,
+    )
+    is Some(peak) &&
+    @execution.execution_capacity(0L, peak) is Some(credential) else {
+    return Some(simultaneous)
+  }
+  @execution.preparation_sequence_capacity([credential, physical])
 }
 
 ///|
