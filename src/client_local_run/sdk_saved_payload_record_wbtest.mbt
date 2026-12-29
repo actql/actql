@@ -53,34 +53,41 @@ test "saved SDK Sealed record restores exact original request and committed bind
     65536,
     read,
   ).unwrap()
-  let read_material = fixture.owner
-    .observed_result_read_materials(fixture.view, "answer", 8)
-    .unwrap().read
-  let node = read_node_values_sdk_payload_original(
+  let transport_extent = @payload.publication_payload_record_transport_bytes
+  let restored_at_transport_limit = observe_local_sdk_saved_payload_original(
+    source,
+    fixture.account,
     fixture.owner,
     fixture.view,
-    read_material,
+    "answer",
+    key,
+    transport_extent,
     read,
   ).unwrap()
   let payload_namespace = @payload.PUBLICATION_PAYLOAD_NAMESPACE
   let allocation_namespace = @payload.publication_payload_allocation_namespace()
-  let node_extent = @payload.publication_payload_record_transport_bytes
   assert_eq(observed, [
     (payload_namespace, 65536),
     (allocation_namespace, 65536),
-    (payload_namespace, node_extent),
-    (allocation_namespace, node_extent),
+    (payload_namespace, transport_extent),
+    (allocation_namespace, transport_extent),
   ])
   assert_eq(
     @payload.publication_payload_record_durable_json(restored.record).unwrap(),
     wire,
   )
-  assert_eq(restored.sealed_row.body, node.sealed_row.body)
-  assert_eq(restored.allocation_row.body, node.allocation_row.body)
-  assert_eq(restored.directory, directory)
-  assert_eq(node.directory, restored.directory)
   assert_eq(
-    @publication.publication_contract_json(node.binding),
+    restored.sealed_row.body,
+    restored_at_transport_limit.sealed_row.body,
+  )
+  assert_eq(
+    restored.allocation_row.body,
+    restored_at_transport_limit.allocation_row.body,
+  )
+  assert_eq(restored.directory, directory)
+  assert_eq(restored_at_transport_limit.directory, restored.directory)
+  assert_eq(
+    @publication.publication_contract_json(restored_at_transport_limit.binding),
     @publication.publication_contract_json(restored.binding),
   )
   assert_true(

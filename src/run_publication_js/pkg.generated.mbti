@@ -7,15 +7,11 @@ import {
 }
 
 // Values
-pub fn bind_journal_read_funding_js((Bool, String, Int32, Int64, Int32, Int32) -> Bool, (Double) -> Unit, (Int32, Int32, Int32) -> Bool, (Double) -> Unit) -> JsJournalReadFunding
-
 pub fn drive_authorized_result_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
 
 pub fn drive_result_delivery_js(JsResultDeliveryIO) -> @js_async.Promise[JsResultDeliveryRowReply]
 
 pub fn feed_durable_result_row_frames(@run_publication.DurableResultRowFrames, Bytes) -> Result[JsDurableResultRows, @run_publication.DurableResultRowFrameIssue]
-
-pub fn journal_read_nonnegative_word64(Double, Double) -> Int64?
 
 pub async fn[T] observe_js_operation(() -> @js_async.Promise[T]) -> Result[T, JsDeliveryValue] noraise
 
@@ -41,9 +37,6 @@ type JsDurableResultRows
 pub type JsHostCleanup
 
 #external
-pub type JsJournalReadFunding
-
-#external
 pub type JsRelationSampleJournalPorts
 
 #external
@@ -65,6 +58,5 @@ pub type JsResultDeliverySinkProgress
 pub type JsResultDeliverySinkReport
 
 // Type aliases
-pub type JsJournalReserveDecode = (Bool, String, Int32, Int64, Int32, Int32) -> Bool
 
 // Traits
