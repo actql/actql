@@ -376,40 +376,47 @@ export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
   }
   const cold = await readNativeOrder('ordered-source-cli', 1, expected);
   await readNativeOrder('ordered-full-cli', 0, full);
+  const failures: Error[] = [];
   for (const [nonce, mutation] of [
     ['off-slice-infinity', "UPDATE records SET amount = '-Infinity'::DOUBLE WHERE id = 125"],
     ['off-slice-duplicate', 'UPDATE records SET amount = -26, id = 124 WHERE id = 125'],
-    ['over-limit', 'UPDATE records SET id = 125 WHERE id = 124 AND amount = -26'],
+    ['over-limit', 'INSERT INTO records SELECT i + 500, -i, ' + extraLiterals + ' FROM range(1000) t(i)'],
   ] as const) {
-    const instance = await duckdb.DuckDBInstance.create(adoptedDatabase);
     try {
-      const connection = await instance.connect();
+      const instance = await duckdb.DuckDBInstance.create(adoptedDatabase);
       try {
-        await connection.run(mutation);
-        if (nonce === 'over-limit') {
-          await connection.run('INSERT INTO records SELECT i + 500, -i, ' + extraLiterals + ' FROM range(1000) t(i)');
-        }
-      } finally { connection.closeSync(); }
-    } finally { instance.closeSync(); }
-    const probe = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
-    try {
-      const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+        const connection = await instance.connect();
+        try {
+          // Restore the one fixture row independently of the previous check's result.
+          await connection.run('UPDATE records SET id = 125, amount = -26 WHERE id = 125 OR (id = 124 AND amount = -26)');
+          await connection.run(mutation);
+        } finally { connection.closeSync(); }
+      } finally { instance.closeSync(); }
+      const probe = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
       try {
-        const submissionRef = client.newSubmission({nonce});
-        const run = await client.startSource(JSON.stringify(program(false)), {format: 'json', submissionRef});
-        const failed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
-        assert.equal(failed.status, 'failed');
-        assert.equal(failed.result_available, false);
-        assert.equal(failed.control?.physical_stop, 'confirmed');
-        assert.equal(failed.terminal_error?.code,
-          nonce === 'over-limit' ? 'ACTQL_E_SOURCE_ROW_LIMIT' : 'ACTQL_E_SOURCE_READ_UNAVAILABLE', nonce);
-        const commands = probe.snapshot().sourceReadCommands;
-        assert.equal(commands.length, 2);
-        assert.equal(commands[0].session, commands[1].session);
-        assert.match(commands[1].sql!, /count\(DISTINCT "id"\)/iu);
-        assert.doesNotMatch(commands[1].sql!, /ORDER BY/iu);
-      } finally { await client.close(); }
-    } finally { probe.restore(); }
+        const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+        try {
+          const submissionRef = client.newSubmission({nonce});
+          const run = await client.startSource(JSON.stringify(program(false)), {format: 'json', submissionRef});
+          const failed = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+          assert.equal(failed.status, 'failed');
+          assert.equal(failed.result_available, false);
+          assert.equal(failed.control?.physical_stop, 'confirmed');
+          assert.equal(failed.terminal_error?.code,
+            nonce === 'over-limit' ? 'ACTQL_E_SOURCE_ROW_LIMIT' : 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
+          const commands = probe.snapshot().sourceReadCommands;
+          assert.equal(commands.length, 2);
+          assert.equal(commands[0].session, commands[1].session);
+          assert.match(commands[1].sql!, /count\(DISTINCT "id"\)/iu);
+          assert.doesNotMatch(commands[1].sql!, /ORDER BY/iu);
+          console.log(JSON.stringify({duckdbOrderedSourceRefusal: nonce, code: failed.terminal_error?.code,
+            physicalStop: failed.control?.physical_stop, statements: commands.length}));
+        } finally { await client.close(); }
+      } finally { probe.restore(); }
+    } catch (cause) {
+      failures.push(new Error(nonce, {cause}));
+    }
   }
+  if (failures.length) throw new AggregateError(failures, 'Installed DuckDB ordered Source refusals failed');
   return {duckdbAdoptedOrder: {rows: expected.length, cold}};
 }
