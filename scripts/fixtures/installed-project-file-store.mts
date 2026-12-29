@@ -449,6 +449,9 @@ export async function checkInstalledProjectFileStore(
       assert.equal(observed.available, true, 'The installed SDK failure observer must resolve its original breakpoint');
       if (submitted.state.status === 'failed') {
         assert.equal(typeof observed.closedType, 'string', 'A failed split STORE must record the original closed error');
+        if (observed.closedType === 'NativeLocalDirectFileEffectIssue.Host') {
+          assert.equal(typeof observed.managedIssue, 'string', 'The Host failure must preserve its managed child');
+        }
       }
     }
   }
