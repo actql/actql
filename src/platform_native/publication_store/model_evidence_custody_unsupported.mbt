@@ -107,20 +107,6 @@ pub fn NativePublicationRead::read_original_wire(
 }
 
 ///|
-pub fn Store::restore_model_evidence_custody(
-  _self : Store,
-  _definition : @publication.PublicationContract,
-  _scope_cid : String,
-  _slot_cid : String,
-  _attempt_cid : String,
-  _original : @publication.RunEvidenceValue,
-  _crypto : @signature.Library,
-  _key : Bytes,
-) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn ModelEvidenceCustody::persist(
   _self : ModelEvidenceCustody,
   capacity_refused~ : () -> Unit = () => (),

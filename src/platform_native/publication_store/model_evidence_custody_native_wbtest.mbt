@@ -500,38 +500,39 @@ test "Native Model evidence preserves ciphertext and quota across reopen and fai
     })
     is Err(Database(@sqlite.NotFound)),
   )
+  let read_outcome = (selected_scope, read_key) => {
+    reopened.with_publication_read(read => {
+      read
+      .model_settlement_restore_construction(
+        definition,
+        selected_scope,
+        slot,
+        attempt,
+        Outcome,
+        semantic_cid,
+      )
+      .bind(selected => read.read_original_wire(selected.0, crypto, read_key))
+    })
+  }
+  assert_eq(read_outcome(scope, key).unwrap(), original_wire)
+  assert_true(
+    read_outcome("sha256:" + "d".repeat(64), key)
+    is Err(Database(@sqlite.NotFound)),
+  )
+  assert_true(
+    read_outcome(scope, Bytes::make(32, 0))
+    is Err(PrivateEvidence(@signature.CipherRejected)),
+  )
+  // The original writer input remains separately available to the owning
+  // cleanup path. Reading the settled outcome does not construct a writer.
   let restored = reopened
-    .restore_model_evidence_custody(
+    .prepare_model_evidence_custody(
       definition, scope, slot, attempt, original, crypto, key,
     )
     .unwrap()
   assert_eq(
     @publication.run_evidence_value_identity(restored.confirm().unwrap()),
-    @publication.run_evidence_value_identity(original),
-  )
-  assert_true(
-    reopened.restore_model_evidence_custody(
-      definition,
-      "sha256:" + "d".repeat(64),
-      slot,
-      attempt,
-      original,
-      crypto,
-      key,
-    )
-    is Err(Database(@sqlite.NotFound)),
-  )
-  assert_true(
-    reopened.restore_model_evidence_custody(
-      definition,
-      scope,
-      slot,
-      attempt,
-      original,
-      crypto,
-      Bytes::make(32, 0),
-    )
-    is Err(PrivateEvidence(@signature.CipherRejected)),
+    semantic_cid,
   )
   // A conflicting admitted outcome cannot replace or retire the old one.
   let conflicting = reopened
@@ -586,7 +587,7 @@ test "Native Model evidence preserves ciphertext and quota across reopen and fai
   reopened.close().unwrap() |> ignore
   let final_store = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   let pending = final_store
-    .restore_model_evidence_custody(
+    .prepare_model_evidence_custody(
       definition, scope, slot, attempt, original, crypto, key,
     )
     .unwrap()

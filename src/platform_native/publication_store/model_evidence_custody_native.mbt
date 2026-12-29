@@ -656,31 +656,6 @@ fn Store::read_original_model_evidence_wire(
 }
 
 ///|
-/// Restore only this exact existing cell. Missing evidence is never inserted,
-/// treated as unsent, or replaced by a newly encrypted response.
-pub fn Store::restore_model_evidence_custody(
-  self : Store,
-  definition : @publication.PublicationContract,
-  scope_cid : String,
-  slot_cid : String,
-  attempt_cid : String,
-  original : @publication.RunEvidenceValue,
-  crypto : @signature.Library,
-  key : Bytes,
-) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
-    let custody = match
-      self.prepare_model_evidence_custody_in_scope(
-        definition, scope_cid, slot_cid, attempt_cid, original, crypto, key,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    custody.private_custody.read(store_read, model_files=true).map(_ => custody)
-  })
-}
-
-///|
 pub fn ModelEvidenceCustody::persist(
   self : ModelEvidenceCustody,
   capacity_refused~ : () -> Unit = () => (),

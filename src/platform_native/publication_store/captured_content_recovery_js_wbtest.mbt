@@ -1677,32 +1677,47 @@ test "Model evidence capacity keeps original files through reopen and owning cle
               cid,
             )
           } else {
-            let custody = store
-              .restore_model_evidence_custody(
-                definition, scope, slot, attempt, leaf, crypto, key,
-              )
-              .unwrap()
-            let wire = store
-              .with_publication_read(read => {
+            let read_leaf = (selected_scope, read_key) => {
+              store.with_publication_read(read => {
                 read
                 .model_settlement_restore_construction(
                   definition,
-                  scope,
+                  selected_scope,
                   slot,
                   attempt,
                   Outcome,
                   cid,
                 )
-                .bind(model => read.read_original_wire(model.0, crypto, key))
+                .bind(model => {
+                  read.read_original_wire(model.0, crypto, read_key)
+                })
               })
-              .unwrap()
+            }
+            let wire = read_leaf(scope, key).unwrap()
+            if index == sibling_index {
+              assert_true(
+                read_leaf(captured_recovery_cid("foreign capacity scope"), key)
+                is Err(Database(@sqlite.NotFound)),
+              )
+              assert_true(
+                read_leaf(scope, Bytes::make(32, 0))
+                is Err(PrivateEvidence(@signature.CipherRejected)),
+              )
+            }
             let observed = @publication.admit_run_evidence_value(
               kind, wire, 16384, 256, 8,
             ).unwrap()
             assert_true(cids.contains(cid))
             assert_eq(@publication.run_evidence_value_identity(observed), cid)
             assert_eq(wire, @publication.run_evidence_value_json(leaf))
-            reopened.push(custody)
+            // The fixture keeps the original writer input for owning cleanup.
+            reopened.push(
+              store
+              .prepare_model_evidence_custody(
+                definition, scope, slot, attempt, leaf, crypto, key,
+              )
+              .unwrap(),
+            )
           }
         }
         let count = max_objects.to_int64()
@@ -1719,9 +1734,16 @@ test "Model evidence capacity keeps original files through reopen and owning cle
             excess.persist() is Err(Database(@sqlite.CapacityExceeded)),
           )
           assert_true(
-            store.restore_model_evidence_custody(
-              definition, scope, slot, attempt, leaf, crypto, key,
-            )
+            store.with_publication_read(read => {
+              read.model_settlement_restore_construction(
+                definition,
+                scope,
+                slot,
+                attempt,
+                Outcome,
+                @publication.run_evidence_value_identity(leaf),
+              )
+            })
             is Err(Database(@sqlite.NotFound)),
           )
           assert_eq(model_evidence_capacity_census(store, count), full)
