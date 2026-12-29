@@ -955,44 +955,51 @@ pub fn[I] request_model_recovery_direct_occurrences(
 }
 
 ///|
-/// Lend the same mixed Model bindings at the saved Run's recovery frontier.
-pub fn[I] bind_request_model_recovery_source_routes(
+/// Rebuild only the checked acquisition plan. A missing selection stays
+/// distinct from a refusal to fund its bindings on the original Request.
+pub fn[I] request_model_recovery_source_routes(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
+  prepared : @publication_host.PreparedClientProgram,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
-  routes : Array[@sourceviews.SourceAcquisitionRoute],
-) -> @publication_host.ClientDirectAcquisitionOccurrences raise ClientRequestProgramPlanIssue {
-  let failure = Ref(None)
-  match
-    @publication_host.bind_client_direct_model_source_routes(
-      occurrences,
-      routes,
-      count => {
-        match
-          reserve_request_model_recovery_construction(
-            owner,
-            input,
-            request,
-            definition,
-            () => {
-              model_source_binding_bytes(count).bind(bytes => {
-                @execution.execution_capacity(bytes, bytes)
-              })
-            },
-          ) {
-          Ok(_) => true
-          Err(issue) => {
-            failure.val = Some(issue)
-            false
-          }
-        }
-      },
-    ) {
-    Ok(value) => value
-    Err(_) => raise Preparation(failure.val.unwrap_or(ForeignOriginal))
+  select_whole : (String, String) -> Bool,
+) -> (
+  @publication_host.ClientDirectAcquisitionOccurrences,
+  Array[@sourceviews.SourceAcquisitionRoute],
+  Bool,
+)? raise ClientRequestProgramPlanIssue {
+  // The saved capture read may have called the Host since occurrence selection.
+  guard request_model_recovery_ledger(owner, input, request, definition)
+    is Ok(_) else {
+    return None
   }
+  let routes = collect_request_source_routes(
+    prepared,
+    request,
+    occurrences,
+    Some(select_whole),
+    _ => (),
+    route => Some(route),
+  ) catch {
+    _ => return None
+  }
+  let count = model_source_query_count(routes)
+  let direct = bind_request_model_source_routes(occurrences, routes, count, bytes => {
+    match
+      reserve_request_model_recovery_construction(
+        owner,
+        input,
+        request,
+        definition,
+        () => @execution.execution_capacity(bytes, bytes),
+      ) {
+      Ok(_) => ()
+      Err(issue) => raise Preparation(issue)
+    }
+  })
+  Some((direct, routes, count > 0))
 }
 
 ///|

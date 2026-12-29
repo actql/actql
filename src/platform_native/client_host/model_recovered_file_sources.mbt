@@ -436,39 +436,24 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     Err(issue) => return Err(issue)
   }
   guard bodies.length() == count else { return Err(RecoveredFileSelection) }
-  let originals = Array(capacity=count)
-  let select_whole = (reference, cid) => {
-    source.0.requires_whole_input(reference, cid)
+  let routes = @local.request_model_recovery_source_routes(
+    parent,
+    input,
+    request,
+    definition,
+    program,
+    occurrences,
+    (reference, cid) => source.0.requires_whole_input(reference, cid),
+  ) catch {
+    issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
-  for index in 0..<count {
-    let route = @local.select_request_source_input_at(
-      program,
-      request,
-      occurrences,
-      index,
-      select_whole=Some(select_whole),
-    ) catch {
-      _ => return Err(RecoveredFileSelection)
-    }
-    originals.push(route)
-  }
-  let query_count = originals
-    .iter()
-    .filter(route => route is @sourceviews.QueryRoute(_))
-    .count()
-  let occurrences = if query_count > 0 && query_count < count {
-    @local.bind_request_model_recovery_source_routes(
-      parent, input, request, definition, occurrences, originals,
-    ) catch {
-      issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
-    }
-  } else {
-    occurrences
+  guard routes is Some((occurrences, originals, has_query)) else {
+    return Err(RecoveredFileSelection)
   }
   let selected : Result[
     (NativeLocalManagedFileSources, @local.ClientInstalledCapturePlanSources),
     NativeRecoveredWholeModelFileIssue,
-  ] = if query_count > 0 {
+  ] = if has_query {
     guard query_contracts is Some((query, evidence)) else {
       return Err(RecoveredFilePreparation(MissingQueryContracts))
     }

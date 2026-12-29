@@ -1,25 +1,7 @@
 ///|
 /// Select the source at the original occurrence position. The retained
 /// occurrence inventory belongs to this exact prepared program.
-pub fn select_request_source_input_at(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
-  position : Int32,
-  select_whole~ : ((String, String) -> Bool)? = None,
-) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
-  select_prepared_request_source_input_at(
-    prepared,
-    request,
-    occurrences,
-    position,
-    select_whole,
-    _ => (),
-  )
-}
-
-///|
-fn select_prepared_request_source_input_at(
+fn select_request_source_input_at(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
@@ -167,7 +149,6 @@ fn[I, Route] reserve_request_source_routes(
     raise Preparation(Policy)
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
-  let sources : Array[Route] = []
   let mut query_backed = select_query
   let fund_selection = fn(whole_model) raise ClientRequestProgramPlanIssue {
     if query_if_unforced && !whole_model && !query_backed {
@@ -189,13 +170,73 @@ fn[I, Route] reserve_request_source_routes(
       query_backed = true
     }
   }
+  let sources = collect_request_source_routes(
+    prepared, request, direct, select_whole, fund_selection, retain,
+  )
+  (direct, sources)
+}
+
+///|
+/// Visit checked occurrences in their original order, including uncaptured
+/// supply ports. The owner funds construction before each checked selection.
+fn[Route] collect_request_source_routes(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  select_whole : ((String, String) -> Bool)?,
+  before_selection : (Bool) -> Unit raise ClientRequestProgramPlanIssue,
+  retain : (@sourceviews.SourceAcquisitionRoute) -> Route? raise ClientRequestProgramPlanIssue,
+) -> Array[Route] raise ClientRequestProgramPlanIssue {
+  let count = @publication_host.client_direct_acquisition_occurrence_count(
+    direct,
+  )
+  let sources = []
   for index in 0..<count {
-    let route = select_prepared_request_source_input_at(
-      prepared, request, direct, index, select_whole, fund_selection,
+    let route = select_request_source_input_at(
+      prepared, request, direct, index, select_whole, before_selection,
     )
     if retain(route) is Some(original) {
       sources.push(original)
     }
   }
-  (direct, sources)
+  sources
+}
+
+///|
+fn model_source_query_count(
+  routes : Array[@sourceviews.SourceAcquisitionRoute],
+) -> Int32 {
+  routes.iter().filter(route => route is @sourceviews.QueryRoute(_)).count()
+}
+
+///|
+/// Only mixed inventories need a replacement binding vector. Each caller
+/// charges its original Request before the first replacement is constructed.
+fn bind_request_model_source_routes(
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  sources : Array[@sourceviews.SourceAcquisitionRoute],
+  queries : Int32,
+  fund : (Int64) -> Unit raise ClientRequestProgramPlanIssue,
+) -> @publication_host.ClientDirectAcquisitionOccurrences raise ClientRequestProgramPlanIssue {
+  if queries == 0 || queries == sources.length() {
+    return direct
+  }
+  let failure : Ref[ClientRequestProgramPlanIssue?] = Ref(None)
+  match
+    @publication_host.bind_client_direct_model_source_routes(direct, sources, count => {
+      guard model_source_binding_bytes(count) is Some(bytes) else {
+        failure.val = Some(Preparation(Policy))
+        return false
+      }
+      fund(bytes) catch {
+        issue => {
+          failure.val = Some(issue)
+          return false
+        }
+      }
+      true
+    }) {
+    Ok(value) => value
+    Err(_) => raise failure.val.unwrap_or(Preparation(ForeignOriginal))
+  }
 }

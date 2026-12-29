@@ -3563,7 +3563,16 @@ fn request_captured_models_original_case(
       @publication_host.client_direct_acquisition_occurrence_count(direct),
     ] {
     assert_true(
-      (Ok(select_request_source_input_at(prepared, request, direct, position)) catch {
+      (Ok(
+        select_request_source_input_at(
+          prepared,
+          request,
+          direct,
+          position,
+          None,
+          _ => (),
+        ),
+      ) catch {
         issue => Err(issue)
       })
       is Err(Preparation(ForeignOriginal)),
@@ -3576,6 +3585,66 @@ fn request_captured_models_original_case(
     let authored = @publication_host.select_client_direct_acquisition_occurrences(
       prepared, 1000000,
     ).unwrap()
+    let saved_input = [191]
+    let saved = begin_request_preparation(
+      request_parent_fixture(saved_input),
+      saved_input,
+      client_local_resource_policy(),
+    ).unwrap()
+    reserve_request_model_recovery_materials(
+      saved,
+      saved_input,
+      request,
+      definition,
+      1,
+      _ => "{}",
+      1,
+    ).unwrap()
+    let original = request_model_recovery_direct_occurrences(
+      saved, saved_input, request, definition, prepared,
+    ).unwrap()
+    selected_positions.val = 0
+    let select = select_whole.unwrap()
+    assert_true(
+      request_model_recovery_source_routes(
+        saved,
+        saved_input.copy(),
+        request,
+        definition,
+        prepared,
+        original,
+        select,
+      )
+      is None,
+    )
+    assert_eq(selected_positions.val, 0)
+    guard request_model_recovery_source_routes(
+        saved, saved_input, request, definition, prepared, original, select,
+      )
+      is Some((restored, restored_routes, true)) else {
+      fail("expected the same mixed bindings on recovery")
+    }
+    assert_eq(selected_positions.val, 2)
+    assert_eq(restored_routes.length(), sources.length())
+    for index, route in restored_routes {
+      assert_eq(route is @sourceviews.WholeInputRoute(_), index == position)
+      assert_eq(
+        selected_installed_source_input_ref(route),
+        selected_installed_source_input_ref(sources[index]),
+      )
+      assert_eq(
+        @publication_host.client_direct_acquisition_binding_at(restored, index),
+        @publication_host.client_direct_acquisition_binding_at(direct, index),
+      )
+      assert_eq(
+        @publication_host.client_direct_acquisition_occurrence_at(
+          restored, index,
+        ),
+        @publication_host.client_direct_acquisition_occurrence_at(direct, index),
+      )
+    }
+    abort_request_preparation_after_cleanup(saved).unwrap()
+    assert_eq(@resources.ledger_usage(saved.ledger).live_reservations, 0)
     let selected_whole = []
     let selected_queries = []
     for index, route in sources {
@@ -3683,7 +3752,14 @@ fn request_captured_models_original_case(
           "each authored source must select a distinct input of the same JOIN task",
         )
       }
-      guard select_request_source_input_at(prepared, request, direct, index)
+      guard select_request_source_input_at(
+          prepared,
+          request,
+          direct,
+          index,
+          None,
+          _ => (),
+        )
         is @sourceviews.WholeInputRoute(original) else {
         fail("recovery must select Whole for the original occurrence")
       }

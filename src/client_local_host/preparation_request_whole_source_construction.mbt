@@ -783,11 +783,8 @@ pub fn[I] reserve_request_model_file_source_inputs(
         is Some(whole_bytes) else {
         return Err(Preparation(Policy))
       }
-      let count = sources
-        .iter()
-        .filter(route => route is @sourceviews.QueryRoute(_))
-        .count()
-        .to_int64()
+      let queries = model_source_query_count(sources)
+      let count = queries.to_int64()
       let bytes = if count == 0L {
         whole_bytes
       } else {
@@ -813,36 +810,10 @@ pub fn[I] reserve_request_model_file_source_inputs(
       reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
         issue => return Err(issue)
       }
-      let (direct, reserve_issue) = if count > 0L &&
-        count < sources.length().to_int64() {
-        let failure : Ref[ClientRequestProgramPlanIssue?] = Ref(None)
-        let bound = @publication_host.bind_client_direct_model_source_routes(
-          direct,
-          sources,
-          count => {
-            guard model_source_binding_bytes(count) is Some(bytes) else {
-              failure.val = Some(Preparation(Policy))
-              return false
-            }
-            reserve_request_domain_graph_construction(
-              owner, input, prepared, bytes,
-            ) catch {
-              issue => {
-                failure.val = Some(issue)
-                return false
-              }
-            }
-            true
-          },
-        )
-        (bound, failure.val)
-      } else {
-        (Ok(direct), None)
-      }
-      let direct = match direct {
-        Ok(value) => value
-        Err(_) =>
-          return Err(reserve_issue.unwrap_or(Preparation(ForeignOriginal)))
+      let direct = bind_request_model_source_routes(direct, sources, queries, bytes => {
+        reserve_request_domain_graph_construction(owner, input, prepared, bytes)
+      }) catch {
+        issue => return Err(issue)
       }
       owner.program_model_direct = Some(direct)
       owner.program_domain_quote = None

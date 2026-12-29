@@ -294,8 +294,6 @@ pub fn bind_program_model_publication_invocation(ClientInstalledManagedRun, @run
 
 pub fn[I] bind_request_computation_policy_subject(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Int32, String?) -> Unit raise ClientRequestTerminalIssue
 
-pub fn[I] bind_request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute]) -> @run_publication_host.ClientDirectAcquisitionOccurrences raise ClientRequestProgramPlanIssue
-
 pub fn borrow_installed_effect_dispatch_preparation(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.PreparationBodyBorrow[ClientInstalledEffectManagedPlan]?, ClientInstalledManagedRunIssue]
 
 pub fn borrow_installed_effect_operation(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Bool, Int32, Int32, String) -> Result[ClientInstalledEffectOperationBorrow, ClientInstalledManagedRunIssue]
@@ -1794,6 +1792,8 @@ pub fn request_model_recovery_material_capacity(String, @decode_core.SubtreeCons
 
 pub fn request_model_recovery_program_capacity(@stage_syntax.ProgramConstructorInventory, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn[I] request_model_recovery_source_routes(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientDirectAcquisitionOccurrences, (String, String) -> Bool) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool)? raise ClientRequestProgramPlanIssue
+
 pub fn[I] request_model_recovery_usage_isolated(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG) -> Bool
 
 pub fn[I] request_native_static_plan_view(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, @run_publication_host.ClientCompilationManifests) -> String raise ClientRequestTerminalIssue
@@ -2055,8 +2055,6 @@ pub fn select_installed_effect_source_input(@run_publication_host.PreparedClient
 pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, Int32, whole_model? : Bool) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
 pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, String) -> Result[(@run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I]), ClientRequestRetainedWholeFileIssue]
-
-pub fn select_request_source_input_at(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, select_whole? : ((String, String) -> Bool)?) -> @sourceview_resolution.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue
 
 pub fn selected_installed_source_input_ref(@sourceview_resolution.SourceAcquisitionRoute) -> String?
 
