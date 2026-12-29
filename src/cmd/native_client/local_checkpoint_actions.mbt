@@ -40,6 +40,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
   let computation : Ref[
     (LocalCommandConfiguration, @local_host.NativeLocalCheckpointSelection)?,
   ] = Ref(None)
+  let waited_effect : Ref[LocalCommandConfiguration?] = Ref(None)
   let reply = self.present_command((_, capture) => {
     let configuration = select(capture)
     let continuation = Ref(None)
@@ -61,11 +62,18 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
         let state = self.continue_registered_effect_in_original_read(
           capture, configuration,
         )
-        if operation == "reconcile" ||
-          (operation == "approve" && child.flags.get("wait").unwrap_or(false)) {
+        let approve_waits = operation == "approve" &&
+          child.flags.get("wait").unwrap_or(false)
+        if operation == "reconcile" || approve_waits {
           self.run_reply = Some(RunJson)
         }
-        PresentedCommand(state)
+        if approve_waits &&
+          state.has_published_manifest() &&
+          state.owner_observation()
+          is Some({ status: @publication.Succeeded, .. }) {
+          waited_effect.val = Some(configuration)
+        }
+        PresentedCommand(state.wire())
       }
       Some(ResumePreparation(selected)) => {
         preparation.val = Some((configuration, selected))
@@ -111,7 +119,79 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
       configuration, selected, input_root, operation, child,
     )
   }
+  if waited_effect.val is Some(configuration) {
+    return self.observe_waited_registered_effect(
+      runtime.unwrap_or_else(() => {
+        stop("LocalCheckpointContinuationUnavailable")
+      }),
+      configuration,
+      input_root,
+      child,
+    )
+  }
   reply
+}
+
+///|
+// A waited approval can observe Results only after its original application
+// and transport return. The same stop acknowledgement also serves cleanup.
+async fn LocalCommandPreparationOriginal::observe_waited_registered_effect(
+  self : Self,
+  runtime : LocalPackagedRuntime,
+  configuration : LocalCommandConfiguration,
+  input_root : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  guard self.registered_effect_stop is Some((_, checkpoint)) else {
+    stop("LocalCheckpointContinuationUnavailable")
+  }
+  command_preparation_result(self.close_run_observation())
+  command_preparation_result(self.close_business_children(None))
+  command_preparation_result(self.close_business_operation())
+  let stopped = command_preparation_result(self.finish_registered_effect_stop())
+  guard stopped is Some(state) else { stop("LocalOriginalRunStateUnavailable") }
+  guard state.has_published_manifest() &&
+    state.owner_observation()
+    is Some(
+      { status: @publication.Succeeded, physical_stop_confirmed: true, .. },
+    ) else {
+    self.reply_outcome = Some(Ok(state.wire()))
+    return state.wire()
+  }
+  command_preparation_result(self.close_publication_entrance())
+  command_preparation_result(self.prepare_run_observation_operation())
+  let failure : Ref[String?] = Ref(None)
+  let selected = match
+    self.status_read_scope((_, capture) => {
+      select_common_status_in_original_read(
+        capture,
+        configuration,
+        input_root,
+        "status",
+        child,
+        failure,
+        admitted_checkpoint=Some(checkpoint),
+      )
+    }) {
+    Ok(selected) => selected
+    Err(issue) => stop(local_common_status_failure(issue, failure.val))
+  }
+  let (sample, _) = self.common_status_sample(
+    configuration,
+    runtime,
+    selected,
+    by_reference=false,
+  )
+  guard self.current_selected_status(selected.authority) else {
+    stop("LocalRunStateReadAuthorizationDenied")
+  }
+  let wire = local_status_cancellation_json(
+    sample.wire,
+    sample.cancellation_requested,
+    journal_only=sample.journal_only,
+  )
+  self.reply_outcome = Some(Ok(wire))
+  wire
 }
 
 ///|

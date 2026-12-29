@@ -43,6 +43,7 @@ fn select_common_status_in_original_read(
   child : @argparse.Matches,
   command_failure : Ref[String?],
   admitted_reference~ : Json? = None,
+  admitted_checkpoint~ : @local_host.NativeLocalCheckpointSelection? = None,
 ) -> Result[LocalCommonStatusSelection, LocalCommonStatusIssue] {
   let settings = configuration.settings
   guard capture.journal_durability() is Some(durability) else {
@@ -107,22 +108,32 @@ fn select_common_status_in_original_read(
         durability,
       })
     }
-    let target = match optional(child, "run-id") {
-      Some(id) => {
-        if id.is_empty() ||
-          optional(child, "ref-file") is Some(_) ||
-          optional(child, "submission-ref-file") is Some(_) {
-          stop("InvalidLocalStatusSelection")
+    let target = match admitted_checkpoint {
+      Some(checkpoint) =>
+        @local_host.ReadSubmissionReference(checkpoint.reference())
+      None =>
+        match optional(child, "run-id") {
+          Some(id) => {
+            if id.is_empty() ||
+              optional(child, "ref-file") is Some(_) ||
+              optional(child, "submission-ref-file") is Some(_) {
+              stop("InvalidLocalStatusSelection")
+            }
+            @local_host.ReadRunId(id)
+          }
+          None => {
+            let submitted = @local_host.admit_native_client_submission_reference(
+              text_file(
+                input_root,
+                required(child, "submission-ref-file"),
+                4096L,
+              ),
+            ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+            local_host_result(capture.check_current_in_original_read())
+            |> ignore
+            @local_host.ReadSubmissionReference(submitted)
+          }
         }
-        @local_host.ReadRunId(id)
-      }
-      None => {
-        let submitted = @local_host.admit_native_client_submission_reference(
-          text_file(input_root, required(child, "submission-ref-file"), 4096L),
-        ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
-        local_host_result(capture.check_current_in_original_read()) |> ignore
-        @local_host.ReadSubmissionReference(submitted)
-      }
     }
     let original = local_host_result(
       capture.select_saved_run_original_in_original_read(authority, target),
@@ -135,7 +146,13 @@ fn select_common_status_in_original_read(
         )
     }
     let reference = local_original_run_reference(original.definition(), scope)
-    if local_status_uses_reference_files(child) {
+    if admitted_checkpoint is Some(checkpoint) {
+      if original.request() != checkpoint.request() ||
+        @publication.publication_contract_identity(original.definition()) !=
+        checkpoint.run_definition_cid() {
+        return Err(@run_host.StatusForeignOriginal)
+      }
+    } else if local_status_uses_reference_files(child) {
       ignore(local_require_same_run_reference(input_root, child, reference))
     }
     guard reference is Object(fields) &&

@@ -3,7 +3,7 @@ async fn LocalCommandPreparationOriginal::continue_registered_effect_in_original
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
-) -> String raise ClientStop {
+) -> @local_host.NativeClientSavedRunState raise ClientStop {
   guard self.run_observation is Some(observation) &&
     observation.saved_effect_answer is Some(saved) &&
     observation.store is Some(store) else {
@@ -18,7 +18,7 @@ async fn LocalCommandPreparationOriginal::continue_registered_effect_in_original
     run_file,
     local_host_result(capture.selected_configuration_in_original_read(run_file)),
   )
-  let state = command_preparation_result(
+  command_preparation_result(
     saved
     .continue_application_in_original_read(
       capture,
@@ -37,7 +37,6 @@ async fn LocalCommandPreparationOriginal::continue_registered_effect_in_original
     )
     .map_err(local_saved_effect_answer_issue),
   )
-  state.wire()
 }
 
 ///|
