@@ -1122,6 +1122,10 @@ pub(all) enum NativeClientMockEffectReviewIssue {
   Binding(@actql/actql/run_publication.RunEvidenceChainIssue)
   Checkpoint(@run_publication_host.ClientEffectCheckpointBindingIssue)
   Journal(NativeClientRunJournalIssue)
+  PreviewInventory
+  Projection(@actql/actql/run_publication.EffectReviewProjectionIssue)
+  ContinuationEncoding(@encode_core.EncodeFailure)
+  PrivateLayout
 }
 
 pub(all) enum NativeClientMockModelIssue {

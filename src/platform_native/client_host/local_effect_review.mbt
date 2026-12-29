@@ -3,6 +3,10 @@ pub(all) enum NativeClientMockEffectReviewIssue {
   Binding(@publication.RunEvidenceChainIssue)
   Checkpoint(@host.ClientEffectCheckpointBindingIssue)
   Journal(NativeClientRunJournalIssue)
+  PreviewInventory
+  Projection(@publication.EffectReviewProjectionIssue)
+  ContinuationEncoding(@encode.EncodeFailure)
+  PrivateLayout
 }
 
 ///|
@@ -290,7 +294,10 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           store.private_evidence_custody_construction(extra[index])
         },
         additional_retained=retained_metadata + existing_metadata,
-      ),
+      ).map_err(issue => match issue {
+        Encoding => Review(PrivateLayout)
+        _ => issue
+      }),
     )
     saved._retained_display_constructor_bytes = retained_construction
     let selected = material

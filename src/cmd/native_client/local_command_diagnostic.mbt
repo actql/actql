@@ -510,6 +510,31 @@ fn local_command_failure_text(
         "Original:Journal:" + local_publisher_journal_issue_code(journal, 0)
       Review(Binding(_)) => "Review:Binding"
       Review(Checkpoint(_)) => "Review:Checkpoint"
+      Review(PreviewInventory) => "Review:PreviewInventory"
+      Review(PrivateLayout) => "Review:PrivateLayout"
+      Review(Projection(issue)) =>
+        "Review:Projection:" +
+        (match issue {
+          InvalidLimits => "InvalidLimits"
+          InvalidPolicy => "InvalidPolicy"
+          ForeignPreview => "ForeignPreview"
+          InsufficientEvidence(_, _) => "InsufficientEvidence"
+          Preview(_) => "Preview"
+          Evidence(RunEvidenceInvalidWire) => "Evidence:InvalidWire"
+          Evidence(RunEvidenceEncoding) => "Evidence:Encoding"
+          Evidence(_) => "Evidence"
+          Encoding => "Encoding"
+          DisplayLimit => "DisplayLimit"
+        })
+      Review(ContinuationEncoding(issue)) =>
+        "Review:ContinuationEncoding:" +
+        (match issue {
+          InvalidStructure => "InvalidStructure"
+          InvalidUnicode => "InvalidUnicode"
+          InvalidNumber => "InvalidNumber"
+          OutputLimit => "OutputLimit"
+          ClosedWriter => "ClosedWriter"
+        })
       Review(Journal(PublicationObservation(store))) =>
         "Review:Journal:PublicationObservation:" +
         (match store {

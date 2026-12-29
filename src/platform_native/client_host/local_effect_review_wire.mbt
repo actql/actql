@@ -504,6 +504,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     )
   } catch {
     NativeMockModelStop(issue) => Err(issue)
+    @encode.EncodeFailure::_ as issue => Err(Review(ContinuationEncoding(issue)))
     _ => Err(Encoding)
   }
 }
@@ -526,7 +527,7 @@ fn NativeLocalJournalCapture::project_saved_effect_review(
     )
     is Some(input) &&
     observed_read_inventory_cost(input) is Some(input_bytes) else {
-    return Err(Encoding)
+    return Err(Review(PreviewInventory))
   }
   let maximum = @publication.EvidenceLeaf.limit()
   let fund = (retained, scratch, block) => {
@@ -583,5 +584,5 @@ fn NativeLocalJournalCapture::project_saved_effect_review(
   if capacity_failure.val is Some(issue) {
     return Err(Original(OriginalResources(@arena.Read(issue))))
   }
-  review.map_err(_ => Encoding)
+  review.map_err(issue => Review(Projection(issue)))
 }
