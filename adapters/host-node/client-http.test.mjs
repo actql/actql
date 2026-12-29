@@ -5,8 +5,7 @@ import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createFixtureClientHttpHandler} from './fixtures/client-http-preparation.fixture.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {createDiagnosticObserver, diagnosticObserver} from
-  '../host-common/diagnostic-observer.mjs';
+import {diagnosticObserver} from '../host-common/diagnostic-observer.mjs';
 import './http-required-preparation.test.mjs';
 
 const ref = {namespaceId: 'namespace-a',
@@ -74,7 +73,7 @@ test('diagnostic delivery consumes throw and rejection without changing callers'
   async () => {
     for (const observe of [() => { throw new Error('SinkFailed'); },
       () => Promise.reject(new Error('SinkFailed'))]) {
-      const sink = createDiagnosticObserver(observe, {maxQueued: 1});
+      const sink = diagnosticObserver(observe);
       assert.equal(sink('event', {}), undefined);
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(sink.status().failures, 1);
@@ -89,7 +88,10 @@ test('closing one diagnostic owner does not poison a later installation',
     const observe = () => { calls++; };
     const first = diagnosticObserver(observe);
     first('before-close', {});
+    for (let queued = 0; queued < 33; queued++) first('queued', {});
+    assert.deepEqual(first.status(), {queued: 32, active: 1, dropped: 1, failures: 0, closed: false});
     first.close();
+    assert.deepEqual(first.status(), {queued: 0, active: 1, dropped: 33, failures: 0, closed: true});
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls, 0);
     const later = diagnosticObserver(observe);

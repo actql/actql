@@ -6,7 +6,7 @@ import {mockProjectWorkflowChecks} from './fixtures/mock-project-effect-protocol
 import {multipleTargetMockProjectFiles, multipleTargetMockExpectedBytes, multipleTargetMockWriteCount} from './fixtures/mock-multiple-targets.fixture.mjs';
 import {terminalMockScenario, checkTerminalMockRows, checkTerminalMockSavedRows, assertTerminalMockObservation,
   runTerminalMockWorkflow, terminalMockFailureDiagnostic} from './fixtures/mock-project-terminal-public.mjs';
-import {createDiagnosticObserver} from '../host-common/diagnostic-observer.mjs';
+import {diagnosticObserver} from '../host-common/diagnostic-observer.mjs';
 import * as terminalFs from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
@@ -180,7 +180,7 @@ test('terminal Content existing authorization callback retains only bounded orig
     createWorkObservation: () => ({connection: {}, snapshot: () => ({complete: true,
       sourceAcquisitionStarts: 0, modelCallStarts: 0, effectReplacementReturns: 0})}),
     async connect({installation}) {
-      delivery = createDiagnosticObserver(installation.authorization.observe);
+      delivery = diagnosticObserver(installation.authorization.observe);
       return {newSubmission: () => ({request: 'original-before-start'}),
         async startSource() {starts++;delivery('content_preparation_rejected', detail);throw primary;},
         async close() {

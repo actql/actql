@@ -1,14 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {originalInitialControlClose, retainInstalledHostInitializationFailure}
-  from './installed-host-cleanup.mjs';
+import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 
-test('shared original control capture returns the actual observation without authoring another ACK', async () => {
-  const observed = Object.freeze({pending: false});
-  const control = {close() {assert.equal(this, control); return observed;}};
-  const close = originalInitialControlClose(control);
+test('initialization observes the captured control acknowledgement once', async () => {
+  let closeCalls = 0, observationReads = 0;
+  const observed = Object.freeze({get pending() {
+    assert.equal(this, observed);
+    observationReads++;
+    return false;
+  }});
+  const control = {close() {
+    assert.equal(this, control);
+    closeCalls++;
+    return observed;
+  }};
+  const primary = new Error('OriginalPreparationFailed');
+  const retaining = retainInstalledHostInitializationFailure(primary, {initialControl: control});
   control.close = () => {assert.fail('Do not replace the captured original');};
-  assert.equal(await close(), observed);
+  const failure = await retaining;
+  assert.equal(failure.primaryFailure, primary);
+  assert.deepEqual(failure.cleanupHandle.status(), {pending: false, owners: [], errors: []});
+  assert.deepEqual(await failure.cleanupHandle.retry(), {pending: false, owners: [], errors: []});
+  assert.equal(closeCalls, 1);
+  assert.equal(observationReads, 1);
 });
 
 test('initialization keeps the original control until it explicitly confirms return', async () => {

@@ -6,11 +6,11 @@ import {ledgerUsageDiagnostic} from './ledger-usage.mjs';
 type DiagnosticCallback = (name: unknown, detail: unknown, options: {signal: AbortSignal}) => unknown;
 type DiagnosticSink = ReturnType<typeof createDiagnosticObserver>;
 const sinks = new WeakSet<Function>();
-export function createDiagnosticObserver(observe?: unknown, {maxQueued = 32} = {}) {
-  if (observe !== undefined && typeof observe !== 'function' ||
-      !Number.isSafeInteger(maxQueued) || maxQueued < 0) {
+function createDiagnosticObserver(observe?: unknown) {
+  if (observe !== undefined && typeof observe !== 'function') {
     throw new TypeError('InvalidDiagnosticObserver');
   }
+  const maxQueued = 32;
   const queue: {name: unknown; detail: unknown}[] = [];
   let active: AbortController | undefined;
   let closed = false;

@@ -53,7 +53,7 @@ export async function retainInstalledRuntimeOpening<T>(
 
 // Failed initialization has no returned Host to own its resources. Keep the
 // same retry/status protocol as publication cleanup, without restarting work.
-export function originalInitialControlClose(original: InitialControl) {
+function originalInitialControlClose(original: InitialControl) {
   let close: unknown, captured = false;
   function captureOriginalClose() {
     if (!captured) {
