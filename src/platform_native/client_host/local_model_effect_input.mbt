@@ -335,7 +335,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   guard borrowed == catalog.length() else {
     refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
   }
-  if restored.is_empty() {
+  if restored.is_empty() || self.lookup is Some(_) {
     guard @host.client_invocation_source_metadata_growth(
         held.observations,
         limits.max_bytes,

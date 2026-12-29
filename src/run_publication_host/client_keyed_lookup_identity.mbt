@@ -730,9 +730,19 @@ fn finish_keyed_lookup_protocol_metadata(
     retained = total
   }
   for original in evidence {
+    // Source observations can have a measured admission above the wire
+    // baseline. Charge their actual retained tree before releasing scratch.
+    let admitted_nodes = if @publication.run_evidence_value_name(original) ==
+      "source_evidence" &&
+      @publication.run_evidence_value_wire_usage(original)
+      is Some((_, nodes, _)) {
+      Int32::max(max_nodes, nodes)
+    } else {
+      max_nodes
+    }
     let extent = match
       @publication.run_evidence_value_representation_extent(
-        original, max_nodes, max_depth, 2147483647,
+        original, admitted_nodes, max_depth, 2147483647,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Identity(@publication.Contract(issue)))

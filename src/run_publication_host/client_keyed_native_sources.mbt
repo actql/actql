@@ -392,12 +392,36 @@ fn build_client_keyed_native_source_evidence(
           }
         }
         SavedInput(_, started, saved_logical, saved_evidence) => {
-          guard @publication.run_evidence_value_json(logical) == saved_logical &&
-            @publication.admit_run_evidence_value(
-              "source_evidence", saved_evidence, max_bytes, max_nodes, max_depth,
+          guard @publication.run_evidence_value_json(logical) == saved_logical else {
+            return Err(ForeignLeft)
+          }
+          let mut refusal : ClientKeyedRequestIssue? = None
+          guard restore_client_invocation_source_evidence(
+              saved_evidence,
+              max_bytes,
+              max_nodes,
+              max_depth,
+              extra => {
+                match
+                  keyed_lookup_body_grow(
+                    lookup,
+                    lookup.retained_bytes,
+                    lookup.execution_bytes,
+                    extra,
+                    None,
+                  ) {
+                  Ok(_) => true
+                  Err(issue) => {
+                    refusal = Some(issue)
+                    false
+                  }
+                }
+              },
             )
-            is Ok(value) &&
-            @publication.admit_model_source_observation(
+            is Some(value) else {
+            return Err(refusal.unwrap_or(ForeignLeft))
+          }
+          guard @publication.admit_model_source_observation(
               value,
               logical,
               facts.source_ref,

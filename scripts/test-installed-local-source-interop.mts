@@ -4879,12 +4879,12 @@ async function checkProjectModelApproval() {
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
       for (const variant of ['file', 'file-rest', 'file-store', 'large-file-store', 'large-file',
-        'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'declared-lookup-file-store'] as const) {
-        const large = variant === 'large-file-store' || variant === 'large-file';
+        'declared', 'declared-file-store', 'csv', 'csv-file-store', 'lookup-file-store', 'large-lookup-file-store', 'declared-lookup-file-store'] as const) {
+        const large = variant.startsWith('large-');
         const lookup = variant.endsWith('lookup-file-store');
         const declared = variant.startsWith('declared');
         const csv = variant === 'csv' || variant === 'csv-file-store';
-        const sources = large ? 'file-store' : variant;
+        const sources = large ? lookup ? 'lookup-file-store' : 'file-store' : variant;
         const before = modelSends;
         const name = `${entry}-${variant}`;
         const project = join(root, name);
@@ -4909,7 +4909,10 @@ async function checkProjectModelApproval() {
         const select = lookup
           ? declared
             ? 'SELECT f.name AS id, f.name AS text FROM drive.files AS f JOIN drive.contents AS c USING (resource, version)'
-            : "SELECT f.path AS id, c.path AS text FROM LIST_FILES(local, paths => ['first']) AS f " +
+            : (large
+              ? "WITH chosen AS (SELECT path, resource, version FROM LIST_FILES(local) WHERE path = 'first') " +
+                'SELECT f.path AS id, c.path AS text FROM chosen AS f '
+              : "SELECT f.path AS id, c.path AS text FROM LIST_FILES(local, paths => ['first']) AS f ") +
               'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version'
           : declared ? "SELECT name AS id, name AS text FROM drive.files WHERE name = 'first'"
           : csv ? 'SELECT name AS id, name AS text FROM local.events WHERE id = 1'
