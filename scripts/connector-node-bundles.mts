@@ -6,7 +6,6 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {stop} from 'esbuild';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
-import {generateUpdateTargetDataCodec} from './generate-update-target-data-codec.mjs';
 import {connectorManifestSelection, type ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, generatePhysicalEngines,
   moduleSpecifier} from './connector-host-bundles.mjs';
@@ -625,7 +624,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     checkNodeAssembly(root, write);
     console.log('Built-in connector installation and physical engine declarations verified.');
-    generateUpdateTargetDataCodec(root, write);
   } finally {
     await stop();
   }

@@ -13,7 +13,6 @@ const allowedPaths = new Set([
   // Existing component fixture relocated from the legacy Node host.
   'adapters/host-common/compiler-binding.generated.mjs',
   'adapters/host-common/ledger-contract.generated.mjs',
-  'adapters/host-node/update-target-data.generated.mjs',
   'packages/client-wire/client-host.generated.js',
   'packages/client-wire/interactive-control.generated.js',
   'packages/client-wire/policy.generated.js',
