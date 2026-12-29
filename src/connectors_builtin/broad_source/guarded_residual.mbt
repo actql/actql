@@ -101,6 +101,13 @@ pub fn complete_client_broad_residual(
 }
 
 ///|
+pub fn ClientBroadResidual::release_completed_workspace(
+  self : Self,
+) -> Result[Bool, @connector.FixedComputeIssue] {
+  self.residual.release_completed_workspace()
+}
+
+///|
 pub fn cleanup_client_broad_residual(
   owner : ClientBroadResidual,
 ) -> Result[Bool, @connector.FixedComputeIssue] {

@@ -134,7 +134,6 @@ async fn check_resident_distinct_sources(
       runtime_admission=true,
     )
   }
-  let capture_execution_bytes : Array[Int64] = []
   let bound = selected.map(input => {
     let (task, source, requirement) = input
     let profile : @duckdb_host.ClientInstalledDuckDBProfile = {
@@ -153,7 +152,6 @@ async fn check_resident_distinct_sources(
       use_broad && source.source_ref == left.source_ref,
     )
     let quote = @duckdb_host.configured_capture_capacity(choice).unwrap()
-    capture_execution_bytes.push(quote.execution_bytes)
     let capacity = @local.installed_selected_query_capture_capacity(
       requirement,
       quote.retained_bytes,
@@ -278,7 +276,7 @@ async fn check_resident_distinct_sources(
   let run = owner.execution_graph()
   let waits : Array[(Int32, Int32?, Int32)] = []
   let resumes : Array[(Int32, Int32?, Int32)] = []
-  let broad_execution_bytes : Ref[Int64?] = Ref(None)
+  let capture_execution_bytes : Array[Int64] = []
   let scope = @local.open_local_cooperative_task_scope(
     run,
     () => true,
@@ -290,11 +288,9 @@ async fn check_resident_distinct_sources(
         }
         let before = owner.usage().reserved_execution_bytes
         let acquired = task.acquire_cooperative()
-        if use_broad && index == 0 {
-          broad_execution_bytes.val = Some(
-            owner.usage().reserved_execution_bytes - before,
-          )
-        }
+        capture_execution_bytes.push(
+          owner.usage().reserved_execution_bytes - before,
+        )
         waits.push(
           (index, @strategy.next_captured_task(run), owner.usage().attempts),
         )
@@ -329,10 +325,7 @@ async fn check_resident_distinct_sources(
   if pending {
     assert_eq(waits, [(0, Some(0), 1), (1, Some(1), 2)])
     assert_eq(resumes, waits)
-    if use_broad {
-      // The completed scan returned its workspace. The capture retains its quote.
-      assert_eq(broad_execution_bytes.val, Some(capture_execution_bytes[0]))
-    }
+    assert_eq(capture_execution_bytes, [0L, 0L])
   } else {
     assert_eq(waits, [])
     assert_eq(resumes, [])

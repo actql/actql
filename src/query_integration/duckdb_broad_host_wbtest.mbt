@@ -197,6 +197,7 @@ test "settled broad scan runs through bounded Local without granting capture" {
       10000,
     ).unwrap()
     let active = @local_connector.client_query_residual_execution(residual)
+    assert_false(residual.release_completed_workspace().unwrap())
     let mut terminal = false
     let mut requested = false
     let mut used = 0L
@@ -267,6 +268,26 @@ test "settled broad scan runs through bounded Local without granting capture" {
     assert_true(terminal)
     assert_true(@local_connector.managed_provider_stopped(active))
     assert_true(@duckdb_query.duckdb_broad_attempt_row_count(attempt) is None)
+    let before = @local_connector.managed_provider_cumulative_work(active)
+    for _ in 0..<2 {
+      assert_eq(residual.release_completed_workspace().unwrap(), !cancel)
+      assert_eq(
+        @local_connector.managed_provider_cumulative_work(active),
+        before,
+      )
+      assert_true(live())
+      if !cancel {
+        let output = @local_connector.client_query_residual_output(
+          residual,
+          f.sequence,
+          receipt,
+          100,
+          10000,
+        ).unwrap()
+        assert_true(@execution.completed_cell(output, 0, 0) is Some(Number(3)))
+        assert_true(@execution.completed_cell(output, 1, 0) is Some(Number(2)))
+      }
+    }
     assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
     assert_true(
       @local_connector.client_query_residual_output(

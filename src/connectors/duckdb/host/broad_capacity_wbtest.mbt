@@ -188,6 +188,18 @@ test "Broad phase reservation preserves pending scan debt and the same consumed 
   ).unwrap()
   @resources.settle_reservation(ledger, original).unwrap()
   assert_eq(@resources.ledger_usage(ledger).held_bytes, full.retained_bytes)
+  let captured = @resources.ledger_usage(ledger)
+  assert_eq(captured.reserved_execution_bytes, 1000L)
+  assert_eq(captured.reserved_retention_bytes, 1000L)
+  assert_eq(captured.live_reservations, residual.live_reservations - 1)
+  assert_eq(captured.attempts, 1)
+  assert_eq(captured.transferred_bytes, 2L)
+  assert_true(
+    @resources.reserve_capacity(ledger, 0L, 15385L) is Err(ExecutionLimit),
+  )
+  let suffix = @resources.reserve_capacity(ledger, 0L, 15384L).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).held_bytes, full.retained_bytes)
+  @resources.settle_capacity(ledger, suffix).unwrap()
   @resources.release_allocation(ledger, holding).unwrap()
   @resources.settle_capacity(ledger, parent).unwrap()
   let closed = @resources.ledger_usage(ledger)

@@ -280,6 +280,7 @@ pub fn start_managed_provider_with_inputs_and_execution(ManagedProvider, @execut
 
 // Types and methods
 type ClientQueryResidual
+pub fn ClientQueryResidual::release_completed_workspace(Self) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 
 pub(all) enum ClientQueryResidualIssue {
   InvalidLimits

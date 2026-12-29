@@ -175,6 +175,37 @@ pub fn client_query_residual_execution(
 }
 
 ///|
+/// Drop only the private execution of a stopped, detachable chain. Its
+/// accepted output and original input stay live until issuer cleanup.
+pub fn ClientQueryResidual::release_completed_workspace(
+  self : Self,
+) -> Result[Bool, @connector.FixedComputeIssue] {
+  let state = self.owner.state
+  guard state.accepted &&
+    !state.cancelled &&
+    state.phase is Finished &&
+    state.output is Some(_) &&
+    managed_provider_stopped(self.owner.execution) else {
+    return Ok(false)
+  }
+  guard state.child is Some(child) else { return Ok(true) }
+  // Guarded supplied relations use the built-in family. Reuse its original
+  // detachability proof, including the final child, before attempting cleanup.
+  guard managed_provider_stopped(child) &&
+    managed_provider_cumulative_work(child) is Ok(_) &&
+    relation_chain_reclaimed_prefix(
+      state.sequence,
+      state.execution,
+      self.measurement_limits,
+      [],
+    ) ==
+    @execution.generated_sequence_step_count(state.sequence) else {
+    return Ok(false)
+  }
+  state.release_workspace()
+}
+
+///|
 /// Return only the guarded completion for this exact query and receipt.
 /// Acquisition still owns transport, issuer and capture admission checks.
 pub fn client_query_residual_output(

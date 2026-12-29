@@ -25,6 +25,7 @@ pub fn prepare_client_broad_residual(@host.BroadHostRun, Int32, workspace~ : @lo
 
 // Types and methods
 type ClientBroadResidual
+pub fn ClientBroadResidual::release_completed_workspace(Self) -> Result[Bool, @connector_sdk.FixedComputeIssue]
 
 pub(all) enum ClientBroadResidualAdvanceIssue {
   Local(@connector_sdk.FixedComputeIssue)

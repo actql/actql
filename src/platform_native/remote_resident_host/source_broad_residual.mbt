@@ -45,7 +45,10 @@ fn prepare_resident_broad_source(
       record_bytes,
       workspace~,
     ) {
-    Ok(residual) => Ok({ started, scan, residual, workspace, })
+    Ok(residual) => {
+      started.workspace = Guarded(residual)
+      Ok({ started, scan, residual, workspace, })
+    }
     Err(issue) => Err((BroadResidualPreparation(issue), close))
   }
 }
@@ -84,11 +87,7 @@ fn ResidentBroadSourceWork::advance(
     Err(_) => return Err((Capture, close))
   }
   self.started
-  .retain_capture(
-    BroadReceipt(capture),
-    close,
-    settle_after_capture=self.started.metered,
-  )
+  .retain_capture(BroadReceipt(capture), close)
   .map(opened => Some(opened))
 }
 

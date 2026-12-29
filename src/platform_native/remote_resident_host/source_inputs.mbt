@@ -79,7 +79,15 @@ pub fn ResidentOpenedSourceInput::close_acquisition(self : Self) -> Bool {
 }
 
 ///|
+priv enum ResidentCaptureWorkspace {
+  TransportPending
+  TransportReturned
+  Guarded(@broad_source.ClientBroadResidual)
+}
+
+///|
 priv struct ResidentStartedSourceInput {
+  mut workspace : ResidentCaptureWorkspace
   input : ResidentPhysicalSourceInput
   ledger : @resources.Ledger
   reservation : @resources.Reservation
@@ -496,6 +504,7 @@ fn reserve_resident_physical_source_input(
     ledger,
     reservation,
     metered: transport is Some(_),
+    workspace: TransportPending,
   }
   let settle = () => started.settle()
   if !may_open() {
@@ -547,7 +556,7 @@ fn ResidentStartedSourceInput::return_transport(
     return Err(InvalidCharge)
   }
   let remaining = execution - returned_frame
-  if self.metered {
+  let result = if self.metered {
     @resources.settle_execution_reservation(
       self.ledger,
       self.reservation,
@@ -560,6 +569,7 @@ fn ResidentStartedSourceInput::return_transport(
       remaining,
     )
   }
+  result.map(_ => self.workspace = TransportReturned)
 }
 
 ///|
@@ -567,7 +577,6 @@ fn ResidentStartedSourceInput::retain_capture(
   self : ResidentStartedSourceInput,
   capture : ResidentDuckDBCapture,
   close : () -> Bool,
-  settle_after_capture~ : Bool = false,
 ) -> Result[ResidentOpenedSourceInput, (ResidentSourceComputeIssue, () -> Bool)] {
   let source = match capture {
     NativeReceipt(value) =>
@@ -575,6 +584,17 @@ fn ResidentStartedSourceInput::retain_capture(
     BroadReceipt(value) => @duckdb_host.broad_host_source_capture_source(value)
   }
   guard source is Ok(captured) else { return Err((Capture, close)) }
+  // Only confirmed physical return and detached children retire execution.
+  // The original receipt and its holding stay live through final cleanup.
+  match self.workspace {
+    Guarded(child) =>
+      match child.release_completed_workspace() {
+        Ok(true) => self.workspace = TransportReturned
+        Ok(false) => ()
+        Err(issue) => return Err((BroadResidualExecution(Local(issue)), close))
+      }
+    _ => ()
+  }
   let input = self.input
   let holding = match
     @resources.retain_allocation(
@@ -585,7 +605,7 @@ fn ResidentStartedSourceInput::retain_capture(
     Ok(value) => value
     Err(issue) => return Err((Capacity(issue), close))
   }
-  if settle_after_capture {
+  if self.workspace is TransportReturned {
     match @resources.settle_reservation(self.ledger, self.reservation) {
       Ok(_) => ()
       Err(issue) =>
@@ -816,20 +836,17 @@ async fn open_resident_cooperative_source_input(
       )
       let captured = match captured {
         Ok(value) => {
-          if started.metered {
-            match started.return_transport() {
-              Ok(_) => ()
-              Err(issue) =>
-                return Err(
-                  (
-                    Capacity(issue),
-                    () => {
-                      started.confirm_port_close(value.close) &&
-                      started.settle()
-                    },
-                  ),
-                )
-            }
+          match started.return_transport() {
+            Ok(_) => ()
+            Err(issue) =>
+              return Err(
+                (
+                  Capacity(issue),
+                  () => {
+                    started.confirm_port_close(value.close) && started.settle()
+                  },
+                ),
+              )
           }
           Ok((value.capture, value.close))
         }

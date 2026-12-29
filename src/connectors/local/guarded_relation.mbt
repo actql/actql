@@ -175,33 +175,9 @@ pub fn prepare_guarded_supplied_relation(
       if !(state.phase is Finished) {
         return Ok(false)
       }
-      match @execution.cleanup_fixed_record_guard(state.input_guard) {
+      match state.release_workspace() {
         Ok(true) => ()
-        _ => return Ok(false)
-      }
-      if state.key_guard is Some(validation) {
-        match @execution.cleanup_supplied_key_validation(validation) {
-          Ok(true) => state.key_guard = None
-          _ => return Ok(false)
-        }
-      }
-      if state.score_guard is Some(validation) {
-        match @execution.cleanup_supplied_score_validation(validation) {
-          Ok(true) => state.score_guard = None
-          _ => return Ok(false)
-        }
-      }
-      if state.output_guard is Some(scan) {
-        match @execution.cleanup_fixed_record_guard(scan) {
-          Ok(true) => ()
-          _ => return Ok(false)
-        }
-      }
-      if state.child is Some(child) {
-        match cleanup_managed_provider(child) {
-          Ok(true) => ()
-          other => return other
-        }
+        other => return other
       }
       state.output = None
       state.accepted = false
@@ -570,4 +546,40 @@ fn guarded_relation_after_keys(
   } else {
     StartCompute
   }
+}
+
+///|
+/// Release only scratch. The owner retains the accepted output until close.
+fn GuardedRelationState::release_workspace(
+  self : Self,
+) -> Result[Bool, @connector.FixedComputeIssue] {
+  match @execution.cleanup_fixed_record_guard(self.input_guard) {
+    Ok(true) => ()
+    _ => return Ok(false)
+  }
+  if self.key_guard is Some(validation) {
+    match @execution.cleanup_supplied_key_validation(validation) {
+      Ok(true) => self.key_guard = None
+      _ => return Ok(false)
+    }
+  }
+  if self.score_guard is Some(validation) {
+    match @execution.cleanup_supplied_score_validation(validation) {
+      Ok(true) => self.score_guard = None
+      _ => return Ok(false)
+    }
+  }
+  if self.output_guard is Some(scan) {
+    match @execution.cleanup_fixed_record_guard(scan) {
+      Ok(true) => self.output_guard = None
+      _ => return Ok(false)
+    }
+  }
+  if self.child is Some(child) {
+    match cleanup_managed_provider(child) {
+      Ok(true) => self.child = None
+      other => return other
+    }
+  }
+  Ok(true)
 }
