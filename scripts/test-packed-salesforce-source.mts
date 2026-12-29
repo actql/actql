@@ -104,6 +104,8 @@ const modelRouteMatrixCliOnly = process.argv.includes('--model-approval-cli-rout
 const siteModelApprovalSdkOnly = process.argv.includes('--model-approval-sdk-site-only');
 const siteModelApprovalOnly = siteModelApprovalCliOnly || siteModelApprovalSdkOnly;
 const siteImmediateModelApproval = siteModelApprovalSdkOnly && immediateAfterApprovalOnly;
+const siteModelWriteRevoked = process.argv.includes('--model-approval-sdk-site-write-revoked');
+assert(!siteModelWriteRevoked || siteModelApprovalSdkOnly);
 assert(!(siteModelApprovalCliOnly && siteModelApprovalSdkOnly));
 const modelApprovalCliOnly = modelApprovalCliInitialOnly || siteModelApprovalCliOnly || modelRouteMatrixCliOnly ||
   process.argv.includes('--model-approval-cli-only');
@@ -836,6 +838,8 @@ if (expiredTargetRecovery || expiredEffectRecovery) {
 }
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const siteOnlyModelApproval = process.env.PACKED_MODEL_SITE_ONLY === '1';
+const revokeSiteModelWrite = process.env.PACKED_MODEL_SITE_REVOKE_WRITE === '1';
+let revokedAfterModelSlots;
 const targetReadApprovalExpected = JSON.parse(readFileSync(
   'effect-target-read-approval.expected.json', 'utf8'));
 const sourceReadApprovalExpected = JSON.parse(readFileSync(
@@ -999,6 +1003,34 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
         ((targetReadCombined || foreignAdmissionActor) && subject === admissionReviewReader &&
           config.native.local.effect_review_readers?.includes(subject)) ? account : undefined,
       observe: authorization.observe}};
+    if (revokeSiteModelWrite) {
+      assert(siteOnlyModelApproval);
+      const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+      const revoked = JSON.parse(account.toString('utf8'));
+      const rule = revoked.entries.find(entry => entry.entry_id === 'effect-commit');
+      assert.equal(rule?.outcome, immediateAfterModel ? 'allow' : 'delegate');
+      rule.outcome = 'deny';
+      const revokedAccount = Buffer.from(JSON.stringify(revoked));
+      const current = remoteInstallation.authorization;
+      const originalAccount = current.currentAccount;
+      current.currentAccount = subject => {
+        if (subject !== principal) return originalAccount(subject);
+        if (revokedAfterModelSlots === undefined) {
+          // Only committed settlements of the original Run change this fixture's Account.
+          const journal = new DatabaseSync(resolve(installation.directory, 'state', 'client.sqlite3'),
+            {readOnly: true});
+          try {
+            const slots = journal.prepare(
+              "SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_model_call_settlements'")
+              .all().map(row => JSON.parse(row.wire))
+              .filter(row => row.run_definition_cid === ref.runDefinitionCid)
+              .map(row => row.slot).sort((left, right) => left - right);
+            if (slots.length === 2 && slots[0] === 0 && slots[1] === 1) revokedAfterModelSlots = slots;
+          } finally {journal.close();}
+        }
+        return revokedAfterModelSlots === undefined ? originalAccount(subject) : revokedAccount;
+      };
+    }
     if (composed && denyEffect) {
       const current = remoteInstallation.authorization;
       const observeAccount = current.currentAccount;
@@ -2050,6 +2082,9 @@ try {
       ...(modelApproval ? {pid: process.pid, physicalStop: state.control?.physical_stop,
         revision: state.revision} : {}),
       ...(recordEffectDeadline && denyEffect ? {deniedAccountReads, terminalError: state.terminal_error?.code} : {}),
+      ...(siteOnlyModelApproval && state.status === 'failed' ? {
+        terminalError: state.terminal_error?.code, resultAvailable: state.result_available, revokedAfterModelSlots,
+      } : {}),
       ...(resumePastReviewDeadline ? {observedAt: Date.now(), unavailableResults} : {}),
       rows: state.status === 'succeeded' && !resumePastReviewDeadline
         ? await execution.result(resultName).all() : undefined,
@@ -2922,7 +2957,7 @@ try {
   const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
   for (const transport of graphRawCapacityOnly || modelApprovalCliOnly ? ['local']
-    : admissionHttpsOnly ? ['https'] : ['local', 'https']) {
+    : admissionHttpsOnly || siteModelWriteRevoked ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
     let rceEnvironment: ProfileEnvironment = {...effectEnvironment,
@@ -3116,6 +3151,8 @@ try {
       passed = true;
       break acceptance;
     }
+    const revokedSiteAccount = (environment: ProfileEnvironment): ProfileEnvironment =>
+      siteModelWriteRevoked ? {...environment, PACKED_MODEL_SITE_REVOKE_WRITE: '1'} : environment;
     if ((modelApproval || sourceReadApproval) && (immediateAfterApprovalOnly ||
         (!modelApprovalOnly && !twoSourceReadApproval))) {
       const prefix = 'immediate-after-' + compositionKind + '-' + transport;
@@ -3187,11 +3224,18 @@ try {
         assert.equal(server.modelRequests(), modelsBefore);
         assert.equal(server.seen.length, siteImmediateModelApproval ? requestsAfterCapture : requestsBefore);
       }
-      const live = JSON.parse((await runChild('effect-run.mjs', direct, ['finish-immediate-after-approval'])).trim());
-      assert.equal(live.status, 'succeeded');
+      const {revokedAfterModelSlots: revokedSlots, ...live} = JSON.parse(
+        (await runChild('effect-run.mjs', revokedSiteAccount(direct), ['finish-immediate-after-approval'])).trim());
+      assert.equal(live.status, siteModelWriteRevoked ? 'failed' : 'succeeded');
       if (siteImmediateModelApproval) assert.equal(siteReads(), 1);
-      if (!modelApproval || siteImmediateModelApproval) assert.deepEqual(live.rows, expectedUpdates);
-      assert.equal(writes() - initialWrites, modelApproval ? modelEffectWrites.length : expectedWrites.length);
+      if (siteModelWriteRevoked) {
+        assert.deepEqual(revokedSlots, [0, 1]);
+        assert.equal(live.terminalError, 'ACTQL_E_ACCOUNT_DENIED');
+        assert.equal(live.resultAvailable, false);
+      } else if (!modelApproval || siteImmediateModelApproval) assert.deepEqual(live.rows, expectedUpdates);
+      const expectedWriteCount = siteModelWriteRevoked ? 0
+        : modelApproval ? modelEffectWrites.length : expectedWrites.length;
+      assert.equal(writes() - initialWrites, expectedWriteCount);
       const receipts = modelApproval
         ? readCommittedEffectReceipts(direct.ACTQL_LOCAL_STATE_DIR, live.ref.runDefinitionCid)
         : undefined;
@@ -3210,8 +3254,8 @@ try {
         const actualWrites = server.seen.slice(requestsBefore)
           .filter(item => item.method === 'PATCH')
           .map(item => ({path: item.path, body: JSON.parse(item.body ?? '')}));
-        assert.deepEqual(actualWrites, modelEffectWrites);
-        assert.equal(receipts?.length, 1);
+        assert.deepEqual(actualWrites, siteModelWriteRevoked ? [] : modelEffectWrites);
+        assert.equal(receipts?.length, expectedWriteCount);
       }
       const modelsBeforeCold = server.modelRequests();
       const providerRequests = server.seen.length;
@@ -3235,6 +3279,13 @@ try {
         modelApproval ? [100, 200] : []);
       if (siteImmediateModelApproval) assert.equal(siteReads(), 1);
       console.log(`packed immediately allowed Effect after ${compositionKind} (${transport}): same Run on reopen, no Source, Compute, Model, or Effect replay`);
+      if (siteModelWriteRevoked) {
+        console.log('packed Model approval revoked Effect ' + JSON.stringify({
+          runId: live.runId, status: live.status, writes: expectedWriteCount,
+          revokedAfterModelSlots: revokedSlots, coldPid: cold.pid,
+          coldAdditionalRequests: server.seen.length - providerRequests,
+        }));
+      }
       if (immediateAfterApprovalOnly) continue;
     }
     const rce = async (steps: () => Promise<void>, id: string, environment = rceEnvironment) => {
@@ -3357,7 +3408,7 @@ try {
       ];
       const expectedCalls = [[], [], [100, 200], [100, 200], [100, 200], [100, 200]];
       const expectedReads = [siteModelApprovalSdkOnly ? 0 : 2, 0, 0, 0, 0, 0];
-      const expectedWriteCounts = [0, 0, 0, 0, 1, 1];
+      const expectedWriteCounts = siteModelWriteRevoked ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 1, 1];
       const queriesBefore = server.seen.length;
       const modelCalls = [];
       const selectionOriginals: {runDefinitionCid: string; selectionCount: number;
@@ -3369,15 +3420,22 @@ try {
         .trim().split('\n').filter(Boolean)
         .filter(line => JSON.parse(line).name === 'physical_start_reserved').length;
       for (const [index, phase] of phases.entries()) {
-        const output = (await runChild('effect-run.mjs', rceEnvironment,
-          [phase.step, ...(phase.argument === undefined ? [] : [phase.argument]),
+        const environment = phase.apply ? revokedSiteAccount(rceEnvironment) : rceEnvironment;
+        const argument = siteModelWriteRevoked && phase.apply ? undefined : phase.argument;
+        const output = (await runChild('effect-run.mjs', environment,
+          [phase.step, ...(argument === undefined ? [] : [argument]),
             ...(phase.apply ? ['apply'] : [])], phase.exit)).trim();
         if (phase.output !== undefined) assert.equal(output, phase.output);
         else {
-          normalResult = JSON.parse(output);
-          assert.equal(normalResult.status, 'succeeded');
+          const {revokedAfterModelSlots: revokedSlots, ...state} = JSON.parse(output);
+          normalResult = state;
+          assert.equal(normalResult.status, siteModelWriteRevoked ? 'failed' : 'succeeded');
           assert.equal(normalResult.physicalStop, 'confirmed');
-          assert.deepEqual(normalResult.rows, expectedUpdates);
+          if (siteModelWriteRevoked) {
+            if (phase.apply) assert.deepEqual(revokedSlots, [0, 1]);
+            assert.equal(normalResult.terminalError, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
+            assert.equal(normalResult.resultAvailable, false);
+          } else assert.deepEqual(normalResult.rows, expectedUpdates);
         }
         const calls = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
           .trim().split('\n').filter(Boolean).slice(modelCallsBefore)
@@ -3405,9 +3463,11 @@ try {
         if (phase.step === 'rce-resume') {
           assert.deepEqual(normalResult.ref, ref);
           if (phase.apply) {
-            const receipt = receipts[0]?.body;
-            assert(receipt instanceof Uint8Array);
-            assert.equal(JSON.parse(Buffer.from(receipt).toString('utf8')).typed_outcome.state, 'applied');
+            if (!siteModelWriteRevoked) {
+              const receipt = receipts[0]?.body;
+              assert(receipt instanceof Uint8Array);
+              assert.equal(JSON.parse(Buffer.from(receipt).toString('utf8')).typed_outcome.state, 'applied');
+            }
             applied = {state: normalResult, receipts, requests: server.seen.length, starts: await physicalStarts()};
           } else {
             assert(applied);
@@ -3473,7 +3533,7 @@ try {
         } finally { database.close(); }
       }
       assert.deepEqual(patches().map(item => ({id: item.path.split('/').at(-1),
-        body: JSON.parse(item.body!)})), expectedWrites);
+        body: JSON.parse(item.body!)})), siteModelWriteRevoked ? [] : expectedWrites);
       const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
       const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(item =>
@@ -3484,6 +3544,8 @@ try {
       for (const boundary of boundaries) assert.deepEqual(boundary.ref, ref);
       const submission = JSON.parse(await readFile(join(root, 'rce-submission.json'), 'utf8'));
       const observation = {sourceRevision, transport, case: compositionKind,
+        ...(siteModelWriteRevoked ? {revokedAfterModelSlots: [0, 1], status: normalResult.status,
+          terminalError: normalResult.terminalError, coldPid: normalResult.pid} : {}),
         requestId: submission.requestId, submissionRef: submission.submissionRef, ref, submittedFormat: submission.format,
         submittedProgramSha256: createHash('sha256').update(submission.document).digest('hex'),
         sourceReadSessions: sourceObservations!.map(item => item.sourceReadSessions),
