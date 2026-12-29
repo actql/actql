@@ -262,27 +262,9 @@ pub fn[I] with_request_captured_task_journal_materials(
 }
 
 ///|
-/// Original cleanup ownership for a transferred captured Plan. A pending
-/// holder cannot adopt a second Run after an interrupted transition.
-struct ClientRequestCaptureTransfer[I] {
-  parent : ClientRequestPreparation[I]
-  mut attempted : Bool
-  mut run : ClientInstalledManagedRun?
-}
-
-///|
-pub fn[I] retain_request_capture_transfer(
-  parent : ClientRequestPreparation[I],
-) -> Result[ClientRequestCaptureTransfer[I], ClientInstalledManagedRunIssue] {
-  guard parent.phase == ProgramBodyReady else { return Err(ForeignOriginal) }
-  Ok({ parent, attempted: false, run: None, })
-}
-
-///|
 pub fn[I] begin_request_capture_managed_run(
   owner : ClientRequestPreparation[I],
   request : @publication_host.ClientRequestIdentity,
-  transfer~ : ClientRequestCaptureTransfer[I]? = None,
 ) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
   guard !owner.debug_plan_read &&
     owner.phase == ProgramBodyReady &&
@@ -291,14 +273,6 @@ pub fn[I] begin_request_capture_managed_run(
     owner.compiled_program is Some(prepared) &&
     owner.program_captured is Some(plan) else {
     return Err(ForeignOriginal)
-  }
-  if transfer is Some(original) {
-    guard physical_equal(original.parent, owner) &&
-      !original.attempted &&
-      original.run is None else {
-      return Err(ForeignOriginal)
-    }
-    original.attempted = true
   }
   owner.phase = Selecting
   let result = begin_preparation_owned_installed_capture_run_original(
@@ -315,11 +289,6 @@ pub fn[I] begin_request_capture_managed_run(
       Err(issue)
     }
     Ok(run) => {
-      // Publish custody BEFORE clearing any original parent aliases. If the
-      // caller was interrupted after adoption, only this owner can retire it.
-      if transfer is Some(original) {
-        original.run = Some(run)
-      }
       clear_transferred_request_capture(owner)
       Ok(run)
     }
@@ -349,28 +318,4 @@ fn[I] clear_transferred_request_capture(
   owner.input = None
   owner.query_syntax = None
   owner.phase = Selected
-}
-
-///|
-/// Resolve cleanup custody on the original parent. An interrupted lower
-/// adoption without an observed owner remains pending; it is never replayed.
-pub fn[I] observe_request_capture_transfer(
-  transfer : ClientRequestCaptureTransfer[I],
-) -> Result[ClientInstalledManagedRun?, ClientInstalledManagedRunIssue] {
-  let parent = transfer.parent
-  match transfer.run {
-    Some(run) => {
-      if parent.phase == Selecting {
-        clear_transferred_request_capture(parent)
-      }
-      guard parent.phase == Selected else { return Err(ForeignOriginal) }
-      Ok(Some(run))
-    }
-    None =>
-      if parent.phase == ProgramBodyReady {
-        Ok(None)
-      } else {
-        Err(CleanupPending)
-      }
-  }
 }

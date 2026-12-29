@@ -256,7 +256,7 @@ pub fn[I, P] begin_program_json_preparation(@physical_resources.PreparationCapac
 
 pub fn begin_program_snapshot(ClientProgramPublication, @run_publication_host.PublicationOutputExport) -> Result[ClientProgramSnapshot, ClientClosedValuesPreparationIssue]
 
-pub fn[I] begin_request_capture_managed_run(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, transfer? : ClientRequestCaptureTransfer[I]?) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
+pub fn[I] begin_request_capture_managed_run(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
 pub fn[I] begin_request_content_managed_run(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
@@ -968,8 +968,6 @@ pub fn installed_managed_publication_limits(ClientInstalledManagedRun, @run_publ
 
 pub fn installed_managed_publication_source_kind(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram) -> Result[String, ClientInstalledManagedRunIssue]
 
-pub fn installed_managed_query_serialization_capture_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, ClientInstalledManagedSerializationPreparation, @client_row_source_host.RowSourceCapture) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
-
 pub fn installed_managed_run_accounting(ClientInstalledManagedRun) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
 pub fn installed_managed_run_compilation_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram) -> @run_publication_host.ClientRunCompilation?
@@ -1182,8 +1180,6 @@ pub fn issue_installed_effect_initial_retention(ClientInstalledManagedRun, @run_
 
 pub fn issue_installed_effect_keyed_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication_host.ClientKeyedLookupInput, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]
 
-pub fn issue_installed_keyed_serialization_journal_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, () -> Bool, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
-
 pub fn issue_installed_relation_sample_profile_journal_reference(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, ClientLogicalObservation, String, String, Int32, Int32, Int32, expected_breakpoint_map_cid? : String, submitted_breakpoints? : @run_publication_host.ClientSubmittedIntent) -> Result[(ClientCheckedRelationSampleProfile, String, String, String, String), InstalledRelationSampleProfileIssue]
 
 pub fn issue_program_captured_publication_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], @run_publication_host.ClientKeyedLookupObservation?, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]
@@ -1199,8 +1195,6 @@ pub fn issue_program_whole_source_publication_invocation(ClientInstalledManagedR
 pub fn issue_program_whole_sources_publication_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Array[@client_row_source_host.RowSourceCapture], Array[@execution_query.CapturedSourceRelationIdentity], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]
 
 pub fn[I] issue_request_model_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> @run_publication_host.ClientCapturedInferRunMaterials raise ClientRequestProgramPlanIssue
-
-pub fn[I] issue_request_serialization_journal_materials(ClientRequestPreparation[I], I, ClientInstalledManagedSerializationPreparation, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
 pub fn[I] issue_request_whole_file_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
@@ -1231,8 +1225,6 @@ pub fn observe_installed_managed_run_cleanup(ClientInstalledManagedRun, (@physic
 pub fn observe_installed_managed_run_retirement(ClientInstalledManagedRun, (@physical_resources.Ledger) -> Unit) -> Unit
 
 pub fn observe_installed_original_dispatch_failure(ClientOriginalExplanationCapture, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[(String, String, Int32, Int32, Bool, Bool, FixedArray[(Int32, String?)], String)?, ClientOriginalExplanationCaptureIssue]
-
-pub fn[I] observe_request_capture_transfer(ClientRequestCaptureTransfer[I]) -> Result[ClientInstalledManagedRun?, ClientInstalledManagedRunIssue]
 
 pub fn open_captured_local_retained_host(@run_publication_host.PreparedClientProgram, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, fragment_body? : String?, ordered_body? : String?, requirements? : ClientLocalRequirements?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
@@ -1431,8 +1423,6 @@ pub fn prepare_installed_mock_model_capture_plan(@run_publication_host.PreparedC
 pub fn prepare_installed_mock_model_capture_plan_binding(ClientInstalledManagedCapturePlan, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @physical_resources.LedgerLimits, Int64, Int64, Int32, Int32, Int32, content_prefix? : ClientInstalledManagedSerializationPreparation?, bootstrap? : (Int64, Int64)?) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_mock_model_source_free_with_contracts(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientTaskCompilation, ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity)?) -> Result[ClientInstalledManagedSourceFreePreparation, ClientInstalledManagedRunIssue]
-
-pub fn prepare_installed_node_captured_task_journal_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedTaskRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
 
 pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedInferRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeInferFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
 
@@ -2025,8 +2015,6 @@ pub fn retain_installed_effect_operation_construction(ClientInstalledManagedRun,
 pub fn retain_installed_effect_operation_controls_before_construction(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue]
 
 pub fn[T] retain_installed_relation_sample_prefix(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @run_publication_host.ClientLogicalTaskBoundary, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, () -> Bool) -> Result[InstalledRelationSamplePrefix?, InstalledRelationSamplePrefixIssue]
-
-pub fn[I] retain_request_capture_transfer(ClientRequestPreparation[I]) -> Result[ClientRequestCaptureTransfer[I], ClientInstalledManagedRunIssue]
 
 pub fn[I] retain_request_result_metadata_contract(ClientRequestPreparation[I], I, Int32, @run_publication.PublicationContract, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -2923,8 +2911,6 @@ pub(all) struct ClientRegisteredQuerySource {
   rows : ClientQueryRowBound
   capture : (@query_planning.QueryRequirement) -> ClientInstalledCaptureCapacity?
 }
-
-type ClientRequestCaptureTransfer[I]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientRequestComputationKind {

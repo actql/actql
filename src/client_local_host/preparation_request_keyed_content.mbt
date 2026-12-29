@@ -394,11 +394,6 @@ pub fn[I] prepare_request_keyed_content_plan(
           @execution.execution_capacity_execution_bytes(capacity),
           Some(prefix),
           Some(requirement),
-          journal_parameters=if owner.native_parameters_ready {
-            Some(owner.native_parameters)
-          } else {
-            None
-          },
         ) {
         Err(issue) => return Err(Installed(issue))
         Ok(value) => value

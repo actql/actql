@@ -405,43 +405,6 @@ fn installed_managed_query_serialization_capture_matches(
 }
 
 ///|
-/// Borrow only the exact captured Query on this original terminal Run.
-/// The previously admitted acquisition recipe and capture stay live.
-pub fn installed_managed_query_serialization_capture_ledger(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  selected : ClientInstalledManagedSerializationPreparation,
-  capture : @row_source_host.RowSourceCapture,
-) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
-  guard physical_equal(selected.prepared, prepared) &&
-    selected.whole_plan is Some(plan) &&
-    plan.captures is [capacity] &&
-    owner.ledger is Some(ledger) &&
-    installed_managed_query_serialization_capture_matches(
-      owner, selected, capture, ledger,
-    ) else {
-    return Err(ForeignOriginal)
-  }
-  match require_installed_managed_run(owner) {
-    Err(issue) => return Err(issue)
-    Ok(current) if !physical_equal(current, ledger) =>
-      return Err(ForeignOriginal)
-    Ok(_) => ()
-  }
-  guard @row_source_host.row_capture_original_borrowed_requirement(
-      capture, ledger,
-    )
-    is Some(requirement) &&
-    physical_equal(requirement, capacity.requirement) &&
-    installed_managed_query_serialization_capture_matches(
-      owner, selected, capture, ledger,
-    ) else {
-    return Err(ForeignOriginal)
-  }
-  Ok(ledger)
-}
-
-///|
 fn installed_managed_serialization_whole_batch_matches(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
