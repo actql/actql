@@ -3624,6 +3624,17 @@ fn collection_request_publication_case(
       assert_eq(publication.completed_snapshots.length(), 0)
     } else {
       let captured = replay().unwrap()
+      let original_run = publication.run.unwrap()
+      let occurrence = @strategy.graph_result_occurrence(
+        @strategy.captured_dag_graph(original_run),
+        0,
+      ).unwrap()
+      let (_, logical_nodes, row_count, _) = stream
+        .snapshot_original_extent(original_run, occurrence)
+        .unwrap()
+      assert_eq(row_count, 1)
+      assert_eq(publication.replay_live_key_bound, logical_nodes)
+      assert_true(logical_nodes < stream.content_bytes().unwrap())
       assert_true(physical_equal(publication.completed_snapshots[0], captured))
       assert_true(
         physical_equal(

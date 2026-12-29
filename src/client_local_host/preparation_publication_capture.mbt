@@ -259,9 +259,7 @@ fn[D, S, M] prepare_program_capture_observing(
       model_count,
       contents=content_count(),
       row_key_nodes=if value.sealed_replay {
-        // Canonical emitters hold only the current replayed object. Every
-        // member key consumes at least one byte in that same admitted row.
-        value.replay_row_bytes
+        value.replay_live_key_bound
       } else if value.snapshot_prequoted {
         0
       } else {

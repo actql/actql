@@ -12,7 +12,7 @@ struct ClientProgramPublication {
   snapshot_prequoted : Bool
   sealed_replay : Bool
   mut replay_workspace : Int64
-  mut replay_row_bytes : Int32
+  mut replay_live_key_bound : Int32
   mut retained_quote : Int64
   mut execution_quote : Int64
   holder : @resources.PreparationBodyBorrow[
@@ -263,7 +263,7 @@ pub fn reserve_program_publication(
     snapshot_prequoted,
     sealed_replay,
     replay_workspace: 0L,
-    replay_row_bytes: 0,
+    replay_live_key_bound: 0,
     retained_quote: total_r,
     execution_quote: total_e,
     holder,

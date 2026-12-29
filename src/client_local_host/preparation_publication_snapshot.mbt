@@ -129,7 +129,12 @@ fn reserve_program_snapshot_original(
   }
   value.replay_workspace = Int64::max(value.replay_workspace, replay_workspace)
   if replay_window is Some((row_bytes, _)) {
-    value.replay_row_bytes = Int32::max(value.replay_row_bytes, row_bytes)
+    // Only one row is emitted at a time. Each open key owns a value node,
+    // so the original logical export also bounds keys in nested row objects.
+    value.replay_live_key_bound = Int32::max(
+      value.replay_live_key_bound,
+      Int32::min(row_bytes, nodes),
+    )
   }
   Ok((bytes, nodes, rows, depth))
 }
