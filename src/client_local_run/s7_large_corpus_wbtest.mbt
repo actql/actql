@@ -62,8 +62,10 @@ test "S7 large original compat-74 retains its checked profile or original manage
   let source_text =
     #|SELECT COUNT(*) AS n, SUM(v) AS s FROM UNNEST(GENERATE_ARRAY(1, 10000)) AS v
   assert_s7_large_sum_verified(source_text)
+  // The checked group input still carries the array. Its recursive
+  // workspace stays prepaid even when output storage grows on demand.
   assert_s7_large_start_capacity_refusal(
-    source_text, "resource.retention_limit",
+    source_text, "resource.execution_limit",
   )
 }
 
@@ -105,12 +107,13 @@ test "S7 large original compat-78 retains its checked profile or original manage
 test "S7 large original compat-77 retains its checked profile or original managed refusal" {
   let source_text =
     #|WITH a AS (SELECT v AS id FROM UNNEST(GENERATE_ARRAY(1, 10000)) AS v) SELECT MOD(id, 10) AS bucket, COUNT(*) AS n FROM a GROUP BY MOD(id, 10) ORDER BY bucket
-  assert_s7_large_start_capacity_refusal(
-    source_text, "resource.retention_limit",
-  )
-  assert_s7_large_start_capacity_refusal(
+  // The original array needs the root plus 10,000 elements. Raising the
+  // Values row bound does not raise the 10,000-node expression budget.
+  assert_s7_large_managed_refusal(source_text, 0, 1)
+  assert_s7_large_managed_refusal(
     source_text,
-    "resource.retention_limit",
+    0,
+    1,
     values_max_rows=Some(10000),
   )
 }

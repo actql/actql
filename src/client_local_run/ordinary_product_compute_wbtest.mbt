@@ -187,6 +187,7 @@ fn start_packaged_memory_task(
   task : Int32,
   inputs : Array[@managed.LocalManagedAvailableOutput[Int32]],
   allowed : @authorization.DispatchAuthorization,
+  start_capacity : Ref[(Int64, Int64)?],
   current : @authorization.AdmittedAccountConfiguration,
 ) -> Result[@managed.LocalManagedDispatchOperations[Int32], LocalComputeIssue] {
   authorize_local_compute_configuration(
@@ -214,6 +215,9 @@ fn start_packaged_memory_task(
     Ok(None) => return Err(UnsupportedCapability)
     Err(issue) => return Err(Dispatch(issue))
   }
+  start_capacity.val = @managed.local_managed_dispatch_site_capacity(
+    configuration,
+  )
   let grant = @strategy.task_activation_authorized(
     @authorization.dispatch_authorization_action(allowed),
   ).unwrap()
@@ -613,8 +617,11 @@ fn exercise_packaged_compute(
     let inputs = producers.map(index => outputs.get(index).unwrap())
     let ledger = @strategy.captured_dag_ledger(run)
     let usage_before = @resources.ledger_usage(ledger)
+    let start_capacity = Ref(None)
     let operations = match
-      start_packaged_memory_task(host, task, inputs, allowed, current) {
+      start_packaged_memory_task(
+        host, task, inputs, allowed, start_capacity, current,
+      ) {
       Ok(operations) => operations
       Err(Managed(issue)) if expected_start_refusal
         is Some((cause, expected_task)) => {
@@ -623,6 +630,22 @@ fn exercise_packaged_compute(
         assert_true(
           @managed.local_managed_failure_resource_dimension(issue) is Some(_),
         )
+        if cause == "resource.execution_limit" {
+          // A measured output may fit retention while the original input
+          // and its measurement workspace still exceed the execution budget.
+          let (held, working) = start_capacity.val.unwrap()
+          let limits = @resources.ledger_admission_limits(ledger)
+          assert_true(
+            held <=
+            limits.retained_bytes -
+            usage_before.held_bytes -
+            usage_before.reserved_retention_bytes,
+          )
+          assert_true(
+            working >
+            limits.execution_bytes - usage_before.reserved_execution_bytes,
+          )
+        }
         assert_true(tasks.is_empty())
         let usage_after = @resources.ledger_usage(ledger)
         assert_eq(usage_after.held_bytes, usage_before.held_bytes)
