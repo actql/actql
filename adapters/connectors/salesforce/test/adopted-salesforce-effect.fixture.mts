@@ -20,7 +20,7 @@ import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
   signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
   type SubmissionReference} from '@actql/sdk';
 import {committedEffectApprovalExit, damageRetainedEffectResult, readCommittedEffectReceipts,
-  stopAfterCommittedEffectApproval}
+  stopAfterCommittedEffectApproval, targetResumeEvidence}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {readCommittedRunSourceEvidence} from '../../../../scripts/fixtures/two-source-public-query.mjs';
@@ -3817,7 +3817,7 @@ export function registerSalesforceProviderTests() {
         sourceProvider: {storedRecords: ids.map((Id, ordinal) =>
           ({Id, Name: `record-${ordinal + 1}`, External_Key__c: `key-${ordinal + 1}`}))},
       });
-      const {configurationDirectory, held, hostInput, open, org, run, writes} = fixture;
+      const {configurationDirectory, directory, held, hostInput, open, org, run, writes} = fixture;
       const {native: {run: {request_memory: installedMemory}}} =
         JSON.parse(await readFile(join(configurationDirectory, 'run-installation.json'), 'utf8'));
       assert.deepEqual(installedMemory, requestMemory === undefined ? undefined :
@@ -3837,9 +3837,17 @@ export function registerSalesforceProviderTests() {
       assert.deepEqual(org.records()?.map(record => record.Name), ids);
       const traffic = org.seen.length;
       await resumed.close();
-      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
+      const coldPid = await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
         transport: 'local', status: 'succeeded', rows: expectedRows, result: 'answer'});
       assert.equal(org.seen.length, traffic);
+      if (requestMemory === undefined) {
+        const evidence = targetResumeEvidence(directory, run.ref);
+        assert.equal(evidence.signed, true);
+        assert.equal(evidence.receipts, ids.length);
+        assert.equal(evidence.applied, ids.length);
+        t.diagnostic(JSON.stringify({runId: state.run_id, applied: evidence.applied, receipts: evidence.receipts,
+          coldPid, additionalRequests: org.seen.length - traffic}));
+      }
     });
   }
 

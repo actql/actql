@@ -113,7 +113,7 @@ jobs:
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/diagnostics/* && "$CONFLICTING_INPUT" == false ]] || exit 1
           [[ -z "$DIAGNOSTIC_TEST_PATTERN" || "$DIAGNOSTIC_JOB" == client-distribution ]] || exit 1
           case "$DIAGNOSTIC_JOB" in
-            client-distribution|client-model-packed-22|client-model-packed-24|client-readme-packed-22|client-readme-packed-24|client-packed-infer|client-packed-composition|phase2-source-run) ;;
+            client-distribution|client-model-packed-22|client-model-packed-24|client-readme-packed-22|client-readme-packed-24|client-packed-infer|client-packed-composition|client-salesforce-43|phase2-source-run) ;;
             *) exit 1 ;;
           esac
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -1107,7 +1107,7 @@ jobs:
           npm run check:local-node-source-assets
   # Compile the source-backed JS inputs while the Native producer is running.
   client-distribution-runtime:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.profile == 'diagnostic') }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && inputs.diagnostic_job != 'client-salesforce-43' && (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.profile == 'diagnostic') }}
     needs: [select-targets]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2869,13 +2869,13 @@ jobs:
   # These source-backed checks use the same Native Local Runtime as the packages.
   client-salesforce:
     needs: [select-targets, native-cli-linux-local]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && (needs.select-targets.outputs.profile == 'full' || inputs.diagnostic_job == 'client-salesforce-43') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        scope: [adopted-approval, adopted-recovery, provider-recovery]
+        scope: ${{ fromJSON(inputs.diagnostic_job == 'client-salesforce-43' && '["adopted-recovery"]' || '["adopted-approval","adopted-recovery","provider-recovery"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -2919,7 +2919,7 @@ jobs:
           adapters/connectors/salesforce/test/adopted-salesforce-effect-authorization.test.mjs
           adapters/host-node/adopted-host-fenced-close.test.mjs
       - name: Test adopted Salesforce provider replies and cold recovery
-        if: matrix.scope == 'adopted-recovery'
+        if: matrix.scope == 'adopted-recovery' && inputs.diagnostic_job != 'client-salesforce-43'
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
           ACTQL_TEST_NATIVE_LOCAL_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
@@ -2929,6 +2929,26 @@ jobs:
           adapters/connectors/salesforce/test/adopted-salesforce-effect-provider.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-effect-wire-and-policy.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-upsert.test.mjs
+      - name: Test adopted Salesforce default-memory update and cold recovery
+        if: matrix.scope == 'adopted-recovery' && inputs.diagnostic_job == 'client-salesforce-43'
+        env:
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
+          ACTQL_TEST_NATIVE_LOCAL_SOURCE_SHA: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$ACTQL_TEST_NATIVE_LOCAL_SOURCE_SHA" = "$GITHUB_SHA"
+          node --version
+          sha256sum "$ACTQL_TEST_NATIVE_LOCAL_CLI" \
+            packages/local-node/_build/js/release/build/client_values_host_abi/client_values_host_abi.js \
+            packages/local-node/adapters/host-node/installed-effect-http-transport.mjs
+          node --max-old-space-size=6144 --input-type=module -e '
+            import {runFocusedTests} from "./scripts/test-execution.mjs";
+            process.exitCode = runFocusedTests("node", process.argv.slice(1), {
+              expectedTests: 1, requireAllPassed: true,
+            });
+          ' -- --test-concurrency=1 \
+            '--test-name-pattern=^adopted Salesforce UPDATE publishes all 43 rows with the default request memory$' \
+            adapters/connectors/salesforce/test/adopted-salesforce-effect-provider.test.mjs
       - name: Test Salesforce Site Catalog and bounded query acquisition
         if: matrix.scope == 'provider-recovery'
         env:
