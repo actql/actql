@@ -30,25 +30,6 @@ pub fn validate_local_preflight_run_read_current(
 }
 
 ///|
-/// A named Result needs its own current Account read decision as well as Run
-/// observation. The original checked inventory chooses the resource; a saved
-/// publisher, grant, read selection or Run-read Allow cannot replace it.
-pub fn validate_local_preflight_result_read_current(
-  preflight : LocalPublicationPreflight,
-  account : @authorization.AdmittedAccountConfiguration,
-  result_name : String,
-  admission~ : @authorization.LocalReadAdmission? = None,
-) -> Result[Unit, LocalPublicationIntentIssue] {
-  local_preflight_result_read_resource(
-    preflight,
-    account,
-    result_name,
-    false,
-    admission~,
-  ).map(_ => ())
-}
-
-///|
 /// Reuse the original checked membership and Run/read decision before selecting
 /// the exact second Account tuple authorized for this retained read purpose.
 fn local_preflight_result_read_resource(

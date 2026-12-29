@@ -252,8 +252,6 @@ pub fn start_local_result_publication_snapshot(LocalResultPublication, @executio
 
 pub fn start_local_run_capture(LocalRunManifest, LocalRunNormalization, Array[@run_publication.CapturedResultSnapshot], @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32, Int32) -> Result[(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract), LocalResultPublicationIssue]
 
-pub fn validate_local_preflight_result_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, String, admission? : @execution_authorization.LocalReadAdmission?) -> Result[Unit, LocalPublicationIntentIssue]
-
 pub fn validate_local_preflight_run_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, admission? : @execution_authorization.LocalReadAdmission?) -> Result[Unit, LocalPublicationIntentIssue]
 
 pub fn validate_local_publication_preflight_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration) -> Result[Unit, LocalPublicationIntentIssue]

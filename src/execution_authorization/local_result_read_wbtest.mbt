@@ -43,10 +43,22 @@ test "original Result read requires the exact installed role and preserves named
     entry_id: "named",
     scope: { ..role.scope, resource: AnyOf([named.resource]), },
   }
+  let named_account = admitted([explicit])
   assert_eq(
-    local_result_read_authority_resource(admitted([explicit]), named, false),
+    local_result_read_authority_resource(named_account, named, false),
     Some(named.resource),
   )
+  for
+    foreign in [
+      { ..named, principal: "foreign-user", },
+      { ..named, connection: "foreign-connection", },
+      { ..named, resource: "result/foreign", },
+    ] {
+    assert_eq(
+      local_result_read_authority_resource(named_account, foreign, false),
+      None,
+    )
+  }
   for outcome in [ConfiguredOutcome::Deny, ConfiguredOutcome::Delegate] {
     assert_eq(
       local_result_read_authority_resource(

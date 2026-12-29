@@ -179,9 +179,14 @@ test "Native read binding never substitutes submit or Result read for both curre
       material_generation_cid: "sha256:" + "f".repeat(64),
       observed_at: "2026-10-11T00:00:00.000Z",
     }
+    assert_true(host.journal.retained(original).unwrap() is None)
     assert_true(
       binding.require_request(original, facts)
       is Err(Journal(AuthorizationDenied)),
+    )
+    assert_true(host.journal.retained(original).unwrap() is None)
+    assert_true(
+      host.database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
     )
     host.close().unwrap()
   }

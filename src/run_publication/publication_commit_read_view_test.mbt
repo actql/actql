@@ -711,6 +711,11 @@ test "private head and selected Result match the live commit and preserve issued
     limits,
   ).unwrap()
   assert_eq(manifest_reads, 1)
+  for unknown in ["missing", "*", "answer/foreign", ""] {
+    @run_publication.confirm_undeclared_committed_result(
+      head, unknown, read_audit, limits,
+    ).unwrap()
+  }
   assert_true(
     @run_publication.confirm_undeclared_committed_result(
       head, "answer", read_audit, limits,
