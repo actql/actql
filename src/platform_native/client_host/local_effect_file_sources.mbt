@@ -61,25 +61,34 @@ fn select_native_local_file_effect_sources(
       is Some(subject) else {
       return None
     }
-    let declaration = @sourceviews.declaration(subject.source)
-    let source = match
-      declarations
+    guard @planning.selected_source_evidence_facts(subject.source)
+      is Some(facts) else {
+      return None
+    }
+    guard installed_site_checked_profile(
+        site,
+        facts.source_ref,
+        facts.source_contract_cid,
+      )
+      is Some(profile) else {
+      continue
+    }
+    guard declarations
       .iter()
-      .find_first(value => {
-        value._retained_connection == declaration.connector &&
-        value._retained_declaration.views.any(view => {
-          view.resource == declaration.resource
-        })
-      }) {
-      Some(source) => source
-      None => continue
+      .find_first(source => {
+        physical_equal(source._retained_declaration, profile.declaration)
+      })
+      is Some(source) &&
+      @rows.row_declaration_view(profile.declaration, facts.source_ref)
+      is Some(view) else {
+      return None
     }
     // The installed Plan chooses the original Query/whole-input constructor.
     // This metadata adapter needs no second route derivation or dispatcher.
     let reader = match
       source._retained_rows
       .iter()
-      .find_first(row => row.view.resource == declaration.resource) {
+      .find_first(row => row.view.source_ref == facts.source_ref) {
       Some(row) => Rows(row)
       None => {
         guard listings is Some(files) &&
@@ -89,23 +98,14 @@ fn select_native_local_file_effect_sources(
           is Some(file) &&
           file._retained_listings
           .iter()
-          .find_first(pair => pair.1.listing.resource == declaration.resource)
+          .find_first(pair => pair.1.listing.resource == view.resource)
           is Some((provider, _)) else {
           return None
         }
         Files(file, provider)
       }
     }
-    guard @planning.selected_source_evidence_facts(subject.source)
-      is Some(facts) &&
-      installed_site_checked_profile(
-        site,
-        facts.source_ref,
-        facts.source_contract_cid,
-      )
-      is Some(profile) &&
-      physical_equal(profile.declaration, source._retained_declaration) &&
-      profile.file_geometry is Some(file) &&
+    guard profile.file_geometry is Some(file) &&
       profile.provider is Some(provider) &&
       @local.prepare_installed_effect_row_source_input(
         profile.declaration,
@@ -119,7 +119,7 @@ fn select_native_local_file_effect_sources(
     selected.push({
       _retained_slot: index,
       _retained_coordinates: coordinates,
-      _retained_resource: declaration.resource,
+      _retained_resource: view.resource,
       _retained_source: source,
       _retained_input: input,
       _retained_profile: profile,
@@ -218,6 +218,9 @@ fn select_native_local_effect_site_sources(
         })
       Err(issue) => return Err(issue)
     }
+  }
+  guard file_index == files.length() && registered_index == catalog.length() else {
+    return Err(ForeignOriginal)
   }
   Ok(inputs)
 }
@@ -819,12 +822,14 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
 ] {
-  let has_inputs = self.inputs.has_inputs()
+  let source_count = self.inputs.catalog.length() +
+    self.inputs.rows.length() +
+    self.inputs.files.length()
   guard restore_native_local_effect_model_compilation(saved, materials, model)
     is Ok(first) &&
     native_model_plan_quantities([model.graph]) is Some(quantities) &&
     model.claimed_model_resume() is Some(claim) &&
-    has_inputs != claim.source_captures().is_empty() else {
+    claim.source_captures().length() == source_count else {
     return Err(ModelBounds)
   }
   // The registered scheduler observes an empty HTTP Work slot while it

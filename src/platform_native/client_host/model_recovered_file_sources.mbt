@@ -151,7 +151,7 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   @local.ClientInstalledManagedRun,
   NativeInstalledWholeModelResumeIssue,
 ] {
-  guard recovery.plan.materials is TaskMaterials(materials) else {
+  guard recovery.plan.materials is TaskMaterials(_) else {
     return Err(WholeModelFile(RecoveredFileSelection))
   }
   let (principal, _) = request.subjects
@@ -235,10 +235,6 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
             installed,
           )
           is Some(binding) else {
-          return Err(WholeModelFile(RecoveredFileSelection))
-        }
-        if binding is SiteModelSource(_) &&
-          native_file_model_content(materials.compilation) is None {
           return Err(WholeModelFile(RecoveredFileSelection))
         }
         Ok((binding, recovered_request_readers(files, site, installed)))
