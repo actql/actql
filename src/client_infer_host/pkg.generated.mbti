@@ -31,8 +31,6 @@ pub fn advance_cancelled(Execution, Int32) -> Result[Poll, Issue]
 
 pub fn advance_observation_issuance(ObservationIssuance, Int32) -> Result[(Bool, Int64), Issue]
 
-pub fn advance_result_publication(ResultPublication, Int32) -> Result[(Bool, Int32), ResultPublicationIssue]
-
 pub fn advance_root(Execution, Int32) -> Result[Poll, Issue]
 
 pub fn advance_stopped_attempt_raw_usage(Execution, Int32, Int32) -> Result[(Bool, Int64, @model_execution.ModelExecutionIssue?), @model_execution.ModelExecutionIssue]
@@ -105,8 +103,6 @@ pub fn cancel(Execution) -> Bool
 
 pub fn cancel_observation_issuance(ObservationIssuance) -> Bool
 
-pub fn cancel_result_publication(ResultPublication) -> Bool
-
 pub fn capture(Execution) -> @model_execution.ModelCaptureBundle?
 
 pub fn check_original_composed_preparation(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph) -> Result[Unit, Issue]
@@ -130,8 +126,6 @@ pub fn execution_quantity_usage(Execution) -> @physical_resources.QuantityUsage?
 pub fn execution_stopped(Execution) -> Bool
 
 pub fn export_prepared_input(Execution, @model_execution.ModelPreparedCallSet, String) -> Result[@client_local_host.ClientInferRetainedInputExport, @client_local_host.ClientInferRetainedInputIssue]
-
-pub fn finish_result_publication(ResultPublication) -> Result[@run_publication_host.PublicationOutputExport, ResultPublicationIssue]
 
 pub fn funded_stopped_attempt_count(Execution) -> Int32?
 
@@ -317,8 +311,6 @@ pub fn release_original_infer_publication_capacity(@model_execution.OriginalMode
 
 pub fn release_output(OutputUse) -> Bool
 
-pub fn release_result_publication(ResultPublication) -> Bool
-
 pub fn request_preflight_pending(Execution) -> Bool
 
 pub fn require_model_call_entry(Execution) -> Result[Unit, InvocationBindingIssue]
@@ -328,8 +320,6 @@ pub fn reserve_original_infer_publication_capacity(Execution, Int64, Int64) -> R
 pub fn restoring(Execution) -> Bool
 
 pub fn restrict_model_send_slots(Execution, Array[Bool]) -> Result[Unit, InvocationBindingIssue]
-
-pub fn result_publication_selection(ResultPublication) -> @run_publication_host.ClientResultTransformation?
 
 pub fn sealing_observation(Execution) -> Bool
 
@@ -386,8 +376,6 @@ pub fn[R : @client_local_host.ClientInferRetainedRows] start_restored_input_rows
 pub fn start_restored_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @run_publication.ModelCaptureBundleRead, Limits, @run_publication_host.ClientInferPlanGraph, acquired_input? : @run_publication_host.ClientInferCapturedInput?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
 
 pub fn start_restored_slot_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelSlotReplayRead, Limits, @run_publication_host.ClientInferPlanGraph, acquired_input? : @run_publication_host.ClientInferCapturedInput?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
-
-pub fn start_result_publication(InvocationBinding, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[ResultPublication, ResultPublicationIssue]
 
 pub fn start_serialized(@run_publication_host.PreparedClientProgram, Int32, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedOutput, @model_execution.ModelProvider, Limits) -> Result[Execution, Issue]
 
@@ -607,22 +595,6 @@ pub enum Poll {
 type PreconsumerModelUnitEvidence
 
 type ResultArtifactSelection
-
-pub struct ResultPublication {
-  binding : InvocationBinding
-  selection : @run_publication_host.ClientResultTransformation
-  preparation : @run_publication_host.ClientResultTransformationPreparation
-  mut exported : @run_publication_host.PublicationOutputExport?
-  mut ready : Bool
-  mut cancelled : Bool
-  mut released : Bool
-}
-
-pub(all) enum ResultPublicationIssue {
-  Binding(InvocationBindingIssue)
-  Transformation(@run_publication_host.ClientResultTransformationIssue)
-  InvalidState
-}
 
 type Source
 

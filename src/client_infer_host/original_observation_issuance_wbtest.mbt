@@ -419,30 +419,31 @@ test "original issued binding retains current after same bootstrap publication g
   let raw_output_live = output(binding.output_use) is Some(_)
   let issued_current = observation_issuance_value(issued) is Some(_)
   let bound_output_live = invocation_binding_output(binding) is Some(_)
-  let result_after = start_result_publication(
-    binding,
+  assert_true(bound_output_live)
+  let limits = publication_result_limits()
+  let selection = @publication_host.prepare_client_compiled_result_transformation(
+    bound.compiled,
     0,
-    publication_result_limits(),
-  )
-  let result_refused = match result_after {
-    Err(InvalidState) => true
-    Err(_) => abort("unexpected original Result publication issue")
-    Ok(result) => {
-      assert_true(release_result_publication(result))
-      false
-    }
-  }
+    limits.schema.max_bytes,
+    limits.schema.max_nodes,
+    limits.schema.max_depth,
+  ).unwrap()
+  let result_after = @publication_host.start_client_result_transformation(
+    selection,
+    invocation_binding_output(binding).unwrap(),
+    limits,
+  ).unwrap()
+  assert_true(result_after.advance(1) is Ok(_))
+  assert_true(result_after.cancel())
   println(
-    "Same original bootstrap witness (read, model-capacity, raw-output, issuance, bound-output, Result-InvalidState): " +
+    "Same original bootstrap witness (read, model-capacity, raw-output, issuance, bound-output): " +
     @debug.Repr(
       (
         original_read_current, model_capacity_current, raw_output_live, issued_current,
-        bound_output_live, result_refused,
+        bound_output_live,
       ),
     ).to_string(),
   )
-  assert_true(bound_output_live)
-  assert_false(result_refused)
   assert_true(release_invocation_binding(binding))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(release_original_infer_publication_capacity(capacity).unwrap())

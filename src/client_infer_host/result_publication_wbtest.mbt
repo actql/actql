@@ -56,33 +56,51 @@ test "checked Infer Result exports keep independent Invocation and output custod
     bound.definition,
     issued,
   ).unwrap()
-  let first = start_result_publication(binding, 0, publication_result_limits()).unwrap()
-  let second = start_result_publication(binding, 0, publication_result_limits()).unwrap()
-  assert_true(release_invocation_binding(binding))
-  assert_true(!cleanup(active).unwrap())
-  assert_true(!cleanup_observation_issuance(issued).unwrap())
-  for publication in [first, second] {
-    let selection = result_publication_selection(publication).unwrap()
-    assert_eq(
-      @publication_host.client_result_transformation_name(selection),
-      "answer",
+  let limits = publication_result_limits()
+  let selection = @publication_host.prepare_client_result_transformation(
+    active.prepared.unwrap(),
+    0,
+    limits.schema.max_bytes,
+    limits.schema.max_nodes,
+    limits.schema.max_depth,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_result_transformation_name(selection),
+    "answer",
+  )
+  assert_eq(@publication_host.client_result_transformation_task(selection), 0)
+  let expected = @publication.prepare_result_definition(
+    @publication_host.prepared_client_identity(active.prepared.unwrap()).program_definition_cid,
+    "answer",
+  ).unwrap()
+  assert_eq(
+    @publication.publication_contract_identity(
+      @publication_host.client_result_transformation_definition(selection),
+    ),
+    @publication.publication_contract_identity(
+      @publication.result_definition_contract(expected),
+    ),
+  )
+  let consumers = [
+    bind_issued_invocation(active, bound.compiled, bound.definition, issued).unwrap(),
+    bind_issued_invocation(active, bound.compiled, bound.definition, issued).unwrap(),
+  ]
+  let exports = consumers.map(consumer => {
+    let completed = @relation.restrict_completed_output(
+      invocation_binding_output(consumer).unwrap(),
+      () => invocation_binding_output(consumer) is Some(_),
     )
-    assert_eq(@publication_host.client_result_transformation_task(selection), 0)
-    let expected = @publication.prepare_result_definition(
-      @publication_host.prepared_client_identity(active.prepared.unwrap()).program_definition_cid,
-      "answer",
+    @publication_host.start_client_result_transformation(
+      selection, completed, limits,
     ).unwrap()
-    assert_eq(
-      @publication.publication_contract_identity(
-        @publication_host.client_result_transformation_definition(selection),
-      ),
-      @publication.publication_contract_identity(
-        @publication.result_definition_contract(expected),
-      ),
-    )
+  })
+  assert_true(release_invocation_binding(binding))
+  assert_false(cleanup(active).unwrap())
+  assert_false(cleanup_observation_issuance(issued).unwrap())
+  for index, publication in exports {
     let mut complete = false
     for _ in 0..<1000 {
-      let (done, work) = advance_result_publication(publication, 1).unwrap()
+      let (done, work) = publication.advance(1).unwrap()
       assert_true(work <= 1)
       if done {
         complete = true
@@ -90,10 +108,8 @@ test "checked Infer Result exports keep independent Invocation and output custod
       }
     }
     assert_true(complete)
-    let exported = finish_result_publication(publication).unwrap()
-    assert_true(
-      physical_equal(finish_result_publication(publication).unwrap(), exported),
-    )
+    let exported = publication.finish().unwrap()
+    assert_true(publication.finish() is Err(Output(Closed)))
     let mut wire = ""
     while exported.next().unwrap() is Some(chunk) {
       wire += chunk
@@ -102,14 +118,16 @@ test "checked Infer Result exports keep independent Invocation and output custod
     assert_eq(
       wire, "[{\"id\":\"a\",\"outcome\":\"failed:timeout\",\"value\":null}]",
     )
+    exported.cancel()
+    assert_true(release_invocation_binding(consumers[index]))
+    assert_false(release_invocation_binding(consumers[index]))
+    assert_true(invocation_binding_output(consumers[index]) is None)
+    if index == 0 {
+      assert_true(invocation_binding_output(consumers[1]) is Some(_))
+      assert_false(cleanup_observation_issuance(issued).unwrap())
+      assert_false(cleanup(active).unwrap())
+    }
   }
-  assert_true(release_result_publication(first))
-  assert_true(!release_result_publication(first))
-  assert_true(result_publication_selection(first) is None)
-  assert_true(result_publication_selection(second) is Some(_))
-  assert_true(!cleanup_observation_issuance(issued).unwrap())
-  assert_true(!cleanup(active).unwrap())
-  assert_true(release_result_publication(second))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 1)
@@ -135,40 +153,59 @@ test "Infer Result selection and cancellation do not invent a task or release an
     issued,
   ).unwrap()
   let uses = issued.uses
+  let limits = publication_result_limits()
+  let prepared = active.prepared.unwrap()
   assert_true(
-    start_result_publication(binding, 1, publication_result_limits())
-    is Err(Transformation(@publication_host.MissingResult)),
+    @publication_host.prepare_client_result_transformation(
+      prepared,
+      1,
+      limits.schema.max_bytes,
+      limits.schema.max_nodes,
+      limits.schema.max_depth,
+    )
+    is Err(MissingResult),
   )
   assert_eq(issued.uses, uses)
-  let limited = start_result_publication(binding, 0, {
-    ..publication_result_limits(),
-    max_result_mapping_work: 0,
-  })
-  if limited is Ok(publication) {
-    assert_true(
-      advance_result_publication(publication, 1) is Err(Transformation(_)),
-    )
-    assert_true(release_result_publication(publication))
-  } else {
-    assert_true(limited is Err(Transformation(_)))
-  }
-  assert_eq(issued.uses, uses)
-  let pending = start_result_publication(
-    binding,
+  let selection = @publication_host.prepare_client_result_transformation(
+    prepared,
     0,
-    publication_result_limits(),
+    limits.schema.max_bytes,
+    limits.schema.max_nodes,
+    limits.schema.max_depth,
   ).unwrap()
-  assert_true(!advance_result_publication(pending, 1).unwrap().0)
-  assert_true(cancel_result_publication(pending))
-  assert_true(finish_result_publication(pending) is Err(InvalidState))
-  assert_true(advance_result_publication(pending, 1) is Err(InvalidState))
+  let completed = @relation.restrict_completed_output(
+    invocation_binding_output(binding).unwrap(),
+    () => invocation_binding_output(binding) is Some(_),
+  )
+  let limited = @publication_host.start_client_result_transformation(
+    selection,
+    completed,
+    { ..limits, max_result_mapping_work: 0, },
+  ).unwrap()
+  assert_true(limited.advance(1) is Err(Output(ResultView(Limit))))
+  assert_false(limited.cancel())
+  assert_eq(issued.uses, uses)
+  let surviving = @publication_host.start_client_result_transformation(
+    selection, completed, limits,
+  ).unwrap()
+  let pending = @publication_host.start_client_result_transformation(
+    selection, completed, limits,
+  ).unwrap()
+  assert_false(pending.advance(1).unwrap().0)
+  assert_true(pending.cancel())
+  assert_false(pending.cancel())
+  assert_true(pending.finish() is Err(Output(Closed)))
+  assert_true(pending.advance(1) is Err(Output(Closed)))
+  assert_true(surviving.advance(1) is Ok((false, 1)))
+  assert_true(surviving.cancel())
   assert_true(invocation_binding_output(binding) is Some(_))
-  assert_true(!cleanup(active).unwrap())
-  assert_true(release_result_publication(pending))
+  assert_false(cleanup(active).unwrap())
   assert_true(release_invocation_binding(binding))
   assert_true(
-    start_result_publication(binding, 0, publication_result_limits())
-    is Err(InvalidState),
+    @publication_host.start_client_result_transformation(
+      selection, completed, limits,
+    )
+    is Err(Output(ResultView(Unavailable))),
   )
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(cleanup(active).unwrap())

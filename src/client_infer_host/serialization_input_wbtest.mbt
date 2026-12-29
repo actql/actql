@@ -694,21 +694,33 @@ test "generated Content and Infer share checked Plan components without syntheti
   )
   let binding = bind_issued_invocation(consumer, compiled, definition, issued).unwrap()
   assert_true(invocation_binding_output(binding) is Some(_))
-  let publishing = start_result_publication(
-    binding,
+  let limits = publication_result_limits()
+  let selection = @publication_host.prepare_client_result_transformation(
+    prepared,
     0,
-    publication_result_limits(),
+    limits.schema.max_bytes,
+    limits.schema.max_nodes,
+    limits.schema.max_depth,
   ).unwrap()
-  assert_false(advance_result_publication(publishing, 1).unwrap().0)
-  let ready = start_result_publication(binding, 0, publication_result_limits()).unwrap()
-  let mut prepared = false
+  let completed = @relation.restrict_completed_output(
+    invocation_binding_output(binding).unwrap(),
+    () => invocation_binding_output(binding) is Some(_),
+  )
+  let publishing = @publication_host.start_client_result_transformation(
+    selection, completed, limits,
+  ).unwrap()
+  assert_false(publishing.advance(1).unwrap().0)
+  let ready = @publication_host.start_client_result_transformation(
+    selection, completed, limits,
+  ).unwrap()
+  let mut ready_to_export = false
   for _ in 0..<1000 {
-    if advance_result_publication(ready, 1).unwrap().0 {
-      prepared = true
+    if ready.advance(1).unwrap().0 {
+      ready_to_export = true
       break
     }
   }
-  assert_true(prepared)
+  assert_true(ready_to_export)
   assert_true(!cleanup(consumer).unwrap())
   assert_true(!cleanup_observation_issuance(issued).unwrap())
   let pending_ledger = issuance_ledger(65920L)
@@ -739,9 +751,10 @@ test "generated Content and Infer share checked Plan components without syntheti
   assert_true(invocation_binding_output(binding) is None)
   assert_true(invocation_binding_observation(binding) is None)
   assert_true(invocation_binding_invocation(binding) is None)
-  assert_true(result_publication_selection(publishing) is None)
-  assert_true(advance_result_publication(publishing, 1) is Err(InvalidState))
-  assert_true(finish_result_publication(ready) is Err(InvalidState))
+  assert_true(publishing.advance(1) is Err(Output(ResultView(Unavailable))))
+  assert_true(ready.finish() is Err(Output(ResultView(Unavailable))))
+  assert_false(publishing.cancel())
+  assert_false(ready.cancel())
   assert_true(!cleanup(consumer).unwrap())
   assert_true(!cleanup_observation_issuance(issued).unwrap())
   assert_eq(
@@ -755,8 +768,6 @@ test "generated Content and Infer share checked Plan components without syntheti
     0L,
   )
   assert_true(release_invocation_binding(binding))
-  assert_true(release_result_publication(publishing))
-  assert_true(release_result_publication(ready))
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(issued.state.generations.is_empty())
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
