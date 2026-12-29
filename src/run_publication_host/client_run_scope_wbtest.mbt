@@ -274,6 +274,14 @@ test "a held Submission requires the original attempt and has one live start lea
   )
   let claim = cold.claim(material, yes, "worker", now, 1000L).unwrap()
   let claimed = read(claim.record, "current").unwrap().unwrap().record
+  let retained_after_claim = read_submitted(claimed, "current", refusal)
+    .unwrap()
+    .unwrap()
+  assert_true(retained_after_claim.submission.run_admission is None)
+  assert_eq(retained_after_claim.submission.preparation_problem, Some(problem))
+  assert_true(retained_after_claim.record.answer(yes, at, false) is Ok(None))
+  assert_true(claim.current(now))
+  assert_false(claim.current(now + 1000L))
   assert_true(claimed.claim(material, yes, "other", now, 1000L) is None)
   let next = claimed
     .claim(material, yes, "reopened", now + 1000L, 1000L)

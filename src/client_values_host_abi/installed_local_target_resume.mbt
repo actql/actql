@@ -261,29 +261,25 @@ async fn InstalledLocalSubmission::resume_checkpoint_submission(
     self.publication_store
     .open(runtime, journal, installation, owner.root_primitives)
     .bind(store => {
-      journal
-      .record_approved_preparation_refusal_in_original_read(
+      let original = approved.submitted()
+      let submitted : InstalledLocalSubmissionReference = {
+        reference: @installed_host.native_client_submitted_intent_reference(
+          original,
+        ),
+        attempt: approved.attempt(),
+        name: None,
+        restart: None,
+      }
+      installed_local_record_preparation_refusal(
+        journal,
         policy,
-        approved,
-        store,
+        original,
+        submitted,
+        scope,
         problem,
-        () => @env.now().to_double(),
+        unclaimed=Some((approved, store)),
       )
-      .map_err(issue => Journal(issue))
     })
-  })
-  .bind(record => {
-    let submitted : InstalledLocalSubmissionReference = {
-      reference: @installed_host.native_client_submitted_intent_reference(
-        record,
-      ),
-      attempt: approved.attempt(),
-      name: None,
-      restart: None,
-    }
-    installed_local_preparation_failed_reply(
-      journal, policy, scope, record, submitted, "recorded",
-    )
   })
 }
 

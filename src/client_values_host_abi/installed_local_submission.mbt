@@ -977,6 +977,10 @@ fn installed_local_record_preparation_refusal(
   submitted : InstalledLocalSubmissionReference,
   scope : String,
   problem : (String, String),
+  unclaimed~ : (
+    @installed_host.NativeLocalApprovedPreparation,
+    @local_store.Store,
+  )?,
 ) -> Result[String, InstalledLocalSubmissionIssue] {
   journal
   .record_local_preparation_refusal_in_original_read(
@@ -984,6 +988,7 @@ fn installed_local_record_preparation_refusal(
     original,
     problem,
     () => @env.now().to_double(),
+    unclaimed~,
   )
   .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
   .bind(record => {
@@ -1476,7 +1481,13 @@ async fn InstalledLocalSubmission::run_computation(
             return Err(issue)
           }
           return installed_local_record_preparation_refusal(
-            journal, policy, original, submitted, scope, problem,
+            journal,
+            policy,
+            original,
+            submitted,
+            scope,
+            problem,
+            unclaimed=None,
           )
         }
         Err(issue) => return Err(issue)

@@ -280,7 +280,11 @@ async fn local_effect_prepare_start_with_clocks(
           // refusal against the exact preparing Submission.
           let failure : @local_host.NativeLocalCompiledRunIssue = match
             original.capture.record_local_preparation_refusal_in_original_read(
-              binding, record, problem, epoch_now,
+              binding,
+              record,
+              problem,
+              epoch_now,
+              unclaimed=None,
             ) {
             Ok(_) => SourcePreparationRefused(problem)
             Err(cause) => SourceRefusalWrite(cause)

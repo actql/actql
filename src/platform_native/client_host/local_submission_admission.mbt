@@ -292,7 +292,11 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
         is Some(InitialInput(policy, problem) | PreparedInput(policy, problem)) {
         return self
           .record_local_preparation_refusal_in_original_read(
-            policy, original, problem, clock,
+            policy,
+            original,
+            problem,
+            clock,
+            unclaimed=None,
           )
           .map(refused => RefusedPreparation(refused, true))
           .map_err(issue => Refusal(issue))
@@ -677,6 +681,7 @@ pub fn NativeLocalJournalCapture::record_rejected_local_submission_in_original_r
           original,
           problem,
           () => now,
+          unclaimed=None,
         )
         .map(record => (record, true))
       _ => Ok((original, original.recorded_initial_refusal()))
@@ -685,61 +690,77 @@ pub fn NativeLocalJournalCapture::record_rejected_local_submission_in_original_r
 }
 
 ///|
-/// Persist a confirmed preparation refusal for the same recorded intent.
-/// Recheck the exact preparing revision after the caller has returned its
-/// preparation loan. A lost Write acknowledgement stays unresolved.
+/// Authorization for the exact signed preparation revision that still owns
+/// the attempt. A claimed attempt uses its own fence, not claim availability.
+priv struct NativePreparationRefusalApproval {
+  original : NativeLocalPreparationSigningOriginal
+  record : @host.ClientPreparationCheckpoint
+  current : (Int64) -> Bool
+}
+
+///|
+/// Persist a confirmed diagnostic on the original Submission. A returned
+/// Write error, including an unknown acknowledgement, remains an error.
 pub fn NativeLocalJournalCapture::record_local_preparation_refusal_in_original_read(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   expected : NativeClientSubmittedIntentRecord,
   problem : (String, String),
   clock : () -> Double,
+  unclaimed~ : (NativeLocalApprovedPreparation, @publication_store.Store)?,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
-  guard native_local_submission_record_phase(expected) is AwaitingAdmission else {
-    return Err(Journal(CustodyLost))
+  let approval : NativePreparationRefusalApproval? = match
+    (
+      native_local_submission_record_phase(expected),
+      policy.preparation_claim,
+      unclaimed,
+    ) {
+    (AwaitingAdmission, None, None) => None
+    (HeldPreparation, Some(claim), None) =>
+      Some({
+        original: claim.original,
+        record: claim.lease.record,
+        current: now => claim.lease.current(now),
+      })
+    (HeldPreparation, None, Some((approved, store))) => {
+      guard approved.submitted.reference.original.wire ==
+        expected.reference.original.wire &&
+        approved.submitted.revision == expected.revision else {
+        return Err(Journal(CustodyLost))
+      }
+      let original = match
+        self.preparation_signing_original(policy, approved.selection, store) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      Some({
+        original,
+        record: original.record,
+        current: now => preparation_resume_available(original.record, now),
+      })
+    }
+    _ => return Err(Journal(CustodyLost))
   }
-  self.record_confirmed_preparation_refusal(
-    policy,
-    expected,
-    None,
-    problem,
-    clock,
-  )
-}
-
-///|
-/// Save a pre-Run refusal under the same signed original and current policy.
-pub fn NativeLocalJournalCapture::record_approved_preparation_refusal_in_original_read(
-  self : Self,
-  policy : NativeLocalRunPolicyBinding,
-  approved : NativeLocalApprovedPreparation,
-  store : @publication_store.Store,
-  problem : (String, String),
-  clock : () -> Double,
-) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
-  self
-  .preparation_signing_original(policy, approved.selection, store)
-  .bind(original => {
-    guard approved.submitted.preparation_checkpoint == Some(original.record) &&
+  if approval is Some(approved) {
+    let original = approved.original
+    guard expected.preparation_checkpoint == Some(original.record) &&
+      expected.reference.original.wire ==
+      original.selection.reference.original.wire &&
+      @host.client_submitted_intent_wire(expected.intent) ==
+      @host.client_submitted_intent_wire(original.context.intent) &&
       !original.cancelled &&
-      preparation_resume_available(original.record, clock().to_int64()) else {
+      (approved.current)(clock().to_int64()) else {
       return Err(Journal(Checkpoint(StaleRevision)))
     }
-    original
-    .verified_answer(policy, true)
-    .bind(verified => {
-      guard verified.decision == @checkpoint.Approved else {
-        return Err(Journal(AuthorizationDenied))
-      }
-      self.record_confirmed_preparation_refusal(
-        policy,
-        approved.submitted,
-        Some(original),
-        problem,
-        clock,
-      )
-    })
-  })
+    match original.verified_answer(policy, true) {
+      Ok(verified) if verified.decision == @checkpoint.Approved => ()
+      Ok(_) => return Err(Journal(AuthorizationDenied))
+      Err(issue) => return Err(issue)
+    }
+  }
+  self.record_confirmed_preparation_refusal(
+    policy, expected, approval, problem, clock,
+  )
 }
 
 ///|
@@ -747,7 +768,7 @@ fn NativeLocalJournalCapture::record_confirmed_preparation_refusal(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
   expected : NativeClientSubmittedIntentRecord,
-  approval : NativeLocalPreparationSigningOriginal?,
+  approval : NativePreparationRefusalApproval?,
   problem : (String, String),
   clock : () -> Double,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeLocalAdoptionIssue] {
@@ -796,8 +817,8 @@ fn NativeLocalJournalCapture::record_confirmed_preparation_refusal(
         guard allowed() is Ok(true) else { return false }
         match approval {
           Some(original) =>
-            original.current(policy, true) &&
-            preparation_resume_available(original.record, clock().to_int64())
+            original.original.current(policy, true) &&
+            (original.current)(clock().to_int64())
           None => true
         }
       },
@@ -816,7 +837,7 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
   problem : (String, String),
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
-  approval~ : NativeLocalPreparationSigningOriginal?,
+  approval~ : NativePreparationRefusalApproval?,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let reference = expected.reference
@@ -854,7 +875,7 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
         return Err(CustodyLost)
       }
       if approval is Some(approved) {
-        let selected = approved.selection
+        let selected = approved.original.selection
         match
           self.read_preparation_original_locked(
             selected.namespace_id,
@@ -881,7 +902,7 @@ fn NativeClientRunJournal::record_local_preparation_refusal_with_operations(
           expected.intent,
           problem,
           approved_checkpoint=approval.map(approved => {
-            approved.selection.checkpoint_cid
+            approved.original.selection.checkpoint_cid
           }),
           before_construction=submitted_encode_construction(
             self.database,

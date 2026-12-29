@@ -824,6 +824,7 @@ test "Native preparation refusal settles only the exact original preparing revis
           preparing,
           ("ClientProgramRejected", "invalid_input"),
           () => 1003.0,
+          unclaimed=None,
         )
         is Err(Journal(CustodyLost)),
       )

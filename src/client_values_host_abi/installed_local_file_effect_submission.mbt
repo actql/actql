@@ -235,7 +235,13 @@ async fn InstalledLocalSubmission::run_file_effect(
       Err(issue) if origin is SubmittedEffect(submitted, original) &&
         issue.submission_refusal() is Some(problem) =>
         return installed_local_record_preparation_refusal(
-          journal, policy, original, submitted, scope, problem,
+          journal,
+          policy,
+          original,
+          submitted,
+          scope,
+          problem,
+          unclaimed=None,
         )
       Err(_) => return Err(UnsupportedProfile)
     }
@@ -301,7 +307,13 @@ async fn InstalledLocalSubmission::run_file_effect(
       Err(issue) if origin is SubmittedEffect(submitted, original) &&
         issue.submission_refusal() is Some(problem) =>
         return installed_local_record_preparation_refusal(
-          journal, policy, original, submitted, scope, problem,
+          journal,
+          policy,
+          original,
+          submitted,
+          scope,
+          problem,
+          unclaimed=None,
         )
       Err(_) => return Err(UnsupportedProfile)
     }

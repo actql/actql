@@ -483,6 +483,7 @@ fn[Failure] NativeLocalJournalCapture::record_compiled_preparation_refusal(
       selection.original,
       problem,
       ports.clock,
+      unclaimed=None,
     ) {
     Ok(_) => (ports.refuse)(SourcePreparationRefused(problem))
     Err(issue) => (ports.refuse)(SourceRefusalWrite(issue))
@@ -725,7 +726,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
         Err(SourceDecisionRefused(problem)) =>
           return Err(
             self.record_compiled_preparation_refusal(
-              policy, compiled_selection, compiled_ports, problem,
+              admitting, compiled_selection, compiled_ports, problem,
             ),
           )
         Err(SourceDecisionOriginal(issue)) =>
