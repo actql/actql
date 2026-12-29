@@ -462,7 +462,7 @@ fn installed_query_tasks_fixture(
 }
 
 ///|
-test "only a declared File Query borrows its installed row and page bounds" {
+test "registered Query row bounds and installed File page limits are independent" {
   for ceiling in [1, 101, 10000] {
     let page : @row_source_host.RowPageLimits = {
       max_bytes: 1048576,
@@ -485,14 +485,7 @@ test "only a declared File Query borrows its installed row and page bounds" {
       let limits = @row_source_host.row_query_acquisition_completion_limits(
         acquisition,
       )
-      assert_eq(
-        limits.execution.rows.max_rows,
-        if installed is Some(_) {
-          ceiling
-        } else {
-          100
-        },
-      )
+      assert_eq(limits.execution.rows.max_rows, ceiling)
       let run = @row_source_host.start_row_acquisition(acquisition, "page", _ => {
         true
       }).unwrap()
