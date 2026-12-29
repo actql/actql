@@ -103,7 +103,7 @@ export function prepareSharedRegisteredSdkCall(input: Readonly<{
           certificateAuthority: Buffer.from(certificateAuthority.buffer, certificateAuthority.byteOffset,
             certificateAuthority.byteLength),
         });
-        prepareSdkTransport(handle, {fetch, responseLimits: response, observeAt: input.observeAt, responseMode: 'saved-sdk'});
+        prepareSdkTransport(handle, {fetch, responseLimits: response, observeAt: input.observeAt});
         if (sdkOriginalIoObservationAvailable(handle)) {
           if (cancelled || !authorize()) {
             start = 'authorization_refused';

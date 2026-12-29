@@ -9,7 +9,7 @@ import {modelIoWakeup} from '../../scripts/fixtures/model-io-wakeup.fixture.mjs'
 import {fixtureStructuredChatOptions, prepareSelectedChat} from './selected-chat.fixture.mjs';
 import {cleanupSdkPreparation, confirmSavedSdkTransportResponse, pollSdkDecode, pollSdkPreparation,
   pollSdkTransport, prepareSdkTransport, sdkTransportRawObservation, startSdkTransport,
-  takeSavedSdkDecodedResult, takeSdkDecodedResult} from './_internal/intercepted-request.mjs';
+  takeSavedSdkDecodedResult} from './_internal/intercepted-request.mjs';
 
 const wire = '{"id":"original-response","model":"reported-model","choices":' +
   '[{"index":0,"message":{"role":"assistant","content":"{\\"risk\\":\\"low\\"}"},' +
@@ -57,7 +57,7 @@ test('the SDK binds both Raw copies to the original fetch and transfers the deco
       assert.fail('Missing SDK observation ' + expected);
     }
     await wait(pollSdkPreparation, 'ready');
-    prepareSdkTransport(handle, {responseMode: 'saved-sdk', fetch, observeAt: () => '2026-10-12T00:00:00.000Z',
+    prepareSdkTransport(handle, {fetch, observeAt: () => '2026-10-12T00:00:00.000Z',
       responseLimits: {maxBytes: 4096, maxChunkBytes: 4096, maxChunks: 8,
         maxHeaderBytes: 128, observedHeaders: ['content-type']}});
     startSdkTransport(handle);
@@ -76,9 +76,9 @@ test('the SDK binds both Raw copies to the original fetch and transfers the deco
       assert.throws(() => confirmSavedSdkTransportResponse(handle, raw, changed), refused);
       assert.equal(pollSdkDecode(handle).kind, 'pending');
     } finally {raw.body[0] = first;}
+    assert.throws(() => takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes), refused);
     confirmSavedSdkTransportResponse(handle, raw, saved);
     await wait(pollSdkDecode, 'ready');
-    assert.throws(() => takeSdkDecodedResult(handle), {code: 'SdkDecodedResultUnavailable'});
     assert.throws(() => takeSavedSdkDecodedResult(handle, {...saved.receipt}, saved.bytes), refused);
     assert.throws(() => takeSavedSdkDecodedResult(handle, saved.receipt, Buffer.from(saved.bytes)), refused);
     const take = () => takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes) as LanguageModelV4GenerateResult;

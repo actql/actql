@@ -43,7 +43,6 @@ interface TransportState {
   physicalRetired: boolean; physicalRetirement: Promise<void> | undefined;
   limits: FixedResponseLimits; observeAt: (() => unknown) | undefined;
   observedAt: unknown; rawObservation: (RawResponse & {observedAt: unknown}) | undefined;
-  responseMode: 'sdk' | 'saved-sdk';
   rawDigest?: string; saved?: SavedSdkResponse;
   started: boolean; settled: boolean; raw: RawResponse | undefined;
   failure: string | undefined; readerRetired: boolean; retiring: boolean;
@@ -304,13 +303,13 @@ export function sdkPreparedRequest(handle: unknown) {
 // There is no ambient fetch, endpoint override or authority in this API.
 // The complete request/init, limits and closure are fixed BEFORE Core consumes
 // its original one-shot send gate. Their holdings must already be funded.
-export function prepareSdkTransport(handle: unknown, {fetch, responseLimits, observeAt,
-  responseMode = 'sdk'}: {fetch: typeof globalThis.fetch; responseLimits: ResponseLimits; observeAt?: () => unknown; responseMode?: 'sdk' | 'saved-sdk'}) {
+export function prepareSdkTransport(handle: unknown, {fetch, responseLimits, observeAt}: {
+  fetch: typeof globalThis.fetch; responseLimits: ResponseLimits; observeAt?: () => unknown;
+}) {
   const state = record(handle);
   if (pollSdkPreparation(handle).kind !== 'ready' ||
       state.transport !== undefined || state.delivered || state.settled ||
       typeof fetch !== 'function' ||
-      !['sdk', 'saved-sdk'].includes(responseMode) ||
       (observeAt !== undefined && typeof observeAt !== 'function')) {
     throw issue('SdkTransportPreparationRefused');
   }
@@ -325,7 +324,7 @@ export function prepareSdkTransport(handle: unknown, {fetch, responseLimits, obs
   const transport: TransportState = {invoke: physical?.invoke ?? (() => fetch(original.url, init as RequestInit)),
     physicalCleanup: physical?.cleanup, physicalRetired: physical === undefined,
     physicalRetirement: undefined, limits, observeAt,
-    observedAt: undefined, rawObservation: undefined, responseMode,
+    observedAt: undefined, rawObservation: undefined,
     started: false, settled: false, raw: undefined, failure: undefined,
     readerRetired: false, retiring: false, unreadResponse: undefined};
   // Extend the SAME already admitted record only for the selected clock.
@@ -413,13 +412,9 @@ export function startSdkTransport(handle: unknown) {
       state.responseReject?.(issue('SdkTransportIncomplete'));
       return;
     }
-    if (transport.responseMode === 'saved-sdk') {
-      // Seal what the reader actually returned before exposing its mutable
-      // byte backing to the Store port. Decode waits for that exact content.
-      transport.rawDigest = createHash('sha256').update(raw.body).digest('hex');
-      return;
-    }
-    deliverSdkTransportBody(state, raw, raw.body);
+    // Seal what the reader actually returned before exposing its mutable
+    // byte backing to the Store port. Decode waits for that exact content.
+    transport.rawDigest = createHash('sha256').update(raw.body).digest('hex');
   }).catch(() => {
     transport.failure ??= 'SdkTransportUnknown';
     state.responseReject?.(issue('SdkTransportUnknown'));
@@ -446,7 +441,7 @@ function deliverSdkTransportBody(state: PreparationState, raw: RawResponse, byte
 export function confirmSavedSdkTransportResponse(handle: unknown, originalRaw: TransportState['rawObservation'], saved: SavedSdkResponse) {
   const state = record(handle);
   const transport = state.transport;
-  if (transport?.responseMode !== 'saved-sdk' || !transport.settled ||
+  if (transport === undefined || !transport.settled ||
       transport.failure !== undefined || originalRaw === undefined ||
       originalRaw !== transport.rawObservation || state.delivered ||
       saved?.receipt === undefined || !(saved.bytes instanceof Uint8Array) ||
@@ -501,22 +496,19 @@ export function pollSdkDecode(handle: unknown) {
   return Object.freeze({kind: state.settled ? 'ready' : 'pending'});
 }
 
-// A one-time physical transfer, not a Common output/capture admission.
-export function takeSdkDecodedResult(handle: unknown) {
-  const state = record(handle);
-  if (state.transport?.responseMode === 'saved-sdk') {
-    throw issue('SdkDecodedResultUnavailable');
-  }
-  return takeOriginalSdkDecodedResult(handle, state);
-}
-
 // Read once through the exact receipt and byte loan used by the same fetch.
 export function takeSavedSdkDecodedResult(handle: unknown, receipt: unknown, bytes: unknown) {
   const state = record(handle), saved = state.transport?.saved;
   if (state.stopped || saved === undefined || saved.receipt !== receipt || saved.bytes !== bytes) {
     throw issue('SdkSavedResponseBindingRefused');
   }
-  return takeOriginalSdkDecodedResult(handle, state);
+  if (pollSdkDecode(handle).kind !== 'ready' || state.taken) {
+    throw issue('SdkDecodedResultUnavailable');
+  }
+  state.taken = true;
+  const value = state.decoded;
+  state.decoded = undefined;
+  return value;
 }
 
 // Project the already-confirmed SDK response without replaying the request.
@@ -548,16 +540,6 @@ export function readSavedSdkReportedResponse(handle: unknown, receipt: unknown, 
     metadataName: reportedText(report?.metadataName),
     metadataValue: reportedText(report?.metadataValue),
   };
-}
-
-function takeOriginalSdkDecodedResult(handle: unknown, state: PreparationState) {
-  if (pollSdkDecode(handle).kind !== 'ready' || state.taken) {
-    throw issue('SdkDecodedResultUnavailable');
-  }
-  state.taken = true;
-  const value = state.decoded;
-  state.decoded = undefined;
-  return value;
 }
 
 // Retire an unused SDK projection after the original operation settles,

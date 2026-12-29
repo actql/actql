@@ -71,11 +71,6 @@ type RawOwner = Readonly<{
 // not admit an original, validate a result, or replace any runtime guard.
 interface ModelRuntime {
   clientProgramOwnNodeModelRawResponse(sdk: boolean, structured: boolean, wake: () => void): RawOwner;
-  clientProgramModelAsyncNativeDecisionRequestPlan?(request: unknown, original: unknown,
-    provider: unknown, bytes: bigint, tokens: bigint, costUnits: bigint, durationMs: bigint,
-    profile: unknown, installation: unknown, probability: unknown, start: StartOriginal): unknown;
-  clientProgramModelPhysicalSavedNativeDecision?(response: unknown, original: unknown,
-    provider: unknown, probability: unknown): unknown;
   clientProgramModelPhysicalUnknown(): unknown;
   clientProgramModelPhysicalPending(): unknown;
   clientProgramModelPhysicalIoObservation?(call: unknown, retired: boolean, observed: unknown): unknown;
@@ -105,10 +100,9 @@ interface PhysicalOptions {
     bindCredential?: () => void) => unknown;
   needsCredential?: boolean;
 }
-type PreparePlan = (moon: ModelRuntime, request: unknown, bytes: bigint,
+type PreparePlan = (moon: StructuredRuntime, request: unknown, bytes: bigint,
   quantities: NonNullable<PhysicalOptions['quantities']>, profile: unknown,
   installation: unknown, start: StartOriginal, readDecoded?: ReadDecoded) => unknown;
-type SelectSaved = (moon: ModelRuntime, response: unknown, checked: CheckedOriginal) => unknown;
 
 // The admitted selection belongs to the existing installed Provider. The
 // runtime still binds this exact Request, Profile, Call, Store and one send.
@@ -124,9 +118,9 @@ export function createSdkStructuredModelPreflight(options: StructuredInput, admi
   }
   return createSdkPhysicalPreflight(options, (runtime, request, bytes, amounts,
     profile, installation, start, readDecoded) =>
-    (runtime as StructuredRuntime).clientProgramModelStructuredRequestPlan(admission, request, bytes,
+    runtime.clientProgramModelStructuredRequestPlan(admission, request, bytes,
       amounts.tokens, amounts.costUnits, amounts.durationMs,
-      profile, installation, start, readDecoded), undefined, 'saved-sdk', readReportedUsage, readReportedResponse);
+      profile, installation, start, readDecoded), readReportedUsage, readReportedResponse);
 }
 
 export function sdkProjectionBounds(limits: ProjectionBounds, invalid: string) {
@@ -201,30 +195,12 @@ export function createAdmittedRegisteredSdkPreflight({moon, request, admission,
     preparationProgress}, admission, registeredSdk.readReportedUsage, registeredSdk.readReportedResponse);
 }
 
-// Common's dedicated builder checks native membership and profile.
-// This callback runs during preflight, before the final one-shot send gate.
-export function createSdkNativeDecisionPreflight(options: PhysicalOptions, original: unknown, provider: unknown, probability: unknown) {
-  if (typeof options?.moon?.clientProgramModelAsyncNativeDecisionRequestPlan !== 'function' ||
-      typeof options?.moon?.clientProgramModelPhysicalSavedNativeDecision !== 'function' ||
-      original === undefined || provider === undefined || probability === undefined) {
-    throw new TypeError('NativeDecisionPhysicalRuntimeUnavailable');
-  }
-  return createSdkPhysicalPreflight(options, (moon, request, bytes, quantities, profile, installation, start) =>
-    moon.clientProgramModelAsyncNativeDecisionRequestPlan!(request, original, provider,
-      bytes, quantities.tokens, quantities.costUnits, quantities.durationMs, profile,
-      installation, probability, start), (moon, response, checked) =>
-      checked(moon.clientProgramModelPhysicalSavedNativeDecision!(response,
-        original, provider, probability)), 'sdk');
-}
-
 function createSdkPhysicalPreflight({moon, request, preparation, profile,
   installation, quantities, fetch, responseLimits, persistRaw, notify, checked,
-  observeAt, cleanupRaw, preparationProgress, rawCaptureBinder, needsCredential = false}: PhysicalOptions,
-  preparePlan: PreparePlan | undefined, selectSaved: SelectSaved | undefined,
-  responseMode: 'sdk' | 'saved-sdk', readReportedUsage?: ReportedUsage,
+  observeAt, cleanupRaw, preparationProgress, rawCaptureBinder, needsCredential = false}: StructuredInput,
+  preparePlan: PreparePlan | undefined, readReportedUsage?: ReportedUsage,
   readReportedResponse?: ReportedResponse) {
   const deferredRaw = rawCaptureBinder !== undefined;
-  const structured = responseMode === 'saved-sdk';
   if (typeof moon?.clientProgramOwnNodeModelRawResponse !== 'function' ||
       typeof fetch !== 'function' || needsCredential && !deferredRaw ||
       (deferredRaw ? typeof rawCaptureBinder !== 'function' ||
@@ -248,10 +224,9 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
   const wake = () => {
     try { notify!(); } catch { /* Wake is not execution or persistence evidence. */ }
   };
-  const rawOwner = moon.clientProgramOwnNodeModelRawResponse(true, structured, wake);
-  const persist = (raw: RawObservation) => structured
-    ? persistRaw!(call, raw, true) : persistRaw!(call, raw);
-  const readDecoded: ReadDecoded | undefined = structured ? (original, receipt, bytes) => {
+  const rawOwner = moon.clientProgramOwnNodeModelRawResponse(true, true, wake);
+  const persist = (raw: RawObservation) => persistRaw!(call, raw, true);
+  const readDecoded: ReadDecoded = (original, receipt, bytes) => {
     if (retired || original !== call || pollSdkDecode(preparation).kind !== 'ready') {
       return undefined;
     }
@@ -262,23 +237,16 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
       4: report.model, 5: report.requestId, 6: report.finishReason, 7: report.complete,
       8: report.metadataName, 9: report.metadataValue,
     });
-  } : undefined;
+  };
   const pollResponse = () => {
-    // Only the unused SDK projection is dropped. Saved/raw observations and
-    // the same Store/Entry cleanup obligation remain owned independently.
-    if (!structured && !retired && preparation !== undefined) retireSdkDecodedResult(preparation);
     const response = rawOwner.response();
     if (response !== undefined && !rawOwner.failed() && !startUnknown) {
       try {
         if (selectedResponse !== undefined) return selectedResponse;
-        if (structured) {
-          const decoded = pollSdkDecode(preparation);
-          if (decoded.kind === 'pending') return moon.clientProgramModelPhysicalPending();
-          selectedResponse = checked!((moon as StructuredRuntime).clientProgramModelPhysicalSavedStructured(
-            call, (response as SavedRaw).receipt, (response as SavedRaw).bytes));
-        } else {
-          selectedResponse = selectSaved!(moon, response, checked!);
-        }
+        const decoded = pollSdkDecode(preparation);
+        if (decoded.kind === 'pending') return moon.clientProgramModelPhysicalPending();
+        selectedResponse = checked!(moon.clientProgramModelPhysicalSavedStructured(
+          call, (response as SavedRaw).receipt, (response as SavedRaw).bytes));
         return selectedResponse;
       }
       catch (error) {
@@ -310,7 +278,7 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     // The selected Saved SDK transport reports actual physical cleanup separately.
     // SDK true is DATA: the same Common callback still checks Call/Entry/Plan/
     // attempt/reservation before admitting its own internal nominal observation.
-    if (structured && io !== undefined &&
+    if (io !== undefined &&
         typeof moon.clientProgramModelPhysicalIoObservation === 'function') {
       return moon.clientProgramModelPhysicalIoObservation(call, io === true, observed);
     }
@@ -366,7 +334,6 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     observeAt = undefined;
     cleanupRaw = undefined;
     preparePlan = undefined;
-    selectSaved = undefined;
     readReportedUsage = undefined;
     readReportedResponse = undefined;
     retired = true;
@@ -415,8 +382,8 @@ function createSdkPhysicalPreflight({moon, request, preparation, profile,
     // Freeze fetch/init/bounds before Common consumes its one-shot Entry.
     preparationTerminal = true;
     try {
-      prepareSdkTransport(preparation, {fetch, responseLimits, observeAt, responseMode} as TransportOptions);
-      if (structured && sdkOriginalIoObservationAvailable(preparation) &&
+      prepareSdkTransport(preparation, {fetch, responseLimits, observeAt} as TransportOptions);
+      if (sdkOriginalIoObservationAvailable(preparation) &&
           typeof moon.clientProgramModelPhysicalIoObservation !== 'function') {
         throw new TypeError('OriginalSdkPhysicalIoObservationUnavailable');
       }

@@ -23,7 +23,7 @@ and Unit Option are not generalized to diagnostic enum tags.
 | Cancellation | Provider `_internal/model-port.mjs`: `abort`, `cleanup`; `packages/provider-http/model-port.test.mjs`: `cancellation` |
 | Resources | Provider `_internal/model-port.mjs`: `requestLimits`, `responseLimits`; SDK `_internal/model-port.mts`: `projectionLimits`; SDK `model-port-retirement.test.mjs` |
 | Extension | `scripts/generate-js-compiler-bindings.mjs`: `generateCompilerBindings`; `scripts/generate-model-original-materials.mjs`; `scripts/provider-entrypoints.test.mjs` |
-| Verification | `scripts/js-compiler-binding-runtime.test.mjs`; `scripts/model-original-materials.test.mjs`; HTTP `original-materials.test.mts`, `model-port.test.mts`; SDK `native-physical-preflight.test.mjs`, `shared-registration.test.mjs` |
+| Verification | `scripts/js-compiler-binding-runtime.test.mjs`; `scripts/model-original-materials.test.mjs`; HTTP `original-materials.test.mts`, `model-port.test.mts`; SDK `model-port.test.mjs`, `saved-raw-ownership.test.mjs`, `shared-registration.test.mjs` |
 
 These references are review/discovery inputs, not a second operation contract or
 an execution receipt. Actual Common/Host tests, controlled SDK/HTTP fixtures,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
 import {prepareProjectedTypeSafeDecisionRequest} from './fixtures/typesafe-decision.mjs';
 import {pollSdkPreparation,sdkPreparedRequest,prepareSdkTransport,startSdkTransport,
-  pollSdkTransport,sdkTransportRawObservation,pollSdkDecode,takeSdkDecodedResult,
+  pollSdkTransport,sdkTransportRawObservation,confirmSavedSdkTransportResponse,pollSdkDecode,takeSavedSdkDecodedResult,
   cleanupSdkPreparation,cancelSdkPreparation} from './_internal/intercepted-request.mjs';
 
 // Actual pinned SDK, synthetic HTTP and explicit Common boundary doubles.
@@ -107,16 +107,20 @@ test('native positional response remains raw and SDK observed, not Common answer
     // Retain the synchronous response of this existing synthetic Fetch port.
     return new Response(bytes,{headers:{'content-type':'application/json'}}) as unknown as ReturnType<typeof fetch>;}});
   assert.equal(calls,0);startSdkTransport(handle);
-  await until(()=>pollSdkTransport(handle),'response');await until(()=>pollSdkDecode(handle),'ready');
-  const observed = takeSdkDecodedResult(handle) as ObservedDecision;
+  await until(()=>pollSdkTransport(handle),'response');
+  const raw = sdkTransportRawObservation(handle);
+  assert.ok(raw);
+  assert.deepEqual(raw.body,bytes);
+  assert.equal(pollSdkDecode(handle).kind,'pending');
+  const saved = {receipt: Object.freeze({}), bytes: bytes.slice()};
+  confirmSavedSdkTransportResponse(handle, raw, saved);
+  await until(()=>pollSdkDecode(handle),'ready');
+  const observed = takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes) as ObservedDecision;
   assert.equal(observed.answers.q0000000000.choice,'o0000000001');
   assert.equal(observed.answers.q0000000001.score,1.5);
   assert.equal(observed.answers.q0000000002.probability,0.25);
   assert.deepEqual(observed.usage,{inputTokens:undefined,outputTokens:undefined});
   assert.equal(Object.hasOwn(observed.response.body,'model'),false);
-  const raw = sdkTransportRawObservation(handle);
-  assert.ok(raw);
-  assert.deepEqual(raw.body,bytes);
   assert.throws(()=>startSdkTransport(handle),{code:'SdkTransportStartRefused'});
   assert.equal(calls,1);
   // Alias-to-original answer mapping, distributions/precision and endpoint

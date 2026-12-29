@@ -79,7 +79,7 @@ test('registered credential binding is one-shot on the same prepared transport',
         maxHeaderBytes: bounds.maxHeaderBytes, maxHeaders: bounds.maxHeaders, notify() {},
         runSdk: intercept => intercept(endpoint, {method: 'POST', body: '{}',
           headers: {authorization: 'Bearer ' + placeholder}})});
-      prepareSdkTransport(handle, {fetch, responseLimits, responseMode: 'saved-sdk'});
+      prepareSdkTransport(handle, {fetch, responseLimits});
       return handle;
     }
     async function retire(handle) {
@@ -171,7 +171,7 @@ async function fixture(t: test.TestContext, respond: (request: IncomingMessage, 
         return response.text();
       }});
     assert.equal(pollSdkPreparation(handle).kind, 'ready');
-    if (transport) prepareSdkTransport(handle, {fetch, responseLimits, responseMode: 'saved-sdk'});
+    if (transport) prepareSdkTransport(handle, {fetch, responseLimits});
     preparations.push(handle);
     return handle;
   }
@@ -232,7 +232,7 @@ test('generic fetch default retirement is not an original physical IO observatio
       assert.fail('No Store receipt has been supplied');
     }});
   prepareSdkTransport(handle, {fetch: () => new Response('{}',
-    {headers: {'content-type': 'application/json'}}), responseLimits, responseMode: 'saved-sdk'});
+    {headers: {'content-type': 'application/json'}}), responseLimits});
   assert.equal(progressSdkOriginalIoCleanup(handle), undefined);
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
@@ -604,7 +604,7 @@ test('actual pinned OpenAI SDK decodes only after original loopback Raw confirma
     options: fixtureStructuredChatOptions('Original é\r\n', 16)});
   t.after(async () => { await until(() => cleanupSdkPreparation(handle), value => value === true); });
   await until(() => pollSdkPreparation(handle), value => value.kind === 'ready');
-  prepareSdkTransport(handle, {fetch, responseLimits: localResponse, responseMode: 'saved-sdk'});
+  prepareSdkTransport(handle, {fetch, responseLimits: localResponse});
   assert.equal(f.calls.length, 0);
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
@@ -660,7 +660,7 @@ test('connecting Client destroy cannot retire the original socket before its rea
     maxHeaderBytes: 1024, maxHeaders: 8, notify() {}, async runSdk(intercepted, signal) {
       await intercepted(endpoint, {method: 'POST', body: '{}', signal});
     }});
-  prepareSdkTransport(handle, {fetch, responseLimits, responseMode: 'saved-sdk'});
+  prepareSdkTransport(handle, {fetch, responseLimits});
   startSdkTransport(handle);
   assert.equal(connects, 1);
   assert.equal(cleanupSdkPreparation(handle), false);
@@ -746,7 +746,7 @@ for (const [mode, title] of [
           const handle = interceptSdkRequest({endpoint, maxRequestBytes: requestLimits.maxBytes,
             maxHeaderBytes: requestLimits.maxHeaderBytes, maxHeaders: requestLimits.maxHeaders,
             notify() {}, runSdk: intercept => intercept(endpoint, {method: 'POST', body: '{}'})});
-          prepareSdkTransport(handle, {fetch, responseLimits: limits, responseMode: 'saved-sdk'});
+          prepareSdkTransport(handle, {fetch, responseLimits: limits});
           startSdkTransport(handle);
           assert.deepEqual([requests.size, returns, tcp, posts], [1, 0, 0, 0]);
           while (pollSdkTransport(handle).kind === 'pending') await turn();

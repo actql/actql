@@ -87,7 +87,7 @@ test('actual SDK schema normalization and verification retain distinct trees wit
   assert.ok(request);
   assert.equal(JSON.parse(request.body).messages[1].content, inputWire);
   let sends = 0;
-  prepareSdkTransport(handle, {responseMode:'saved-sdk',responseLimits:limits,fetch() {
+  prepareSdkTransport(handle, {responseLimits:limits,fetch() {
     // Retain the synchronous response of this existing synthetic Fetch port.
     sends++; return new Response(responseBytes,
       {headers: {'content-type': 'application/json'}}) as unknown as ReturnType<typeof fetch>;

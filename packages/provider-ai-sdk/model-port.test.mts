@@ -19,7 +19,8 @@ type Observation = {kind: string; value?: {originalRaw: Raw}};
 type Call = {poll(): Observation; cleanup(): boolean; cancel(): void};
 type Plan = {start(entry: unknown): Call | undefined};
 type Options = {persistRaw?: Persist; response?: () => Response | FixtureResponse | Promise<Response | FixtureResponse>;
-  rejectPlan?: boolean; rejectCall?: boolean; transportThrow?: boolean; cleanupRaw?: Input['cleanupRaw']};
+  rejectPlan?: boolean; rejectCall?: boolean; transportThrow?: boolean; cleanupRaw?: Input['cleanupRaw'];
+  savedRefusal?: Error; signal?: AbortSignal};
 
 const originalWire = '{"id":"actual-1","model":"reported-model",' +
   '"choices":[{"index":0,"message":{"role":"assistant",' +
@@ -30,7 +31,7 @@ const limits = {maxBytes: 4096, maxChunkBytes: 4096, maxChunks: 8,
   maxHeaderBytes: 128, observedHeaders: ['content-type']};
 
 function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
-  transportThrow = false, cleanupRaw = () => true}: Options = {}) {
+  transportThrow = false, cleanupRaw = () => true, savedRefusal, signal}: Options = {}) {
   const request = Object.freeze({original: Symbol('request owner double')});
   const entry = Object.freeze({original: Symbol('consumed Entry double')});
   const admission = Object.freeze({original: Symbol('registered admission double')});
@@ -54,7 +55,7 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
     admission, selector, modelId, apiMode, endpoint, sdkProvider, options,
     createLanguageModel: fetch => createOpenAI({baseURL, apiKey: 'credential-sentinel', fetch}).chat(modelId),
     verifyRequest: body => verifyRequest(body, options, {modelId, apiMode, endpoint}, {openai: {}}),
-    maxRequestBytes: 4096, maxHeaderBytes: 4096, maxHeaders: 16,
+    maxRequestBytes: 4096, maxHeaderBytes: 4096, maxHeaders: 16, signal,
     notify() { state.wakes++; },
   });
   let decode: Decode | undefined;
@@ -87,6 +88,7 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
     clientProgramModelPhysicalSavedStructured(call, receipt, bytes) {
       state.projected++;
       assert.deepEqual(bytes, new Uint8Array(originalBytes));
+      if (savedRefusal !== undefined) throw savedRefusal;
       assert.ok(decode && bytes instanceof Uint8Array);
       const observation = decode(call, receipt, bytes) as Record<string, unknown>;
       assert.equal(observation._0, JSON.parse(originalWire).choices[0].message.content);
@@ -281,6 +283,41 @@ test('rejected plan or foreign call cannot enter physical fetch', async () => {
     assert.equal(f.state.plans, 1);
     await release(f);
   }
+});
+
+test('late saved binding refusal retains the original raw custody without another transport', async t => {
+  const savedRefusal = new Error('ForeignOriginalSavedResponse');
+  let cleanupAllowed = false;
+  const f = fixture({savedRefusal, cleanupRaw: () => cleanupAllowed});
+  t.after(async () => { cleanupAllowed = true; await release(f); });
+  const {_1: plan} = await planOf(f);
+  assert.ok(plan);
+  const call = plan.start(f.entry);
+  assert.ok(call);
+  await until(() => call.poll(), value => value.kind === 'unknown');
+  assert.equal(call.poll().kind, 'unknown');
+  assert.equal(f.port.rawFailure(), savedRefusal);
+  assert.deepEqual(f.state.raw?.body, new Uint8Array(originalBytes));
+  assert.equal(call.cleanup(), false);
+  assert.equal(plan.start(f.entry), undefined);
+  assert.equal(f.state.projected, 1);
+  assert.equal(f.state.saves, 1);
+  assert.equal(f.state.calls, 1);
+});
+
+test('cancellation after preparation returns the entered call as unknown without starting transport', async t => {
+  const abort = new AbortController();
+  const f = fixture({signal: abort.signal});
+  t.after(() => release(f));
+  const {_1: plan} = await planOf(f);
+  assert.ok(plan);
+  abort.abort();
+  const call = plan.start(f.entry);
+  assert.ok(call);
+  assert.equal(call.poll().kind, 'unknown');
+  assert.equal(plan.start(f.entry), undefined);
+  assert.equal(f.state.calls, 0);
+  assert.equal(f.state.saves, 0);
 });
 
 test('save await keeps cleanup pending and a saved original response is transferred once', async () => {

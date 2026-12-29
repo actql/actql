@@ -4,7 +4,7 @@ import {setImmediate as turn} from 'node:timers/promises';
 import {prepareSelectedChat} from './selected-chat.fixture.mjs';
 import {originalSdkCallOptions, pollSdkPreparation, sdkPreparedRequest, prepareSdkTransport,
   startSdkTransport, pollSdkTransport, sdkTransportRawObservation,
-  pollSdkDecode, takeSdkDecodedResult, confirmSavedSdkTransportResponse, takeSavedSdkDecodedResult, cleanupSdkPreparation}
+  pollSdkDecode, confirmSavedSdkTransportResponse, takeSavedSdkDecodedResult, cleanupSdkPreparation}
   from './_internal/intercepted-request.mjs';
 
 // First-M1 independent schema. Common projection/generation are explicit
@@ -121,7 +121,7 @@ test('first selected M1 schema retains distinct request trees and waits for conf
     let sends=0,rawParses=0;
     try {
       JSON.parse=function(text,...rest){if(text===rawWire)rawParses++;return parse(text,...rest);};
-      prepareSdkTransport(handle,{responseMode:'saved-sdk',
+      prepareSdkTransport(handle,{
         responseLimits:{maxBytes:8192,maxChunkBytes:8192,maxChunks:32,
           maxHeaderBytes:16384,observedHeaders:['content-type']},
         observeAt:()=> '2026-10-15T00:00:00.000Z',fetch(){
@@ -137,9 +137,9 @@ test('first selected M1 schema retains distinct request trees and waits for conf
     assert.deepEqual(raw.body,rawBytes);assert.equal(raw.body.buffer.byteLength,8192);
     assert.equal(raw.transportComplete,true);assert.equal(raw.status,200);
     assert.equal(rawParses,0);assert.equal(sends,1);
-    assert.throws(()=>takeSdkDecodedResult(handle),{code:'SdkDecodedResultUnavailable'});
     const receipt=Object.freeze({original:Symbol('synthetic saved receipt')});
     const bytes=Uint8Array.from(raw.body);
+    assert.throws(()=>takeSavedSdkDecodedResult(handle,receipt,bytes),{code:'SdkSavedResponseBindingRefused'});
     confirmSavedSdkTransportResponse(handle,raw,{receipt,bytes});
     await until(()=>pollSdkDecode(handle),value=>value.kind==='ready');
     const decoded = takeSavedSdkDecodedResult(handle,receipt,bytes) as {content: {text: string}[]};

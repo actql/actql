@@ -81,7 +81,7 @@ async function release(handle: unknown) {
 async function confirmResponse(handle: unknown, wire: string, status = 200) {
   const bytes = new TextEncoder().encode(wire);
   let sends = 0;
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk',
+  prepareSdkTransport(handle, {
     responseLimits: {maxBytes: 8192, maxChunkBytes: 8192, maxChunks: 2, maxHeaderBytes: 1024},
     async fetch() {
       assert.equal(++sends, 1);

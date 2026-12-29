@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
 import {prepareTypeSafeDecisionRequest} from './fixtures/typesafe-decision.mjs';
 import {pollSdkPreparation,sdkPreparedRequest,prepareSdkTransport,startSdkTransport,
-  pollSdkTransport,sdkTransportRawObservation,pollSdkDecode,takeSdkDecodedResult,
+  pollSdkTransport,sdkTransportRawObservation,confirmSavedSdkTransportResponse,pollSdkDecode,takeSavedSdkDecodedResult,
   cancelSdkPreparation,cleanupSdkPreparation} from './_internal/intercepted-request.mjs';
 
 type PreparationOptions = Parameters<typeof prepareTypeSafeDecisionRequest>[0];
@@ -23,10 +23,14 @@ function prepared(handle: Preparation) {
   return request;
 }
 
-function checkRaw(handle: Preparation, expected: Uint8Array) {
+function confirmRaw(handle: Preparation, expected: Uint8Array) {
   const raw = sdkTransportRawObservation(handle);
   assert.ok(raw);
   assert.deepEqual(raw.body, expected);
+  assert.equal(pollSdkDecode(handle).kind, 'pending');
+  const saved = {receipt: Object.freeze({}), bytes: expected.slice()};
+  confirmSavedSdkTransportResponse(handle, raw, saved);
+  return saved;
 }
 
 const state=['é\r\né\n😀',0,false,null,{text:''}];
@@ -85,8 +89,9 @@ test('native fixed transport starts once and preserves actual raw answer values 
   assert.equal(calls,0);startSdkTransport(handle);assert.equal(calls,1);
   assert.throws(()=>startSdkTransport(handle),{code:'SdkTransportStartRefused'});
   await until(()=>pollSdkTransport(handle),'response');
+  const saved = confirmRaw(handle, responseBytes);
   await until(()=>pollSdkDecode(handle),'ready');
-  const decoded=takeSdkDecodedResult(handle) as ObservedDecision;
+  const decoded=takeSavedSdkDecodedResult(handle,saved.receipt,saved.bytes) as ObservedDecision;
   assert.equal(Object.hasOwn(decoded.answers,'constructor'),true);
   assert.equal(decoded.answers.constructor.choice,'other');
   assert.deepEqual(decoded.answers.constructor.probabilities,
@@ -95,7 +100,6 @@ test('native fixed transport starts once and preserves actual raw answer values 
   assert.equal(decoded.answers.boolean.probability,0.25);
   assert.deepEqual(decoded.usage,{inputTokens:0,outputTokens:3});
   assert.deepEqual(decoded.rounding,{probabilityDecimals:2,scoreDecimals:2});
-  checkRaw(handle, responseBytes);
   assert.equal(calls,1);
   // SDK answers/rounding are observations only. Common must still validate
   // every original question/distribution/profile and native completeness.
@@ -108,13 +112,13 @@ test('configured native model fallback is not a provider-reported model or inven
   prepareSdkTransport(handle,{responseLimits:limits,
     fetch:()=>Promise.resolve(new Response(bytes,{headers:{'content-type':'application/json'}}))});
   startSdkTransport(handle);await until(()=>pollSdkTransport(handle),'response');
+  const saved = confirmRaw(handle, bytes);
   await until(()=>pollSdkDecode(handle),'ready');
-  const decoded=takeSdkDecodedResult(handle) as ObservedDecision;
+  const decoded=takeSavedSdkDecodedResult(handle,saved.receipt,saved.bytes) as ObservedDecision;
   assert.equal(decoded.response.modelId,'jev-latest');
   assert.equal(Object.hasOwn(decoded.response.body,'model'),false);
   assert.deepEqual(decoded.usage,{inputTokens:undefined,outputTokens:undefined});
   assert.equal(Object.hasOwn(decoded.response.body,'usage'),false);
-  checkRaw(handle, bytes);
   // Missing other required answers does not become a Common successful call.
 });
 
@@ -193,9 +197,10 @@ test('SDK prototype-key response refusal retains exact raw without silently bann
   prepareSdkTransport(handle,{responseLimits:limits,fetch(){calls++;
     return Promise.resolve(new Response(bytes,{headers:{'content-type':'application/json'}}));}});
   startSdkTransport(handle);await until(()=>pollSdkTransport(handle),'response');
+  const saved = confirmRaw(handle, bytes);
   assert.deepEqual(await until(()=>pollSdkDecode(handle),'rejected'),
     {kind:'rejected',issue:'SdkPreparationRejected'});
-  checkRaw(handle, bytes);
+  assert.throws(()=>takeSavedSdkDecodedResult(handle,saved.receipt,saved.bytes),{code:'SdkDecodedResultUnavailable'});
   assert.equal(calls,1);
   assert.throws(()=>startSdkTransport(handle),{code:'SdkTransportStartRefused'});
   // A Common-issued exact question/option key mapping is still required in

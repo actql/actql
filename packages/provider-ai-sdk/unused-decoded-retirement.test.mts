@@ -23,7 +23,7 @@ function preparation(){return interceptSdkRequest({endpoint,maxRequestBytes:128,
 async function confirmResponse(handle: Preparation, wire: string) {
   const bytes = new TextEncoder().encode(wire);
   let sends = 0;
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk',
+  prepareSdkTransport(handle, {
     responseLimits: {maxBytes: 128, maxChunkBytes: 128, maxChunks: 2, maxHeaderBytes: 128},
     // Retain the synchronous response of this existing synthetic Fetch port.
     fetch() {assert.equal(++sends, 1);return new Response(bytes) as unknown as ReturnType<typeof fetch>;}});
@@ -82,7 +82,7 @@ test('Saved SDK cleanup waits for the same operation after confirmed Raw is deli
     }});
   t.after(async()=>{finish();await release(handle);});
   await until(()=>pollSdkPreparation(handle),value=>value.kind==='ready');
-  prepareSdkTransport(handle,{responseMode:'saved-sdk',
+  prepareSdkTransport(handle,{
     responseLimits:{maxBytes:128,maxChunkBytes:128,maxChunks:2,maxHeaderBytes:128},
     fetch(){sends++;return new Response('{"value":1}') as unknown as ReturnType<typeof fetch>;}});
   startSdkTransport(handle);

@@ -134,8 +134,7 @@ test('pending Saved SDK does not retain unused response maps after actual body c
       await until(() => intercepted.cleanupSdkPreparation(handle), value => value === true);
     });
     await until(() => intercepted.pollSdkPreparation(handle), value => value.kind === 'ready');
-    intercepted.prepareSdkTransport(handle, {fetch: f.fetch, responseLimits: limits,
-      responseMode: 'saved-sdk'});
+    intercepted.prepareSdkTransport(handle, {fetch: f.fetch, responseLimits: limits});
     intercepted.startSdkTransport(handle);
     await until(() => intercepted.pollSdkTransport(handle), value => value.kind === 'response');
     const raw = intercepted.sdkTransportRawObservation(handle);

@@ -97,7 +97,7 @@ test('actual SDK transport exposes cancelled raw prefix while original read and 
     await release(handle);
   });
   await until(() => pollSdkPreparation(handle), 'ready');
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds, fetch() {
+  prepareSdkTransport(handle, {responseLimits: bounds, fetch() {
     sends++;
     return {status: 200, headers: new Headers({'content-type': 'application/json'}),
       body: {getReader() { return {
@@ -149,7 +149,7 @@ test('real SDK defaults do not replace the separately retained original partial 
   t.after(()=>release(handle));
   let calls=0;
   await until(()=>pollSdkPreparation(handle),'ready');
-  prepareSdkTransport(handle,{responseMode: 'saved-sdk',
+  prepareSdkTransport(handle,{
     responseLimits:{...bounds,maxBytes:originalBytes.length,
     maxChunkBytes:originalBytes.length},fetch(){calls++;return rawResponse(originalBytes);}});
   startSdkTransport(handle);
@@ -178,7 +178,7 @@ test('real SDK returned raw and validated trees overlap the original request and
   t.after(()=>release(handle));
   let calls=0;
   await until(()=>pollSdkPreparation(handle),'ready');
-  prepareSdkTransport(handle,{responseMode: 'saved-sdk',
+  prepareSdkTransport(handle,{
     responseLimits:{...bounds,maxBytes:originalBytes.length,
     maxChunkBytes:originalBytes.length},fetch(){calls++;return rawResponse(originalBytes);}});
   startSdkTransport(handle);
@@ -236,7 +236,7 @@ test('fixed real SDK transport starts once and delivers bounded original bytes t
   t.after(() => release(handle));
   await until(() => pollSdkPreparation(handle), 'ready');
   const mutableLimits = {...bounds, observedHeaders: [...bounds.observedHeaders]};
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: mutableLimits, fetch(url, init) {
+  prepareSdkTransport(handle, {responseLimits: mutableLimits, fetch(url, init) {
     calls++;
     assert.equal(url, 'https://fixture.invalid/v1/chat/completions');
     assert.equal(init.method, 'POST');
@@ -281,7 +281,7 @@ test('Host response time is observed before delayed body read and retained witho
   let observations = 0;
   let deliver!: (response: Response) => void;
   const received = new Promise<Response>(resolve => { deliver = resolve; });
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds,
+  prepareSdkTransport(handle, {responseLimits: bounds,
     observeAt() { observations++; return now; },
     fetch: () => received});
   startSdkTransport(handle);
@@ -306,10 +306,10 @@ test('physical preparation and cancellation never authorize a start or build a s
   let calls = 0;
   const handle = realPreparation();
   await until(() => pollSdkPreparation(handle), 'ready');
-  assert.throws(() => prepareSdkTransport(handle, {responseMode: 'saved-sdk', fetch() {},
+  assert.throws(() => prepareSdkTransport(handle, {fetch() {},
     responseLimits: {...bounds, maxBytes: 0}}), {code: 'InvalidInferResponseReader'});
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', fetch() { calls++; }, responseLimits: bounds});
-  assert.throws(() => prepareSdkTransport(handle, {responseMode: 'saved-sdk', fetch() {}, responseLimits: bounds}),
+  prepareSdkTransport(handle, {fetch() { calls++; }, responseLimits: bounds});
+  assert.throws(() => prepareSdkTransport(handle, {fetch() {}, responseLimits: bounds}),
     {code: 'SdkTransportPreparationRefused'});
   cancelSdkPreparation(handle);
   assert.throws(() => startSdkTransport(handle), {code: 'SdkTransportStartRefused'});
@@ -324,7 +324,7 @@ test('a final invoke throw or lost response stays unknown and cannot restart', a
     let calls = 0;
     const handle = realPreparation();
     await until(() => pollSdkPreparation(handle), 'ready');
-    prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds, fetch() {
+    prepareSdkTransport(handle, {responseLimits: bounds, fetch() {
       calls++;
       const secret = new Error('credential/provider-exception-sentinel');
       if (asynchronous) return Promise.reject(secret);
@@ -355,7 +355,7 @@ test('raw byte overflow refuses before SDK parsing and retains original prefix u
       return response.json();
     }});
   await until(() => pollSdkPreparation(handle), 'ready');
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: {maxBytes: 4, maxChunkBytes: 4,
+  prepareSdkTransport(handle, {responseLimits: {maxBytes: 4, maxChunkBytes: 4,
     maxChunks: 4, maxHeaderBytes: 16}, fetch() {
     calls++;
     return {status: 200, headers: new Headers(), body: {getReader() {
@@ -388,7 +388,7 @@ test('pending response cancellation preserves unknown responsibility and waits f
   let rejectPhysical!: (reason: Error) => void;
   const handle = realPreparation();
   await until(() => pollSdkPreparation(handle), 'ready');
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds, fetch(_, init) {
+  prepareSdkTransport(handle, {responseLimits: bounds, fetch(_, init) {
     calls++;
     return new Promise((_, reject) => {
       rejectPhysical = reject;
@@ -414,7 +414,7 @@ test('actual HTTP refusal is retained without inferring a retry or SDK success',
   const errorBytes = new TextEncoder().encode(errorBody);
   const handle = realPreparation();
   await until(() => pollSdkPreparation(handle), 'ready');
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds, fetch() {
+  prepareSdkTransport(handle, {responseLimits: bounds, fetch() {
     calls++;
     return rawResponse(errorBytes, 503);
   }});
@@ -435,7 +435,7 @@ test('actual HTTP refusal is retained without inferring a retry or SDK success',
 test('foreign SDK handles cannot start, observe or retire a fixed transport', async () => {
   const handle = realPreparation();
   await until(() => pollSdkPreparation(handle), 'ready');
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds, fetch() { return rawResponse(); }});
+  prepareSdkTransport(handle, {responseLimits: bounds, fetch() { return rawResponse(); }});
   for (const foreign of [{}, {...handle}, Object.freeze({})]) {
     assert.throws(() => startSdkTransport(foreign), {code: 'ForeignSdkPreparation'});
     assert.throws(() => pollSdkTransport(foreign), {code: 'ForeignSdkPreparation'});
@@ -452,7 +452,7 @@ test('Saved SDK transport refuses early, foreign, altered and duplicate Raw conf
   await until(() => pollSdkPreparation(handle), 'ready');
   const saved = {receipt: Object.freeze({}), bytes: Uint8Array.from(bytes)};
   const refused = {code: 'SdkSavedResponseBindingRefused'};
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds,
+  prepareSdkTransport(handle, {responseLimits: bounds,
     fetch() {calls++;return rawResponse();}});
   assert.throws(() => confirmSavedSdkTransportResponse(handle, undefined, saved), refused);
   assert.equal(calls, 0);
@@ -475,7 +475,7 @@ test('header refusal retains the unread original until its own cleanup retry suc
   let calls = 0;
   const handle = realPreparation();
   await until(() => pollSdkPreparation(handle), 'ready');
-  prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: {...bounds, maxHeaderBytes: 1}, fetch() {
+  prepareSdkTransport(handle, {responseLimits: {...bounds, maxHeaderBytes: 1}, fetch() {
     calls++;
     return {status: 200, headers: new Headers({'content-type': 'application/json'}),
       body: {getReader() { reads++; throw new Error('Must not read oversized headers'); },

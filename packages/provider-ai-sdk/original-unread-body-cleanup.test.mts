@@ -109,7 +109,7 @@ test('actual SDK header refusal before getReader keeps unread body close pending
           notify() {}, options: chat.fixtureStructuredChatOptions('original', 16)});
         handles.push(handle);
         await until(() => sdk.pollSdkPreparation(handle), value => value.kind === 'ready');
-        sdk.prepareSdkTransport(handle, {fetch, responseLimits, responseMode: 'saved-sdk'});
+        sdk.prepareSdkTransport(handle, {fetch, responseLimits});
         sdk.startSdkTransport(handle); // No Common Entry/authority admission.
         return handle;
       }

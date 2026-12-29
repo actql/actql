@@ -2,21 +2,13 @@ import {runtimeField, runtimeIsOk} from '../_internal/compiler-binding.generated
 import {createTypeSafeAi} from '@ai-sdk/typesafe-ai';
 import {interceptSdkRequest} from '../_internal/intercepted-request.mjs';
 import {isDeepStrictEqual} from 'node:util';
-import {createSdkNativeDecisionPreflight} from '../_internal/model-port.mjs';
-import {fixedInferResponseLimits} from '../_internal/bounded-response.mjs';
 
 type InterceptionOptions = Parameters<typeof interceptSdkRequest>[0];
 type DecisionOptions = Pick<Parameters<ReturnType<ReturnType<typeof createTypeSafeAi>['decisionModel']>['doDecide']>[0], 'state' | 'questions'>;
-type PhysicalOptions = Parameters<typeof createSdkNativeDecisionPreflight>[0];
-type ResponseLimits = Parameters<typeof fixedInferResponseLimits>[0];
 interface ProjectionRuntime {
   clientProgramNativeDecisionRequestMatches?(projected: unknown, provider: unknown, request: unknown): unknown;
   clientProgramNativeDecisionRequestBinding?(projected: unknown): unknown;
   clientProgramNativeDecisionRequestWires?(projected: unknown): unknown;
-}
-interface TransportRuntime {
-  clientProgramModelResponseProfileTransportMatches?(profile: unknown, requestBytes: number,
-    maxBytes: number, maxChunkBytes: number, maxChunks: number, maxHeaderBytes: number): unknown;
 }
 type PreparationOptions = Pick<InterceptionOptions,
   'maxRequestBytes' | 'maxHeaderBytes' | 'maxHeaders' | 'signal' | 'notify' | 'verifyRequest'> & {
@@ -26,30 +18,10 @@ type ProjectionInput = Omit<PreparationOptions, 'options' | 'verifyRequest'> & {
   moon: ProjectionRuntime; projected: unknown; admittedProvider: unknown; request: unknown;
   taskCid: string; promptCid: string; outputSchemaCid: string; modelSelector: string;
 };
-type ProjectionPreflightInput = Omit<PhysicalOptions, 'moon' | 'notify'> & Omit<ProjectionInput, 'apiKey' | 'notify'> & {
-  apiKey: string | undefined; notify: (() => unknown) | undefined;
-  moon: ProjectionRuntime & TransportRuntime & PhysicalOptions['moon']; probability: unknown;
-};
 interface AnswerRuntime extends ProjectionRuntime {
   clientProgramProjectNativeDecisionAnswers?(projected: unknown, provider: unknown,
     request: unknown, response: unknown, maxBytes: number, maxNodes: number,
     maxDepth: number, maxWork: number): unknown;
-}
-
-// Consume the existing Common profile predicate, not another support table or
-// numerical policy. Callers retain immutable physical declarations through
-// their original preparation; matching is neither funding nor send authority.
-export function requireTypeSafeOriginalTransportLimits(moon: TransportRuntime, profile: unknown, requestBytes: number, responseLimits: ResponseLimits) {
-  if(typeof moon?.clientProgramModelResponseProfileTransportMatches!=='function'||
-      profile===undefined||profile===null) {
-    throw new TypeError('TypeSafeOriginalTransportLimitsUnavailable');
-  }
-  if(!Number.isSafeInteger(requestBytes)||requestBytes<1||requestBytes>2147483647||
-      moon.clientProgramModelResponseProfileTransportMatches(profile,requestBytes,
-        responseLimits.maxBytes,responseLimits.maxChunkBytes,responseLimits.maxChunks,
-        responseLimits.maxHeaderBytes)!==true) {
-    throw new TypeError('TypeSafeOriginalTransportLimitsMismatch');
-  }
 }
 
 // Private physical preparation, not Common Decision admission or a native
@@ -126,44 +98,6 @@ export function prepareProjectedTypeSafeDecisionRequest({moon,projected,
         model:modelId,state:JSON.parse(stateWire),questions:originalQuestions});
     },
   });
-}
-
-// Lazy original-view consumer of the same SDK/Entry/raw port as generation.
-// The caller owns the escaped immutable view through raw answer mapping; this
-// preparation borrows it and cannot retire the caller's separate lifetime.
-// Complete native raw validation and normal funding remain separate required
-// installation boundaries, not grants derived from this prepared Plan.
-export function createProjectedTypeSafeDecisionPreflight({moon, projected,
-  admittedProvider, request, probability, taskCid, promptCid, outputSchemaCid,
-  modelSelector, modelId, baseURL, apiKey, maxRequestBytes, maxHeaderBytes,
-  maxHeaders, signal, notify, ...port}: ProjectionPreflightInput): ReturnType<typeof createSdkNativeDecisionPreflight> {
-  if (!moon.clientProgramNativeDecisionRequestMatches?.(projected, admittedProvider, request)) {
-    throw new TypeError('TypeSafeOriginalProjectionUnavailable');
-  }
-  // Direct private callers do not bypass the installed profile check. Retain
-  // the same snapshotted reader limits that were compared, not mutable inputs
-  // that may change before later SDK preparation or physical acquisition.
-  port.responseLimits=fixedInferResponseLimits(port.responseLimits!);
-  requireTypeSafeOriginalTransportLimits(moon,port.profile,maxRequestBytes,port.responseLimits);
-  let terminal = false;
-  const progress = {
-    advance() {
-      if (terminal || signal?.aborted) { terminal = true; return {kind: 'rejected'}; }
-      terminal = true;
-      return {kind: 'ready', preparation: prepareProjectedTypeSafeDecisionRequest({
-        moon, projected, admittedProvider, request, taskCid, promptCid, outputSchemaCid,
-        modelSelector, modelId, baseURL, apiKey, maxRequestBytes, maxHeaderBytes,
-        maxHeaders, signal, notify} as ProjectionInput)};
-    },
-    cleanup() {
-      terminal = true;
-      projected = admittedProvider = request = probability = undefined;
-      signal = notify = apiKey = undefined;
-      return true;
-    },
-  };
-  return createSdkNativeDecisionPreflight({...port, moon, request, notify,
-    preparationProgress: progress}, projected, admittedProvider, probability);
 }
 
 // Common owns the answer alias mapping. This private consumer accepts only an
