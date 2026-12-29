@@ -2595,7 +2595,6 @@ fn[T] Result::native_content_read_stage(
         @local_values.Unbound => "Unbound"
         @local_values.Retired => "Retired"
         @local_values.CleanupPending => "CleanupPending"
-        @local_values.Import(_) => "Import"
         @local_values.Resource(value) => "Resource: " + @debug.to_string(value)
         @local_values.Acquisition(value) =>
           "Acquisition: " + native_content_row_issue(value)
