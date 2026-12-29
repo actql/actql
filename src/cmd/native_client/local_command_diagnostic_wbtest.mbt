@@ -913,6 +913,31 @@ test "Effect proposal stderr distinguishes only the retained execution cause" {
 }
 
 ///|
+test "Effect preview distinguishes a final inventory report from the earlier guard" {
+  let cases : Array[(@local_host.NativeLocalEffectPreviewIssue, String)] = [
+    (
+      DependencyInventoryUnavailable,
+      "LocalOriginalEffectDependencyInventoryUnavailable",
+    ),
+    (
+      DependencyInventoryPreparation(Unsupported),
+      "LocalOriginalEffectDependencyInventoryUnavailable:Managed(Unsupported)",
+    ),
+  ]
+  for (issue, message) in cases {
+    let answer : Result[Unit, Error] = Ok(
+      project_local_file_effect_preview(() => raise issue),
+    ) catch {
+      err => Err(err)
+    }
+    guard answer is Err(ClientStop(original)) else {
+      fail("expected the original preview refusal")
+    }
+    assert_eq(original, message)
+  }
+}
+
+///|
 test "Effect Mapping rule refusal describes the exact-set fix without retaining values" {
   local_command_diagnostic_reset()
   defer local_command_diagnostic_reset()

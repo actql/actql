@@ -106,6 +106,8 @@ pub fn local_managed_failure_row_step(LocalDispatchIssue) -> Int32
 
 pub fn[T] local_managed_relation_output(@execution_relation.ManagedCompletedOutput[T]) -> LocalManagedAvailableOutput[T]
 
+pub fn local_managed_resource_failure_cause(@physical_resources.LedgerIssue) -> String
+
 pub fn[T] local_managed_supplied_relation_input() -> LocalManagedAvailableOutput[T]
 
 pub fn local_publication_bridge_limits(LocalDispatchModule, @physical_strategy_host.CapturedDAG) -> @execution_relation.ManagedPublicationBridgeLimits?

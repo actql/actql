@@ -488,6 +488,23 @@ test "keyed Source content reports a confirmed Store capacity refusal" {
 }
 
 ///|
+test "Effect dependency preparation retains its report without changing terminal eligibility" {
+  let issue : @local.ClientInstalledManagedRunIssue = Ledger(RetentionLimit)
+  let failure = NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(
+    issue,
+  )
+  assert_true(file_effect_terminal_failure(failure) is None)
+  assert_eq(
+    native_local_effect_dependency_inventory_detail(issue),
+    "LocalOriginalEffectDependencyInventoryUnavailable:Managed(Ledger(resource.retention_limit))",
+  )
+  assert_eq(
+    native_local_effect_dependency_inventory_detail(Unsupported),
+    "LocalOriginalEffectDependencyInventoryUnavailable:Managed(Unsupported)",
+  )
+}
+
+///|
 test "Model Effect preparation distinguishes confirmed capacity refusals from unobserved Store writes" {
   let reservation : Array[(Error, String)] = [
     (

@@ -374,7 +374,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     Ok(inventory) => preview._retained_dependency_inventory = Some(inventory)
     Err(issue) => {
       report(Managed(issue))
-      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryPreparation(issue)
     }
   }
 }

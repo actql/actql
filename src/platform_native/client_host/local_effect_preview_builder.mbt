@@ -13,6 +13,46 @@ pub(all) suberror NativeLocalEffectPreviewIssue {
   PlanUnavailable
   SnapshotUnavailable
   TargetUnavailable
+  DependencyInventoryPreparation(@local.ClientInstalledManagedRunIssue)
+}
+
+///|
+/// Project the final inventory preparation error using only closed labels.
+/// Other preview failures do not borrow this diagnostic.
+pub fn native_local_effect_dependency_inventory_detail(
+  issue : @local.ClientInstalledManagedRunIssue,
+) -> String {
+  let cause = match issue {
+    Ledger(issue) =>
+      "Ledger(" +
+      @local_driver.local_managed_resource_failure_cause(issue) +
+      ")"
+    Resource(Resource(issue)) =>
+      "Resource(" +
+      @local_driver.local_managed_resource_failure_cause(issue) +
+      ")"
+    Preparation(Resource(issue)) =>
+      "Preparation(" +
+      @local_driver.local_managed_resource_failure_cause(issue) +
+      ")"
+    SourceAcquisition(_) => "SourceAcquisition"
+    SourceRoute(_) => "SourceRoute"
+    ForeignOriginal => "ForeignOriginal"
+    Unsupported => "Unsupported"
+    AlreadyBound => "AlreadyBound"
+    Retired => "Retired"
+    CleanupPending => "CleanupPending"
+    InsufficientCapacity => "InsufficientCapacity"
+    Resource(_) => "Resource"
+    Preparation(_) => "Preparation"
+    ModelRead(_) => "ModelRead"
+    ModelLayout(_) => "ModelLayout"
+    Sequence(_) => "Sequence"
+    SerializationPrefix(_) => "SerializationPrefix"
+    MetadataCapacityUnavailable => "MetadataCapacityUnavailable"
+    RuntimeFragmentWorkLimit(_, _) => "RuntimeFragmentWorkLimit"
+  }
+  "LocalOriginalEffectDependencyInventoryUnavailable:Managed(" + cause + ")"
 }
 
 ///|
