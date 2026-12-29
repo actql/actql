@@ -2026,6 +2026,35 @@ test "installed Query protocol constructor refuses one-short before contract adm
 
 ///|
 test "File Query streams the declared placement document before residual and returns the same reservation" {
+  check_projected_file_identity(18000, 18000, i => 9 - i % 9)
+}
+
+///|
+test "File Query sizes identity writers after filtering 4097 captured rows to four" {
+  check_projected_file_identity(
+    4097,
+    4,
+    i => i + 904,
+    document=checked_file_placement_document.replace(
+      old="id > 0",
+      new="id > 4996",
+    ),
+    expected=Some(
+      (
+        #|{"sort":"relation","value":[{"id":4997},{"id":4998},{"id":4999},{"id":5000}]}
+      ),
+    ),
+  )
+}
+
+///|
+fn check_projected_file_identity(
+  count : Int32,
+  result_rows : Int32,
+  id_at : (Int32) -> Int32,
+  document~ : String = checked_file_placement_document,
+  expected~ : String? = None,
+) -> Unit raise {
   let declaration = @row_source_host.generate_row_declaration(
     "pure-provider",
     "fixture",
@@ -2048,9 +2077,9 @@ test "File Query streams the declared placement document before residual and ret
       max_fields: 2,
     },
   ).unwrap()
-  let rows = Array::makei(18000, i => {
+  let rows = Array::makei(count, i => {
     "{\"id\":" +
-    (9 - i % 9).to_string() +
+    id_at(i).to_string() +
     ",\"key\":\"" +
     (i + 1).to_string() +
     "\"}"
@@ -2060,7 +2089,9 @@ test "File Query streams the declared placement document before residual and ret
     rows.join(",") +
     "]}}}",
   )
-  assert_eq(body.length(), 402958)
+  if count == 18000 {
+    assert_eq(body.length(), 402958)
+  }
   let input = installed_projected_file_input_policy({
     max_rows: 4096,
     max_bytes: 1048576,
@@ -2081,7 +2112,7 @@ test "File Query streams the declared placement document before residual and ret
     max_bytes=input.page.max_bytes,
   ).unwrap()
   let value = installed_query_tasks_fixture(
-    document=checked_file_placement_document,
+    document~,
     declared=Some(declaration),
     pending=true,
     request_protocols=true,
@@ -2130,10 +2161,12 @@ test "File Query streams the declared placement document before residual and ret
       Some(["files/placement_fixture", "records", "key"]),
       page,
     ).unwrap(),
-    18000,
+    count,
   )
   let peak = @resources.ledger_usage(ledger)
-  assert_true(peak.reserved_retention_bytes > before.reserved_retention_bytes)
+  if count == 18000 {
+    assert_true(peak.reserved_retention_bytes > before.reserved_retention_bytes)
+  }
   @row_source_host.finish_row_run(run).unwrap()
   @row_source_host.begin_row_capture(run).unwrap()
   let mut complete = false
@@ -2152,9 +2185,9 @@ test "File Query streams the declared placement document before residual and ret
   returned.val = true
   @row_source_host.retire_row_run_response_workspace(borrow).unwrap()
   let read = @row_source_host.row_capture_original_read(capture).unwrap()
-  assert_eq(@execution.supplied_relation_read_row_count(read), 18000)
+  assert_eq(@execution.supplied_relation_read_row_count(read), count)
   let source = @row_source_host.row_capture_source(capture).unwrap()
-  assert_eq(@query.captured_source_row_count(source), Some(18000))
+  assert_eq(@query.captured_source_row_count(source), Some(result_rows))
   let bounds = @row_source_host.row_query_acquisition_completion_limits(
     acquisition,
   )
@@ -2164,7 +2197,7 @@ test "File Query streams the declared placement document before residual and ret
     bounds.retention.retained_wire_bytes,
     @query.CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES,
   ).unwrap()
-  assert_eq(limits.max_rows, 18000)
+  assert_eq(limits.max_rows, result_rows)
   let slots = @query.captured_source_cell_identity_workspace_slots(
     source,
     limits.values,
@@ -2189,18 +2222,24 @@ test "File Query streams the declared placement document before residual and ret
     _ => "identity",
   ).unwrap()
   let identity = @query.finish_captured_source_cell_identity(scan).unwrap()
-  assert_eq(@query.captured_source_relation_row_count(identity), 18000)
+  assert_eq(@query.captured_source_relation_row_count(identity), result_rows)
   assert_true(
     @query.captured_source_relation_identity_matches_source(identity, source),
   )
+  if expected is Some(wire) {
+    let (logical, _) = @query.captured_source_relation_dependency_bodies(
+      identity, source,
+    ).unwrap()
+    assert_eq(logical, wire)
+  }
   let columns = @row_source_host.row_acquisition_columns(acquisition)
   let id = columns.search("id").unwrap()
   let key = columns.search("key").unwrap()
-  for index in 0..<18000 {
+  for index in 0..<count {
     assert_true(
       @execution.supplied_relation_read_cell(read, index, id)
       is Some(@admitted.Number(number)) &&
-      number == (9 - index % 9).to_double(),
+      number == id_at(index).to_double(),
     )
     assert_true(
       @execution.supplied_relation_read_cell(read, index, key)
