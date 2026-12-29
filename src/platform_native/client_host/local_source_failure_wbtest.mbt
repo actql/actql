@@ -660,24 +660,105 @@ test "original Source response refusal gives the command the saved diagnostic" {
       Some((code, message)),
     )
   }
-  let undisclosed : Array[NativeLocalSourceReadFailure] = [
+  let other_site_failures : Array[NativeLocalSourceReadFailure] = [
     AccountDenied,
     SourceUnavailable,
     HttpIdentityMismatch,
   ]
-  for failure in undisclosed {
+  for failure in other_site_failures {
     assert_true(site_read_work_issue(Some(failure)) is Configuration)
     assert_eq(
       NativeClientSourceWorkIssue::SiteReadFailure(failure).response_diagnostic(),
-      None,
+      Some(failure.diagnostic()),
     )
   }
   assert_eq(
-    NativeClientSourceWorkIssue::SiteReadFailure(HttpStatus(429)).response_diagnostic(),
-    Some(
-      (
-        "ACTQL_E_SOURCE_HTTP_REJECTED", "The Source provider rejected the request with HTTP 429",
-      ),
-    ),
+    NativeClientSourceWorkIssue::Configuration.response_diagnostic(),
+    None,
   )
+  let row_message = "Source read exceeded its row limit"
+  assert_eq(
+    NativeClientSourceWorkIssue::SiteReadFailure(RowLimit(row_message)).response_diagnostic(),
+    Some(("ACTQL_E_SOURCE_ROW_LIMIT", row_message)),
+  )
+  let failure = NativeLocalSourceReadFailure::HttpDurationLimit
+  let (code, message) = failure.diagnostic()
+  assert_eq(
+    NativeClientSourceWorkIssue::SiteReadFailure(failure).response_diagnostic(),
+    Some(("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its duration limit")),
+  )
+  let run_id = "original-source-duration-refusal"
+  let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
+    run_id,
+  )
+  defer database.close_checked().unwrap()
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let operations = standalone_journal_access(database)
+  journal
+  .bind_publication(request, "source-duration-output", () => true, operations)
+  .unwrap()
+  claim_native_client_retained_work_first_start(journal, request, () => true).unwrap()
+  |> ignore
+  let reads = Some(operations.reads)
+  let key = @host.client_request_scope_cid(request)
+  let candidate = @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    "2026-11-23T00:00:00.000Z",
+    @host.client_compiled_run_result_names(compiled),
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    observed_terminal_outcome=Some(Failed),
+    failure_code=Some(code),
+    failure_message=Some(message),
+  ).unwrap()
+  let saved = journal
+    .transaction_with_reads(
+      () => {
+        let (original, run) = journal
+          .saved_run_state_locked(reference, request, reads~)
+          .unwrap()
+        journal.retain_run_state_locked(
+          original,
+          run,
+          candidate,
+          None,
+          () => true,
+          operations~,
+          control=run.work_control(true),
+          returned_source_credentials=[],
+        )
+      },
+      reads~,
+    )
+    .unwrap()
+  let persisted = database.read("client_runs", key).unwrap()
+  let recovered = journal
+    .transaction_with_reads(
+      () => {
+        let (original, run) = journal
+          .saved_run_state_locked(reference, request, reads~)
+          .unwrap()
+        test_restore_native_saved_run_state(original, run)
+      },
+      reads~,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(recovered.wire(), saved.wire())
+  assert_true(recovered.is_unpublished_terminal())
+  assert_eq(recovered.control_revision(), saved.control_revision())
+  let expected_diagnostic : Json = { "code": code, "message": message }
+  guard @json.parse(recovered.wire()) is Object(body) else {
+    fail("expected the original saved Run")
+  }
+  assert_eq(body.get("run_id"), Some(Json(run_id)))
+  assert_eq(body.get("terminal_error"), Some(expected_diagnostic))
+  assert_false(journal.claim_physical_start(request, true).unwrap())
+  let unchanged = database.read("client_runs", key).unwrap()
+  assert_eq(unchanged.body, persisted.body)
+  assert_eq(unchanged.revision, persisted.revision)
 }

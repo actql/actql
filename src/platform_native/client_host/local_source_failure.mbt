@@ -87,15 +87,7 @@ pub fn NativeClientSourceWorkIssue::response_diagnostic(
   self : Self,
 ) -> (String, String)? {
   match self {
-    SiteReadFailure(
-      FileCapacity(_)
-      | FileReadLimit(_)
-      | CsvResponse(_)
-      | HttpStatus(_)
-      | HttpCursorRepeated
-      | HttpDuplicateKey
-      | HttpInvalidResponse as issue,
-    ) => Some(issue.diagnostic())
+    SiteReadFailure(issue) => Some(issue.diagnostic())
     _ => self.file_read_failure().map(issue => issue.diagnostic())
   }
 }
