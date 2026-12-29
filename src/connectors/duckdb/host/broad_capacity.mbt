@@ -35,7 +35,7 @@ pub fn prepared_broad_capacity(
     Ok(value) => value
     Err(_) => return None
   }
-  guard @execution.generated_sequence_capacity(
+  guard @execution.record_guard_sequence_capacity(
       sequence,
       limits.completion.execution,
       measured,
@@ -195,7 +195,7 @@ fn broad_receiving_scratch(l : BroadHostLimits) -> Int64? {
   guard broad_receive_frame_scratch(l) is Some(frame) &&
     broad_inventory_bytes(
       [
-        c.guards.max_nodes,
+        // The scan and output share a slot-funded measuring cursor.
         c.guards.max_depth,
         c.records.max_depth,
         c.records.max_fields,
@@ -203,7 +203,7 @@ fn broad_receiving_scratch(l : BroadHostLimits) -> Int64? {
         c.capture.max_depth,
         l.retention.max_depth,
       ],
-      [c.guards.max_bytes],
+      [],
     )
     is Some(later) &&
     broad_measurement_scratch(c) is Some(measurement) else {

@@ -10,6 +10,21 @@ test "adopted Query uses the same Native and Broad receipt and frame limits" {
   let broad = client_duckdb_broad_limits(2, receive~)
   assert_eq(broad.completion.execution.max_work, 120000)
   assert_eq(broad.completion.guards.max_work, 120000)
+  assert_eq(broad.completion.guards.max_bytes, 131072)
+  assert_eq(broad.completion.guards.max_nodes, 131072)
+  // A cumulative measurement counter never buys a second scan buffer.
+  let unchanged = {
+    ..broad,
+    completion: {
+      ..broad.completion,
+      guards: {
+        ..broad.completion.guards,
+        max_bytes: 2147483647,
+        max_nodes: 2147483647,
+      },
+    },
+  }
+  assert_eq(broad_receiving_scratch(unchanged), broad_receiving_scratch(broad))
   assert_eq(broad.completion.execution.rows.input_values.max_work, 120000)
   assert_eq(broad.completion.execution.rows.output_values.max_work, 120000)
   assert_eq(native.output_rows, 1100)
@@ -43,6 +58,8 @@ test "adopted Query uses the same Native and Broad receipt and frame limits" {
   }
   let native = client_duckdb_native_limits(2, receive=tighter)
   let broad = client_duckdb_broad_limits(2, receive=tighter)
+  assert_eq(broad.completion.guards.max_bytes, 62)
+  assert_eq(broad.completion.guards.max_nodes, 62)
   assert_eq(native.physical.max_cells, 7)
   assert_eq(broad.physical.max_cells, 7)
   assert_eq(native.completion.max_received_bytes, 31)

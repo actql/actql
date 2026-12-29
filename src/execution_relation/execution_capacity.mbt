@@ -94,6 +94,28 @@ pub fn generated_sequence_capacity(
   limits : SequenceExecutionLimits,
   measurement : FixedInputGuardMeasureLimits,
 ) -> ExecutionCapacity? {
+  sequence_capacity_with_measurement(generated, limits, measurement, false)
+}
+
+///|
+/// FixedRecordGuardScan reserves the measuring writer and emitter in the
+/// sequence's operation slots before construction. Its cumulative counters
+/// create neither a second value forest nor an encoded output buffer.
+pub fn record_guard_sequence_capacity(
+  generated : GeneratedSequence,
+  limits : SequenceExecutionLimits,
+  measurement : FixedInputGuardMeasureLimits,
+) -> ExecutionCapacity? {
+  sequence_capacity_with_measurement(generated, limits, measurement, true)
+}
+
+///|
+fn sequence_capacity_with_measurement(
+  generated : GeneratedSequence,
+  limits : SequenceExecutionLimits,
+  measurement : FixedInputGuardMeasureLimits,
+  bounded_measurement : Bool,
+) -> ExecutionCapacity? {
   generated_sequence_capacity_with_roots(
     generated,
     limits,
@@ -102,6 +124,7 @@ pub fn generated_sequence_capacity(
     limits.rows.metadata_entries.to_int64(),
     limits.rows.metadata_entries.to_int64(),
     false,
+    bounded_measurement~,
   )
 }
 

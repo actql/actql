@@ -395,8 +395,7 @@ fn prepare_row_acquisition_owned(
     values,
     rows=residual_rows.to_int(),
     frames=100,
-    guard_bytes=retained,
-    guard_nodes=retained,
+    received_bytes=received,
     guard_depth=values.max_depth,
   )
   Ok({
@@ -488,7 +487,7 @@ pub fn row_acquisition_request_wire(
 fn query_row_wire_bounds(rows : Int32, record_bytes : Int32) -> (Int32, Int32) {
   let one = 2L + rows.to_int64() * (record_bytes.to_int64() + 1L)
   let scan = Int64::min(one, 2147483647L)
-  (scan.to_int(), Int64::min(scan * 2L, 2147483647L).to_int())
+  (scan.to_int(), @query.query_residual_wire_bound(scan.to_int()))
 }
 
 ///|

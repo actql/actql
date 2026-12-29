@@ -1595,6 +1595,8 @@ pub fn reclaim_admitted_input(AdmittedInput, Int32) -> Bool
 
 pub fn reclaim_bounded_admitted_output(AdmittedOutput, Bool) -> Bool
 
+pub fn record_guard_sequence_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits) -> ExecutionCapacity?
+
 pub fn register_managed_identity_issuance_capability(ManagedIdentityDomain, ManagedIdentitySubject, ManagedResultOccurrence?, String) -> Result[ManagedIdentityIssuanceCapability, ManagedIdentityIssuanceIssue]
 
 pub fn relation_cell(@value_admission.Value?) -> RelationCell

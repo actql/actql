@@ -65,21 +65,21 @@ test "Broad capacity retains scan, residual and evidence and rejects overflow" {
   let residual = @execution.execution_capacity(512L, 1024L).unwrap()
   let capacity = broad_capacity(l, residual).unwrap()
   // Independently enumerated: 11 retained structural allowances and 7 text
-  // allowances, plus 13 scratch structural and 4 scratch text allowances.
+  // allowances, plus 12 scratch structural and 3 scratch text allowances.
   assert_eq(capacity.retained_bytes, 3384L)
-  assert_eq(capacity.execution_bytes, 4384L)
+  assert_eq(capacity.execution_bytes, 4120L)
   let wider_scan = broad_capacity(
     { ..l, physical: { ..l.physical, max_nodes: 2, }, },
     residual,
   ).unwrap()
   assert_eq(wider_scan.retained_bytes, 3640L)
-  assert_eq(wider_scan.execution_bytes, 4384L)
+  assert_eq(wider_scan.execution_bytes, 4120L)
   let wider_residual = broad_capacity(
     l,
     @execution.execution_capacity(1024L, 2048L).unwrap(),
   ).unwrap()
   assert_eq(wider_residual.retained_bytes, 3896L)
-  assert_eq(wider_residual.execution_bytes, 5408L)
+  assert_eq(wider_residual.execution_bytes, 5144L)
   assert_true(
     broad_capacity(
       { ..l, transport: { ..l.transport, max_columns: -1, }, },
@@ -103,18 +103,18 @@ test "Broad phase peak keeps the scan alongside physical transport and full late
     l,
     @execution.execution_capacity(512L, 10000L).unwrap(),
   ).unwrap()
-  // The complete entry quote is unchanged, including the temporary frame.
+  // The temporary frame still coexists with scan storage.
   assert_eq(broad_receiving_retention(l), Some(1808L))
-  assert_eq(broad_receiving_scratch(l), Some(3360L))
+  assert_eq(broad_receiving_scratch(l), Some(3096L))
   let peak = broad_physical_capacity(l, full, 10000L).unwrap()
   assert_eq(peak.retained_bytes, full.retained_bytes)
-  assert_eq(peak.execution_bytes, 15168L)
-  assert_eq(full.execution_bytes, 13360L)
+  assert_eq(peak.execution_bytes, 14904L)
+  assert_eq(full.execution_bytes, 13096L)
   // A larger later residual remains funded from entry, including an empty
   // physical leg. This is a phase quote, never an early disposal acknowledgement.
   assert_eq(
     broad_physical_capacity(l, full, 0L).unwrap().execution_bytes,
-    13360L,
+    13096L,
   )
   assert_true(broad_physical_capacity(l, full, -1L) is None)
   assert_true(broad_physical_capacity(l, full, 9223372036854775807L) is None)
@@ -159,7 +159,7 @@ test "Broad phase reservation preserves pending scan debt and the same consumed 
   @resources.consume_reserved_attempt(ledger, original).unwrap()
   @resources.charge_transfer(ledger, original, 2L).unwrap()
   let receiving = @resources.ledger_usage(ledger)
-  assert_eq(receiving.reserved_execution_bytes, 16168L)
+  assert_eq(receiving.reserved_execution_bytes, 15904L)
   assert_eq(receiving.reserved_retention_bytes, 4384L)
   // An unconfirmed/throwing cleanup keeps the full physical+scan peak. This
   // component exercises real Ledger semantics, not a physical-session ACK.
@@ -176,7 +176,7 @@ test "Broad phase reservation preserves pending scan debt and the same consumed 
     remaining_execution=full.execution_bytes - frame,
   ).unwrap()
   let residual = @resources.ledger_usage(ledger)
-  assert_eq(residual.reserved_execution_bytes, 13576L)
+  assert_eq(residual.reserved_execution_bytes, 13312L)
   assert_eq(residual.reserved_retention_bytes, 4384L)
   assert_eq(residual.attempts, 1)
   assert_eq(residual.transferred_bytes, 2L)

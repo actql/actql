@@ -507,9 +507,8 @@ fn client_duckdb_broad_limits(
     receive.retention,
     rows=receive.physical.max_rows,
     frames=10000,
-    guard_bytes=100000,
-    guard_nodes=10000,
-    guard_depth=100,
+    received_bytes=wire.max_bytes,
+    guard_depth=wire.max_depth,
   )
   {
     physical: receive.physical,
