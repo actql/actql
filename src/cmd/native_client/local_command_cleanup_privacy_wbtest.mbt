@@ -93,7 +93,7 @@ test "File entry Read refusal tags borrow the actual constructor without physica
     (Domain(Bootstrap(Physical(-847))), "DomainBootstrapPhysical"),
     (Child(Unknown), "Child"),
     (Read(CleanupPending), "Read"),
-    (Buffer(Capacity), "Buffer"),
+    (Buffer(Resource(ExecutionLimit)), "Buffer"),
   ]
   for (original, tag) in cases {
     local_command_diagnostic_reset()
