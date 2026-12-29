@@ -66,7 +66,7 @@ async test "declared ordered Whole and Query share the retained document and phy
 
 ///|
 #cfg(target="js")
-async fn check_ordered_document_size(count : Int) -> Unit {
+async fn check_ordered_document_size(count : Int32) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
     name="ordered-rows-" + count.to_string(),
   )
