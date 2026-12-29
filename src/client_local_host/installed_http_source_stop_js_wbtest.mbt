@@ -560,8 +560,18 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
       },
     )
     match captured {
-      Err(Row(Physical(RetentionLimit | ExecutionLimit))) if scenario
-        is CapacityRefused => ()
+      Err(Row(PhysicalCapacity(refusal))) if scenario is CapacityRefused => {
+        let usage = @resources.ledger_usage(ledger)
+        assert_true(refusal.dimension is RetentionLimit)
+        assert_eq(refusal.requested, 2147483648L - provider.retained_bytes)
+        assert_eq(
+          refusal.available,
+          @resources.ledger_limits(ledger).retained_bytes -
+          usage.held_bytes -
+          usage.reserved_retention_bytes,
+        )
+        assert_true(refusal.requested > refusal.available)
+      }
       Err(HttpStatus(401)) if scenario is RefusedStatus => ()
       Err(ProviderQuotaExhausted) if scenario
         is (ProviderQuotaOn429 | ProviderQuotaOn403) => ()

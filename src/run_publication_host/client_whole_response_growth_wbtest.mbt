@@ -138,9 +138,19 @@ test "WholeInput response growth refuses one short byte dimension atomically" {
     )
     assert_true(
       if dimension == 0 {
-        result is Err(Physical(RetentionLimit))
+        result
+        is Err(
+          PhysicalCapacity(
+            { dimension: RetentionLimit, requested: 4L, available: 3L, .. },
+          ),
+        )
       } else {
-        result is Err(Physical(ExecutionLimit))
+        result
+        is Err(
+          PhysicalCapacity(
+            { dimension: ExecutionLimit, requested: 14L, available: 13L, .. },
+          ),
+        )
       },
     )
     assert_eq(@resources.ledger_usage(ledger), before)
@@ -257,9 +267,19 @@ test "WholeInput announced body refuses either short dimension without issuing a
     )
     assert_true(
       if dimension == 0 {
-        result is Err(Physical(RetentionLimit))
+        result
+        is Err(
+          PhysicalCapacity(
+            { dimension: RetentionLimit, requested: 4L, available: 3L, .. },
+          ),
+        )
       } else {
-        result is Err(Physical(ExecutionLimit))
+        result
+        is Err(
+          PhysicalCapacity(
+            { dimension: ExecutionLimit, requested: 14L, available: 13L, .. },
+          ),
+        )
       },
     )
     assert_eq(@resources.ledger_usage(ledger), before)

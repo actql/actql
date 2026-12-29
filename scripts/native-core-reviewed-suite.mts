@@ -22,7 +22,7 @@ export const reviewedNativeCoreNames = Object.freeze([
   'declared flat File read quotes received backing with original admission limits',
   'Source caller preparation covers mapping work within the selected span',
   'Native target Text response backing keeps original guards and maximum',
-  'managed File Query funds the parsed document before the measured projection',
+  'managed File Query funds the received backing before the first window',
   'installed File provider keeps quoted paths when caller changes its input',
 ]);
 // Closed reviewed scope, not all tests in this platform package. Layout

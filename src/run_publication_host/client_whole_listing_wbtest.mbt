@@ -448,7 +448,14 @@ test "whole listing grows only actual page demand on the original reservation an
       assert_true(whole_row_validate(run))
       assert_true(@row_host.capture_row_run(run) is Ok(_))
     } else {
-      assert_true(result is Err(Physical(_)))
+      assert_true(
+        result
+        is Err(
+          PhysicalCapacity(
+            { dimension: RetentionLimit, requested: 1294L, available: 0L, .. },
+          ),
+        ),
+      )
       assert_true(@row_host.capture_row_run(run) is Err(_))
       assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, r)
     }

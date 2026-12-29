@@ -34,7 +34,11 @@ test "actual native response grows the original Row reservation before decode an
       borrow,
       @execution.execution_capacity(100L, 200L).unwrap(),
     )
-    is Err(Physical(RetentionLimit)),
+    is Err(
+      PhysicalCapacity(
+        { dimension: RetentionLimit, requested: 89L, available: 16L, .. },
+      ),
+    ),
   )
   assert_eq(@resources.ledger_usage(ledger), grown)
   @row_host.consume_row_run_response_charge(run, charge).unwrap()
@@ -297,7 +301,11 @@ test "IPC body construction grows the same original before a page without fabric
       borrow,
       @execution.execution_capacity(100L, 200L).unwrap(),
     )
-    is Err(Physical(RetentionLimit)),
+    is Err(
+      PhysicalCapacity(
+        { dimension: RetentionLimit, requested: 89L, available: 16L, .. },
+      ),
+    ),
   )
   assert_eq(@resources.ledger_usage(ledger), grown)
   let body = row_page_body(2)
@@ -367,7 +375,11 @@ test "Table body quote enters the same original RowRun and retains constructor r
   ).unwrap()
   assert_true(
     @row_host.grow_row_run_response_construction_capacity(borrow, next)
-    is Err(Physical(RetentionLimit)),
+    is Err(
+      PhysicalCapacity(
+        { dimension: RetentionLimit, requested: 4764L, available: 236L, .. },
+      ),
+    ),
   )
   assert_eq(@resources.ledger_usage(ledger), grown)
   assert_true(

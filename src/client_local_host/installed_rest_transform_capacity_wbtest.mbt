@@ -130,7 +130,21 @@ async test "a REST transform funds its actual second parser on the charged Reade
     let transferred = @resources.ledger_usage(ledger).transferred_bytes -
       before.transferred_bytes
     if exhausted {
-      assert_true(result is Err(Row(Physical(ExecutionLimit))))
+      assert_true(
+        result
+        is Err(
+          Row(
+            PhysicalCapacity(
+              {
+                dimension: ExecutionLimit,
+                requested: 15360L,
+                available: 0L,
+                ..
+              },
+            ),
+          ),
+        ),
+      )
       assert_eq(decoded, ["[{\"key\":\"one\"}]"])
       assert_eq(sent, ["/v1/entries?page_size=1"])
       assert_eq(transferred, first.length().to_int64())

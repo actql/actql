@@ -134,7 +134,20 @@ test "whole actual page grows before decode and preserves physical pending on ei
     let charge = @row_host.charge_row_run_page(run, body).unwrap()
     let accepted = @row_host.accept_charged_row_run_page(run, charge, body)
     if mode < 2 {
-      assert_true(accepted is Err(Physical(_)))
+      // The first growth owns the UTF-16 backing of this ASCII page.
+      guard accepted is Err(PhysicalCapacity(refusal)) else {
+        fail("missing page capacity refusal")
+      }
+      assert_eq(
+        refusal.dimension,
+        if mode == 0 {
+          @resources.RetentionLimit
+        } else {
+          @resources.ExecutionLimit
+        },
+      )
+      assert_eq(refusal.requested, 2L * body.length().to_int64())
+      assert_eq(refusal.available, 0L)
       assert_true(@row_host.capture_row_run(run) is Err(_))
     } else {
       assert_eq(accepted.unwrap(), 2)
@@ -192,7 +205,14 @@ test "whole actual validation refuses insufficient scratch after a fully admitte
   let remaining = @resources.ledger_limits(ledger).execution_bytes -
     usage.reserved_execution_bytes
   let blocker = @resources.reserve_capacity(ledger, 0L, remaining).unwrap()
-  assert_true(@row_host.begin_row_capture(run) is Err(Physical(ExecutionLimit)))
+  assert_true(
+    @row_host.begin_row_capture(run)
+    is Err(
+      PhysicalCapacity(
+        { dimension: ExecutionLimit, requested: 40762L, available: 0L, .. },
+      ),
+    ),
+  )
   assert_true(@row_host.capture_row_run(run) is Err(_))
   @resources.settle_capacity(ledger, blocker).unwrap()
   assert_true(@row_host.close_accounted_row_run(run) is Err(_))
