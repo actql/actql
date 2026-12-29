@@ -637,6 +637,18 @@ pub enum NativeLocalSourceTaskFailure {
 }
 
 ///|
+fn is_source_acquisition_failure(
+  issue : @resident.ResidentSourceComputeIssue,
+) -> Bool {
+  issue
+  is (Acquisition(_)
+  | BroadAcquisition(_)
+  | BroadResidualExecution(Local(_))
+  | CooperativeAcquisition(_)
+  | Execution(_))
+}
+
+///|
 async fn NativeClientSourceWork::acquire_checked_slot(
   self : Self,
   index : Int32,
@@ -649,13 +661,10 @@ async fn NativeClientSourceWork::acquire_checked_slot(
   self.owner
   .complete_acquisition(index, acquired)
   .map_err(issue => {
-    match issue {
-      Acquisition(_)
-      | BroadAcquisition(_)
-      | BroadResidualExecution(Local(_))
-      | CooperativeAcquisition(_)
-      | Execution(_) => NativeLocalSourceTaskFailure::Acquisition(Work(issue))
-      _ => Progress(Work(issue))
+    if is_source_acquisition_failure(issue) {
+      NativeLocalSourceTaskFailure::Acquisition(Work(issue))
+    } else {
+      Progress(Work(issue))
     }
   })
 }

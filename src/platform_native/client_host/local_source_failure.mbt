@@ -81,6 +81,37 @@ fn site_read_work_issue(
 }
 
 ///|
+fn registered_read_refusal(row_limit : Bool) -> NativeLocalSourceReadFailure {
+  if row_limit {
+    RowLimit("The Source read exceeded its row limit")
+  } else {
+    SourceUnavailable
+  }
+}
+
+///|
+// Only a physical acquisition refusal can supply a public read diagnostic.
+// A pending return, stale source or unconfirmed rollback is not that proof.
+fn registered_acquisition_refusal(
+  cause : @resident.ResidentSourceComputeIssue,
+) -> NativeLocalSourceReadFailure? {
+  guard is_source_acquisition_failure(cause) else { return None }
+  match cause {
+    CooperativeAcquisition(
+      ReturnPending
+      | SourceNotCurrent
+      | Rollback(_)
+      | TransportFailure(ReplyUnavailable),
+    ) => None
+    Execution(failure) | CooperativeAcquisition(Read(failure)) if failure.rollback
+      is Some(_) => None
+    CooperativeAcquisition(issue) =>
+      Some(registered_read_refusal(issue.observed_row_limit()))
+    _ => Some(SourceUnavailable)
+  }
+}
+
+///|
 /// Borrow the same bounded provider refusal used to save and read the Run.
 /// Transport uncertainty and unrelated preparation failures stay with their
 /// existing owners.
@@ -89,6 +120,8 @@ pub fn NativeClientSourceWorkIssue::response_diagnostic(
 ) -> (String, String)? {
   match self {
     SiteReadFailure(issue) => Some(issue.diagnostic())
+    Work(cause) =>
+      registered_acquisition_refusal(cause).map(issue => issue.diagnostic())
     _ => self.file_read_failure().map(issue => issue.diagnostic())
   }
 }
@@ -1111,6 +1144,7 @@ priv enum NativeLocalFileEffectTerminalFailure {
 ///|
 fn file_effect_terminal_failure(
   issue : Error,
+  resumed~ : Bool = false,
 ) -> NativeLocalFileEffectTerminalFailure? {
   match issue {
     NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
@@ -1163,6 +1197,9 @@ fn file_effect_terminal_failure(
         | Review(Journal(PublicationObservation(Database(CapacityExceeded)))),
       ),
     ) => Some(ReviewStoreCapacityExceeded)
+    // A read diagnostic must not make a previously ineligible resume terminal.
+    NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) if !resumed =>
+      registered_acquisition_refusal(cause).map(issue => SourceRefused(issue))
     NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
       Some(SourceRefused(issue))
     _ => None
@@ -1241,8 +1278,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     self._retained_direct_publication is Some(_) {
     raise failure
   }
-  let effect_failure = file_effect_terminal_failure(failure)
-  if start is ResumedModelValuesStart(_) && effect_failure is None {
+  let resumed = start is ResumedModelValuesStart(_)
+  let effect_failure = file_effect_terminal_failure(failure, resumed~)
+  if resumed && effect_failure is None {
     raise failure
   }
   self.read_lifetime.stop()

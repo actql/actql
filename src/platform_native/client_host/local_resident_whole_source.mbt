@@ -85,13 +85,7 @@ async fn NativeLocalResidentWholeSource::read(
   )
   let result = { ..refused, close: stopped.val, stopped: transport.returned, }
   if transport.failure is Some(issue) {
-    let failure = if issue.observed_row_limit() {
-      NativeLocalSourceReadFailure::RowLimit(
-        "The Source read exceeded its row limit",
-      )
-    } else {
-      NativeLocalSourceReadFailure::SourceUnavailable
-    }
+    let failure = registered_read_refusal(issue.observed_row_limit())
     return { ..result, failure: Some(failure), }
   }
   if responses.consume_observation() is Err(_) || !current() {

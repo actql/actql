@@ -161,9 +161,13 @@ fn[T] LocalCommandBusinessPreparation::report_file_effect_source_capture(
       self.original.retain_primary(CommandBusinessEffectStart(issue))
       stop("LocalOriginalSourceCaptureUnavailable")
     }
+    @local_host.NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) => {
+      let issue = @local_host.NativeClientSourceWorkIssue::Work(cause)
+      self.original.retain_primary(CommandBusinessEffectStart(issue))
+      stop(local_file_open_failure_message(issue))
+    }
     @local_host.NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-    | @local_host.NativeLocalFileEffectAcquisitionIssue::SiteRefused(_)
-    | @local_host.NativeLocalFileEffectAcquisitionIssue::CatalogRefused(_) =>
+    | @local_host.NativeLocalFileEffectAcquisitionIssue::SiteRefused(_) =>
       stop("LocalOriginalSourceCaptureUnavailable")
   }
 }

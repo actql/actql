@@ -814,3 +814,47 @@ test "original Source response refusal gives the command the saved diagnostic" {
   assert_eq(unchanged.body, persisted.body)
   assert_eq(unchanged.revision, persisted.revision)
 }
+
+///|
+test "registered Source and Effect keep the same confirmed acquisition diagnostic" {
+  let cases : Array[(@resident.ResidentSourceComputeIssue, String)] = [
+    (Acquisition(Database(Query("private"))), "ACTQL_E_SOURCE_READ_UNAVAILABLE"),
+    (
+      Execution({ primary: Runtime(Query("private")), rollback: None, }),
+      "ACTQL_E_SOURCE_READ_UNAVAILABLE",
+    ),
+    (
+      CooperativeAcquisition(TransportFailure(Observed(Some("Rows")))),
+      "ACTQL_E_SOURCE_ROW_LIMIT",
+    ),
+  ]
+  for (cause, expected) in cases {
+    let failure = NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause)
+    let diagnostic = file_effect_terminal_failure(failure).unwrap().diagnostic()
+    assert_eq(diagnostic.0, expected)
+    assert_false(diagnostic.1.contains("private"))
+    assert_eq(
+      NativeClientSourceWorkIssue::Work(cause).response_diagnostic(),
+      Some(diagnostic),
+    )
+    assert_true(file_effect_terminal_failure(failure, resumed=true) is None)
+  }
+  let pending : Array[@resident.ResidentSourceComputeIssue] = [
+    CooperativeAcquisition(ReturnPending),
+    CooperativeAcquisition(SourceNotCurrent),
+    CooperativeAcquisition(TransportFailure(ReplyUnavailable)),
+    Execution({ primary: Runtime(Query("private")), rollback: Some(Closed), }),
+    Unavailable,
+  ]
+  for cause in pending {
+    assert_true(
+      file_effect_terminal_failure(
+        NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause),
+      )
+      is None,
+    )
+    assert_true(
+      NativeClientSourceWorkIssue::Work(cause).response_diagnostic() is None,
+    )
+  }
+}
