@@ -16,9 +16,15 @@ test "original Source capture remains held beside the same Scope read until both
   )
   // The two original unqualified names need an allowance for two 16-byte
   // Array headers and up to four 8-byte backing references, beside the
-  // unchanged wires and original-read allowance.
+  // original read and the bounded scan and output wires.
   let record_names = 2L * 16L + 4L * 8L
-  assert_eq(retention, 26404096L + record_names)
+  let guards = @planning.query_requirement_guards(requirement)
+  assert_eq(guards.max_rows, 100)
+  assert_eq(guards.max_value_bytes, 10000)
+  // Each array needs two brackets and 100 records with one separator
+  // allowance per record. Both wires fit the original input credit.
+  let wire_credit = 2L * 1000102L
+  assert_eq(retention, 22404096L + wire_credit + record_names)
   let page = @utf8.encode(
     "[{\"id\":2,\"amount\":null},{\"id\":1,\"amount\":7}]",
   )
@@ -115,11 +121,11 @@ test "original Source capture remains held beside the same Scope read until both
   let pending = @resources.ledger_usage(ledger)
   assert_eq(pending.held_bytes, 22404184L)
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 10L)
-  // Total 26404106 + record_names minus the Source holding 22404184 and
-  // two live read reservations (3 + 7) leaves 3999912 + record_names.
-  // One more must fail without changing usage/serial/custody.
+  // The two live read reservations (3 + 7) and original read remain.
+  // Only the unused wire credit and the record names are free.
+  let available = wire_credit - 2L * 44L + record_names
   assert_true(
-    @resources.reserve_capacity(ledger, 3999913L + record_names, 0L)
+    @resources.reserve_capacity(ledger, available + 1L, 0L)
     is Err(@resources.RetentionLimit),
   )
   assert_eq(@resources.ledger_usage(ledger), pending)
