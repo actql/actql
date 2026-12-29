@@ -47,6 +47,14 @@ fn client_local_result_publication_plan(
 }
 
 ///|
+fn ClientLocalResultPublicationPlan::bounded_wire_bytes(
+  self : ClientLocalResultPublicationPlan,
+  ceiling : Int32,
+) -> Int32 {
+  Int32::min(ceiling, self.wire_bytes.unwrap_or(ceiling))
+}
+
+///|
 fn client_node_publication_limits(
   prepared : @publication_host.PreparedClientProgram,
   max_payload_bytes : Int32,
@@ -77,16 +85,11 @@ fn client_node_publication_limits_original(
   let rows = publication.rows
   let envelope = publication.envelope
   let exported = original.exports
-  let wire_proof = publication.wire_bytes
   // Consume the SAME admitted export envelope. A second Node recipe must not
   // impose unrelated value/Text/node maxima on an already quoted Plan. The
   // caller's separate Store-object policy may still be tighter.
-  let bytes = Int32::min(
-    max_payload_bytes,
-    Int32::min(
-      exported.wire.max_bytes,
-      wire_proof.unwrap_or(exported.wire.max_bytes),
-    ),
+  let bytes = publication.bounded_wire_bytes(
+    Int32::min(max_payload_bytes, exported.wire.max_bytes),
   )
   // The Node logical Relation wrapper adds three nodes and two levels; those
   // representation offsets are not extra row/value or Resource permission.
@@ -163,7 +166,16 @@ pub fn ClientLocalRequirements::publication_limits(
   let exported = plan.exports
   let wire = @execution.RowWireLimits::{
     ..exported.wire,
-    max_bytes: Int32::min(max_payload_bytes, exported.wire.max_bytes),
+    max_bytes: publication.bounded_wire_bytes(
+      Int32::min(max_payload_bytes, exported.wire.max_bytes),
+    ),
+    // Reuse the checked wrapper count only when execution kept the same
+    // value bound. A metered row stream can exceed its initial quote.
+    max_nodes: match plan.value_node_demand {
+      Some(demand) if exported.values.max_nodes == demand.nodes =>
+        Int32::min(exported.wire.max_nodes, plan.quoted_exports.wire.max_nodes)
+      _ => exported.wire.max_nodes
+    },
   }
   let envelope = publication.envelope
   Some(

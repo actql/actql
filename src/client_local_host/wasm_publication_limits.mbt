@@ -93,17 +93,11 @@ fn client_wasm_checked_publication_limits(
     max_rows: publication.rows,
     payload_wire: {
       ..profile.payload_wire,
-      max_bytes: Int32::min(
-        profile.payload_wire.max_bytes,
-        publication.wire_bytes.unwrap_or(profile.payload_wire.max_bytes),
-      ),
+      max_bytes: publication.bounded_wire_bytes(profile.payload_wire.max_bytes),
     },
     logical_wire: {
       ..profile.logical_wire,
-      max_bytes: Int32::min(
-        profile.logical_wire.max_bytes,
-        publication.wire_bytes.unwrap_or(profile.logical_wire.max_bytes),
-      ),
+      max_bytes: publication.bounded_wire_bytes(profile.logical_wire.max_bytes),
     },
     schema: {
       ..profile.schema,

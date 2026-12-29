@@ -1,10 +1,15 @@
 ///|
 fn snowflake_host_run(
   nonce : String,
+  residual_bytes~ : Int64 = 0L,
 ) -> (@snowflake_read.PreparedRead, @row_host.RowRun, @resources.Ledger) raise {
   let prepared = snowflake_read_preparation().unwrap()
   let acquisition = @snowflake_read.prepared_read_acquisition(prepared)
-  let ledger = snowflake_read_ledger(prepared, 8192L)
+  let ledger = snowflake_read_ledger(
+    prepared,
+    8192L,
+    scratch=4096L + residual_bytes,
+  )
   // This is a controlled Common evidence observer, not a physical TLS ACK.
   let run = @row_host.start_accounted_row_acquisition(
     acquisition,
@@ -88,59 +93,91 @@ fn snowflake_host_closed(
 
 ///|
 test "Snowflake installed response borrows the same run but cannot finish capture or close it" {
-  let (prepared, run, ledger) = snowflake_host_run("snowflake-host-capture")
-  let checks = Ref(0)
-  let stopped = Ref(true)
-  let read = snowflake_host_borrow(prepared, run, stopped, checks)
-  let statement = snowflake_statement(read)
-  let request = snowflake_next(statement)
-  @snowflake_read.attempt_statement_request(statement, request).unwrap()
-  let body = snowflake_result_body(snowflake_two_rows())
-  snowflake_accept_host_response(run, statement, request, body)
-  assert_true(@snowflake_read.statement_read_complete(statement))
-  assert_true(
-    @snowflake_read.finish_result_read(read) is Err(@snowflake_read.BorrowedRun),
-  )
-  assert_true(
-    @snowflake_read.begin_result_capture(read)
-    is Err(@snowflake_read.BorrowedRun),
-  )
-  assert_true(
-    @snowflake_read.advance_result_capture(read, 1)
-    is Err(@snowflake_read.BorrowedRun),
-  )
-  assert_true(
-    @snowflake_read.advance_result_capture_cleanup(read, 1)
-    is Err(@snowflake_read.BorrowedRun),
-  )
-  assert_true(
-    @snowflake_read.capture_result_read(read)
-    is Err(@snowflake_read.BorrowedRun),
-  )
-  assert_true(
-    @snowflake_read.close_result_read(read) is Err(@snowflake_read.BorrowedRun),
-  )
-  assert_eq(checks.val, 0)
-  assert_eq(
-    @resources.ledger_usage(ledger).transferred_bytes,
-    body.length().to_int64(),
-  )
-  assert_true(@snowflake_read.retire_managed_read(read))
-  assert_eq(checks.val, 0)
-  assert_true(@resources.ledger_usage(ledger).reserved_execution_bytes > 0L)
-  // Exactly one Common finish and capture remains with the original Host.
-  @row_host.finish_row_run(run).unwrap()
-  let captured = query_capture_original_row_run(run).unwrap()
-  let source = @row_host.row_capture_source(captured).unwrap()
-  let input = @query.captured_source_storage(source, 10000, 10000).unwrap()
-  assert_true(
-    @execution.producer_storage_cell(input, 0, 1)
-    is Some(@execution.Captured(@admitted.Decimal(decimal))) &&
-    decimal.coefficient == "99999999999999999999999999999999999999",
-  )
-  snowflake_host_closed(run, ledger)
-  assert_eq(checks.val, 1)
-  assert_false(@execution.producer_storage_available(input))
+  // The two borrowed rows stay live alongside the operation cursors.
+  let roots = @execution.execution_capacity_inventory_add(
+    0L,
+    CursorRootSlots,
+    2L,
+    1,
+  ).unwrap()
+  for residual_bytes in [0L, roots - 1L, roots] {
+    let (prepared, run, ledger) = snowflake_host_run(
+      "snowflake-host-capture",
+      residual_bytes~,
+    )
+    let checks = Ref(0)
+    let stopped = Ref(true)
+    let read = snowflake_host_borrow(prepared, run, stopped, checks)
+    let statement = snowflake_statement(read)
+    let request = snowflake_next(statement)
+    @snowflake_read.attempt_statement_request(statement, request).unwrap()
+    let body = snowflake_result_body(snowflake_two_rows())
+    snowflake_accept_host_response(run, statement, request, body)
+    assert_true(@snowflake_read.statement_read_complete(statement))
+    assert_true(
+      @snowflake_read.finish_result_read(read)
+      is Err(@snowflake_read.BorrowedRun),
+    )
+    assert_true(
+      @snowflake_read.begin_result_capture(read)
+      is Err(@snowflake_read.BorrowedRun),
+    )
+    assert_true(
+      @snowflake_read.advance_result_capture(read, 1)
+      is Err(@snowflake_read.BorrowedRun),
+    )
+    assert_true(
+      @snowflake_read.advance_result_capture_cleanup(read, 1)
+      is Err(@snowflake_read.BorrowedRun),
+    )
+    assert_true(
+      @snowflake_read.capture_result_read(read)
+      is Err(@snowflake_read.BorrowedRun),
+    )
+    assert_true(
+      @snowflake_read.close_result_read(read)
+      is Err(@snowflake_read.BorrowedRun),
+    )
+    assert_eq(checks.val, 0)
+    assert_eq(
+      @resources.ledger_usage(ledger).transferred_bytes,
+      body.length().to_int64(),
+    )
+    assert_true(@snowflake_read.retire_managed_read(read))
+    assert_eq(checks.val, 0)
+    assert_true(@resources.ledger_usage(ledger).reserved_execution_bytes > 0L)
+    // Exactly one Common finish and capture remains with the original Host.
+    @row_host.finish_row_run(run).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let result = query_capture_original_row_run(run)
+    if residual_bytes < roots {
+      assert_true(
+        result
+        is Err(
+          ResidualCapacity(
+            { dimension: ExecutionLimit, requested, available, .. },
+          ),
+        ) &&
+        requested == roots &&
+        available == residual_bytes,
+      )
+      assert_eq(@resources.ledger_usage(ledger), before)
+      snowflake_host_closed(run, ledger)
+      assert_eq(checks.val, 1)
+      continue
+    }
+    let captured = result.unwrap()
+    let source = @row_host.row_capture_source(captured).unwrap()
+    let input = @query.captured_source_storage(source, 10000, 10000).unwrap()
+    assert_true(
+      @execution.producer_storage_cell(input, 0, 1)
+      is Some(@execution.Captured(@admitted.Decimal(decimal))) &&
+      decimal.coefficient == "99999999999999999999999999999999999999",
+    )
+    snowflake_host_closed(run, ledger)
+    assert_eq(checks.val, 1)
+    assert_false(@execution.producer_storage_available(input))
+  }
 }
 
 ///|

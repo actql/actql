@@ -2,7 +2,9 @@
 test "installed retained mode snapshots required Relations on the same Task without changing default selection" {
   for retained_relation in [false, true] {
     let value = captured_tasks_fixture()
+    let planning = @resources.ledger_usage(value.ledger).planning_work
     let (run, dispatch) = metered_tail_dispatch(value)
+    assert_eq(@resources.ledger_usage(value.ledger).planning_work, planning)
     let operations = @local_driver.start_local_managed_dispatch_node(
       dispatch,
       retained_relation~,

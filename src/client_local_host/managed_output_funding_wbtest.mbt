@@ -10,16 +10,14 @@ fn metered_tail_dispatch(
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
-  @host_driver.refresh_compute_host(
-    @builtin.configured_host_runtime(value.setup),
-  ).unwrap()
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(value.setup),
   ).unwrap()
   let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = [
     @local_driver.local_managed_captured_relation_input(),
   ]
-  let obligations = @strategy.captured_next_managed_obligations(run, 100000).unwrap()
+  // The captured continuation consumes its admitted DAG without replanning.
+  let obligations = configured_local_next_managed_obligations(value.setup).unwrap()
   let dispatch = @local_driver.prepare_local_managed_dispatch_with_outputs(
       installed, inputs, obligations, 0L,
     )
