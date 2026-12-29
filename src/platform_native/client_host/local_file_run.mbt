@@ -293,10 +293,11 @@ pub fn NativeLocalFileRun::prepare_sdk_source_context(
     principal,
     connection,
     scope,
-    directory.filter(_ => context.source is None || selected is Some(_)),
+    directory,
     selected,
     project_http,
     policy.project_read_account(https_subject),
+    self.declared_sources(),
     checking~,
     static_request=checking,
     https_visibility~,
@@ -321,7 +322,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   selected : NativeLocalProjectSourceSelection?,
   project_http : NativeLocalProjectHttpSources?,
   current_account : NativeProjectReadAccount,
-  borrowed~ : NativeLocalDeclaredFileSources? = None,
+  declarations : NativeLocalDeclaredFileSources?,
   checking~ : Bool = false,
   static_request~ : Bool = false,
   physical_workspace~ : Int64 = 0L,
@@ -344,16 +345,19 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   if project_http is Some(original) && expected != Some(original.selection_cid) {
     return Err(Authority(CustodyLost))
   }
-  let declarations = match (borrowed, self.declared_sources()) {
-    (Some(_), Some(_)) => return Err(OriginalUnavailable)
-    (Some(value), None) => Some(value)
-    (None, owned) => owned
+  // The caller lends the selected declaration. An owned collection cannot be
+  // omitted or shadowed, and an external loan never transfers cleanup.
+  if self.declarations is Some(owned) &&
+    !(declarations is Some(lent) && physical_equal(owned, lent)) {
+    return Err(OriginalUnavailable)
   }
-  let file = if declarations is None || selected is Some(_) {
-    directory
-  } else {
-    None
-  }
+  let file = directory.filter(_ => {
+    selected is Some(_) ||
+    (
+      declarations is None &&
+      installed.map(source => source.originals.is_empty()).unwrap_or(true)
+    )
+  })
   let file = if file is Some(open_directory) {
     let result = if static_request && selected is Some(selection) {
       journal.prepare_selected_project_file_check(
@@ -396,20 +400,15 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     None
   }
   if http is None &&
-    (
-      file is Some(_) ||
-      (selected is Some(_) && self.declared_sources() is Some(_))
-    ) {
-    return self
-      .merge_adopted_project_file_check(
-        journal, environment, principal, https_visibility, file,
-      )
-      .bind(value => {
-        match value {
-          Some(prepared) => Ok((prepared, file is Some(_), None))
-          None => Err(OriginalUnavailable)
-        }
-      })
+    (file is Some(_) || (selected is Some(_) && declarations is Some(_))) {
+    return merge_adopted_project_file_check(
+      declarations, journal, environment, principal, https_visibility, file,
+    ).bind(value => {
+      match value {
+        Some(prepared) => Ok((prepared, file is Some(_), None))
+        None => Err(OriginalUnavailable)
+      }
+    })
   }
   let environment = http.map(value => value.0).unwrap_or(environment)
   native_local_request_source_publication(
@@ -439,8 +438,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
 ///|
 /// Merge only after the final Environment is known. With REST, the original
 /// File publication instead contributes its aliases and STORE targets directly.
-fn NativeLocalFileRun::merge_adopted_project_file_check(
-  self : Self,
+fn merge_adopted_project_file_check(
+  declarations : NativeLocalDeclaredFileSources?,
   journal : NativeLocalJournalCapture,
   environment : @checked.CheckEnvironment,
   principal : String,
@@ -458,7 +457,7 @@ fn NativeLocalFileRun::merge_adopted_project_file_check(
   )?,
   NativeLocalFilePreparationIssue,
 ] {
-  guard self.declared_sources() is Some(files) else { return Ok(project) }
+  guard declarations is Some(files) else { return Ok(project) }
   let environment = project.map(value => value.0).unwrap_or(environment)
   let visible = visibility.unwrap_or((_, _) => true)
   native_local_request_source_publication(

@@ -165,6 +165,29 @@ test "source-free resume prepares the adopted Project File before any saved sele
       let selected = capture
         .project_source_selection_in_original_read()
         .unwrap()
+      let request = NativeLocalFileRun::new()
+      let owned = native_local_project_file_sources([], None)
+      request.declarations = Some(owned)
+      for conflict in [None, Some(native_local_project_file_sources([], None))] {
+        guard request.prepare_adopted_source_context(
+            capture,
+            base,
+            None,
+            "operator",
+            "local",
+            "sha256:" + "a".repeat(64),
+            None,
+            None,
+            None,
+            CurrentAccount,
+            conflict,
+          )
+          is Err(OriginalUnavailable) &&
+          request.declared_sources() is Some(retained) &&
+          physical_equal(owned, retained) else {
+          return false
+        }
+      }
       for checking in [true, false] {
         for account in [CurrentAccount, SubjectAccount(None)] {
           guard NativeLocalFileRun::new().prepare_adopted_source_context(
@@ -178,6 +201,7 @@ test "source-free resume prepares the adopted Project File before any saved sele
               selected,
               Some(stale),
               account,
+              None,
               checking~,
             )
             is Err(Authority(CustodyLost)) else {

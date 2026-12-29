@@ -530,10 +530,9 @@ fn LocalCommandPreparationOriginal::command_source_context(
 ) raise ClientStop {
   let settings = configuration.settings
   let environment = registered.environment
-  let borrowed = if self.project.bind(project => project.mock_declarations)
+  let declarations = if self.project.bind(project => project.mock_declarations)
     is Some(mock) &&
-    selected is None &&
-    self.file.declared_sources() is None {
+    selected is None {
     guard !self.closing &&
       !self.closed &&
       !mock.closing &&
@@ -545,7 +544,7 @@ fn LocalCommandPreparationOriginal::command_source_context(
     }
     Some(mock.borrowed_declarations())
   } else {
-    None
+    self.file.declared_sources()
   }
   match
     self.file.prepare_adopted_source_context(
@@ -568,7 +567,7 @@ fn LocalCommandPreparationOriginal::command_source_context(
         ),
       ),
       CurrentAccount,
-      borrowed~,
+      declarations,
       checking~,
       static_request~,
       describe_site~,
