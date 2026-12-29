@@ -179,3 +179,122 @@ test "original Run evidence admission refuses current denial and orphan backfill
   )
   database.close_checked().unwrap()
 }
+
+///|
+test "original Run acceptance refuses a different admitted Policy in the same Run revision" {
+  let (database, journal, authority, reference) = submitted_test_setup(
+    "observation-foreign-policy",
+  )
+  defer database.close_checked().unwrap()
+  let scope = "sha256:" + "a".repeat(64)
+  let (intent, _, request, _, definition) = submitted_run_test_input(
+    reference, "observation-policy",
+  )
+  journal
+  .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  let packet = selected_policy_fixture_packet
+  let other_cid = "sha256:c85fc550a861f767d757f1a578443e4ca62ffbcce149f8803f0fedd5da64d6bc"
+  let other = packet
+    .replace(
+      old="\\\"unknown_provenance\\\":true",
+      new="\\\"unknown_provenance\\\":false",
+    )
+    .replace(old=selected_policy_fixture_cid, new=other_cid)
+  let bodies = read_run_policy_originals(packet).unwrap()
+  let other_bodies = read_run_policy_originals(other).unwrap()
+  assert_eq(
+    @publication.captured_effect_dependency_body_cid(bodies[0]),
+    selected_policy_fixture_cid,
+  )
+  assert_eq(
+    @publication.captured_effect_dependency_body_cid(other_bodies[0]),
+    other_cid,
+  )
+  let access = standalone_journal_access(database)
+  fn accept(operations : NativeClientJournalOperationAccess) {
+    journal.accept_original_submitted_run(
+      authority,
+      reference,
+      @host.client_submitted_intent_cid(intent),
+      request,
+      definition,
+      scope,
+      true,
+      publication_policy_originals=Some(packet),
+      current_fence=Some(() => true),
+      operations~,
+    )
+  }
+  let accepted = accept(access).unwrap()
+  let key = @host.client_request_scope_cid(request)
+  let saved = database.read("client_runs", key).unwrap()
+  let issuance = database.read("client_run_custody", "issued").unwrap()
+  let submission = database
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
+  let record = journal.retained(request).unwrap().unwrap()
+  assert_eq(record.publication_policy_originals, Some(packet))
+  assert_eq(record.revision, saved.revision)
+  assert_eq(accept(access).unwrap().revision, accepted.revision)
+  let other_body = run_record_body({
+    ..record,
+    publication_policy_originals: Some(other),
+  }).unwrap()
+  assert_not_eq(other_body, saved.body)
+  let observed : Ref[Int32] = Ref(0)
+  let writes : Ref[Int32] = Ref(0)
+  let foreign_read = {
+    ..access.reads,
+    read: (table, row_key) => {
+      (access.reads.read)(table, row_key).map(row => {
+        if table == "client_runs" && row_key == key {
+          observed.val += 1
+          { ..row, body: other_body, }
+        } else {
+          row
+        }
+      })
+    },
+  }
+  let foreign_record = journal
+    .retained(request, reads=Some(foreign_read))
+    .unwrap()
+    .unwrap()
+  assert_eq(foreign_record.revision, saved.revision)
+  assert_eq(foreign_record.publication_policy_originals, Some(other))
+  let before_attempt = observed.val
+  assert_true(
+    accept({
+      ..access,
+      reads: foreign_read,
+      insert: (table, row_key, body) => {
+        writes.val += 1
+        (access.insert)(table, row_key, body)
+      },
+      compare_exchange: (table, row_key, revision, body) => {
+        writes.val += 1
+        (access.compare_exchange)(table, row_key, revision, body)
+      },
+    })
+    is Err(CustodyLost),
+  )
+  assert_true(observed.val > before_attempt)
+  assert_eq(writes.val, 0)
+  let after = database.read("client_runs", key).unwrap()
+  assert_eq(after.revision, saved.revision)
+  assert_eq(after.body, saved.body)
+  let after_issuance = database.read("client_run_custody", "issued").unwrap()
+  assert_eq(after_issuance.revision, issuance.revision)
+  assert_eq(after_issuance.body, issuance.body)
+  let after_submission = database
+    .read("client_submitted_intents", reference.request_id)
+    .unwrap()
+  assert_eq(after_submission.revision, submission.revision)
+  assert_eq(after_submission.body, submission.body)
+  assert_eq(accept(access).unwrap().revision, accepted.revision)
+  let after_record = journal.retained(request).unwrap().unwrap()
+  assert_false(after_record.physical_start_claimed)
+  assert_false(after_record.dispatch_reserved)
+}
