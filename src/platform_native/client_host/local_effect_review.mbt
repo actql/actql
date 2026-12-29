@@ -7,6 +7,19 @@ pub(all) enum NativeClientMockEffectReviewIssue {
   Projection(@publication.EffectReviewProjectionIssue)
   ContinuationEncoding(@encode.EncodeFailure)
   PrivateLayout
+  PrivateRecordLayout(
+    NativeEffectReviewRecordRole,
+    @publication_store.PrivateEvidenceCustodyConstructionIssue,
+  )
+  PrivateResultLayout
+}
+
+///|
+pub(all) enum NativeEffectReviewRecordRole {
+  Capture
+  Preview
+  Continuation
+  Checkpoint
 }
 
 ///|
@@ -283,20 +296,44 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
     extra.push(continuation_wire)
     extra.push(checkpoint.wire)
     let retained_construction = mock_model_require(
-      self.prepare_private_store_layouts_construction(
+      self
+      .prepare_private_store_layouts_construction(
         extra.length() + results.length(),
         index => {
           if index >= extra.length() {
-            return store.effect_result_payload_construction(
-              results[index - extra.length()].0,
-            )
+            guard store.effect_result_payload_construction(
+                results[index - extra.length()].0,
+              )
+              is Some(layout) else {
+              raise NativeMockModelStop(Review(PrivateResultLayout))
+            }
+            return Some(layout)
           }
-          store.private_evidence_custody_construction(extra[index])
+          match
+            store.checked_private_evidence_custody_construction(extra[index]) {
+            Ok(layout) => Some(layout)
+            Err(issue) => {
+              // The tail always contains the original Continuation and Checkpoint.
+              let role : NativeEffectReviewRecordRole = match
+                extra.length() - index {
+                4 => Capture
+                3 => Preview
+                2 => Continuation
+                _ => Checkpoint
+              }
+              raise NativeMockModelStop(
+                Review(PrivateRecordLayout(role, issue)),
+              )
+            }
+          }
         },
         additional_retained=retained_metadata + existing_metadata,
-      ).map_err(issue => match issue {
-        Encoding => Review(PrivateLayout)
-        _ => issue
+      )
+      .map_err(issue => {
+        match issue {
+          Encoding => Review(PrivateLayout)
+          _ => issue
+        }
       }),
     )
     saved._retained_display_constructor_bytes = retained_construction

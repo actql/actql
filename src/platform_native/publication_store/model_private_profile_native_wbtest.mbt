@@ -130,6 +130,14 @@ test "Model private envelope at its byte limit is admitted and one byte short le
       max_record_bytes=size - 1L,
     ).unwrap()
     assert_true(short.private_evidence_custody_construction(wire) is None)
+    match short.checked_private_evidence_custody_construction(wire) {
+      Err(RecordLimit(plaintext_bytes~, envelope_bytes~, max_record_bytes~)) => {
+        assert_eq(plaintext_bytes, @utf8.encode(wire).length())
+        assert_eq(envelope_bytes.to_int64(), size)
+        assert_eq(max_record_bytes.to_int64(), size - 1L)
+      }
+      _ => fail("Expected the original record byte limit")
+    }
     assert_true(
       model_profile_leaf(short, crypto, 0, wire) is Err(InvalidConfiguration),
     )

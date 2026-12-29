@@ -41,6 +41,18 @@ pub(all) struct PrivateEvidenceCustodyConstruction {
 }
 
 ///|
+pub(all) enum PrivateEvidenceCustodyConstructionIssue {
+  StoreUnavailable
+  Plaintext(@scalar.Utf8AdmissionIssue)
+  Geometry
+  RecordLimit(
+    plaintext_bytes~ : Int32,
+    envelope_bytes~ : Int32,
+    max_record_bytes~ : Int32,
+  )
+}
+
+///|
 // Scalar admission scans the original String without constructing UTF8 first.
 #warnings("-unused_value")
 fn private_evidence_custody_wire_construction(

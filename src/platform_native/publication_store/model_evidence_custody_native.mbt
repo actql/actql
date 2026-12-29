@@ -21,14 +21,38 @@ pub fn Store::private_evidence_custody_construction(
   self : Store,
   wire : String,
 ) -> PrivateEvidenceCustodyConstruction? {
+  self.checked_private_evidence_custody_construction(wire).to_option()
+}
+
+///|
+pub fn Store::checked_private_evidence_custody_construction(
+  self : Store,
+  wire : String,
+) -> Result[
+  PrivateEvidenceCustodyConstruction,
+  PrivateEvidenceCustodyConstructionIssue,
+] {
   if self.closed || self.retiring {
-    return None
+    return Err(StoreUnavailable)
   }
-  guard private_evidence_custody_wire_construction(wire) is Some(layout) &&
-    layout.envelope_bytes <= self.max_record_bytes else {
-    return None
+  let bytes = match
+    @scalar.admit_utf8_length(wire, @publication.EvidenceLeaf.limit()) {
+    Ok(bytes) => bytes
+    Err(issue) => return Err(Plaintext(issue))
   }
-  Some(layout)
+  guard private_evidence_custody_construction(bytes) is Some(layout) else {
+    return Err(Geometry)
+  }
+  if layout.envelope_bytes > self.max_record_bytes {
+    return Err(
+      RecordLimit(
+        plaintext_bytes=bytes,
+        envelope_bytes=layout.envelope_bytes,
+        max_record_bytes=self.max_record_bytes,
+      ),
+    )
+  }
+  Ok(layout)
 }
 
 ///|

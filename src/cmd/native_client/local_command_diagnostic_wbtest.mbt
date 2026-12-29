@@ -515,6 +515,37 @@ test "Query parser resource refusals are not classified as invalid syntax" {
 }
 
 ///|
+test "Review private record refusal discloses the role and its original Store byte limit" {
+  let primary = Some(
+    CommandBusinessModel(
+      Review(
+        PrivateRecordLayout(
+          Capture,
+          RecordLimit(
+            plaintext_bytes=786336 + 1,
+            envelope_bytes=1048580,
+            max_record_bytes=1048576,
+          ),
+        ),
+      ),
+    ),
+  )
+  let message = "LocalOriginalEffectReviewPersistenceUnavailable"
+  assert_eq(
+    local_command_failure_text(message, false, primary~),
+    "actql-native-client: LocalOriginalEffectReviewPersistenceUnavailable:Review:PrivateLayout:Capture:RecordLimit:786337:1048580:1048576",
+  )
+  assert_eq(
+    local_command_failure_text(
+      "LocalOriginalEffectReviewUnavailable",
+      false,
+      primary~,
+    ),
+    "actql-native-client: LocalOriginalEffectReviewUnavailable",
+  )
+}
+
+///|
 test "Primary file diagnostics disclose closed causes without replacing custody or cleanup families" {
   let prefix = "LocalCommandPreparationUnavailable:configuration-read:filesystem"
   let cases : Array[(@files.NativeBoundedTextIssue, String?)] = [

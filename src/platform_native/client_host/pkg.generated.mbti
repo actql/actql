@@ -1126,6 +1126,8 @@ pub(all) enum NativeClientMockEffectReviewIssue {
   Projection(@actql/actql/run_publication.EffectReviewProjectionIssue)
   ContinuationEncoding(@encode_core.EncodeFailure)
   PrivateLayout
+  PrivateRecordLayout(NativeEffectReviewRecordRole, @publication_store.PrivateEvidenceCustodyConstructionIssue)
+  PrivateResultLayout
 }
 
 pub(all) enum NativeClientMockModelIssue {
@@ -1685,6 +1687,13 @@ pub enum NativeEffectModelUnitOriginal {
 pub enum NativeEffectReviewOrigin {
   StartedEffectReview(NativeClientWorkFirstStart)
   ResumedModelEffectReview(NativeClaimedModelResume, @run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientEffectRunMaterials)
+}
+
+pub(all) enum NativeEffectReviewRecordRole {
+  Capture
+  Preview
+  Continuation
+  Checkpoint
 }
 
 pub struct NativeEvaluationInventory {

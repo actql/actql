@@ -553,11 +553,11 @@ fn NativeLocalJournalCapture::prepare_private_store_children_construction(
 fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
   self : NativeLocalJournalCapture,
   count : Int32,
-  layout_at : (Int32) -> @publication_store.PrivateEvidenceCustodyConstruction?,
+  layout_at : (Int32) -> @publication_store.PrivateEvidenceCustodyConstruction? raise?,
   additional_retained~ : Int64 = 0L,
   initial_workspace~ : Int64 = 0L,
   initial_block~ : Int64 = 0L,
-) -> Result[Int64, NativeClientMockModelIssue] {
+) -> Result[Int64, NativeClientMockModelIssue] raise? {
   guard self.original_resources is Some(original) &&
     !original.interrupted &&
     original.active_phase is Some(@arena.HostRead) &&

@@ -512,6 +512,25 @@ fn local_command_failure_text(
       Review(Checkpoint(_)) => "Review:Checkpoint"
       Review(PreviewInventory) => "Review:PreviewInventory"
       Review(PrivateLayout) => "Review:PrivateLayout"
+      Review(PrivateResultLayout) => "Review:PrivateLayout:ResultPayload"
+      Review(PrivateRecordLayout(role, issue)) => {
+        let name = match role {
+          Capture => "Capture"
+          Preview => "Preview"
+          Continuation => "Continuation"
+          Checkpoint => "Checkpoint"
+        }
+        let reason = match issue {
+          StoreUnavailable => "StoreUnavailable"
+          Plaintext(LimitExceeded) => "PlaintextLimit"
+          Plaintext(InvalidLimit) => "InvalidPlaintextLimit"
+          Plaintext(MalformedUtf16(_)) => "MalformedUtf16"
+          Geometry => "Geometry"
+          RecordLimit(plaintext_bytes~, envelope_bytes~, max_record_bytes~) =>
+            "RecordLimit:\{plaintext_bytes}:\{envelope_bytes}:\{max_record_bytes}"
+        }
+        "Review:PrivateLayout:" + name + ":" + reason
+      }
       Review(Projection(issue)) =>
         "Review:Projection:" +
         (match issue {
