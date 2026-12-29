@@ -2070,7 +2070,8 @@ function orderedFileRows() {
   return Array.from({length: 4097}, (_, id) => ({key: 'same', id: String(id)}));
 }
 
-async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, root: string, ordered = false) {
+async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, root: string,
+  ordered?: 'publish' | 'refuse') {
   if (kind === 'declared-json') {
     const source = await writeFiniteValuesOperatorFixture({
       artifactDirectory: platformPackage, artifact, directory: root,
@@ -2078,13 +2079,28 @@ async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, roo
     });
     const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
     const account = JSON.parse(await readFile(join(source, 'account.json'), 'utf8'));
+    const items = ordered ? orderedFileRows() : undefined;
+    if (items) {
+      const path = join(source, 'environment.json');
+      const {evidence_bundle_cid: original, ...environment} = JSON.parse(await readFile(path, 'utf8'));
+      assert.equal(config.native.check_environment.evidence_bundle_cid, original);
+      const capacity = environment.host_policy_profile.capacity;
+      assert.equal(capacity.max_artifact_rows, 1000);
+      if (ordered === 'publish') {
+        // Keep the original byte, node and Store ceilings for this row-only boundary.
+        capacity.max_artifact_rows = items.length;
+        const cid = nativeFixtureContractCid(environment);
+        config.native.check_environment.evidence_bundle_cid = cid;
+        await writeFile(path, canonicalText({...environment, evidence_bundle_cid: cid}));
+      }
+    }
     const text = {type: 'string', nullable: false};
     await writeDeclaredQuerySource({source, directory: root,
       local: config.native.local, account, connection: 'records',
-      sources: ordered ? [
+      sources: items ? [
         {resource: 'items', alias: 'records.items', orderedIdentity: ['key', 'id'],
           schema: {key: text, id: {type: 'int64', nullable: false}},
-          facts: {relation_keys: {candidate_keys: [['key', 'id']]}}, rows: orderedFileRows()},
+          facts: {relation_keys: {candidate_keys: [['key', 'id']]}}, rows: items},
       ] : [
         {resource: 'usage', alias: 'records.usage', identity: 'account_id',
           schema: {account_id: text, active_users: {type: 'int64', nullable: false}, trend: text},
@@ -2142,11 +2158,14 @@ async function checkLocalFilePredicates(full = false) {
       ? localSourcePredicateCases('snowflake.usage_30d', 'salesforce.accounts')
       : localSourcePredicateCases('records.usage', 'records.accounts');
     const large = kind === 'declared-json' && !full
-      ? ['SELECT id FROM records.items', 'SELECT id FROM records.items WHERE id >= 0'].map((sql, index) => ({
-        name: index === 0 ? 'ordered-key-whole' : 'ordered-key-query', ordered: true, sql, rows: orderedFileRows().map(({id}) => ({id})),
-      })) : [];
+      ? ['SELECT id FROM records.items', 'SELECT id FROM records.items WHERE id >= 0'].flatMap((sql, index) => {
+        const name = index === 0 ? 'ordered-key-whole' : 'ordered-key-query';
+        const rows = orderedFileRows().map(({id}) => ({id}));
+        return [{name, ordered: 'publish' as const, sql, rows},
+          {name: name + '-over-limit', ordered: 'refuse' as const, sql, rows}];
+      }) : [];
     for (const query of [...queries, ...large]) {
-      const ordered = 'ordered' in query;
+      const ordered = 'ordered' in query ? query.ordered : undefined;
       if (!full && !ordered && query.name !== 'integer' && query.name !== 'join') continue;
       const label = 'local-predicate-' + kind + '-' + query.name;
       try {
@@ -2169,6 +2188,28 @@ async function checkLocalFilePredicates(full = false) {
         const checked = JSON.parse(native('check', '--format', 'sql', '--program-file', basename(program), '--json').stdout);
         assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
         assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
+        if (ordered === 'refuse') {
+          const failed = child([cli, ...nativeOptions, 'run', '--format', 'sql', '--program-file', basename(program),
+            '--json'], root, env, label + '-run', 1);
+          assert.match(failed.stderr, /\bLocalResultPublicationNotReady\b/u);
+          const id = failed.stderr.match(/originalSubmissionRequestId=(sha256:[a-f0-9]{64})/u)?.[1];
+          assert(id);
+          const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+          const db = new DatabaseSync(join(state, stateDirectory, journalDatabaseFile), {readOnly: true});
+          try {
+            const records = db.prepare(projectRequestLookupRows);
+            const before = records.all();
+            assert.equal(before.filter(row => row.namespace === 'client_runs').length, 1);
+            assert(before.some(row => row.namespace === 'client_run_execution_decisions'));
+            assert(!before.some(row => row.namespace === 'public_index' || row.namespace === 'committed_result'));
+            for (const input of inputFiles) await rename(input, input + '.withheld');
+            const cold = native('lookup-request', '--request-id', id);
+            assert.notEqual(cold.pid, failed.pid);
+            assert.equal(JSON.parse(cold.stdout).requestId, id);
+            assert.deepEqual(records.all(), before, 'Cold lookup must not start or publish another execution');
+          } finally { db.close(); }
+          continue;
+        }
         const submitted = native('run', '--format', 'sql', '--program-file', basename(program), '--json');
         const result: RunState = JSON.parse(submitted.stdout);
         assert.equal(result.status, 'succeeded', JSON.stringify(result));
