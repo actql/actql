@@ -3480,12 +3480,60 @@ fn retain_replayed_captured_run(
   if available != 0 {
     return Err(StateCollision)
   }
-  retain_exact_publication_body(
-    write,
-    "publication_contract",
-    @publication.publication_contract_identity(contract),
-    @utf8.encode(body.to_string()),
-  ).map(_ => true)
+  let namespace_name = @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  let key = @publication.publication_contract_identity(contract)
+  let wire = @utf8.encode(body.to_string())
+  match insert_publication_body_extent(write, namespace_name, key, wire) {
+    Ok(true) => Ok(true)
+    Ok(false) =>
+      verify_publication_body_extent(write, namespace_name, key, wire).map(_ => {
+        true
+      })
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+/// Both the replay and the plan have admitted the wire against the Store.
+/// Borrow only its exact extent on the shared Journal.
+fn insert_publication_body_extent(
+  write : @sqlite.NativeStoreWrite,
+  namespace_name : String,
+  key : String,
+  body : Bytes,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  match
+    write.insert_with_body_extent(
+      namespace_name,
+      key,
+      body,
+      body.length().to_int64(),
+    ) {
+    Ok(_) => Ok(true)
+    Err(@sqlite.Collision) => Ok(false)
+    Err(issue) => Err(Database(issue))
+  }
+}
+
+///|
+fn verify_publication_body_extent(
+  write : @sqlite.NativeStoreWrite,
+  namespace_name : String,
+  key : String,
+  expected : Bytes,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  match
+    write
+    .read_access()
+    .read_exact_body_extent(namespace_name, key, {
+      revision: 0L,
+      body_bytes: expected.length().to_int64(),
+    }) {
+    Ok(row) if row.body == expected => Ok(())
+    Ok(_) | Err(@sqlite.Collision) | Err(@sqlite.NotFound) =>
+      Err(StateCollision)
+    Err(issue) => Err(Database(issue))
+  }
 }
 
 ///|
@@ -3550,19 +3598,8 @@ fn Store::apply_committed_publication_rows(
     Ok(@sqlite.NoActiveSqliteTransaction) => return Err(InvalidConfiguration)
     Err(issue) => return Err(Database(issue))
   }
-  let existing = (namespace_name, key, expected : Bytes) => {
-    match
-      write
-      .read_access()
-      .read_exact_body_extent(namespace_name, key, {
-        revision: 0L,
-        body_bytes: expected.length().to_int64(),
-      }) {
-      Ok(row) if row.body == expected => Ok(())
-      Ok(_) | Err(@sqlite.Collision) | Err(@sqlite.NotFound) =>
-        Err(StateCollision)
-      Err(issue) => Err(Database(issue))
-    }
+  let existing = (namespace_name, key, expected) => {
+    verify_publication_body_extent(write, namespace_name, key, expected)
   }
   match
     plan.apply(
@@ -3577,17 +3614,7 @@ fn Store::apply_committed_publication_rows(
           !current() {
           return Err(RecoveryRequired)
         }
-        match
-          write.insert_with_body_extent(
-            namespace_name,
-            key,
-            body,
-            body.length().to_int64(),
-          ) {
-          Ok(_) => Ok(true)
-          Err(@sqlite.Collision) => Ok(false)
-          Err(issue) => Err(Database(issue))
-        }
+        insert_publication_body_extent(write, namespace_name, key, body)
       },
       existing,
       retain_contract=contract => {
