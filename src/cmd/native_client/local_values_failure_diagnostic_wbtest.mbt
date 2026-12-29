@@ -48,10 +48,14 @@ test "Effect proposal stderr preserves the shared Driver diagnosis and proven by
       Execution(
         Implementation(Failure("PRIVATE_VALUE PRIVATE_BODY /private/path")),
       ),
-      "Execution",
+      "Execution:execution.implementation",
       "",
     ),
-    (Execution(Physical(ExecutionLimit)), "Execution", ""),
+    (
+      Execution(Physical(ExecutionLimit)),
+      "Execution:resource.execution_limit",
+      "",
+    ),
     (Search(MissingTask(123)), "Search", ""),
     (ManagedValues(Closed), "ManagedValues", ""),
     (ManagedCopy(Unavailable), "ManagedCopy", ""),
