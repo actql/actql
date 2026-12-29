@@ -288,6 +288,19 @@ test "Effect resume selects the full compilation and refuses equal occurrences o
     let models = @host.client_compiled_run_infers(compiled)
     assert_eq(models.length(), count)
     for index, graph in models {
+      let task = @host.client_infer_occurrence_coordinates(graph.occurrence).0.to_int64()
+      let barrier = @host.client_infer_plan_graph_barrier_cid(graph)
+      let previous = model_predecessor_barriers(compiled, task, barrier).unwrap()
+      assert_eq(previous.length(), index)
+      assert_true(model_predecessor_barriers(compiled, task, "") is None)
+      for earlier in 0..<index {
+        let prior = models[earlier]
+        let key = @host.client_infer_occurrence_coordinates(prior.occurrence).0.to_int64()
+        assert_eq(
+          previous.get(key),
+          Some(@host.client_infer_plan_graph_barrier_cid(prior)),
+        )
+      }
       assert_true(physical_equal(graph, original._retained_models[index].graph))
       assert_false(physical_equal(graph, other._retained_models[index].graph))
     }

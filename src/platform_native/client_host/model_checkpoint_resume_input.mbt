@@ -145,6 +145,36 @@ fn read_native_model_checkpoint_resume_input(
 }
 
 ///|
+/// Use the same occurrence coordinates as attachment, before the claim Write.
+fn model_predecessor_barriers(
+  compiled : @host.ClientCompiledRun,
+  active : Int64,
+  barrier : String,
+) -> Map[Int64, String]? {
+  let graphs = @host.client_compiled_run_infers(compiled)
+  let preceding = Map([], capacity=graphs.length())
+  let mut found = false
+  for graph in graphs {
+    let task = @host.client_infer_occurrence_coordinates(graph.occurrence).0.to_int64()
+    if task == active {
+      guard !found &&
+        @host.client_infer_plan_graph_barrier_cid(graph) == barrier else {
+        return None
+      }
+      found = true
+    } else if task < active {
+      guard !preceding.contains(task) else { return None }
+      preceding[task] = @host.client_infer_plan_graph_barrier_cid(graph)
+    }
+  }
+  if found {
+    Some(preceding)
+  } else {
+    None
+  }
+}
+
+///|
 /// Restore completed predecessors from the exact Run's captured-input index
 /// and its already settled Entry ordinals. This Read cannot grant dispatch.
 fn read_completed_model_scopes(
@@ -161,21 +191,14 @@ fn read_completed_model_scopes(
   fund : (Int32, Int32, Int32) -> Bool,
   fund_physical : (Int64) -> Bool,
 ) -> Result[Array[NativeCompletedModelScope], NativeClientRunJournalIssue] {
-  guard compiled.compilation is @host.Tasks(compilation) &&
-    compilation.infers.length() > 1 else {
-    return Ok([])
-  }
-  let active = @publication.model_invocation_scope_boundary(input.scope).task_index
-  let preceding = Map([], capacity=compilation.infers.length())
-  for graph in compilation.infers {
-    let (task, _, _) = @host.client_infer_occurrence_coordinates(
-      graph.occurrence,
+  let active = @publication.model_invocation_scope_boundary(input.scope)
+  guard model_predecessor_barriers(
+      compiled,
+      active.task_index,
+      active.inference_barrier_cid,
     )
-    if task.to_int64() < active {
-      preceding[task.to_int64()] = @host.client_infer_plan_graph_barrier_cid(
-        graph,
-      )
-    }
+    is Some(preceding) else {
+    return Err(CustodyLost)
   }
   if preceding.is_empty() {
     return Ok([])
