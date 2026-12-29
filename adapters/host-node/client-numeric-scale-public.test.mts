@@ -78,7 +78,7 @@ for (const {count, source} of [
     try {
       const runtime = join(prepared.consumer, 'node_modules/@actql/local-node/_build/local-runtime');
       if (count === 100000) {
-        await adoptValuesHost(directory, {resultNames: ['answer0'], sourceFreeMaxWork: 30000000,
+        await adoptValuesHost(directory, {resultNames: ['answer0'], numericRows: count, sourceFreeMaxWork: 30000000,
           requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}}, runtime);
         const {native: {run}} = JSON.parse(await readFile(join(directory, 'source/run-installation.json'), 'utf8'));
         assert.equal(run.source_free.max_work, 30000000);

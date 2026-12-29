@@ -8,7 +8,8 @@ import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from 
 
 type ValuesPolicy = Pick<Parameters<typeof writeFiniteValuesOperatorFixture>[0],
   'cancellation' | 'configuredHttps' | 'omitRead' | 'resultNames' | 'resultBytes' | 'resultFormats' |
-  'storeObjects' | 'journalRecordLimit' | 'sourceFreeMaxWork' | 'requestMemory' | 'valuesMaxRows' | 'readAnsweringAuthorities' | 'delegateResult'> &
+  'storeObjects' | 'journalRecordLimit' | 'sourceFreeMaxWork' | 'requestMemory' | 'valuesMaxRows' |
+  'numericRows' | 'readAnsweringAuthorities' | 'delegateResult'> &
   {maxArtifactRows?: number; maxNestedValueBytes?: number; signedPreparation?: boolean | 'registered' | 'missing-key'};
 
 export async function adoptValuesHost(directory: string, {maxArtifactRows, maxNestedValueBytes, signedPreparation = false, ...policy}: ValuesPolicy,
