@@ -467,6 +467,7 @@ test "generic keyed actual census growth refuses low capacity without constructi
   assert_eq((inventory.reservations, inventory.holdings), counts)
   assert_eq(owner.effect_operations.length(), 0)
   @resources.settle_capacity(parent.ledger, other).unwrap() |> ignore
+  let before = @resources.ledger_usage(parent.ledger)
   // The actual independent reservation has now returned: same inventory,
   // no new Root, replenished work or fabricated allocation acknowledgement.
   grow_installed_effect_keyed_operation_inventory(owner, plan).unwrap()
@@ -477,12 +478,23 @@ test "generic keyed actual census growth refuses low capacity without constructi
     (counts.0 + 1, counts.1 + 1),
   )
   assert_eq(owner.effect_operations.length(), 0)
-  let retained = @resources.ledger_usage(parent.ledger).reserved_retention_bytes
+  let grown = @resources.ledger_usage(parent.ledger)
+  let charged = keyed_effect_inventory_control_bytes(counts.0 + 1, counts.1 + 1) -
+    keyed_effect_inventory_control_bytes(counts.0, counts.1)
+  assert_true(charged > 0L)
+  assert_eq(
+    grown.reserved_retention_bytes - before.reserved_retention_bytes,
+    charged,
+  )
+  assert_eq(
+    grown.reserved_execution_bytes - before.reserved_execution_bytes,
+    charged,
+  )
   grow_installed_effect_keyed_operation_inventory(owner, plan).unwrap()
   |> ignore
   assert_eq(
     @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
-    retained,
+    grown.reserved_retention_bytes,
   )
   retire_installed_managed_run(owner).unwrap() |> ignore
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
