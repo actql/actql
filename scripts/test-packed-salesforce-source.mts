@@ -39,7 +39,9 @@ import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixtur
 import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment,
   type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {adoptNativeLocalForTest, nativeSourceResultStore} from './fixtures/native-local-adoption.mjs';
-import {observePackedCliModelApproval, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
+import {nativeFileModelEffect} from './fixtures/native-file-model-effect.mjs';
+import {nativeFileModelEffectPolicy} from './fixtures/native-file-model-effect-policy.mjs';
+import {observePackedCliModelApproval, mixedApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {committedEffectApprovalExit, readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
@@ -61,7 +63,7 @@ type CompositionSourceEnvironment = SourceEnvironment & PublicEnvironment &
   NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
 type DuckDbComposition = Omit<AdoptedDuckDbSources, 'directory' | 'sources'> & {
   sources: readonly [string, string];
-  sourceDataPolicy: string;
+  sourceDataPolicy: (mixed?: MixedInput) => string;
 };
 type ProfileEnvironment = NodeJS.ProcessEnv & {ACTQL_LOCAL_STATE_DIR: string};
 type Selection = {status: string; selectionBasis: unknown; selectedCandidate: unknown; nativeSupported: boolean; broadSupported: boolean};
@@ -711,16 +713,29 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
       checkedEnvironment: {...checkedEnvironment, evidence_bundle_cid: contentCid(checkedEnvironment)},
       capacity: hostBaseEnvironment.host_policy_profile.capacity,
       sources: [originals[0].source_ref, originals[1].source_ref],
-      sourceDataPolicy: canonicalJson({
-        version: 'actql-effective-data-policy/0.1',
-        classification: 'unknown', unknown_provenance: true,
-        source_data_policy_cids: originals.map(snapshot => snapshot.source_data_policy_cid).sort(),
-        source_response_policy_cids: originals.map(snapshot => contentCid({
-          version: 'actql-source-response-policy/0.1', classification: 'public', minimum_classification: null,
+      sourceDataPolicy(mixed) {
+        const response = (snapshot: typeof originals[number], classification: string) => contentCid({
+          version: 'actql-source-response-policy/0.1', classification, minimum_classification: null,
           source_data_policy_cid: snapshot.source_data_policy_cid, source_ref: snapshot.source_ref,
           source_view_contract_cid: snapshot.source_view_contract_cid,
-        })).sort(),
-      }),
+        });
+        const data = originals.map(snapshot => snapshot.source_data_policy_cid);
+        const responses = originals.map(snapshot => response(snapshot, 'public'));
+        if (mixed === 'file') {
+          const file = nativeFileModelEffectPolicy().modelRawDataPolicy;
+          data[0] = file.source_data_policy_cids[0];
+          responses[0] = file.source_response_policy_cids[0];
+        } else if (mixed === 'http') {
+          const view = published.declared.evidence_schemas.map(wire => JSON.parse(wire))
+            .find(view => view.source_ref === 'connector://crm-main/Test_Record__c#records');
+          assert(view);
+          data[0] = view.source_data_policy_cid;
+          responses[0] = response(view, view.data_classification);
+        }
+        return canonicalJson({version: 'actql-effective-data-policy/0.1',
+          classification: 'unknown', unknown_provenance: true,
+          source_data_policy_cids: data.sort(), source_response_policy_cids: responses.sort()});
+      },
     };
     const duckdb = createRequire(join(root,
       'node_modules/@actql/local-node/package.json'))('@duckdb/node-api');
@@ -2187,7 +2202,7 @@ try {
   let cliModelAdoption: PackedCliAdoption | undefined;
   async function adoptPackedEffect(environment: ProfileEnvironment, profile: object,
     publicationPath: string, accountWire: string, storeObjects?: number,
-    sources?: AdoptedDuckDbSources, sourceDataPolicy?: string) {
+    sources?: AdoptedDuckDbSources, sourceDataPolicy?: string, mixed?: MixedInput) {
     const effectDirectory = environment.ACTQL_LOCAL_STATE_DIR;
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
@@ -2238,6 +2253,9 @@ try {
     const connection = config.native.local.connection;
     const attestation = 'key/initial-host-attestation';
     const permission = residentSourceFixturePermission;
+    if (mixed === 'file') {
+      entries.push({...permission('read-drive-files', 'files', 'read'), connection: {any_of: ['drive']}});
+    }
     if (model) {
       const task = model.model.task;
       const connection = {any_of: [task.connector_id]};
@@ -2283,9 +2301,21 @@ try {
     config.native.local.initial_host_signing = {principal, connection, resource: attestation};
     config.native.local.installation_files = [...config.native.local.installation_files,
       ...Object.values(effectFiles), 'host.json'].sort();
-    if (modelApprovalTargets) {
+    if (mixed === 'file') {
+      const {files} = nativeFileModelEffect('model-task:composition-risk.v1');
+      const connections = JSON.parse(files['connectors.json']);
+      connections.connections = {drive: connections.connections.drive};
+      const drive = JSON.parse(files['mock/catalog.json']).connections.drive;
+      const data = JSON.parse(files['mock/data.json']).drive;
+      const [sample] = data.files.rows;
+      data.files.rows = [1, 2, 4].map(i => ({...sample, id: String(i), notes: 'record-' + i}));
+      const path = join(effectDirectory, 'rows.json');
+      await writeFile(path, canonicalJson({drive: data}), {flag: 'wx'});
+      config.native.source = {kind: 'declared_file', data_file: path,
+        connections: canonicalJson(connections), catalog: canonicalJson({connections: {drive}})};
+    } else if (modelApprovalTargets) {
       // The checked UPDATE keeps the original adopted Site and Mapping. The
-      // DuckDB program still acquires only its two original inputs.
+      // mixed HTTP case also reads the published Site.
       const sourceFile = 'salesforce-source-publication.json';
       const queryAliases = Object.entries({Test_Record__c: 'crm.TestRecord',
         Other_Record__c: 'crm.OtherRecord'}).map(([resource, name]) => {
@@ -2353,11 +2383,11 @@ try {
   }
 
   async function adoptDuckDbComposition(environment: ProfileEnvironment, {
-    filenames = 'composition-databases.json', model = false, delegateSource = false, broad = false,
+    filenames = 'composition-databases.json', model = false, delegateSource = false, broad = false, mixed,
     publication = join(root, 'effect-publication.json'), profile = coinstalledProfile,
     configuredHttps = environment.PACKED_RCE_TRANSPORT === 'https',
   }: {
-    filenames?: string; model?: boolean; delegateSource?: boolean; broad?: boolean;
+    filenames?: string; model?: boolean; delegateSource?: boolean; broad?: boolean; mixed?: MixedInput;
     publication?: string; profile?: object; configuredHttps?: boolean;
   } = {}) {
     assert(duckDbComposition);
@@ -2377,13 +2407,13 @@ try {
     }));
     return adoptPackedEffect({...environment, PACKED_COMPOSITION_DATABASES: adoptedDatabases},
       profile, publication, account.accountConfiguration, undefined, {
-        directory, sources: [acquire('left', left), acquire('right', right)],
+        directory, sources: mixed ? [acquire('right', right)] : [acquire('left', left), acquire('right', right)],
         checkedEnvironment: duckDbComposition.checkedEnvironment, capacity: duckDbComposition.capacity,
         configuredHttps,
         standardResultStore: true, resultNames: ['answer', 'classified', 'updates'],
         ...(delegateSource ? {delegatedSource: {sourceRef: right, answeringAuthority: principal},
           selectDuckDbCompute: true} : {}),
-      }, model ? duckDbComposition.sourceDataPolicy : undefined);
+      }, model ? duckDbComposition.sourceDataPolicy(mixed) : undefined, mixed);
   }
 
   if (effectApplicationCapacityOnly) {
@@ -2897,19 +2927,31 @@ try {
         ACTQL_LOCAL_EFFECT_PROFILE: undefined, ACTQL_LOCAL_SOURCE_PROFILE: undefined};
     }
     if (modelApprovalCliOnly) {
-      const providerStart = server.seen.length;
       const publication = JSON.parse(await readFile(join(root, 'effect-publication.json'), 'utf8'));
       const mapping = publication.mappings.find((entry: {write: {resource: string}}) =>
         entry.write.resource === 'Test_Record__c');
-      assert(cliModelAdoption);
-      await observePackedCliModelApproval({root, adoption: cliModelAdoption, environment: rceEnvironment,
-        artifactDirectory: sourceAdoption.artifactDirectory, document: compositionProgram(mapping.mapping_ref),
-        initialOnly: modelApprovalCliInitialOnly,
-        expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites,
-        requests: () => server.seen.length, modelRequests: server.modelRequests,
-        writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
-          id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
-        }))});
+      const variants: (MixedInput | undefined)[] = modelApprovalCliInitialOnly ? [undefined] : [undefined, 'file', 'http'];
+      for (const input of variants) {
+        let environment = rceEnvironment;
+        if (input) {
+          cliModelAdoption = undefined;
+          environment = await adoptDuckDbComposition({...rceEnvironment,
+            ACTQL_LOCAL_STATE_DIR: rceEnvironment.ACTQL_LOCAL_STATE_DIR + '-' + input}, {model: true, mixed: input});
+        }
+        assert(cliModelAdoption);
+        const providerStart = server.seen.length;
+        const mixed = input && {input, database: JSON.parse(await readFile(environment.PACKED_COMPOSITION_DATABASES!, 'utf8')).right,
+          queries: () => server.seen.slice(providerStart).filter(item => item.path.endsWith('/query')).length};
+        await observePackedCliModelApproval({root, adoption: cliModelAdoption, environment,
+          artifactDirectory: sourceAdoption.artifactDirectory,
+          document: input ? mixedApprovalProgram(mapping.mapping_ref, input) : compositionProgram(mapping.mapping_ref),
+          initialOnly: modelApprovalCliInitialOnly, mixed,
+          expectedModelInputs, expectedClassified: expectations.classified, expectedUpdates, expectedWrites,
+          requests: () => server.seen.length, modelRequests: server.modelRequests,
+          writes: () => server.seen.slice(providerStart).filter(item => item.method === 'PATCH').map(item => ({
+            id: item.path.split('/').at(-1), body: JSON.parse(item.body!),
+          }))});
+      }
       if (normalRelease !== undefined) {
         await normalRelease.verifyUnchanged();
         auditPackedPackages(root, normalRelease.manifest.cohort.packages);
