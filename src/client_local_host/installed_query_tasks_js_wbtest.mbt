@@ -86,7 +86,7 @@ fn installed_query_tasks_fixture(
   retained_provider~ : Bool = false,
   compiled_body~ : Bool = false,
   pending~ : Bool = false,
-  installed_row_limit~ : Int32? = None,
+  installed_input~ : @row_source_host.RowInputLimits? = None,
   file_query_page~ : @row_source_host.RowPageLimits? = None,
 ) -> InstalledQueryTasksFixture raise {
   let declaration = if original_filter {
@@ -203,9 +203,9 @@ fn installed_query_tasks_fixture(
     None
   }
   let acquisitions = Array::makei(count, stage => {
-    let registered_rows : ClientQueryRowBound? = installed_row_limit.map(max_rows => {
+    let registered_rows : ClientQueryRowBound? = installed_input.map(limits => {
       source_ref: declaration.views[0].source_ref,
-      max_rows,
+      max_rows: installed_query_max_rows(limits, file_query_page),
     })
     let requirement = match
       prepare_local_query_requirement(
@@ -470,12 +470,24 @@ test "registered Query row bounds and installed File page limits are independent
       max_depth: 32,
       max_rows: ceiling,
     }
-    for installed in [None, Some(page)] {
+    for
+      (installed, rows, page_rows) in [
+        (None, ceiling, 1),
+        (Some(page), ceiling + 1, ceiling),
+      ] {
       let value = installed_query_tasks_fixture(
         document=checked_file_placement_document,
         pending=true,
         request_protocols=true,
-        installed_row_limit=Some(ceiling),
+        installed_input=Some(
+          installed_row_input_policy(
+            rows,
+            page.max_bytes,
+            page.max_nodes,
+            page.max_depth,
+            page_rows,
+          ),
+        ),
         file_query_page=installed,
       )
       let acquisition = prepared_installed_managed_capture_acquisition(

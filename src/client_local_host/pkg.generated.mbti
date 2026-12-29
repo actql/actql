@@ -1058,6 +1058,8 @@ pub fn installed_provider_row_capture_capacity_matches(ClientInstalledCaptureCap
 
 pub fn installed_query_capture_capacity_parts(ClientInstalledCaptureCapacity) -> (@query_planning.QueryRequirement, Int64, Int64)?
 
+pub fn installed_query_max_rows(@client_row_source_host.RowInputLimits, @client_row_source_host.RowPageLimits?) -> Int32
+
 pub fn installed_record_effect_profile() -> Array[Int32]
 
 pub fn installed_relation_sample_adoption_matches_profile(ClientCheckedRelationSampleProfile, String, String, String, String, String, String, Bool) -> Bool

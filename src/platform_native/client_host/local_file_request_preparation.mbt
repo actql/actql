@@ -366,9 +366,7 @@ fn installed_row_reader(
       _ => None
     }
     Some({
-      max_rows: file_page
-      .map(page => page.max_rows)
-      .unwrap_or(profile.input_limits.max_rows),
+      max_rows: @local.installed_query_max_rows(profile.input_limits, file_page),
       scratch_bytes: profile.execution_bytes,
       effect: None,
       query: (prepared, count, _, requirement, protocols, _, _) => {

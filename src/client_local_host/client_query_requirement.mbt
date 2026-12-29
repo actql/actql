@@ -13,6 +13,19 @@ pub(all) struct ClientQueryRowBound {
 }
 
 ///|
+/// A projected document is bounded by its selected page. Other row
+/// sources may span pages and retain the registered input bound.
+pub fn installed_query_max_rows(
+  limits : @row_source_host.RowInputLimits,
+  file_query_page : @row_source_host.RowPageLimits?,
+) -> Int32 {
+  match file_query_page {
+    Some(page) => page.max_rows
+    None => limits.max_rows
+  }
+}
+
+///|
 // The same installed single-Query controls used by the real material/requirement
 // issuers. Request construction uses their existing writer/collection inventory
 // before entry; this is not another query policy or a Provider read allowance.
