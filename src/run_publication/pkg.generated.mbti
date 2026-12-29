@@ -460,8 +460,6 @@ pub fn complete_effect_preview_dispatch_keys(String, Array[Array[String]], Strin
 
 pub fn complete_effect_preview_dispatch_keys_with_identity(String, Array[Array[String]], String, String, Int32, Int32, Int32) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue]
 
-pub fn completed_effect_preview_retained_inventory(EffectPreviewIdentity, String) -> EffectPreviewIdentityConstructionInventory?
-
 pub fn completed_source_observation_within_limits(RunEvidenceValue) -> Bool
 
 pub fn computation_evidence_check_fixture_phase(ComputationEvidenceCheck) -> String
@@ -537,8 +535,6 @@ pub fn[T, E] drive_publication_publisher_request(PublicationContract, String, ()
 pub async fn[Selected, Started, Prepared, Receipt, Issue] drive_result_delivery_publication(async () -> Result[ResultDeliveryEntry[Selected, Receipt], Issue], async (Selected) -> Result[ResultDeliveryEntry[Started, Receipt], Issue], async (Started) -> Result[Int64, Issue], async (Started, Int64) -> Result[Unit, Issue], async (Started, Int64) -> Result[Prepared, Issue], async (Started, Issue) -> Issue, async (Started, Prepared, Int64) -> Result[Receipt, Issue]) -> Result[Receipt, Issue]
 
 pub fn durable_payload_failure_action_code(DurablePayloadFailureAction) -> Int32
-
-pub fn durable_result_binding_capture_payload(PublicationContract, PublicationContract, String) -> Result[(String, String, Int64), DeliveryIssuanceIssue]
 
 pub fn durable_result_row_frame_growth(DurableResultRowFrames, Int32) -> Result[Int32, DurableResultRowFrameIssue]
 
@@ -1036,8 +1032,6 @@ pub fn measure_model_http_failed_run_state_wire(String, String, Array[String]) -
 
 pub fn measure_run_definition_body(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
 
-pub fn model_attempt_outcome_reported_raw_cid(RunEvidenceValue) -> String?
-
 pub fn model_capture_bundle_count(ModelCaptureBundleRead) -> Int32
 
 pub fn model_capture_bundle_identity(ModelCaptureBundleRead) -> String?
@@ -1069,8 +1063,6 @@ pub fn model_invocation_evidence_usage(RunEvidenceValue) -> Result[ModelCaptureU
 pub fn model_invocation_evidence_version(RunEvidenceValue) -> String?
 
 pub fn model_invocation_matches(RunEvidenceValue, RunEvidenceValue, PublicationContract, Array[String], String, source_evidence? : Array[RunEvidenceValue], capture_interval? : (String, String)?, content? : Array[BoundContentGeneration]) -> Bool
-
-pub fn model_invocation_provider_originals(RunEvidenceValue) -> (String, String, String, String)?
 
 pub fn model_invocation_review_expires_at(RunEvidenceValue) -> String?
 
@@ -1228,8 +1220,6 @@ pub fn prepare_first_delivery_grant_use(PublicationContract, PublicationContract
 
 pub fn prepare_generated_content_reference(ContentByteEncoder, GeneratedContentBinding, @value_admission.ReferenceLimits) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue]
 
-pub fn prepare_generated_content_reference_from_binding(ContentByteEncoder, String, @value_admission.ReferenceLimits) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue]
-
 pub fn prepare_growing_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue]
 
 pub fn prepare_installation_publication_storage_binding(String, String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
@@ -1301,8 +1291,6 @@ pub fn prepared_effect_preview_dispatch_usage(PreparedEffectPreviewDispatch) -> 
 pub fn private_evidence_aad(String, String) -> Bytes?
 
 pub fn private_evidence_embedded_record_bytes(Int32, extent? : PrivateEvidenceExtent) -> (Int32, Int64)?
-
-pub fn private_evidence_physical_record_bytes(Int32, Int32) -> Int32?
 
 pub fn private_evidence_plaintext_limit(Int32) -> Int32
 
@@ -1461,8 +1449,6 @@ pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 pub fn[E] read_stored_committed_result(CommittedPublicationHead, String, Bytes, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits, (CommittedPublicationIssue) -> E, manifest_read? : StoredManifestRead[E]?) -> Result[StoredCommittedResult, E]
 
 pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
-
-pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, Int32, Int32, Int32, Int32, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn readmit_captured_generated_content_observation(PublicationContract, PublicationContract, RunEvidenceValue, String, String, String, Int32, StoredGeneratedContentReference, @value_admission.CheckedValue) -> Result[BoundContentGeneration, RunEvidenceValueIssue]
 
@@ -1713,8 +1699,6 @@ pub fn start_effect_free_run_evidence_check_retained(CapturedRunIssuancePreparat
 pub fn start_effectful_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[CapturedEffectSourceArtifact], Array[CapturedLocalEffectSourceEvidence], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], EffectPreviewIdentity, Array[(String, String)], Int32, Int32, Int32, Int32, dependency_inventory? : CapturedEffectDependencyInventory?, content_generations? : Array[BoundContentGeneration]) -> CapturedRunIssuancePreparation
 
 pub fn start_generated_content_backing(ContentByteEncoder) -> GeneratedContentBacking
-
-pub fn start_original_effect_free_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], Int32, Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration]) -> CapturedRunIssuancePreparation
 
 pub fn start_owned_effect_free_publication_commit_check(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32, Int32) -> PublicationCommitPreparation
 

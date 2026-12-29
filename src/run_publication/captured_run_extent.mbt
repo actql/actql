@@ -181,23 +181,6 @@ fn captured_plain_run_construction_extent(
 }
 
 ///|
-fn captured_plain_run_extent(
-  receipt : PublicationContract,
-  snapshots : Array[CapturedResultSnapshot],
-  authoring : RunEvidenceValue,
-  models : Array[RunEvidenceValue],
-) -> (Int32, Int32, Int32)? {
-  match
-    captured_plain_run_construction_extent(
-      receipt, snapshots, authoring, models,
-    ) {
-    Some(value) =>
-      Some((value.max_wire_bytes, value.max_nodes, value.max_depth))
-    None => None
-  }
-}
-
-///|
 /// Limits of this original preparation, not a separately supplied grant.
 pub fn captured_run_preparation_limits(
   preparation : CapturedRunIssuancePreparation,
@@ -217,57 +200,4 @@ pub fn captured_run_preparation_limits(
         None => None
       }
   }
-}
-
-///|
-/// Ordinary publication's nominal-input projection. The explicit-limit issuer
-/// remains available unchanged for low-level bounded callers; both delegate
-/// to the same preparation and semantic validation engine.
-pub fn start_original_effect_free_captured_run(
-  run_definition : PublicationContract,
-  invocation : PublicationContract,
-  definitions : Array[PublicationContract],
-  artifacts : Array[PublicationContract],
-  manifest : PublicationContract,
-  receipt : PublicationContract,
-  snapshots : Array[CapturedResultSnapshot],
-  advances : Array[PendingSourceStateAdvance],
-  authoring : RunEvidenceValue,
-  models : Array[RunEvidenceValue],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
-  content_generations~ : Array[BoundContentGeneration] = [],
-) -> CapturedRunIssuancePreparation {
-  // Plain/current Model evidence has owned wire extents. Source advances and
-  // generated Content still use their existing guarded issuer until their
-  // original constructors expose extents; never infer those families as zero.
-  let (max_wire_bytes, max_nodes, max_depth, max_workspace) = if advances.is_empty() &&
-    content_generations.is_empty() {
-    match captured_plain_run_extent(receipt, snapshots, authoring, models) {
-      Some((b, n, d)) =>
-        (b, n, d, Int32::max(max_workspace, publication_evidence_workspace(n)))
-      None => (0, 0, 0, max_workspace)
-    }
-  } else {
-    (max_wire_bytes, max_nodes, max_depth, max_workspace)
-  }
-  start_effect_free_captured_run(
-    run_definition,
-    invocation,
-    definitions,
-    artifacts,
-    manifest,
-    receipt,
-    snapshots,
-    advances,
-    authoring,
-    models,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    max_workspace,
-    content_generations~,
-  )
 }

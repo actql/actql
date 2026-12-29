@@ -491,90 +491,6 @@ pub fn[E] read_stored_effect_free_publication(
     (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
   )? = None,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
-  read_stored_publication(
-    namespace_id,
-    authority_scope_cid,
-    definition_cid,
-    read,
-    current,
-    max_contracts,
-    max_total_bytes,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    max_workspace,
-    None,
-    read_group,
-    read_captured_run,
-    fund_capture,
-    fund_inventory,
-  )
-}
-
-///|
-/// The trusted read owner first checks the completed journal and same Store.
-/// Re-admit the index's actual final Receipt, captured computation and result
-/// chain without reopening the private Preview or reissuing an operation.
-pub fn[E] read_stored_effect_publication(
-  namespace_id : String,
-  authority_scope_cid : String,
-  definition_cid : String,
-  read : (String, String) -> Result[Bytes?, E],
-  current : () -> Result[Unit, E],
-  max_contracts : Int32,
-  max_total_bytes : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
-  completed_preview : String,
-  read_group~ : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
-) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
-  if !valid_contract_cid(completed_preview) {
-    return Err(References)
-  }
-  read_stored_publication(
-    namespace_id,
-    authority_scope_cid,
-    definition_cid,
-    read,
-    current,
-    max_contracts,
-    max_total_bytes,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    max_workspace,
-    Some(completed_preview),
-    read_group,
-    None,
-    None,
-    None,
-  )
-}
-
-///|
-fn[E] read_stored_publication(
-  namespace_id : String,
-  authority_scope_cid : String,
-  definition_cid : String,
-  read : (String, String) -> Result[Bytes?, E],
-  current : () -> Result[Unit, E],
-  max_contracts : Int32,
-  max_total_bytes : Int32,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
-  effect_preview : String?,
-  read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
-  read_captured_run : ((String, Int32) -> Result[Bytes?, E])?,
-  fund_capture : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
-  fund_inventory : (
-    Int32,
-    (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E],
-  )?,
-) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
     max_total_bytes <= PUBLICATION_STORE_CONTRACT_POINTER_BYTES ||
     max_wire_bytes <= 0 ||
@@ -618,7 +534,7 @@ fn[E] read_stored_publication(
     max_total_bytes - bytes.length(),
     { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
     max_workspace,
-    effect_preview,
+    None,
     read_group,
     read_captured_run,
     fund_capture,

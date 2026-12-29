@@ -441,21 +441,6 @@ pub fn generated_content_reference_completion_for(
 }
 
 ///|
-/// Internal Host transport of selected binding facts, never an author-provided
-/// reference envelope. The same typed preparation and issuer boundary apply.
-pub fn prepare_generated_content_reference_from_binding(
-  owner : ContentByteEncoder,
-  binding_wire : String,
-  limits : @admitted.ReferenceLimits,
-) -> Result[GeneratedContentReference, GeneratedContentReferenceIssue] {
-  let binding = match parse_content_reference_binding(binding_wire, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  prepare_generated_content_reference(owner, binding, limits)
-}
-
-///|
 pub fn parse_content_reference_binding(
   binding_wire : String,
   limits : @admitted.ReferenceLimits,

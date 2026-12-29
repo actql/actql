@@ -56,7 +56,7 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
       },
     }
     assert_true(
-      captured_plain_run_extent(
+      captured_plain_run_construction_extent(
         metadata,
         [{ ..snapshot, row_nodes: 0, }],
         authoring,
@@ -64,16 +64,24 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
       )
       is None,
     )
-    let one = captured_plain_run_extent(metadata, [snapshot], authoring, []).unwrap()
+    let one = captured_plain_run_construction_extent(
+      metadata,
+      [snapshot],
+      authoring,
+      [],
+    ).unwrap()
     let repeated = { ..snapshot, name: "other", }
-    let twice = captured_plain_run_extent(
+    let twice = captured_plain_run_construction_extent(
       metadata,
       [snapshot, repeated],
       authoring,
       [],
     ).unwrap()
-    assert_true(twice.0 >= one.0 + captured_result_payload_wire_bound.to_int())
-    assert_true(twice.1 >= one.1 + 5)
+    assert_true(
+      twice.max_wire_bytes >=
+      one.max_wire_bytes + captured_result_payload_wire_bound.to_int(),
+    )
+    assert_true(twice.max_nodes >= one.max_nodes + 5)
     let context = start_effect_context_preparation(
       [snapshot],
       [],
@@ -84,10 +92,10 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
       [],
       None,
       [],
-      one.0,
-      one.1,
-      one.2,
-      publication_evidence_workspace(one.1),
+      one.max_wire_bytes,
+      one.max_nodes,
+      one.max_depth,
+      publication_evidence_workspace(one.max_nodes),
     ).unwrap()
     let mut done = false
     for _ in 0..<100000 {
@@ -98,7 +106,11 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
     }
     assert_true(done)
     let body = context.finish().unwrap()
-    let writer = @encode.measuring_writer(one.0, one.1, one.2) catch {
+    let writer = @encode.measuring_writer(
+      one.max_wire_bytes,
+      one.max_nodes,
+      one.max_depth,
+    ) catch {
       _ => abort("invalid extent")
     }
     @json.emit_value(body, writer) catch {
@@ -107,7 +119,11 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer) catch {
       _ => abort("measurement failed")
     }
-    assert_true(bytes <= one.0 && nodes <= one.1 && depth <= one.2)
+    assert_true(
+      bytes <= one.max_wire_bytes &&
+      nodes <= one.max_nodes &&
+      depth <= one.max_depth,
+    )
     if prior_nodes is Some(prior) {
       assert_eq(nodes, prior)
     }

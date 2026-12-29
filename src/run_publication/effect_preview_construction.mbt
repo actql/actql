@@ -165,36 +165,6 @@ fn preview_authored_emission_inventory(
 }
 
 ///|
-/// Bounds the wire and admitted identity kept together after the compiler
-/// returns. This is accounting-only and does not join independently supplied
-/// parts or admit a Preview.
-pub fn completed_effect_preview_retained_inventory(
-  identity : EffectPreviewIdentity,
-  wire : String,
-) -> EffectPreviewIdentityConstructionInventory? {
-  let mut count = identity.member_cids.length().to_int64()
-  for rows in identity.row_cids {
-    count += rows.length().to_int64()
-  }
-  for footprint in identity.member_footprints {
-    count += footprint.provider_object_identity_cids.length().to_int64()
-  }
-  guard preview_identity_member_row_inventory(count) is Some(layout) else {
-    return None
-  }
-  // The original wire, its selected parsed text and the copied row
-  // correlation/intended values are covered together. Dispatch-order
-  // vectors borrow the same Strings. Generated CIDs are covered by layout.
-  Some({
-    record_headers: layout.record_headers + 3L,
-    reference_slots: layout.reference_slots + 4L,
-    scalar_words: layout.scalar_words + 7L,
-    owned_utf16_units: layout.owned_utf16_units + 4L * wire.length().to_int64(),
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 fn preview_identity_member_row_inventory(
   count : Int64,
 ) -> EffectPreviewIdentityConstructionInventory? {

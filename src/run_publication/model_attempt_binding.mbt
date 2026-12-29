@@ -307,19 +307,6 @@ pub fn verify_model_attempt_reported_raw(
 }
 
 ///|
-/// Select the response named by an admitted outcome before opening its Store
-/// holding. The subsequent settlement read still checks the descriptor.
-pub fn model_attempt_outcome_reported_raw_cid(
-  outcome : RunEvidenceValue,
-) -> String? {
-  guard outcome.name == "model_attempt_outcome" &&
-    @json.object_field(outcome.value, "reported_response") is Some(report) else {
-    return None
-  }
-  contract_string_from_value(report, "raw_response_artifact_cid")
-}
-
-///|
 fn verify_model_attempt_reported_raw_original(
   evidence : BoundModelAttemptEvidence,
   definition : PublicationContract,
