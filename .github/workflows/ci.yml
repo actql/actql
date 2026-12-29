@@ -85,12 +85,12 @@ concurrency:
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
   focused-cohort-store-consumer:
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && (!inputs.diagnostic_test_pattern || inputs.diagnostic_test_pattern == 'source-free-install') && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
     name: Verify fixed 435cc artifacts (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: [project-file-store, source-free-install]
+        suite: ${{ fromJSON(inputs.diagnostic_test_pattern == 'source-free-install' && '["source-free-install"]' || '["project-file-store","source-free-install"]') }}
     permissions:
       contents: read
       actions: read
@@ -101,12 +101,20 @@ jobs:
         with:
           ref: 435cc5245dddb9fedceebcef423e403eaa30fd0e
           persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        if: matrix.suite == 'source-free-install'
+        with:
+          python: 'true'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: matrix.suite == 'project-file-store'
         with:
           node-version: '22.22.0'
       - uses: ./.github/actions/typescript-emit-cache
+        if: matrix.suite == 'project-file-store'
       - run: npm ci
+        if: matrix.suite == 'project-file-store'
       - name: Install the existing Linux descriptor observer if needed
+        if: matrix.suite == 'project-file-store'
         run: |
           if ! test -x /usr/bin/lsof; then
             sudo apt-get -c scripts/ci-ubuntu-apt.conf update
