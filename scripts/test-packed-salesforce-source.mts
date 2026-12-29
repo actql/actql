@@ -2460,8 +2460,7 @@ try {
     const graph = environment.PACKED_GRAPH_ROWS !== undefined;
     // The preceding Effect publishes answer even when the next adoption uses the Site Model.
     const fileHttpModel = modelFixture?.input === 'file-http';
-    const authoredSiteModel = modelFixture?.input === 'site' || fileHttpModel;
-    const siteModel = environment.PACKED_MODEL_SITE_ONLY === '1' || authoredSiteModel;
+    const siteModel = environment.PACKED_MODEL_SITE_ONLY === '1' || modelFixture?.input === 'site' || fileHttpModel;
     const declaredFile = mixed === 'file' || fileHttpModel;
     const modelApprovalTargets = (sources !== undefined || siteModel) &&
       environment.PACKED_MODEL_APPROVAL === '1';
@@ -2615,10 +2614,8 @@ try {
     const retainedPath = join(configuration, 'read-installation.json');
     const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
     retained.native.result_read.principal = principal;
-    if (authoredSiteModel) {
-      // The ordinary acquired Result reader uses the policy from its accepted
-      // Run. Keep the same named Result rights and do not attach the literal
-      // fixture's otherwise unrelated policy CID to the Site input.
+    if (siteModel) {
+      // Use the acquired Result's effective policy from the same accepted Run.
       const {data_policy_cids: _, ...resultRead} = retained.native.result_read;
       retained.native.result_read = {...resultRead, accepted_run_policy: true};
     }
