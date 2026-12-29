@@ -258,7 +258,7 @@ function calendarSourceReceipts(journal: DatabaseSync) {
 
 async function adoptCalendar(t: TestContext, {
   holdFirstReply, retryAfterSeconds, cancellation = false, probe, withDatabase = false, withFile = false,
-  graphConstruction = false, model, unpivot = false,
+  graphConstruction = false, model, unpivot = false, readLimits,
 }: {
   holdFirstReply?: () => Promise<void>;
   retryAfterSeconds?: number;
@@ -269,6 +269,7 @@ async function adoptCalendar(t: TestContext, {
   graphConstruction?: boolean;
   model?: CalendarModelCase;
   unpivot?: boolean;
+  readLimits?: {maxPages: number; maxRequests: number};
 } = {}) {
   const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(nativeBinary, 'Select the installed Native CLI platform package');
@@ -310,8 +311,9 @@ async function adoptCalendar(t: TestContext, {
   const {connection, profile: calendarProfile, site, siteFile, snapshot} = await calendarSourceSite({
     root: scratch.path, configuration, provider, environment, classified: classified || model === 'weak-original', probe,
   });
-  const profile = unpivot ? {...calendarProfile, limits: {...calendarProfile.limits, maxRows: 100, perPage: 100,
-    maxValueNodes: 512, maxRowsWireBytes: 8192, maxRowsWireNodes: 512}} : calendarProfile;
+  const limits = {...calendarProfile.limits, ...readLimits,
+    ...(unpivot ? {maxRows: 100, perPage: 100, maxValueNodes: 512, maxRowsWireBytes: 8192, maxRowsWireNodes: 512} : {})};
+  const profile = {...calendarProfile, limits};
   const prepareOperator = modelPeer === undefined ? undefined : (source: string) =>
     adoptCalendarModel(source, modelPeer, snapshot, classified, model === 'delegated',
       nativeArtifact.localRuntime.sha256);
@@ -1461,6 +1463,59 @@ if (process.argv[2] === modelColdMode) {
       {kind: 'graph', rows: expected});
     assert.deepEqual(requests(), [...expectedRequests, ...expectedRequests]);
     scratch.passed();
+  });
+
+  test('Native Calendar keeps the original request and page limit diagnostics after reopening', async t => {
+    for (const example of [
+      {limit: 'request', maxRequests: 1, maxPages: 2},
+      {limit: 'page', maxRequests: 2, maxPages: 1},
+    ]) {
+      await t.test(example.limit, async subtest => {
+        const {scratch, configuration, requests, expectedRequests} = await adoptCalendar(subtest, {
+          readLimits: {maxPages: example.maxPages, maxRequests: example.maxRequests},
+        });
+        const native = calendarNative(configuration);
+        const nonce = 'calendar-' + example.limit + '-limit';
+        const submissionPath = 'submission.json';
+        const original = await native('new-submission', '--request-id', nonce);
+        const submission: SubmissionReference = JSON.parse(original.stdout);
+        await Promise.all([
+          writeFile(join(configuration, submissionPath), original.stdout, {flag: 'wx'}),
+          writeFile(join(configuration, 'list.json'), listProgram(nonce), {flag: 'wx'}),
+        ]);
+        const submissionArgs = ['--submission-ref-file', submissionPath];
+        const started = native('run', '--program-file', 'list.json', '--format', 'aql-json', '--json',
+          ...submissionArgs, '--request-id', nonce, '--operation-attempt-id', nonce);
+        const code = 'ACTQL_E_EXECUTION_LIMIT';
+        const message = `Source read exceeded its ${example.limit} limit`;
+        const failure = await started.then(
+          () => assert.fail('The Calendar Run must stop at the selected limit'),
+          (error: Error & {stderr?: string}) => error,
+        );
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+        const lookup = JSON.parse((await native('lookup-submission', ...submissionArgs)).stdout);
+        assert.equal(lookup.phase, 'ready');
+        assert.deepEqual(lookup.submissionRef, submission);
+        assert(lookup.ref);
+        await writeFile(join(configuration, 'run.json'), JSON.stringify(lookup.ref), {flag: 'wx'});
+        const replay = native('status', '--ref-file', 'run.json', ...submissionArgs, '--json');
+        const saved: {kind: string; ref: RunReference; submissionRef: SubmissionReference; state: RunState} =
+          JSON.parse((await replay).stdout);
+        assert.ok(started.child.pid);
+        assert.ok(replay.child.pid);
+        assert.notEqual(replay.child.pid, started.child.pid);
+        assert.equal(saved.kind, 'local_saved_run_state');
+        assert.deepEqual(saved.ref, lookup.ref);
+        assert.deepEqual(saved.submissionRef, submission);
+        assert.equal(saved.state.status, 'failed');
+        assert.equal(saved.state.control?.physical_stop, 'confirmed');
+        assert.equal(saved.state.result_available, false);
+        assert.deepEqual(saved.state.terminal_error, {code, message});
+        assert.ok(failure.stderr?.includes(`${code}: ${message}`), failure.stderr ?? failure.message);
+        assert.deepEqual(requests(), expectedRequests.slice(0, 1));
+        scratch.passed();
+      });
+    }
   });
 
   test('Calendar Native and SDK each acquire once and the opposite launcher reads the retained Run', async t => {
