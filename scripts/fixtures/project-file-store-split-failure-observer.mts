@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync, realpathSync, writeSync} from 'node:fs';
-import {Session, type Debugger} from 'node:inspector';
+import {Session} from 'node:inspector';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
@@ -54,15 +54,22 @@ const [{index: offset, 1: argument}] = occurrences;
 const lineNumber = packed.slice(0, offset).split('\n').length - 1;
 const columnNumber = offset - packed.lastIndexOf('\n', offset) - 1;
 
+// The installed Local Host compiles the admitted packed bytes as a vm.Script.
+// Its only transformation is to wrap the module and return the existing export.
+const vmPrefix = '"use strict";(()=>{';
+const tail = packed.slice(-256);
+const trailer = /;export\{([\w$]+) as instantiate\};\s*$/u.exec(tail);
+assert(trailer, 'Match the installed Host export');
+const vmDigest = sha256(vmPrefix + packed.slice(0, packed.length - tail.length + trailer.index) +
+  ';return ' + trailer[1] + ';})()');
+
 const observer = new Session();
-const resolved = new Set<string>();
-let breakpointId: string | undefined;
-let verifiedLoadedBytes = false;
+let verifiedBreakpoint = false;
 let firstTag: number | undefined;
 let emitted = false;
 function emitObservation() {
   if (emitted) return;
-  const available = verifiedLoadedBytes && breakpointId !== undefined && resolved.has(breakpointId);
+  const available = verifiedBreakpoint;
   const closedType = available && firstTag !== undefined && !ambiguous.has(firstTag)
     ? closedNames.get(firstTag) : undefined;
   writeSync(2, `STORE_FIRST_FAILURE ${JSON.stringify({available, closedType})}\n`);
@@ -70,7 +77,7 @@ function emitObservation() {
 }
 const capture = Symbol.for('actql.test.project-file-store-split-error');
 Object.defineProperty(globalThis, capture, {value(tag: unknown) {
-  if (firstTag === undefined && verifiedLoadedBytes && typeof tag === 'number' && Number.isSafeInteger(tag)) {
+  if (firstTag === undefined && verifiedBreakpoint && typeof tag === 'number' && Number.isSafeInteger(tag)) {
     firstTag = tag;
     emitObservation();
   }
@@ -79,27 +86,23 @@ observer.connect();
 observer.on('Debugger.scriptParsed', ({params}) => {
   if (params.url !== url) return;
   observer.post('Debugger.getScriptSource', {scriptId: params.scriptId}, (error, script) => {
-    verifiedLoadedBytes = !error && sha256(script.scriptSource) === packedDigest;
+    if (error) return;
+    const digest = sha256(script.scriptSource);
+    if (digest !== packedDigest && digest !== vmDigest) return;
+    const column = columnNumber + (lineNumber === 0 && digest === vmDigest ? vmPrefix.length : 0);
+    observer.post('Debugger.setBreakpoint', {
+      location: {scriptId: params.scriptId, lineNumber, columnNumber: column},
+      condition: `(globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(capture))})](${argument}?.$tag), false)`,
+    }, (issue, result) => {
+      if (!issue && result.actualLocation.lineNumber === lineNumber &&
+          result.actualLocation.columnNumber === column + 'switch('.length + argument.length + 1) {
+        verifiedBreakpoint = true;
+      }
+    });
   });
-});
-observer.on('Debugger.breakpointResolved', ({params}) => {
-  if (params.location.lineNumber === lineNumber &&
-      params.location.columnNumber === columnNumber + 'switch('.length + argument.length + 1) {
-    resolved.add(params.breakpointId);
-  }
 });
 process.once('exit', () => {
   emitObservation();
   observer.disconnect();
 });
 await new Promise<void>((done, fail) => observer.post('Debugger.enable', error => error ? fail(error) : done()));
-const breakpoint = await new Promise<Debugger.SetBreakpointByUrlReturnType>((done, fail) => {
-  observer.post('Debugger.setBreakpointByUrl', {url, lineNumber, columnNumber,
-    condition: `(globalThis[Symbol.for(${JSON.stringify(Symbol.keyFor(capture))})](${argument}?.$tag), false)`,
-  }, (error, result) => error ? fail(error) : done(result));
-});
-breakpointId = breakpoint.breakpointId;
-for (const location of breakpoint.locations) {
-  if (location.lineNumber === lineNumber &&
-      location.columnNumber === columnNumber + 'switch('.length + argument.length + 1) resolved.add(breakpointId);
-}
