@@ -249,3 +249,178 @@ test "managed fixed Compute selection uses complete estimates or explicit Host p
     Some(0),
   )
 }
+
+///|
+test "fixed and managed candidates charge the same work and reject the same foreign originals" {
+  let (input, close) = captured_managed_compute_input()
+  defer close()
+  let owner = @execution.producer_read_receiver(input)
+  let capacity : @connector.FixedComputeCapacity = {
+    contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+    max_rows: 100,
+    max_value_bytes: 10000,
+    common_fragment: None,
+  }
+  let fixed = () => {
+    @connector.prepare_fixed_compute_request([input], capacity).unwrap()
+  }
+  let managed = () => {
+    let request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+      owner,
+      [@execution.ordinary_relation_input_binding(input)],
+      capacity,
+      @execution.process_managed_obligations(owner),
+    ).unwrap()
+    request
+  }
+  let registry = () => {
+    @connector.prepare_capability_registry(
+      [
+        {
+          name: "local",
+          acquisition: false,
+          fixed_compute: true,
+          effect: false,
+        },
+        {
+          name: "duckdb",
+          acquisition: true,
+          fixed_compute: true,
+          effect: false,
+        },
+        {
+          name: "source",
+          acquisition: true,
+          fixed_compute: false,
+          effect: false,
+        },
+      ],
+      3,
+      17,
+    ).unwrap()
+  }
+  let live = registry()
+  let other = registry()
+  let local_reg = @connector.capability_registration_at(live, 0).unwrap()
+  let duckdb = @connector.capability_registration_at(live, 1).unwrap()
+  let source = @connector.capability_registration_at(live, 2).unwrap()
+  let profile = @numeric.builtin_profile()
+  let reductions = [
+    @connector.numeric_reduction_support(
+      @numeric.cid(profile),
+      @numeric.member_cid_at(profile, 0).unwrap(),
+    ).unwrap(),
+  ]
+  let a = fixed()
+  let b = managed()
+  let bind = (registration, limit, transfer) => {
+    let estimates : Array[@cost.SerialEstimateLine] = [
+      { work_slots: [0], milliseconds: None, },
+    ]
+    let q : @connector.QueryQuantities = {
+      transfer_bytes: transfer,
+      retained_bytes: None,
+      money_units: None,
+    }
+    (
+      @connector.bind_compute_candidate(
+        registration,
+        a,
+        1,
+        1,
+        estimates,
+        q,
+        limit,
+        numeric_reductions=reductions,
+      ),
+      @connector.bind_managed_compute_candidate(
+        registration,
+        b,
+        1,
+        1,
+        estimates,
+        q,
+        limit,
+        numeric_reductions=reductions,
+      ),
+    )
+  }
+  // One reduction, one work slot, one estimate and one covered position.
+  assert_true(
+    bind(local_reg, -1, None) is (Err(InvalidLimits), Err(InvalidLimits)),
+  )
+  assert_true(
+    bind(source, 4, None) is (Err(ComputeUnsupported), Err(ComputeUnsupported)),
+  )
+  assert_true(
+    bind(duckdb, 4, Some(-1L)) is (Err(NegativeQuantity), Err(NegativeQuantity)),
+  )
+  assert_true(
+    bind(local_reg, 0, None) is (Err(PlanningLimit), Err(PlanningLimit)),
+  )
+  assert_true(
+    bind(duckdb, 3, None)
+    is (Err(Cost(PlanningLimit)), Err(Cost(PlanningLimit))),
+  )
+  let candidates = [local_reg, duckdb].map(registration => {
+    let (x, y) = bind(registration, 4, None)
+    (
+      @connector.prepared_compute_candidate(x.unwrap()),
+      @connector.prepared_managed_compute_candidate(y.unwrap()),
+    )
+  })
+  let choose = (registry, one, two, priority, limit) => {
+    (
+      @connector.choose_fixed_compute_candidate(
+        registry,
+        one,
+        candidates.map(c => c.0),
+        priority,
+        limit,
+      ),
+      @connector.choose_managed_fixed_compute_candidate(
+        registry,
+        two,
+        candidates.map(c => c.1),
+        priority,
+        limit,
+      ),
+    )
+  }
+  let order = Some([1, 0])
+  assert_true(
+    choose(live, a, b, order, 1) is (Err(PlanningLimit), Err(PlanningLimit)),
+  )
+  assert_true(
+    choose(live, a, b, order, 5)
+    is (Err(Cost(PlanningLimit)), Err(Cost(PlanningLimit))),
+  )
+  assert_true(
+    choose(live, a, b, Some([1, 1]), 6)
+    is (Err(Cost(InvalidPreference)), Err(Cost(InvalidPreference))),
+  )
+  assert_true(choose(live, a, b, None, 4) is (Ok(Deferred), Ok(Deferred)))
+  guard choose(live, a, b, order, 6) is (Ok(Proposed(x)), Ok(Proposed(y))) else {
+    fail("exact priority budget")
+  }
+  assert_true(@connector.fixed_compute_choice_reason(x) is HostPreferred(1))
+  assert_true(
+    @connector.managed_fixed_compute_choice_reason(y) is HostPreferred(1),
+  )
+  assert_true(
+    choose(other, fixed(), managed(), order, 6)
+    is (Err(ForeignRequest(0)), Err(ForeignRequest(0))),
+  )
+  assert_true(
+    choose(other, a, b, order, 6)
+    is (Err(ForeignCapability(0)), Err(ForeignCapability(0))),
+  )
+  @connector.close_capability_registry(live)
+  assert_true(
+    bind(local_reg, 4, None) is (Err(CapabilityClosed), Err(CapabilityClosed)),
+  )
+  assert_true(
+    choose(live, a, b, order, 6)
+    is (Err(ForeignCapability(0)), Err(ForeignCapability(0))),
+  )
+}

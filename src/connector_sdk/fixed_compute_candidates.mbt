@@ -27,19 +27,18 @@ pub enum FixedComputeSelection {
 }
 
 ///|
-/// Connector-author SDK: binds a typed private payload after common registration
-/// and cost checks. This creates a proposal only, not start permission or output
-/// evidence. The realization must still validate its payload against the request.
-pub fn[T] bind_compute_candidate(
+// Only the concrete proposal constructor depends on the request type.
+// Registration, reduction metadata and the serial estimate share one budget.
+fn[R, B] bind_fixed_proposal(
   registration : CapabilityRegistration,
-  request : FixedComputeRequest,
-  payload : T,
+  request : R,
   work_slots : Int32,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : QueryQuantities,
   max_entries : Int32,
-  numeric_reductions~ : Array[NumericReductionSupport] = [],
-) -> Result[PreparedCompute[T], FixedComputeIssue] {
+  numeric_reductions : Array[NumericReductionSupport],
+  prepare : (R, @cost.DurationEstimate, Array[NumericReductionSupport]) -> B,
+) -> Result[B, FixedComputeIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
   }
@@ -66,18 +65,91 @@ pub fn[T] bind_compute_candidate(
       max_entries - reductions.length(),
     ) {
     Err(issue) => Err(Cost(issue))
-    Ok(duration) =>
-      Ok({
-        candidate: {
-          request,
-          registration,
-          duration,
-          quantities,
-          numeric_reductions: reductions,
-        },
-        payload,
-      })
+    Ok(duration) => Ok(prepare(request, duration, reductions))
   }
+}
+
+///|
+// Use the existing accessors for each opaque candidate. No second candidate
+// array is materialized and the chosen value retains its original identity.
+fn[R, C, S] choose_fixed_proposal(
+  registry : CapabilityRegistry,
+  request : R,
+  candidates : Array[C],
+  host_priority : Array[Int32]?,
+  max_entries : Int32,
+  request_of : (C) -> R,
+  registration_of : (C) -> CapabilityRegistration,
+  duration_of : (C) -> @cost.DurationEstimate,
+  empty : S,
+  deferred : S,
+  propose : (C, @cost.CostChoice) -> S,
+) -> Result[S, FixedComputeIssue] {
+  if max_entries < 0 {
+    return Err(InvalidLimits)
+  }
+  if candidates.length() > max_entries {
+    return Err(PlanningLimit)
+  }
+  let durations = []
+  for i, candidate in candidates {
+    if !physical_equal(request_of(candidate), request) {
+      return Err(ForeignRequest(i))
+    }
+    if !capability_registration_matches(registration_of(candidate), registry) {
+      return Err(ForeignCapability(i))
+    }
+    durations.push(duration_of(candidate))
+  }
+  @cost.choose_serial(
+    durations,
+    host_priority,
+    max_entries - candidates.length(),
+  )
+  .map_err(issue => FixedComputeIssue::Cost(issue))
+  .map(reason => {
+    match reason {
+      NoCandidates => empty
+      Deferred => deferred
+      EstimatedFastest(index, _) | HostPreferred(index) =>
+        propose(candidates[index], reason)
+    }
+  })
+}
+
+///|
+/// Connector-author SDK: binds a typed private payload after common registration
+/// and cost checks. This creates a proposal only, not start permission or output
+/// evidence. The realization must still validate its payload against the request.
+pub fn[T] bind_compute_candidate(
+  registration : CapabilityRegistration,
+  request : FixedComputeRequest,
+  payload : T,
+  work_slots : Int32,
+  estimates : Array[@cost.SerialEstimateLine],
+  quantities : QueryQuantities,
+  max_entries : Int32,
+  numeric_reductions~ : Array[NumericReductionSupport] = [],
+) -> Result[PreparedCompute[T], FixedComputeIssue] {
+  bind_fixed_proposal(
+    registration,
+    request,
+    work_slots,
+    estimates,
+    quantities,
+    max_entries,
+    numeric_reductions,
+    (request, duration, numeric_reductions) => {
+      candidate: {
+        request,
+        registration,
+        duration,
+        quantities,
+        numeric_reductions,
+      },
+      payload,
+    },
+  )
 }
 
 ///|
@@ -125,36 +197,21 @@ pub fn choose_fixed_compute_candidate(
   host_priority : Array[Int32]?,
   max_entries : Int32,
 ) -> Result[FixedComputeSelection, FixedComputeIssue] {
-  if max_entries < 0 {
-    return Err(InvalidLimits)
-  }
-  if candidates.length() > max_entries {
-    return Err(PlanningLimit)
-  }
-  let durations = []
-  for i, candidate in candidates {
-    if !physical_equal(candidate.request, request) {
-      return Err(ForeignRequest(i))
-    }
-    if !capability_registration_matches(candidate.registration, registry) {
-      return Err(ForeignCapability(i))
-    }
-    durations.push(candidate.duration)
-  }
-  @cost.choose_serial(
-    durations,
+  choose_fixed_proposal(
+    registry,
+    request,
+    candidates,
     host_priority,
-    max_entries - candidates.length(),
+    max_entries,
+    fixed_compute_candidate_request,
+    fixed_compute_candidate_registration,
+    fixed_compute_candidate_duration,
+    FixedComputeSelection::NoCandidates,
+    FixedComputeSelection::Deferred,
+    (candidate, reason) => {
+      FixedComputeSelection::Proposed({ candidate, reason, })
+    },
   )
-  .map_err(issue => FixedComputeIssue::Cost(issue))
-  .map(reason => {
-    match reason {
-      NoCandidates => NoCandidates
-      Deferred => Deferred
-      EstimatedFastest(index, _) | HostPreferred(index) =>
-        Proposed({ candidate: candidates[index], reason, })
-    }
-  })
 }
 
 ///|

@@ -64,44 +64,25 @@ pub fn[T, P] bind_managed_compute_candidate(
   max_entries : Int32,
   numeric_reductions~ : Array[NumericReductionSupport] = [],
 ) -> Result[PreparedManagedCompute[T, P], FixedComputeIssue] {
-  if max_entries < 0 {
-    return Err(InvalidLimits)
-  }
-  if !registration.owner.live {
-    return Err(CapabilityClosed)
-  }
-  if !registration.description.fixed_compute {
-    return Err(ComputeUnsupported)
-  }
-  if !valid_quantity(quantities.transfer_bytes) ||
-    !valid_quantity(quantities.retained_bytes) ||
-    !valid_quantity(quantities.money_units) {
-    return Err(NegativeQuantity)
-  }
-  let reductions = match
-    checked_numeric_reduction_supports(numeric_reductions, max_entries) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    @cost.assess_serial(
-      work_slots,
-      estimates,
-      max_entries - reductions.length(),
-    ) {
-    Err(issue) => Err(Cost(issue))
-    Ok(duration) =>
-      Ok({
-        candidate: {
-          request,
-          registration,
-          duration,
-          quantities,
-          numeric_reductions: reductions,
-        },
-        payload,
-      })
-  }
+  bind_fixed_proposal(
+    registration,
+    request,
+    work_slots,
+    estimates,
+    quantities,
+    max_entries,
+    numeric_reductions,
+    (request, duration, numeric_reductions) => {
+      candidate: {
+        request,
+        registration,
+        duration,
+        quantities,
+        numeric_reductions,
+      },
+      payload,
+    },
+  )
 }
 
 ///|
@@ -159,36 +140,21 @@ pub fn[T] choose_managed_fixed_compute_candidate(
   host_priority : Array[Int32]?,
   max_entries : Int32,
 ) -> Result[ManagedFixedComputeSelection[T], FixedComputeIssue] {
-  if max_entries < 0 {
-    return Err(InvalidLimits)
-  }
-  if candidates.length() > max_entries {
-    return Err(PlanningLimit)
-  }
-  let durations = []
-  for i, candidate in candidates {
-    if !physical_equal(candidate.request, request) {
-      return Err(ForeignRequest(i))
-    }
-    if !capability_registration_matches(candidate.registration, registry) {
-      return Err(ForeignCapability(i))
-    }
-    durations.push(candidate.duration)
-  }
-  @cost.choose_serial(
-    durations,
+  choose_fixed_proposal(
+    registry,
+    request,
+    candidates,
     host_priority,
-    max_entries - candidates.length(),
+    max_entries,
+    managed_fixed_compute_candidate_request,
+    managed_fixed_compute_candidate_registration,
+    managed_fixed_compute_candidate_duration,
+    ManagedFixedComputeSelection::NoCandidates,
+    ManagedFixedComputeSelection::Deferred,
+    (candidate, reason) => {
+      ManagedFixedComputeSelection::Proposed({ candidate, reason, })
+    },
   )
-  .map_err(issue => FixedComputeIssue::Cost(issue))
-  .map(reason => {
-    match reason {
-      NoCandidates => NoCandidates
-      Deferred => Deferred
-      EstimatedFastest(index, _) | HostPreferred(index) =>
-        Proposed({ candidate: candidates[index], reason, })
-    }
-  })
 }
 
 ///|
