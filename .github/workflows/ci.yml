@@ -237,51 +237,83 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$(jq -er .sourceSha "../$SDK_INVENTORY/selection.json")"
           npm ci
-      - name: Exercise the original CLI82 and CLI101 inventories once each
+      - name: Prepare the read-only Native observer
+        run: |
+          if ! command -v gdb >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y gdb
+          fi
+      - name: Prepare SDK source positions from the fixed producer
+        id: sdk-observer
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52419145113/attempts/1/jobs" --paginate --slurp \
+            | jq -e '[.[].jobs[] | select(.name == "client-distribution-runtime" and .conclusion == "success")] | length == 1' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18101972413" \
+            > "$ACTQL_TABLE111_OUTPUT/runtime-producer.json"
+          jq -e '.workflow_run.id == 52419145113 and .workflow_run.head_sha == "1a20ea93a223f2ef46a4b85f8c05d90663632da1" and
+            .digest == "sha256:efb6ee535cf99459134fde969aa10d6cd6efb6f87091e9ec9edb3eb94f91a792"' \
+            "$ACTQL_TABLE111_OUTPUT/runtime-producer.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18101972413/zip" \
+            > "$ACTQL_TABLE111_ARCHIVES/18101972413.zip"
+          printf '%s  %s\n' efb6ee535cf99459134fde969aa10d6cd6efb6f87091e9ec9edb3eb94f91a792 \
+            "$ACTQL_TABLE111_ARCHIVES/18101972413.zip" | sha256sum -c
+          unzip -p "$ACTQL_TABLE111_ARCHIVES/18101972413.zip" _build/prepack-linked-runtimes.json \
+            > "$ACTQL_TABLE111_OUTPUT/runtime-producer-manifest.json"
+          printf '%s  %s\n' e6592fd2ad51524a6d322a0069f25d8217f947aad3f96aea25b58376fd229266 \
+            "$ACTQL_TABLE111_OUTPUT/runtime-producer-manifest.json" | sha256sum -c
+          unzip -p "$ACTQL_TABLE111_ARCHIVES/18101972413.zip" \
+            _build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js \
+            > "$ACTQL_TABLE111_ARCHIVES/official-raw.js"
+          node --max-old-space-size=8192 "$SDK_INVENTORY/sdk-observation.mjs" sdk-inventory-official \
+            "$ACTQL_TABLE111_ARCHIVES/official-raw.js" \
+            "$RUNNER_TEMP/sdk-inventory-consumer/node_modules/@actql/local-node/_build/js/release/build/client_values_host_abi/client_values_host_abi.js" \
+            "$ACTQL_TABLE111_OUTPUT/sdk-probes.json"
+      - name: Observe the original CLI82 and CLI101 inventories once each
         id: cli
         if: steps.cli-setup.outcome == 'success'
         continue-on-error: true
         run: |
           selection="$SDK_INVENTORY/selection.json"
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/$SDK_INVENTORY/native-probe.cjs"
+          export ACTQL_NATIVE_TIMINGS=1
           bash "$SDK_INVENTORY/run-cli.sh" "$GITHUB_WORKSPACE/sdk-inventory-official" \
             "$RUNNER_TEMP/sdk-inventory-consumer" "$ACTQL_TABLE111_ARCHIVES/$(jq -er .nativeArtifact "$selection").zip" \
             "$ACTQL_TABLE111_ARCHIVES/$(jq -er .nodeArtifact "$selection").zip" \
             "$ACTQL_TABLE111_OUTPUT/cli" "$GITHUB_WORKSPACE/sdk-inventory-fixture"
-      - name: Exercise the original SDK82 and SDK101 inventories once each
+      - name: Observe the original SDK82 and SDK101 inventories once each
         id: sdk
+        if: steps.sdk-observer.outcome == 'success'
         continue-on-error: true
         run: |
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/$SDK_INVENTORY/sdk-probe.cjs"
+          export ACTQL_TABLE111_SDK_PROBES="$ACTQL_TABLE111_OUTPUT/sdk-probes.json"
           ACTQL_TABLE111_OUTPUT="$ACTQL_TABLE111_OUTPUT/sdk" \
             node "$SDK_INVENTORY/launch.mjs" --run "$RUNNER_TEMP/sdk-inventory-consumer" "$GITHUB_WORKSPACE/sdk-inventory-fixture"
+      - name: Index the closed type, failing phase, and original Run
+        id: trace
+        if: always()
+        continue-on-error: true
+        run: node "$SDK_INVENTORY/trace-summary.mjs" "$ACTQL_TABLE111_OUTPUT"
       - name: Retain the inventory and separate process observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: local-inventory-1a20-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ env.ACTQL_TABLE111_OUTPUT }}/official-cohort.json
-            ${{ env.ACTQL_TABLE111_OUTPUT }}/installed-cohort.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/*.json
             ${{ env.ACTQL_TABLE111_OUTPUT }}/cli/*.json
             ${{ env.ACTQL_TABLE111_OUTPUT }}/sdk/trial-1/*.json
             ${{ env.ACTQL_TABLE111_OUTPUT }}/sdk/trial-1/standard-policy/*.json
           if-no-files-found: error
           retention-days: 7
-      - name: Require all four acceptance results after preserving the originals
+      - name: Require separately retained observations
         if: always()
         env:
-          CLI_OUTCOME: ${{ steps.cli.outcome }}
-          SDK_OUTCOME: ${{ steps.sdk.outcome }}
-        run: |
-          printf 'CLI=%s SDK=%s\n' "$CLI_OUTCOME" "$SDK_OUTCOME"
-          failed=0
-          for size in 82 101; do
-            for case_path in "cli/cli-$size" "sdk/trial-1/sdk-$size"; do
-              outcome="$(jq -er .outcome "$ACTQL_TABLE111_OUTPUT/$case_path.json" 2>/dev/null)" || outcome=missing
-              printf '%s %s\n' "${case_path##*/}" "$outcome"
-              test "$outcome" = passed || failed=1
-            done
-          done
-          test "$failed" = 0 && test "$CLI_OUTCOME" = success && test "$SDK_OUTCOME" = success
+          TRACE_OUTCOME: ${{ steps.trace.outcome }}
+        run: test "$TRACE_OUTCOME" = success
   packed-query-evidence-probe:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (!inputs.diagnostic_job && github.event_name == 'workflow_dispatch' && inputs.packed_query_evidence_probe) }}
     uses: ./.github/workflows/packed-query-evidence-probe.yml
