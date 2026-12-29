@@ -179,9 +179,6 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
     first.matches_model_work_before_store(business.model_work) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let site = self.site.map(site => {
-    (site, () => !self.original.closing && !self.original.closed)
-  })
   self.original.with_business_request(self.capture, () => {
     match
       selected.adopt_work(
@@ -195,7 +192,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         work => business.effect_model = Some(work),
         () => business.request_body = None,
         model_work=business.model_work,
-        site~,
+        live=() => !self.original.closing && !self.original.closed,
       ) {
       Ok((_, run)) => business.request_run = Some(run)
       Err(Plan(issue)) => {

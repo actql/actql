@@ -155,6 +155,7 @@ fn finite_policy_accept_effect(
       retention,
       observed_at,
       now,
+      project_source_selection=None,
       source_free=true,
     ) {
     Ok(result) => result

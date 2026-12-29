@@ -179,6 +179,7 @@ fn NativeLocalSiteInventory::checked_view(
 
 ///|
 priv struct NativeLocalInputCatalog {
+  project_selection : String?
   files : NativeLocalDeclaredFileSources?
   declared : NativeLocalSiteInventory?
   project : NativeLocalSiteInventory?
@@ -361,6 +362,7 @@ fn native_local_declared_request_readers(
     catalog: {
       files: file_sources,
       declared: file_sources.bind(files => files.declared_inventory()),
+      project_selection: None,
       project: site.bind(port => combine_native_local_site_sources([port])),
       site: None,
       adopted: None,
@@ -1557,6 +1559,7 @@ fn NativeLocalFileRun::input_catalog(
   {
     files,
     declared: files.bind(source => source.declared_inventory()),
+    project_selection: self.project_file_selection,
     project: self.project_site,
     site,
     adopted,

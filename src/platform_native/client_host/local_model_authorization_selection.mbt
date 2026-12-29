@@ -253,7 +253,7 @@ pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_orig
   .bind(selected => {
     self.model_submission_approval_in_original_read(
       environment,
-      selected.effect_origin(),
+      selected.effect_origin(inputs.project_selection),
     )
   })
 }
@@ -323,7 +323,13 @@ fn NativeLocalJournalCapture::model_submission_approval_in_original_read(
 ///|
 /// A Project row does not select an installed operator document. Only an
 /// original Project policy can supply the independent Project selection.
-fn ModelApprovalSelection::effect_origin(self : Self) -> ModelApprovalOrigin {
+fn ModelApprovalSelection::effect_origin(
+  self : Self,
+  project : String?,
+) -> ModelApprovalOrigin {
+  if project is Some(cid) {
+    return ProjectModelSelection(cid)
+  }
   match self {
     NoInput => WithoutInstallation
     Selected(_, _) | MissingOriginal => InstalledSelection(self)
@@ -451,9 +457,7 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
     }
     // A selected Project extends the registered submission Environment.
     // The adopted SDK checker already supplies the registered original.
-    environment
-    .bind(prepare_environment)
-    .bind(environment => {
+    environment.bind(environment => {
       self
       .prepare_selected_project_file_check(
         selection,
@@ -465,13 +469,15 @@ fn NativeLocalJournalCapture::project_file_model_recovery_approval_in_original_r
         guard project is Some((environment, _, _)) else {
           return Err(ModelAuthorizationSourceBindingRequired)
         }
-        self.model_approval_on_selected_configuration(
-          settings,
-          original,
-          environment,
-          None,
-          project=Some(selection),
-        )
+        prepare_environment(environment).bind(checked => {
+          self.model_approval_on_selected_configuration(
+            settings,
+            original,
+            checked,
+            None,
+            project=Some(selection),
+          )
+        })
       })
     })
   })

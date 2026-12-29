@@ -589,6 +589,7 @@ fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
   submission : NativeLocalFileEffectSubmission,
   max_bytes : Int32,
   open_store : () -> (NativeLocalStoreOperation, @publication_store.Store) raise Error,
+  project_source_selection~ : String?,
   registered_plan~ : @local.ClientInstalledEffectManagedPlan? = None,
 ) -> (
   NativeClientSubmittedIntentRecord,
@@ -604,6 +605,7 @@ fn NativeLocalEffectCompilation::accept_file_work_in_original_read(
       installation.retention,
       submission.issued_at,
       submission.now,
+      project_source_selection~,
       registered_plan~,
     ) {
     Ok(Ok(value)) => value
@@ -818,6 +820,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     submission,
     record_bytes,
     ports.open_store,
+    project_source_selection=self.acquisition.project_selection,
     registered_plan=registered.map(_ => self._retained_plan),
   )
   let https_write = policy.configured_https_write().map(pair => pair.1)
@@ -1301,6 +1304,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     submission,
     max_bytes,
     ports.open_store,
+    project_source_selection=self.acquisition.project_selection,
     registered_plan=registered.map(_ => self._retained_plan),
   )
   let current = () => self.initial_effect_current(ports)

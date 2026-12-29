@@ -688,6 +688,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
   retention : @publication.PublicationContract,
   issued_at : String,
   now : Double,
+  project_source_selection~ : String?,
   registered_plan~ : @local.ClientInstalledEffectManagedPlan? = None,
 ) -> Result[
   Result[
@@ -708,6 +709,7 @@ pub fn NativeLocalEffectCompilation::accept_in_original_read(
     retention,
     issued_at,
     now,
+    project_source_selection~,
     source_free=registered_plan
       .map(plan => {
         self.is_source_free_file_values(plan) ||
@@ -741,6 +743,7 @@ fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(
   retention : @publication.PublicationContract,
   issued_at : String,
   now : Double,
+  project_source_selection~ : String?,
   source_free~ : Bool = false,
   model_result_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[
@@ -752,7 +755,12 @@ fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_read(
 ] {
   let original = match
     binding.issued_policy_original(
-      reference, request, definition, retention, issued_at,
+      reference,
+      request,
+      definition,
+      retention,
+      issued_at,
+      project_source_selection~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))

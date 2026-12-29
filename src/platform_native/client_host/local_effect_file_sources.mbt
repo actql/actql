@@ -259,6 +259,8 @@ priv enum NativeRegisteredEffectInput {
 /// The original checked inputs, selected before Model or Effect preparation.
 /// Both capture and cold recovery consume the same installed View selection.
 pub struct NativeRegisteredEffectInputs {
+  priv project_selection : String?
+  priv sites : NativeLocalSiteInventory?
   priv prepared : @host.PreparedClientEffectComputation
   priv protocols : (String, String)?
   priv direct : @host.ClientDirectAcquisitionOccurrences?
@@ -339,17 +341,46 @@ pub fn select_native_local_registered_effect_inputs(
     return Err(ForeignOriginal)
   }
   if @host.client_direct_acquisition_occurrence_count(direct) == 0 {
-    return Ok({ prepared, protocols: None, direct: None, ordered: [], })
+    return Ok({
+      prepared,
+      protocols: None,
+      direct: None,
+      ordered: [],
+      project_selection: None,
+      sites: None,
+    })
   }
   guard query_contracts is Some(bodies) else { return Err(Unsupported) }
   readers
   .registered_effect_rows(direct, bodies, contracts)
   .map(ordered => {
-    prepared,
-    protocols: Some(bodies),
-    direct: Some(direct),
-    ordered,
+    let (project_selection, sites) = readers.catalog.effect_sites(ordered)
+    {
+      project_selection,
+      sites,
+      prepared,
+      protocols: Some(bodies),
+      direct: Some(direct),
+      ordered,
+    }
   })
+}
+
+///|
+/// Only a resolved Project row has no operator input position. A directory
+/// merely present in the installation must not bind unrelated Effects.
+fn NativeLocalInputCatalog::effect_sites(
+  self : Self,
+  ordered : Array[(NativeRegisteredEffectInput, ModelApprovalSelection)],
+) -> (String?, NativeLocalSiteInventory?) {
+  if ordered.any(input => input is (SiteRows(_), NoInput)) {
+    (
+      self.project_selection,
+      join_native_local_site_sources(self.project, self.site),
+    )
+  } else {
+    (None, self.site)
+  }
 }
 
 ///|
@@ -489,14 +520,19 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
   model_work~ : Array[NativeClientMockModelWork] = [],
-  site~ : (NativeLocalSiteInventory, () -> Bool)? = None,
+  live~ : () -> Bool,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
 ] {
   self
   .prepare_registered_file_effect_plan(
-    first, inputs, contracts, assets, model_work, site,
+    first,
+    inputs,
+    contracts,
+    assets,
+    model_work,
+    inputs.sites.map(ports => (ports, live)),
   )
   .bind(selected => {
     first.adopt_effect_work_in_original_read(
@@ -508,6 +544,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
       work => {
         work.acquisition.catalog_queries.append(selected.catalog)
         work.acquisition.registered_site = selected.site
+        work.acquisition.project_selection = inputs.project_selection
         work.store_content = selected.content
         retain(work)
       },
@@ -691,6 +728,8 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   http_sizing : NativeSavedCreateTransportSizing?,
   contracts : @local.ClientInstalledSequenceContracts,
   model : NativeClientMockModelWork,
+  project_files~ : NativeLocalProjectFiles?,
+  project_workspace~ : Int64 = 0L,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
 ) -> Result[
   NativeRegisteredModelEffectSelection,
@@ -712,8 +751,13 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   .bind(plan => {
     guard plan is Some(plan) else { return Err(ResumeEffectUnsupported) }
     let inputs = if native_effect_has_no_source_acquisitions(materials.prepared) {
+      guard saved.project_source_selection is None else {
+        return Err(ResumeEffectConfiguration)
+      }
       {
         prepared: materials.prepared,
+        project_selection: None,
+        sites: None,
         protocols: None,
         direct: None,
         ordered: [],
@@ -725,27 +769,34 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
         policy.scope == @host.client_request_authority_scope_cid(saved.request) else {
         return Err(ResumeEffectConfiguration)
       }
+      let expected = saved.project_source_selection
       let context = match
         self.adopted_sdk_source_in_original_read(site_material=true) {
         Ok(Some(context)) => context
+        Ok(None) if expected is Some(_) =>
+          match self.request_environment_without_installed_source(policy) {
+            Ok(context) => context
+            Err(issue) => return Err(ResumeEffectJournal(issue))
+          }
         Ok(None) => return Err(ResumeEffectUnsupported)
         Err(issue) => return Err(ResumeEffectJournal(issue))
       }
-      guard context.source is Some(installed) else {
-        return Err(ResumeEffectUnsupported)
-      }
-      let files = match
-        file.prepare_installed_declarations(
-          self,
-          installed,
-          principal,
-          (retained, working) => {
-            self.fund_saved_result_read_metadata(retained, working)
-          },
-          effect_runtime=Some(runtime),
-        ) {
-        Ok(files) => files
-        Err(_) => return Err(ResumeEffectConfiguration)
+      let files = if context.source is Some(installed) {
+        match
+          file.prepare_installed_declarations(
+            self,
+            installed,
+            principal,
+            (retained, working) => {
+              self.fund_saved_result_read_metadata(retained, working)
+            },
+            effect_runtime=Some(runtime),
+          ) {
+          Ok(files) => files
+          Err(_) => return Err(ResumeEffectConfiguration)
+        }
+      } else {
+        None
       }
       let checked = match
         self.registered_effect_request_environment_in_original_read(
@@ -756,6 +807,25 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
           (checked, effects)
         Ok(_) => return Err(ResumeEffectConfiguration)
         Err(issue) => return Err(ResumeEffectJournal(issue))
+      }
+      match
+        file.restore_model_project_in_original_read(
+          self,
+          expected,
+          context.source,
+          files,
+          principal,
+          policy.scope,
+          project_files,
+          project_workspace,
+          () => Ok(checked.0.environment),
+        ) {
+        Ok(_) => ()
+        Err(
+          WholeModelAdoption(issue)
+          | WholeModelFile(RecoveredFilePreparation(Authority(issue))),
+        ) => return Err(ResumeEffectJournal(issue))
+        Err(_) => return Err(ResumeEffectConfiguration)
       }
       let http = match
         self.prepare_shared_http_sources_in_original_read(
@@ -794,7 +864,14 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       }
       // The signed target is validated by the registered plan. Only the
       // ordered inputs of this Work participate in its source selection.
-      match self.effect_input_positions(selected, Some(installed)) {
+      if verify_recovered_project_selection(
+          expected,
+          selected.project_selection,
+        )
+        is Err(_) {
+        return Err(ResumeEffectConfiguration)
+      }
+      match self.effect_input_positions(selected, context.source) {
         Err(ModelAuthorizationAdoption(issue)) =>
           return Err(ResumeEffectJournal(issue))
         Err(ModelAuthorizationOriginalChanged) =>
@@ -943,6 +1020,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
 
 ///|
 pub struct NativeLocalFileEffectSources {
+  priv mut project_selection : String?
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   catalog_queries : Array[NativeLocalEffectBorrowedQuery]
   catalog_captures : Array[
@@ -963,6 +1041,7 @@ pub struct NativeLocalFileEffectSources {
 ///|
 pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
   {
+    project_selection: None,
     registered_site: None,
     catalog_queries: [],
     catalog_captures: [],

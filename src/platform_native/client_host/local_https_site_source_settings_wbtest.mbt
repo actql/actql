@@ -649,6 +649,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   )
   assert_true(
     NativeLocalInputCatalog::{
+      project_selection: None,
       files: None,
       declared: None,
       project: None,
@@ -712,12 +713,36 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     Ok(rows[slot].1)
   }).unwrap()
   let standalone = { ..settings, source_file: None, source_configurations: [], }
-  for position in [submitted, effect] {
+  for catalog in [shadowed, request.input_catalog(None, None, None)] {
+    let (saved, ports) = catalog.effect_sites(rows)
+    assert_eq(saved, Some(project_cid))
+    assert_true(ports is Some(_))
     assert_true(
-      position.effect_origin().checked(standalone) is Ok(WithoutInstallation),
+      verify_recovered_project_selection(Some(project_cid), saved) is Ok(_),
     )
     assert_true(
-      position.effect_origin().checked(settings)
+      verify_recovered_project_selection(Some("different"), saved)
+      is Err(WholeModelFile(RecoveredFileSelection)),
+    )
+    assert_true(
+      verify_recovered_project_selection(saved, catalog.effect_sites([]).0)
+      is Err(WholeModelFile(RecoveredFileSelection)),
+    )
+    for binding in [submitted, effect] {
+      guard binding.effect_origin(saved).checked(settings)
+        is Ok(ProjectModelSelection(cid)) else {
+        fail("lost selected Project")
+      }
+      assert_eq(cid, project_cid)
+    }
+  }
+  for position in [submitted, effect] {
+    assert_true(
+      position.effect_origin(None).checked(standalone)
+      is Ok(WithoutInstallation),
+    )
+    assert_true(
+      position.effect_origin(None).checked(settings)
       is Err(ModelAuthorizationSourceBindingRequired),
     )
   }
@@ -786,7 +811,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     for input in [start.approval, restored.approval, effect] {
       assert_true(input is Selected(1, _))
       assert_true(
-        input.effect_origin().checked(settings)
+        input.effect_origin(None).checked(settings)
         is Ok(InstalledSelection(Selected(1, _))),
       )
       let (name, body) = sources

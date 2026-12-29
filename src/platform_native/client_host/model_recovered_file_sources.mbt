@@ -203,6 +203,60 @@ fn NativeLocalJournalCapture::adopted_model_source_in_original_read(
 }
 
 ///|
+/// Recreate descriptions and reader capabilities only. Both kinds of Work
+/// consume the saved captures, never a new directory listing.
+fn NativeLocalFileRun::restore_model_project_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  expected : String?,
+  installed : NativeLocalInstalledSources?,
+  files : NativeLocalDeclaredFileSources?,
+  principal : String,
+  scope : String,
+  project_files : NativeLocalProjectFiles?,
+  project_workspace : Int64,
+  base_environment : () -> Result[
+    @checked.CheckEnvironment,
+    NativeLocalAdoptionIssue,
+  ],
+) -> Result[Unit, NativeInstalledWholeModelResumeIssue] {
+  // A saved Project extends the same declared Environment as submission.
+  if expected is Some(cid) {
+    guard project_files is Some(open_directory) &&
+      installed
+      .map(sources => sources.allows_project_directory())
+      .unwrap_or(true) else {
+      return Err(WholeModelFile(RecoveredFileSelection))
+    }
+    let base = match base_environment() {
+      Ok(value) => value
+      Err(issue) => return Err(WholeModelAdoption(issue))
+    }
+    let prepared = match files {
+      Some(declared) => declared.prepare_check_environment(base)
+      None => Ok(base)
+    }
+    match
+      prepared.bind(environment => {
+        self.prepare_project_directory(
+          journal,
+          environment,
+          principal,
+          scope,
+          open_directory,
+          physical_workspace=project_workspace,
+          expected_selection=Some(cid),
+        )
+      }) {
+      Ok(Some(_)) => ()
+      Ok(None) => return Err(WholeModelFile(RecoveredFileSelection))
+      Err(issue) => return Err(WholeModelFile(RecoveredFilePreparation(issue)))
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Restore the held Whole File inputs under the selected Model owner. Keep the
 /// managed owner before returning the Business scope even if that return fails.
 pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
@@ -248,38 +302,20 @@ pub fn[Input] NativeLocalFileRun::admit_installed_whole_model_resume(
   } else {
     None
   }
-  // A saved Project extends the same declared Environment as submission.
-  if expected is Some(cid) {
-    guard project_files is Some(open_directory) &&
-      installed
-      .map(sources => sources.allows_project_directory())
-      .unwrap_or(true) else {
-      return Err(WholeModelFile(RecoveredFileSelection))
-    }
-    let base = match journal.adopted_operator_environment_in_original_read() {
-      Ok(value) => value
-      Err(issue) => return Err(WholeModelAdoption(issue))
-    }
-    let prepared = match files {
-      Some(declared) => declared.prepare_check_environment(base)
-      None => Ok(base)
-    }
-    match
-      prepared.bind(environment => {
-        self.prepare_project_directory(
-          journal,
-          environment,
-          principal,
-          @host.client_request_authority_scope_cid(recovery.request),
-          open_directory,
-          physical_workspace=project_workspace,
-          expected_selection=Some(cid),
-        )
-      }) {
-      Ok(Some(_)) => ()
-      Ok(None) => return Err(WholeModelFile(RecoveredFileSelection))
-      Err(issue) => return Err(WholeModelFile(RecoveredFilePreparation(issue)))
-    }
+  match
+    self.restore_model_project_in_original_read(
+      journal,
+      expected,
+      installed,
+      files,
+      principal,
+      @host.client_request_authority_scope_cid(recovery.request),
+      project_files,
+      project_workspace,
+      () => journal.adopted_operator_environment_in_original_read(),
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let selected = self
     .input_catalog(

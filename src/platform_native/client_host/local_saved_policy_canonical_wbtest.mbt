@@ -642,6 +642,7 @@ test "Native canonical Saved preserves authorised Effect compiler evidence and f
             retention,
             issued_at,
             1002.0,
+            project_source_selection=None,
             source_free=true,
           )
           .unwrap()

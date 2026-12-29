@@ -504,44 +504,47 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
     if original is Some(context) {
       return Ok(context)
     }
-    let graph = self.graph_snapshot_store_selected()
-    if !policy.is_sdk_product() {
-      return self
-        .adopted_operator_environment_in_original_read(graph~)
-        .map(environment => {
-          source: None,
-          environment,
-          https_sites: None,
-          registered_effect: None,
-        })
-    }
-    guard self.opening is JournalAcquired(host) &&
-      physical_equal(host, policy.host) &&
-      host.packaged_runtime is Some(binding) else {
-      return Err(CustodyLost)
-    }
-    let environment_original = binding.installed_assets.0.environment
-    let descriptor = @json.parse(environment_original) catch {
-      _ => return Err(Encoding)
-    }
-    guard descriptor is Object(fields) &&
-      fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
-      @host.admit_local_relation_check_environment(
-        environment_original,
-        evidence,
-        graph~,
-        tea=true,
-      )
-      is Some(environment) else {
-      return Err(Encoding)
-    }
-    Ok({
-      source: None,
-      environment,
-      https_sites: None,
-      registered_effect: None,
-    })
+    self.request_environment_without_installed_source(policy)
   })
+}
+
+///|
+fn NativeLocalJournalCapture::request_environment_without_installed_source(
+  self : Self,
+  policy : NativeLocalRunPolicyBinding,
+) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue] {
+  let graph = self.graph_snapshot_store_selected()
+  if !policy.is_sdk_product() {
+    return self
+      .adopted_operator_environment_in_original_read(graph~)
+      .map(environment => {
+        source: None,
+        environment,
+        https_sites: None,
+        registered_effect: None,
+      })
+  }
+  guard self.opening is JournalAcquired(host) &&
+    physical_equal(host, policy.host) &&
+    host.packaged_runtime is Some(binding) else {
+    return Err(CustodyLost)
+  }
+  let environment_original = binding.installed_assets.0.environment
+  let descriptor = @json.parse(environment_original) catch {
+    _ => return Err(Encoding)
+  }
+  guard descriptor is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
+    @host.admit_local_relation_check_environment(
+      environment_original,
+      evidence,
+      graph~,
+      tea=true,
+    )
+    is Some(environment) else {
+    return Err(Encoding)
+  }
+  Ok({ source: None, environment, https_sites: None, registered_effect: None, })
 }
 
 ///|

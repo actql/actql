@@ -663,6 +663,8 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
       Some(native_registered_create_sizing()),
       request.contracts,
       model,
+      project_files=Some(open_native_project_directory),
+      project_workspace=native_project_directory_workspace(),
     )
     .map_err(issue => {
       match issue {

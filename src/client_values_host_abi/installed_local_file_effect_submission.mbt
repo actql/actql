@@ -308,7 +308,6 @@ async fn InstalledLocalSubmission::run_file_effect(
         )
       Err(_) => return Err(UnsupportedProfile)
     }
-    let site = effect_site.map(ports => (ports, () => self.connection.is_open()))
     let query_contracts = if registered_inputs is Some(_) ||
       source_inputs.is_empty() {
       None
@@ -352,7 +351,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 work => self.effect_work = Some(work),
                 () => self.body = None,
                 model_work=self.model.work,
-                site~,
+                live=() => self.connection.is_open(),
               )
             }
             (None, Some(files)) =>

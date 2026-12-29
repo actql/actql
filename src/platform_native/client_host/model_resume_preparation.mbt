@@ -1507,7 +1507,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
               prepared,
               file.input_catalog(files, sites, Some(sources)),
             ) {
-            Ok(value) => value.effect_origin()
+            Ok(value) => value.effect_origin(None)
             Err(issue) => return Err(issue)
           }
         } else {
