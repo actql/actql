@@ -1,0 +1,314 @@
+///|
+#cfg(target="js")
+fn open_conformance_journal(
+  path : String,
+  opening : NativeLocalAdoptionRootOpening,
+  root : @filesystem.Root,
+  connection : String,
+  resource : String,
+) -> (NativeLocalJournalCapture, () -> Unit, @checked.CheckEnvironment) raise {
+  let account =
+    $|{"version":"actql-execution-account-config/0.1","account_id":"operator","entries":[{"entry_id":"read","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["\{connection}"]},"resource":{"any_of":["files","\{resource}"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"submit","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["cli"]},"resource":{"any_of":["run"]},"operation":{"any_of":["submit"]},"exclusions":[]}]}
+  local_adoption_write(root, "account.json", @utf8.encode(account)).unwrap()
+  |> ignore
+  root.close().unwrap()
+  let wire = @host.client_local_product_assets().environment
+  guard @json.parse(wire) is Object(fields) &&
+    fields.get("evidence_bundle_cid") is Some(String(cid)) else {
+    fail("missing environment")
+  }
+  let base = @host.admit_client_check_environment(
+    wire,
+    cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let (journal, close) = open_fixed_account_test_journal(
+    path,
+    "account.json",
+    @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap(),
+    opening,
+    request_preparation=@local.client_local_preparation_initial_limits(
+      @local.client_local_resource_policy(),
+    ).unwrap(),
+  )
+  (journal, close, base)
+}
+
+///|
+#cfg(target="js")
+async fn check_installed_acquisition(
+  journal : NativeLocalJournalCapture,
+  site : NativeLocalSiteSources,
+  source : String,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  table : String,
+  nullable~ : Bool = true,
+  check_positive~ : () -> Unit raise = () => (),
+  check_short~ : (NativeClientSourceWorkIssue, NativeLocalSourceReadFailure?) -> Bool = (
+    issue,
+    _,
+  ) => issue is SiteReadFailure(FileReadLimit(TransferLimit)),
+) -> Unit {
+  let profile = (site.describe)(source).unwrap()
+  assert_true(
+    @rows.row_declaration_view(profile.declaration, source) is Some(_),
+  )
+  let duplicated = [
+    "{\"score\":\"4\"}", "{\"score\":\"4\"}", "{\"score\":\"-2\"}",
+  ]
+  let cases = [
+    ("SELECT score FROM " + table + " WHERE score >= -2", duplicated, false),
+    (
+      "SELECT id, score FROM " +
+      table +
+      " WHERE score IS NOT NULL ORDER BY score ASC, id ASC LIMIT 2",
+      ["{\"id\":\"2\",\"score\":\"-2\"}", "{\"id\":\"1\",\"score\":\"4\"}"],
+      true,
+    ),
+    ("SELECT score FROM " + table + " WHERE score < -2", [], false),
+    (
+      "SELECT score FROM " + table + " WHERE score IS NULL",
+      if nullable {
+        ["{\"score\":null}"]
+      } else {
+        []
+      },
+      false,
+    ),
+  ]
+  for index, item in cases {
+    let (sql, expected, ordered) = item
+    let rows = installed_acquisition_rows(
+      journal, site, environment, publication, sql, index,
+    ).unwrap()
+    if !ordered {
+      rows.sort()
+      expected.sort()
+    }
+    assert_eq(rows.length(), expected.length())
+    for i, row in rows {
+      assert_eq(@json.parse(row), @json.parse(expected[i]))
+    }
+  }
+  check_positive()
+  let sql = cases[0].0
+  let short = installed_acquisition_rows(
+    journal,
+    site,
+    environment,
+    publication,
+    sql,
+    cases.length(),
+    short=true,
+  )
+  assert_true(short is Err((issue, reason)) && check_short(issue, reason))
+  let cancelled = installed_acquisition_rows(
+    journal,
+    site,
+    environment,
+    publication,
+    sql,
+    cases.length() + 1,
+    cancel=true,
+  )
+  assert_true(cancelled is Err((NeedsOriginalReconciliation, None)))
+}
+
+///|
+#cfg(target="js")
+async fn installed_acquisition_rows(
+  journal : NativeLocalJournalCapture,
+  site : NativeLocalSiteSources,
+  environment : @checked.CheckEnvironment,
+  publication : @source_publication.PreparedPublishedQueryEnvironment,
+  sql : String,
+  index : Int32,
+  short~ : Bool = false,
+  cancel~ : Bool = false,
+) -> Result[
+  Array[String],
+  (NativeClientSourceWorkIssue, NativeLocalSourceReadFailure?),
+] {
+  let submitted =
+    $|{"kind":"aql","input":{"text":"\{sql}","format":"sql"},"parameters":null}
+  let intent = @host.prepare_client_submitted_intent(submitted, 65536, 8192, 64).unwrap()
+  let scope = journal
+    .with_original_read(_ => {
+      journal.authority_scope_cid_in_original_read("operator", "cli").unwrap()
+    })
+    .unwrap()
+  let policy = @local.client_local_resource_policy()
+  let limits = @local.client_local_preparation_initial_limits(policy).unwrap()
+  let limits = if short { { ..limits, transfer_bytes: 1L, } } else { limits }
+  let request = journal.original_resources.unwrap().host.prepare_local_request_scope(
+    intent,
+  )
+  let (physical, initial) = request
+    .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
+      bootstrap_retained: 1048576L,
+      bootstrap_execution: 1048576L,
+    })
+    .unwrap()
+  request.enter().unwrap()
+  let parent = @local.begin_backed_request_preparation(initial, intent, policy).unwrap()
+  let (preparation, holder) = prepare_native_client_submitted_request(
+    parent, intent, environment, publication,
+  ).unwrap()
+  guard native_client_submitted_preparation(preparation)
+    is Computation(prepared) else {
+    fail("expected a pure computation")
+  }
+  let schema = @host.issue_prepared_client_result_schema(prepared, 0, {
+    max_fields: 2,
+    max_bytes: 1000,
+    max_nodes: 32,
+    max_depth: 8,
+  }).unwrap()
+  guard @json.parse(@execution.relation_schema_wire(schema)) is Object(fields) &&
+    fields.get("score") is Some(Object(score)) else {
+    fail("missing result column")
+  }
+  assert_eq(score.get("type"), Some(Json::string("int64")))
+  let identity = @host.prepare_source_free_client_request_identity(
+    prepared,
+    scope,
+    "source-conformance-" + index.to_string(),
+  ).unwrap()
+  let contracts = native_values_work_test_installed_contracts()
+  let compilation = compile_native_local_request(
+    parent,
+    intent,
+    contracts,
+    @local.request_program_compilation_limits(parent, intent),
+  )
+  let compiled = @host.issue_client_local_compiled_run(
+    prepared,
+    compilation,
+    scope,
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = @host.issue_client_compiled_run_definition(
+    compiled,
+    "local",
+    "source-conformance-run-" + index.to_string(),
+    "1970-01-01T00:00:01.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let readers = native_local_declared_request_readers(None, Some(site))
+  let sources = prepare_native_local_file_request_module(
+    parent,
+    intent,
+    prepared,
+    identity,
+    readers,
+    contracts,
+    Some(
+      (
+        relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+      ),
+    ),
+    original_run=(identity, compiled, definition),
+  ).unwrap()
+  assert_true(sources is Query(_))
+  let owner = @local.begin_request_capture_managed_run(parent, identity).unwrap()
+  return_native_client_submitted_request_body(holder).unwrap() |> ignore
+  request.leave().unwrap()
+  let runtime = local_runtime_empty(None)
+  runtime.ready = true
+  let opened = journal.with_original_read(host => host).unwrap()
+  let previous = opened.packaged_runtime
+  opened.packaged_runtime = Some({
+    current: runtime,
+    installed_assets: (@host.client_local_product_assets(), contracts),
+    files: [],
+    pair: None,
+    principal: "operator",
+    connection: "cli",
+    scope,
+  })
+  defer {
+    opened.packaged_runtime = previous
+  }
+  let route = prepare_native_local_original_store_operation(
+    journal,
+    runtime,
+    PinnedJournal,
+    execution=physical,
+  ).unwrap()
+  let (entry, rows) = journal
+    .with_original_read_async(async fn(host) noraise {
+      route.activate().unwrap()
+      let record = host.journal
+        .bind_run(identity, prepared, compiled, definition, true)
+        .unwrap()
+      if cancel {
+        host.journal.accept_fixture_cancellation(record)
+      }
+      let entry = host
+        .prepare_original_managed_file_work_entry(
+          route,
+          "operator",
+          "cli",
+          identity,
+          prepared,
+          compiled,
+          definition,
+          owner,
+          sources,
+          None,
+        )
+        .unwrap()
+        .unwrap()
+      route.enter_business_from_original_read().unwrap()
+      let work = host.open_original_managed_relation_files_source_work(
+        route,
+        entry,
+        "original",
+        16,
+        100000,
+        () => "1970-01-01T00:00:01.002Z",
+      )
+      let rows = match work {
+        Ok(work) => {
+          let rows = work.execution.unwrap().rows().unwrap()
+          guard work.close() else { abort("file work pending") }
+          Ok(rows)
+        }
+        Err(failure) => {
+          guard failure.close() else { abort("source failure pending") }
+          Err(
+            (
+              failure.issue(),
+              failure.failed_acquisition.bind(original => original.failure),
+            ),
+          )
+        }
+      }
+      route.return_business_to_original_read().unwrap()
+      if cancel {
+        guard host.journal.lookup(identity, true) is Ok(Retained(saved)) &&
+          saved.cancellation_requested() &&
+          !saved.physical_start_claimed else {
+          abort("expected cancelled original before claim")
+        }
+      }
+      (entry, rows)
+    })
+    .unwrap()
+  request.enter().unwrap()
+  let mut managed = Some(owner)
+  close_original_local_values_request_payload(managed, Some(parent), () => {
+    managed = None
+  }).unwrap()
+  request.leave().unwrap()
+  route.close_checked().unwrap()
+  let file = NativeLocalFileRun::new()
+  file.entry = Some(entry)
+  file.close_request_scope(request, managed, () => managed = None).unwrap()
+  assert_true(file.entry is None)
+  runtime.close().unwrap()
+  rows
+}

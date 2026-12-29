@@ -875,3 +875,21 @@ async test "original RowRun settles sequential continuations before sending sibl
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   }
 }
+
+///|
+#cfg(target="js")
+test "HTTP Query rows keep smaller depth and leave physical limits intact" {
+  let ceiling = @row_source_host.query_row_page_max_depth
+  let page : @row_source_host.RowPageLimits = {
+    max_bytes: 4096,
+    max_nodes: 512,
+    max_depth: ceiling - 1,
+    max_rows: 4,
+  }
+  assert_true(installed_http_query_row_page(page) == page)
+  let envelope = { ..page, max_depth: ceiling + 1, }
+  assert_true(
+    installed_http_query_row_page(envelope) == { ..page, max_depth: ceiling, },
+  )
+  assert_eq(envelope.max_depth, ceiling + 1)
+}

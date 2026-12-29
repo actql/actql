@@ -110,11 +110,12 @@ fn open_fixed_account_test_journal(
   account : String,
   crypto : @crypto.Library,
   root_opening : NativeLocalAdoptionRootOpening,
+  request_preparation? : @resources.LedgerLimits,
   configuration_files~ : Array[String] = [],
   journal_open~ : NativeLocalJournalOpen = @local_journal.open_host_journal,
   signing_policy~ : @host.ClientLocalSigningBootstrapPolicy? = None,
 ) -> (NativeLocalJournalCapture, () -> Unit) {
-  let scoped = open_fixed_test_read_resources()
+  let scoped = open_fixed_test_read_resources(request_preparation?)
   let (arena_host, read, resources) = scoped.originals().unwrap()
   let adoption = prepare_local_existing_adoption_capture(
     {

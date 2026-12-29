@@ -337,7 +337,7 @@ fn prepare_row_acquisition_owned(
         page.max_bytes > 0 &&
         page.max_nodes > 0 &&
         page.max_nodes <= page.max_bytes &&
-        page.max_depth <= 32 else {
+        page.max_depth <= query_row_page_max_depth else {
         return Err(Source(InvalidPage))
       }
       query_rows.to_int64()
@@ -742,6 +742,11 @@ fn row_query_document_page_limits(
 }
 
 ///|
+/// Depth of the decoded rows accepted by a direct Query, independent of
+/// the provider's response envelope.
+pub let query_row_page_max_depth : Int32 = 32
+
+///|
 /// Open admission for the attempt's pages.
 pub fn begin_row_run(
   run : RowRun,
@@ -755,7 +760,7 @@ pub fn begin_row_run(
     {
       max_bytes: max_page_bytes,
       max_nodes: 400000,
-      max_depth: 32,
+      max_depth: query_row_page_max_depth,
       max_rows: max_page_rows,
     },
     max_capture_rows,
@@ -799,7 +804,7 @@ pub fn begin_row_run_with_page_limits(
     Some(page) => page == page_limits && max_capture_rows == page.max_rows
     None => page_limits.max_nodes <= 400000
   }
-  if !page_selected || page_limits.max_depth > 32 {
+  if !page_selected || page_limits.max_depth > query_row_page_max_depth {
     abort_row_attempt(attempt)
     return Err(Source(InvalidPage))
   }

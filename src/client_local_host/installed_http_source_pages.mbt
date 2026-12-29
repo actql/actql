@@ -765,6 +765,21 @@ pub(all) struct InstalledHttpFileListingReceiver {
 }
 
 ///|
+/// Only projected Query rows are subject to this bound. The HTTP decoder
+/// and Whole input keep their original limits.
+fn installed_http_query_row_page(
+  page : @row_source_host.RowPageLimits,
+) -> @row_source_host.RowPageLimits {
+  {
+    ..page,
+    max_depth: Int32::min(
+      page.max_depth,
+      @row_source_host.query_row_page_max_depth,
+    ),
+  }
+}
+
+///|
 /// The caller retains the original Read for cleanup on either outcome.
 /// Both shapes admit the same response loop and bounded residual capture.
 pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
@@ -818,10 +833,14 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
     Some(listing) => Some(listing.issuer)
     None => reference_issuer
   }
+  let row_page = match selected {
+    OriginalQueryRead(_) => installed_http_query_row_page(bounds.page)
+    _ => bounds.page
+  }
   let responses = match
     @row_source_host.begin_row_run_with_page_limits(
       run,
-      bounds.page,
+      row_page,
       bounds.max_rows,
       reference_issuer=issuer,
     )
