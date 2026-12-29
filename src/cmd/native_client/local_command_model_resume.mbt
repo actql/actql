@@ -622,7 +622,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
   assets : @run_host.ClientLocalProductAssets,
   saved : @run_host.ClientModelResumePreparationOriginal,
   materials : @run_host.ClientEffectRunMaterials,
-  model : @local_host.NativeClientMockModelWork,
+  model : @local_host.NativeEffectModelResume,
 ) -> (async () -> String? raise ClientStop) raise ClientStop {
   guard self.business is Some(business) &&
     self.host is Some(arena) &&

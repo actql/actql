@@ -163,11 +163,28 @@ pub(all) enum NativeLocalEffectReviewSaveIssue {
 }
 
 ///|
+/// The last producer owns the review output. Only the original start or
+/// the Work at the claimed occurrence can attest to progress on the Run.
+fn NativeLocalFileEffectWork::model_progress_owner(
+  self : Self,
+  models : Array[NativeClientMockModelWork],
+) -> NativeClientMockModelWork? {
+  match self.resumed_model {
+    None => models.get(0)
+    Some((_, continuation)) => {
+      guard physical_equal(models, continuation.works) else { return None }
+      Some(continuation.claimed())
+    }
+  }
+}
+
+///|
 /// Publish the waiting Checkpoint on the same accepted Run. The model Work
 /// retains its own partial write. A direct run lends its original start and
 /// retains its partial write before any Store operation.
-pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
+fn NativeLocalFileEffectWork::save_effect_review_in_original_read(
   self : Self,
+  journal : NativeLocalJournalCapture,
   store : @publication_store.Store,
   borrow_materials : () -> NativeLocalEffectReviewMaterials,
   models : Array[NativeClientMockModelWork],
@@ -175,19 +192,16 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
   connection : String,
   max_bytes : Int32,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
-  resumed~ : (
-    @host.ClientModelResumePreparationOriginal,
-    @host.ClientEffectRunMaterials,
-  )? = None,
 ) -> Result[
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,
 ] {
   let saved = match models {
-    [starter, ..] => {
+    [_, ..] => {
       let model = models.last().unwrap()
-      guard physical_equal(starter.capture, self) &&
-        physical_equal(model.capture, self) else {
+      guard self.model_progress_owner(models) is Some(starter) &&
+        physical_equal(starter.capture, journal) &&
+        physical_equal(model.capture, journal) else {
         return Err(Unavailable)
       }
       model.save_effect_review_in_original_read(
@@ -197,12 +211,12 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
         connection,
         max_bytes,
         https_write~,
-        resumed~,
+        resumed=self.resumed_model.map(pair => (pair.0, self.first.materials)),
       )
     }
     [] => {
       guard direct() is Some(owner) else { return Err(Unavailable) }
-      self.save_original_effect_review_in_original_read(
+      journal.save_original_effect_review_in_original_read(
         owner,
         store,
         borrow_materials,

@@ -237,13 +237,24 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
 }
 
 ///|
-/// An Effect can use the selected Model approval only when its adopted
-/// installation provides one. A foreign configured original still refuses.
-pub fn NativeLocalJournalCapture::selected_sdk_model_submission_approval_in_original_read(
+/// Use the compiler's retained provider, not the mere presence of Mock
+/// declarations. Target-read recovery does not request a new Model approval.
+pub fn NativeLocalJournalCapture::submitted_effect_model_approval_in_original_read(
   self : Self,
   environment : @checked.CheckEnvironment,
-  inputs : NativeRegisteredEffectInputs,
+  first : NativeLocalEffectCompilation,
+  selected : NativeRegisteredEffectInputs?,
+  recovery : NativeLocalTargetReadRecovery?,
 ) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
+  guard recovery is None &&
+    selected is Some(inputs) &&
+    !first._retained_models.is_empty() &&
+    first._retained_models.all(selected => selected.provider is HttpModel(_)) else {
+    return Ok(None)
+  }
+  guard physical_equal(inputs.prepared, first.materials.prepared) else {
+    return Err(ModelAuthorizationOriginalChanged)
+  }
   let sources = match self.opening {
     JournalAcquired(host) => host.session.source_originals
     _ => None

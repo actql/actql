@@ -333,9 +333,26 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
   completed : String,
   report : (Error) -> Unit,
   occurrences : @host.ClientDirectAcquisitionOccurrences?,
+  previous~ : NativeClaimedModelResume? = None,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
   guard work.awaiting_model_approval() &&
-    physical_equal(work.graph, self.model_graph()) &&
+    self.first._retained_models.any(selected => {
+      physical_equal(selected.graph, work.graph)
+    }) &&
+    (match (self.resumed_model, previous) {
+      (None, None) => work.resumption is None
+      (Some((_, continuation)), Some(claim)) =>
+        work.resumption
+        is Some(
+          { mode: WaitingSuccessor, owner: CheckpointOwner(original), .. },
+        ) &&
+        physical_equal(original, claim) &&
+        continuation.works
+        .iter()
+        .drop(continuation.active + 1)
+        .any(candidate => physical_equal(candidate, work))
+      _ => false
+    }) &&
     physical_equal(work.definition, self.first.definition) &&
     work.request == self.first.request &&
     operation.receiver.run_stop_after_return is None &&
@@ -367,6 +384,31 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
       guard self.read_lifetime.is_live() else {
         return Err(model_issue(ForeignOriginal))
       }
+      if previous is Some(claim) {
+        let count = match occurrences {
+          None => 0
+          Some(direct) =>
+            @host.client_direct_acquisition_occurrence_count(direct)
+        }
+        guard self.acquisition.restored_queries.length() == count &&
+          claim.source_captures().length() == count else {
+          return Err(model_issue(ForeignOriginal))
+        }
+        if count == 0 {
+          return Ok([])
+        }
+        guard @execution.preparation_array_representation(
+            1L,
+            count.to_int64(),
+            true,
+          )
+          is Some(array) &&
+          @execution.preparation_representation_cost(array) is Some(controls) &&
+          journal.fund_saved_result_read_metadata(controls, controls) else {
+          return Err(model_issue(Start(FileWorkControlQuote)))
+        }
+        return claim.borrow_waiting_source_captures(count).map_err(model_issue)
+      }
       match occurrences {
         None => Ok([])
         Some(direct) =>
@@ -384,6 +426,7 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
     },
     journal_issue,
     in_original_read=true,
+    previous~,
   )
   .bind(waiting => {
     operation.receiver.run_stop_after_return = Some(() => {
@@ -400,11 +443,12 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
           checkpoint_cid: waiting.projection.0,
           state_wire: waiting.projection.2.wire,
           kind: @checkpoint.ModelInvocation,
-          prior_waiting_revision: None,
+          prior_waiting_revision: waiting.prior_waiting_revision,
         },
         policy.subjects(),
         policy.configured_https_write().map(pair => pair.1),
         self.acquisition.returned_source_credentials,
+        configured_model_reviewer=work.waiting_model_reviewer(),
       )
       .map(_ => None)
     })

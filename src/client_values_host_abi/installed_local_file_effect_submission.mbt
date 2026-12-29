@@ -418,20 +418,13 @@ async fn InstalledLocalSubmission::run_file_effect(
       SubmittedEffect(_, _) => owner.evaluation
       ResumedTargetRead(_) => None
     }
-    let approval = if !mock &&
-      models.length() == 1 &&
-      origin is SubmittedEffect(_, _) &&
-      registered_inputs is Some(inputs) {
-      require_installed_local_submission(
-        journal
-        .selected_sdk_model_submission_approval_in_original_read(
-          environment, inputs,
-        )
-        .map_err(issue => ModelApproval(issue)),
+    let approval = require_installed_local_submission(
+      journal
+      .submitted_effect_model_approval_in_original_read(
+        environment, first, registered_inputs, target_recovery,
       )
-    } else {
-      None
-    }
+      .map_err(issue => ModelApproval(issue)),
+    )
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
       files: if mock {
         sources.bind(files => files.listings)

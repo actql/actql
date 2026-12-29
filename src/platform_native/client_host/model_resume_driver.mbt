@@ -29,6 +29,43 @@ pub(all) struct NativeOriginalModelResumeRequest[Input] {
 }
 
 ///|
+/// Use the compiler's complete ordered inventory before claiming Work.
+/// Keyed inputs still require a separate, retained acquisition proof.
+fn effect_model_resume_inputs_match(
+  materials : @host.ClientEffectRunMaterials,
+  compiled : @host.ClientCompiledRun,
+) -> Bool {
+  let graphs = materials.compilation.compiled.infers
+  @host.client_compiled_run_matches_effect(
+    compiled,
+    materials.prepared,
+    materials.compilation,
+  ) &&
+  !graphs.is_empty() &&
+  graphs.all(graph => {
+    @host.select_client_effect_composed_model_keyed_acquisition(
+      materials.prepared,
+      graph,
+    )
+    is Ok(None)
+  })
+}
+
+///|
+/// Only the claimed occurrence owns the approval. The surrounding Works
+/// retain the compiler order and their original replay or waiting roles.
+pub struct NativeEffectModelResume {
+  priv active : Int32
+  priv works : Array[NativeClientMockModelWork]
+  priv approval : NativeLocalModelApproval
+}
+
+///|
+fn NativeEffectModelResume::claimed(self : Self) -> NativeClientMockModelWork {
+  self.works[self.active]
+}
+
+///|
 pub struct NativeOriginalModelResumeExecution {
   plan : NativeOriginalModelHttpRecoveryPlan
   original : @host.ClientModelResumePreparationOriginal
@@ -103,7 +140,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   adopt_effect~ : ((
     @host.ClientModelResumePreparationOriginal,
     @host.ClientEffectRunMaterials,
-    NativeClientMockModelWork,
+    NativeEffectModelResume,
   ) -> Result[Unit, Issue])? = None,
 ) -> Result[NativeOriginalModelResumeStart, Issue] {
   guard request.store_record_bytes > 0L &&
@@ -152,12 +189,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
               if prepared.0 is EffectMaterials(materials) &&
                 (
                   adopt_effect is None ||
-                  !(materials.compilation.compiled.infers is [graph] &&
-                  @host.select_client_effect_composed_model_keyed_acquisition(
-                    materials.prepared,
-                    graph,
-                  )
-                  is Ok(None)) ||
+                  !effect_model_resume_inputs_match(materials, prepared.2) ||
                   @host.prepared_client_uses_graph_carrier(prepared.2.owner) ||
                   @host.prepared_client_has_graph_task_output(prepared.2.owner)
                 ) {
@@ -219,12 +251,17 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         )
         .map_err(cause => issue(ResumeWork(cause)))
         .bind(result => {
-          guard result is (0, [work]) else {
+          let (active, works) = result
+          guard works.get(active) is Some(work) &&
+            work.claimed_model_resume() is Some(original) &&
+            physical_equal(original, claim) else {
             return Err(issue(ResumeFileUnavailable))
           }
-          adopt(recovery.original, materials, work).map(_ => {
-            OriginalEffectModelResumeReady
-          })
+          adopt(recovery.original, materials, {
+            active,
+            works,
+            approval: recovery.approval,
+          }).map(_ => OriginalEffectModelResumeReady)
         })
     }
     self

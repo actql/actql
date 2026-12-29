@@ -757,6 +757,21 @@ fn[Input] prepare_native_saved_effect_model_request(
     Some(policy_cid) else {
     raise SavedEffectPreparation(ForeignOriginal)
   }
+  match
+    @local.reserve_request_model_recovery_construction(
+      owner,
+      input,
+      request,
+      definition,
+      () => {
+        recovered_effect_model_storage(
+          restored.compilation.compiled.infers.length(),
+        )
+      },
+    ) {
+    Ok(_) => ()
+    Err(issue) => raise SavedEffectPreparation(issue)
+  }
   let authoring = @local.prepare_request_model_recovery_authoring_context(
     owner,
     input,

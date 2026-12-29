@@ -971,12 +971,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     }
   })
   let waiting = match (approval, models) {
-    (Some(approval), [only]) => {
+    (Some(approval), _) => {
       let occurrences = require_model_effect_step(
         self.checked_model_effect_acquisitions(run),
       )
       if occurrences is Some(_) || registered is Some(_) {
-        guard only.enable_model_waiting() else {
+        guard models.all(model => model.enable_model_waiting()) else {
           raise NativeLocalFileEffectModelIssue::WorkUnavailable
         }
         Some((model, report) => {
@@ -1044,7 +1044,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
   saved : @host.ClientModelResumePreparationOriginal,
-  work : NativeClientMockModelWork,
+  continuation : NativeEffectModelResume,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   registered : NativeLocalRegisteredEffectPorts,
   reference : NativeClientSubmissionReference,
@@ -1055,9 +1055,16 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     @publication_store.Store,
   ) -> Unit raise Error,
 ) -> String? raise Error {
+  let work = continuation.claimed()
+  let models = continuation.works
   guard self.source_start is None &&
-    self.scopes is Some([scope]) &&
-    self.first._retained_models is [selected] &&
+    self.resumed_model is Some((original, group)) &&
+    physical_equal(group, continuation) &&
+    physical_equal(original, saved) &&
+    self.scopes is Some(scopes) &&
+    scopes.length() == models.length() &&
+    scopes is [scope, ..] &&
+    self.first._retained_models.get(continuation.active) is Some(selected) &&
     physical_equal(selected.graph, work.graph) &&
     physical_equal(work.capture, journal) &&
     work.claimed_model_resume() is Some(claim) &&
@@ -1088,7 +1095,39 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       (now, now)
     }
   }
-  let models = [work]
+  let submitted = require_model_effect_step(
+    journal.submission_for_model_successor(
+      claim.selected,
+      claim,
+      policy.subjects(),
+      ports.clock,
+      continuation.active + 1 < models.length(),
+    ),
+  )
+  let waiting = match submitted {
+    None => None
+    Some(accepted) => {
+      let occurrences = require_model_effect_step(
+        self.checked_model_effect_acquisitions(run),
+      )
+      Some((model, report) => {
+        self.save_effect_model_waiting(
+          run,
+          model,
+          operation,
+          store,
+          accepted,
+          policy,
+          continuation.approval,
+          started,
+          completed,
+          report,
+          occurrences,
+          previous=Some(claim),
+        )
+      })
+    }
+  }
   self.run_managed_effect_models_in_original_read(
     journal,
     run,
@@ -1103,8 +1142,13 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     await_io,
     ports,
     None,
-    None,
-  )
+    waiting,
+  ) catch {
+    NativeLocalDirectFileEffectIssue::Execution(ModelApprovalPending(_)) if waiting
+      is Some(_) &&
+      operation.receiver.run_stop_after_return is Some(_) => return None
+    issue => raise issue
+  }
   let published = self.complete_model_effect_after_managed_in_original_read(
     journal,
     run,

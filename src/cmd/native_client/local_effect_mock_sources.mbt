@@ -82,19 +82,14 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
   } else {
     issue => self.stop_mock_model_effect_review(issue)
   }
-  let approval = if mock is None &&
-    state.first._retained_models.length() == 1 &&
-    target_recovery is None &&
-    registered_inputs is Some(inputs) {
-    self.capture
-    .selected_sdk_model_submission_approval_in_original_read(
+  let approval = self.capture
+    .submitted_effect_model_approval_in_original_read(
       self.environment,
-      inputs,
+      state.first,
+      registered_inputs,
+      target_recovery,
     )
     .unwrap_or_else(() => stop("LocalModelAuthorizationOriginalNotSelected"))
-  } else {
-    None
-  }
   let outcome = state.run_in_original_read(
     self.capture,
     policy,

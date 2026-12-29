@@ -490,7 +490,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
   ports : InstalledLocalCheckpointPorts,
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
-  model : @installed_host.NativeClientMockModelWork,
+  model : @installed_host.NativeEffectModelResume,
   clock : () -> String,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   let submission = self.submission

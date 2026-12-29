@@ -99,7 +99,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
   guard self.proposals is Some(proposals) &&
     self.effect_capture is Some(captured) &&
     proposals.materials is Some(materials) &&
-    models is [work, ..] &&
+    self.model_progress_owner(models) is Some(work) &&
     models.last() is Some(producer) &&
     self.first._retained_models.last() is Some(selected) &&
     physical_equal(selected.graph, producer.graph) &&
@@ -279,12 +279,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
     journal, proposals, preview, captures, ports, progress, registered,
   )
   if commit_route is ApplyWithCurrentAccount(account_cid) {
-    if self.resumed_model is Some(saved) {
+    if self.resumed_model is Some((saved, continuation)) {
       guard self.source_start is None &&
         registered is Some(_) &&
         self.checked_model_effect_acquisitions(run) is Ok(occurrences) &&
-        models is [work] &&
-        work.claimed_model_resume() is Some(claim) else {
+        physical_equal(continuation.works, models) &&
+        continuation.claimed().claimed_model_resume() is Some(claim) else {
         raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
       }
       let expected = match occurrences {

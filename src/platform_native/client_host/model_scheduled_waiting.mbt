@@ -1,4 +1,16 @@
 ///|
+fn NativeClientMockModelWork::waiting_model_reviewer(
+  self : Self,
+) -> (String, () -> Bytes?)? {
+  match self.provider_role {
+    PortableHttp(
+      { account_source: ResumedHttpsModelAccount(principal, account), .. },
+    ) => Some((principal, account))
+    _ => None
+  }
+}
+
+///|
 /// Save the Model's original Checkpoint while borrowing its entered Store Read.
 /// The caller retains the confirmed wait and owns the surrounding cleanup.
 fn NativeClientMockModelWork::save_scheduled_model_waiting(
@@ -114,12 +126,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
       previous~,
     )
     .bind(waiting => {
-      let reviewer = match self.provider_role {
-        PortableHttp(
-          { account_source: ResumedHttpsModelAccount(principal, account), .. },
-        ) => Some((principal, account))
-        _ => None
-      }
+      let reviewer = self.waiting_model_reviewer()
       operation.receiver.run_stop_after_return = Some(() => {
         self.capture
         .retain_waiting_checkpoint_stop_after_return(
@@ -291,34 +298,17 @@ fn NativeLocalJournalCapture::original_resumed_model_group_driver(
   observe_terminal : (NativeClientMockModelWork, Bool) -> Unit,
   settlement_publisher : () -> NativeLocalPublisherBinding?,
 ) -> Result[@local.LocalScheduledModelDriver, NativeClientMockModelIssue] {
-  let (principal, connection) = subjects
-  let submitted = if active + 1 < works.length() {
-    match
-      NativeModelCompletionOwner::CheckpointOwner(claim).with_recorded_model_run(
-        self,
-        principal,
-        connection,
-        clock,
-        (_, queries, _, _) => {
-          guard queries.write_host is Some(host) else {
-            return Err(CustodyLost)
-          }
-          host.journal
-          .retained_submission_with_run(
-            selected.reference(),
-            reads=Some(queries.access()),
-          )
-          .bind(original => {
-            guard original is Some((intent, _)) else { return Err(CustodyLost) }
-            Ok(intent)
-          })
-        },
-      ) {
-      Ok(intent) => Some(intent)
-      Err(issue) => return Err(Original(issue))
-    }
-  } else {
-    None
+  let (_, connection) = subjects
+  let submitted = match
+    self.submission_for_model_successor(
+      selected,
+      claim,
+      subjects,
+      clock,
+      active + 1 < works.length(),
+    ) {
+    Ok(intent) => intent
+    Err(issue) => return Err(issue)
   }
   let drivers = Array(capacity=works.length())
   for index, work in works {
@@ -499,4 +489,45 @@ pub fn NativeLocalModelReadOwnership::original_mock_model_group_driver(
     )
   })
   Ok(self.scheduled_driver(index => drivers.get(index)))
+}
+
+///|
+/// A successor may only replace the waiting record of this claimed Run.
+fn NativeLocalJournalCapture::submission_for_model_successor(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  claim : NativeClaimedModelResume,
+  subjects : (String, String),
+  clock : () -> String,
+  has_successor : Bool,
+) -> Result[NativeClientSubmittedIntentRecord?, NativeClientMockModelIssue] {
+  let (principal, connection) = subjects
+  if has_successor {
+    match
+      NativeModelCompletionOwner::CheckpointOwner(claim).with_recorded_model_run(
+        self,
+        principal,
+        connection,
+        clock,
+        (_, queries, _, _) => {
+          guard queries.write_host is Some(host) else {
+            return Err(CustodyLost)
+          }
+          host.journal
+          .retained_submission_with_run(
+            selected.reference(),
+            reads=Some(queries.access()),
+          )
+          .bind(original => {
+            guard original is Some((intent, _)) else { return Err(CustodyLost) }
+            Ok(intent)
+          })
+        },
+      ) {
+      Ok(intent) => Ok(Some(intent))
+      Err(issue) => return Err(Original(issue))
+    }
+  } else {
+    Ok(None)
+  }
 }

@@ -63,14 +63,11 @@ fn file_model_program(
 }
 
 ///|
-#cfg(target="native")
 fn native_file_effect_model_demand_fixture(
   count : Int32,
 ) -> (NativeLocalEffectCompilation, Ref[Int32]) raise {
   let (environment, input) = file_model_program(count, @local.Effect)
-  let intent = @host.prepare_client_submitted_intent(input, 65536, 65536, 64).native_request_stage(
-    "File Effect submitted intent",
-  )
+  let intent = @host.prepare_client_submitted_intent(input, 65536, 65536, 64).unwrap()
   let standard = @host.client_standard_effect_computation_limits()
   let checking = standard.program.checking
   // These bounds admit the test's authored Programs. The File demand and
@@ -98,13 +95,11 @@ fn native_file_effect_model_demand_fixture(
     None,
     [],
     limits,
-  ).native_request_stage("File Effect checked preparation")
+  ).unwrap()
   guard preparation.preparation is EffectComputation(prepared) else {
     fail("File Effect original compilation")
   }
-  let occurrences = @host.prepared_client_effect_infer_occurrences(prepared).native_request_stage(
-    "File Effect original occurrences",
-  )
+  let occurrences = @host.prepared_client_effect_infer_occurrences(prepared).unwrap()
   assert_eq(occurrences.length(), count)
   let execution =
     #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da","version":"actql-model-execution-contract/0.1"}
@@ -169,9 +164,7 @@ fn native_file_effect_model_demand_fixture(
     registered_mapping=true,
     values=Some(values),
   )
-  let original = result.native_request_stage(
-    "File Effect original managed compilation",
-  )
+  let original = result.unwrap()
   (original, calls)
 }
 
@@ -278,5 +271,27 @@ test "Native File Effect funds 128 and 129 original Model reads within the same 
       )
     }
     assert_eq(calls.val, 0)
+  }
+}
+
+///|
+test "Effect resume selects the full compilation and refuses equal occurrences of another Program owner" {
+  for count in [1, 2, 3] {
+    let (original, calls) = native_file_effect_model_demand_fixture(count)
+    let (other, other_calls) = native_file_effect_model_demand_fixture(count)
+    let compiled = original.model_compiled.unwrap()
+    let foreign = other.model_compiled.unwrap()
+    assert_true(effect_model_resume_inputs_match(original.materials, compiled))
+    assert_true(effect_model_resume_inputs_match(other.materials, foreign))
+    assert_false(effect_model_resume_inputs_match(original.materials, foreign))
+    assert_false(effect_model_resume_inputs_match(other.materials, compiled))
+    let models = @host.client_compiled_run_infers(compiled)
+    assert_eq(models.length(), count)
+    for index, graph in models {
+      assert_true(physical_equal(graph, original._retained_models[index].graph))
+      assert_false(physical_equal(graph, other._retained_models[index].graph))
+    }
+    assert_eq(calls.val, 0)
+    assert_eq(other_calls.val, 0)
   }
 }

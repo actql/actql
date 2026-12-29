@@ -715,7 +715,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   materials : @host.ClientEffectRunMaterials,
   http_sizing : NativeSavedCreateTransportSizing?,
   contracts : @local.ClientInstalledSequenceContracts,
-  model : NativeClientMockModelWork,
+  continuation : NativeEffectModelResume,
   project_files~ : NativeLocalProjectFiles?,
   project_workspace~ : Int64 = 0L,
   cooperative~ : ((String) -> @resident.ResidentCooperativeSourceRead)? = None,
@@ -723,6 +723,7 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
   NativeRegisteredModelEffectSelection,
   NativeRegisteredModelEffectSelectionIssue,
 ] {
+  let model = continuation.claimed()
   guard saved.retention is Some(retention) &&
     installation.store_record_bytes > 0L &&
     installation.store_record_bytes <= 2147483647L else {
@@ -949,7 +950,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   self : Self,
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
-  model : NativeClientMockModelWork,
+  continuation : NativeEffectModelResume,
   parent : @local.ClientRequestPreparation[I],
   input : I,
   contracts : @local.ClientInstalledSequenceContracts,
@@ -960,16 +961,22 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   NativeLocalFileEffectAdoptionIssue,
 ] {
   let source_count = self.inputs.ordered.length()
-  guard restore_native_local_effect_model_compilation(saved, materials, model)
+  let model = continuation.claimed()
+  guard restore_native_local_effect_model_compilation(
+      saved, materials, continuation,
+    )
     is Ok(first) &&
-    native_model_plan_quantities([model.graph]) is Some(quantities) &&
+    native_model_plan_quantities(materials.compilation.compiled.infers)
+    is Some(quantities) &&
     model.claimed_model_resume() is Some(claim) &&
     claim.source_captures().length() == source_count else {
     return Err(ModelBounds)
   }
-  // The registered scheduler observes an empty HTTP Work slot while it
-  // selects the Plan. Fill that same slot with the claimed Work before use.
-  let captures : Array[NativeClientMockModelWork] = []
+  // The registered scheduler binds each slot before any Work opens.
+  // Supply the same ordered originals only after Plan selection.
+  let captures : Array[NativeClientMockModelWork] = Array(
+    capacity=continuation.works.length(),
+  )
   self.plan
   .prepare_registered_file_effect_plan(
     first,
@@ -989,9 +996,9 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
       selected.plan,
       [],
     )
-    work.resumed_model = Some(saved)
+    work.resumed_model = Some((saved, continuation))
     retain(work)
-    captures.push(model)
+    captures.append(continuation.works)
     @local.adopt_request_recovered_effect_model_run(
       parent,
       input,
@@ -1064,7 +1071,13 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
     model.claimed_model_resume() is Some(claim) &&
     model.request == self.first.request &&
     physical_equal(model.definition, self.first.definition) &&
-    physical_equal(model.graph, self.model_graph()) else {
+    self.resumed_model is Some((original, continuation)) &&
+    physical_equal(saved, original) &&
+    physical_equal(model, continuation.claimed()) &&
+    physical_equal(
+      model.graph,
+      self.first._retained_models[continuation.active].graph,
+    ) else {
     return Err(BindingMismatch)
   }
   claim.restore_effect_queries(

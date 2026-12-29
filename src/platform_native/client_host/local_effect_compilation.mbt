@@ -63,13 +63,14 @@ pub struct NativeLocalEffectCompilation {
 fn restore_native_local_effect_model_compilation(
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
-  work : NativeClientMockModelWork,
+  continuation : NativeEffectModelResume,
 ) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
+  let work = continuation.claimed()
+  let graphs = materials.compilation.compiled.infers
   let compiled = work.compiled
   let definition = saved.definition
   guard saved.effect is Some(effect) &&
     work.claimed_model_resume() is Some(_) &&
-    work.provider_role is PortableHttp(http) &&
     physical_equal(materials.run_definition, definition) &&
     physical_equal(work.definition, definition) &&
     @host.client_request_identity_relation(work.request, saved.request)
@@ -79,8 +80,7 @@ fn restore_native_local_effect_model_compilation(
       materials.prepared,
       materials.compilation,
     ) &&
-    materials.compilation.compiled.infers is [original] &&
-    physical_equal(original, work.graph) &&
+    graphs.length() == continuation.works.length() &&
     @host.client_effect_normalization_materials_cid(materials) ==
     Some(effect.materials.materials_cid) &&
     @host.bind_client_effect_compiled_run(
@@ -90,6 +90,25 @@ fn restore_native_local_effect_model_compilation(
     )
     is Ok(bound) else {
     return Err(ModelWorkUnavailable)
+  }
+  let retained = Array(capacity=graphs.length())
+  for index, graph in graphs {
+    let bound_work = continuation.works[index]
+    guard physical_equal(bound_work.compiled, compiled) &&
+      physical_equal(bound_work.capture, work.capture) &&
+      physical_equal(bound_work.definition, definition) &&
+      physical_equal(bound_work.graph, graph) &&
+      bound_work.request == work.request &&
+      bound_work.provider_role is PortableHttp(http) &&
+      (bound_work.claimed_model_resume() is Some(_)) ==
+      (index == continuation.active) else {
+      return Err(ModelWorkUnavailable)
+    }
+    retained.push(NativeLocalEffectModelInput::{
+      graph,
+      provider: HttpModel(http.installation),
+      _retained_limits: bound_work._retained_limits,
+    })
   }
   Ok({
     request: work.request,
@@ -101,13 +120,7 @@ fn restore_native_local_effect_model_compilation(
     bound,
     model_compiled: Some(compiled),
     _retained_sources: [],
-    _retained_models: [
-      {
-        graph: original,
-        provider: HttpModel(http.installation),
-        _retained_limits: work._retained_limits,
-      },
-    ],
+    _retained_models: retained,
   })
 }
 
@@ -639,6 +652,49 @@ fn native_local_effect_source_free_operations(
 }
 
 ///|
+fn effect_model_holders(
+  count : Int64,
+  mock_work : Bool,
+) -> @execution.PreparationRepresentationUnits {
+  {
+    record_headers: 2L * count,
+    reference_slots: (if mock_work { 5L } else { 4L }) * count,
+    scalar_words: 0L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+}
+
+///|
+/// Recovery borrows the compiled graphs, bounds and Works. Only the input
+/// holders, scheduler references and continuation are constructed here.
+fn recovered_effect_model_storage(
+  count : Int32,
+) -> @execution.ExecutionCapacity? {
+  let n = count.to_int64()
+  guard count > 0 &&
+    @execution.preparation_array_representation(2L, 2L * n, true)
+    is Some(arrays) &&
+    @execution.compose_preparation_representation([
+      arrays,
+      effect_model_holders(n, false),
+      // Active position, Works, approval and the saved/continuation pair.
+      {
+        record_headers: 2L,
+        reference_slots: 4L,
+        scalar_words: 1L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      },
+    ])
+    is Some(controls) &&
+    @execution.preparation_representation_cost(controls) is Some(bytes) else {
+    return None
+  }
+  @execution.execution_capacity(bytes, bytes)
+}
+
+///|
 // Same domain inventories, before their actual constructors. Each selected
 // provider/profile/Graph is borrowed.
 // The first occurrence also backs selection, Graph projection and Native Work
@@ -648,17 +704,7 @@ pub fn native_local_effect_model_selection_storage(
   vector_count : Int32,
   mock_work~ : Bool = true,
 ) -> @execution.PreparationRepresentationUnits? {
-  let holder : @execution.PreparationRepresentationUnits = {
-    record_headers: 2L,
-    reference_slots: if mock_work {
-      5L
-    } else {
-      4L
-    },
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
+  let holder = effect_model_holders(1L, mock_work)
   guard @execution.preparation_array_representation(
       if vector_count > 0 {
         3L
