@@ -9,10 +9,10 @@ import {canonicalText} from '../check-canonical-json.mjs';
 import {
   residentSourceFixturePermission as permission, writeFiniteValuesOperatorFixture,
 } from '../test-native-local-source-result.mjs';
-import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore}
+  from './native-local-adoption.mjs';
 import {
-  projectFileStoreEmptyContent, projectFileStoreInventoryAcceptance, projectFileStoreKeyedSource,
-  projectFileStoreMember1, projectFileStoreMembers2, projectFileStoreMembers17,
+  projectFileStoreInventoryAcceptance, projectFileStoreMember1, projectFileStoreOrdinaryCases, projectFileStoreRows101,
 } from './project-file-store-inventory-cases.mjs';
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
@@ -60,7 +60,7 @@ if (phase === 'approve-claim-cut') {
   };
 }
 const client = await connect({mode: 'local', durability: 'durable', installation: {directory,
-  ...(capacityCase ? {authorization: {observe(event) {
+  ...(capacityCase || format === 'sql' ? {authorization: {observe(event) {
     if (event === 'physical_start_reserved') starts++;
   }}} : {}),
 }});
@@ -118,7 +118,8 @@ try {
         ? {path: row.path, contentCid, size_bytes}
         : {name: row.name, contentCid, size_bytes, row_count: Number(row.row_count)};
     });
-    answer = {ref: run.ref, state, rows, ...(capacityCase ? {starts} : {})};
+    if (format === 'sql') rows?.sort((left, right) => left.path.localeCompare(right.path));
+    answer = {ref: run.ref, state, rows, ...(capacityCase || format === 'sql' ? {starts} : {})};
   }
 } catch (issue) {
   primary = issue;
@@ -201,12 +202,13 @@ type FixtureOptions = {
   platformPackage: string;
   writeAuthorized: boolean;
   sourceFiles?: readonly {path: string; body: string}[];
+  splitListing: boolean;
   resultBytes?: number;
   artifact: Parameters<typeof writeFiniteValuesOperatorFixture>[0]['artifact'];
 };
 
 async function prepareInstalledStore(
-  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes}: FixtureOptions,
+  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing}: FixtureOptions,
 ) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
@@ -220,10 +222,17 @@ async function prepareInstalledStore(
   const destination = join(directory, 'destination');
   await mkdir(destination, {mode: 0o700});
   await writeFile(join(destination, 'existing.txt'), 'original bytes\n', {flag: 'wx'});
-  const sourceDirectory = join(directory, 'source-data');
+  const sourceDirectory = join(directory, splitListing ? 'input' : 'source-data');
   if (sourceFiles?.length) {
     await mkdir(sourceDirectory, {mode: 0o700});
     await Promise.all(sourceFiles.map(file => writeFile(join(sourceDirectory, file.path), file.body, {flag: 'wx'})));
+  }
+  if (splitListing) {
+    const path = join(configuration, 'run-installation.json');
+    const run = JSON.parse(await readFile(path, 'utf8'));
+    run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
+    run.native.run.store_objects = nativeSourceResultStore.maxObjects;
+    await writeFile(path, canonicalText(run));
   }
   const config = JSON.parse(await readFile(join(configuration, 'config.json'), 'utf8'));
   const account = JSON.parse(await readFile(join(configuration, 'account.json'), 'utf8'));
@@ -279,7 +288,7 @@ async function prepareInstalledStore(
     'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
     'connectors.json': {version: 'actql-connectors/0.1', connections: {
       destination: {connector: 'local', root: '../destination'},
-      ...(sourceFiles?.length ? {source: {connector: 'local', root: '../source-data'}} : {}),
+      ...(sourceFiles?.length ? {source: {connector: 'local', root: `../${basename(sourceDirectory)}`}} : {}),
     }},
   }).map(([name, body]) => writeFile(join(configuration, name), canonicalText(body))));
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
@@ -299,289 +308,303 @@ async function observeFile(root: string, name: string) {
   }, mtime: String(value.mtimeNs), ctime: String(value.ctimeNs)};
 }
 
+export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
+  {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
+  {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases>[number]} |
+  {kind: 'split-listing'}
+);
+
 export async function checkInstalledProjectFileStore(
-  options: Omit<FixtureOptions, 'entry' | 'writeAuthorized' | 'sourceFiles' | 'resultBytes'> & {
+  options: Pick<FixtureOptions, 'root' | 'platformPackage' | 'artifact'> & {
     consumer: string; cli: string; report: object[];
-    publicationCapacityCase?: {entry: 'cli' | 'sdk'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'};
   },
+  selected: InstalledProjectFileStoreCase,
 ) {
   const one = projectFileStoreMember1();
-  const capacityCase = options.publicationCapacityCase;
+  const {entry} = selected;
+  const capacityCase = selected.kind === 'capacity' ? selected : undefined;
+  const splitListing = selected.kind === 'split-listing';
   const claimCut = capacityCase?.boundary === 'claim-cut';
   const capacityRefusal = capacityCase !== undefined && capacityCase.boundary !== 'exact';
   // The existing one-row generated result has 1,626 bytes in its public codec.
   const resultBytes = capacityCase ? (capacityRefusal ? 1625 : 1626) : undefined;
-  const cases = capacityCase ? [one] : [one, projectFileStoreMembers2(), projectFileStoreMembers17(),
-    projectFileStoreEmptyContent(), projectFileStoreKeyedSource(),
-    {...one, name: one.name + '-conflict', conflict: true},
-    {...one, name: one.name + '-without-write', refuse: true}];
+  const authored = selected.kind === 'ordinary' ? selected.authored
+    : splitListing ? projectFileStoreRows101(true) : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
-  for (const entry of capacityCase ? [capacityCase.entry] : ['cli', 'sdk'] as const) {
-    for (const authored of cases) {
-      const conflict = 'conflict' in authored;
-      const refuse = 'refuse' in authored;
-      const root = join(options.root, entry, authored.name);
-      const {directory, configuration, destination, sourceDirectory, env, key} =
-        await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
-          sourceFiles: authored.inputs, resultBytes});
-      const sql = authored.format === 'sql';
-      const input = join(root, sql ? 'store.sql' : 'store.json');
-      const handoff = join(root, 'original.json');
-      await writeFile(input, authored.source, {flag: 'wx'});
-      const competitor = await observeFile(destination, 'existing.txt');
-      const run = (label: string, args: string[], cwd: string, refused = false) => {
-        const child = spawnSync(process.execPath, args, {cwd, env, timeout, encoding: 'utf8', maxBuffer: 1048576});
-        options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
-          stdout: child.stdout, stderr: child.stderr});
-        assert.ifError(child.error);
-        if (refused) {
-          assert.equal(child.signal, null, child.stderr);
-          assert.notEqual(child.status, 0, child.stdout);
-        } else assert.equal(child.status, 0, child.stderr);
-        assert(child.pid > 0);
-        assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
-        return child;
-      };
-      const cliArguments = (...args: string[]) => [
-        options.cli, '--mode', 'local', '--config-root', configuration, '--config-file', 'config.json',
-        '--input-root', root, ...args,
-      ];
-      const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
-      const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'reconcile') =>
-        run(phase, ['--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
-          String(timeout), authored.format, ...(capacityCase ? [capacityCase.boundary] : [])], options.consumer);
-      if (refuse) {
-        if (entry === 'sdk') sdk('refuse');
-        else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
-          '--stop-before', 'commit'), root, true);
-        assertProjectFileStoreNotAccepted(directory);
-        assert.deepEqual(await readdir(destination), ['existing.txt']);
-        assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-        continue;
-      }
-      let startPid: number;
-      let submitted: StorePhase;
-      if (entry === 'cli') {
-        const checked = JSON.parse(cli('check', 'check', '--json', '--format', authored.format,
-          '--program-file', basename(input)).stdout);
-        assert.equal(checked.outcome, 'completed');
-        assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
-        const reference = join(root, 'submission.json');
-        await writeFile(reference, cli('new-submission', 'new-submission', '--request-id',
-          'project-file-store').stdout, {flag: 'wx'});
-        const started = cli('run', 'run', basename(input), '--format', sql ? 'sql' : 'aql-json', '--stop-before', 'commit',
-          '--submission-ref-file', basename(reference), '--operation-attempt-id', 'project-file-store');
-        startPid = started.pid;
-        const line = started.stdout.split('\n').find(line => line.startsWith('Run: '));
-        assert(line);
-        const runId: string = JSON.parse(line.slice(5));
-        const lookup = JSON.parse(cli('lookup', 'lookup-submission', '--submission-ref-file',
-          basename(reference)).stdout);
-        assert.equal(lookup.phase, 'ready');
-        submitted = {ref: lookup.ref, state: JSON.parse(cli('status', 'status', runId, '--json').stdout)};
-        assert.equal(submitted.state.run_id, runId);
-      } else {
-        const started = sdk('submit');
-        startPid = started.pid;
-        submitted = JSON.parse(started.stdout);
-      }
-      const {ref, state: waiting} = submitted;
-      assert.equal(waiting.status, 'waiting_checkpoint');
-      assert(waiting.checkpoint);
-      assert.equal(waiting.checkpoint.kind, 'effect_set');
-      assert.deepEqual(await readdir(destination), ['existing.txt']);
-      assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-      assertCombinedProjectFileStore(directory);
-      const attempts = observeProjectFileStoreAttempts(directory, ref);
-      await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
-      await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
-        checkpoint: waiting.checkpoint.checkpoint_id, conflict, ...(capacityCase ? {capacityRefusal} : {})}), {flag: 'wx'});
-      await rename(input, input + '.withheld');
-      for (const file of authored.inputs) {
-        await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
-      }
-      if (entry === 'cli' && authored.name === one.name) {
-        const refused = run('approve-unregistered-reviewer',
-          cliArguments('approve', waiting.checkpoint.checkpoint_id,
-            '--signer', 'unregistered-store-reviewer'), root, true);
-        assert.match(refused.stderr, /LocalConfiguredCheckpointSignerUnavailable/u);
-        const pending: RunState = JSON.parse(cli('status-after-refused-signature',
-          'status', waiting.run_id, '--json').stdout);
-        compareSavedStoreState(pending, waiting);
-        assert.deepEqual(pending.checkpoint, waiting.checkpoint);
-        assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
-        await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
-        assert.deepEqual(await readdir(destination), ['existing.txt']);
-        assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-      }
-      const expected = authored.expectedFiles;
-      const conflicted = conflict ? expected[0].path : undefined;
-      if (conflicted) await writeFile(join(destination, conflicted), 'competing bytes\n', {flag: 'wx'});
-      const beforeConflict = conflicted ? await observeFile(destination, conflicted) : undefined;
-      let interruptedPid: number | undefined;
-      let claimedRevision: number | undefined;
-      let nativeClaim: Awaited<ReturnType<typeof cutNativeStoreClaim>> | undefined;
-      if (claimCut) {
-        let expires: number;
-        if (entry === 'cli') {
-          nativeClaim = await cutNativeStoreClaim(join(options.platformPackage, 'bin/actql-native-client'),
-            cliArguments('approve', waiting.checkpoint.checkpoint_id, '--wait', '--json').slice(1),
-            root, env, directory, ref, timeout);
-          interruptedPid = nativeClaim.pid;
-          assert.equal(nativeClaim.runId, waiting.run_id);
-          assert.equal(nativeClaim.lease.generation, 1);
-          assert(nativeClaim.resolution);
-          const live = cli('claim-cut-live', 'status', waiting.run_id, '--json');
-          const observed: RunState = JSON.parse(live.stdout);
-          assert.notEqual(live.pid, interruptedPid);
-          assert.equal(observed.run_id, waiting.run_id);
-          assert.equal(observed.status, 'resuming');
-          const {pid: _pid, ...claim} = nativeClaim;
-          assert.deepEqual(observeProjectFileStoreClaim(directory, ref), claim);
-          expires = nativeClaim.lease.expires;
-          assert(expires > Date.now());
-        } else {
-          // Exit after the actual SDK Store COMMIT and before its caller can receive the claim.
-          const cut = sdk('approve-claim-cut');
-          interruptedPid = cut.pid;
-          const claimed = JSON.parse(cut.stdout);
-          claimedRevision = claimed.revision;
-          assert.equal(claimed.runId, waiting.run_id);
-          assert.deepEqual(claimed.ref, ref);
-          assert(Number.isSafeInteger(claimed.generation) && claimed.generation > 0);
-          assert.equal(claimed.dispatched, 0);
-          assert.equal(claimed.receipts, 0);
-          assert.equal(claimed.starts, 0);
-          expires = claimed.expires;
-        }
-        await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
-        assert.deepEqual(await readdir(destination), ['existing.txt']);
-        await wait(Math.max(0, expires - Date.now()) + 1);
-      }
-      const approved = claimCut
-        ? (entry === 'cli' ? cli('reconcile', 'reconcile', waiting.run_id) : sdk('reconcile'))
-        : (entry === 'cli'
-          ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve'));
-      const approval = JSON.parse(approved.stdout);
-      const terminal: RunState = entry === 'cli' ? approval : approval.state;
-      if (capacityRefusal) {
-        const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
-        const observed = JSON.parse(cold.stdout);
-        if (entry === 'cli') {
-          const lookup = JSON.parse(cli('cold-lookup', 'lookup-submission',
-            '--submission-ref-file', 'submission.json').stdout);
-          assert.equal(lookup.phase, 'ready');
-          assert.deepEqual(lookup.ref, ref);
-        } else {
-          assert.deepEqual(observed.ref, ref);
-          assert.equal(observed.starts, 0);
-        }
-        assert.equal(terminal.run_id, waiting.run_id);
-        assert.equal(terminal.status, 'failed');
-        assert.equal(terminal.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
-        assert.equal(terminal.control?.physical_stop, 'confirmed');
-        assert.equal(terminal.result_available, false);
-        assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
-        if (claimedRevision !== undefined) {
-          assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
-          assert(terminal.revision > claimedRevision);
-        }
-        if (nativeClaim) {
-          assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
-          const ended = observeProjectFileStoreClaim(directory, ref);
-          assert.equal(ended.runId, nativeClaim.runId);
-          assert.equal(ended.resolution, nativeClaim.resolution);
-          assert(ended.lease);
-          assert.equal(ended.lease.state, 'completed');
-          assert.equal(ended.lease.generation, nativeClaim.lease.generation + 1);
-          assert(ended.revision > nativeClaim.revision);
-          assert.equal(ended.dispatched, 0);
-          assert.equal(ended.receipts, 0);
-          claimedRevision = nativeClaim.revision;
-        }
-        compareSavedStoreState(entry === 'cli' ? observed : observed.state, terminal);
-        await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
-        assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
-        assert.deepEqual(await readdir(destination), ['existing.txt']);
-        assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-        options.report.push({case: authored.name, entry, publicationCapacityCase: capacityCase.boundary,
-          resultBytes, ref, runId: terminal.run_id,
-          terminal, ...(interruptedPid ? {interruptedPid, claimedRevision} : {}),
-          successfulStores: 0, additionalWrites: 0, additionalAttempts: 0});
-        continue;
-      }
-      assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
-      assert.equal(terminal.run_id, waiting.run_id);
-      const ledger = await observeProjectFileStoreLedger(directory, expected, {conflict});
-      assert.equal(ledger.successfulStores, conflict ? 0 : authored.expectedWrites);
-      assert.equal(ledger.memberPreviews, authored.expectedDefinitions);
-      const applied = await Promise.all(expected.map(file => observeFile(destination, file.path)));
-      for (const [index, file] of expected.entries()) {
-        if (conflict) {
-          assert.deepEqual(applied[index], beforeConflict);
-          continue;
-        }
-        assert.equal(applied[index].body, file.body);
-        const receipt = ledger.receipts.find(receipt => receipt.path === file.path);
-        assert(receipt);
-        assert.deepEqual(applied[index].generation, receipt.acknowledgment.replacement_generation);
-      }
-      const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
-      assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
-      let rows: StorePhase['rows'];
-      if (entry === 'cli') {
-        const observed: RunState = JSON.parse(cold.stdout);
-        compareSavedStoreState(observed, terminal);
-        if (!conflict) {
-          // approve --wait returns the verified Result before a cold observer.
-          assert.equal(terminal.result_available, true);
-          assert.deepEqual(terminal.next_action, {kind: 'read_result', results: [authored.resultName]});
-          assert.equal(terminal.result_availability?.answer?.state, 'available');
-          assert.equal(terminal.result_availability?.answer?.reason, 'confirmed_present');
-          const reread = cli('cold-confirmed', 'status', waiting.run_id, '--json');
-          assert.notEqual(reread.pid, cold.pid);
-          compareSavedStoreState(JSON.parse(reread.stdout), observed);
-        }
-        const lookup = JSON.parse(cli('cold-lookup', 'lookup-submission',
-          '--submission-ref-file', 'submission.json').stdout);
-        assert.equal(lookup.phase, 'ready');
-        assert.deepEqual(lookup.ref, ref);
-        if (!conflict) {
-          const result = cli('cold-result', 'result', waiting.run_id, '--result',
-            authored.resultName, '--format', 'jsonl');
-          const row = JSON.parse(result.stdout);
-          const contentCid = row.content.metadata.content_cid;
-          rows = sql
-            ? [{path: row.path, contentCid, size_bytes: Number(row.size_bytes)}]
-            : [{name: row.name, contentCid, size_bytes: row.size_bytes, row_count: row.row_count}];
-        }
-      } else {
-        const saved: StorePhase = JSON.parse(cold.stdout);
-        assert.deepEqual(saved.ref, ref);
-        compareSavedStoreState(saved.state, terminal);
-        assert.deepEqual(saved.rows, approval.rows);
-        if (capacityCase) assert.equal(saved.starts, 0);
-        rows = saved.rows;
-      }
-      if (conflict) {
-        assert.equal(rows, undefined);
-      } else {
-        assert(rows);
-        assert.deepEqual(rows.map(({contentCid, ...row}) => {
-          assert.equal(contentCid, ledger.receipts[0].acknowledgment.content_cid);
-          return row;
-        }), authored.expectedProjection);
-      }
-      assert.deepEqual(await observeProjectFileStoreLedger(directory, expected, {conflict}), ledger);
-      assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
-      assert.deepEqual(await Promise.all(expected.map(file => observeFile(destination, file.path))), applied);
-      assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-      if (resultBytes !== undefined) {
-        assert(observeProjectFileStoreSealedPayloadBytes(directory).includes(resultBytes));
-      }
-      options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
-        ...(capacityCase ? {publicationCapacityCase: capacityCase.boundary, resultBytes} : {}),
-        successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0});
-    }
+  const conflict = 'conflict' in authored;
+  const refuse = 'refuse' in authored;
+  const root = join(options.root, entry, authored.name);
+  const {directory, configuration, destination, sourceDirectory, env, key} =
+    await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
+      sourceFiles: authored.inputs, splitListing,
+      resultBytes: splitListing ? nativeSourceResultStore.capacityBytes : resultBytes});
+  const sql = authored.format === 'sql';
+  const input = join(root, sql ? 'store.sql' : 'store.json');
+  const handoff = join(root, 'original.json');
+  await writeFile(input, authored.source, {flag: 'wx'});
+  const competitor = await observeFile(destination, 'existing.txt');
+  const run = (label: string, args: string[], cwd: string, refused = false) => {
+    const child = spawnSync(process.execPath, args, {cwd, env,
+      timeout: splitListing ? 100_000 : timeout, encoding: 'utf8', maxBuffer: 1048576});
+    options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
+      stdout: child.stdout, stderr: child.stderr, signal: child.signal, error: child.error?.message});
+    assert.ifError(child.error);
+    if (refused) {
+      assert.equal(child.signal, null, child.stderr);
+      assert.notEqual(child.status, 0, child.stdout);
+    } else assert.equal(child.status, 0, child.stderr);
+    assert(child.pid > 0);
+    assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
+    return child;
+  };
+  const cliArguments = (...args: string[]) => [
+    options.cli, '--mode', 'local', '--config-root', configuration, '--config-file', 'config.json',
+    '--input-root', root, ...args,
+  ];
+  const cli = (label: string, ...args: string[]) => run(label, cliArguments(...args), root);
+  const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'reconcile') =>
+    run(phase, ['--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
+      String(timeout), authored.format, ...(capacityCase ? [capacityCase.boundary] : [])], options.consumer);
+  if (refuse) {
+    if (entry === 'sdk') sdk('refuse');
+    else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
+      '--stop-before', 'commit'), root, true);
+    assertProjectFileStoreNotAccepted(directory);
+    assert.deepEqual(await readdir(destination), ['existing.txt']);
+    assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+    return;
   }
+  let startPid: number;
+  let submitted: StorePhase;
+  if (entry === 'cli') {
+    const checked = JSON.parse(cli('check', 'check', '--json', '--format', authored.format,
+      '--program-file', basename(input)).stdout);
+    assert.equal(checked.outcome, 'completed');
+    assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
+    const reference = join(root, 'submission.json');
+    await writeFile(reference, cli('new-submission', 'new-submission', '--request-id',
+      'project-file-store').stdout, {flag: 'wx'});
+    const started = cli('run', 'run', basename(input), '--format', sql ? 'sql' : 'aql-json', '--stop-before', 'commit',
+      '--submission-ref-file', basename(reference), '--operation-attempt-id', 'project-file-store');
+    startPid = started.pid;
+    const line = started.stdout.split('\n').find(line => line.startsWith('Run: '));
+    assert(line);
+    const runId: string = JSON.parse(line.slice(5));
+    const lookup = JSON.parse(cli('lookup', 'lookup-submission', '--submission-ref-file',
+      basename(reference)).stdout);
+    assert.equal(lookup.phase, 'ready');
+    submitted = {ref: lookup.ref, state: JSON.parse(cli('status', 'status', runId, '--json').stdout)};
+    assert.equal(submitted.state.run_id, runId);
+  } else {
+    const started = sdk('submit');
+    startPid = started.pid;
+    submitted = JSON.parse(started.stdout);
+  }
+  const {ref, state: waiting} = submitted;
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assert(waiting.checkpoint);
+  assert.equal(waiting.checkpoint.kind, 'effect_set');
+  assert.deepEqual(await readdir(destination), ['existing.txt']);
+  assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+  assertCombinedProjectFileStore(directory);
+  const attempts = observeProjectFileStoreAttempts(directory, ref);
+  await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+  await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
+    checkpoint: waiting.checkpoint.checkpoint_id, conflict, ...(capacityCase ? {capacityRefusal} : {})}), {flag: 'wx'});
+  await rename(input, input + '.withheld');
+  for (const file of authored.inputs) {
+    await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
+  }
+  if (entry === 'cli' && authored.name === one.name) {
+    const refused = run('approve-unregistered-reviewer',
+      cliArguments('approve', waiting.checkpoint.checkpoint_id,
+        '--signer', 'unregistered-store-reviewer'), root, true);
+    assert.match(refused.stderr, /LocalConfiguredCheckpointSignerUnavailable/u);
+    const pending: RunState = JSON.parse(cli('status-after-refused-signature',
+      'status', waiting.run_id, '--json').stdout);
+    compareSavedStoreState(pending, waiting);
+    assert.deepEqual(pending.checkpoint, waiting.checkpoint);
+    assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+    await observeProjectFileStoreLedger(directory, authored.expectedFiles, {beforeApproval: true});
+    assert.deepEqual(await readdir(destination), ['existing.txt']);
+    assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+  }
+  const expected = authored.expectedFiles;
+  const conflicted = conflict ? expected[0].path : undefined;
+  if (conflicted) await writeFile(join(destination, conflicted), 'competing bytes\n', {flag: 'wx'});
+  const beforeConflict = conflicted ? await observeFile(destination, conflicted) : undefined;
+  let interruptedPid: number | undefined;
+  let claimedRevision: number | undefined;
+  let nativeClaim: Awaited<ReturnType<typeof cutNativeStoreClaim>> | undefined;
+  if (claimCut) {
+    let expires: number;
+    if (entry === 'cli') {
+      nativeClaim = await cutNativeStoreClaim(join(options.platformPackage, 'bin/actql-native-client'),
+        cliArguments('approve', waiting.checkpoint.checkpoint_id, '--wait', '--json').slice(1),
+        root, env, directory, ref, timeout);
+      interruptedPid = nativeClaim.pid;
+      assert.equal(nativeClaim.runId, waiting.run_id);
+      assert.equal(nativeClaim.lease.generation, 1);
+      assert(nativeClaim.resolution);
+      const live = cli('claim-cut-live', 'status', waiting.run_id, '--json');
+      const observed: RunState = JSON.parse(live.stdout);
+      assert.notEqual(live.pid, interruptedPid);
+      assert.equal(observed.run_id, waiting.run_id);
+      assert.equal(observed.status, 'resuming');
+      const {pid: _pid, ...claim} = nativeClaim;
+      assert.deepEqual(observeProjectFileStoreClaim(directory, ref), claim);
+      expires = nativeClaim.lease.expires;
+      assert(expires > Date.now());
+    } else {
+      // Exit after the actual SDK Store COMMIT and before its caller can receive the claim.
+      const cut = sdk('approve-claim-cut');
+      interruptedPid = cut.pid;
+      const claimed = JSON.parse(cut.stdout);
+      claimedRevision = claimed.revision;
+      assert.equal(claimed.runId, waiting.run_id);
+      assert.deepEqual(claimed.ref, ref);
+      assert(Number.isSafeInteger(claimed.generation) && claimed.generation > 0);
+      assert.equal(claimed.dispatched, 0);
+      assert.equal(claimed.receipts, 0);
+      assert.equal(claimed.starts, 0);
+      expires = claimed.expires;
+    }
+    await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
+    assert.deepEqual(await readdir(destination), ['existing.txt']);
+    await wait(Math.max(0, expires - Date.now()) + 1);
+  }
+  const approved = claimCut
+    ? (entry === 'cli' ? cli('reconcile', 'reconcile', waiting.run_id) : sdk('reconcile'))
+    : (entry === 'cli'
+      ? cli('approve', 'approve', waiting.checkpoint.checkpoint_id, '--wait', '--json') : sdk('approve'));
+  const approval = JSON.parse(approved.stdout);
+  const terminal: RunState = entry === 'cli' ? approval : approval.state;
+  if (capacityRefusal) {
+    const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
+    const observed = JSON.parse(cold.stdout);
+    if (entry === 'cli') {
+      const lookup = JSON.parse(cli('cold-lookup', 'lookup-submission',
+        '--submission-ref-file', 'submission.json').stdout);
+      assert.equal(lookup.phase, 'ready');
+      assert.deepEqual(lookup.ref, ref);
+    } else {
+      assert.deepEqual(observed.ref, ref);
+      assert.equal(observed.starts, 0);
+    }
+    assert.equal(terminal.run_id, waiting.run_id);
+    assert.equal(terminal.status, 'failed');
+    assert.equal(terminal.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    assert.equal(terminal.result_available, false);
+    assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
+    if (claimedRevision !== undefined) {
+      assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
+      assert(terminal.revision > claimedRevision);
+    }
+    if (nativeClaim) {
+      assert.equal(new Set([startPid, interruptedPid, approved.pid, cold.pid]).size, 4);
+      const ended = observeProjectFileStoreClaim(directory, ref);
+      assert.equal(ended.runId, nativeClaim.runId);
+      assert.equal(ended.resolution, nativeClaim.resolution);
+      assert(ended.lease);
+      assert.equal(ended.lease.state, 'completed');
+      assert.equal(ended.lease.generation, nativeClaim.lease.generation + 1);
+      assert(ended.revision > nativeClaim.revision);
+      assert.equal(ended.dispatched, 0);
+      assert.equal(ended.receipts, 0);
+      claimedRevision = nativeClaim.revision;
+    }
+    compareSavedStoreState(entry === 'cli' ? observed : observed.state, terminal);
+    await observeProjectFileStoreLedger(directory, expected, {beforeApproval: true});
+    assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+    assert.deepEqual(await readdir(destination), ['existing.txt']);
+    assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+    options.report.push({case: authored.name, entry, publicationCapacityCase: capacityCase.boundary,
+      resultBytes, ref, runId: terminal.run_id,
+      terminal, ...(interruptedPid ? {interruptedPid, claimedRevision} : {}),
+      successfulStores: 0, additionalWrites: 0, additionalAttempts: 0});
+    return;
+  }
+  assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
+  assert.equal(terminal.run_id, waiting.run_id);
+  if (splitListing) assert.equal(terminal.control?.physical_stop, 'confirmed');
+  const ledger = await observeProjectFileStoreLedger(directory, expected, {conflict});
+  assert.equal(ledger.successfulStores, conflict ? 0 : authored.expectedWrites);
+  assert.equal(ledger.memberPreviews, authored.expectedDefinitions);
+  const applied = await Promise.all(expected.map(file => observeFile(destination, file.path)));
+  for (const [index, file] of expected.entries()) {
+    if (conflict) {
+      assert.deepEqual(applied[index], beforeConflict);
+      continue;
+    }
+    assert.equal(applied[index].body, file.body);
+    const receipt = ledger.receipts.find(receipt => receipt.path === file.path);
+    assert(receipt);
+    assert.deepEqual(applied[index].generation, receipt.acknowledgment.replacement_generation);
+  }
+  const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
+  assert.equal(new Set([startPid, approved.pid, cold.pid]).size, 3);
+  let rows: StorePhase['rows'];
+  if (entry === 'cli') {
+    const observed: RunState = JSON.parse(cold.stdout);
+    compareSavedStoreState(observed, terminal);
+    if (!conflict) {
+      // approve --wait returns the verified Result before a cold observer.
+      assert.equal(terminal.result_available, true);
+      assert.deepEqual(terminal.next_action, {kind: 'read_result', results: [authored.resultName]});
+      assert.equal(terminal.result_availability?.answer?.state, 'available');
+      assert.equal(terminal.result_availability?.answer?.reason, 'confirmed_present');
+      const reread = cli('cold-confirmed', 'status', waiting.run_id, '--json');
+      assert.notEqual(reread.pid, cold.pid);
+      compareSavedStoreState(JSON.parse(reread.stdout), observed);
+    }
+    const lookup = JSON.parse(cli('cold-lookup', 'lookup-submission',
+      '--submission-ref-file', 'submission.json').stdout);
+    assert.equal(lookup.phase, 'ready');
+    assert.deepEqual(lookup.ref, ref);
+    if (!conflict) {
+      const result = cli('cold-result', 'result', waiting.run_id, '--result',
+        authored.resultName, '--format', 'jsonl');
+      rows = result.stdout.trimEnd().split('\n').map(line => {
+        const row = JSON.parse(line);
+        const contentCid = row.content.metadata.content_cid;
+        return sql
+          ? {path: row.path, contentCid, size_bytes: Number(row.size_bytes)}
+          : {name: row.name, contentCid, size_bytes: row.size_bytes, row_count: row.row_count};
+      });
+      if (sql) rows.sort((left, right) => {
+        assert('path' in left && 'path' in right);
+        return left.path.localeCompare(right.path);
+      });
+    }
+  } else {
+    const saved: StorePhase = JSON.parse(cold.stdout);
+    assert.deepEqual(saved.ref, ref);
+    compareSavedStoreState(saved.state, terminal);
+    assert.deepEqual(saved.rows, approval.rows);
+    if (capacityCase || sql) assert.equal(saved.starts, 0);
+    rows = saved.rows;
+  }
+  if (conflict) {
+    assert.equal(rows, undefined);
+  } else {
+    assert(rows);
+    assert.deepEqual(rows.map(({contentCid, ...row}) => {
+      const receipt = 'path' in row ? ledger.receipts.find(value => value.path === row.path) : ledger.receipts[0];
+      assert(receipt);
+      assert.equal(contentCid, receipt.acknowledgment.content_cid);
+      return row;
+    }), authored.expectedProjection);
+  }
+  assert.deepEqual(await observeProjectFileStoreLedger(directory, expected, {conflict}), ledger);
+  assert.deepEqual(observeProjectFileStoreAttempts(directory, ref), attempts);
+  assert.deepEqual(await Promise.all(expected.map(file => observeFile(destination, file.path))), applied);
+  assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+  if (resultBytes !== undefined) {
+    assert(observeProjectFileStoreSealedPayloadBytes(directory).includes(resultBytes));
+  }
+  options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
+    ...(capacityCase ? {publicationCapacityCase: capacityCase.boundary, resultBytes} : {}),
+    ...(splitListing ? {resultRows: rows?.length} : {}),
+    successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts: 0});
 }

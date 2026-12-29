@@ -21,18 +21,26 @@ export function projectFileStoreKeyedSource() {
     expectedFiles:Object.freeze([original])});
 }
 
-export function projectFileStoreRows101() {
+export function projectFileStoreRows101(split = false) {
   const expected=Array.from({length:101},(_,index)=>({
-    path:`input-${String(index).padStart(3,'0')}.jsonl`,
+    path:`${split ? (index % 2 === 0 ? 'left-' : 'right-') : ''}input-${String(index).padStart(3,'0')}.jsonl`,
     body:JSON.stringify({id:index,token:`payload-${(index*37)%101}`})+'\n'}));
   // Creation order deliberately differs from key order. Every key also owns
   // distinct literal bytes, so zipping independently ordered inventories fails.
   const inputs=Array.from({length:101},(_,index)=>expected[(index*57)%101]);
-  return Object.freeze({name:'project-file-store-101rows-one-definition',format:'sql',
-    source:projectFileStoreListingSql,
+  const listing = (prefix: string) =>
+    `FROM LIST_FILES(source, glob => '${prefix}-*') |> SELECT path, size_bytes, resource, version`;
+  const source = split
+    ? `WITH left_files AS (${listing('left')}), right_files AS (${listing('right')}), ` +
+      'input_files AS (FROM left_files |> UNION ALL (FROM right_files)) ' +
+      projectFileStoreListingSql.replace('FROM LIST_FILES(source) AS f', 'FROM input_files AS f')
+    : projectFileStoreListingSql;
+  return Object.freeze({name:split ? 'project-file-store-101rows-split' : 'project-file-store-101rows-one-definition',format:'sql' as const,
+    source,
     inputs:Object.freeze(inputs.map(file=>Object.freeze(file))),
     expectedWrites:101,expectedDefinitions:1,resultName:'answer',
-    expectedProjection:Object.freeze(expected.map(({path,body})=>Object.freeze({path,size_bytes:Buffer.byteLength(body)}))),
+    expectedProjection:Object.freeze(expected.map(({path,body})=>({path,size_bytes:Buffer.byteLength(body)}))
+      .sort((left,right)=>left.path.localeCompare(right.path)).map(Object.freeze)),
     expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});
 }
 
@@ -71,6 +79,14 @@ export function projectFileStoreMembers2() {
 
 export function projectFileStoreMembers17() {
   return projectFileStoreMembers(17);
+}
+
+export function projectFileStoreOrdinaryCases() {
+  const one = projectFileStoreMember1();
+  return [one, projectFileStoreMembers2(), projectFileStoreMembers17(),
+    projectFileStoreEmptyContent(), projectFileStoreKeyedSource(),
+    {...one, name: one.name + '-conflict', conflict: true},
+    {...one, name: one.name + '-without-write', refuse: true}];
 }
 
 export const projectFileStoreInventoryAcceptance=Object.freeze({

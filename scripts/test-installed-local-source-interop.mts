@@ -21,7 +21,8 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixt
 import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
-import {checkInstalledProjectFileStore} from './fixtures/installed-project-file-store.mjs';
+import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
+import {projectFileStoreOrdinaryCases} from './fixtures/project-file-store-inventory-cases.mjs';
 import {checkRefusedInitialAdoption} from './fixtures/refused-initial-adoption.fixture.mjs';
 import {checkPublicCliDiagnostics} from './fixtures/public-cli-check-diagnostics.fixture.mjs';
 import {valuesDeriveDocument} from './fixtures/native-workerd-relations.mjs';
@@ -59,7 +60,9 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
   from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
-assert(duckdbLibrary && extra.length === 0 &&
+const splitStoreOnly = selection === '--project-file-store' &&
+  extra.length === 1 && extra[0] === 'split-51-50';
+assert(duckdbLibrary && (extra.length === 0 || splitStoreOnly) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' ||
@@ -5028,20 +5031,29 @@ try {
     const root = join(scratch.path, 'project-file-store');
     const installed = {artifact, consumer, platformPackage, cli, report};
     const failures: unknown[] = [];
-    for (const entry of ['cli', 'sdk'] as const) {
-      for (const boundary of ['exact', 'one-byte-over', 'claim-cut'] as const) {
-        try {
-          await checkInstalledProjectFileStore({...installed, root: join(root, `${entry}-${boundary}`),
-            publicationCapacityCase: {entry, boundary}});
-        } catch (cause) {
-          failures.push(new Error(`Project File STORE ${entry} ${boundary}`, {cause}));
+    const check = async (selected: InstalledProjectFileStoreCase, directory: string, label: string) => {
+      try {
+        await checkInstalledProjectFileStore({...installed, root: join(root, directory)}, selected);
+      } catch (cause) {
+        failures.push(new Error(`Project File STORE ${selected.entry} ${label}`, {cause}));
+      }
+    };
+    const entries = ['cli', 'sdk'] as const;
+    if (!splitStoreOnly) {
+      for (const entry of entries) {
+        for (const boundary of ['exact', 'one-byte-over', 'claim-cut'] as const) {
+          await check({kind: 'capacity', entry, boundary}, `${entry}-${boundary}`, boundary);
+        }
+      }
+      const ordinary = projectFileStoreOrdinaryCases();
+      for (const entry of entries) {
+        for (const authored of ordinary) {
+          await check({kind: 'ordinary', entry, authored}, 'ordinary', authored.name);
         }
       }
     }
-    try {
-      await checkInstalledProjectFileStore({...installed, root: join(root, 'ordinary')});
-    } catch (cause) {
-      failures.push(new Error('Ordinary approved Project File STORE', {cause}));
+    for (const entry of entries) {
+      await check({kind: 'split-listing', entry}, 'split-51-50', '51+50');
     }
     if (failures.length) throw new AggregateError(failures, 'Installed Project File STORE checks failed');
   } else if (selection === '--project-model-approval') {
