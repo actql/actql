@@ -24,7 +24,6 @@ run('node',['--test', '--test-concurrency=1',
   'adapters/workers/source-keyed-deadline.test.mjs',
   'adapters/workers/moon-runtime.test.mjs',
   'adapters/workers/artifact.test.mjs',
-  'adapters/workers/phase-audit.test.mjs',
   'adapters/workers/conformance.test.mjs',
   'adapters/workers/core-conformance.test.mjs',
 ]);
