@@ -241,7 +241,8 @@ jobs:
           bash "$SDK_INVENTORY/run-cli.sh" "$GITHUB_WORKSPACE/sdk-inventory-official" \
             "$RUNNER_TEMP/sdk-inventory-consumer" "$ACTQL_TABLE111_ARCHIVES/$(jq -er .nativeArtifact "$selection").zip" \
             "$ACTQL_TABLE111_ARCHIVES/$(jq -er .nodeArtifact "$selection").zip" \
-            "$ACTQL_TABLE111_OUTPUT/cli" "$GITHUB_WORKSPACE/sdk-inventory-fixture"
+            "$ACTQL_TABLE111_OUTPUT/cli" "$GITHUB_WORKSPACE/sdk-inventory-fixture" \
+            > "$RUNNER_TEMP/sdk-inventory-cli-private.log" 2>&1
       - name: Observe the original SDK82 and SDK101 inventories once each
         id: sdk
         continue-on-error: true
@@ -249,7 +250,8 @@ jobs:
           export ACTQL_TABLE111_INSTALLED_COHORT="$ACTQL_TABLE111_OUTPUT/installed-cohort.json"
           export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/$SDK_INVENTORY/sdk-inventory-observer.cjs"
           ACTQL_TABLE111_OUTPUT="$ACTQL_TABLE111_OUTPUT/sdk" \
-            node "$SDK_INVENTORY/launch.mjs" --run "$RUNNER_TEMP/sdk-inventory-consumer" "$GITHUB_WORKSPACE/sdk-inventory-fixture"
+            node "$SDK_INVENTORY/launch.mjs" --run "$RUNNER_TEMP/sdk-inventory-consumer" "$GITHUB_WORKSPACE/sdk-inventory-fixture" \
+            > "$RUNNER_TEMP/sdk-inventory-sdk-private.log" 2>&1
       - name: Index the closed type, failing phase, and original Run
         id: trace
         if: always()
@@ -262,9 +264,19 @@ jobs:
           name: local-inventory-observation-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ env.ACTQL_TABLE111_SELECTION }}
-            ${{ env.ACTQL_TABLE111_OUTPUT }}/*.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/native-producer.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/node-producer.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/official-cohort.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/installed-cohort.json
+            ${{ env.ACTQL_TABLE111_OUTPUT }}/inventory-decisions.json
           if-no-files-found: error
           retention-days: 7
+      - name: Remove transient fixture data and process output
+        if: always()
+        run: |
+          scratch="$RUNNER_TEMP/sdk-inventory-observations"
+          rm -rf -- "$scratch/cli" "$scratch/sdk"
+          rm -f -- "$RUNNER_TEMP/sdk-inventory-cli-private.log" "$RUNNER_TEMP/sdk-inventory-sdk-private.log"
       - name: Require separately retained observations
         if: always()
         env:
