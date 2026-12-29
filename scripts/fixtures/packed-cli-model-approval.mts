@@ -3,7 +3,7 @@ import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {appendFile, readFile, stat, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, type SQLOutputValue} from 'node:sqlite';
 import {isDeepStrictEqual, promisify} from 'node:util';
 import {readCommittedEffectReceipts} from './committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './native-local-adoption.mjs';
@@ -22,6 +22,25 @@ type State = {run_id: string; status: string; result_available: boolean; checkpo
   revision: number; updated_at: string;
   result_availability: Record<string, {observed_at: string; state: string; reason: string}>;
   control?: {physical_stop: string}};
+type SqliteRow = Record<string, SQLOutputValue>;
+type SqliteTable = {name: string; sql: SQLOutputValue; rows: SqliteRow[]};
+
+function changedEntries<T>(before: ReadonlyMap<string, T>, after: ReadonlyMap<string, T>) {
+  return [...new Set([...before.keys(), ...after.keys()])].flatMap(key => {
+    const oldValue = before.get(key), newValue = after.get(key);
+    return isDeepStrictEqual(oldValue, newValue) ? [] : [{key, before: oldValue, after: newValue}];
+  });
+}
+
+function sqliteDifference(before: SqliteTable[], after: SqliteTable[]) {
+  const records = (tables: SqliteTable[]) => new Map(
+    (tables.find(table => table.name === 'actql_records')?.rows ?? []).map(row =>
+      [JSON.stringify([row.namespace, row.record_key]), row]));
+  const tables = (snapshot: SqliteTable[]) => new Map(snapshot.map(table =>
+    [table.name, table.name === 'actql_records' ? {...table, rows: []} : table]));
+  return {records: changedEntries(records(before), records(after)),
+    tables: changedEntries(tables(before), tables(after))};
+}
 
 function withoutObservationClock(state: State, startedAt: number, finishedAt: number) {
   const {updated_at: observedAt, result_availability: availability, ...run} = state;
@@ -95,7 +114,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
     } finally { db.close(); }
   }
 
-  function sqliteSnapshot() {
+  function sqliteSnapshot(): SqliteTable[] {
     const db = new DatabaseSync(databasePath, {readOnly: true});
     try {
       db.exec('BEGIN');
@@ -237,24 +256,51 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const provider = requests(), models = modelRequests();
   const beforeColdStatus = sqliteSnapshot();
   const cold = await cli('cold-status', ['status', state.run_id, '--json']);
+  const difference = sqliteDifference(beforeColdStatus, sqliteSnapshot());
+  await writeFile(join(root, 'cli-085-cold-sqlite-diff.json'), JSON.stringify({
+    pid: cold.pid, startedAt: cold.startedAt, finishedAt: cold.finishedAt, ...difference,
+  }, (_, value) => {
+    if (typeof value === 'bigint') return {integer: value.toString()};
+    if (value instanceof Uint8Array) return {base64: Buffer.from(value).toString('base64')};
+    return value;
+  }, 2) + '\n', {flag: 'wx', mode: 0o600});
   assert.equal(cold.code, 0);
   const coldState = reveal(cold);
   assert.equal(coldState.revision, state.revision);
   const appliedObservation = withoutObservationClock(state, applied.startedAt, applied.finishedAt);
   const coldObservation = withoutObservationClock(coldState, cold.startedAt, cold.finishedAt);
-  assert.ok(coldObservation.timestamp >= appliedObservation.timestamp);
   assert.deepEqual(coldObservation.facts, appliedObservation.facts);
-  assert.ok(isDeepStrictEqual(sqliteSnapshot(), beforeColdStatus), 'Cold status leaves all SQLite rows unchanged');
+  assert.equal(difference.tables.length, 0, 'Cold status keeps the SQLite schema and other tables unchanged');
+  assert.equal(difference.records.length, 1, 'Cold status advances just the retained trusted-clock row');
+  const [clock] = difference.records;
+  assert(clock.before && clock.after, 'The original trusted-clock key remains in the Store');
+  const {revision: priorClock, body: priorClockBody, ...priorAddress} = clock.before;
+  const {revision: nextClock, body: nextClockBody, ...nextAddress} = clock.after;
+  assert.deepEqual(nextAddress, priorAddress);
+  assert.equal(priorAddress.namespace, 'trusted_clock');
+  assert(typeof priorAddress.record_key === 'string');
+  assert.match(priorAddress.record_key, cids);
+  assert(typeof priorClock === 'bigint' && priorClock >= 0n);
+  assert.equal(nextClock, priorClock + 1n);
+  assert(priorClockBody instanceof Uint8Array && nextClockBody instanceof Uint8Array);
+  assert.equal(Buffer.from(priorClockBody).toString('utf8'), state.updated_at);
+  assert.equal(Buffer.from(nextClockBody).toString('utf8'), coldState.updated_at);
+  assert.ok(coldObservation.timestamp > appliedObservation.timestamp);
+  const assertNoAdditionalWork = () => {
+    assert.equal(requests(), provider);
+    assert.equal(modelRequests(), models);
+    assert.deepEqual(writes(), expectedWrites);
+    assert.deepEqual(receipts(), receipt);
+    assert.deepEqual(journal(), finished);
+  };
+  assertNoAdditionalWork();
   const classified = await cli('cold-classified', ['result', state.run_id, '--result', 'classified', '--format', 'json']);
   assert.equal(classified.code, 0);
   assert.deepEqual(JSON.parse(classified.stdout), expectedClassified);
+  assertNoAdditionalWork();
   const result = await cli('cold-result', ['result', state.run_id, '--result', 'updates', '--format', 'json']);
   assert.equal(result.code, 0);
   assert.deepEqual(JSON.parse(result.stdout), expectedUpdates);
   assert.equal(new Set([submitted.pid, resumed.pid, applied.pid, cold.pid, classified.pid, result.pid]).size, 6);
-  assert.equal(requests(), provider);
-  assert.equal(modelRequests(), models);
-  assert.deepEqual(writes(), expectedWrites);
-  assert.deepEqual(receipts(), receipt);
-  assert.deepEqual(journal(), finished);
+  assertNoAdditionalWork();
 }
