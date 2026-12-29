@@ -866,18 +866,6 @@ pub fn installed_listing_row_capture_capacity(@client_row_source_host.RowAcquisi
 
 pub fn installed_local_file_store_control_wire_bound() -> Int32
 
-pub fn installed_local_file_store_initial_constructor_capacities() -> Array[@execution_relation.ExecutionCapacity]
-
-pub fn installed_local_file_store_initial_constructor_capacities_fixed() -> FixedArray[@execution_relation.ExecutionCapacity]
-
-pub fn installed_local_file_store_observed_constructor_capacities(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
-
-pub fn installed_local_file_store_observed_constructor_capacities_fixed(Int32, Int32, Int32, Int32, Int32, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
-
-pub fn installed_local_file_store_observed_recovery_capacities(Int32, Int32, Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
-
-pub fn installed_local_file_store_observed_recovery_capacities_fixed(Int32, Int32, Int32) -> Result[FixedArray[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
-
 pub fn installed_local_file_store_recipe_capacities(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, Int32, Int32, Int32, Int32, Int32, control_wire_bytes? : Int32?, control_response_bytes? : Int32?) -> Result[InstalledLocalFileStoreRecipeCapacity, ClientInstalledManagedRunIssue]
 
 pub fn installed_local_result_read_limits(ClientLocalResourcePolicy, retained_bytes? : Int64?, execution_bytes? : Int64?) -> @json.Json?

@@ -5,6 +5,9 @@ fn local_file_store_recipe_fixture(
   window~ : Int32 = 65536,
   body~ : Int32 = 100000,
   request~ : Int32 = 100000,
+  body_geometry~ : (Int32, Int32) = (10000, 16),
+  preview_geometry~ : (Int32, Int32, Int32) = (1000000, 100000, 64),
+  recovery~ : Int32 = 100000,
   control_wire~ : Int32? = None,
   control_response~ : Int32? = None,
 ) -> Result[
@@ -13,13 +16,13 @@ fn local_file_store_recipe_fixture(
 ] {
   installed_local_file_store_recipe_capacities(
     body,
-    10000,
-    16,
-    1000000,
-    100000,
-    64,
+    body_geometry.0,
+    body_geometry.1,
+    preview_geometry.0,
+    preview_geometry.1,
+    preview_geometry.2,
     request,
-    100000,
+    recovery,
     65536,
     1000000,
     512,
@@ -342,183 +345,165 @@ test "Local JS clones retain complete DATA without a nonexistent Source parser" 
 }
 
 ///|
-test "warm File constructors keep real rows and references without Preview policy copies" {
-  let initial = installed_local_file_store_initial_constructor_capacities()
-  let actual = installed_local_file_store_observed_constructor_capacities(
-    2048, 256, 16, 16384, 512, 32768,
+fn local_file_store_capacity_bytes(
+  capacity : @execution.ExecutionCapacity,
+) -> (Int64, Int64) {
+  (
+    @execution.execution_capacity_retained_bytes(capacity),
+    @execution.execution_capacity_execution_bytes(capacity),
+  )
+}
+
+///|
+test "Local STORE request wire and node inventory increase the existing quote independently" {
+  let baseline = local_file_store_recipe_fixture(request=16384).unwrap()
+  let text = local_file_store_recipe_fixture(request=16385).unwrap()
+  let nodes = local_file_store_recipe_fixture(
+    request=16384,
+    body_geometry=(10001, 16),
   ).unwrap()
-  assert_eq(initial.length(), 3)
-  assert_eq(actual.length(), 3)
-  for index in 0..<3 {
+  let baseline_request = @execution.execution_capacity_retained_bytes(
+    baseline.request,
+  )
+  assert_true(
+    @execution.execution_capacity_retained_bytes(text.request) >
+    baseline_request,
+  )
+  assert_true(
+    @execution.execution_capacity_retained_bytes(nodes.request) >
+    baseline_request,
+  )
+  assert_eq(
+    local_file_store_capacity_bytes(text.capture_fixed),
+    local_file_store_capacity_bytes(baseline.capture_fixed),
+  )
+  assert_eq(
+    local_file_store_capacity_bytes(text.capture_row),
+    local_file_store_capacity_bytes(baseline.capture_row),
+  )
+  assert_eq(
+    local_file_store_capacity_bytes(nodes.capture_fixed),
+    local_file_store_capacity_bytes(baseline.capture_fixed),
+  )
+  assert_true(
+    @execution.execution_capacity_retained_bytes(nodes.capture_row) >
+    @execution.execution_capacity_retained_bytes(baseline.capture_row),
+  )
+}
+
+///|
+test "Local STORE refuses missing geometry before selecting its recipe" {
+  assert_true(local_file_store_recipe_fixture(body=0) is Err(Unsupported))
+  assert_true(
+    local_file_store_recipe_fixture(body_geometry=(0, 16)) is Err(Unsupported),
+  )
+  assert_true(
+    local_file_store_recipe_fixture(body_geometry=(10000, 0))
+    is Err(Unsupported),
+  )
+  assert_true(local_file_store_recipe_fixture(request=0) is Err(Unsupported))
+  assert_true(local_file_store_recipe_fixture(recovery=0) is Err(Unsupported))
+  for geometry in [(0, 1365, 16), (4096, 0, 16), (4096, 1365, 0)] {
     assert_true(
-      @execution.execution_capacity_retained_bytes(initial[index]) > 0L,
-    )
-    assert_true(
-      @execution.execution_capacity_retained_bytes(actual[index]) >=
-      @execution.execution_capacity_retained_bytes(initial[index]),
+      local_file_store_recipe_fixture(preview_geometry=geometry)
+      is Err(Unsupported),
     )
   }
+}
+
+///|
+test "Local STORE capture keeps both fixed envelopes and counts only actual member rows" {
+  let recipe = local_file_store_recipe_fixture(
+    body=2048,
+    body_geometry=(256, 16),
+    preview_geometry=(4096, 1365, 16),
+    recovery=4096,
+  ).unwrap()
   let row = installed_standard_host_capture_row_capacity(2048, 256, 16).unwrap()
   assert_eq(
-    @execution.execution_capacity_retained_bytes(actual[1]),
-    @execution.execution_capacity_retained_bytes(row),
+    local_file_store_capacity_bytes(recipe.capture_row),
+    local_file_store_capacity_bytes(row),
   )
-  // Distinct live member and row copies still sum. This is a selected quote
-  // vector, not execution or a universal Host/default budget assertion.
-  let retained = @execution.execution_capacity_retained_bytes(actual[0]) +
-    @execution.execution_capacity_retained_bytes(actual[1]) +
-    @execution.execution_capacity_retained_bytes(actual[2])
-  assert_true(17L * retained < 536870912L)
-}
-
-///|
-test "warm File wire escaping increases text but not the original node inventory" {
-  let a = installed_local_file_store_observed_constructor_capacities(
-    2048, 256, 16, 16384, 512, 32768,
-  ).unwrap()
-  let text = installed_local_file_store_observed_constructor_capacities(
-    2048, 256, 16, 16385, 512, 32768,
-  ).unwrap()
-  let nodes = installed_local_file_store_observed_constructor_capacities(
-    2048, 256, 16, 16384, 513, 32768,
-  ).unwrap()
-  assert_true(
-    @execution.execution_capacity_retained_bytes(text[2]) >
-    @execution.execution_capacity_retained_bytes(a[2]),
-  )
-  assert_true(
-    @execution.execution_capacity_retained_bytes(nodes[2]) >
-    @execution.execution_capacity_retained_bytes(a[2]),
-  )
-  for index in [0, 1] {
-    assert_eq(
-      @execution.execution_capacity_retained_bytes(text[index]),
-      @execution.execution_capacity_retained_bytes(a[index]),
-    )
-  }
-}
-
-///|
-test "warm File constructor refuses missing geometry before a capacity is selected" {
-  assert_true(
-    installed_local_file_store_observed_constructor_capacities(
-      0, 256, 16, 16384, 512, 32768,
-    )
-    is Err(Unsupported),
-  )
-  assert_true(
-    installed_local_file_store_observed_constructor_capacities(
-      2048, 256, 16, 16384, 0, 32768,
-    )
-    is Err(Unsupported),
-  )
-  assert_true(
-    installed_local_file_store_observed_constructor_capacities(
-      2048, 256, 16, 16384, 512, 0,
-    )
-    is Err(Unsupported),
-  )
-}
-
-///|
-test "empty warm File capture retains its real recovery envelope without row construction" {
-  let initial = installed_local_file_store_initial_constructor_capacities()
-  let empty = installed_local_file_store_observed_constructor_capacities(
-    0, 0, 16, 0, 0, 525,
-  ).unwrap()
-  for index in [1, 2] {
-    assert_eq(
-      @execution.execution_capacity_retained_bytes(empty[index]),
-      @execution.execution_capacity_retained_bytes(initial[index]),
-    )
-  }
-  let larger = installed_local_file_store_observed_constructor_capacities(
-    0, 0, 16, 0, 0, 526,
-  ).unwrap()
-  assert_true(
-    @execution.execution_capacity_retained_bytes(larger[0]) >
-    @execution.execution_capacity_retained_bytes(empty[0]),
-  )
-  assert_true(
-    installed_local_file_store_observed_constructor_capacities(
-      0, 1, 16, 0, 0, 525,
-    )
-    is Err(Unsupported),
-  )
-}
-
-///|
-test "cold File capacities retain saved tree beside every immutable request clone" {
-  let actual = installed_local_file_store_observed_recovery_capacities(
-    4096, 1365, 16,
-  ).unwrap()
   let tree = local_file_store_json_capacity(4096, 1365, 16).unwrap()
-  assert_eq(actual.length(), 2)
+  let fixed_retained = 2L * @execution.execution_capacity_retained_bytes(tree)
+  let fixed_execution = fixed_retained +
+    @execution.execution_capacity_execution_bytes(tree) -
+    @execution.execution_capacity_retained_bytes(tree)
   assert_eq(
-    @execution.execution_capacity_retained_bytes(actual[0]),
-    2L * @execution.execution_capacity_retained_bytes(tree) +
-    @execution.execution_capacity_retained_bytes(
-      installed_local_file_store_initial_constructor_capacities()[0],
-    ),
+    @execution.execution_capacity_retained_bytes(recipe.capture_fixed),
+    fixed_retained,
   )
-  let handles = @execution.preparation_representation_cost({
-    record_headers: 4L,
-    reference_slots: 16L,
-    scalar_words: 1L,
-    owned_utf16_units: 71L,
-    owned_wire_bytes: 0L,
-  }).unwrap()
-  assert_eq(@execution.execution_capacity_retained_bytes(actual[1]), handles)
-  // Seventeen distinct member envelopes keep seventeen complete saved and
-  // cloned forests. A101-row member keeps ONE saved/clone forest plus101
-  // original handle records; it does not hold101 complete envelopes.
-  let retained = @execution.execution_capacity_retained_bytes(actual[0]) +
-    @execution.execution_capacity_retained_bytes(actual[1])
-  assert_true(17L * retained < 536870912L)
-  let extent = prepare_installed_effect_capture_extent(
-    "files.write.capture",
-    actual[0],
-    actual[1],
-  ).unwrap()
-  let resolved = resolve_installed_effect_capture_extent(extent, 101).unwrap()
-  let r = @execution.execution_capacity_retained_bytes(resolved.capacity)
-  let e = @execution.execution_capacity_execution_bytes(resolved.capacity)
   assert_eq(
-    r,
-    @execution.execution_capacity_retained_bytes(actual[0]) + 101L * handles,
+    @execution.execution_capacity_execution_bytes(recipe.capture_fixed),
+    fixed_execution,
+  )
+  let captured = prepare_installed_effect_host_input_capture_recipe_extent(
+    "files.write",
+    [
+      recipe.capture_fixed,
+      recipe.capture_row,
+      recipe.request,
+      recipe.physical,
+      recipe.application_controls,
+      recipe.effect_id,
+    ],
+    4096,
+    1365,
+    16,
+  ).unwrap()
+  let empty = resolve_installed_effect_capture_extent(captured, 0).unwrap()
+  assert_eq(
+    local_file_store_capacity_bytes(empty.capacity),
+    local_file_store_capacity_bytes(recipe.capture_fixed),
+  )
+  let larger = local_file_store_recipe_fixture(
+    body=2048,
+    body_geometry=(256, 16),
+    preview_geometry=(4096, 1365, 16),
+    recovery=4097,
+  ).unwrap()
+  assert_eq(
+    local_file_store_capacity_bytes(larger.capture_row),
+    local_file_store_capacity_bytes(recipe.capture_row),
+  )
+  assert_true(
+    @execution.execution_capacity_retained_bytes(larger.capture_fixed) >
+    fixed_retained,
+  )
+  let resolved = resolve_installed_effect_capture_extent(captured, 101).unwrap()
+  let retained = @execution.execution_capacity_retained_bytes(resolved.capacity)
+  let execution = @execution.execution_capacity_execution_bytes(
+    resolved.capacity,
+  )
+  assert_eq(
+    retained,
+    fixed_retained + 101L * @execution.execution_capacity_retained_bytes(row),
+  )
+  assert_eq(
+    execution,
+    fixed_execution + 101L * @execution.execution_capacity_execution_bytes(row),
   )
   let ledger = @resources.create_ledger({
     planning_work: 1,
     attempts: 0,
     holdings: 1,
     transfer_bytes: 0L,
-    retained_bytes: r,
-    execution_bytes: e,
+    retained_bytes: retained,
+    execution_bytes: execution,
   }).unwrap()
   let pressure = @resources.reserve_capacity(ledger, 1L, 1L).unwrap()
   let before = @resources.ledger_usage(ledger)
-  assert_true(@resources.reserve_capacity(ledger, r, e) is Err(RetentionLimit))
+  assert_true(
+    @resources.reserve_capacity(ledger, retained, execution)
+    is Err(RetentionLimit),
+  )
   assert_eq(@resources.ledger_usage(ledger), before)
   @resources.settle_capacity(ledger, pressure).unwrap()
-  let owned = @resources.reserve_capacity(ledger, r, e).unwrap()
+  let owned = @resources.reserve_capacity(ledger, retained, execution).unwrap()
   @resources.settle_capacity(ledger, owned).unwrap()
   assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
   assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
-}
-
-///|
-test "cold File geometry refuses missing original wire or tree bounds" {
-  for fields in [(0, 1, 16), (1, 0, 16), (1, 1, 0)] {
-    assert_true(
-      installed_local_file_store_observed_recovery_capacities(
-        fields.0,
-        fields.1,
-        fields.2,
-      )
-      is Err(Unsupported),
-    )
-  }
 }
 
 ///|
