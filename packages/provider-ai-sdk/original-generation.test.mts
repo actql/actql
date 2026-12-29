@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
-import {originalSdkCallOptions} from './_internal/model-port.mjs';
 import {prepareSelectedChat} from './selected-chat.fixture.mjs';
-import {pollSdkPreparation, sdkPreparedRequest, cleanupSdkPreparation}
+import {originalSdkCallOptions, pollSdkPreparation, sdkPreparedRequest, cleanupSdkPreparation}
   from './_internal/intercepted-request.mjs';
 
 const selector = 'original-selector';

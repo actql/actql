@@ -6,9 +6,7 @@ import {pollSdkPreparation, sdkPreparedRequest, prepareSdkTransport,
   retireSdkDecodedResult, sdkOriginalIoObservationAvailable, bindSdkTransportCredential,
   confirmSavedSdkTransportResponse, pollSdkDecode, readSavedSdkReportedResponse,
   type ReportedUsage, type ReportedResponse,
-  prepareRegisteredSdkLanguageModel, originalSdkCallOptions, projectSdkCallOptions} from './intercepted-request.mjs';
-
-export {originalSdkCallOptions} from './intercepted-request.mjs';
+  prepareRegisteredSdkLanguageModel, projectSdkCallOptions} from './intercepted-request.mjs';
 
 type TransportOptions = Parameters<typeof prepareSdkTransport>[1];
 type RawObservation = NonNullable<ReturnType<typeof sdkTransportRawObservation>>;

@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
 import {prepareSelectedChat} from './selected-chat.fixture.mjs';
-import {createSdkStructuredModelPreflight,originalSdkCallOptions} from './_internal/model-port.mjs';
-import {pollSdkPreparation, pollSdkDecode, sdkPreparedRequest,
+import {createSdkStructuredModelPreflight} from './_internal/model-port.mjs';
+import {originalSdkCallOptions, pollSdkPreparation, pollSdkDecode, sdkPreparedRequest,
   prepareSdkTransport, startSdkTransport, sdkTransportRawObservation,
   confirmSavedSdkTransportResponse,takeSavedSdkDecodedResult,
   cleanupSdkPreparation} from './_internal/intercepted-request.mjs';
