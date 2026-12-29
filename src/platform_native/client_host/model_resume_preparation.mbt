@@ -164,7 +164,7 @@ fn NativeClaimedModelResume::restore_effect_queries(
         }
     }
     let query = match
-      read_waiting_effect_query_source(
+      read_waiting_model_query_source(
         body,
         binding,
         @planning.query_requirement_guards(requirement).max_rows,

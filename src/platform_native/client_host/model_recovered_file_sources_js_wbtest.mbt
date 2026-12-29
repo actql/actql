@@ -67,8 +67,8 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
     ),
   )
   let fund = (bytes, nodes, depth) => bytes > 0 && nodes > 0 && depth == 2
-  let left = read_waiting_effect_query_source(first, definition + "/0", 1, fund).unwrap()
-  let right = read_waiting_effect_query_source(
+  let left = read_waiting_model_query_source(first, definition + "/0", 1, fund).unwrap()
+  let right = read_waiting_model_query_source(
     second,
     definition + "/1",
     1,
@@ -84,11 +84,11 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
   assert_eq(right.started, "2026-12-28T00:00:00.000Z")
   assert_eq(right.completed, "2026-12-28T00:00:01.000Z")
   assert_true(
-    read_waiting_effect_query_source(second, definition + "/0", 1, fund)
+    read_waiting_model_query_source(second, definition + "/0", 1, fund)
     is Err(CustodyLost),
   )
   assert_true(
-    read_waiting_effect_query_source(
+    read_waiting_model_query_source(
       first,
       "sha256:" + "3".repeat(64) + "/0",
       1,
@@ -97,18 +97,13 @@ test "saved Effect Model Query holdings keep the original Run and occurrence" {
     is Err(CustodyLost),
   )
   assert_true(
-    read_waiting_effect_query_source(first, definition + "/0", 1, (_, _, _) => {
+    read_waiting_model_query_source(first, definition + "/0", 1, (_, _, _) => {
       false
     })
     is Err(CapacityExceeded),
   )
   assert_true(
-    read_waiting_effect_query_source(
-      body(0, "[42]"),
-      definition + "/0",
-      1,
-      fund,
-    )
+    read_waiting_model_query_source(body(0, "[42]"), definition + "/0", 1, fund)
     is Err(CustodyLost),
   )
 }

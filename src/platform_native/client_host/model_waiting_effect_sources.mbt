@@ -102,30 +102,25 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
         requirement
       }
     }
-    let original = match
-      @local.export_client_source_capture(
+    let capture = match
+      prepare_query_model_waiting_source_capture(
         source,
         requirement,
         binding,
-        fund=Some((retained, working) => {
+        held.observations[index],
+        held.logicals[index],
+        started,
+        completed,
+        fund_export=(retained, working) => {
           journal.fund_saved_result_read_metadata(
             retained,
             working,
             retain_output=retained > 0L,
           )
-        }),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(SourceCapture(issue))
-    }
-    let capture = match
-      encode_waiting_effect_query_source(
-        journal,
-        original,
-        held.observations[index],
-        held.logicals[index],
-        started,
-        completed,
+        },
+        fund_wire=(retained, working) => {
+          journal.fund_saved_result_read_metadata(retained, working)
+        },
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -142,17 +137,30 @@ fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
 ///|
 /// Store the existing Query export and the original evidence bytes together in
 /// one private Source holding. The model continuation signs the holding CID.
-fn encode_waiting_effect_query_source(
-  journal : NativeLocalJournalCapture,
-  original : @local.ClientSourceCaptureExport,
+fn prepare_query_model_waiting_source_capture(
+  source : @execution_query.CapturedInputSource,
+  requirement : @planning.QueryRequirement,
+  binding : String,
   evidence : @publication.RunEvidenceValue,
   logical : @publication.RunEvidenceValue,
   started : String,
   completed : String,
+  fund_export~ : (Int64, Int64) -> Bool,
+  fund_wire~ : (Int64, Int64) -> Bool,
 ) -> Result[
   @publication_store.NativeModelWaitingSourceCapture,
   NativeClientMockModelIssue,
 ] {
+  let original = match
+    @local.export_client_source_capture(
+      source,
+      requirement,
+      binding,
+      fund=Some(fund_export),
+    ) {
+    Ok(original) => original
+    Err(issue) => return Err(SourceCapture(issue))
+  }
   let rows = @local.client_source_capture_export_rows(original)
   let emit = fn(writer) raise {
     @encode.begin_object(writer)
@@ -180,7 +188,7 @@ fn encode_waiting_effect_query_source(
       (key, value) in [
         ("source_evidence", @publication.run_evidence_value_json(evidence)),
         ("started_at", started),
-        ("version", MODEL_EFFECT_QUERY_CAPTURE_VERSION),
+        ("version", MODEL_QUERY_CAPTURE_VERSION),
       ] {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
@@ -194,7 +202,7 @@ fn encode_waiting_effect_query_source(
     emit(meter)
     let bytes = @encode.finish_measurement(meter).to_int64()
     // The live exported rows and descriptor are already funded in this Read.
-    if !journal.fund_saved_result_read_metadata(bytes * 2L, bytes * 6L) {
+    if !fund_wire(bytes * 2L, bytes * 6L) {
       return Err(Start(FileWorkControlQuote))
     }
     let writer = @encode.writer(limit, nodes, 2)
@@ -208,12 +216,12 @@ fn encode_waiting_effect_query_source(
 }
 
 ///|
-const MODEL_EFFECT_QUERY_CAPTURE_VERSION = "actql-model-query-source-capture/0.1"
+const MODEL_QUERY_CAPTURE_VERSION = "actql-model-query-source-capture/0.1"
 
 ///|
 /// The authenticated holding from the waiting Model. Its row receiver and
 /// checked Query must still be bound before it can supply Model input.
-priv struct NativeWaitingEffectQuerySource {
+priv struct NativeWaitingModelQuerySource {
   binding : String
   requirement_cid : String
   descriptor : String
@@ -225,12 +233,12 @@ priv struct NativeWaitingEffectQuerySource {
 }
 
 ///|
-fn read_waiting_effect_query_source(
+fn read_waiting_model_query_source(
   body : Bytes,
   binding : String,
   max_rows : Int32,
   fund : (Int32, Int32, Int32) -> Bool,
-) -> Result[NativeWaitingEffectQuerySource, NativeClientRunJournalIssue] {
+) -> Result[NativeWaitingModelQuerySource, NativeClientRunJournalIssue] {
   let maximum = @publication.SourceCapture.limit()
   guard max_rows >= 0 && body.length() > 0 && body.length() <= maximum else {
     return Err(CustodyLost)
@@ -255,7 +263,7 @@ fn read_waiting_effect_query_source(
       "rows", "source_evidence", "started_at", "version",
     ])
     is Ok(fields) &&
-    epoch_text(fields, "version") == Some(MODEL_EFFECT_QUERY_CAPTURE_VERSION) &&
+    epoch_text(fields, "version") == Some(MODEL_QUERY_CAPTURE_VERSION) &&
     epoch_text(fields, "binding") == Some(binding) &&
     epoch_text(fields, "requirement_cid") is Some(requirement_cid) &&
     epoch_text(fields, "descriptor") is Some(descriptor) &&
