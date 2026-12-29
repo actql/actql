@@ -50,6 +50,10 @@ export function compositionProgram(mappingRef: string) {
   return program;
 }
 
+// Both passes replace just the leading JOIN with a filter, preserving the INFER position.
+export const siteInferStep = compositionTemplate.stages[2].steps.findIndex(step => 'infer' in step);
+export const siteReceiverTask = 'model-task:composition-risk-receiver.v1';
+
 // Keep the same Model, Effect and Named Results, using one adopted Site table.
 export function siteApprovalProgram(mapping: string, twice = false) {
   const program = compositionProgram(mapping);
@@ -68,8 +72,13 @@ export function siteApprovalProgram(mapping: string, twice = false) {
   // Both invocations depend on the one adopted Site read. The second can
   // only run on the rows produced by the first, with its own approval.
   const prior = twice ? [classifyRows('first_pass', site.id)] : [];
-  return {...program, id: program.id + '.site', stages: [site, ...prior,
-    classifyRows(classify.id, prior[0]?.id ?? site.id), apply]};
+  const final = classifyRows(classify.id, prior[0]?.id ?? site.id);
+  if (twice) {
+    const infer = final.steps[siteInferStep];
+    assert('infer' in infer && typeof infer.infer === 'object' && infer.infer !== null);
+    final.steps[siteInferStep] = {...infer, infer: {...infer.infer, contract: siteReceiverTask}};
+  }
+  return {...program, id: program.id + '.site', stages: [site, ...prior, final, apply]};
 }
 
 // Independently authored text: bind only the installed MappingRef, never a

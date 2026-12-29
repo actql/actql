@@ -2474,7 +2474,7 @@ try {
       environment.PACKED_MODEL_APPROVAL === '1';
     const model = sourceFreeModel || sourceDataPolicy !== undefined ? await preparePackedCompositionModel({
       project: configuration, principal, origin: server.origin, certPath: join(root, 'org.crt'),
-      runtimeSha256: artifact.localRuntime.sha256, sourceDataPolicy,
+      runtimeSha256: artifact.localRuntime.sha256, sourceDataPolicy, twice: environment.PACKED_MODEL_APPROVAL_TWICE === '1',
     }) : undefined;
     if (graph && environment.PACKED_GRAPH_POLICY === 'absent') {
       const path = join(configuration, 'run-installation.json');
@@ -2500,18 +2500,20 @@ try {
       entries.push({...permission('read-drive-files', 'files', 'read'), connection: {any_of: ['drive']}});
     }
     if (model) {
-      const task = model.model.task;
-      const connection = {any_of: [task.connector_id]};
-      entries.push(
-        {...permission('a-fixture-model', task.contract_cid!, 'infer'), connection,
-          outcome: environment.PACKED_MODEL_APPROVAL === '1' ? 'delegate' : 'allow'},
-        {...permission('model-raw', task.contract_cid!, 'model_raw_capture'), connection},
-        permission('model-issuer', 'credential/' + model.authorization.issuer, 'issue'),
-      );
+      for (const [index, {task}] of model.models.entries()) {
+        const connection = {any_of: [task.connector_id]};
+        const suffix = index === 0 ? '' : '-' + index;
+        entries.push(
+          {...permission('a-fixture-model' + suffix, task.contract_cid!, 'infer'), connection,
+            outcome: environment.PACKED_MODEL_APPROVAL === '1' ? 'delegate' : 'allow'},
+          {...permission('model-raw' + suffix, task.contract_cid!, 'model_raw_capture'), connection},
+        );
+      }
+      entries.push(permission('model-issuer', 'credential/' + model.authorization.issuer, 'issue'));
       config.native.check_environment.evidence_bundle_cid = model.environmentCid;
-      config.native.local.model_http_installations = [model.model.installation];
+      config.native.local.model_http_installations = model.models.map(item => item.installation);
       config.native.local.model_authorization_file = model.authorization.file;
-      config.native.local.installation_files.push(...model.model.files, ...model.authorization.files);
+      config.native.local.installation_files.push(...model.models.flatMap(item => item.files), ...model.authorization.files);
     }
     const ownerEntries = [
       ...finite.entries,

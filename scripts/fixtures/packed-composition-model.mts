@@ -3,7 +3,8 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {configureModelTask} from '../native-cli-model-scenario.mjs';
 import {writeAdoptedModelAuthorization} from './adopted-model-authorization.mjs';
-import {compositionModelTask} from './composed-infer-effect-input.mjs';
+import {nativeDependentModelOutputPolicy} from './native-dependent-model-run.mjs';
+import {compositionModelTask, siteInferStep, siteReceiverTask} from './composed-infer-effect-input.mjs';
 import {canonicalJson, contentCid} from './configuration-wire.mjs';
 import {graphResultDataPolicy} from './graph-infer-effect-input.mjs';
 import {nativeFiniteGraphConstructionCapacity} from './native-finite-run-policy.mjs';
@@ -14,9 +15,9 @@ export const compositionModelInstructions = 'Classify the score.';
 export const compositionModelPath = '/v1/chat/completions';
 
 export async function preparePackedCompositionModel({
-  project, principal, origin, certPath, runtimeSha256, sourceDataPolicy,
+  project, principal, origin, certPath, runtimeSha256, sourceDataPolicy, twice = false,
 }: {
-  project: string; principal: string; origin: string; certPath: string; runtimeSha256: string; sourceDataPolicy?: string;
+  project: string; principal: string; origin: string; certPath: string; runtimeSha256: string; sourceDataPolicy?: string; twice?: boolean;
 }) {
   const environmentPath = join(project, 'environment.json');
   const [environment, run] = await Promise.all([
@@ -40,18 +41,31 @@ export async function preparePackedCompositionModel({
   const promptCid = contentCid(prompt);
   const authored = compositionModelTask(promptCid);
   const task = {...authored, data_handling: {...authored.data_handling, allowed_regions: ['explicit-fixture-region']}};
-  const model = await configureModelTask({project, runtimeSha256, projectRegistry: false, itemCount: 2,
+  const configure = (prefix: string, taskId: string) => configureModelTask({project, runtimeSha256, projectRegistry: false, itemCount: 2,
     endpoint: origin + compositionModelPath, certPath,
-    selection: {prefix: 'model', taskId: task.task_id, provider: task.connector_id, apiMode: 'chat-completions',
+    selection: {prefix, taskId, provider: task.connector_id, apiMode: 'chat-completions',
       model: compositionModelSelector, token: compositionModelCredential},
     executionLimits: {attempts: 2, requestBytes: 1000, tokens: 33, durationMs: 500},
     originalTask: {task, prompt: {...prompt, self_cid: promptCid}},
     dataPolicy: sourceDataPolicy ?? graphResultDataPolicy.wire,
   });
+  const models = [await configure('model', task.task_id)];
+  if (twice) {
+    const receiver = await configure('receiver', siteReceiverTask);
+    models.push(receiver);
+    const [first, second] = models.map(({task, installation, binding}) => ({
+      task: task.contract_cid, profile: installation.response_profile_cid, binding, outputSchema: task.output_schema_cid,
+    }));
+    const upstream = nativeDependentModelOutputPolicy(first, second);
+    upstream.inputs[0].producer_step = siteInferStep;
+    const path = join(project, receiver.installation.run_policy_file);
+    const policy = JSON.parse(await readFile(path, 'utf8'));
+    await writeFile(path, canonicalJson({...policy, upstream_model_outputs: upstream}));
+  }
   delete environment.evidence_bundle_cid;
-  environment.model_task_contracts = [model.task];
+  environment.model_task_contracts = models.map(model => model.task);
   const environmentCid = contentCid(environment);
   await writeFile(environmentPath, canonicalJson({...environment, evidence_bundle_cid: environmentCid}));
   const authorization = await writeAdoptedModelAuthorization(project, principal, 'cli');
-  return {model, authorization, environmentCid};
+  return {models, authorization, environmentCid};
 }
