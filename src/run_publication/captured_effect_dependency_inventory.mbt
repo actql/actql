@@ -204,13 +204,13 @@ fn admit_captured_effect_dependency_inventory_material(
   prepared~ : Bool = false,
   work~ : ((Int32) -> Bool)? = None,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
-  if canonical_value_wire(
+  if !captured_effect_dependency_wire_matches(
       value,
+      wire,
       limits.max_total_bytes,
       max_nodes,
       max_json_depth,
-    ) !=
-    Some(wire) {
+    ) {
     return Err(InvalidBody)
   }
   guard value is @json.Array(entries) else { return Err(InvalidBody) }

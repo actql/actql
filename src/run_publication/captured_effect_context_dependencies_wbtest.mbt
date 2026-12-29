@@ -17,20 +17,49 @@ test "captured Effect context requires explicit dependency inventory without rep
   assert_true(
     captured_effect_context_dependencies_valid(explicit, 10000, 1000, 32),
   )
+  let prepared = admit_captured_effect_source_dependencies(
+    [],
+    "[]",
+    10000,
+    1000,
+    32,
+  ).unwrap()
+  assert_true(
+    captured_effect_context_dependencies_valid(
+      explicit,
+      2,
+      1,
+      1,
+      prepared=Some(prepared),
+    ),
+  )
+  assert_false(
+    captured_effect_context_dependencies_valid(
+      explicit,
+      1,
+      1,
+      1,
+      prepared=Some(prepared),
+    ),
+  )
   for
     wire in [
       "{\"effect_source_local_inventory\":{}}", "{\"effect_source_local_inventory\":{},\"effect_dependency_inventory\":null}",
       "{\"effect_source_local_inventory\":{},\"effect_dependency_inventory\":{}}",
       "{\"effect_dependency_inventory\":[]}", "{\"effect_source_local_inventory\":{\"write\":{}},\"effect_dependency_inventory\":[]}",
     ] {
-    assert_false(
-      captured_effect_context_dependencies_valid(
-        parse_contract_wire(wire, 10000, 1000, 32).unwrap(),
-        10000,
-        1000,
-        32,
-      ),
-    )
+    let context = parse_contract_wire(wire, 10000, 1000, 32).unwrap()
+    for original in [None, Some(prepared)] {
+      assert_false(
+        captured_effect_context_dependencies_valid(
+          context,
+          10000,
+          1000,
+          32,
+          prepared=original,
+        ),
+      )
+    }
   }
 }
 

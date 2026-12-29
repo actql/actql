@@ -21,8 +21,13 @@ pub fn bind_prepared_captured_effect_run(
     captured.wire_usage is Some((max_bytes, max_nodes, max_depth)) &&
     @json.object_field(captured.value, "effect_context") is Some(context) &&
     @json.object_field(context, "effect_dependency_inventory") is Some(value) &&
-    canonical_value_wire(value, max_bytes, max_nodes, max_depth) ==
-    Some(inventory.wire) &&
+    captured_effect_dependency_wire_matches(
+      value,
+      inventory.wire,
+      max_bytes,
+      max_nodes,
+      max_depth,
+    ) &&
     captured_effect_context_dependency_roots_match(
       context, inventory, max_bytes, max_nodes, max_depth,
     ) else {
@@ -42,10 +47,10 @@ pub fn prepare_saved_captured_effect_run(
 ) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue] {
   guard captured.name == "captured_run" &&
     @json.object_field(captured.value, "effect_context") is Some(context) &&
-    captured_effect_context_dependency_inputs(
-      context, max_bytes, max_nodes, max_depth,
-    )
-    is Some((sources, wire)) else {
+    captured_effect_context_dependency_inputs(context)
+    is Some((sources, inventory)) &&
+    canonical_value_wire(inventory, max_bytes, max_nodes, max_depth)
+    is Some(wire) else {
     return Err(InvalidBody)
   }
   admit_effect_context_dependencies(

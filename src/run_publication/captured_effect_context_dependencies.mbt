@@ -45,8 +45,9 @@ fn effect_context_dependency_roots(
       if !dependency_validation_work(work, wire.length()) {
         return Err(ReferenceLimit)
       }
-      if canonical_value_wire(body, max_bytes, max_nodes, max_depth) !=
-        Some(wire) {
+      if !captured_effect_dependency_wire_matches(
+          body, wire, max_bytes, max_nodes, max_depth,
+        ) {
         return Err(InvalidBody)
       }
     }
@@ -166,20 +167,37 @@ pub fn admit_captured_effect_source_dependencies(
 ///|
 fn captured_effect_context_dependency_inputs(
   context : @json.CanonicalValue,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> (Array[(String, @json.CanonicalValue)], String)? {
+) -> (Array[(String, @json.CanonicalValue)], @json.CanonicalValue)? {
   guard @json.object_field(context, "effect_source_local_inventory")
     is Some(local_sources) &&
     object_fields(local_sources) is Ok(entries) &&
     @json.object_field(context, "effect_dependency_inventory")
-    is Some(inventory) &&
-    canonical_value_wire(inventory, max_bytes, max_nodes, max_depth)
-    is Some(wire) else {
+    is Some(inventory) else {
     return None
   }
-  Some((entries, wire))
+  Some((entries, inventory))
+}
+
+///|
+// Compare the immutable original using the same canonical encoder and limits
+// as the issuer, without retaining another envelope or artifact wire.
+fn captured_effect_dependency_wire_matches(
+  value : @json.CanonicalValue,
+  original : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Bool {
+  try {
+    let writer = @encode.comparing_writer(
+      original, max_bytes, max_nodes, max_depth,
+    )
+    defer @encode.cancel_writer(writer)
+    @json.emit_value(value, writer)
+    @encode.finish_comparison_usage(writer).0
+  } catch {
+    _ => false
+  }
 }
 
 ///|
@@ -190,14 +208,18 @@ fn captured_effect_context_dependencies_valid(
   max_depth : Int32,
   prepared~ : CapturedEffectDependencyInventory? = None,
 ) -> Bool {
-  guard captured_effect_context_dependency_inputs(
-      context, max_bytes, max_nodes, max_depth,
-    )
-    is Some((entries, wire)) else {
+  guard captured_effect_context_dependency_inputs(context)
+    is Some((entries, inventory)) else {
     return false
   }
   if prepared is Some(original) {
-    return original.wire == wire &&
+    return captured_effect_dependency_wire_matches(
+        inventory,
+        original.wire,
+        max_bytes,
+        max_nodes,
+        max_depth,
+      ) &&
       captured_effect_dependency_source_values_match(
         ContextSources(entries),
         original,
@@ -205,6 +227,10 @@ fn captured_effect_context_dependencies_valid(
         max_nodes,
         max_depth,
       )
+  }
+  guard canonical_value_wire(inventory, max_bytes, max_nodes, max_depth)
+    is Some(wire) else {
+    return false
   }
   admit_effect_context_dependencies(
     entries.map(entry => entry.1),
@@ -312,8 +338,13 @@ fn captured_effect_dependency_source_values_match(
       continue
     }
     guard expected.get(key) is Some(original) &&
-      canonical_value_wire(artifact, max_bytes, max_nodes, max_depth) ==
-      Some(original.wire) else {
+      captured_effect_dependency_wire_matches(
+        artifact,
+        original.wire,
+        max_bytes,
+        max_nodes,
+        max_depth,
+      ) else {
       return false
     }
     found[key] = true
@@ -384,20 +415,13 @@ pub fn bind_aligned_prepared_effect_dependency_sources(
       Some(root.node.identity) {
       return Err(MissingDependency)
     }
-    let matches = try {
-      let writer = @encode.comparing_writer(
+    if !captured_effect_dependency_wire_matches(
+        artifact,
         root.wire,
         max_bytes,
         max_nodes,
         max_depth,
-      )
-      defer @encode.cancel_writer(writer)
-      @json.emit_value(artifact, writer)
-      @encode.finish_comparison_usage(writer).0
-    } catch {
-      _ => false
-    }
-    if !matches {
+      ) {
       return Err(InvalidBody)
     }
     selected.push(root)
