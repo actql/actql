@@ -68,18 +68,17 @@ fn verify_node_values_publisher(
     nodes: 4096,
     depth: 32,
   }
-  let read_context = bind_client_committed_read_context(
-    selected, saved, accepted, request, limits,
-  ).unwrap()
-  let write_context = bind_client_committed_node_write_context(
+  let policy_wire = @utf8.decode(accepted.body)
+  let write_context = bind_client_committed_run_write_context(
     selected,
-    first.publication_original(),
+    first.original.request,
+    first.original.definition,
+    policy_wire,
+    Some(first.publication.body),
     request,
     limits,
   ).unwrap()
-  assert_eq(write_context.identity, read_context.identity)
-  let policy_wire = @utf8.decode(accepted.body)
-  let captured_context = bind_client_committed_run_write_context(
+  let read_context = bind_client_committed_run_write_context(
     selected,
     saved.run.request,
     saved.run.definition,
@@ -88,7 +87,7 @@ fn verify_node_values_publisher(
     request,
     limits,
   ).unwrap()
-  assert_eq(captured_context.identity, read_context.identity)
+  assert_eq(write_context.identity, read_context.identity)
   assert_true(
     bind_client_committed_run_write_context(
       selected,
@@ -109,16 +108,27 @@ fn verify_node_values_publisher(
     { ..location, database: (4UL, 6UL), },
   ).unwrap()
   assert_true(
-    bind_client_committed_read_context(
-      foreign, saved, accepted, request, limits,
+    bind_client_committed_run_write_context(
+      foreign,
+      saved.run.request,
+      saved.run.definition,
+      policy_wire,
+      saved.run.publication_binding,
+      request,
+      limits,
     )
     is Err(CommittedPublicationOriginal),
   )
   assert_true(
-    bind_client_committed_read_context(selected, saved, accepted, request, {
-      ..limits,
-      wire_bytes: 8,
-    })
+    bind_client_committed_run_write_context(
+      selected,
+      saved.run.request,
+      saved.run.definition,
+      policy_wire,
+      saved.run.publication_binding,
+      request,
+      { ..limits, wire_bytes: 8, },
+    )
     is Err(CommittedPublicationBounds),
   )
   let attempt = @publication.issue_publication_attempt(

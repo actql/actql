@@ -357,10 +357,6 @@ pub fn bind_captured_client_effect_preview(ClientEffectRunMaterials, @physical_s
 
 pub fn bind_client_acquired_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, ClientSerializationCapturedInput, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
-pub fn bind_client_committed_node_write_context(ClientLocalPublicationStoreOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
-
-pub fn bind_client_committed_read_context(ClientLocalPublicationStoreOriginal, ClientSavedRunOriginal, ClientLocalRunPolicyOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
-
 pub fn bind_client_committed_run_write_context(ClientLocalPublicationStoreOriginal, ClientRequestIdentity, @run_publication.PublicationContract, String, String?, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 
 pub fn bind_client_direct_model_source_routes(ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], (Int32) -> Bool) -> Result[ClientDirectAcquisitionOccurrences, ClientDirectAcquisitionOccurrenceIssue]

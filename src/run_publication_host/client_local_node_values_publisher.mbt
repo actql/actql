@@ -14,7 +14,6 @@ pub struct ClientLocalNodeValuesPublicationOriginal {
   priv definition : @publication.PublicationContract
   priv binding : String
   priv account : ClientLocalNodePolicyAccount
-  priv policy_digest : String
 }
 
 ///|
@@ -27,7 +26,6 @@ pub fn ClientLocalNodeValuesFirstWrite::publication_original(
     definition: first.definition,
     binding: self.publication.body,
     account: self.account,
-    policy_digest: @sha.hex_bytes(self.policy_digest),
   }
 }
 

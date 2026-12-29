@@ -5,10 +5,10 @@ struct CommittedReadContext {
   store : ClientLocalPublicationStoreOriginal
   request : @publication.PublicationRequestContext
   identity : String
-  effect_retention : (() -> Result[
+  effect_retention : () -> Result[
     @publication.PublicationContract,
     @publication.CommittedPublicationIssue,
-  ])?
+  ]
 }
 
 ///|
@@ -16,52 +16,6 @@ struct CommittedReadContext {
 /// The live Host still owns physical scope return and current authorization.
 struct AdmittedCommittedResult {
   selected : @publication.CommittedResultSelection
-}
-
-///|
-pub fn bind_client_committed_read_context(
-  store : ClientLocalPublicationStoreOriginal,
-  saved : ClientSavedRunOriginal,
-  policy : ClientLocalRunPolicyOriginal,
-  request : @publication.PublicationContract,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[CommittedReadContext, @publication.CommittedPublicationIssue] {
-  guard policy.run_definition_cid ==
-    @publication.publication_contract_identity(saved.run.definition) &&
-    saved.run.request == policy.request &&
-    saved.evidence.policy == policy.body &&
-    saved.run.publication_binding == Some(store.binding) else {
-    return Err(CommittedPublicationOriginal)
-  }
-  bind_client_committed_context(
-    store,
-    saved.run.request,
-    policy.run_definition_cid,
-    @sha.hex(policy.body),
-    request,
-    limits,
-  )
-}
-
-///|
-/// Use the policy already accepted in the original first Run Write.
-pub fn bind_client_committed_node_write_context(
-  store : ClientLocalPublicationStoreOriginal,
-  original : ClientLocalNodeValuesPublicationOriginal,
-  request : @publication.PublicationContract,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[CommittedReadContext, @publication.CommittedPublicationIssue] {
-  if original.binding != store.binding {
-    return Err(CommittedPublicationOriginal)
-  }
-  bind_client_committed_context(
-    store,
-    original.request,
-    @publication.publication_contract_identity(original.definition),
-    original.policy_digest,
-    request,
-    limits,
-  )
 }
 
 ///|
@@ -78,42 +32,12 @@ pub fn bind_client_committed_run_write_context(
 ) -> Result[CommittedReadContext, @publication.CommittedPublicationIssue] {
   guard binding == Some(store.binding) &&
     !policy_wire.is_empty() &&
-    @sha.text_hex(policy_wire) is Ok(digest) else {
-    return Err(CommittedPublicationOriginal)
-  }
-  bind_client_committed_context(
-    store,
-    accepted,
-    @publication.publication_contract_identity(definition),
-    digest,
-    request,
-    limits,
-  ).map(context => {
-    ..context,
-    effect_retention: Some(() => {
-      client_saved_run_retention(
-        @utf8.encode(policy_wire),
-        accepted,
-        definition,
-      ).map_err(_ => CommittedPublicationRetention)
-    }),
-  })
-}
-
-///|
-fn bind_client_committed_context(
-  store : ClientLocalPublicationStoreOriginal,
-  accepted : ClientRequestIdentity,
-  run_definition_cid : String,
-  policy_digest : String,
-  request : @publication.PublicationContract,
-  limits : @publication.CommittedPublicationLimits,
-) -> Result[CommittedReadContext, @publication.CommittedPublicationIssue] {
-  guard @publication.project_publication_request_context(request)
-    is Ok(original) &&
+    @sha.text_hex(policy_wire) is Ok(policy_digest) &&
+    @publication.project_publication_request_context(request) is Ok(original) &&
     original.namespace_id == store.namespace_id &&
     original.publication_target_cid == store.authority_cid &&
-    original.run_definition_cid == run_definition_cid &&
+    original.run_definition_cid ==
+    @publication.publication_contract_identity(definition) &&
     original.authority_scope_cid == client_request_authority_scope_cid(accepted) else {
     return Err(CommittedPublicationOriginal)
   }
@@ -132,7 +56,18 @@ fn bind_client_committed_context(
     }
     @encode.end_array(writer)
     let identity = "sha256:" + @sha.hex(@utf8.encode(@encode.finish(writer)))
-    Ok({ store, request: original, identity, effect_retention: None, })
+    Ok({
+      store,
+      request: original,
+      identity,
+      effect_retention: () => {
+        client_saved_run_retention(
+          @utf8.encode(policy_wire),
+          accepted,
+          definition,
+        ).map_err(_ => CommittedPublicationRetention)
+      },
+    })
   } catch {
     _ => Err(CommittedPublicationBounds)
   }
@@ -148,10 +83,7 @@ pub fn CommittedReadContext::prepare_publication(
   @publication.CommittedPublicationIssue,
 ] {
   let effect_retention = if rows.effect_without_results() {
-    guard self.effect_retention is Some(retention) else {
-      return Err(CommittedPublicationRetention)
-    }
-    match retention() {
+    match (self.effect_retention)() {
       Ok(value) => Some(value)
       Err(issue) => return Err(issue)
     }
