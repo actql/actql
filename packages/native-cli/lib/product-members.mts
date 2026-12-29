@@ -1,7 +1,6 @@
 // Private formal-package metadata. This module neither opens product files nor
 // constructs a physical witness, grants authority or issues a contract CID.
 import assert from 'node:assert/strict';
-import {dirname, join} from 'node:path';
 
 type Selectors = {sourceSha: string; platform: string; packageName: string};
 type Member = {path: string; bytes: number; mode: number; sha256: string};
@@ -100,56 +99,4 @@ export function productMembersCensus(value: ProductMembers): Directory[] {
   return [...directories].map(([path, entries]) => ({path,
     entries: [...entries].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
       .map(([name, kind]) => ({name, kind}))}));
-}
-
-const absolute = (path: string) => {
-  assert.equal(typeof path, 'string');
-  assert(path.startsWith('/') && !path.endsWith('/') && !path.includes('//') && !path.includes('\0'));
-  assert(!path.split('/').some(v => v === '.' || v === '..'));
-};
-
-// Compare the existing launcher's exact selected optional package location.
-// These strings do not authenticate a Root, permit node_modules generally or
-// verify a symlink. Physical OriginalRoots must independently establish them.
-export function selectedPlatformPlacement(launcherRoot: string, platformRoot: string, platform: string) {
-  absolute(launcherRoot);
-  absolute(platformRoot);
-  assert(['darwin-arm64', 'linux-x64-gnu'].includes(platform));
-  assert(launcherRoot.endsWith('/actql'));
-  const child = `cli-${platform}`;
-  if (platformRoot === join(dirname(launcherRoot), '@actql', child)) {
-    return {layout: 'hoisted', route: []};
-  }
-  assert.equal(platformRoot, join(launcherRoot, 'node_modules', '@actql', child));
-  return {layout: 'nested', route: ['node_modules', '@actql', child]};
-}
-
-// Closed expected membership for the selected installed pair only. No file is
-// opened and no OriginalRoot/witness is constructed. In the nested layout the
-// dependency route is checked separately from the platform payload Root; it is
-// not an exemption for arbitrary node_modules content or another package.
-export function installedProductCensus(launcher: ProductMembers, platform: ProductMembers, launcherRoot: string, platformRoot: string) {
-  const launcherValue = JSON.parse(productMembersBody(launcher)) as ProductMembers;
-  const platformValue = JSON.parse(productMembersBody(platform)) as ProductMembers;
-  assert.equal(launcherValue.packageName, 'actql');
-  assert.equal(platformValue.packageName, `@actql/cli-${platformValue.platform}`);
-  assert.equal(platformValue.sourceSha, launcherValue.sourceSha);
-  // The platform package stays singular. Common launcher metadata can only
-  // cover this selected exact package; it cannot select another image.
-  readProductMembers(productMembersBody(launcherValue), {sourceSha: platformValue.sourceSha,
-    platform: platformValue.platform, packageName: 'actql'});
-  const placement = selectedPlatformPlacement(launcherRoot, platformRoot, platformValue.platform);
-  const directories = productMembersCensus(launcherValue);
-  if (placement.layout === 'nested') {
-    const entries = directories[0].entries;
-    assert(!entries.some(entry => entry.name === 'node_modules'),
-      'Dependency placement cannot replace a declared payload member');
-    entries.push({name: 'node_modules', kind: 'directory'});
-    entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-    directories.push({path: 'node_modules', entries: [{name: '@actql', kind: 'directory'}]},
-      {path: 'node_modules/@actql', entries: [{name: `cli-${platformValue.platform}`, kind: 'directory'}]});
-  }
-  return {layout: placement.layout,
-    launcher: {root: launcherRoot, directories},
-    platform: {root: platformRoot, directories: productMembersCensus(platformValue)}};
 }

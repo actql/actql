@@ -55,8 +55,13 @@ test "installed product hoisted pair keeps the two payload Roots independent" {
 
 ///|
 test "installed product nested pair permits only its exact directory route" {
-  let value = product_placement_fixture(
-    "/consumer/node_modules/actql/node_modules/@actql/cli-darwin-arm64",
+  let launcher = product_inventory_fixture(
+    product_inventory_fixture_0,
+    package_name="actql",
+  ).unwrap()
+  let platform = product_inventory_fixture(product_inventory_fixture_1).unwrap()
+  let value = prepare_client_native_product_placement(
+    launcher, platform, "/consumer/node_modules/actql", "/consumer/node_modules/actql/node_modules/@actql/cli-darwin-arm64",
   ).unwrap()
   assert_eq(product_placement_parents(value, LauncherProduct), [
     "", "bin", "node_modules", "node_modules/@actql",
@@ -94,6 +99,17 @@ test "installed product nested pair permits only its exact directory route" {
     client_native_product_placement_parent_at(value, LauncherProduct, 4),
     None,
   )
+  assert_eq(
+    client_native_product_members_wire(launcher),
+    product_inventory_fixture_0,
+  )
+  assert_eq(
+    client_native_product_members_wire(platform),
+    product_inventory_fixture_1,
+  )
+  assert_eq(product_census_names(product_census_root(launcher).unwrap()), [
+    "README.md", "bin", "local-product-members.json", "package.json",
+  ])
 }
 
 ///|
