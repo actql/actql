@@ -1,4 +1,8 @@
 ///|
+let submitted_rows_reference_wire : String =
+  #|{"epoch":{"authenticator":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","authorityScopeCid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","epochNonce":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","expiresAt":2000,"notBefore":1000,"version":"actql-submission-epoch/0.1"},"nonce":"original-submit"}
+
+///|
 priv struct SDKReadFixture {
   preflight : LocalPublicationPreflight
   reference_wire : String

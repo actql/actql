@@ -450,9 +450,22 @@ test "Node Run keeps its selected publication Journal when another Store has the
     ).unwrap()
   }
   let original = install(store)
-  journal.bind_installed_publication(request, original, current).unwrap()
   let key = @host.client_request_scope_cid(request)
+  let before = host.database.read("client_runs", key).unwrap()
+  let checks = Ref(0)
+  assert_true(
+    journal.bind_installed_publication(request, original, () => {
+      checks.val += 1
+      checks.val == 1 && current()
+    })
+    is Err(AuthorizationDenied),
+  )
+  assert_eq(checks.val, 2)
+  let refused = host.database.read("client_runs", key).unwrap()
+  assert_eq((refused.revision, refused.body), (before.revision, before.body))
+  journal.bind_installed_publication(request, original, current).unwrap()
   let saved = host.database.read("client_runs", key).unwrap()
+  assert_eq(saved.revision, before.revision + 1L)
   assert_eq(
     journal.retained(request).unwrap().unwrap().publication_binding,
     original.binding,

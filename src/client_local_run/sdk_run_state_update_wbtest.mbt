@@ -91,15 +91,27 @@ fn sdk_state_materials(
 
 ///|
 test "SDK state first acceptance issues its zero marker in the original ready row" {
-  let preparation = submitted_rows_preparation("SELECT 1 AS n")
-  let plan = submitted_rows_plan(preparation)
-  let before = submitted_rows_before(preparation)
-  let original = submitted_rows_prepare(plan, preparation, before).unwrap()
-  let (_, _, preparing, _, ready) = local_submitted_run_rows(
-    original, plan, preparation,
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let plan = fixture.preflight.intent.plan
+  let record = @host.decode_client_submitted_journal_row(
+    sdk_state_initial_body(fixture, issued=false),
   ).unwrap()
-  assert_eq(preparing, before)
-  let retained = @host.decode_client_submitted_journal_row(ready).unwrap()
+  let ready = @host.prepare_client_first_run_ready_mutation(
+    record.reference,
+    record.intent,
+    (plan.request, local_run_definition_cid(plan), 0L),
+    0L,
+    InitializeSavedObservation,
+  ).unwrap()
+  assert_eq(ready.expected_revision, Some(0L))
+  assert_eq(ready.successor_revision(), 1L)
+  assert_eq(
+    ready.target.key,
+    @host.client_submission_reference_record_request_id(record.reference),
+  )
+  assert_eq(ready.body, sdk_state_initial_body(fixture))
+  let retained = @host.decode_client_submitted_journal_row(ready.body).unwrap()
   assert_eq(retained.run_state_observation, Some((0L, None)))
   assert_true(retained.run_state_original is None)
   assert_eq(retained.run_admission.unwrap().2, 0L)

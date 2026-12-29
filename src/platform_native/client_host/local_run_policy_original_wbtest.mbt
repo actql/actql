@@ -50,6 +50,9 @@ test "finite Policy and first Run admission commit and reopen as the same origin
   .record_submitted_intent(authority, reference, intent, scope, true, 1001.0)
   .unwrap()
   |> ignore
+  let observation = capture_native_run_observation_originals(
+    compiled, definition,
+  ).unwrap()
   let accept = () => {
     journal.accept_original_submitted_run(
       authority,
@@ -60,6 +63,7 @@ test "finite Policy and first Run admission commit and reopen as the same origin
       scope,
       true,
       local_run_policy_original=Some(packet),
+      run_observation_originals=Some(observation),
       current_fence=Some(() => true),
       operations=standalone_journal_access(journal.database),
     )
@@ -67,10 +71,16 @@ test "finite Policy and first Run admission commit and reopen as the same origin
   let accepted = accept().unwrap()
   let repeated = accept().unwrap()
   assert_eq(repeated.revision, accepted.revision)
+  assert_eq(accepted.run_state_observation, Some((0L, None)))
+  assert_false(accepted.run_state_original is Some(_))
   let run = journal.retained(request).unwrap().unwrap()
   assert_eq(
     run.local_run_policy_originals,
     Some(@utf8.decode(@host.client_local_run_policy_original_body(packet))),
+  )
+  assert_eq(
+    run.run_observation_originals,
+    Some(native_run_observation_originals_wire(observation).unwrap()),
   )
   assert_false(run.physical_start_claimed)
   assert_false(run.dispatch_reserved)
@@ -82,6 +92,7 @@ test "finite Policy and first Run admission commit and reopen as the same origin
     .unwrap()
     .unwrap()
   assert_eq(restored.local_run_policy_originals, run.local_run_policy_originals)
+  assert_eq(restored.run_observation_originals, run.run_observation_originals)
   assert_eq(restored.revision, run.revision)
   assert_eq(
     @publication.publication_contract_identity(restored.definition),

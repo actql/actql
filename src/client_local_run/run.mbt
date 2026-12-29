@@ -30,8 +30,6 @@ pub(all) enum LocalRunIssue {
   Compilation(@host.ClientTaskCompilationIssue)
   Admission(@host.ClientCompiledRunIssue)
   Materials(@host.ClientTaskRunMaterialsIssue)
-  PolicyOriginals(@host.ClientRunPolicyOriginalsIssue)
-  OriginalEncoding(@host.ClientJournalEncodingIssue)
   Start(@host.ClientRunStartIssue)
   StartNotPermitted
 }
@@ -378,64 +376,6 @@ pub fn export_local_run_materials(
     @input.local_prepared_document(plan.input),
     bindings_wire,
   ).map_err(fn(issue) { Materials(issue) })
-}
-
-///|
-/// Read-only projection of this same nominal Plan's existing materials and
-/// publication policy. The physical Host saves all chunks with first ready
-/// acceptance; this value grants no durable custody or permission to start.
-pub type LocalRunTaskMaterialsOriginal = @host.ClientTaskMaterialsOriginal[
-  LocalRunPlan,
-]
-
-///|
-pub fn capture_local_run_task_materials_original(
-  plan : LocalRunPlan,
-  environment : @checked.CheckEnvironment,
-  environment_wire : String,
-  bindings_wire : String?,
-) -> Result[LocalRunTaskMaterialsOriginal, LocalRunIssue] {
-  let wire = match
-    export_local_run_materials(
-      plan, environment, environment_wire, bindings_wire,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  capture_local_run_task_materials_wire(plan, wire)
-}
-
-///|
-fn capture_local_run_task_materials_wire(
-  plan : LocalRunPlan,
-  wire : String,
-) -> Result[LocalRunTaskMaterialsOriginal, LocalRunIssue] {
-  @host.capture_client_task_materials_original(
-    plan,
-    @host.client_request_scope_cid(plan.request),
-    wire,
-    () => {
-      @host.issue_client_run_policy_originals(
-        plan.prepared,
-        compiled=plan.compiled,
-      ).map_err(issue => PolicyOriginals(issue))
-    },
-    issue => OriginalEncoding(issue),
-  )
-}
-
-///|
-pub fn local_run_task_materials_original_cid(
-  original : LocalRunTaskMaterialsOriginal,
-) -> String {
-  @host.client_task_materials_original_cid(original)
-}
-
-///|
-pub fn local_run_task_materials_original_chunks(
-  original : LocalRunTaskMaterialsOriginal,
-) -> Array[(String, String)] {
-  @host.client_task_materials_original_chunks(original)
 }
 
 ///|

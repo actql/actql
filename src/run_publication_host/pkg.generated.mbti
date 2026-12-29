@@ -2227,8 +2227,6 @@ pub fn client_saved_task_materials_input(ClientSavedTaskMaterials) -> ClientTask
 
 pub fn client_saved_task_materials_intent(ClientSavedTaskMaterials) -> ClientSubmittedIntent
 
-pub fn client_saved_task_materials_snapshot(ClientSavedTaskMaterials) -> ClientSavedSubmissionSnapshot
-
 pub fn client_seal_model_journal_entry_identity(@run_publication.BoundModelInvocationScope, @run_publication.ModelJournalEntryIdentityFacts) -> Result[@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValueIssue]
 
 pub fn client_seal_model_journal_settlement_identity(@run_publication.ModelJournalSettlementIdentityFacts) -> Result[@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValueIssue]

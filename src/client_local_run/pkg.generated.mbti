@@ -10,7 +10,6 @@ import {
   "actql/actql/execution_authorization",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
-  "actql/actql/logical_request_scope",
   "actql/actql/lowering_relation",
   "actql/actql/physical_host_dispatch",
   "actql/actql/physical_resources",
@@ -28,8 +27,6 @@ pub fn advance_local_managed_task(() -> LocalManagedTaskPhase, (LocalManagedTask
 pub fn authorize_local_compute_configuration(LocalRunPlan, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[Unit, LocalComputeIssue]
 
 pub fn bind_local_compute_start(LocalComputeHost, LocalRunPhysicalStart) -> Result[LocalComputeStart, LocalComputeIssue]
-
-pub fn capture_local_run_task_materials_original(LocalRunPlan, @program_check.CheckEnvironment, String, String?) -> Result[@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan], LocalRunIssue]
 
 pub fn check_local_publication_preflight(LocalPublicationIntent, LocalRunInvocation, @execution_authorization.AdmittedAccountConfiguration, Array[@run_publication.PublicationContract]) -> Result[LocalPublicationPreflight, LocalPublicationIntentIssue]
 
@@ -52,8 +49,6 @@ pub fn configure_source_free_local_compute_on_ledger(LocalRunPlan, @physical_res
 pub fn confirm_local_compute_start(LocalComputeHost, @run_publication_host.ClientRequestIdentity, String, Bool, Bool, Bool, Bool, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[LocalComputeStart, LocalComputeIssue]
 
 pub fn confirm_local_run_physical_start(LocalRunPlan, @run_publication_host.ClientRequestIdentity, String, Bool, Bool, Bool, Bool, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[LocalRunPhysicalStart, LocalRunIssue]
-
-pub fn[Store, E] confirm_local_run_publication_binding(LocalRunPublicationBindingStep[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[LocalRunPublicationBinding[Store, E], LocalRunPublicationBindingIssue[E]]
 
 pub fn export_local_run_materials(LocalRunPlan, @program_check.CheckEnvironment, String, String?) -> Result[String, LocalRunIssue]
 
@@ -127,13 +122,7 @@ pub fn local_run_normalization_evidence(LocalRunPlan, LocalRunNormalization) -> 
 
 pub fn local_run_prepared(LocalRunPlan) -> @run_publication_host.PreparedClientProgram
 
-pub fn[Store, E] local_run_publication_binding_rows(LocalRunPublicationBindingStep[Store, E]) -> (String, Int64, Bytes)
-
 pub fn local_run_request(LocalRunPlan) -> @run_publication_host.ClientRequestIdentity
-
-pub fn local_run_task_materials_original_chunks(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> Array[(String, String)]
-
-pub fn local_run_task_materials_original_cid(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> String
 
 pub fn[E] local_sdk_ordered_body_reader(FixedArray[@run_publication_host.ClientJournalPhysicalBodyTarget], () -> Result[FixedArray[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E], E, leading? : (String, (String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E])?) -> (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]
 
@@ -165,12 +154,6 @@ pub fn local_sdk_read_source_run_identity(LocalSDKReadSource) -> (@run_publicati
 
 pub fn local_sdk_saved_result_coordinates(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String) -> Result[(Int32, Int32), LocalSDKReadOriginalsIssue]
 
-pub fn local_submitted_run_reference_matches(LocalSubmittedRunRows, @run_publication_host.ClientSubmissionReferenceRecord) -> Bool
-
-pub fn local_submitted_run_rows(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[(String, String, Bytes, Bytes, Bytes), LocalSubmittedRunRowsIssue]
-
-pub fn local_submitted_run_task_materials(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]?, LocalSubmittedRunRowsIssue]
-
 pub fn[E] match_local_sdk_payload_row(@run_publication_host.ClientJournalPhysicalRow, String, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[Unit, LocalSDKPayloadOriginalIssue[E]]
 
 pub fn[E] observe_local_sdk_read_delivery_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKReadDeliveryObservation, LocalSDKReadDeliveryObservationIssue[E]]
@@ -197,13 +180,9 @@ pub fn prepare_local_publication_intent(LocalRunPlan, String, String, String, St
 
 pub fn prepare_local_run_physical_start(LocalRunPlan, @run_publication_host.ClientRequestIdentity, String, Bool, Bool, Bool, Bool, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[Bool, LocalRunIssue]
 
-pub fn[Store, E] prepare_local_run_publication_binding(LocalRunPlan, LocalSubmittedRunRows, @client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, UInt64, UInt64, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[LocalRunPublicationBindingPlan[Store, E], LocalRunPublicationBindingIssue[E]]
-
 pub fn prepare_local_run_start(LocalRunPlan, @run_publication_host.ClientRequestIdentity, String, Bool, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[@run_publication_host.ClientRunStartAction, LocalRunIssue]
 
 pub fn[Issue] prepare_local_saved_result_description(@run_publication_host.ClientCommittedResultRead, String, String, @run_publication.CommittedPublicationLimits, @run_publication.CommittedPublicationLimits, (String) -> Result[@run_publication.PublicationReadGrantTerms, Issue], (LocalSavedResultDescriptionIssue) -> Issue) -> Result[(String, @run_publication.PublicationContract), Issue]
-
-pub fn[Store, E] prepare_local_saved_run_publication_binding(LocalRunPlan, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, UInt64, UInt64, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[LocalRunPublicationBindingPlan[Store, E], LocalRunPublicationBindingIssue[E]]
 
 pub fn prepare_local_saved_sdk_read_source(@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyOriginal, (String, String), @execution_authorization.AdmittedAccountConfiguration, String, String, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, selection~ : @run_publication.LocalSDKResultReadSelection, admission? : @execution_authorization.LocalReadAdmission?, fund_accepted_policy? : ((@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue]
 
@@ -235,10 +214,6 @@ pub fn[E] prepare_local_sdk_read_payload_codecs(LocalPublicationPreflight, @exec
 
 pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, LocalSDKReadDeliveryPreparation, String, String, String, String, Int32, Int32, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[(@run_publication.DurableResultRowFrames, @run_publication.ResultDeliverySerializer), LocalSDKReadPayloadCodecIssue[E]]
 
-pub fn prepare_local_sdk_submitted_run_rows(LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientSubmissionReferenceRecord, Bytes, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, Double, @run_publication_host.ClientLocalRunPolicyOriginal, task_materials? : @run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]?) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue]
-
-pub fn prepare_local_submitted_run_rows(LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientSubmissionReferenceRecord, Bytes, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, Double, local_policy_original? : @run_publication_host.ClientLocalRunPolicyOriginal?) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue]
-
 pub fn prepare_source_free_local_publication_run(@client_local_preparation.LocalPreparedInput, String, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, String, String, String, String, (String, String), submitted? : @client_local_preparation.LocalSubmittedPreparation?) -> Result[LocalRunPlan, LocalRunIssue]
 
 pub fn prepare_source_free_local_run(@client_local_preparation.LocalPreparedInput, String, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, String, String, String, String, submitted? : @client_local_preparation.LocalSubmittedPreparation?) -> Result[LocalRunPlan, LocalRunIssue]
@@ -258,8 +233,6 @@ pub fn restore_local_run_normalization_evidence(LocalRunPlan, LocalRunNormalizat
 pub fn restore_source_free_local_run(@client_local_preparation.LocalPreparedInput, String, String, @run_publication_host.ClientRequestIdentity, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String) -> Result[LocalRunPlan, LocalRunIssue]
 
 pub fn restore_source_free_local_run_from_materials(@client_local_preparation.LocalPreparedInput, @run_publication_host.ClientTaskRunMaterials, String, @run_publication_host.ClientRequestIdentity, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, submitted? : @client_local_preparation.LocalSubmittedPreparation?) -> Result[LocalRunPlan, LocalRunIssue]
-
-pub fn restore_source_free_local_run_policy_original(LocalRunPlan, @run_publication_host.ClientSavedTaskMaterials) -> Result[LocalRunPlan, LocalRunIssue]
 
 pub fn reuse_local_preflight_result_publication(LocalPublicationPreflight, Int32, LocalResultPublication, @run_publication_host.PublicationOutputExport, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalResultPublication, LocalPublicationIntentIssue]
 
@@ -288,14 +261,6 @@ pub fn validate_local_preflight_run_read_current(LocalPublicationPreflight, @exe
 pub fn validate_local_publication_preflight_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration) -> Result[Unit, LocalPublicationIntentIssue]
 
 pub fn validate_local_result_publication_current(LocalResultPublication, @execution_authorization.AdmittedAccountConfiguration) -> Result[Unit, LocalResultPublicationIssue]
-
-pub fn[Store, E] validate_local_run_publication_binding(LocalRunPublicationBindingStep[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[Unit, LocalRunPublicationBindingIssue[E]]
-
-pub fn[Store, E] validate_local_run_publication_binding_original(LocalRunPublicationBinding[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, row_original? : @run_publication_host.ClientRunJournalRowOriginal?) -> Result[Unit, LocalRunPublicationBindingIssue[E]]
-
-pub fn validate_local_saved_snapshot_rows(LocalRunPlan, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, row_original? : @run_publication_host.ClientRunJournalRowOriginal?) -> Result[Unit, LocalSubmittedRunRowsIssue]
-
-pub fn validate_local_saved_submitted_rows(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, String, Int64, Bytes, String, Int64, Bytes, row_original? : @run_publication_host.ClientRunJournalRowOriginal?) -> Result[Unit, LocalSubmittedRunRowsIssue]
 
 pub fn[E] validate_local_sdk_payload_encoding_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, LocalSDKReadDeliveryPreparation, String, String, String, String, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]]
 
@@ -434,8 +399,6 @@ pub(all) enum LocalRunIssue {
   Compilation(@run_publication_host.ClientTaskCompilationIssue)
   Admission(@run_publication_host.ClientCompiledRunIssue)
   Materials(@run_publication_host.ClientTaskRunMaterialsIssue)
-  PolicyOriginals(@run_publication_host.ClientRunPolicyOriginalsIssue)
-  OriginalEncoding(@run_publication_host.ClientJournalEncodingIssue)
   Start(@run_publication_host.ClientRunStartIssue)
   StartNotPermitted
 }
@@ -473,45 +436,6 @@ pub struct LocalRunPlan {
   account_id : String
   tuple : @execution_authorization.AccessTuple
   execution_context_cid : String
-}
-
-pub struct LocalRunPublicationBinding[Store, E] {
-  plan : LocalRunPlan
-  rows : LocalRunPublicationRows
-  material : @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E]
-  store : Store
-  binding : String
-  policy : String
-}
-
-pub(all) enum LocalRunPublicationBindingIssue[E] {
-  Current(@run_publication_host.ClientLocalAdoptedCurrentIssue[E])
-  AuthorizationMismatch
-  ForeignScope
-  ForeignPreparation
-  CustodyLost
-  MissingOriginal
-  CapacityExceeded
-  SavedRows(LocalSubmittedRunRowsIssue)
-  Policy(@run_publication_host.ClientRunPolicyOriginalsIssue)
-  Encoding(@run_publication_host.ClientJournalEncodingIssue)
-  StoreEncoding(@run_publication_host.ClientPublicationStoreBindingIssue)
-}
-
-pub(all) enum LocalRunPublicationBindingPlan[Store, E] {
-  Retained(LocalRunPublicationBinding[Store, E])
-  Append(LocalRunPublicationBindingStep[Store, E])
-}
-
-pub struct LocalRunPublicationBindingStep[Store, E] {
-  original : LocalRunPublicationBinding[Store, E]
-  prior : @run_publication_host.ClientJournalPhysicalRow
-  body : Bytes
-}
-
-pub enum LocalRunPublicationRows {
-  Submitted(LocalSubmittedRunRows, @client_local_preparation.LocalSubmittedPreparation)
-  Saved(@run_publication_host.ClientSavedSubmissionSnapshot)
 }
 
 pub(all) enum LocalSDKDeliveryDeletionWrite {
@@ -699,30 +623,6 @@ pub(all) enum LocalSavedResultDescriptionIssue {
   DescriptionGrantDenied
 }
 
-pub struct LocalSubmittedRunRows {
-  plan : LocalRunPlan
-  preparation : @client_local_preparation.LocalSubmittedPreparation
-  reference : @run_publication_host.ClientSubmissionReferenceRecord
-  preparing : Bytes
-  run : Bytes
-  submitted : Bytes
-  local_policy_original : String?
-  observation_originals : String?
-  task_materials : @run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]?
-}
-
-pub(all) enum LocalSubmittedRunRowsIssue {
-  ForeignPreparation
-  ForeignReference
-  AuthorizationMismatch
-  Epoch(@logical_request_scope.SubmissionIdentityIssue)
-  EpochNotAdmissible(@logical_request_scope.SubmissionEpochValidity)
-  Binding(@run_publication_host.ClientRunBindingIssue)
-  CustodyLost
-  Encoding(@run_publication_host.ClientJournalEncodingIssue)
-}
-
 // Type aliases
-pub type LocalRunTaskMaterialsOriginal = @run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]
 
 // Traits

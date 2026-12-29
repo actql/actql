@@ -444,13 +444,6 @@ pub fn bind_client_saved_submission_task_materials(
 }
 
 ///|
-pub fn client_saved_task_materials_snapshot(
-  value : ClientSavedTaskMaterials,
-) -> ClientSavedSubmissionSnapshot {
-  value.snapshot
-}
-
-///|
 pub fn client_saved_task_materials_intent(
   value : ClientSavedTaskMaterials,
 ) -> ClientSubmittedIntent {
