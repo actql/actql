@@ -127,6 +127,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     if (sources === 'file-store') {
       await mkdir(join(project, 'destination'), {mode: 0o700});
       await writeFile(join(project, 'data/first'), 'input', {flag: 'wx'});
+      await write(join(directory, 'host.json'), {version: 'actql-host/0.1'});
       configuration.native.local.initial_host_signing = {principal, connection, resource: 'key/initial-host-attestation'};
       configuration.native.local.effect_review_readers = [principal];
       account.entries.push(permit('store-sign', 'key/initial-host-attestation', ['sign']),
