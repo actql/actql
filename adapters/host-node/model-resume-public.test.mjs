@@ -207,8 +207,11 @@ test('public Model HTTPS pages original Checkpoints and answers each item indepe
   assert.deepEqual(batch.second.map(result => result.status), ['duplicate', 'conflicting', 'committed']);
   if (batch.reconciliation !== undefined) t.diagnostic(JSON.stringify(batch.reconciliation));
   assert.deepEqual(batch.statuses, ['resuming', 'resuming', 'cancelled']);
-  // The first batch owns both approved continuations. Its queued second
-  // start may reach the provider during close. Neither answer may reclaim.
+  assert.deepEqual(batch.approvedTerminal, [
+    {status: 'succeeded', physicalStop: 'confirmed'},
+    {status: 'succeeded', physicalStop: 'confirmed'},
+  ]);
+  // Both original Work owners have settled, and the rejected Run never starts.
   const path = join(f.root, 'host/state/client.sqlite3');
   const db = new DatabaseSync(path, {readOnly: true});
   try {
@@ -236,10 +239,11 @@ test('public Model HTTPS pages original Checkpoints and answers each item indepe
       const claim = JSON.parse(saved.resume_intent);
       assert.ok(['claimed', 'completed'].includes(claim.state));
       assert.equal(claim.generation, '1');
-      assert.ok(sent <= attempts.length && attempts.length <= 1);
+      assert.equal(attempts.length, 1);
+      assert.equal(sent, 1);
       const [slot] = readOriginalModelCalls(path, runDefinitionCid, 1).calls;
-      assert.equal(slot.attemptCid, attempts[0]?.record_key);
-      if (slot.kind === 'saved') assert.equal(sent, 1);
+      assert.equal(slot.attemptCid, attempts[0].record_key);
+      assert.equal(slot.kind, 'saved');
     }
   } finally {db.close();}
 });

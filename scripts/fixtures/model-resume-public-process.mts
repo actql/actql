@@ -997,7 +997,20 @@ const execute = async () => { try {
           } finally {database.close();}
         } catch {reconciliation = {states: summaries, snapshotUnavailable: true};}
       }
-      output({first: first.results, second: second.results, statuses, references, reconciliation});
+      const approvedTerminal = [];
+      if (statuses[0] === 'resuming' && statuses[1] === 'resuming' && statuses[2] === 'cancelled') {
+        for (const [index, approved] of runs.slice(0, 2).entries()) {
+          const terminal = await until(async () => {
+            const state = await approved.status();
+            if (state.status === 'failed' || state.status === 'needs_reconciliation' ||
+                state.status === 'cancelled' ||
+                (state.status === 'succeeded' && state.control?.physical_stop === 'confirmed')) return state;
+          });
+          assert.equal(terminal.run_id, states[index].run_id);
+          approvedTerminal.push({status: terminal.status, physicalStop: terminal.control?.physical_stop});
+        }
+      }
+      output({first: first.results, second: second.results, statuses, references, reconciliation, approvedTerminal});
       return;
     }
     save('batch-model-originals.json', {references, pending: c, answers: [approveA, approveB, rejectB, rejectC]});
