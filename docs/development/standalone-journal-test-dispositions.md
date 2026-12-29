@@ -424,7 +424,7 @@ Parameterized names are shown with their original expressions. Their source link
 
 | Previous tests | Disposition | Evidence or retirement reason |
 | --- | --- | --- |
-| original native Common request joins the pinned SDK and actual raw Store with the same probability original | Live coverage | `native_physical_plan_wbtest.mbt` and `native_response_wbtest.mbt` check the original Decision profile and probability. `projected-native-decision.test.mts` keeps the pinned SDK and exact Raw binding. `model-port.test.mts` and `joined fixed SDK and original encrypted Store preserve exact raw bytes across Store reopen` check the physical and Store owners independently. |
+| original native Common request joins the pinned SDK and actual raw Store with the same probability original | Live coverage | `native_physical_plan_wbtest.mbt` and `native_response_wbtest.mbt` check the original Decision profile and probability. `projected-native-decision.test.mts` keeps the pinned SDK and exact Raw binding. `original-body-decode-boundary.test.mts` and `joined fixed SDK and original encrypted Store preserve exact raw bytes across Store reopen` check the physical and Store owners independently. |
 
 ### [infer-original-sdk-common.test.mjs](https://github.com/actql/actql/blob/ae5354a212a0cd8ca6313efff0a5b280d6509cc1/adapters/host-node/infer-original-sdk-common.test.mjs)
 

@@ -383,6 +383,53 @@ test('raw byte overflow refuses before SDK parsing and retains original prefix u
   assert.equal(sdkParses, 0);
 });
 
+test('SDK retains the acquired reader of a failed chunk until cancellation acknowledges', async t => {
+  const handle = realPreparation();
+  let acknowledge!: () => void;
+  const pending = new Promise<void>(resolve => { acknowledge = resolve; });
+  let sends = 0, cancellations = 0, returned = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(Uint8Array.of(123)); controller.enqueue(Uint8Array.of(125)); },
+    cancel() { cancellations++; return pending; },
+  });
+  const reader = stream.getReader();
+  let first = true;
+  t.after(async () => { acknowledge(); await release(handle); });
+  await until(() => pollSdkPreparation(handle), 'ready');
+  prepareSdkTransport(handle, {responseLimits: bounds, fetch() {
+    sends++;
+    return {status: 200, headers: new Headers(), body: {getReader: () => ({
+      async read() {
+        const result = await reader.read();
+        if (first) { first = false; return result; }
+        return {done: false as const, get value(): never { throw Error('ChunkUnavailable'); }};
+      },
+      cancel: () => reader.cancel(),
+      releaseLock() { returned++; reader.releaseLock(); },
+    })}};
+  }});
+  startSdkTransport(handle);
+  const observed = await until(() => pollSdkTransport(handle), 'response');
+  assert.equal(observed.issue, 'InferResponseReadFailed');
+  const original = originalRaw(handle);
+  assert.equal(original.transportComplete, false);
+  assert.deepEqual(original.body, Uint8Array.of(123));
+  assert.equal(cancellations, 1);
+  assert.equal(stream.locked, true);
+  await until(() => pollSdkDecode(handle), 'rejected');
+  assert.throws(() => confirmSavedSdkTransportResponse(handle, original, {
+    receipt: Object.freeze({}), bytes: original.body,
+  }), {code: 'SdkSavedResponseBindingRefused'});
+  assert.equal(cleanupSdkPreparation(handle), false);
+  assert.strictEqual(originalRaw(handle), original);
+  assert.throws(() => startSdkTransport(handle), {code: 'SdkTransportStartRefused'});
+  acknowledge();
+  await release(handle);
+  assert.equal(stream.locked, false);
+  assert.deepEqual([sends, cancellations, returned], [1, 1, 1]);
+  assert.equal(cleanupSdkPreparation(handle), true);
+});
+
 test('pending response cancellation preserves unknown responsibility and waits for actual transport settlement', async () => {
   let calls = 0;
   let rejectPhysical!: (reason: Error) => void;

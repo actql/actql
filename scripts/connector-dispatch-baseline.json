@@ -280,7 +280,6 @@
   "packages/provider-ai-sdk/_internal/openai-chat.mts": 20,
   "packages/provider-ai-sdk/_internal/openai-responses.mts": 13,
   "packages/provider-ai-sdk/index.mts": 1,
-  "packages/provider-ai-sdk/model-port.test.mts": 5,
   "packages/provider-ai-sdk/normal-entry.typecheck.mts": 1,
   "packages/provider-ai-sdk/npm-shrinkwrap.json": 11,
   "packages/provider-ai-sdk/original-undici-transport.test.mts": 5,
