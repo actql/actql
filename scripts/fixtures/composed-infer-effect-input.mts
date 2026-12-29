@@ -50,6 +50,14 @@ export function compositionProgram(mappingRef: string) {
   return program;
 }
 
+// The two-table JOIN projects nullable amount columns. The Site derives
+// both amounts from numeric literals on every branch, even for a missing Name.
+const siteColumns = (columns: ResultColumn[]) => columns.map(column =>
+  column.name === 'left_amount' || column.name === 'right_amount'
+    ? {...column, contract: {type: 'number', nullable: false}} : column);
+export const siteApprovalExpectations = {...compositionExpectations,
+  classifiedColumns: siteColumns(classifiedColumns), updateColumns: siteColumns(updateColumns)};
+
 export const siteReceiverTask = 'model-task:composition-risk-receiver.v1';
 
 // Keep the same Model, Effect and Named Results, using one adopted Site table.

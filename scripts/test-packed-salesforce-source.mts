@@ -877,7 +877,7 @@ import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {connect} from '@actql/node';
 import {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} from '@actql/sdk';
 import {compositionProgram, compositionText, twoSourceEffectProgram, siteApprovalProgram,
-  compositionExpectations} from
+  compositionExpectations, siteApprovalExpectations} from
   './composed-infer-effect-input.mjs';
 import {graphCompositionProgram, graphCompositionExpectations,
   graphCompositionRefusalProgram} from './graph-infer-effect-input.mjs';
@@ -916,7 +916,8 @@ const composedText = process.env.PACKED_COMPOSED_TEXT === '1';
 const ordinaryInfer = process.env.PACKED_ORDINARY_INFER === '1';
 const graphFamily = process.env.PACKED_GRAPH_ROWS || undefined;
 const {classified:expectedClassified,classifiedColumns,updates:expectedUpdates,
-  updateColumns} = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
+  updateColumns} = graphFamily ? graphCompositionExpectations(graphFamily)
+    : siteOnlyModelApproval ? siteApprovalExpectations : compositionExpectations;
 import {optionalEffectSubmission, optionalEffectExpectations} from './two-source-optional-effect.mjs';
 const optionalKind = process.env.PACKED_OPTIONAL_EFFECT_KIND;
 const optionalEnabled = process.env.PACKED_OPTIONAL_EFFECT_ENABLED === '1';

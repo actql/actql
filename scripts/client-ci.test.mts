@@ -30,7 +30,7 @@ import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
 import {optionalEffectCases} from './fixtures/two-source-optional-effect.mjs';
 import {compositionProgram, compositionTemplate, compositionExpectations, compositionText, compositionTextTemplate,
-  publicFixtureEnvironment} from
+  publicFixtureEnvironment, siteApprovalExpectations} from
   './fixtures/composed-infer-effect-input.mjs';
 import {configuration as inferConfiguration} from
   './fixtures/installed-infer-fixture.mjs';
@@ -607,9 +607,14 @@ test('ordinary packed composition ships JSON and authored text with independent 
   const classify = compositionTemplate.stages.find(stage => stage.id === 'classify');
   assert.ok(classify!.steps.some(step => JSON.stringify((step as {filter?: unknown}).filter) ===
     JSON.stringify({eq: [{field: 'outcome'}, {literal: 'ok'}]})));
-  for (const fields of [compositionExpectations.classifiedColumns, compositionExpectations.updateColumns]) {
-    assert.deepEqual(fields.find(field => field.name === 'risk')!.contract,
-      {type: 'string', nullable: false});
+  for (const [expected, nullable] of [[compositionExpectations, true], [siteApprovalExpectations, false]] as const) {
+    for (const fields of [expected.classifiedColumns, expected.updateColumns]) {
+      for (const amount of ['left_amount', 'right_amount']) {
+        assert.deepEqual(fields.find(field => field.name === amount)!.contract, {type: 'number', nullable});
+      }
+      assert.deepEqual(fields.find(field => field.name === 'risk')!.contract,
+        {type: 'string', nullable: false});
+    }
   }
   assert.deepEqual((compositionExpectations as CompositionExpectation).effectWriteCounts, [0, 0, 1, 1]);
   assert.deepEqual((compositionExpectations as CompositionExpectation).restartBoundaries,
