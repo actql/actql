@@ -1728,7 +1728,7 @@ pub fn validate_effect_free_publication_commit_with_result_evidence(PublicationC
 
 pub fn validate_effect_free_run_evidence_chain(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32) -> Result[Unit, RunEvidenceChainIssue]
 
-pub fn validate_effectful_computation_evidence_chain(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, Int32, Int32, Int32) -> Result[Unit, RunEvidenceChainIssue]
+pub fn validate_effectful_computation_evidence_chain(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, Int32, Int32, Int32, prepared? : PreparedCapturedEffectRun?) -> Result[Unit, RunEvidenceChainIssue]
 
 pub fn validate_effectful_publication_commit(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], String, PublicationContract, PublicationContract, PublicationContract, Int32, Int32, Int32, prepared_capture? : PreparedCapturedEffectRun?) -> Result[Unit, EffectfulPublicationCommitIssue]
 
@@ -1747,8 +1747,6 @@ pub fn validate_original_succeeded_run_state(PublicationContract, PublicationCon
 pub fn validate_original_unpublished_run_observation(PublicationContract, String, Int32, Int32, Int32, model_failure? : (String, BoundModelHttpFailure)?) -> Result[(RunOutcomeStatus, RunNextAction), PublicationContractIssue]
 
 pub fn validate_original_unpublished_run_state(PublicationContract, String, Int32, Int32, Int32, model_failure? : (String, BoundModelHttpFailure)?) -> Result[RunOutcomeStatus, PublicationContractIssue]
-
-pub fn validate_prepared_effectful_computation_evidence_chain(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, PreparedCapturedEffectRun, EffectPreviewIdentity, Int32, Int32, Int32) -> Result[Unit, RunEvidenceChainIssue]
 
 pub fn validate_publication_record_transition(PublicationContract?, PublicationContract, Bool) -> Result[Unit, PublicationTransitionIssue]
 

@@ -586,19 +586,21 @@ pub fn admit_effectful_final_run_evidence_with_outcomes_view(
   (PublicationContract, EffectSetApplyReceiptEvidence),
   EffectfulFinalChainIssue,
 ] {
-  let checked = match prepared_capture {
-    None =>
-      validate_effectful_computation_evidence_chain(
-        run_definition, invocation, definitions, artifacts, manifest, computation_receipt,
-        captured_run, preview, max_wire_bytes, max_nodes, max_depth,
-      )
-    Some(original) =>
-      validate_prepared_effectful_computation_evidence_chain(
-        run_definition, invocation, definitions, artifacts, manifest, computation_receipt,
-        captured_run, original, preview, max_wire_bytes, max_nodes, max_depth,
-      )
-  }
-  match checked {
+  match
+    validate_effectful_computation_evidence_chain(
+      run_definition,
+      invocation,
+      definitions,
+      artifacts,
+      manifest,
+      computation_receipt,
+      captured_run,
+      preview,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      prepared=prepared_capture,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(Computation(issue))
   }

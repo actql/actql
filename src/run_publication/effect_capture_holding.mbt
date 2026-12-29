@@ -29,19 +29,20 @@ pub fn prepare_effect_capture_holding_binding(
     is Some(holding) else {
     return Err(EvidenceReferenceMismatch("store_authority_cid"))
   }
-  let checked = match prepared {
-    Some(original) =>
-      validate_prepared_effectful_computation_evidence_chain(
-        run, invocation, definitions, artifacts, manifest, receipt, captured, original,
-        preview, max_bytes, max_nodes, max_depth,
-      )
-    None =>
-      validate_effectful_computation_evidence_chain(
-        run, invocation, definitions, artifacts, manifest, receipt, captured, preview,
-        max_bytes, max_nodes, max_depth,
-      )
-  }
-  checked.map(_ => {
+  validate_effectful_computation_evidence_chain(
+    run,
+    invocation,
+    definitions,
+    artifacts,
+    manifest,
+    receipt,
+    captured,
+    preview,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    prepared~,
+  ).map(_ => {
     effect_capture_holding_binding(run, captured, store_authority, holding)
   })
 }

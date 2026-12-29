@@ -22,9 +22,19 @@ pub fn prepared_captured_effect_run_sources(
   max_depth : Int32,
 ) -> Result[Array[CapturedEffectSourceArtifact], RunEvidenceChainIssue] {
   match
-    validate_prepared_effectful_computation_evidence_chain(
-      run_definition, invocation, definitions, result_artifacts, manifest, receipt,
-      captured, prepared, preview, max_bytes, max_nodes, max_depth,
+    validate_effectful_computation_evidence_chain(
+      run_definition,
+      invocation,
+      definitions,
+      result_artifacts,
+      manifest,
+      receipt,
+      captured,
+      preview,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      prepared=Some(prepared),
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

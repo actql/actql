@@ -2721,7 +2721,7 @@ test "final Receipt codec extent is independent of its already captured computat
     Some((computation_bytes + 293, computation_nodes + 3, computation_depth)),
   )
   assert_eq(@utf8.encode(final_wire).length(), computation_bytes + 293)
-  assert_true(
+  let admit_final = (bytes, nodes, depth) => {
     @run_publication.admit_effectful_final_run_evidence_chain(
       chain.run,
       chain.invocation,
@@ -2734,13 +2734,51 @@ test "final Receipt codec extent is independent of its already captured computat
       set_wire,
       members,
       final_wire,
-      receipt_bytes,
-      4096,
-      32,
+      bytes,
+      nodes,
+      depth,
       prepared_capture=Some(prepared),
     )
-    is Ok(_),
+  }
+  let prepare_holding = (bytes, nodes, depth) => {
+    @run_publication.prepare_effect_capture_holding_binding(
+      chain.run,
+      chain.invocation,
+      [chain.definition],
+      [chain.artifact],
+      chain.manifest,
+      chain.receipt,
+      captured,
+      preview,
+      ordering_test_cid("1"),
+      bytes,
+      nodes,
+      depth,
+      prepared=Some(prepared),
+    )
+  }
+  assert_true(admit_final(receipt_bytes, 4096, 32) is Ok(_))
+  assert_true(prepare_holding(receipt_bytes, 4096, 32) is Ok(_))
+  assert_true(
+    admit_final(receipt_bytes - 1, 4096, 32)
+    is Err(FinalReferences(FinalReceipt(_))),
   )
+  // The capture allowance can cover the context but cannot admit a separate
+  // computation Receipt that exceeds the caller's byte, node or depth limit.
+  for
+    (bytes, nodes, depth) in [
+      (computation_bytes - 1, 4096, 32),
+      (receipt_bytes, 1, 32),
+      (receipt_bytes, 4096, 1),
+    ] {
+    let holding_failure = prepare_holding(bytes, nodes, depth).unwrap_err()
+    guard admit_final(bytes, nodes, depth) is Err(Computation(final_failure)) else {
+      fail(
+        "expected the same computation limit refusal before final Receipt admission",
+      )
+    }
+    assert_eq(final_failure, holding_failure)
+  }
   let equal_body_foreign = final_test_captured(chain)
   assert_eq(
     @run_publication.publication_contract_json(equal_body_foreign),

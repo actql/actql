@@ -82,37 +82,3 @@ pub fn prepared_captured_effect_run_limits(
 ) -> (Int32, Int32, Int32) {
   (value.max_bytes, value.max_nodes, value.max_depth)
 }
-
-///|
-pub fn validate_prepared_effectful_computation_evidence_chain(
-  run_definition : PublicationContract,
-  invocation : PublicationContract,
-  definitions : Array[PublicationContract],
-  artifacts : Array[PublicationContract],
-  manifest : PublicationContract,
-  receipt : PublicationContract,
-  captured : PublicationContract,
-  prepared : PreparedCapturedEffectRun,
-  preview : EffectPreviewIdentity,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[Unit, RunEvidenceChainIssue] {
-  if !physical_equal(captured, prepared.captured) {
-    return Err(EvidenceInventoryMismatch("effect_dependency_inventory"))
-  }
-  validate_computation_run_evidence_chain(
-    run_definition,
-    invocation,
-    definitions,
-    artifacts,
-    manifest,
-    receipt,
-    captured,
-    Some(preview),
-    Int32::max(max_bytes, prepared.max_bytes),
-    Int32::max(max_nodes, prepared.max_nodes),
-    Int32::max(max_depth, prepared.max_depth),
-    dependency_inventory=Some(prepared.inventory),
-  )
-}

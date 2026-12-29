@@ -399,6 +399,7 @@ fn validate_computation_run_evidence_chain(
   max_nodes : Int32,
   max_depth : Int32,
   dependency_inventory~ : CapturedEffectDependencyInventory? = None,
+  context_extent~ : (Int32, Int32, Int32)? = None,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   let workspace = publication_evidence_workspace(max_nodes)
   let preparation = start_computation_evidence_check(
@@ -417,6 +418,7 @@ fn validate_computation_run_evidence_chain(
       max_depth,
     },
     workspace,
+    context_extent~,
   )
   while true {
     match preparation.advance(256) {
@@ -474,7 +476,28 @@ pub fn validate_effectful_computation_evidence_chain(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  prepared~ : PreparedCapturedEffectRun? = None,
 ) -> Result[Unit, RunEvidenceChainIssue] {
+  // The original capture only supplies its context extent. The chain and its
+  // workspace still use the caller's limits for every separate contract.
+  let (dependency_inventory, context_extent) = match prepared {
+    None => (None, None)
+    Some(original) => {
+      if !physical_equal(captured_run, original.captured) {
+        return Err(EvidenceInventoryMismatch("effect_dependency_inventory"))
+      }
+      (
+        Some(original.inventory),
+        Some(
+          (
+            Int32::max(max_wire_bytes, original.max_bytes),
+            Int32::max(max_nodes, original.max_nodes),
+            Int32::max(max_depth, original.max_depth),
+          ),
+        ),
+      )
+    }
+  }
   validate_computation_run_evidence_chain(
     run_definition,
     invocation,
@@ -487,6 +510,8 @@ pub fn validate_effectful_computation_evidence_chain(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    dependency_inventory~,
+    context_extent~,
   )
 }
 
