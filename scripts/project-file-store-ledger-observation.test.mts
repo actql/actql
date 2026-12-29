@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat} from '../adapters/store-local/local-sqlite-format.generated.mjs';
 import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
-  observeProjectFileStoreSourceAcquisitions}
+  observeProjectFileStoreInitialRecords, observeProjectFileStoreSourceAcquisitions}
   from './fixtures/project-file-store-ledger-observation.mjs';
 
 const files = [{path: 'one.jsonl', body: '{"id":1}\n'}];
@@ -96,6 +96,31 @@ test('oracle rejects a duplicate dispatch even with an unchanged successful head
     .run(Buffer.from('{"state":"dispatching"}'));
   db.close();
   await assert.rejects(observeProjectFileStoreLedger(root, files));
+});
+
+test('initial failure reads the saved Run and only bounded categories of phase counts', async t => {
+  const {root, path} = await fixture(t), db = new DatabaseSync(path);
+  const runId = 'sha256:' + 'a'.repeat(64);
+  try {
+    db.prepare("UPDATE actql_records SET revision = 7, body = ? WHERE namespace = 'client_runs'")
+      .run(Buffer.from(JSON.stringify({run_definition: JSON.stringify({run_id: runId}),
+        privateBody: 'private-run-body'})));
+    db.prepare("INSERT INTO actql_records VALUES ('captured_content', 'capture', 1, ?)")
+      .run(Buffer.from('private-captured-content'));
+    db.prepare("INSERT INTO actql_records VALUES ('private-namespace', 'secret', 2, ?)")
+      .run(Buffer.from('private-foreign-body'));
+  } finally {db.close();}
+  const before = await readFile(path);
+  const saved = observeProjectFileStoreInitialRecords(root);
+  assert(saved.available);
+  assert.equal(saved.runId, runId);
+  assert.deepEqual(saved.counts.find(row => row.namespace === 'client_runs'),
+    {namespace: 'client_runs', records: 1, revision: 7});
+  assert.deepEqual(saved.counts.find(row => row.namespace === 'captured_content'),
+    {namespace: 'captured_content', records: 1, revision: 1});
+  assert(!JSON.stringify(saved).includes('private-'));
+  assert.deepEqual(await readFile(path), before);
+  assert.deepEqual(observeProjectFileStoreInitialRecords(join(root, 'absent')), {available: false});
 });
 
 test('oracle rejects wrong destination receipt and pre-approval write', async t => {

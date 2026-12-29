@@ -17,8 +17,8 @@ import {
 } from './project-file-store-inventory-cases.mjs';
 import {
   assertCombinedProjectFileStore, assertProjectFileStoreNotAccepted,
-  observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreLedger,
-  observeProjectFileStoreSealedPayloadBytes,
+  observeProjectFileStoreAttempts, observeProjectFileStoreClaim, observeProjectFileStoreInitialRecords,
+  observeProjectFileStoreLedger, observeProjectFileStoreSealedPayloadBytes,
 } from './project-file-store-ledger-observation.mjs';
 
 const sdkStorePhase = String.raw`
@@ -339,12 +339,19 @@ export async function checkInstalledProjectFileStore(
       const handoff = join(root, 'original.json');
       await writeFile(input, authored.source, {flag: 'wx'});
       const competitor = await observeFile(destination, 'existing.txt');
+      const recordInitialFailure = (phase: string) => {
+        if (!splitListingEntry) return;
+        options.report.push({case: authored.name, entry, stage: 'initial-failure', phase,
+          journal: observeProjectFileStoreInitialRecords(directory)});
+      };
       const run = (label: string, args: string[], cwd: string, refused = false) => {
         const child = spawnSync(process.execPath, args, {cwd, env,
           timeout: listing ? 100_000 : timeout, encoding: 'utf8', maxBuffer: 1048576});
         options.report.push({case: authored.name, entry, label, pid: child.pid, status: child.status,
           stdout: child.stdout, stderr: child.stderr,
           ...(listing ? {signal: child.signal, error: child.error?.message} : {})});
+        if ((label === 'run' || label === 'submit') &&
+          (child.error || child.signal || child.status !== 0)) recordInitialFailure(label);
         assert.ifError(child.error);
         if (refused) {
           assert.equal(child.signal, null, child.stderr);
@@ -398,6 +405,7 @@ export async function checkInstalledProjectFileStore(
         submitted = JSON.parse(started.stdout);
       }
       const {ref, state: waiting} = submitted;
+      if (waiting.status !== 'waiting_checkpoint') recordInitialFailure('initial-state');
       assert.equal(waiting.status, 'waiting_checkpoint');
       assert(waiting.checkpoint);
       assert.equal(waiting.checkpoint.kind, 'effect_set');
