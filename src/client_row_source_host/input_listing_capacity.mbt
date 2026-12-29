@@ -169,25 +169,38 @@ fn row_input_phase_capacity(
     is Some(execution) else {
     return None
   }
+  let fields = Int32::min(actual.fields, nodes)
+  let objects = Int32::min(actual.objects, nodes)
   guard @decode.admission_construction_inventory(
       nodes,
-      Int32::min(actual.fields, nodes),
-      Int32::min(actual.objects, nodes),
+      fields,
+      objects,
       Int32::min(actual.arrays, nodes),
       depth,
     )
-    is Some(index) &&
-    @execution.preparation_representation_cost({
+    is Some(index) else {
+    return None
+  }
+  // The parser retires its key Maps before indexed admission begins. Both
+  // inventories price min(objects, depth) owners and all page fields when an
+  // object is present. The parser quote already covers that shared peak.
+  // With no object, keep any extra decoder entry allowance in the quote.
+  let extra_keys = if objects == 0 {
+    index.keys
+  } else {
+    { record_headers: 0L, reference_slots: 0L, scalar_words: 0L, }
+  }
+  guard @execution.preparation_representation_cost({
       record_headers: index.indexed.record_headers +
-      index.keys.record_headers +
+      extra_keys.record_headers +
       index.ancestry.record_headers +
       index.controls.record_headers,
       reference_slots: index.indexed.reference_slots +
-      index.keys.reference_slots +
+      extra_keys.reference_slots +
       index.ancestry.reference_slots +
       index.controls.reference_slots,
       scalar_words: index.indexed.scalar_words +
-      index.keys.scalar_words +
+      extra_keys.scalar_words +
       index.ancestry.scalar_words +
       index.controls.scalar_words,
       owned_utf16_units: 0L,
