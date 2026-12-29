@@ -13,20 +13,12 @@ pub fn client_installed_local_status(
     guard installed_local_run_ref(parsed) is Some(reference) else {
       return Err(installed_run_status_public_issue(Adoption(InvalidInput)))
     }
-    InstalledPublicationStatusOwner::LocalStatus(lease, None).with_authorized_run(
+    read_authorized_installed_status(
+      LocalStatus(lease, None),
       reference,
+      now,
       decide,
-      installed_run_status_public_issue,
-      owner => {
-        observe_installed_original_status(
-          lease.original,
-          Some(lease.connection),
-          owner,
-          reference,
-          now,
-        ).map_err(installed_run_status_public_issue)
-      },
-    )
+    ).map_err(installed_run_status_public_issue)
   })
 }
 
@@ -306,27 +298,78 @@ pub fn client_installed_configured_https_status(
       installed_local_run_ref(parsed) is Some(reference) else {
       return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
     }
-    InstalledPublicationStatusOwner::ConfiguredHttpsStatus(
-      original,
-      authenticated_principal,
-      current_account,
-      None,
-    ).with_authorized_run(
+    read_authorized_installed_status(
+      ConfiguredHttpsStatus(
+        original,
+        authenticated_principal,
+        current_account,
+        None,
+      ),
       reference,
+      now,
       decide,
-      installed_run_status_public_issue,
-      owner => {
-        observe_installed_original_status(
-          original,
-          None,
-          owner,
-          reference,
-          now,
-          realization=Some(realization),
-        ).map_err(installed_run_status_public_issue)
-      },
-    )
+      realization=Some(realization),
+    ).map_err(installed_run_status_public_issue)
   })
+}
+
+///|
+fn InstalledModelAnswerReturn::defers_status_read(
+  self : Self,
+  reference : InstalledLocalRunRef,
+  issue : InstalledLocalRuntimeIssue,
+) -> Bool {
+  self.matches(reference) &&
+  !self.unconfirmed &&
+  issue is Adoption(OriginalResourceScopePending)
+}
+
+///|
+async fn read_authorized_installed_status(
+  owner : InstalledPublicationStatusOwner,
+  reference : InstalledLocalRunRef,
+  now : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+  realization~ : String? = None,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  let (original, connection) = match owner {
+    LocalStatus(lease, _) => (lease.original, Some(lease.connection))
+    ConfiguredHttpsStatus(runtime, _, _, _) => (runtime, None)
+  }
+  let read = async fn() {
+    owner.with_authorized_run(reference, decide, issue => issue, selected => {
+      observe_installed_original_status(
+        original,
+        connection,
+        selected,
+        reference,
+        now,
+        realization~,
+      )
+    })
+  }
+  let first = read()
+  guard first is Err(issue) &&
+    original.journal is Some(journal) &&
+    original.pending_model_answer_return(reference) is Some(answer) &&
+    answer.defers_status_read(reference, issue) else {
+    return first
+  }
+  // Release the original authorization transfer before parking. Only this
+  // answer owns the contested Read. Reauthorize and reselect after return.
+  journal.wait_for_original_read_return(() => {
+    answer.unconfirmed ||
+    !(original.pending_model_answer_return(reference) is Some(active) &&
+    physical_equal(answer, active))
+  }) catch {
+    _ => return first
+  }
+  guard !answer.unconfirmed &&
+    original.journal is Some(current) &&
+    physical_equal(current, journal) else {
+    return first
+  }
+  read()
 }
 
 ///|

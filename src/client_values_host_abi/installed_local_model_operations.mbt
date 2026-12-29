@@ -407,6 +407,9 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
     Err(_) =>
       if submission.model.answer_return is Some(returned) {
         returned.unconfirmed = true
+        if self.original.journal is Some(journal) {
+          journal.notify_original_read_return()
+        }
       }
   }
   submission.model.resume_reference = None

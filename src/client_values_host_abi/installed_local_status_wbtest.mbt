@@ -51,3 +51,29 @@ test "published status waits for a sibling Model answer in the same authority sc
   answer.unconfirmed = true
   assert_false(answer.owns_sibling_read(Some(sibling), run))
 }
+
+///|
+test "status parks only for the matching Model answer's pending Read return" {
+  let run : InstalledLocalRunRef = {
+    namespace_id: "workspace",
+    scope: "scope",
+    definition_cid: "original",
+  }
+  let answer : InstalledModelAnswerReturn = {
+    reference: run,
+    unconfirmed: false,
+  }
+  let pending = InstalledLocalRuntimeIssue::Adoption(
+    OriginalResourceScopePending,
+  )
+  assert_true(answer.defers_status_read(run, pending))
+  assert_false(
+    answer.defers_status_read({ ..run, definition_cid: "other", }, pending),
+  )
+  assert_false(
+    answer.defers_status_read(run, Adoption(Journal(AuthorizationDenied))),
+  )
+  assert_false(answer.defers_status_read(run, Adoption(CustodyLost)))
+  answer.unconfirmed = true
+  assert_false(answer.defers_status_read(run, pending))
+}
