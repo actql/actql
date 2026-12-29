@@ -20,7 +20,6 @@ import {
   "actql/actql/sha256" @sha,
   "actql/actql/physical_resources" @resources,
   "actql/actql/source_value" @source,
-  "actql/actql/decode_core" @decode,
   "actql/actql/value_admission" @admitted,
   "actql/actql/canonical_json" @canonical,
   "moonbitlang/core/encoding/utf8",
@@ -29,6 +28,7 @@ import {
 import {
   "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/connector_io" @io,
+  "actql/actql/decode_core" @decode,
   "actql/actql/infer_typing" @infer,
   "actql/actql/connectors/local/driver" @local_driver,
   "actql/actql/physical_host_dispatch" @host_driver,
