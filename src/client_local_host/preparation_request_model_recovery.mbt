@@ -906,28 +906,6 @@ fn measure_recovered_model_layout(
 }
 
 ///|
-/// The stopped Local host must use this recovery Request's original ledger.
-/// Parent material retention remains charged; foreign live children do not.
-pub fn[I] request_model_recovery_usage_isolated(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  request : @publication_host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  captured : @strategy.CapturedDAG,
-) -> Bool {
-  match request_model_recovery_ledger(owner, input, request, definition) {
-    Err(_) => false
-    Ok(ledger) =>
-      physical_equal(ledger, @strategy.captured_dag_ledger(captured)) &&
-      @resources.preparation_capacity_working_usage_isolated(
-        owner.capacity,
-        input,
-        ledger,
-      )
-  }
-}
-
-///|
 /// Project the existing checked direct-source inventory for the retained
 /// Program. The caller funds this metadata constructor before entry.
 pub fn[I] request_model_recovery_direct_occurrences(

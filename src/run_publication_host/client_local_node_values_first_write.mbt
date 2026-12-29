@@ -37,7 +37,6 @@ struct ClientLocalNodeValuesFirstWrite {
   publication : ClientLocalNodeValuesPublicationBinding
   account : ClientLocalNodePolicyAccount
   policy_digest : Bytes
-  model_retention : @publication.PublicationContract?
   // The pending-start reader also holds these original Run and locator rows.
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
@@ -308,7 +307,6 @@ pub fn[E] prepare_client_local_node_values_first_write(
     publication,
     account: selected_policy.account,
     policy_digest: policy.body_digest,
-    model_retention: original.infer_materials.map(_ => retention),
     run,
     locator,
     control: { issued, by_id, max_records, },

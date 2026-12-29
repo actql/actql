@@ -9,24 +9,6 @@ fn captured_result_retention_key(
 }
 
 ///|
-/// Retain the envelope accepted with this exact Model Request and checked Source.
-pub fn ClientLocalNodeValuesFirstWrite::model_source_retention(
-  self : Self,
-  prepared : PreparedClientProgram,
-  request : ClientRequestIdentity,
-  policy : String,
-) -> @publication.PublicationContract? {
-  guard self.original.infer_materials is Some(material) &&
-    physical_equal(self.original.request, request) &&
-    physical_equal(material.compiled.owner, prepared) &&
-    prepared_client_has_checked_sources(prepared) &&
-    prepared_client_publication_data_policy_cid(prepared) == Some(policy) else {
-    return None
-  }
-  self.model_retention
-}
-
-///|
 /// The admitted Task's original Request, never a caller-selected Result,
 /// determines whether a retention reference must exist.
 pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(
