@@ -285,7 +285,8 @@ fn local_managed_capture_failure_cause(
 }
 
 ///|
-fn local_managed_resource_failure_cause(
+/// Closed resource vocabulary shared by execution and publication failures.
+pub fn local_managed_resource_failure_cause(
   issue : @resources.LedgerIssue,
 ) -> String {
   match issue {
