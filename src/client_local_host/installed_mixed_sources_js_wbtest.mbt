@@ -273,3 +273,164 @@ test "Effect registered query capture borrows only its own checked task alongsid
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   }
 }
+
+///|
+#cfg(target="js")
+test "restored mixed Effect inputs return their own holdings in either physical order" {
+  for query in 0..<2 {
+    let whole = 1 - query
+    let plan = effect_operation_source_plan_fixture(
+      additional_source=true,
+      installed_rows=true,
+      document_for=Some(document => one_filtered_input(document, query)),
+    )
+    let open = () => {
+      let (input, initial, ledger, capacity) = effect_parent_test_preparation(
+        plan,
+        prepared_installed_effect_managed_requirements(plan),
+      )
+      let owner = begin_preparation_owned_installed_effect_managed_run(
+        initial,
+        input,
+        capacity,
+        plan.prepared,
+        plan.request,
+        plan,
+      ).unwrap()
+      (owner, ledger)
+    }
+    let (owner, ledger) = open()
+    let inputs = []
+    for index in 0..<2 {
+      let (read, rows) = if index == query {
+        let (read, _, acquisition, _) = begin_installed_effect_managed_source_read(
+          owner,
+          plan.declarations[0],
+          index,
+        ).unwrap()
+        (
+          read,
+          start_installed_source_read_rows(
+            read,
+            acquisition,
+            "query",
+            _ => true,
+            1024L,
+            2048L,
+          ).unwrap(),
+        )
+      } else {
+        let (read, _, acquisition, _) = begin_installed_effect_managed_whole_source_read(
+          owner,
+          plan.prepared,
+          plan.request,
+          plan.whole_sources[index].unwrap().0,
+          index,
+        ).unwrap()
+        (
+          read,
+          start_installed_whole_source_read_rows(
+            read,
+            acquisition,
+            "whole",
+            _ => true,
+            1024L,
+            2048L,
+          ).unwrap(),
+        )
+      }
+      @row_source_host.begin_row_run_with_page_limits(
+        rows,
+        { max_bytes: 128, max_nodes: 1000, max_depth: 20, max_rows: 3, },
+        3,
+      ).unwrap()
+      let body = @utf8.encode("[{\"id\":3}]")
+      let charge = @row_source_host.charge_row_run_page(rows, body).unwrap()
+      assert_eq(
+        @row_source_host.accept_charged_row_run_page(rows, charge, body).unwrap(),
+        1,
+      )
+      @row_source_host.finish_row_run(rows).unwrap()
+      @row_source_host.begin_row_capture(rows).unwrap()
+      for _ in 0..<10000 {
+        if @row_source_host.advance_row_capture(rows, 256).unwrap().0 {
+          break
+        }
+      }
+      let capture = @row_source_host.capture_row_run(rows).unwrap()
+      inputs.push((read, @row_source_host.row_capture_source(capture).unwrap()))
+    }
+    let capacity = plan.captures[0]
+    let selected = plan.whole_sources[whole].unwrap().1
+    let saved = export_client_source_capture(
+      inputs[query].1,
+      capacity.requirement,
+      "query",
+    ).unwrap()
+    let (identity, schema, cid, rows) = export_client_whole_source_capture(
+      inputs[whole].1,
+      selected,
+      "whole",
+    ).unwrap()
+    for input in inputs {
+      retire_installed_source_read(input.0).unwrap()
+    }
+    retire_installed_managed_run(owner).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+    let (receiver, ledger) = open()
+    let task = restore_accounted_client_source_capture(
+      capacity.requirement,
+      saved.requirement_cid,
+      "query",
+      saved.binding,
+      saved.descriptor_wire,
+      saved.rows,
+      ledger,
+      capacity,
+      () => true,
+    ).unwrap()
+    let port = restore_accounted_client_whole_source_capture(
+      selected,
+      "whole",
+      "whole",
+      identity,
+      schema,
+      cid,
+      rows,
+      ledger,
+      () => true,
+    ).unwrap()
+    let ordered = if query == 0 { [task, port] } else { [port, task] }
+    let (_, captured, _) = open_installed_effect_managed_host(
+        receiver,
+        effect_parent_bound_run(plan.prepared),
+        ordered.map(value => {
+          accounted_client_source_capture_source(value).unwrap()
+        }),
+      )
+      .unwrap()
+      .unwrap()
+    let dag = @strategy.captured_effect_run_dag(captured)
+    retain_accounted_client_source_capture_task(task, dag, query).unwrap()
+    retain_accounted_client_source_capture_input(port, dag, whole).unwrap()
+    assert_true(retire_installed_effect_captured_consumers(receiver).unwrap())
+    assert_true(@strategy.captured_task_retirement_pending(dag))
+    assert_true(
+      close_accounted_client_source_capture(
+        ordered[1],
+        quantum=whole_file_current_work(),
+      ),
+    )
+    assert_true(accounted_client_source_capture_cleanup_pending(ordered[0]))
+    assert_false(accounted_client_source_capture_cleanup_pending(ordered[1]))
+    assert_true(
+      close_accounted_client_source_capture(
+        ordered[0],
+        quantum=whole_file_current_work(),
+      ),
+    )
+    assert_false(@strategy.captured_task_retirement_pending(dag))
+    retire_installed_managed_run(receiver).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
+}

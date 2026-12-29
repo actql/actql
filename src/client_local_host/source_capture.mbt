@@ -982,8 +982,10 @@ pub fn close_accounted_client_source_capture(
     close_client_source_capture(value.capture) |> ignore
   }
   if !value.closed.val {
+    // Revoke every consumer before returning this supplied input. A sibling
+    // captured task still owns its backing until its own physical close.
     if value.input_dag is Some(dag) &&
-      !@strategy.retire_captured_task_outputs(dag) {
+      !@strategy.retire_captured_task_consumers(dag) {
       return false
     }
     if value.original is Some(original) {
