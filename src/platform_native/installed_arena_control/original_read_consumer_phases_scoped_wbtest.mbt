@@ -182,7 +182,7 @@ test "same original Native Read grows its reservation and retains actual returne
 
 ///|
 test "optional capacity cannot resume a Read when physical placement is unconfirmed" {
-  let fixture = original_read_consumer_fixture("consumer-placement-unconfirmed")
+  let fixture = original_read_consumer_fixture("consumer-leave-refused")
   let host = fixture.host
   let consumer = host
     .prepare_domain_original_read_consumer(fixture.read, 8192L, 16384L)
