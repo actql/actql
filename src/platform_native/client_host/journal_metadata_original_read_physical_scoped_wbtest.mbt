@@ -2587,3 +2587,98 @@ test "retained display frames share the original Read with the next delivery pea
     }
   }
 }
+
+///|
+async test "Native publication construction keeps the exact retained prefix through capacity and return" {
+  for short in [0L, 1L] {
+    run_saved_result_chunk_case(
+      "saved-publication-construction-boundary-" + short.to_string(),
+      async fn(fixture) {
+        let (_, material) = saved_result_chunk_ports(
+          fixture.store,
+          fixture.evidence,
+          fixture.request,
+        )
+        let lease = (material.open)(
+          fixture.evidence.selected,
+          "jsonl",
+          fixture.evidence,
+        ).unwrap()
+        let operation = fixture.operation
+        let bridge = operation.sqlite_original().unwrap()
+        let capture = fixture.evidence.capture
+        let original = capture.original_resources.unwrap()
+        let prefix = operation.receiver.publication_preparation_bytes
+        let prepare = (quote : () -> (Int64, Int64, Bool)) => {
+          fixture.evidence.with_material_read(
+            fixture.store,
+            cause => cause,
+            reading_chunk=true,
+            () => {
+              fixture.store.with_publication_read(_ => {
+                let (retained, execution, output) = quote()
+                bridge
+                .prepare_publication_construction(
+                  retained, execution, 32L, output,
+                )
+                .map_err(issue => @publication_store.Database(issue))
+              })
+            },
+          )
+        }
+        // Two scratch phases reuse the same Read; only the prepared output
+        // remains additive when the next receipt is prepared.
+        prepare(() => (120L, 4216L, true)).unwrap()
+        prepare(() => (0L, 8192L, false)).unwrap()
+        prepare(() => (0L, 12288L, false)).unwrap()
+        assert_eq(
+          operation.receiver.publication_preparation_bytes,
+          prefix + 120L,
+        )
+        assert_false(operation.pending_scope().unwrap())
+        let capacity_result = prepare(() => {
+          // This fixture has a 4 MiB retention limit, with separate 64 KiB
+          // bootstrap and initial consumer reservations on this Read.
+          let remaining = 4194304L -
+            2L * 65536L -
+            original.metadata_retained() -
+            operation.receiver.delivery_preparation_bytes -
+            prefix -
+            120L
+          (remaining + short, remaining + short, false)
+        })
+        if short == 0L {
+          capacity_result.unwrap()
+          assert_true(operation.receiver.return_acknowledged)
+          assert_false(operation.pending_scope().unwrap())
+        } else {
+          assert_true(
+            capacity_result
+            is Err(SavedResultNativeStore(OperationRouting(_, _))),
+          )
+          assert_true(
+            operation.receiver.primary
+            is Some(
+              StoreOperationResources(
+                @arena.Read(Domain(Accounting(Resource(RetentionLimit)))),
+              ),
+            ),
+          )
+          assert_false(operation.receiver.return_acknowledged)
+          assert_true(operation.pending_scope().unwrap())
+        }
+        assert_eq(
+          operation.receiver.publication_preparation_bytes,
+          prefix + 120L,
+        )
+        assert_true(
+          physical_equal(operation.receiver.original.unwrap(), original),
+        )
+        (lease.release)().unwrap()
+        assert_false(operation.pending_scope().unwrap())
+        (lease.release)().unwrap()
+        assert_false(operation.pending_scope().unwrap())
+      },
+    )
+  }
+}
