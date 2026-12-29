@@ -60,13 +60,15 @@ pub fn NativeLocalJournalCapture::bind_configured_checkpoint_resolution_in_origi
   runtime : NativeLocalPackagedRuntime,
   principal : String,
   account : () -> Bytes?,
+  expected_scope~ : String? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
   guard account() is Some(wire) else {
     return Err(Journal(AuthorizationDenied))
   }
   if self.opening is JournalAcquired(host) &&
     host.configured_https_effect_reviewer(principal) is Some((_, scope)) {
-    guard self.configured_checkpoint_resolution_current(principal, scope, wire) else {
+    guard expected_scope.unwrap_or(scope) == scope &&
+      self.configured_checkpoint_resolution_current(principal, scope, wire) else {
       return Err(Journal(AuthorizationDenied))
     }
     return self
@@ -83,11 +85,9 @@ pub fn NativeLocalJournalCapture::bind_configured_checkpoint_resolution_in_origi
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard self.configured_checkpoint_resolution_current(
-    principal,
-    authority.run_read_scope(),
-    wire,
-  ) else {
+  let scope = authority.run_read_scope()
+  guard expected_scope.unwrap_or(scope) == scope &&
+    self.configured_checkpoint_resolution_current(principal, scope, wire) else {
     return Err(Journal(AuthorizationDenied))
   }
   self

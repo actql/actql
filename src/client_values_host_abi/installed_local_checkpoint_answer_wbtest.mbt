@@ -253,7 +253,7 @@ test "missing and malformed Model answers retain their own results in the batch"
       } else {
         Err(@installed_host.NativeLocalAdoptionIssue::InvalidInput)
       }
-      answer_selected_model_checkpoint(cid, selection, _ => {
+      select_installed_model_answer(cid, selection, answer => answer, _ => {
         writes += 1
         Err(Adoption(CustodyLost))
       }).map(reply => (reply.wire, reply.target))
@@ -281,10 +281,15 @@ test "missing and malformed Model answers retain their own results in the batch"
 ///|
 test "Model answer selection preserves original custody failures" {
   let mut writes = 0
-  let result = answer_selected_model_checkpoint("original", Err(CustodyLost), _ => {
-    writes += 1
-    Err(Adoption(InvalidInput))
-  })
+  let result = select_installed_model_answer(
+    "original",
+    Err(CustodyLost),
+    answer => answer,
+    _ => {
+      writes += 1
+      Err(Adoption(InvalidInput))
+    },
+  )
   assert_true(result is Err(Adoption(CustodyLost)))
   assert_eq(writes, 0)
 }
