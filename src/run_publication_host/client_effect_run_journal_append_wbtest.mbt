@@ -1,18 +1,20 @@
 ///|
-test "first Effect append binds actual preparing bytes and leaves start unclaimed" {
-  verify_first_effect_run_journal_append(normalized=true)
+test "saved Effect review preserves normalized original materials and its acknowledgements" {
+  verify_retained_effect_review(normalized=true)
 }
 
 ///|
-test "installed Effect append saves the original compiler materials without normalization" {
-  verify_first_effect_run_journal_append(normalized=false)
+test "saved Effect review preserves installed compiler materials without normalization" {
+  verify_retained_effect_review(normalized=false)
 }
 
 ///|
-fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
+fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
   let now = 1500.0
   let at = @values.epoch_milliseconds_timestamp(now.to_int64()).unwrap()
-  let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
+  let (profile, result_policy) = client_local_run_policy_profile_with_result(
+    product_common_test_originals(),
+  ).unwrap()
   let effect_profile = profile.for_effect().unwrap()
   let retention = issue_client_local_run_retention_policy(effect_profile, at).unwrap()
   let until = @publication.result_retention_available_until(retention).unwrap()
@@ -41,7 +43,8 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let definition = issue_client_effect_run_definition(
     allowed, "local", "first-effect-run", at, until,
   ).unwrap()
-  let (journal_material, wire) = if normalized {
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let (materials, wire) = if normalized {
     let issued = issue_prepared_client_effect_normalization_materials(
       allowed,
       definition,
@@ -54,413 +57,127 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       issued,
       request=Some(request),
     ).unwrap()
-    (
-      client_normalized_effect_journal_materials(materials).unwrap(),
-      client_effect_issued_normalization_materials_wire(issued),
-    )
+    (materials, client_effect_issued_normalization_materials_wire(issued))
   } else {
     assert_true(
-      issue_client_effect_journal_materials(allowed, definition, request, (
-        _,
-        _,
-        _,
-        _,
-      ) => false)
-      is Err(Input(MaterialsConstructionRefused(_))),
-    )
-    (
-      issue_client_effect_journal_materials(allowed, definition, request, (
-        _,
-        _,
-        _,
-        _,
-      ) => true).unwrap(),
       issue_prepared_client_effect_run_materials(
         allowed,
         definition,
         request=Some(request),
-        before_body=Some((_, _, _, _) => true),
-      ).unwrap(),
+        before_body=Some((_, _, _, _) => false),
+      )
+      is Err(Input(MaterialsConstructionRefused(_))),
     )
-  }
-  let materials = journal_material.originals()
-  let before = inventory_row(
-    reference.request_id,
-    client_submitted_intent_journal_row_body(reference.wire, intent).unwrap(),
-    revision=7L,
-  )
-  let rows = [
-    ("client_run_custody", inventory_row("issued", b"0", revision=17L)),
-    ("client_submitted_intents", before),
-  ]
-  let read = (table, key) => inventory_read(rows, table, key)
-  let snapshot = read_client_saved_submission(
-      reference, read, run_append_validate, "custody",
-    )
-    .unwrap()
-    .unwrap()
-  let store_authority = "sha256:" + "d".repeat(64)
-  let binding = select_client_local_node_values_publication_binding(
-    definition, "local", store_authority, 11UL, 22UL,
-  ).unwrap()
-  let foreign_definition = issue_client_effect_run_definition(
-    allowed, "local", "other-effect-run", at, until,
-  ).unwrap()
-  let foreign_binding = select_client_local_node_values_publication_binding(
-    foreign_definition, "local", store_authority, 11UL, 22UL,
-  ).unwrap()
-  fn project_with_material(current, cancel, publication_store, material) {
-    prepare_client_effect_run_journal_append(
-      snapshot,
-      intent,
-      material,
-      effect_profile,
-      retention,
-      "sha256:" + "b".repeat(64),
-      "sha256:" + "c".repeat(64),
-      now,
-      1024,
-      (table, key) => inventory_scan(rows, table, key),
-      current,
-      run_append_validate,
-      cancel,
-      "custody",
-      publication_store~,
-    )
-  }
-  fn project(current, cancel, publication_store) {
-    project_with_material(current, cancel, publication_store, journal_material)
-  }
-  assert_true(
-    project(
-      (table, key) => {
-        if table == "client_submitted_intents" {
-          Ok(Some({ ..before, revision: 8L, }))
-        } else {
-          read(table, key)
-        }
-      },
-      () => Err("must not inspect cancellation"),
-      Some(binding),
-    )
-    is Err(Observation("custody")),
-  )
-  assert_true(
-    project(read, () => Err("cancel observation failed"), Some(binding))
-    is Err(Observation("cancel observation failed")),
-  )
-  assert_true(
-    project(read, () => Ok(()), Some(foreign_binding)) is Err(InvalidOriginal),
-  )
-  let request_key = client_request_scope_cid(request)
-  let attempt = prepare_client_submission_preparing_attempt(
-      "local",
-      reference,
-      client_submitted_intent_cid(intent),
-      "first-cancelled-effect",
-      (_, _, _) => Ok(()),
-    ).unwrap().body
-  let cancelled = client_request_cancellation_body(reference, intent, attempt)
-  assert_true(
-    project(
-      (namespace_name, key) => {
-        match namespace_name {
-          CLIENT_REQUEST_CANCELLATION_NAMESPACE if key == request_key =>
-            Ok(Some(inventory_row(key, cancelled)))
-          CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE if key == request_key =>
-            Ok(Some(inventory_row(key, attempt)))
-          _ => read(namespace_name, key)
-        }
-      },
-      () => Ok(()),
-      Some(binding),
-    )
-    is Err(RequestCancelled),
-  )
-  let candidate = project(read, () => Ok(()), Some(binding)).unwrap()
-  let (run, preparing, ready, locator) = client_effect_run_journal_append_rows(
-    candidate,
-  )
-  assert_eq(preparing.revision, 7L)
-  let transport = client_effect_run_journal_append_wire(candidate).unwrap()
-  assert_true(transport.contains("\"preparing_revision\":\"7\""))
-  assert_eq(preparing.body, before.body)
-  let (key, body, issued_revision, issued_body) = client_run_journal_append_rows(
-    run,
-  )
-  assert_eq(key, client_request_scope_cid(request))
-  assert_eq((issued_revision, issued_body), (17L, b"1"))
-  let locators = prepare_client_saved_run_locators(
-    reference,
-    request,
-    definition,
-    point => read(point.key.namespace_name, point.key.key),
-    _ => Err("unexpected saved Run"),
-  ).unwrap()
-  let write = candidate.write_plan(locators).unwrap()
-  assert_eq(write.guards.length(), 1)
-  assert_eq(write.guards[0].namespace_name, "client_submitted_intents")
-  assert_eq(write.guards[0].row.body, before.body)
-  assert_eq(write.mutations.length(), 6)
-  assert_eq(write.mutations[0].expected_revision, Some(issued_revision))
-  assert_eq(write.mutations[1].body, body)
-  assert_eq(write.mutations[3].target.key, locator.0)
-  assert_eq(
-    write.mutations[4].target.namespace_name,
-    CLIENT_TASK_MATERIAL_NAMESPACE,
-  )
-  assert_eq(write.mutations[4].body, @utf8.encode(wire))
-  assert_eq(write.mutations[5].expected_revision, Some(before.revision))
-  assert_eq(write.mutations[5].body, ready)
-  if !normalized {
-    let wires : ClientEffectRunExplanationWires = {
+    let wire = issue_prepared_client_effect_run_materials(
+      allowed,
+      definition,
+      request=Some(request),
+      before_body=Some((_, _, _, _) => true),
+    ).unwrap()
+    let materials : ClientEffectRunMaterials = {
+      normalization: None,
+      original_materials_cid: Some("sha256:" + @sha.hex(@utf8.encode(wire))),
+      prepared,
+      compilation: allowed.compilation,
+      allowed,
+      run_definition: definition,
+      request: Some(request),
+    }
+    let explanation : ClientEffectRunExplanationWires = {
       compiled_plan: "{}",
       plan: "{}",
-      facts: "{}",
+      facts: "x".repeat(CLIENT_EFFECT_RUN_EXPLANATION_BYTES),
       context: "{}",
       invocation_template: "{}",
     }
     assert_true(
-      journal_material.with_explanation({
-        ..wires,
-        facts: "x".repeat(CLIENT_EFFECT_RUN_EXPLANATION_BYTES),
-      })
+      prepare_client_effect_run_explanation_record(
+        request, definition, explanation,
+      )
       is Err(CapacityExceeded),
     )
-    let extended = project_with_material(
-        read,
-        () => Ok(()),
-        Some(binding),
-        journal_material.with_explanation(wires).unwrap(),
-      )
-      .unwrap()
-      .write_plan(locators)
-      .unwrap()
-    assert_eq(extended.mutations.length(), 7)
-    let original = extended.mutations[5]
-    assert_eq(extended.mutations[6].body, ready)
-    let point = client_effect_run_explanation_point(request)
-    assert_eq(original.target.namespace_name, point.namespace_name)
-    assert_eq(original.target.key, point.key)
-    assert_eq(original.expected_revision, None)
-    let stored = inventory_row(original.target.key, original.body, revision=0L)
-    let retained = read_client_effect_run_explanation_record(
-      stored, request, definition,
-    ).unwrap()
-    assert_eq(retained.facts, wires.facts)
-    assert_eq(retained.context, wires.context)
-    assert_true(
-      read_client_effect_run_explanation_record(
-        stored, request, foreign_definition,
-      )
-      is Err(InvalidOriginal),
-    )
+    (materials, wire)
   }
-  let (row, policy, observation) = decode_client_run_journal_row_with_observation_originals(
-    body,
+  let key = client_request_scope_cid(request)
+  let (packet, material_chunks) = prepare_client_effect_material_journal_packet({
+      intent_cid: client_submitted_intent_cid(intent),
+      materials_cid: materials.original_materials_cid.unwrap(),
+      materials_wire: wire,
+      request_scope_cid: key,
+      run_definition_cid: definition_cid,
+      submission_reference: reference.wire,
+    },
   ).unwrap()
-  assert_true(policy is Some(_) && observation is Some(_))
-  assert_eq(
-    row.publication_binding,
-    client_local_node_values_publication_binding_originals(binding, definition).map(value => {
-        value.1
-      },
-    ),
-  )
-  assert_false(
-    row.dispatch_reserved ||
-    row.physical_start_claimed ||
-    row.cancellation_requested(),
-  )
-  assert_true(row.checkpoint is None)
-  let material_rows = candidate.material_chunks.map(chunk => {
+  let material_rows = material_chunks.map(chunk => {
     (
       CLIENT_TASK_MATERIAL_NAMESPACE,
       inventory_row(chunk.0, @utf8.encode(chunk.1)),
     )
   })
-  let packet = read_client_effect_material_journal_packet(
-    row.effect_material_originals.unwrap(),
+  let retained = read_client_effect_material_journal_packet(
+    packet,
     (namespace_name, key) => inventory_read(material_rows, namespace_name, key),
     "material custody lost",
   ).unwrap()
-  assert_eq(packet.materials_wire, wire)
-  assert_eq(packet.submission_reference, reference.wire)
-  let observed = decode_client_submitted_journal_row(ready).unwrap()
-  assert_eq(
-    observed.run_admission,
-    Some((request, @publication.publication_contract_identity(definition), 0L)),
-  )
-  assert_eq(observed.run_state_observation, Some((0L, None)))
-  // A completed Store lookup for this same request is never a fresh append.
-  let already = client_run_journal_row_body({
-    ..row,
-    effect_material_originals: None,
-    publication_binding: None,
-    publication_policy_originals: None,
-  }).unwrap()
-  assert_true(
-    project(
-      (table, id) => {
-        if table == "client_runs" && id == key {
-          Ok(Some(inventory_row(id, already)))
-        } else {
-          read(table, id)
-        }
-      },
-      () => Err("must not inspect cancellation"),
-      Some(binding),
-    )
-    is Err(ForeignRun),
-  )
-  let located = read_client_saved_run_reference(
-    "local",
-    scope,
-    @publication.publication_contract_identity(definition),
-    (table, id) => {
-      match table {
-        "client_run_reference_index" if id == locator.0 =>
-          Ok(Some(inventory_row(id, locator.1)))
-        "client_submitted_intents" if id == preparing.key =>
-          Ok(Some(inventory_row(id, ready, revision=8L)))
-        "client_runs" if id == key => Ok(Some(inventory_row(id, body)))
-        _ => Err("wrong original")
-      }
-    },
-    original => {
-      if original.key == key && original.body == body && original.revision == 0L {
-        Ok({
-          request,
-          definition,
-          checkpoint: None,
-          cancellation_head: None,
-          task_materials_cid: None,
-        })
-      } else {
-        Err("wrong Run")
-      }
-    },
-    "custody",
+  assert_eq(retained.materials_wire, wire)
+  assert_eq(retained.submission_reference, reference.wire)
+  let store_authority = "sha256:" + "d".repeat(64)
+  let publication = select_client_local_node_values_publication_binding(
+    definition, "local", store_authority, 11UL, 22UL,
   ).unwrap()
-  assert_eq(client_saved_submission_row(located).body, ready)
-  let original_locator = inventory_row(locator.0, locator.1)
-  fn admit(saved, physical_locator) {
-    client_first_effect_saved_admission_wire(
-      snapshot,
-      saved,
-      materials,
-      candidate,
-      physical_locator,
-      durability=Durable,
-    )
-  }
-  assert_true(admit(located, original_locator) is Ok(_))
-  let changed_run = {
-    ..located,
-    run: Some(inventory_row(key, mutate_first_effect_row_body(body))),
-  }
-  assert_true(admit(changed_run, original_locator) is Err(CustodyLost))
-  let changed_submission = {
-    ..located,
-    submission: {
-      ..located.submission,
-      body: mutate_first_effect_row_body(ready),
-    },
-  }
-  assert_true(admit(changed_submission, original_locator) is Err(CustodyLost))
-  let changed_locator = {
-    ..original_locator,
-    body: mutate_first_effect_row_body(locator.1),
-  }
-  assert_true(admit(located, changed_locator) is Err(CustodyLost))
-
-  // The existing entry binds Publication when it persists the Checkpoint.
-  // Its start must use the unbound original, while Local starts the bound Run.
-  let legacy_candidate = project(read, () => Ok(()), None).unwrap()
-  let (legacy_run, _, legacy_ready, legacy_locator) = client_effect_run_journal_append_rows(
-    legacy_candidate,
-  )
-  let (_, legacy_body, _, _) = client_run_journal_append_rows(legacy_run)
-  assert_eq(legacy_ready, ready)
-  assert_eq(legacy_locator, locator)
-  let legacy = { ..located, run: Some(inventory_row(key, legacy_body)), }
-  fn legacy_start(saved, authority, dispatch) {
-    prepare_client_effect_first_start_step(
-      snapshot,
-      saved,
-      materials,
-      legacy_candidate,
-      original_locator,
-      authority,
-      dispatch~,
-    )
-  }
-  assert_true(
-    legacy_start(legacy, false, None) is Err(Observation(AuthorizationDenied)),
-  )
-  assert_true(legacy_start(located, true, None) is Err(InvalidOriginal))
-  let changed_legacy_run = inventory_row(
-    key,
-    mutate_first_effect_row_body(legacy_body),
-  )
-  assert_true(
-    legacy_start({ ..legacy, run: Some(changed_legacy_run), }, true, None)
-    is Err(InvalidOriginal),
-  )
-  assert_true(
-    legacy_start(
-      { ..legacy, submission: changed_submission.submission, },
-      true,
-      None,
-    )
-    is Err(InvalidOriginal),
-  )
-  let dispatch = legacy_start(legacy, true, None).unwrap()
-  let (first, dispatch_body) = client_effect_first_start_step_row(dispatch)
-  assert_eq((first.key, first.revision, first.body), (key, 0L, legacy_body))
-  let dispatched = inventory_row(key, dispatch_body, revision=1L)
-  assert_true(confirm_client_effect_first_start_step(dispatch, dispatched))
-  assert_false(confirm_client_effect_first_start_step(dispatch, first))
-  assert_false(
-    confirm_client_effect_first_start_step(dispatch, {
-      ..dispatched,
-      body: mutate_first_effect_row_body(dispatched.body),
-    }),
-  )
-  let reserved = { ..legacy, run: Some(dispatched), }
-  assert_true(
-    legacy_start(legacy, true, Some(dispatch)) is Err(InvalidOriginal),
-  )
-  assert_true(legacy_start(reserved, true, None) is Err(InvalidOriginal))
-  let claim = legacy_start(reserved, true, Some(dispatch)).unwrap()
-  let (claimed_before, legacy_claim_body) = client_effect_first_start_step_row(
-    claim,
-  )
-  assert_eq((claimed_before.revision, claimed_before.body), (1L, dispatch_body))
-  let (legacy_claimed, run_policy, run_observation) = decode_client_run_journal_row_with_observation_originals(
-    legacy_claim_body,
+  let binding = publication.body
+  let adoption_cid = "sha256:" + "b".repeat(64)
+  let selection_cid = "sha256:" + "c".repeat(64)
+  let selected_policy = (profile, adoption_cid, selection_cid)
+  let policy = bind_client_local_run_policy_original(
+    effect_profile, reference, request, definition, retention, at, adoption_cid,
+    selection_cid,
   ).unwrap()
-  assert_true(
-    legacy_claimed.dispatch_reserved && legacy_claimed.physical_start_claimed,
+  let run_policy = Some(
+    @utf8.decode(client_local_run_policy_original_body(policy)),
   )
-  assert_eq(
-    legacy_claimed.effect_material_originals,
-    row.effect_material_originals,
-  )
-  assert_true(
-    confirm_client_effect_first_start_step(
-      claim,
-      inventory_row(key, legacy_claim_body, revision=2L),
-    ),
-  )
-  assert_true(legacy_start(reserved, true, Some(claim)) is Err(InvalidOriginal))
-
-  assert_eq(legacy_claimed.publication_binding, None)
-  let publication = binding
-  let binding = client_publication_store_binding_body(
-    "local", store_authority, 11UL, 22UL,
+  let observation = capture_client_effect_run_observation_originals(
+    prepared, allowed, definition,
   ).unwrap()
-  let definition_cid = @publication.publication_contract_identity(definition)
+  let run_observation = Some(observation.wire().unwrap())
+  let policy_wire = if prepared_client_effect_publication_data_policy_cid(
+      prepared,
+    )
+    is Some(_) {
+    issue_client_effect_run_policy_originals(prepared).unwrap()
+  } else {
+    encode_client_source_free_policy_originals(result_policy).unwrap()
+  }
+  let initial = prepare_client_run_journal_initial_append(
+    request,
+    definition,
+    (0, 17L),
+    local_run_policy_originals=run_policy,
+    run_observation_originals=run_observation,
+    publication_policy_originals=Some(policy_wire),
+    effect_material_originals=Some(packet),
+    publication_binding=Some(binding),
+  ).unwrap()
+  let (key, body, _, _) = client_run_journal_append_rows(initial)
+  let (unstarted, _, _) = decode_client_run_journal_row_with_observation_originals(
+    body,
+  ).unwrap()
+  let ready = prepare_client_first_run_ready_mutation(
+    reference,
+    intent,
+    (request, definition_cid, 0L),
+    7L,
+    InitializeSavedObservation,
+  ).unwrap()
+  let submitted = inventory_row(
+    ready.target.key,
+    ready.body,
+    revision=ready.successor_revision(),
+  )
+  let (locator_key, locator_body) = client_saved_run_reference_locator(
+    reference, request, definition,
+  ).unwrap()
+  let original_locator = inventory_row(locator_key, locator_body)
   let cp_limits : @checkpoint.WireLimits = {
     max_wire_bytes: 65536,
     max_nodes: 128,
@@ -487,37 +204,26 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     },
     cp_limits,
   ).unwrap()
-  let persisted = @checkpoint.confirm_checkpoint_persisted(
-    artifact,
-    artifact.wire,
-  ).unwrap()
-  let claimed_row = inventory_row(key, legacy_claim_body, revision=2L)
-  let waiting_step = prepare_client_effect_waiting_step(
-    materials,
-    legacy_candidate,
-    claim,
-    claimed_row,
-    artifact,
-    persisted,
-    ("local", store_authority, 11UL, 22UL),
-    at,
-    true,
-  ).unwrap()
   let resume_binding : @checkpoint.ResumeBinding = {
     authorization_context_cid: scope,
     environment_binding_cid: prepared_client_effect_computation_environment_cid(
       prepared,
     ),
   }
-  let claimed = { ..legacy_claimed, publication_binding: Some(binding), }
-  let claimed_start = {
-    ..claimed_row,
-    body: client_run_journal_row_body(
+  let claimed = {
+    ..unstarted,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+  }
+  let claimed_start = inventory_row(
+    key,
+    client_run_journal_row_body(
       claimed,
       local_run_policy_originals=run_policy,
       run_observation_originals=run_observation,
     ).unwrap(),
-  }
+    revision=2L,
+  )
   fn stage_review(checkpoint, selected_binding, authorization) {
     stage_claimed_effect_waiting(
       request,
@@ -532,8 +238,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       at,
       authorization,
       [],
-      None,
-      None,
+      (_, _, _, _) => Ok(()),
     )
   }
   let target = @checkpoint.seal_checkpoint(
@@ -591,16 +296,11 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     claimed_start.revision + 1L,
     at,
   ).unwrap()
-  let model_rows = material_rows.copy()
-  model_rows.push(
-    ("client_run_reference_index", inventory_row(locator.0, locator.1)),
-  )
-  model_rows.push(
-    (
-      "client_submitted_intents",
-      inventory_row(preparing.key, ready, revision=8L),
-    ),
-  )
+  let model_rows = material_rows +
+    [
+      ("client_run_reference_index", original_locator),
+      ("client_submitted_intents", submitted),
+    ]
   let model_capture = verify_model_effect_checkpoint_replacement(
     claimed,
     materials,
@@ -628,9 +328,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     stage_review(target, resume_binding, None)
     is Err(Checkpoint(UnsupportedReview)),
   )
-  let staged = stage_review(artifact, resume_binding, None).unwrap()
+  let waiting_step = stage_review(artifact, resume_binding, None).unwrap()
   let (checkpoint_cid, checkpoint_id, state) = client_checkpoint_waiting_projection(
-    staged.record,
+    waiting_step.record,
   )
   assert_eq(checkpoint_cid, artifact.checkpoint_cid)
   assert_eq(checkpoint_id, artifact.checkpoint.checkpoint_id)
@@ -644,23 +344,6 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       cp_limits,
     ).unwrap(),
   )
-  assert_eq(
-    (staged.before.key, staged.before.revision),
-    (waiting_step.before.key, waiting_step.before.revision),
-  )
-  assert_eq(staged.before.body, claimed_start.body)
-  assert_eq(waiting_step.before.body, legacy_claim_body)
-  assert_eq(staged.body, waiting_step.body)
-  assert_eq(
-    (staged.witness.key, staged.witness.body),
-    (waiting_step.witness.key, waiting_step.witness.body),
-  )
-  assert_eq(
-    (staged.locator.key, staged.locator.body),
-    (waiting_step.locator.key, waiting_step.locator.body),
-  )
-  assert_true(staged.pending.target == waiting_step.pending.target)
-  assert_eq(staged.pending.body, waiting_step.pending.body)
   let configured : @checkpoint.ResumeBinding = {
     ..resume_binding,
     environment_binding_cid: "sha256:" + "6".repeat(64),
@@ -719,43 +402,12 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     partial_review.checkpoint_cid,
   )
   assert_eq(hosted_checkpoint.effect_authorization, Some(gate))
-  assert_true(
-    prepare_client_effect_waiting_step(
-      materials,
-      legacy_candidate,
-      claim,
-      claimed_row,
-      artifact,
-      persisted,
-      ("foreign", store_authority, 11UL, 22UL),
-      at,
-      true,
-    )
-    is Err(ForeignOriginal),
-  )
-  assert_true(
-    prepare_client_effect_waiting_step(
-      materials,
-      legacy_candidate,
-      claim,
-      { ..claimed_row, revision: 3L, },
-      artifact,
-      persisted,
-      ("local", store_authority, 11UL, 22UL),
-      at,
-      true,
-    )
-    is Err(ForeignOriginal),
-  )
   let waiting = inventory_row(key, waiting_step.body, revision=3L)
   let witness = waiting_step.witness
   let cp_location = waiting_step.locator
   let actual_rows = [
     ("client_run_reference_index", original_locator),
-    (
-      "client_submitted_intents",
-      inventory_row(preparing.key, ready, revision=8L),
-    ),
+    ("client_submitted_intents", submitted),
     ("client_runs", waiting),
     ("client_effect_custody", witness),
     ("client_checkpoint_id_index", cp_location),
@@ -792,11 +444,6 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   }
   let early_rows = actual_rows.copy()
   early_rows[2] = ("client_runs", inventory_row(key, body))
-  let selected_policy = (
-    profile,
-    "sha256:" + "b".repeat(64),
-    "sha256:" + "c".repeat(64),
-  )
   fn observe_unsupported(rows : Array[(String, ClientJournalPhysicalRow)]) {
     let read = (table, id) => inventory_read(rows, table, id)
     read_client_saved_run_reference_for_original(
@@ -1509,7 +1156,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     "\",\"humanSummary\":\"Original Effect\"}",
   )
   let change = waiting_step.write_plan()
-  assert_eq(change.guards[0].row.body, claimed_row.body)
+  assert_eq(change.guards[0].row.body, claimed_start.body)
   assert_eq(change.mutations.length(), 4)
   let pending = change.mutations[3]
   assert_eq(
@@ -1905,19 +1552,6 @@ fn verify_model_effect_checkpoint_replacement(
     )
     is Ok(_),
   )
-  let run = if run.publication_policy_originals is None {
-    let (_, policy) = client_local_run_policy_profile_with_result(
-      product_common_test_originals(),
-    ).unwrap()
-    {
-      ..run,
-      publication_policy_originals: Some(
-        encode_client_source_free_policy_originals(policy).unwrap(),
-      ),
-    }
-  } else {
-    run
-  }
   assert_true(run.effect_material_originals is Some(_))
   let before = inventory_row(
     client_request_scope_cid(run.request),
@@ -2166,19 +1800,6 @@ fn first_effect_fixture_rejection_proof(
     _ => panic()
   }
   @checkpoint.prepare_resolution_proof(artifact, unsigned, limits).unwrap()
-}
-
-///|
-fn mutate_first_effect_row_body(body : Bytes) -> Bytes {
-  Bytes::from_array(
-    Array::makei(body.length(), index => {
-      if index == 0 {
-        b'!'
-      } else {
-        body[index]
-      }
-    }),
-  )
 }
 
 ///|

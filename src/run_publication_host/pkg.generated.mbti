@@ -927,8 +927,6 @@ pub fn client_effect_direct_sources_publication_observation(ClientEffectDirectSo
 
 pub fn client_effect_explanation_compilation_for_run(PreparedClientEffectComputation, ClientEffectAllowedRun, @run_publication.PublicationContract) -> ClientEffectCompilation?
 
-pub fn client_effect_first_start_step_row(ClientEffectFirstStartStep) -> (ClientJournalPhysicalRow, Bytes)
-
 pub fn client_effect_history_work_fits(Int64) -> Bool
 
 pub fn client_effect_http_response_key(String, @effect_application.EffectResponseRecordMetadata) -> String
@@ -1145,10 +1143,6 @@ pub fn client_effect_run_checkpoint(@checkpoint_runtime.SealedCheckpoint) -> Boo
 
 pub fn client_effect_run_explanation_point(ClientRequestIdentity) -> ClientJournalPhysicalKey
 
-pub fn client_effect_run_journal_append_rows(ClientEffectRunJournalAppend) -> (ClientRunJournalAppend, ClientJournalPhysicalRow, Bytes, (String, Bytes))
-
-pub fn client_effect_run_journal_append_wire(ClientEffectRunJournalAppend) -> Result[String, ClientJournalEncodingIssue]
-
 pub fn client_effect_run_materials_request_for_dispatch(ClientEffectRunMaterials, @remote_site_protocol.DispatchRequest) -> Result[ClientRequestIdentity?, ClientRequestIdentityIssue]
 
 pub fn client_effect_run_query_time_matches(PreparedClientEffectRun, ClientQueryTimePreparation, ClientRequestIdentity) -> Bool
@@ -1228,8 +1222,6 @@ pub fn client_execution_material_wire(ClientExecutionMaterial) -> String
 pub fn client_first_captured_task_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientCapturedTaskRunMaterials, ClientCapturedTaskFirstRunRows, ClientJournalPhysicalRow, ClientJournalPhysicalRow?, durability~ : ClientJournalDurability) -> Result[String, ClientSavedSubmissionViewIssue]
 
 pub fn client_first_captured_task_saved_rows(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientCapturedTaskRunMaterials, ClientCapturedTaskFirstRunRows, ClientJournalPhysicalRow) -> Result[ClientCapturedTaskFirstSavedRows, ClientSavedSubmissionViewIssue]
-
-pub fn client_first_effect_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientJournalPhysicalRow, durability~ : ClientJournalDurability) -> Result[String, ClientSavedSubmissionViewIssue]
 
 pub fn client_fresh_effect_ledger_fits(Int64) -> Bool
 
@@ -1912,8 +1904,6 @@ pub fn client_node_submission_preparing_matches_reference(ClientNodeSubmissionPr
 pub fn client_node_submission_preparing_point_bounds(Int32) -> (Int64, Int64, Int64)?
 
 pub fn client_node_submission_preparing_points() -> (ClientJournalPhysicalKey, ClientJournalPhysicalKey, ClientJournalPhysicalKey)
-
-pub fn client_normalized_effect_journal_materials(ClientEffectRunMaterials) -> ClientEffectJournalMaterials?
 
 pub fn client_operation_explanation_meaning(ClientOperationExplanation, PreparedClientProgram) -> Result[ClientExplanationMeaning, ClientInteractivePlanIssue]
 
@@ -2599,8 +2589,6 @@ pub fn configured_https_journal_extent_admitted(Int64, Int64) -> Bool
 
 pub fn[E] confirm_client_direct_effect_ledger_custody(ClientRunJournalEncoding, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], observation? : ClientRunObservationOriginals?) -> Result[Array[@effect_application.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]]
 
-pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, ClientJournalPhysicalRow) -> Bool
-
 pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?) -> Bool
 
 pub fn confirm_client_local_node_values_ready_write(ClientLocalNodeValuesReadyWrite, ClientLocalNodeValuesSubmission, read_deadline? : ((String, String, Int64) -> ClientJournalPhysicalRow?)?) -> ClientSavedSubmissionSnapshot?
@@ -2856,8 +2844,6 @@ pub fn issue_client_effect_captured_invocation(PreparedClientEffectComputation, 
 pub fn issue_client_effect_direct_sources_invocation(PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_effect_imported_evidence(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, Array[ClientEffectResultImportObservation], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?, keyed? : (ClientEffectKeyedOriginal, ClientKeyedLookupInput, @physical_strategy_host.CapturedEffectRunDAG)?) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue]
-
-pub fn issue_client_effect_journal_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientRequestIdentity, (String, Int32, Int32, Int32) -> Bool) -> Result[ClientEffectJournalMaterials, ClientEffectRunMaterialsIssue]
 
 pub fn issue_client_effect_keyed_captured_invocation(ClientEffectKeyedOriginal, ClientKeyedLookupInput, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, String, String, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
@@ -3305,8 +3291,6 @@ pub fn prepare_client_effect_computation(String, @stage_syntax.Format, @program_
 
 pub fn prepare_client_effect_direct_sources_publication(PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, keyed? : (ClientEffectKeyedOriginal, ClientKeyedLookupInput)?) -> Result[ClientEffectDirectSourcesPublication, @run_publication.RunEvidenceValueIssue]
 
-pub fn prepare_client_effect_first_start_step(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientJournalPhysicalRow, Bool, dispatch? : ClientEffectFirstStartStep?, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_encode? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectFirstStartStep, ClientRunJournalAppendIssue[ClientRunStartIssue]]
-
 pub fn prepare_client_effect_keyed_acquisition(PreparedClientEffectComputation, Int32, Int32, Int32, join_step? : Int32?) -> Result[ClientKeyedAcquisition, ClientKeyedAcquisitionIssue]
 
 pub fn prepare_client_effect_keyed_generic_source_metadata(ClientEffectKeyedOriginal, ClientKeyedLookupInput, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, Int32, Int32, Int32, index? : Int32) -> Result[@run_publication.PublicationContract, ClientKeyedRequestIssue]
@@ -3347,8 +3331,6 @@ pub fn prepare_client_effect_retained_task_handoff_dispatch(ClientEffectAllowedR
 
 pub fn prepare_client_effect_run_explanation_record(ClientRequestIdentity, @run_publication.PublicationContract, ClientEffectRunExplanationWires) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
 
-pub fn[E] prepare_client_effect_run_journal_append(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, ClientEffectJournalMaterials, ClientLocalRunPolicyProfile, @run_publication.PublicationContract, String, String, Double, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, indexed_store? : Bool, publication_store? : ClientLocalNodeValuesPublicationBinding?, source_free_policy? : @run_publication.CapturedEffectDependencyBody?, before_ready_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]]
-
 pub fn prepare_client_effect_serialization(PreparedClientEffectComputation, Int32, Int32, max_work~ : Int32) -> Result[@lowering_relation.PreparedSerialization, ClientSerializationPreparationIssue]
 
 pub fn prepare_client_effect_source_acquisition(PreparedClientEffectComputation, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisition, ClientSourceAcquisitionIssue]
@@ -3362,8 +3344,6 @@ pub fn prepare_client_effect_source_unit(ClientEffectSourceUnitInputs, Int32, @r
 pub fn prepare_client_effect_source_unit_inputs(PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, Int32, Int32, Int32) -> Result[ClientEffectSourceUnitInputs, @run_publication.RunEvidenceValueIssue]
 
 pub fn prepare_client_effect_task_sequence(PreparedClientEffectComputation, Int32, @execution_relation.RegisteredRelationContracts, Array[@execution_relation.FragmentRuntimeContext], @lowering_relation.SequenceLimits, Int32, Int32, prepared_sequence? : @lowering_relation.PreparedSequence?) -> Result[@execution_relation.GeneratedSequence, ClientTaskSequenceIssue]
-
-pub fn prepare_client_effect_waiting_step(ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientEffectFirstStartStep, ClientJournalPhysicalRow, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.PersistedCheckpoint, (String, String, UInt64, UInt64), String, Bool, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
 pub fn prepare_client_first_run_ready_mutation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (ClientRequestIdentity, String, Int64), Int64, ClientFirstRunReadyObservation, restart_cid? : String?, backed_extent? : Int32?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
 
@@ -5290,13 +5270,6 @@ pub(all) enum ClientEffectDispatchWriteIssue[E] {
   DispatchEncoding(ClientEffectResolutionOriginalIssue)
 }
 
-pub struct ClientEffectFirstStartStep {
-  original : ClientEffectRunJournalAppend
-  dispatch : Bool
-  before : ClientJournalPhysicalRow
-  body : Bytes
-}
-
 type ClientEffectImportedEvidence
 
 #derive(Eq, @debug.Debug)
@@ -5308,11 +5281,6 @@ pub(all) enum ClientEffectImportedEvidenceIssue {
 }
 
 type ClientEffectIssuedNormalizationMaterials
-
-type ClientEffectJournalMaterials
-pub fn ClientEffectJournalMaterials::cid(Self) -> String
-pub fn ClientEffectJournalMaterials::originals(Self) -> ClientEffectRunMaterials
-pub fn ClientEffectJournalMaterials::with_explanation(Self, ClientEffectRunExplanationWires) -> Result[Self, ClientJournalEncodingIssue]
 
 pub(all) struct ClientEffectJournalResponse {
   metadata : Bytes
@@ -5685,18 +5653,6 @@ pub(all) enum ClientEffectRunIssue {
   TargetSelection
 }
 
-pub struct ClientEffectRunJournalAppend {
-  request : ClientRequestIdentity
-  definition : @run_publication.PublicationContract
-  run : ClientRunJournalAppend
-  preparing : ClientJournalPhysicalRow
-  ready : ClientJournalPhysicalMutation
-  locator : (String, Bytes)
-  material_chunks : Array[(String, String)]
-  explanation : ClientJournalPhysicalMutation?
-}
-pub fn ClientEffectRunJournalAppend::write_plan(Self, ClientSavedRunLocatorsPlan) -> ClientJournalPhysicalWritePlan?
-
 pub(all) struct ClientEffectRunMaterials {
   normalization : ClientEffectNormalizationMaterialCustody?
   original_materials_cid : String?
@@ -5897,7 +5853,6 @@ pub struct ClientEffectWaitingStep {
 pub fn ClientEffectWaitingStep::write_plan(Self) -> ClientJournalPhysicalWritePlan
 
 pub(all) enum ClientEffectWaitingStepIssue {
-  NotCurrent
   ForeignOriginal
   Checkpoint(ClientEffectCheckpointBindingIssue)
   Waiting(ClientWaitingCheckpointRecordIssue)

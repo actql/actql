@@ -213,14 +213,13 @@ pub fn prepare_client_checkpoint_replacement(
           at,
           effect_authorization,
           claims,
-          None,
-          Some((bytes, nodes, depth, held) => {
+          (bytes, nodes, depth, held) => {
             if fund(bytes + held, nodes, depth) {
               Ok(())
             } else {
               Err(CapacityExceeded)
             }
-          }),
+          },
         ) {
         Ok(step) => step
         Err(Encoding(CapacityExceeded)) =>

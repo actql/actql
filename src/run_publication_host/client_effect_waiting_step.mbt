@@ -1,6 +1,5 @@
 ///|
 pub(all) enum ClientEffectWaitingStepIssue {
-  NotCurrent
   ForeignOriginal
   Checkpoint(ClientEffectCheckpointBindingIssue)
   Waiting(ClientWaitingCheckpointRecordIssue)
@@ -21,65 +20,6 @@ pub struct ClientEffectWaitingStep {
 }
 
 ///|
-/// Prepare waiting only after the caller has confirmed the original private
-/// Store custody and reobserved this exact claimed Run under current. The
-/// caller funds the Checkpoint, locator and witness codecs in that frame;
-/// independently quote the original Run decode and successor encoder.
-pub fn prepare_client_effect_waiting_step(
-  materials : ClientEffectRunMaterials,
-  original : ClientEffectRunJournalAppend,
-  claim : ClientEffectFirstStartStep,
-  before : ClientJournalPhysicalRow,
-  original_checkpoint : @checkpoint.SealedCheckpoint,
-  persisted : @checkpoint.PersistedCheckpoint,
-  store : (String, String, UInt64, UInt64),
-  updated_at : String,
-  current_authorization : Bool,
-  before_decode~ : ((ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ])? = None,
-  before_checkpoint~ : (() -> Bool)? = None,
-  before_encode~ : ((Int32, Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ])? = None,
-) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue] {
-  if !current_authorization {
-    return Err(NotCurrent)
-  }
-  guard !claim.dispatch &&
-    physical_equal(persisted.artifact, original_checkpoint) &&
-    physical_equal(original, claim.original) &&
-    materials.request is Some(request) &&
-    confirm_client_effect_first_start_step(claim, before) &&
-    @publication.run_definition_namespace(materials.run_definition) ==
-    Some(store.0) &&
-    client_publication_store_binding_body(store.0, store.1, store.2, store.3)
-    is Ok(binding) else {
-    return Err(ForeignOriginal)
-  }
-  let resume_binding = client_effect_waiting_resume_binding(
-    request,
-    materials.prepared,
-  )
-  prepare_claimed_effect_waiting(
-    request,
-    materials,
-    before,
-    original_checkpoint,
-    binding,
-    resume_binding,
-    updated_at,
-    None,
-    [],
-    before_decode,
-    before_checkpoint,
-    before_encode,
-  )
-}
-
-///|
 fn client_effect_waiting_resume_binding(
   request : ClientRequestIdentity,
   prepared : PreparedClientEffectComputation,
@@ -90,45 +30,6 @@ fn client_effect_waiting_resume_binding(
       prepared,
     ),
   }
-}
-
-///|
-fn read_claimed_effect_waiting_run(
-  request : ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  before : ClientJournalPhysicalRow,
-  binding : String,
-  before_decode : ((ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ])?,
-) -> Result[
-  (ClientRunJournalEncoding, String?, String?),
-  ClientEffectWaitingStepIssue,
-] {
-  let (run, policy, observation) = match
-    decode_client_run_journal_row_with_retained_identity(
-      before.body,
-      request,
-      definition,
-      require_retained_identity=true,
-      before_construction=before_decode,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignOriginal)
-  }
-  guard run.dispatch_reserved &&
-    run.physical_start_claimed &&
-    !run.cancellation_requested() &&
-    run.checkpoint is None &&
-    run.effect_material_originals is Some(_) &&
-    (
-      run.publication_binding is None ||
-      run.publication_binding == Some(binding)
-    ) else {
-    return Err(ForeignOriginal)
-  }
-  Ok((run, policy, observation))
 }
 
 ///|
@@ -155,10 +56,10 @@ fn encode_claimed_waiting_run(
   binding : String,
   companion : Bool,
   ledger_bytes : Int32,
-  before_encode : ((Int32, Int32, Int32, Int32) -> Result[
+  before_encode : (Int32, Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
-  ])?,
+  ],
 ) -> Result[Bytes, ClientEffectWaitingStepIssue] {
   match
     client_run_journal_row_body(
@@ -170,11 +71,14 @@ fn encode_claimed_waiting_run(
       local_run_policy_originals=policy,
       run_observation_originals=observation,
       checkpoint_companion=companion,
-      measure_construction=companion || before_encode is Some(_),
-      before_construction=before_encode.map(fund => {
-        (bytes, nodes, depth) => {
-          fund(bytes, nodes, depth, checkpoint_wire.length() + ledger_bytes)
-        }
+      measure_construction=true,
+      before_construction=Some((bytes, nodes, depth) => {
+        before_encode(
+          bytes,
+          nodes,
+          depth,
+          checkpoint_wire.length() + ledger_bytes,
+        )
       }),
     ) {
     Ok(value) if companion && value.length() > CLIENT_RUN_JOURNAL_BODY_BYTES =>
@@ -241,41 +145,6 @@ fn matches_client_effect_source_read_review(
 }
 
 ///|
-fn prepare_claimed_effect_waiting(
-  request : ClientRequestIdentity,
-  materials : ClientEffectRunMaterials,
-  before : ClientJournalPhysicalRow,
-  original_checkpoint : @checkpoint.SealedCheckpoint,
-  binding : String,
-  resume_binding : @checkpoint.ResumeBinding,
-  updated_at : String,
-  effect_authorization : ClientEffectCheckpointAuthorization?,
-  claims : FixedArray[ClientEffectDispatchClaim],
-  before_decode : ((ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ])?,
-  before_checkpoint : (() -> Bool)?,
-  before_encode : ((Int32, Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ])?,
-) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue] {
-  let definition = materials.run_definition
-  guard read_claimed_effect_waiting_run(
-      request, definition, before, binding, before_decode,
-    )
-    is Ok((run, policy, observation)) else {
-    return Err(ForeignOriginal)
-  }
-  stage_claimed_effect_waiting(
-    request, materials, before, run, policy, observation, original_checkpoint, binding,
-    resume_binding, updated_at, effect_authorization, claims, before_checkpoint,
-    before_encode,
-  )
-}
-
-///|
 fn stage_claimed_effect_waiting(
   request : ClientRequestIdentity,
   materials : ClientEffectRunMaterials,
@@ -289,11 +158,10 @@ fn stage_claimed_effect_waiting(
   updated_at : String,
   effect_authorization : ClientEffectCheckpointAuthorization?,
   claims : FixedArray[ClientEffectDispatchClaim],
-  before_checkpoint : (() -> Bool)?,
-  before_encode : ((Int32, Int32, Int32, Int32) -> Result[
+  before_encode : (Int32, Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
-  ])?,
+  ],
 ) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue] {
   let definition = materials.run_definition
   let requirements = [@checkpoint.EffectScopeApproved]
@@ -315,15 +183,12 @@ fn stage_claimed_effect_waiting(
     is Some(declared_results) else {
     return Err(ForeignOriginal)
   }
-  if before_checkpoint is Some(fund) && !fund() {
-    return Err(Encoding(CapacityExceeded))
-  }
   let (entries, ledger_bytes) = match
     prepare_effect_ledger_entries(
       before.key,
       original_checkpoint.checkpoint.required_artifact_cid,
       claims,
-      before_encode,
+      Some(before_encode),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

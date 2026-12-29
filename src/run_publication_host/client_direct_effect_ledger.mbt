@@ -52,18 +52,20 @@ pub fn ClientDirectEffectLedgerPlan::prepare_original_start(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
-  let (run, _, _) = match
-    read_claimed_effect_waiting_run(
+  guard decode_client_run_journal_row_with_retained_identity(
+      before.body,
       request,
       definition,
-      before,
-      binding,
-      Some(before_decode),
-    ) {
-    Ok(original) => original
-    Err(_) => return Err(InvalidEffectDispatch)
-  }
-  guard run.publication_binding == Some(binding) else {
+      require_retained_identity=true,
+      before_construction=Some(before_decode),
+    )
+    is Ok((run, _, _)) &&
+    run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    !run.cancellation_requested() &&
+    run.checkpoint is None &&
+    run.effect_material_originals is Some(_) &&
+    run.publication_binding == Some(binding) else {
     return Err(InvalidEffectDispatch)
   }
   prepare_direct_effect_ledger_for_run(

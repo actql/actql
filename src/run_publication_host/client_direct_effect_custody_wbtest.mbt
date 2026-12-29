@@ -90,7 +90,27 @@ fn direct_effect_test_plan(
 
 ///|
 test "Direct Effect custody checks the complete prepared witness without opening a continuation" {
-  let (run, prepared, _, _) = direct_effect_test_plan()
+  let (run, prepared, claim, preview) = direct_effect_test_plan()
+  for binding in [None, Some("foreign publication binding")] {
+    let body = client_run_journal_row_body({
+      ..run,
+      publication_binding: binding,
+    }).unwrap()
+    assert_true(
+      ClientDirectEffectLedgerPlan::prepare_original_start(
+        run.request,
+        run.definition,
+        { ..prepared.run_row, body, },
+        prepared.binding,
+        preview,
+        "sha256:" + "c".repeat(64),
+        [claim],
+        _ => Ok(()),
+        (_, _, _, _) => Ok(()),
+      )
+      is Err(InvalidEffectDispatch),
+    )
+  }
   assert_true(prepared.matches_continuation("sha256:" + "c".repeat(64)))
   assert_false(prepared.matches_continuation("sha256:" + "d".repeat(64)))
   let definition_cid = @publication.publication_contract_identity(
