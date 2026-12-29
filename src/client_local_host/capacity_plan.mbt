@@ -460,7 +460,12 @@ fn client_local_capacity_plan(
     } else {
       actual.max_nodes
     }
-    let max_text_bytes = if metered_rows is None && work_text_wire is None {
+    // An explicit work selection bounds the flat text envelope. The default
+    // estimate alone must never cap cumulative measured transfers.
+    let selected_text = work_text_wire is Some(_) &&
+      source_free_max_work is Some(_)
+    let max_text_bytes = if metered_rows is None &&
+      (work_text_wire is None || selected_text) {
       io_text.unwrap_or(actual.max_text_bytes)
     } else {
       actual.max_text_bytes
@@ -470,6 +475,11 @@ fn client_local_capacity_plan(
     let transport = content_wire
       .map(cap => Int32::min(cap, bytes))
       .unwrap_or(bytes)
+    let transport = if selected_text {
+      Int32::min(transport, imports.wire.max_bytes)
+    } else {
+      transport
+    }
     let fixed_wire = metered_rows is None && proven_text_wire is Some(_)
     (
       {

@@ -422,11 +422,38 @@ test "two captured Sources retain every Event task under the original execution 
     plan.measurement.max_nodes,
     2 * plan.value_node_demand.unwrap().nodes,
   )
+  // Price the same checked suffix without a metered handoff. Its static
+  // text quote is independent of the intermediate relation's actual growth.
+  let quote = client_local_capacity_plan(
+    plan.sequences,
+    plan.admitted_rows,
+    scalar_values=true,
+    graph=Some(capture.graph),
+    graph_offset=plan.graph_offset,
+  )
   assert_eq(
-    plan.measurement.max_bytes,
+    quote.value_node_demand.unwrap().nodes,
+    plan.value_node_demand.unwrap().nodes,
+  )
+  assert_eq(
+    quote.measurement.max_bytes,
     30 + 6 * 20000000 + 3 + 29 * plan.value_node_demand.unwrap().nodes,
   )
-  assert_eq(plan.values.max_text_bytes, 20000000)
+  assert_eq(quote.values.max_text_bytes, 20000000)
+  let (base, _, guard_limits) = client_local_execution_limits(
+    max_rows=plan.admitted_rows,
+  )
+  assert_eq(plan.measurement.max_bytes, guard_limits.max_bytes)
+  assert_eq(plan.values.max_text_bytes, base.max_text_bytes)
+  assert_true(plan.imports.values.max_text_bytes > quote.values.max_text_bytes)
+  assert_eq(
+    plan.exports.values.max_text_bytes,
+    plan.imports.values.max_text_bytes,
+  )
+  assert_eq(
+    configured.capacity.max_rows,
+    client_local_materialized_row_ceiling(plan.resource_policy).unwrap(),
+  )
   assert_eq(plan.execution.rows.max_rows, 100)
   assert_eq(
     @local_driver.local_dispatch_preparation_transfer_bytes(configured.dispatch),

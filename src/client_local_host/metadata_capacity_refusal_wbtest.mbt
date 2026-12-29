@@ -173,6 +173,21 @@ test "unknown array metadata funds actual two rows independently of the ten mill
 
 ///|
 test "actual metadata growth exhaustion preserves the same Run attempt and cleanup" {
+  for boundary in [OutputScratch, ResultIndices] {
+    check_metadata_exhaustion(boundary)
+  }
+}
+
+///|
+priv enum MetadataExhaustionBoundary {
+  OutputScratch
+  ResultIndices
+}
+
+///|
+fn check_metadata_exhaustion(
+  boundary : MetadataExhaustionBoundary,
+) -> Unit raise {
   let prepared = metadata_capacity_array_prepared(10000000)
   let (setup, ledger, limits) = metadata_capacity_host(prepared)
   let run = @host_driver.dispatch_driver_run(
@@ -181,9 +196,19 @@ test "actual metadata growth exhaustion preserves the same Run attempt and clean
   let graph = @strategy.captured_dag_graph(run)
   let last = @strategy.graph_result_task(graph, 0).unwrap()
   let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
-  // A currentness observation can occur between Compute slices. Inject
-  // exhaustion only at the boundary this test exercises, after Compute.
-  let scope = open_source_free_local_tasks_guarded(setup, 64, 100000, () => true).unwrap()
+  let exhaust = () => {
+    let usage = @resources.ledger_usage(ledger)
+    blocker.val = Some(
+      @resources.reserve_capacity(
+        ledger,
+        0L,
+        limits.execution_bytes - usage.reserved_execution_bytes,
+      ).unwrap(),
+    )
+  }
+  // A one-unit finalization turn exposes each of the two original rows
+  // before the Named Result requests its additional projection index.
+  let scope = open_source_free_local_tasks_guarded(setup, 1, 100000, () => true).unwrap()
   let result = drive_local_task_execution_scope({
     ..scope,
     prepare_original: index => {
@@ -206,15 +231,20 @@ test "actual metadata growth exhaustion preserves the same Run attempt and clean
                 finalization: Some({
                   ..work,
                   prepare: () => {
-                    let usage = @resources.ledger_usage(ledger)
-                    blocker.val = Some(
-                      @resources.reserve_capacity(
-                        ledger,
-                        0L,
-                        limits.execution_bytes - usage.reserved_execution_bytes,
-                      ).unwrap(),
-                    )
+                    if boundary is OutputScratch {
+                      exhaust()
+                    }
                     (work.prepare)()
+                  },
+                  advance: () => {
+                    let poll = (work.advance)()
+                    if boundary is ResultIndices &&
+                      blocker.val is None &&
+                      poll is Ok(turn) &&
+                      turn.progress == 2L {
+                      exhaust()
+                    }
+                    poll
                   },
                 }),
               }),
@@ -226,7 +256,21 @@ test "actual metadata growth exhaustion preserves the same Run attempt and clean
   })
   assert_true(blocker.val is Some(_))
   guard result is Err(failure) else { fail("exhausted metadata completed") }
-  assert_true(failure.issue is Driver(Execution(Physical(ExecutionLimit))))
+  match boundary {
+    OutputScratch => {
+      guard failure.issue
+        is Driver(
+          ExecutionCapacityRefusal(ExecutionLimit, needed, available, policy),
+        ) else {
+        fail("output scratch lost the original execution refusal")
+      }
+      assert_true(needed > available)
+      assert_eq(available, 0L)
+      assert_eq(policy, limits.execution_bytes)
+    }
+    ResultIndices =>
+      assert_true(failure.issue is Driver(Execution(Physical(ExecutionLimit))))
+  }
   assert_true(retry_local_values_execution_failure_cleanup(failure))
   @resources.settle_capacity(ledger, blocker.val.unwrap()).unwrap()
   let usage = @resources.ledger_usage(ledger)
@@ -512,7 +556,7 @@ test "exhaustion during a compute slice preserves the original capacity diagnosi
   let graph = @strategy.captured_dag_graph(run)
   let last = @strategy.graph_result_task(graph, 0).unwrap()
   let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
-  let result = execute_source_free_local_tasks_guarded(setup, 1, 100000, fn() {
+  let current = fn() {
     let usage = @resources.ledger_usage(ledger)
     if blocker.val is None && usage.attempts == last + 1 {
       // With a cooperative driver this observation can precede the end
@@ -526,7 +570,27 @@ test "exhaustion during a compute slice preserves the original capacity diagnosi
       )
     }
     true
-  })
+  }
+  // The blocking driver batches Compute independently of finalization.
+  // Poll the actual physical operation one unit at a time, so the current
+  // check can occupy execution after start and before the first growth.
+  let result = execute_source_free_local_tasks_guarded(
+    setup,
+    1,
+    100000,
+    current,
+    drive_task=Some((_, operations) => {
+      for _ in 0..<100000 {
+        match advance_local_compute_turn(operations.advance, 1, false) {
+          Ok(ComputeNextTurn) => continue
+          Ok(ComputeFinished) => return Ok(())
+          Ok(_) => return Err(UnsupportedGraph)
+          Err(issue) => return Err(issue)
+        }
+      }
+      Err(FinalizationLimit)
+    }),
+  )
   assert_true(blocker.val is Some(_))
   guard result is Err(failure) else { fail("exhausted metadata completed") }
   guard failure.issue

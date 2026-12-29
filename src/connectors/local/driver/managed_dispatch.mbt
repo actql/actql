@@ -1762,6 +1762,11 @@ pub fn[T] start_local_managed_dispatch(
   let import_mutating = Ref(false)
   let output_row_extent : Ref[Int32?] = Ref(None)
   let working_failure : Ref[LocalDispatchIssue?] = Ref(None)
+  // The value builder reports an admission error when its original Task
+  // cannot grow. Keep that Task's measured refusal, just as during Compute.
+  let managed_value_failure = issue => {
+    working_failure.val.unwrap_or(ManagedValues(issue))
+  }
   let reserve_capacity = fn(
     extra : Int64,
     retained_data : Int64,
@@ -2929,7 +2934,7 @@ pub fn[T] start_local_managed_dispatch(
           completed_projection=ordinary.val,
         ) {
         Ok(value) => value
-        Err(issue) => return Err(ManagedValues(issue))
+        Err(issue) => return Err(managed_value_failure(issue))
       }
       let retention = match
         @execution.prepare_managed_output_retention_port(values, fn(
@@ -2981,7 +2986,7 @@ pub fn[T] start_local_managed_dispatch(
             values, output, bridge,
           ) {
           Ok(_) => ()
-          Err(issue) => return Err(ManagedValues(issue))
+          Err(issue) => return Err(managed_value_failure(issue))
         }
       }
       // Batch admission measured all rows and checked liveness for the first
@@ -3021,9 +3026,9 @@ pub fn[T] start_local_managed_dispatch(
                   setup.imports.row,
                 ) {
                 Ok(_) => ()
-                Err(issue) => return Err(ManagedValues(issue))
+                Err(issue) => return Err(managed_value_failure(issue))
               }
-            Err(issue) => return Err(ManagedValues(issue))
+            Err(issue) => return Err(managed_value_failure(issue))
           }
           finalization_row.val += 1
           finalization_work_remaining.val -= 1
@@ -3051,7 +3056,7 @@ pub fn[T] start_local_managed_dispatch(
           ) {
           Ok(value) => value
           // The finished output exceeds its value limits: keep the cause.
-          Err(issue) => return Err(ManagedValues(issue))
+          Err(issue) => return Err(managed_value_failure(issue))
         }
         finalization_work_remaining.val -= poll.steps
         finalization_receipt_steps.val += poll.steps.to_int64()
