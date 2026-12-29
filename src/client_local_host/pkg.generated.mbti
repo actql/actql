@@ -738,7 +738,7 @@ pub fn installed_debug_control_allowed(@execution_authorization.AdmittedAccountC
 
 pub fn installed_debug_control_tuple(String, String, Bool) -> @execution_authorization.AccessTuple
 
-pub fn installed_described_effect_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32, metadata_on_child? : Bool, control_wire_bytes? : Int32?, host_input_bytes? : Int32?, defer_ledger_codec? : Bool, metadata_occurrences? : Int32, target_occurrences? : Int32, target_on_child? : Bool, cold_includes_request? : Bool) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
+pub fn installed_described_effect_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_buffer? : InstalledEffectResponseBuffer, metadata_on_child? : Bool, control_wire_bytes? : Int32?, host_input_bytes? : Int32?, defer_ledger_codec? : Bool, metadata_occurrences? : Int32, target_occurrences? : Int32, target_on_child? : Bool, cold_includes_request? : Bool) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
 pub fn installed_discovery_query_subject_cid(String, String, String, FixedArray[String], Int32) -> String raise @encode_core.EncodeFailure
 
@@ -776,7 +776,7 @@ pub fn installed_effect_dependency_graph_capacity(Int32, Int32, Int32, Int64) ->
 
 pub fn installed_effect_funded_model_selection_count(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Int32, ClientInstalledManagedRunIssue]
 
-pub fn installed_effect_http_response_construction_capacity(Int32, Int32, response_read_quantum? : Int32) -> @execution_relation.ExecutionCapacity?
+pub fn installed_effect_http_response_construction_capacity(Int32, Int32, response_buffer? : InstalledEffectResponseBuffer) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_imported_model_evidence_body_capacity(String, @encode_core.EncodingConstructionGeometry, String, Int64) -> @execution_relation.ExecutionCapacity?
 
@@ -826,7 +826,7 @@ pub fn installed_effect_operation_extent_physical(ClientInstalledEffectOperation
 
 pub fn installed_effect_operation_extent_transfer(ClientInstalledEffectOperationExtent) -> Int64
 
-pub fn installed_effect_operation_response_backing_fits(ClientInstalledEffectOperationExtent, Int32, Int32, response_read_quantum? : Int32) -> Bool
+pub fn installed_effect_operation_response_backing_fits(ClientInstalledEffectOperationExtent, Int32, Int32, response_buffer? : InstalledEffectResponseBuffer) -> Bool
 
 pub fn installed_effect_plan_matches_model_demand(ClientInstalledEffectManagedPlan, ClientInstalledEffectModelDemand) -> Bool
 
@@ -836,7 +836,7 @@ pub fn installed_effect_preview_dispatch_capacity(@run_publication.EffectPreview
 
 pub fn installed_effect_registered_capture_codec(ClientInstalledEffectManagedPlan, member_index? : Int32) -> @source_value.ParseLimits?
 
-pub fn installed_effect_response_buffer_construction_capacity(Int32, response_read_quantum? : Int32) -> @execution_relation.ExecutionCapacity?
+pub fn installed_effect_response_buffer_construction_capacity(Int32, response_buffer? : InstalledEffectResponseBuffer) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
@@ -1086,11 +1086,11 @@ pub fn installed_source_text(@decode_core.ObjectView, String) -> String raise In
 
 pub fn installed_standard_create_constructor_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
-pub fn installed_standard_create_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
+pub fn installed_standard_create_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_buffer? : InstalledEffectResponseBuffer) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
-pub fn installed_standard_create_request_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32, control_wire_bytes? : Int32?, defer_ledger_codec? : Bool) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
+pub fn installed_standard_create_request_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_buffer? : InstalledEffectResponseBuffer, control_wire_bytes? : Int32?, defer_ledger_codec? : Bool) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
-pub fn installed_standard_driver_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_read_quantum? : Int32) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
+pub fn installed_standard_driver_recipe_capacities(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Array[@execution_relation.ExecutionCapacity]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32, Int32, Int32, Int32, Int32, Int64, response_buffer? : InstalledEffectResponseBuffer) -> Result[Array[@execution_relation.ExecutionCapacity], ClientInstalledManagedRunIssue]
 
 pub fn installed_streamed_json_source_reader_capacity(InstalledJsonSourceReaderLimits, Int32, Int32, @execution_relation.ExecutionCapacity, Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -3175,6 +3175,11 @@ pub(all) enum InstalledEffectPreviewDispatchIssue {
 }
 
 type InstalledEffectPreviewDispatchKeys
+
+pub(all) enum InstalledEffectResponseBuffer {
+  Chunked(Int32)
+  Contiguous
+}
 
 pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
   ordered : InstalledHttpOrderedQuery?

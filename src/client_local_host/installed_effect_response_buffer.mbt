@@ -1,22 +1,32 @@
 ///|
-// A legacy/unqualified reader can supply B one-byte chunks. The SAME observed
-// binary Node reader uses its selected positive read quantum Q: read(Q) waits
-// for Q bytes until EOF, which permits only one final partial chunk. Thus at
-// most ceil(B/Q) admitted copies fit the B-byte body limit. Q defaults to one;
-// only the installing owner of that actual observed reader selects otherwise.
-// The B+1 refusal window and complete copied/concat/current byte overlap stay
-// unchanged, including failed prefixes. Headers/secret/Journal/TLS/runtime and
-// provider output are separate owners, never paid by this body inventory.
+/// Physical backing retained across reads. Callback count does not determine
+/// the number of live buffers when the receiver appends into a single body.
+pub(all) enum InstalledEffectResponseBuffer {
+  Chunked(Int32)
+  Contiguous
+}
+
+///|
+// Keep the B+1 refusal window and the full byte overlap for both layouts.
+// A chunked reader waits for Q bytes except at EOF; unqualified readers
+// can retain one chunk per byte. A growing contiguous body can overlap its
+// replacement and final copy, but retains no list of callback fragments.
 fn installed_effect_response_buffer_representation(
   max_response_bytes : Int32,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
 ) -> @execution.PreparationRepresentationUnits? {
-  if max_response_bytes < 1 || response_read_quantum < 1 {
+  if max_response_bytes < 1 {
     return None
   }
   let b = max_response_bytes.to_int64()
-  let q = response_read_quantum.to_int64()
-  let chunks = (b + q - 1L) / q
+  let chunks = match response_buffer {
+    Contiguous => 1L
+    Chunked(quantum) => {
+      guard quantum > 0 else { return None }
+      let q = quantum.to_int64()
+      (b + q - 1L) / q
+    }
+  }
   guard @shape.collection_construction_extent({
       records: chunks + 2L,
       // Original read method retained once before any external byte observer.
@@ -50,11 +60,11 @@ fn installed_effect_response_buffer_representation(
 /// separately backs quotation and composes every other overlapping owner.
 pub fn installed_effect_response_buffer_construction_capacity(
   max_response_bytes : Int32,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
 ) -> @execution.ExecutionCapacity? {
   guard installed_effect_response_buffer_representation(
       max_response_bytes,
-      response_read_quantum~,
+      response_buffer~,
     )
     is Some(peak) else {
     return None
@@ -211,11 +221,11 @@ fn installed_effect_empty_response_header_return(
 pub fn installed_effect_http_response_construction_capacity(
   max_response_bytes : Int32,
   max_header_bytes : Int32,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
 ) -> @execution.ExecutionCapacity? {
   guard installed_effect_response_buffer_construction_capacity(
       max_response_bytes,
-      response_read_quantum~,
+      response_buffer~,
     )
     is Some(body) &&
     installed_effect_response_headers_representation(max_header_bytes)
@@ -262,7 +272,7 @@ pub fn installed_effect_operation_response_backing_fits(
   original : ClientInstalledEffectOperationExtent,
   max_response_bytes : Int32,
   max_header_bytes : Int32,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
 ) -> Bool {
   if !original.physical_attempt {
     return false
@@ -270,7 +280,7 @@ pub fn installed_effect_operation_response_backing_fits(
   guard installed_effect_http_response_construction_capacity(
       max_response_bytes,
       max_header_bytes,
-      response_read_quantum~,
+      response_buffer~,
     )
     is Some(required) else {
     return false

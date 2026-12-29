@@ -829,7 +829,7 @@ test "observed response quantum bounds admitted copies without changing body or 
     let old = installed_effect_response_buffer_representation(bytes).unwrap()
     let observed = installed_effect_response_buffer_representation(
       bytes,
-      response_read_quantum=quantum,
+      response_buffer=Chunked(quantum),
     ).unwrap()
     let containers = @shape.collection_construction_extent({
       records: copies + 2L,
@@ -848,7 +848,7 @@ test "observed response quantum bounds admitted copies without changing body or 
     let plain = installed_effect_response_buffer_construction_capacity(bytes).unwrap()
     let selected = installed_effect_response_buffer_construction_capacity(
       bytes,
-      response_read_quantum=quantum,
+      response_buffer=Chunked(quantum),
     ).unwrap()
     assert_eq(
       @execution.execution_capacity_retained_bytes(selected),
@@ -864,7 +864,7 @@ test "observed response quantum bounds admitted copies without changing body or 
     assert_true(
       installed_effect_response_buffer_construction_capacity(
         64,
-        response_read_quantum=invalid,
+        response_buffer=Chunked(invalid),
       )
       is None,
     )
@@ -872,7 +872,7 @@ test "observed response quantum bounds admitted copies without changing body or 
   let capacity = installed_effect_http_response_construction_capacity(
     32769,
     32,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   let original = prepare_installed_effect_operation_extent(
     "read", capacity, 32770L, true,
@@ -882,7 +882,7 @@ test "observed response quantum bounds admitted copies without changing body or 
       original,
       32769,
       32,
-      response_read_quantum=16384,
+      response_buffer=Chunked(16384),
     ),
   )
   assert_false(

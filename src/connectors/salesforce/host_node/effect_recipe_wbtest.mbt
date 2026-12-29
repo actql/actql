@@ -37,7 +37,7 @@ test "installed Salesforce native profiles compose directly into the original ca
       512,
       16,
       8000L,
-      response_read_quantum=16384,
+      response_buffer=Chunked(16384),
     ).unwrap()
     assert_eq(composed.length(), 8)
     assert_true(@execution.execution_capacity_retained_bytes(composed[0]) > 0L)
@@ -110,7 +110,7 @@ test "Salesforce staged metadata and warm capture keep maxima as bounds until or
       512,
       16,
       8000L,
-      response_read_quantum=16384,
+      response_buffer=Chunked(16384),
       metadata_on_child=true,
       control_wire_bytes=Some(
         @local.installed_effect_control_wire_bound(100000, 1000000).unwrap(),
@@ -231,7 +231,7 @@ test "Salesforce warm capture does not reconstruct its already-owned row request
       512,
       16,
       8000L,
-      response_read_quantum=16384,
+      response_buffer=Chunked(16384),
       metadata_on_child=true,
       control_wire_bytes=Some(
         @local.installed_effect_control_wire_bound(100000, 1000000).unwrap(),

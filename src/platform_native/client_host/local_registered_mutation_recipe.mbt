@@ -294,7 +294,7 @@ fn native_effect_mutation_extents(
       control.max_depth,
       binding_units,
       control_wire_bytes=Some(control.max_wire_bytes),
-      response_read_quantum=sizing.response_read_quantum,
+      response_buffer=sizing.response_buffer,
       metadata_on_child=true,
       target_on_child=target_checks > 0,
       metadata_occurrences=3 *
@@ -420,7 +420,7 @@ fn registered_mutation_command_capacity(
     @local.installed_effect_http_response_construction_capacity(
       response_bytes,
       sizing.response_header_bytes,
-      response_read_quantum=sizing.response_read_quantum,
+      response_buffer=sizing.response_buffer,
     )
     is Some(receive) &&
     physical.retained_bytes >= receive.retained_bytes &&

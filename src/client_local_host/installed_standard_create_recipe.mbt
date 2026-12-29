@@ -292,7 +292,7 @@ pub fn installed_standard_create_recipe_capacities(
   stored_nodes : Int32,
   stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_standard_recipe_capacities(
     original,
@@ -315,7 +315,7 @@ pub fn installed_standard_create_recipe_capacities(
     stored_nodes,
     stored_depth,
     metadata_units,
-    response_read_quantum~,
+    response_buffer~,
   )
 }
 
@@ -344,7 +344,7 @@ pub fn installed_standard_create_request_recipe_capacities(
   stored_nodes : Int32,
   stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
   control_wire_bytes~ : Int32? = None,
   defer_ledger_codec~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
@@ -369,7 +369,7 @@ pub fn installed_standard_create_request_recipe_capacities(
     stored_nodes,
     stored_depth,
     metadata_units,
-    response_read_quantum~,
+    response_buffer~,
     control_wire_bytes~,
     // The standard installed Request does not yet own a Preview forest.
     // Its exact codec limits are retained on the same capture extent; the
@@ -403,7 +403,7 @@ pub fn installed_standard_driver_recipe_capacities(
   stored_nodes : Int32,
   stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   guard capture_original is Some(capture) &&
     (capture.length() == 2 || capture.length() == 3) &&
@@ -433,7 +433,7 @@ pub fn installed_standard_driver_recipe_capacities(
     stored_nodes,
     stored_depth,
     metadata_units,
-    response_read_quantum~,
+    response_buffer~,
   )
 }
 
@@ -461,7 +461,7 @@ fn installed_standard_recipe_capacities(
   stored_nodes : Int32,
   stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
   control_wire_bytes~ : Int32? = None,
   host_input_bytes~ : Int32? = None,
   defer_ledger_codec~ : Bool = false,
@@ -543,7 +543,7 @@ fn installed_standard_recipe_capacities(
     installed_effect_http_response_construction_capacity(
       response_bytes,
       header_bytes,
-      response_read_quantum~,
+      response_buffer~,
     )
     is Some(write_receive) &&
     standard_create_secret_capacity(secret_bytes, secret_prefix_units)
@@ -699,7 +699,7 @@ fn installed_standard_recipe_capacities(
     guard installed_effect_http_response_construction_capacity(
         check_response_bytes,
         header_bytes,
-        response_read_quantum~,
+        response_buffer~,
       )
       is Some(read_receive) &&
       // The same physical child retains every request output until its real
@@ -746,7 +746,7 @@ fn installed_standard_recipe_capacities(
       installed_effect_http_response_construction_capacity(
         check_response_bytes,
         header_bytes,
-        response_read_quantum~,
+        response_buffer~,
       )
       is Some(confirm_receive) &&
       standard_create_sum_capacities([

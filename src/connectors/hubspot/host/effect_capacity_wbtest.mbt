@@ -34,7 +34,7 @@ fn hubspot_full_metadata_response_quote(
     64,
     4,
     0L,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
     metadata_on_child=true,
     metadata_occurrences=6,
     target_occurrences=12,
@@ -152,7 +152,7 @@ test "discarded HubSpot recipe keeps actual HTTP secret and live Reader carriers
       bound,
       524288,
       16384,
-      response_read_quantum=16384,
+      response_buffer=Chunked(16384),
     ),
   )
   assert_eq(
@@ -187,7 +187,7 @@ test "full HubSpot metadata quotes preserve the actual bounded parser and origin
   let receive = @local.installed_effect_http_response_construction_capacity(
     524288,
     16384,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   let secret = @local.installed_source_reader_policy()[0].to_int64()
   // Independent Credential roles: three text/view headers, token/header

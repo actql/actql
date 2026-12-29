@@ -129,7 +129,7 @@ test "standard append keeps two equal occurrences within the existing Local prep
     512,
     16,
     0L,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   for index in 0..<capacities.length() {
     println(

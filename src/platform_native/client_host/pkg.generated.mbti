@@ -5607,7 +5607,7 @@ pub(all) enum NativeRetainedCancellationRun {
 pub(all) struct NativeSavedCreateTransportSizing {
   secret_bytes : Int32
   response_header_bytes : Int32
-  response_read_quantum : Int32
+  response_buffer : @client_local_host.InstalledEffectResponseBuffer
   may_use_credential_command : Bool
 }
 

@@ -21,7 +21,7 @@ fn empty_header_test_capacity() -> @execution.ExecutionCapacity {
     installed_effect_http_response_construction_capacity(
       64,
       32,
-      response_read_quantum=16,
+      response_buffer=Chunked(16),
     ).unwrap(),
     @execution.execution_capacity(128L, 384L).unwrap(),
   ).unwrap()

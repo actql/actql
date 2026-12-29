@@ -327,7 +327,7 @@ test "registered physical phases retain fixed live backing at the credential and
   let sizing : NativeSavedCreateTransportSizing = {
     secret_bytes: 65536,
     response_header_bytes: 16384,
-    response_read_quantum: 16384,
+    response_buffer: Chunked(16384),
     may_use_credential_command: true,
   }
   let command = installed_effect_command_workspace(sizing.secret_bytes, true).unwrap()
@@ -591,4 +591,119 @@ test "saved target guard slots overlap the entered reader and expire before ACKs
     13L,
   )
   assert_true(saved_file_target_capacity(-1, physical, 0L, true) is None)
+}
+
+///|
+test "registered metadata reserves live body buffers independently of callback count" {
+  let zero = @execution.execution_capacity(0L, 0L).unwrap()
+  let metadata = @execution.execution_capacity(4000000L, 12001192L).unwrap()
+  let command = installed_effect_command_workspace(65536, true).unwrap()
+  fn quote(buffer : @local.InstalledEffectResponseBuffer, headers : Int32) {
+    let sizing : NativeSavedCreateTransportSizing = {
+      secret_bytes: 65536,
+      response_header_bytes: headers,
+      response_buffer: buffer,
+      may_use_credential_command: true,
+    }
+    let capacities = @local.installed_described_effect_recipe_capacities(
+      Some([
+        (zero, None, None),
+        (zero, None, None),
+        (zero, None, None),
+        (metadata, None, None),
+      ]),
+      Some([zero, zero, zero]),
+      1000000,
+      100000,
+      64,
+      1000000,
+      100000,
+      64,
+      100000,
+      100000,
+      true,
+      1048576,
+      100000,
+      1048576,
+      4000000,
+      sizing.secret_bytes,
+      "Authorization: Bearer ".length(),
+      headers,
+      1000000,
+      512,
+      16,
+      8000L,
+      response_buffer=buffer,
+      metadata_on_child=true,
+      target_on_child=true,
+    ).unwrap()
+    let physical = capacities[7]
+    let staged = registered_mutation_command_capacity(
+      physical,
+      4000000,
+      metadata.execution_bytes - metadata.retained_bytes,
+      command,
+      sizing,
+    ).unwrap()
+    (physical, staged)
+  }
+  let headers = @connector_io.CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES
+  let (fragmented, old) = quote(Chunked(1), headers)
+  let (single, native) = quote(Contiguous, headers)
+  let (_, node) = quote(Chunked(16384), 16384)
+  assert_eq(fragmented.retained_bytes, single.retained_bytes)
+  assert_eq(fragmented.execution_bytes - single.execution_bytes, 3999999L * 40L)
+  assert_eq(native.execution_bytes, node.execution_bytes)
+  // Reuse the neighboring staging test's prior reservation. This is a
+  // controlled ledger comparison, independent of any individual Run.
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 1,
+    holdings: 0,
+    transfer_bytes: 4000001L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let prior = @resources.reserve_capacity(ledger, 0L, 400316872L).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      4000001L,
+      old.retained_bytes,
+      old.execution_bytes,
+    )
+    is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  let extra = 536870912L -
+    before.reserved_execution_bytes -
+    native.execution_bytes
+  let short = @resources.reserve_capacity(ledger, 0L, extra + 1L).unwrap()
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      4000001L,
+      native.retained_bytes,
+      native.execution_bytes,
+    )
+    is Err(ExecutionLimit),
+  )
+  @resources.settle_capacity(ledger, short).unwrap()
+  let exact = @resources.reserve_capacity(ledger, 0L, extra).unwrap()
+  let child = @resources.reserve_attempt(
+    ledger,
+    4000001L,
+    native.retained_bytes,
+    native.execution_bytes,
+  ).unwrap()
+  @resources.mark_cleanup_pending(ledger, child).unwrap()
+  assert_eq(
+    @resources.reservation_capacity_amounts(ledger, child).unwrap(),
+    (native.retained_bytes, native.execution_bytes),
+  )
+  @resources.settle_reservation(ledger, child).unwrap()
+  @resources.settle_capacity(ledger, exact).unwrap()
+  @resources.settle_capacity(ledger, prior).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }

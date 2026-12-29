@@ -53,10 +53,11 @@ fn local_registered_checkpoint_policy(
 
 ///|
 fn native_registered_create_sizing() -> @local_host.NativeSavedCreateTransportSizing {
+  // The native HTTP write callback appends into one reallocating body.
   {
     secret_bytes: @run_host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes,
     response_header_bytes: @connector_io.CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES,
-    response_read_quantum: 1,
+    response_buffer: Contiguous,
     may_use_credential_command: true,
   }
 }

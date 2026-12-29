@@ -33,7 +33,7 @@ pub fn installed_described_effect_recipe_capacities(
   stored_nodes : Int32,
   stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum~ : Int32 = 1,
+  response_buffer~ : InstalledEffectResponseBuffer = Chunked(1),
   metadata_on_child~ : Bool = false,
   control_wire_bytes~ : Int32? = None,
   host_input_bytes~ : Int32? = None,
@@ -141,7 +141,7 @@ pub fn installed_described_effect_recipe_capacities(
       stored_nodes,
       stored_depth,
       metadata_units,
-      response_read_quantum~,
+      response_buffer~,
       control_wire_bytes~,
       host_input_bytes~,
       defer_ledger_codec~,
@@ -187,7 +187,7 @@ pub fn installed_described_effect_recipe_capacities(
     installed_effect_http_response_construction_capacity(
       metadata_response_bytes,
       header_bytes,
-      response_read_quantum~,
+      response_buffer~,
     )
     is Some(receive) &&
     standard_create_secret_capacity(secret_bytes, secret_prefix_units)

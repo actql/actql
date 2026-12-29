@@ -1207,7 +1207,7 @@ test "observed-reader range recipe minimum includes every original physical and 
     64,
     4,
     0L,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   assert_eq(capacities.length(), 6)
   let mut retained = 0L

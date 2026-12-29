@@ -75,7 +75,7 @@ fn NodeConfiguredHttpsSite::registered_create_sizing(
   {
     secret_bytes: @host.client_standard_program_preparation_limits().checking.input.tree.max_string_bytes,
     response_header_bytes: sizing.response_header_bytes,
-    response_read_quantum: sizing.response_read_quantum,
+    response_buffer: Chunked(sizing.response_read_quantum),
     may_use_credential_command: sizing.may_use_credential_command,
   }
 }

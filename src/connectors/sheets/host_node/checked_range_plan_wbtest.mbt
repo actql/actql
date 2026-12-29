@@ -240,7 +240,7 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
     512,
     16,
     0L,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   let capture_body = @client_host.prepare_installed_effect_capture_recipe_extent(
     "sheets.update_range", capacities,
@@ -643,7 +643,7 @@ test "authored clear Program quotes original empty input Command and installed S
     512,
     16,
     0L,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   let capture_body = @client_host.prepare_installed_effect_capture_recipe_extent(
     "sheets.clear_range", capacities,

@@ -4,7 +4,7 @@
 pub(all) struct NativeSavedCreateTransportSizing {
   secret_bytes : Int32
   response_header_bytes : Int32
-  response_read_quantum : Int32
+  response_buffer : @local.InstalledEffectResponseBuffer
   may_use_credential_command : Bool
 }
 
@@ -164,7 +164,7 @@ fn native_registered_create_extents(
     control.max_depth,
     recipe.metadata_units,
     control_wire_bytes=Some(control.max_wire_bytes),
-    response_read_quantum=transport.response_read_quantum,
+    response_buffer=transport.response_buffer,
   )
   guard capacities
     is Ok(

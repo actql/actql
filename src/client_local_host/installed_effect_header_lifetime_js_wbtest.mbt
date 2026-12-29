@@ -24,7 +24,7 @@ test "HTTP selected header output preserves all original peak work and returned 
     }
     let body = installed_effect_response_buffer_construction_capacity(
       524288,
-      response_read_quantum=16384,
+      response_buffer=Chunked(16384),
     ).unwrap()
     let old_headers = installed_effect_response_headers_representation(
       header_bytes,
@@ -32,7 +32,7 @@ test "HTTP selected header output preserves all original peak work and returned 
     let actual = installed_effect_http_response_construction_capacity(
       524288,
       header_bytes,
-      response_read_quantum=16384,
+      response_buffer=Chunked(16384),
     ).unwrap()
     assert_eq(
       @execution.execution_capacity_retained_bytes(actual),
@@ -56,7 +56,7 @@ test "HTTP header full peak and returned output each reject one byte short on th
   let capacity = installed_effect_http_response_construction_capacity(
     524288,
     16384,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   let r = @execution.execution_capacity_retained_bytes(capacity)
   let e = @execution.execution_capacity_execution_bytes(capacity)
@@ -105,7 +105,7 @@ test "HTTP completed header workspace returns on its same physical token without
   let capacity = installed_effect_http_response_construction_capacity(
     524288,
     16384,
-    response_read_quantum=16384,
+    response_buffer=Chunked(16384),
   ).unwrap()
   let r = @execution.execution_capacity_retained_bytes(capacity)
   let e = @execution.execution_capacity_execution_bytes(capacity)
