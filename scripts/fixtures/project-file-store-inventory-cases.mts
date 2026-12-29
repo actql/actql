@@ -26,11 +26,11 @@ export function projectFileStoreRows101(split = false) {
     ? 'project-file-store-101rows-split' : 'project-file-store-101rows-one-definition');
 }
 
-export function projectFileStoreListedRows(count: 82 | 101) {
+export function projectFileStoreListedRows(count: 82 | 101 | 256) {
   return projectFileStoreRows(count, false, `project-file-store-${count}rows-one-listing`);
 }
 
-function projectFileStoreRows(count: 82 | 101, split: boolean, name: string) {
+function projectFileStoreRows(count: 82 | 101 | 256, split: boolean, name: string) {
   const expected=Array.from({length:count},(_,index)=>({
     path:`${split ? (index % 2 === 0 ? 'left-' : 'right-') : ''}input-${String(index).padStart(3,'0')}.jsonl`,
     body:JSON.stringify({id:index,token:`payload-${(index*37)%count}`})+'\n'}));

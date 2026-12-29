@@ -350,7 +350,7 @@ export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases>[number]} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
-  {kind: 'single-listing'; count: 82 | 101; publicationLimit?: '64-kib'} |
+  {kind: 'single-listing'; count: 82 | 101 | 256; publicationLimit?: '64-kib'} |
   {kind: 'recovery'; cut: 'claim' | 'receipts'; reconcile: 'cli' | 'sdk'}
 );
 

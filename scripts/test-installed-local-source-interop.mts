@@ -5566,6 +5566,10 @@ try {
     await checkInitialFragmentWorkRefusal();
   } else if (selection === '--project-file-listing-capacity') {
     await checkLocalProjectListingCapacity();
+    await checkInstalledProjectFileStore({
+      artifact, consumer, platformPackage, cli, report,
+      root: join(scratch.path, 'project-file-listing-capacity-store'),
+    }, {kind: 'single-listing', count: 256, entry: 'cli'});
   } else if (selection === '--project-file-store') {
     const root = join(scratch.path, 'project-file-store');
     const installed = {artifact, consumer, platformPackage, cli, report};
