@@ -12,9 +12,8 @@ test "JSON delivery retains domain tags data keys and declared column order" {
     "jsonl",
     schema,
     ["sql", "j"],
-    4096,
-    100,
-    10,
+    { wire_bytes: 4096, nodes: 100, depth: 10, },
+    { wire_bytes: 4096, nodes: 100, depth: 10, },
   ).unwrap()
   assert_eq(@run_publication.begin_result_delivery(value), Ok(""))
   for
@@ -46,9 +45,8 @@ fn serializer(format : String) -> @run_publication.ResultDeliverySerializer {
     format,
     delivery_schema_wire(),
     delivery_fields(),
-    4096,
-    64,
-    8,
+    { wire_bytes: 4096, nodes: 64, depth: 8, },
+    { wire_bytes: 4096, nodes: 64, depth: 8, },
   ).unwrap()
 }
 
@@ -149,9 +147,8 @@ test "serializer validates exact schema coverage and output bounds" {
       "yaml",
       delivery_schema_wire(),
       delivery_fields(),
-      4096,
-      64,
-      8,
+      { wire_bytes: 4096, nodes: 64, depth: 8, },
+      { wire_bytes: 4096, nodes: 64, depth: 8, },
     )
     is Err(DeliverySerializationUnsupportedFormat("yaml")),
   )
@@ -160,9 +157,8 @@ test "serializer validates exact schema coverage and output bounds" {
       "json",
       delivery_schema_wire(),
       ["name"],
-      4096,
-      64,
-      8,
+      { wire_bytes: 4096, nodes: 64, depth: 8, },
+      { wire_bytes: 4096, nodes: 64, depth: 8, },
     )
     is Err(DeliverySerializationInvalidFields),
   )
@@ -170,9 +166,8 @@ test "serializer validates exact schema coverage and output bounds" {
     "json",
     "{\"x\":{\"nullable\":false,\"type\":\"string\"}}",
     ["x"],
-    48,
-    16,
-    4,
+    { wire_bytes: 48, nodes: 16, depth: 4, },
+    { wire_bytes: 48, nodes: 16, depth: 4, },
   ).unwrap()
   assert_eq(@run_publication.begin_result_delivery(bounded), Ok("["))
   assert_true(
@@ -195,9 +190,8 @@ test "CSV delivery preserves admitted safe integers" {
     "csv",
     "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}",
     ["value"],
-    4096,
-    32,
-    8,
+    { wire_bytes: 4096, nodes: 32, depth: 8, },
+    { wire_bytes: 4096, nodes: 32, depth: 8, },
   ).unwrap()
   assert_eq(@run_publication.begin_result_delivery(integer), Ok("\"value\"\n"))
   assert_eq(
@@ -219,9 +213,8 @@ test "saved JSONL can admit a canonical row with more nodes than its schema budg
     "jsonl",
     schema,
     ["cells"],
-    65536,
-    8192,
-    64,
+    { wire_bytes: 65536, nodes: 8192, depth: 64, },
+    { wire_bytes: 65536, nodes: 8192, depth: 64, },
   ).unwrap()
   @run_publication.begin_result_delivery(original).unwrap() |> ignore
   assert_eq(
@@ -234,10 +227,8 @@ test "saved JSONL can admit a canonical row with more nodes than its schema budg
       "jsonl",
       schema,
       ["cells"],
-      65536,
-      1,
-      64,
-      row_nodes=Some(row_nodes),
+      { wire_bytes: 65536, nodes: 1, depth: 64, },
+      { wire_bytes: 65536, nodes: row_nodes, depth: 64, },
     )
     is Err(DeliverySerializationInvalidSchema),
   )
@@ -245,10 +236,8 @@ test "saved JSONL can admit a canonical row with more nodes than its schema budg
     "jsonl",
     schema,
     ["cells"],
-    65536,
-    8192,
-    64,
-    row_nodes=Some(row_nodes),
+    { wire_bytes: 65536, nodes: 8192, depth: 64, },
+    { wire_bytes: 65536, nodes: row_nodes, depth: 64, },
   ).unwrap()
   @run_publication.begin_result_delivery(admitted).unwrap() |> ignore
   assert_eq(
@@ -284,9 +273,8 @@ test "CSV delivery rejects noncanonical signed 64-bit cells" {
       "csv",
       "{\"n\":{\"type\":\"int64\",\"nullable\":false}}",
       ["n"],
-      1024,
-      10,
-      3,
+      { wire_bytes: 1024, nodes: 10, depth: 3, },
+      { wire_bytes: 1024, nodes: 10, depth: 3, },
     ).unwrap()
     ignore(@run_publication.begin_result_delivery(serializer))
     assert_true(

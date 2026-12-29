@@ -97,6 +97,11 @@ fn[E] prepare_sdk_payload_codecs_with_current(
   if original.byte_count < 0L || original.row_count < 0L {
     return Err(InvalidLimits)
   }
+  let schema_limits : @publication.CommittedPublicationLimits = {
+    wire_bytes: @host.CLIENT_RESULT_METADATA_BYTES,
+    nodes: 8192,
+    depth: 64,
+  }
   let schema = match
     @host.read_client_publication_store_wire(
       target => {
@@ -104,7 +109,11 @@ fn[E] prepare_sdk_payload_codecs_with_current(
           LocalSDKReadPayloadCodecIssue::Observation(issue)
         })
       },
-      @host.ReadPublicationSchema(original.result_schema_cid, 65536L, Some(0L)),
+      @host.ReadPublicationSchema(
+        original.result_schema_cid,
+        schema_limits.wire_bytes.to_int64(),
+        Some(0L),
+      ),
       LocalSDKReadPayloadCodecIssue::ChangedOriginal,
     ) {
     Err(issue) => return Err(issue)
@@ -115,9 +124,9 @@ fn[E] prepare_sdk_payload_codecs_with_current(
     @publication.validate_result_schema_wire(
       original.result_schema_cid,
       schema,
-      65536,
-      8192,
-      64,
+      schema_limits.wire_bytes,
+      schema_limits.nodes,
+      schema_limits.depth,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Schema(issue))
@@ -148,15 +157,17 @@ fn[E] prepare_sdk_payload_codecs_with_current(
       format,
       schema,
       original.result_fields,
-      max_row_bytes,
-      // The canonical READ reserves the same row's observed node count before
-      // encoding. The schema above still uses its separate 8192-node limit.
-      if reserve is Some(_) {
-        max_row_bytes
-      } else {
-        8192
+      schema_limits,
+      {
+        wire_bytes: max_row_bytes,
+        // The canonical READ reserves the observed row nodes before encoding.
+        nodes: if reserve is Some(_) {
+          max_row_bytes
+        } else {
+          schema_limits.nodes
+        },
+        depth: schema_limits.depth,
       },
-      64,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Serialization(issue))
@@ -170,7 +181,13 @@ fn[E] prepare_sdk_payload_codecs_with_current(
     @publication.prepare_durable_result_row_frames
   }
   let frames = match
-    build(original.byte_count, original.row_count, max_row_bytes, 64, window) {
+    build(
+      original.byte_count,
+      original.row_count,
+      max_row_bytes,
+      schema_limits.depth,
+      window,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Frames(issue))
   }

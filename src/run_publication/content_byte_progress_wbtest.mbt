@@ -674,9 +674,8 @@ test "Content CSV and Result delivery preserve signed 64-bit cells as exact deci
     "csv",
     "{\"n\":{\"type\":\"int64\",\"nullable\":true}}",
     ["n"],
-    1024,
-    10,
-    3,
+    { wire_bytes: 1024, nodes: 10, depth: 3, },
+    { wire_bytes: 1024, nodes: 10, depth: 3, },
   ).unwrap()
   let content = content_test_encoder(profile)
   let (header, _) = drain_content_test(content, 1)

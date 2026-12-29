@@ -40,10 +40,8 @@ test "saved text formats decode the same body beyond the metadata node limit" {
           format,
           schema,
           ["v"],
-          size + 1,
-          2,
-          64,
-          row_nodes=Some(body.nodes),
+          { wire_bytes: size + 1, nodes: 2, depth: 64, },
+          { wire_bytes: size + 1, nodes: body.nodes, depth: 64, },
         )
         is Err(DeliverySerializationInvalidSchema),
       )
@@ -51,10 +49,8 @@ test "saved text formats decode the same body beyond the metadata node limit" {
         format,
         schema,
         ["v"],
-        size + 1,
-        8192,
-        64,
-        row_nodes=Some(body.nodes),
+        { wire_bytes: size + 1, nodes: 8192, depth: 64, },
+        { wire_bytes: size + 1, nodes: body.nodes, depth: 64, },
       ).unwrap()
       assert_true(
         @local.saved_result_observed_text_cost(

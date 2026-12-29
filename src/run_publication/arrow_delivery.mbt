@@ -22,18 +22,17 @@ priv struct ResultArrowColumn {
 pub fn prepare_result_arrow_delivery(
   schema_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
+  schema_limits : CommittedPublicationLimits,
+  row_limits : CommittedPublicationLimits,
   max_batch_bytes : Int32,
 ) -> Result[ResultArrowDelivery, DeliverySerializationIssue] {
   let schema = match
     prepare_result_material_schema(
       schema_wire,
       fields,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
+      schema_limits.wire_bytes,
+      schema_limits.nodes,
+      schema_limits.depth,
       fields.length(),
     ) {
     Ok(value) => value
@@ -77,7 +76,12 @@ pub fn prepare_result_arrow_delivery(
     return Err(DeliverySerializationOutputLimit)
   }
   Ok({
-    schema,
+    schema: {
+      ..schema,
+      max_wire_bytes: row_limits.wire_bytes,
+      max_nodes: row_limits.nodes,
+      max_depth: row_limits.depth,
+    },
     fields: columns,
     prefix,
     max_bytes: max_batch_bytes,

@@ -234,19 +234,15 @@ pub fn prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  row_nodes~ : Int32? = None,
+  schema_limits : CommittedPublicationLimits,
+  row_limits : CommittedPublicationLimits,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
   prepare_result_delivery_serializer_from_view(
     format,
     schema_wire,
     fields[:],
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    row_nodes~,
+    schema_limits,
+    row_limits,
   )
 }
 
@@ -255,10 +251,8 @@ pub fn prepare_result_delivery_serializer_from_view(
   format : String,
   schema_wire : String,
   fields : ArrayView[String],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  row_nodes~ : Int32? = None,
+  schema_limits : CommittedPublicationLimits,
+  row_limits : CommittedPublicationLimits,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
   let format = match format {
     "json" => JsonDocument
@@ -266,12 +260,21 @@ pub fn prepare_result_delivery_serializer_from_view(
     "csv" => Csv
     _ => return Err(DeliverySerializationUnsupportedFormat(format))
   }
-  let row_nodes = row_nodes.unwrap_or(max_nodes)
-  if max_wire_bytes < 1 || max_nodes < 1 || row_nodes < 1 || max_depth < 1 {
+  if schema_limits.wire_bytes < 1 ||
+    schema_limits.nodes < 1 ||
+    schema_limits.depth < 1 ||
+    row_limits.wire_bytes < 1 ||
+    row_limits.nodes < 1 ||
+    row_limits.depth < 1 {
     return Err(DeliverySerializationInvalidLimits)
   }
   let schema = match
-    parse_contract_wire(schema_wire, max_wire_bytes, max_nodes, max_depth) {
+    parse_contract_wire(
+      schema_wire,
+      schema_limits.wire_bytes,
+      schema_limits.nodes,
+      schema_limits.depth,
+    ) {
     Ok(value) => value
     Err(_) => return Err(DeliverySerializationInvalidSchema)
   }
@@ -282,9 +285,9 @@ pub fn prepare_result_delivery_serializer_from_view(
     format,
     schema,
     fields: fields.to_owned(),
-    max_wire_bytes,
-    max_nodes: row_nodes,
-    max_depth,
+    max_wire_bytes: row_limits.wire_bytes,
+    max_nodes: row_limits.nodes,
+    max_depth: row_limits.depth,
     state: BeforeDelivery,
   })
 }

@@ -755,9 +755,8 @@ fn s7_memory_serialize_payload(
     "jsonl",
     schema,
     selected.result_fields,
-    65536,
-    8192,
-    64,
+    { wire_bytes: 65536, nodes: 8192, depth: 64, },
+    { wire_bytes: 65536, nodes: 8192, depth: 64, },
   ).unwrap()
   let output = StringBuilder()
   let delivered = []

@@ -2729,9 +2729,8 @@ pub fn strategy_prepare_result_delivery_serializer(
       format,
       schema_wire,
       fields.exact_view(),
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
+      { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
+      { wire_bytes: max_wire_bytes, nodes: max_nodes, depth: max_depth, },
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand

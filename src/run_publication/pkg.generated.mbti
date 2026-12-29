@@ -1274,13 +1274,13 @@ pub fn prepare_recovered_captured_content_reference(String, String, String, Stri
 
 pub fn prepare_recovered_captured_effect_run(PublicationContract, Int32, Int32, Int32, (Int32) -> Bool) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue]
 
-pub fn prepare_result_arrow_delivery(String, Array[String], Int32, Int32, Int32, Int32) -> Result[ResultArrowDelivery, DeliverySerializationIssue]
+pub fn prepare_result_arrow_delivery(String, Array[String], CommittedPublicationLimits, CommittedPublicationLimits, Int32) -> Result[ResultArrowDelivery, DeliverySerializationIssue]
 
 pub fn prepare_result_definition(String, String) -> Result[ResultDefinition, ResultDefinitionIssue]
 
-pub fn prepare_result_delivery_serializer(String, String, Array[String], Int32, Int32, Int32, row_nodes? : Int32?) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
+pub fn prepare_result_delivery_serializer(String, String, Array[String], CommittedPublicationLimits, CommittedPublicationLimits) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
 
-pub fn prepare_result_delivery_serializer_from_view(String, String, ArrayView[String], Int32, Int32, Int32, row_nodes? : Int32?) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
+pub fn prepare_result_delivery_serializer_from_view(String, String, ArrayView[String], CommittedPublicationLimits, CommittedPublicationLimits) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
 
 pub fn prepare_result_delivery_success(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int64, String, String, Int32, Int32, Int32) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
 

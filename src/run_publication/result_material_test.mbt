@@ -123,10 +123,8 @@ test "Result table presentation uses the admitted JSONL row budget only for rows
         format,
         schema,
         fields,
-        row.wire_bytes,
-        metadata_nodes,
-        row.depth,
-        row_nodes=Some(row.nodes),
+        { wire_bytes: row.wire_bytes, nodes: metadata_nodes, depth: row.depth, },
+        row,
       ).unwrap()
       let prefix = @run_publication.begin_result_delivery(delivery).unwrap()
       let body = @run_publication.next_result_delivery_row(delivery, wire).unwrap()

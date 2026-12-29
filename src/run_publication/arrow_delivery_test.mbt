@@ -7,9 +7,8 @@ test "saved Arrow projects exact primitives with ordered fields and explicit EOS
   let serializer = @run_publication.prepare_result_arrow_delivery(
     arrow_scalar_schema,
     ["s", "i", "b", "n"],
-    4096,
-    128,
-    10,
+    { wire_bytes: 4096, nodes: 128, depth: 10, },
+    { wire_bytes: 4096, nodes: 128, depth: 10, },
     1024,
   ).unwrap()
   let rows = [
@@ -35,9 +34,8 @@ test "saved Arrow permits an empty stream and refuses unsupported schemas and ov
   let empty = @run_publication.prepare_result_arrow_delivery(
     arrow_scalar_schema,
     ["b", "i", "n", "s"],
-    4096,
-    128,
-    10,
+    { wire_bytes: 4096, nodes: 128, depth: 10, },
+    { wire_bytes: 4096, nodes: 128, depth: 10, },
     1024,
   ).unwrap()
   assert_eq(empty.finish().unwrap().length(), 8)
@@ -47,9 +45,8 @@ test "saved Arrow permits an empty stream and refuses unsupported schemas and ov
         #|{"j":{"nullable":true,"type":"json"}}
       ),
       ["j"],
-      4096,
-      128,
-      10,
+      { wire_bytes: 4096, nodes: 128, depth: 10, },
+      { wire_bytes: 4096, nodes: 128, depth: 10, },
       1024,
     )
     is Err(DeliverySerializationTypeMismatch("json")),
@@ -69,9 +66,8 @@ test "saved Arrow splits funded input without losing or double-counting the held
   let serializer = @run_publication.prepare_result_arrow_delivery(
     arrow_scalar_schema,
     ["b", "i", "n", "s"],
-    4096,
-    128,
-    10,
+    { wire_bytes: 4096, nodes: 128, depth: 10, },
+    { wire_bytes: 4096, nodes: 128, depth: 10, },
     640,
   ).unwrap()
   let row = (

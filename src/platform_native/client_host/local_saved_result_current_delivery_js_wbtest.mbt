@@ -313,3 +313,95 @@ async test "one saved row above the metadata limit uses the same geometry in all
     assert_false(route.pending_scope().unwrap())
   })
 }
+
+///|
+#cfg(target="js")
+async test "saved delivery keeps its schema bound when the row fits exactly" {
+  with_named_result_delivery_store((capture, store, route, authority, _) => {
+    let row = "{\"n\":1}"
+    let row_bytes = @utf8.encode(row).length()
+    let (evidence, base) = saved_result_chunk_inputs(
+      capture,
+      store,
+      authority,
+      rows=[row],
+    )
+    let schema_bytes = @utf8.encode(evidence.schema).length()
+    assert_true(schema_bytes > row_bytes)
+    for
+      (format, expected) in [
+        ("json", "[" + row + "]"),
+        ("jsonl", row + "\n"),
+        ("csv", "\"n\"\n1\n"),
+      ] {
+      let output = @utf8.encode(expected)
+      let request = {
+        ..base,
+        format,
+        max_output_bytes: Some(output.length().to_int64()),
+        limits: { ..base.limits, wire_bytes: schema_bytes, },
+      }
+      let (_, port) = saved_result_chunk_ports(
+        store,
+        evidence,
+        request,
+        max_row_bytes=row_bytes,
+      )
+      let exact = (port.open)(evidence.selected, format, evidence).unwrap()
+      let actual = Buffer(capacity=output.length())
+      let mut rows = 0L
+      while (exact.read)(actual.length().to_int64(), request.chunk_bytes).unwrap()
+            is Some(chunk) {
+        actual.write_bytesview(chunk.bytes[:])
+        rows += chunk.rows
+      }
+      assert_eq(actual.to_bytes(), output)
+      assert_eq(rows, 1L)
+      (exact.release)().unwrap()
+      assert_false(route.pending_scope().unwrap())
+
+      let (_, port) = saved_result_chunk_ports(
+        store,
+        evidence,
+        request,
+        max_row_bytes=row_bytes - 1,
+      )
+      let short = (port.open)(evidence.selected, format, evidence).unwrap()
+      let mut offset = 0L
+      while true {
+        match (short.read)(offset, request.chunk_bytes) {
+          Err(SavedResultNativeStore(@publication_store.RowFrame(_))) => break
+          Ok(Some(chunk)) => {
+            assert_eq(chunk.rows, 0L)
+            offset += chunk.bytes.length().to_int64()
+          }
+          _ => fail("Expected the saved row bound to reject one missing byte.")
+        }
+      }
+      (short.release)().unwrap()
+      assert_false(route.pending_scope().unwrap())
+
+      let short_schema = {
+        ..request,
+        limits: { ..request.limits, wire_bytes: schema_bytes - 1, },
+      }
+      let (_, port) = saved_result_chunk_ports(
+        store,
+        evidence,
+        short_schema,
+        max_row_bytes=row_bytes,
+      )
+      assert_true(
+        (port.open)(evidence.selected, format, evidence)
+        is Err(
+          SavedResultNativeStore(
+            @publication_store.Delivery(
+              @publication.DeliverySerializationInvalidSchema,
+            ),
+          ),
+        ),
+      )
+      assert_false(route.pending_scope().unwrap())
+    }
+  })
+}

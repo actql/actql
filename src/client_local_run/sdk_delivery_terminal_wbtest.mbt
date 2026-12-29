@@ -626,9 +626,8 @@ async fn verify_shared_saved_result_terminal(
                   format,
                   schema,
                   material.result_fields,
-                  limits.wire_bytes,
-                  limits.nodes,
-                  limits.depth,
+                  limits,
+                  limits,
                 ).unwrap()
                 let frame = StringBuilder()
                 frame.write_string(
