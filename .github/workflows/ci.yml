@@ -86,7 +86,11 @@ concurrency:
 jobs:
   focused-cohort-store-consumer:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/root-store-consumer-435cc' && inputs.diagnostic_job == 'focused-cohort-store-consumer' && !inputs.diagnostic_test_pattern && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && !inputs.native_shared_remote_linux && !inputs.native_macos }}
-    name: Verify Project File STORE with the fixed 435cc artifacts
+    name: Verify fixed 435cc artifacts (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [project-file-store, source-free-install]
     permissions:
       contents: read
       actions: read
@@ -135,6 +139,7 @@ jobs:
           jq -e --arg source "$source" '.sourceSha == $source' "$artifacts/native/release/release.json" > /dev/null
           jq -e --arg source "$source" '.revision == $source' "$artifacts/node/packed-client-packages.json" > /dev/null
       - name: Install the fixed Linux CLI and Node packages
+        if: matrix.suite == 'project-file-store'
         run: |
           set -euo pipefail
           artifacts="$RUNNER_TEMP/fixed-cohort"
@@ -152,6 +157,7 @@ jobs:
             fc3970bb502ec2278e84c486854c7ab9f7958e38d1f3401189999e15c56c2614 "$local_root/local-runtime/local-runtime.json" \
             513ed27eafdd14974b793d88216ae050b4c0a3e70da608fad42c7152fb3b03f0 "$local_root/js/release/build/client_values_host_abi/client_values_host_abi.js" | sha256sum --check
       - name: Run the four independent original Project File STORE selections
+        if: matrix.suite == 'project-file-store'
         env:
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
         run: |
@@ -178,12 +184,20 @@ jobs:
           done
           cat "$evidence/outcomes.txt"
           exit "$failed"
+      - name: Require actual fresh installed source-free Local execution
+        if: matrix.suite == 'source-free-install'
+        run: >-
+          node scripts/test-native-cli-source-free-install.mjs "$RUNNER_TEMP/fixed-cohort/native/release"
+          --require-model-terminal --require-dependent-model
       - name: Preserve the original test reports and selection outcomes
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43637fa02 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: store-cohort-435cc-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/store-cohort-evidence
+          name: cohort-435cc-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/store-cohort-evidence
+            ${{ runner.temp }}/fixed-cohort/native/release/source-free-install-*.json
+            ${{ runner.temp }}/fixed-cohort/native/release/source-free-observed-*.json
           if-no-files-found: warn
           retention-days: 7
 
