@@ -2164,6 +2164,8 @@ pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram
 
 pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @run_publication_host.ClientSavedSubmissionSnapshot, String) -> Result[(@run_publication_host.ClientRequestIdentity, ClientRequestWholeFileInput[I]), ClientRequestRetainedWholeFileIssue]
 
+pub fn select_request_source_input_at(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientDirectAcquisitionOccurrences, Int32, select_whole? : ((String, String) -> Bool)?) -> @sourceview_resolution.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue
+
 pub fn selected_installed_source_input_ref(@sourceview_resolution.SourceAcquisitionRoute) -> String?
 
 pub fn source_input_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?

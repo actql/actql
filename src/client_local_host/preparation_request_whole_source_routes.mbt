@@ -1,4 +1,48 @@
 ///|
+/// Select the source at the original occurrence position. The retained
+/// occurrence inventory belongs to this exact prepared program.
+pub fn select_request_source_input_at(
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
+  position : Int32,
+  select_whole~ : ((String, String) -> Bool)? = None,
+) -> @sourceviews.SourceAcquisitionRoute raise ClientRequestProgramPlanIssue {
+  guard @publication_host.client_direct_acquisition_occurrences_match_program(
+      occurrences, prepared,
+    ) &&
+    @publication_host.client_direct_acquisition_occurrence_at(
+      occurrences, position,
+    )
+    is Some((stage, source_index, _)) else {
+    raise Preparation(ForeignOriginal)
+  }
+  let whole_model = if select_whole is Some(select) {
+    guard @publication_host.client_direct_acquisition_occurrence_subject(
+        occurrences, position,
+      )
+      is Some(subject) &&
+      @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+      raise Preparation(ForeignOriginal)
+    }
+    select(facts.source_ref, facts.source_contract_cid)
+  } else {
+    false
+  }
+  match
+    select_installed_source_input(
+      prepared,
+      request,
+      stage,
+      source_index,
+      whole_model~,
+    ) {
+    Ok(route) => route
+    Err(issue) => raise Installed(issue)
+  }
+}
+
+///|
 // Internal first frontier of the Whole-domain entry. It leaves Selecting on
 // success so the enclosing entry MUST still reserve the observed RowInput and
 // evidence-member constructor before returning to its Host caller. No capacity
@@ -77,36 +121,17 @@ fn[I] reserve_request_whole_source_routes(
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   let sources : Array[@sourceviews.SourceAcquisition] = []
   for index in 0..<count {
-    guard @publication_host.client_direct_acquisition_occurrence_at(
-        direct, index,
-      )
-      is Some((stage, source_index, _)) else {
-      raise Preparation(ForeignOriginal)
-    }
-    let whole_model = if select_whole is Some(select) {
-      guard @publication_host.client_direct_acquisition_occurrence_subject(
-          direct, index,
-        )
-        is Some(subject) &&
-        @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
-        raise Preparation(ForeignOriginal)
-      }
-      select(facts.source_ref, facts.source_contract_cid)
-    } else {
-      false
-    }
     match
-      select_installed_source_input(
+      select_request_source_input_at(
         prepared,
         request,
-        stage,
-        source_index,
-        whole_model~,
+        direct,
+        index,
+        select_whole~,
       ) {
-      Err(issue) => raise Installed(issue)
-      Ok(@sourceviews.WholeInputRoute(source)) => sources.push(source)
-      Ok(@sourceviews.QueryRoute(_)) if select_query => ()
-      Ok(_) => raise Installed(Unsupported)
+      @sourceviews.WholeInputRoute(source) => sources.push(source)
+      @sourceviews.QueryRoute(_) if select_query => ()
+      _ => raise Installed(Unsupported)
     }
   }
   (direct, sources)

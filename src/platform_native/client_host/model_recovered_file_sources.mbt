@@ -328,23 +328,20 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   }
   guard bodies.length() == count else { return Err(RecoveredFileSelection) }
   let originals = Array(capacity=count)
+  let select_whole = (reference, cid) => {
+    source.0.requires_whole_input(reference, cid)
+  }
   for index in 0..<count {
-    guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
-      is Some((stage, source_index, _)) &&
-      @host.client_direct_acquisition_occurrence_subject(occurrences, index)
-      is Some(subject) &&
-      @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
-      @local.select_installed_source_input(
-        program,
-        request,
-        stage,
-        source_index,
-        whole_model=source.0.requires_whole_input(
-          facts.source_ref,
-          facts.source_contract_cid,
-        ),
-      )
-      is Ok(@sourceviews.WholeInputRoute(original)) else {
+    let route = @local.select_request_source_input_at(
+      program,
+      request,
+      occurrences,
+      index,
+      select_whole=Some(select_whole),
+    ) catch {
+      _ => return Err(RecoveredFileSelection)
+    }
+    guard route is @sourceviews.WholeInputRoute(original) else {
       return Err(RecoveredFileSelection)
     }
     originals.push(original)

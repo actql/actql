@@ -3541,6 +3541,18 @@ fn request_captured_models_original_case(
       2
     },
   )
+  for
+    position in [
+      -1,
+      @publication_host.client_direct_acquisition_occurrence_count(direct),
+    ] {
+    assert_true(
+      (Ok(select_request_source_input_at(prepared, request, direct, position)) catch {
+        issue => Err(issue)
+      })
+      is Err(Preparation(ForeignOriginal)),
+    )
+  }
   let whole_sources = []
   if whole {
     assert_eq(sources.length(), 2)
@@ -3560,6 +3572,15 @@ fn request_captured_models_original_case(
           "each authored source must select a distinct input of the same JOIN task",
         )
       }
+      guard select_request_source_input_at(prepared, request, direct, index)
+        is @sourceviews.WholeInputRoute(original) else {
+        fail("recovery must select Whole for the original occurrence")
+      }
+      assert_true(
+        @publication_host.client_source_acquisition_matches_program(
+          prepared, 0, source_index, original,
+        ),
+      )
       let source = sources[index]
       assert_true(
         @publication_host.client_source_acquisition_matches_program(
