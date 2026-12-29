@@ -69,6 +69,7 @@ async test "registered profile publication uses the authorized metadata target a
     site_wire,
   }
   let sends = Ref(0)
+  let current_checks = Ref(0)
   let saves : Array[String] = []
   let closed = Ref(0)
   let physical : NativeLocalConnectorPublicationPorts[String] = {
@@ -92,6 +93,8 @@ async test "registered profile publication uses the authorized metadata target a
     },
     current: wire => {
       assert_eq(wire, account)
+      current_checks.val += 1
+      assert_true(original.originals_current(profile_wire, site_wire))
       Ok(())
     },
     save: (path, bytes) => {
@@ -142,13 +145,58 @@ async test "registered profile publication uses the authorized metadata target a
   }
   assert_eq(group.publish(physical), Err("ExecutionAuthorizationDenied"))
   assert_eq(sends.val, 0)
+  assert_eq(current_checks.val, 0)
   assert_true(saves.is_empty())
   let published = original.publish(physical).unwrap()
   assert_eq(sends.val, 1)
+  assert_eq(current_checks.val, 2)
   assert_eq(saves.length(), 1)
   assert_eq(saves, ["{\"id\":\"original\"}"])
   assert_eq(published.stringify(), "{\"id\":\"original\"}")
   assert_eq(closed.val, 4)
+  for
+    (observed_profile, observed_site) in [
+      (b"{ }", site_wire),
+      (profile_wire, b"{ }"),
+    ] {
+    let returned = Ref(false)
+    let causes : Array[String] = []
+    let changed = "InstalledConnectorPublicationChanged"
+    let changed_ports : NativeLocalConnectorPublicationPorts[String] = {
+      ..physical,
+      current: wire => {
+        assert_eq(wire, account)
+        let (profile, site) = if returned.val {
+          (observed_profile, observed_site)
+        } else {
+          (profile_wire, site_wire)
+        }
+        if original.originals_current(profile, site) {
+          Ok(())
+        } else {
+          Err(changed)
+        }
+      },
+      send: async fn(request, occurrence, ordinal, revision, command) {
+        let response = (physical.send)(
+          request, occurrence, ordinal, revision, command,
+        )
+        returned.val = true
+        response
+      },
+      close: () => Err("original exchange still pending"),
+      retain: cause => {
+        causes.push(cause)
+        Ok(cause)
+      },
+    }
+    let before = sends.val
+    assert_eq(original.publish(changed_ports), Err(changed))
+    assert_true(returned.val)
+    assert_eq(sends.val, before + 1)
+    assert_eq(saves.length(), 1)
+    assert_eq(causes, [changed])
+  }
   let retained_causes = []
   let interrupted = original.publish({
     ..physical,

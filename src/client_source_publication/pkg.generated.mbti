@@ -42,8 +42,6 @@ pub fn lower_prepared_published_query(PreparedPublishedQueryEnvironment, @progra
 
 pub fn lower_prepared_query_with_declarations(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, @query_syntax.Query, @parameter_binding.Declarations?, public_primary? : Bool, calls_out? : @ref.Ref[Int64]?, limits? : @query_program.Limits?) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), PreparedPublicationIssue]
 
-pub fn[Binding] new_source_declaration_publication(String) -> SourceDeclarationPublication[Binding]
-
 pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue], original_registry? : @check_environment.ContractRegistry?) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub fn prepare_adopted_published_store_command_from_binding(@check_environment.StoreCommandBinding, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
@@ -85,8 +83,6 @@ pub fn published_update_targets(@program_check.CheckEnvironment, String) -> Resu
 pub fn read_publication_data(String) -> Result[@decode_core.Cursor, PublicationIssue]
 
 pub fn[T] retire_installation_preparation_read(InstallationPreparationRead[T], T) -> Result[Unit, @physical_resources.OriginalReadIssue]
-
-pub fn source_declaration_bindings_match((String) -> Bool) -> Bool
 
 pub fn source_publication_input_limits() -> (@source_value.ParseLimits, @decode_core.Limits)
 
@@ -153,22 +149,6 @@ pub(all) enum PublicationIssue {
   UnsupportedCarrier
   Declarations
   Alias(@source_frontend.AliasIssue)
-}
-
-pub struct SourceDeclarationPublication[Binding] {
-  // private fields
-}
-pub async fn[Binding, Output, Failure] SourceDeclarationPublication::execute(Self[Binding], async () -> Result[(String, Binding), Failure] noraise, async (Binding) -> Result[Output, Failure] noraise, async (Binding) -> Result[Unit, Failure] noraise, () -> Failure) -> Result[Output, Failure] noraise
-pub fn[Binding] SourceDeclarationPublication::observation_failed(Self[Binding]) -> Unit
-pub fn[Binding] SourceDeclarationPublication::observe_profile(Self[Binding], String) -> Result[Unit, SourceDeclarationPublicationIssue]
-pub fn[Binding] SourceDeclarationPublication::request_id(Self[Binding]) -> String
-pub fn[Binding] SourceDeclarationPublication::require_current(Self[Binding], () -> Unit, (Binding) -> Bool) -> Result[Unit, SourceDeclarationPublicationIssue]
-pub fn[Binding] SourceDeclarationPublication::retire(Self[Binding]) -> Unit
-
-pub(all) enum SourceDeclarationPublicationIssue {
-  Closed
-  ForeignBinding
-  ChangedProfile
 }
 
 // Type aliases
