@@ -1021,12 +1021,11 @@ fn native_mock_readme_content_join_adopt(
       guard original is Whole(source_original, acquisition) else {
         fail("original whole Source profile")
       }
-      let evidence = @run_host.prepare_client_keyed_native_whole_source_evidence(
+      let evidence = @run_host.prepare_client_keyed_native_source_evidence(
         lookup,
         index,
-        source_original,
-        acquisition,
-        native_children[index].0,
+        @run_host.Whole(source_original),
+        @run_host.LiveWhole(native_children[index].0, acquisition),
         first.request,
         retention,
         source_completed,

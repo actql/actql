@@ -9,7 +9,7 @@ fn[T] Result::require_model_effect_source_identity(
 }
 
 ///|
-// This record H1/R8/W3; the returned construction tuple also borrows the
+// This record H1/R9/W3; the returned construction tuple also borrows the
 // SAME installed Plan (one additional reference). Eight arrays for retained evidence, capture/original
 // projections, root inventory and a quote-input/receiver-read vector reused
 // across nonoverlapping phases; optional consumer/scan/result frames.
@@ -28,7 +28,7 @@ fn model_effect_read_controls(count : Int32) -> Int64? {
   }
   @execution.preparation_representation_cost({
     record_headers: 14L + 3L * count.to_int64() + 9L * array.record_headers,
-    reference_slots: 53L + 7L * count.to_int64() + 9L * array.reference_slots,
+    reference_slots: 54L + 7L * count.to_int64() + 9L * array.reference_slots,
     scalar_words: 12L + 2L * count.to_int64() + 9L * array.scalar_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

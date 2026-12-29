@@ -32,6 +32,23 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
   source : @row_file.NativeRelationFileCapture,
   page : @host.ClientKeyedNativeCapturedPage,
 ) -> Result[Unit, NativeClientMockModelIssue] {
+  self.persist_original_lookup_page(page, () => {
+    source.keyed_captured_page_matches(
+      page,
+      self.request,
+      self.compiled,
+      self.definition,
+      self.graph,
+    )
+  })
+}
+
+///|
+fn NativeClientMockModelWork::persist_original_lookup_page(
+  self : Self,
+  page : @host.ClientKeyedNativeCapturedPage,
+  matches : () -> Bool,
+) -> Result[Unit, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
@@ -117,15 +134,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
     _material,
     operations,
   ) => {
-    guard !self.closing &&
-      !self.closed &&
-      source.keyed_captured_page_matches(
-        page,
-        self.request,
-        self.compiled,
-        self.definition,
-        self.graph,
-      ) else {
+    guard !self.closing && !self.closed && matches() else {
       return Err(Journal(ForeignRun))
     }
     let body = match
@@ -185,14 +194,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
           Err(@sqlite.NotFound) => return Err(CustodyLost)
           Err(issue) => return Err(Physical(issue))
         }
-        if usage.reserved_objects != page.batch_index.to_int64() ||
-          !source.keyed_captured_page_matches(
-            page,
-            self.request,
-            self.compiled,
-            self.definition,
-            self.graph,
-          ) {
+        if usage.reserved_objects != page.batch_index.to_int64() || !matches() {
           return Err(ForeignRun)
         }
         // Clock is external too. Check its actual fixed activation deadline at
@@ -200,13 +202,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
         guard @values.timestamp_epoch_milliseconds((self.current_time)())
           is Some(now) &&
           now < page.deadline_epoch_ms &&
-          source.keyed_captured_page_matches(
-            page,
-            self.request,
-            self.compiled,
-            self.definition,
-            self.graph,
-          ) else {
+          matches() else {
           return Err(ForeignRun)
         }
         // Any failed/ambiguous mutation now remains on this SAME entry. It
@@ -228,13 +224,7 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
           Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
           Err(issue) => return Err(Physical(issue))
         }
-        if !source.keyed_captured_page_matches(
-            page,
-            self.request,
-            self.compiled,
-            self.definition,
-            self.graph,
-          ) {
+        if !matches() {
           return Err(ForeignRun)
         }
         insert_client_journal_value(host.database, table, key, body, operations)
@@ -252,4 +242,101 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
     result.map_err(issue => Journal(issue))
   })
   result.map_err(issue => Original(issue))
+}
+
+///|
+/// Reopen the immutable page pair under the original claim fence. Reading
+/// these Journal values does not install a first start or any dispatch right.
+fn NativeClientMockModelWork::read_model_lookup_pages(
+  self : Self,
+  claim : NativeClaimedModelResume,
+  snapshot : @host.ClientLookupReconstruction,
+  limits : @execution.RetainedRowDecodeLimits,
+) -> Result[Array[@host.ClientLookupOriginalPage], NativeLocalAdoptionIssue] {
+  let run = @publication.publication_contract_identity(self.definition)
+  let scope = @host.client_request_scope_cid(self.request)
+  self.capture.with_original_journal_queries((host, queries) => {
+    let reads = queries.access()
+    queries.with_original_journal_snapshot(reads, () => {
+      guard self.claimed_model_resume() is Some(original) &&
+        physical_equal(original, claim) &&
+        !self.closed &&
+        !self.closing &&
+        run == claim.selected.run_definition_cid() &&
+        require_resumed_effect_model_progress(
+          host.journal,
+          reads,
+          claim,
+          (self.current_time)(),
+        )
+        is Ok(record) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      let pages = Array(capacity=snapshot.bindings.length())
+      for index, binding in snapshot.bindings {
+        let key = run + ":" + binding.slot
+        fn read_original(
+          table : String,
+        ) -> Result[Bytes, NativeLocalAdoptionIssue] {
+          match
+            read_client_journal_value(host.database, table, key, Some(reads)) {
+            Ok(value) => Ok(value.body)
+            Err(@sqlite.NotFound) => Err(Journal(CustodyLost))
+            Err(issue) => Err(Journal(Physical(issue)))
+          }
+        }
+        let activation = match
+          read_original("client_lookup_activation_originals") {
+          Ok(body) => body
+          Err(issue) => return Err(issue)
+        }
+        let page = match read_original("client_lookup_page_originals") {
+          Ok(body) => body
+          Err(issue) => return Err(issue)
+        }
+        for body in [activation, page] {
+          guard body.length() <= limits.max_bytes &&
+            @local.model_recovery_snapshot_capacity(
+              body.length(),
+              Int32::min(limits.max_nodes, body.length()),
+              limits.max_depth,
+            )
+            is Some(quote) else {
+            return Err(Journal(CapacityExceeded))
+          }
+          if queries.fund_read_metadata(
+              @execution.execution_capacity_retained_bytes(quote),
+              @execution.execution_capacity_execution_bytes(quote),
+            )
+            is Err(issue) {
+            return Err(Journal(issue))
+          }
+        }
+        guard binding.read_page(
+            activation,
+            page,
+            snapshot.done.receipt,
+            index,
+            run,
+            scope,
+            limits.max_bytes,
+            limits.max_nodes,
+            limits.max_depth,
+          )
+          is Some(saved) else {
+          return Err(Journal(CustodyLost))
+        }
+        pages.push(saved)
+      }
+      guard !self.closed &&
+        !self.closing &&
+        claim.owns_recorded_model_response(record, (self.current_time)()) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      host.journal
+      .recheck_model_run_cut(self.request, reads)
+      .map(_ => pages)
+      .map_err(issue => Journal(issue))
+    })
+  })
 }

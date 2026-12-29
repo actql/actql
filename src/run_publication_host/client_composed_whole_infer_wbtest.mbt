@@ -206,6 +206,10 @@ test "Whole Model siblings bind the same ordered observations at their own recei
   }
   let copied = client_composed_whole_sibling_test_program()
   let foreign = prepared_client_composed_infer_occurrences(copied).unwrap()[1]
+  assert_true(client_model_sources_fit_direct_capture(siblings[:]))
+  assert_false(
+    client_model_sources_fit_direct_capture([siblings[0], foreign][:]),
+  )
   assert_true(
     bind_client_infer_composed_sibling(first, foreign) is Err(ForeignInput),
   )

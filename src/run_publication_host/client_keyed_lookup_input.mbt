@@ -34,6 +34,7 @@ struct ClientKeyedLookupInput {
   mut native_left_receipt : @execution.CompletedRelationExportReceipt?
   mut native_left_identity : ClientKeyedNativeLeftIdentity?
   mut native_sources : ClientKeyedNativeSourceState?
+  mut replayed : (Array[ClientLookupOriginalPage], () -> Bool, String)?
   mut native_started_at : String?
   mut native_issuer : String?
   mut native_completion : ClientKeyedNativeCompletion?
@@ -104,7 +105,7 @@ fn keyed_lookup_layout_capacity(
       // The synchronous response Read retains one optional loan callback and
       // uses a transient result cell while checking the captured responses.
       record_headers: 17L,
-      reference_slots: 48L,
+      reference_slots: 49L,
       scalar_words: 20L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -254,6 +255,7 @@ fn start_client_keyed_lookup_input_owned(
     native_left_receipt: None,
     native_left_identity: None,
     native_sources: None,
+    replayed: None,
     native_started_at: None,
     native_issuer: None,
     native_completion: None,
@@ -1083,6 +1085,9 @@ pub fn bind_client_keyed_response_read(
 
 ///|
 fn keyed_lookup_responses_current(state : ClientKeyedLookupInput) -> Bool {
+  if state.replayed is Some((pages, current, _)) {
+    return pages.length() == state.known.length() && current()
+  }
   let observe = () => {
     state.known.all(entry => {
       entry.1.map(@execution.supplied_relation_read_available).unwrap_or(false)
@@ -1384,6 +1389,7 @@ pub fn cleanup_client_keyed_lookup_input(
     return Ok(false)
   }
   state.known = []
+  state.replayed = None
   // Pop may retain the Native backing. Drop this same index container before
   // releasing the original reservation; no old keys or scalar capacity remain.
   state.key_order = []

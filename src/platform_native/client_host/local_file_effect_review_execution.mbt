@@ -291,7 +291,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
         None => 0
         Some(direct) => @host.client_direct_acquisition_occurrence_count(direct)
       }
-      guard claim.source_captures().length() == expected &&
+      guard effect_model_capture_count_matches(
+          self.first.materials,
+          expected,
+          claim.source_captures().length(),
+        ) &&
         self.acquisition.restored_queries.length() == expected else {
         raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
       }

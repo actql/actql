@@ -300,16 +300,10 @@ pub fn select_client_effect_model_keyed_acquisition(
   guard client_infer_occurrence_matches_effect(occurrence, prepared) else {
     return Err(ForeignPipeline)
   }
-  match client_composed_keyed_source_coordinates(occurrence.owner) {
+  match checked_keyed_source_coordinates(occurrence.owner, Some(occurrence)) {
     Err(issue) => Err(issue)
     Ok(None) => Ok(None)
-    Ok(Some((stage, input, join))) => {
-      if stage != occurrence.stage {
-        return Ok(None)
-      }
-      if join >= occurrence.step {
-        return Err(ForeignPipeline)
-      }
+    Ok(Some((stage, input, join))) =>
       prepare_client_effect_keyed_acquisition(
         prepared,
         stage,
@@ -317,7 +311,6 @@ pub fn select_client_effect_model_keyed_acquisition(
         1000000,
         join_step=Some(join),
       ).map(value => Some(value))
-    }
   }
 }
 
@@ -328,6 +321,14 @@ pub fn select_client_effect_model_keyed_acquisition(
 fn client_composed_keyed_source_coordinates(
   owner : PreparedClientProgram,
 ) -> Result[(Int32, Int32, Int32)?, ClientKeyedAcquisitionIssue] {
+  checked_keyed_source_coordinates(owner, None)
+}
+
+///|
+fn checked_keyed_source_coordinates(
+  owner : PreparedClientProgram,
+  consumer : ClientInferOccurrence?,
+) -> Result[(Int32, Int32, Int32)?, ClientKeyedAcquisitionIssue] {
   let checked = @strategy.graph_program(owner.graph)
   let mut selected = None
   let count = @checked.source_execution_count(checked)
@@ -337,20 +338,100 @@ fn client_composed_keyed_source_coordinates(
   for index in 0..<count {
     let check = @checked.source_execution_at(checked, index).unwrap()
     if @checked.source_execution_kind(check) is @checked.KeyedRequest(binding) {
-      if selected is Some(_) {
-        return Err(ForeignPipeline)
-      }
       let subject = @checked.source_execution_subject(check)
-      selected = Some(
+      let step = @acquisition.keyed_join_step(binding.join)
+      if consumer is Some(model) &&
         (
-          subject.stage,
-          subject.input,
-          @acquisition.keyed_join_step(binding.join),
-        ),
-      )
+          subject.stage != model.stage ||
+          step >= model.step ||
+          @strategy.graph_stage_operation_task(owner.graph, subject.stage, step) !=
+          Some(model.task)
+        ) {
+        continue
+      }
+      if selected is Some(_) {
+        return Err(AmbiguousKeyedJoin)
+      }
+      selected = Some((subject.stage, subject.input, step))
     }
   }
   Ok(selected)
+}
+
+///|
+/// Check and lowering consult the same source coordinates. A signed lookup
+/// borrows one declared listing and the content view of that same original.
+pub type ClientModelLookupSelection = (String, String, String, String) -> Bool
+
+///|
+fn checked_model_sources_fit_capture(
+  program : @checked.CheckedProgram,
+  selected : ClientModelLookupSelection?,
+) -> Bool {
+  let count = @checked.source_execution_count(program)
+  if count > 1000000 {
+    return false
+  }
+  // Match each keyed occurrence to the original listing of its content
+  // view. Sibling inputs and imported result edges do not select the owner.
+  let mut remaining = 1000000 - count
+  for index in 0..<count {
+    let check = @checked.source_execution_at(program, index).unwrap()
+    guard @checked.source_execution_kind(check) is @checked.KeyedRequest(_) else {
+      continue
+    }
+    guard selected is Some(select) else { return false }
+    let content = @checked.source_execution_subject(check)
+    let right = @environment.data_policy_source(
+      @environment.source_view_data_policy(
+        content.response_policy.authoritative,
+      ),
+    )
+    let r = @acquisition.selected_cid(content.source)
+    let mut found = false
+    for direct in 0..<count {
+      guard remaining > 0 else { return false }
+      remaining -= 1
+      let origin = @checked.source_execution_at(program, direct).unwrap()
+      let left = @checked.source_execution_subject(origin)
+      if @checked.source_execution_kind(origin) is @checked.CarrierResponse &&
+        left.request is @acquisition.Direct(_, _) &&
+        select(
+          @environment.data_policy_source(
+            @environment.source_view_data_policy(
+              left.response_policy.authoritative,
+            ),
+          ),
+          @acquisition.selected_cid(left.source),
+          right,
+          r,
+        ) {
+        found = true
+        break
+      }
+    }
+    if !found {
+      return false
+    }
+  }
+  true
+}
+
+///|
+pub fn client_model_sources_fit_direct_capture(
+  occurrences : ArrayView[ClientInferOccurrence],
+  lookup~ : ClientModelLookupSelection? = None,
+) -> Bool {
+  guard occurrences.get(0) is Some(first) &&
+    occurrences
+    .iter()
+    .all(value => client_infer_occurrence_matches(value, first.owner)) else {
+    return false
+  }
+  checked_model_sources_fit_capture(
+    @strategy.graph_program(first.owner.graph),
+    lookup,
+  )
 }
 
 ///|
@@ -360,7 +441,7 @@ pub fn client_infer_occurrence_keyed_source_identity(
   occurrence : ClientInferOccurrence,
 ) -> (String, String)? {
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
-    client_composed_keyed_source_coordinates(occurrence.owner)
+    checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
     is Ok(Some((stage, input, step))) &&
     stage == occurrence.stage &&
     step < occurrence.step else {
@@ -372,7 +453,8 @@ pub fn client_infer_occurrence_keyed_source_identity(
     let subject = @checked.source_execution_subject(original)
     if subject.stage == stage &&
       subject.input == input &&
-      @checked.source_execution_kind(original) is @checked.KeyedRequest(_) {
+      @checked.source_execution_kind(original) is @checked.KeyedRequest(binding) &&
+      @acquisition.keyed_join_step(binding.join) == step {
       let policy = @environment.source_view_data_policy(
         subject.response_policy.authoritative,
       )

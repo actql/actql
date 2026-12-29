@@ -56,7 +56,9 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   })
   guard effect_model_capture_completion(
       source_completed_at,
-      entered_at,
+      self.lookup
+      .bind(@host.client_model_lookup_replayed_at)
+      .unwrap_or(entered_at),
       keyed=self.lookup is Some(_),
     )
     is Some(completed_at) else {
@@ -81,6 +83,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
       read => {
         self.model_read = Some({
           read,
+          completed_at,
           consumer: None,
           scan: None,
           captures: [],
@@ -109,7 +112,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   // The resume driver lends the interval of the first holding. Every
   // remaining holding must attest that same interval before any dispatch.
   guard self.acquisition.restored_queries.all(query => {
-    query.started == started_at && query.completed == completed_at
+    query.started == started_at && query.completed == source_completed_at
   }) else {
     refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
   }
@@ -178,6 +181,23 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
         refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
       }
       held.captures.push(source)
+      if self.lookup is Some(lookup) {
+        guard @host.client_keyed_native_source_evidence(lookup, index)
+          is Some(evidence) &&
+          saved.logical ==
+          @publication.run_evidence_value_json(evidence.logical) &&
+          saved.evidence ==
+          @publication.run_evidence_value_json(evidence.observation) else {
+          refuse_model_effect_input(
+            "LocalOriginalModelSourceEvidenceUnavailable",
+          )
+        }
+        held.identities.push(evidence.identity)
+        held.logicals.push(evidence.logical)
+        held.observations.push(evidence.observation)
+        originals.push(saved.original)
+        continue
+      }
       let identity = self.identify_model_effect_capture(held, source, index)
       held.identities.push(identity)
       let logical = (match saved.original {
@@ -287,9 +307,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
     }
     match self.lookup {
       Some(lookup) => {
-        guard original is WholeEffectInput(_, _) else {
-          refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
-        }
         // The keyed path retains its existing identities and backing.
         let evidence = @host.client_keyed_native_source_evidence(lookup, index).unwrap_or_else(() => {
             refuse_model_effect_input(

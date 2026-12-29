@@ -127,7 +127,12 @@ pub fn issue_single_model_client_effect_acquired_evidence(
     let occurrence = call_scope.plan.occurrence
     let program = @strategy.graph_program(occurrence.owner.graph)
     guard imports is None &&
-      sources.keyed is None &&
+      (match sources.keyed {
+        None => true
+        Some((_, obs, _)) =>
+          client_model_lookup_replayed_at(obs.lookup) is Some(_) &&
+          keyed_lookup_responses_current(obs.lookup)
+      }) &&
       !sources.inputs.is_empty() &&
       saved.result_inputs.is_empty() &&
       call_scope.original_result_inputs.is_empty() &&

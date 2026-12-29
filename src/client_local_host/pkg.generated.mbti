@@ -1666,7 +1666,7 @@ pub fn register_program_replayed_snapshot(ClientProgramPublication, @run_publica
 
 pub fn render_installed_catalog_source_sql(ClientInstalledWholeSourceCapacity, String, String, Int32) -> Result[String, @client_row_source_host.RowHostIssue]
 
-pub fn[I] request_checked_model_tasks_available(ClientRequestPreparation[I], I, (@check_environment.ModelTaskContract, Bool) -> Bool) -> Bool
+pub fn[I] request_checked_model_tasks_available(ClientRequestPreparation[I], I, (@check_environment.ModelTaskContract, Bool) -> Bool, direct_effect_sources_only? : Bool, lookup? : ((String, String, String, String) -> Bool)?) -> Bool
 
 pub fn[I] request_checked_pure_direct_source_count(ClientRequestPreparation[I], I) -> Int64?
 

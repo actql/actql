@@ -199,6 +199,8 @@ pub fn admit_client_local_settings_manifest(Bytes, fund? : ((Int32, Int32, Int32
 
 pub fn admit_client_local_signing_bootstrap_policy(String, String) -> Result[ClientLocalSigningBootstrapPolicy, ClientLocalSigningBootstrapIssueError]
 
+pub fn admit_client_model_lookup_capture(ClientKeyedLookupInput, String, String, ClientRequestIdentity, String, String, Int32, Int32, Int32) -> (String, ClientKeyedNativeCompletion, @run_publication.CapturedEffectDependencyBody, @run_publication.CapturedEffectDependencyBody, Array[ClientLookupOriginalBinding])?
+
 pub fn admit_client_model_review_continuation(@checkpoint_runtime.SealedCheckpoint, Bytes, Int32, (Int32, Int32, Int32) -> Bool, String, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
 
 pub fn admit_client_native_local_runtime(String, String, String, String) -> Result[ClientNativeLocalRuntime, ClientNativeLocalRuntimeIssue]
@@ -1737,6 +1739,8 @@ pub fn client_model_handed_off_read_capacity_available(ClientModelReadScope, Cli
 
 pub fn client_model_input_materialization_matches(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferCallScope, @execution_relation.PreparedInferRows, @execution_relation.CompletedOutput) -> Bool
 
+pub fn client_model_lookup_replayed_at(ClientKeyedLookupInput) -> String?
+
 pub fn client_model_original_origin_field(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?, @run_publication.RunEvidenceValue, String) -> Result[String, ClientModelOriginalOriginIssue]
 
 pub fn client_model_parked_read_capacity_available(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
@@ -1800,6 +1804,8 @@ pub fn client_model_resource_cut_precommit_current(ClientJournalPhysicalRow, (Cl
 pub fn client_model_resource_invalidation_current(@physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin]?
 
 pub fn client_model_resource_park_current(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalResourcePark[ClientModelReadOrigin]?
+
+pub fn client_model_sources_fit_direct_capture(ArrayView[ClientInferOccurrence], lookup? : ((String, String, String, String) -> Bool)?) -> Bool
 
 pub fn client_model_waiting_checkpoint_storage(ClientModelWaitingCheckpointWrite) -> (ClientJournalPhysicalExactRow, Array[ClientJournalPhysicalMutation])
 
@@ -1913,7 +1919,7 @@ pub fn client_preparation_checkpoint_id(ClientSubmissionReferenceRecord) -> Stri
 
 pub fn client_program_model_runtime_available(@program_check.CheckedProgram, Bool) -> Bool
 
-pub fn client_program_model_tasks_available(@program_check.CheckedProgram, (@check_environment.ModelTaskContract) -> Bool) -> Bool
+pub fn client_program_model_tasks_available(@program_check.CheckedProgram, (@check_environment.ModelTaskContract) -> Bool, direct_sources_only? : Bool, lookup? : ((String, String, String, String) -> Bool)?) -> Bool
 
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 
@@ -2608,6 +2614,8 @@ pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_ef
 pub fn emit_client_effect_capture_reference(@encode_core.Writer, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, connector_recovery? : Array[EffectConnectorRecovery], review_projection_cid? : String?) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_client_installed_effect_continuation(@encode_core.Writer, @run_publication.PublicationContract, String, String, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, target? : @canonical_json.CanonicalValue?, requested_stop_cid? : String?) -> Unit raise @encode_core.EncodeFailure
+
+pub fn emit_client_model_lookup_capture(ClientKeyedLookupInput, String, String, @encode_core.Writer) -> Bool raise
 
 pub fn emit_client_run_execution_attempts(@encode_core.Writer, Array[ClientRunExecutionDecision]) -> Unit raise @encode_core.EncodeFailure
 
@@ -3349,7 +3357,7 @@ pub fn prepare_client_keyed_native_left_relation(ClientKeyedLookupInput, ClientR
 
 pub fn prepare_client_keyed_native_raw_response(ClientCompiledRun, @run_publication.PublicationContract, ClientKeyedRequest, @run_publication.PublicationContract, String, String, Int32, String, Int64, @value_admission.ReferenceLimits) -> Result[ClientKeyedNativeRawResponse, ClientKeyedRequestIssue]
 
-pub fn prepare_client_keyed_native_whole_source_evidence(ClientKeyedLookupInput, Int32, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowSourceCapture, ClientRequestIdentity, @run_publication.PublicationContract, String, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
+pub fn prepare_client_keyed_native_source_evidence(ClientKeyedLookupInput, Int32, ClientInferSourceOriginal, ClientLookupSourceOrigin, ClientRequestIdentity, @run_publication.PublicationContract, String, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
 
 pub fn prepare_client_keyed_serialization_inputs(PreparedClientProgram, ClientKeyedLookupInput, @execution_query.CapturedInputSource, @physical_resources.Ledger, @execution_relation.GeneratedSequence) -> Result[(@execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead), ClientKeyedRequestIssue]
 
@@ -3366,6 +3374,8 @@ pub fn prepare_client_local_node_captured_task_first_write_materials(ClientCaptu
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 
 pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
+
+pub fn prepare_client_model_lookup_reconstruction(ClientKeyedLookupInput, String, String, ClientRequestIdentity, String, String, @execution_relation.RetainedRowDecodeLimits, () -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[ClientLookupReconstruction, ClientKeyedRequestIssue]
 
 pub fn prepare_client_model_provider_originals(String, String, String, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
 
@@ -3894,6 +3904,8 @@ pub fn restore_client_effect_run_target_selections(ClientEffectRunMaterials) -> 
 pub fn restore_client_infer_call_scope(ClientInferSavedCallScope, @execution_relation.CompletedOutput, @execution_relation.CompletedRelationExportReceipt, sources? : ClientInferComposedSources?, result_inputs? : Array[ClientInferResultArtifactInput]) -> Result[ClientInferCallScope, ClientInferCallScopeIssue]
 
 pub fn restore_client_invocation_source_evidence(String, Int32, Int32, Int32, (Int64) -> Bool raise?) -> @run_publication.RunEvidenceValue? raise?
+
+pub fn restore_client_model_lookup_capture(ClientLookupReconstruction, Array[ClientLookupOriginalPage], @execution_relation.RetainedRowDecodeLimits, @value_admission.ReferenceIssuer, () -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn restore_client_native_local_historical_scalar_runtime_pair_metadata(Bytes, ClientNativeLocalRuntime, ClientNativeLocalRuntime) -> Result[ClientNativeLocalScalarRuntimePair, ClientNativeLocalScalarRuntimePairIssue]
 
@@ -7260,6 +7272,30 @@ pub enum ClientLogicalTaskBoundaryProjection {
   NotProjected(ClientLogicalBoundaryUnavailable)
 }
 
+pub struct ClientLookupOriginalBinding {
+  slot : String
+  raw_retention : @run_publication.PublicationContract
+  // private fields
+}
+pub fn ClientLookupOriginalBinding::matches(Self, Bytes, Bytes) -> Bool
+pub fn ClientLookupOriginalBinding::read_page(Self, Bytes, Bytes, @run_publication.PublicationContract, Int32, String, String, Int32, Int32, Int32) -> ClientLookupOriginalPage?
+
+pub struct ClientLookupOriginalPage {
+  // private fields
+}
+
+pub struct ClientLookupReconstruction {
+  done : ClientKeyedNativeCompletion
+  bindings : Array[ClientLookupOriginalBinding]
+  // private fields
+}
+
+pub(all) enum ClientLookupSourceOrigin {
+  LiveWhole(@client_row_source_host.RowSourceCapture, @client_row_source_host.RowInputAcquisition)
+  LiveQuery(@client_row_source_host.RowSourceCapture, @client_row_source_host.RowAcquisition)
+  SavedInput(@client_row_source_host.RowCapturedInput, String, String, String)
+}
+
 pub(all) enum ClientManifestReadIssue {
   InvalidManifestReadGrant
   InvalidManifestReadAttempt
@@ -7913,6 +7949,7 @@ pub struct ClientProjectLocalFileCatalog {
   version_cid : String
   // private fields
 }
+pub fn ClientProjectLocalFileCatalog::bind_content_profile(Self, (Int64) -> Bool) -> Self?
 pub fn ClientProjectLocalFileCatalog::csv_transport(Self, String, ClientProjectLocalCsvSourceLimits) -> @client_row_source_host.LocalCsvPageTransport?
 pub fn ClientProjectLocalFileCatalog::directory(Self) -> String
 pub fn ClientProjectLocalFileCatalog::select_store_target(Self, @execution_authorization.AdmittedAccountConfiguration, String, String, String) -> ClientProjectLocalFileStoreTarget?
@@ -10225,6 +10262,8 @@ pub type ClientModelCurrentStateComparison = @physical_resources.OriginalCurrent
 pub type ClientModelCurrentStateMatch = @physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin]
 
 pub type ClientModelCurrentStateWrite = @physical_resources.OriginalCurrentStateWrite[ClientModelReadOrigin]
+
+pub type ClientModelLookupSelection = (String, String, String, String) -> Bool
 
 pub type ClientModelResourceInvalidationRequest = @physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin]
 

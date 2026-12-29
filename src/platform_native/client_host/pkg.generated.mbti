@@ -382,7 +382,7 @@ pub fn native_local_effect_import_workspace(@execution_relation.ExecutionCapacit
 
 pub fn native_local_effect_invocation_metadata_capacity() -> @execution_relation.ExecutionCapacity?
 
-pub fn native_local_effect_keyed_model_profile(@run_publication_host.ClientInferOccurrence, Array[LocalProjectMockFileSource]?) -> Result[@actql/actql/run_publication.PublicationContract?, NativeLocalFileEffectModelPlanIssue]
+pub fn native_local_effect_keyed_model_profile(@run_publication_host.ClientInferOccurrence, NativeLocalListingOrigins) -> Result[@actql/actql/run_publication.PublicationContract?, NativeLocalFileEffectModelPlanIssue]
 
 pub fn native_local_effect_lookup_emit_workspace(Int32, Int32, Int32, Bool) -> @execution_relation.ExecutionCapacity?
 
@@ -420,7 +420,7 @@ pub fn native_local_effect_write_value_refusal(String, String, String) -> Native
 
 pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit, registered? : Array[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])], linked? : Array[(@client_row_source_host.RowDeclaration, Array[String])], observe_linked_mapping? : ((Int32, String, String) -> Unit)?, observe_registered_command? : ((String, String) -> Bool)?) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
-pub fn native_local_file_effect_model_occurrences(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, file_keyed? : Bool) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalFileEffectModelPlanIssue]
+pub fn native_local_file_effect_model_occurrences(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, listings~ : NativeLocalListingOrigins) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalFileEffectModelPlanIssue]
 
 pub fn native_local_file_effect_update_aliases(Array[LocalProjectMockWriteInstallation], ((LocalProjectMockSourceDeclaration, String) -> Bool)?) -> Array[@json.Json]
 
@@ -578,7 +578,7 @@ pub fn prepare_native_local_existing_adoption_capture(NativeLocalExistingAdoptio
 
 pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(NativeLocalExistingAdoptionInput, @signature.Library, Int32, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], model_configurations? : Array[NativeLocalModelConfigurationSelection]?, effect_http? : Array[NativeLocalHttpEffectFiles]?, model_authorization? : NativeLocalModelAuthorizationOriginal?, source_originals? : NativeLocalInstalledSources?, environment_file? : String?, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue]
 
-pub fn[I, E] prepare_native_local_file_effect_mock_models(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, Array[LocalProjectMockFileSource]?, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, (@run_publication_host.ClientInferOccurrence) -> Result[(@check_environment.ModelExecutionContract, NativeLocalEffectModelProvider), E], (() -> Result[Unit, E]) -> Result[Unit, E], (NativeLocalFileEffectModelPlanIssue) -> E) -> Result[Array[NativeLocalEffectModelInput], E]
+pub fn[I, E] prepare_native_local_file_effect_mock_models(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, NativeLocalListingOrigins, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, (@run_publication_host.ClientInferOccurrence) -> Result[(@check_environment.ModelExecutionContract, NativeLocalEffectModelProvider), E], (() -> Result[Unit, E]) -> Result[Unit, E], (NativeLocalFileEffectModelPlanIssue) -> E) -> Result[Array[NativeLocalEffectModelInput], E]
 
 pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], values_create~ : Bool, native_keyed_import? : @actql/actql/run_publication.PublicationContract?) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
 
@@ -2360,6 +2360,7 @@ pub(all) enum NativeLocalEffectModelProvider {
 
 pub(all) struct NativeLocalEffectModelRead {
   read : @run_publication_host.ClientModelReadPreparation
+  completed_at : String
   mut consumer : @run_publication_host.ClientModelReadConsumer?
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
   captures : Array[@execution_query.CapturedInputSource]
@@ -2812,6 +2813,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut resumed_model : (@run_publication_host.ClientModelResumePreparationOriginal, NativeEffectModelResume)?
   mut scopes : Array[@run_publication_host.ClientModelReadScope]?
   mut prefix : @client_local_host.ClientOriginalComposedKeyedPrefix?
+  mut lookup_physical : (String, String)?
   mut lookup : @run_publication_host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
@@ -2926,6 +2928,7 @@ pub fn NativeLocalFileRun::finish_model_terminal(Self) -> Result[Unit, NativeLoc
 pub async fn NativeLocalFileRun::finish_placed_transfer_cleanup(Self) -> Bool noraise
 pub fn NativeLocalFileRun::has_project_source_inputs(Self) -> Bool
 pub fn NativeLocalFileRun::has_work(Self) -> Bool
+pub fn NativeLocalFileRun::model_listing_origins(Self, Array[LocalProjectMockFileSource]?) -> NativeLocalListingOrigins
 pub fn NativeLocalFileRun::model_recovery(Self) -> NativeRecoveredWholeModelFiles?
 pub fn NativeLocalFileRun::model_request_readers(Self, NativeLocalModelSource?, NativeLocalInstalledSources?, NativeLocalJournalCapture, cooperative? : ((String) -> (async (String, Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, async (async (@host.NativeSourceStatement, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise) -> Bool noraise, () -> Bool, @host.CooperativeSourceAccounting) -> @host.CooperativeSourceSettlement[@host.CooperativeSourceTransportFailure] noraise))?) -> Result[NativeLocalRequestSourceReaders?, NativeLocalAdoptionIssue]
 pub fn NativeLocalFileRun::new() -> Self
@@ -3482,7 +3485,7 @@ pub fn[T] NativeLocalJournalCapture::outside_original_read(Self, () -> T) -> Res
 pub fn NativeLocalJournalCapture::prepare_approved_model_resume_in_original_read(Self, NativeLocalCheckpointSelection, String, String, String, @publication_store.Store, @run_publication_host.ClientCompiledRun, @checkpoint_runtime.ResumeBinding, FixedArray[@run_publication_host.ClientModelProviderSelection], String, Int64, () -> String, (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue], (Int64) -> Result[Unit, NativeClientRunJournalIssue], configured_reviewer? : (String, () -> Bytes?)?) -> Result[NativePreparedModelResume, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_current_project_file_environment_in_original_read(Self, @program_check.CheckEnvironment, String) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 pub fn NativeLocalJournalCapture::prepare_declared_file_sources(Self, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
-pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(Self, NativeLocalPackagedRuntime, ArrayView[LocalModelHttpInstallationSettings], @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, (() -> Result[Unit, E]) -> Result[Unit, E], (NativeLocalFileEffectModelPlanIssue) -> E, registered? : NativeRegisteredEffectPlan?, diagnostic_ceiling? : Int32?) -> Result[Array[NativeLocalEffectModelInput], E]
+pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(Self, NativeLocalPackagedRuntime, ArrayView[LocalModelHttpInstallationSettings], @run_publication_host.PreparedClientEffectComputation, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, (() -> Result[Unit, E]) -> Result[Unit, E], (NativeLocalFileEffectModelPlanIssue) -> E, registered? : NativeRegisteredEffectPlan?, listings~ : NativeLocalListingOrigins, diagnostic_ceiling? : Int32?) -> Result[Array[NativeLocalEffectModelInput], E]
 pub fn NativeLocalJournalCapture::prepare_file_installation_ports(Self, LocalProjectMockSourceDeclaration, String, include_listings~ : Bool, effect_runtime_cid? : String?, current? : () -> Bool) -> Result[(LocalProjectMockFileSource?, Array[LocalProjectMockWriteInstallation]), NativeLocalFileWriteInstallationIssue]
 pub fn NativeLocalJournalCapture::prepare_file_site_installation(Self, (String) -> String?) -> Result[NativeLocalFileSiteInstallation?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_local_compiled_run_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double, target_recovery? : NativeLocalTargetReadRecovery?) -> Result[NativeLocalCompiledRunPreparation, NativeLocalAdoptionIssue]
@@ -3627,6 +3630,10 @@ pub struct NativeLocalLinkedEffectSource {
   // private fields
 }
 
+pub struct NativeLocalListingOrigins {
+  // private fields
+}
+
 pub(all) enum NativeLocalManagedFileSources {
   Query(Array[NativeRelationFileQuerySource])
   WholeSet(Array[NativeRelationFileWholeSource])
@@ -3766,7 +3773,7 @@ pub struct NativeLocalModelRegistrations {
 }
 pub fn NativeLocalModelRegistrations::effect_route(Self, Int32?) -> Result[NativeLocalModelRoute?, NativeLocalEffectCompilationIssue]
 pub fn NativeLocalModelRegistrations::select(Self, @client_local_host.ClientRequestComputationKind) -> NativeLocalModelRoute
-pub fn NativeLocalModelRegistrations::static_settings(Self, runtime~ : NativeLocalPackagedRuntime?, mock~ : (@check_environment.ModelTaskContract) -> @check_environment.ModelExecutionContract?, listings~ : Array[LocalProjectMockFileSource]?, registered~ : ((String) -> String?)?, portable~ : (() -> Array[NativeModelHttpConfiguration]?)?) -> NativeStaticModelSettings
+pub fn NativeLocalModelRegistrations::static_settings(Self, runtime~ : NativeLocalPackagedRuntime?, mock~ : (@check_environment.ModelTaskContract) -> @check_environment.ModelExecutionContract?, listings~ : NativeLocalListingOrigins, registered~ : ((String) -> String?)?, portable~ : (() -> Array[NativeModelHttpConfiguration]?)?) -> NativeStaticModelSettings
 
 #derive(Eq, @debug.Debug)
 pub enum NativeLocalModelRoute {

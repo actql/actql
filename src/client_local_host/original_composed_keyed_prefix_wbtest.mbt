@@ -98,6 +98,7 @@ fn original_composed_keyed_consumer(
   source_metadata_wire_bytes~ : Int32 = 16777216,
   installed_page_identity~ : Bool = false,
   declared_dependency_closure~ : Bool = false,
+  restart~ : Array[(String, Bytes, Bytes, Array[(String, String, String)])]? = None,
   borrowed_source_cleanup~ : Bool = false,
   borrowed_source_failure~ : Bool = false,
   native_activation~ : Bool = false,
@@ -2680,7 +2681,14 @@ fn original_composed_keyed_consumer(
         )
       }
     }
-    if declared_activation_record {
+    if restart is Some([_]) {
+      @publication_host.start_client_keyed_lookup_request_plan(
+        lookup,
+        native_read_profile=@publication_host.client_infer_plan_native_keyed_read_profile(
+          model.graph,
+        ),
+      ).unwrap()
+    } else if declared_activation_record {
       @publication_host.start_client_keyed_declared_file_request_plan(
         lookup, activation_at, 0L, "declared-file-component-issuer",
       ).unwrap()
@@ -2693,6 +2701,44 @@ fn original_composed_keyed_consumer(
         },
       ).unwrap()
     }
+  }
+  fn dependency_originals() -> Array[(String, String, String)] raise {
+    let done = @publication_host.client_keyed_lookup_native_completion(lookup).unwrap()
+    let dependencies = match
+      @publication_host.client_keyed_lookup_native_dependency_bodies(
+        lookup,
+        done.retention,
+        {
+          max_entries: 4096,
+          max_total_bytes: 16777216,
+          max_depth: 64,
+          max_references: 65536,
+        },
+        10000,
+        100,
+        physical_source=Some(
+          @row_source_host.row_declaration_file_read_physical_source(
+            declaration,
+            native_profile.unwrap().1,
+          ).unwrap(),
+        ),
+      ) {
+      Ok(value) => value
+      Err(ForeignInput) => fail("foreign lookup original")
+      Err(Static(_)) => fail("lookup static dependency")
+      Err(ConstructionRefused) => fail("lookup dependency construction")
+      Err(Dependency(InvalidBody)) => fail("lookup invalid dependency body")
+      Err(Dependency(_)) => fail("lookup dependency bounds")
+      Err(ForeignExport) => fail("lookup foreign export")
+    }
+    assert_true(!dependencies.is_empty())
+    dependencies.map(body => {
+      (
+        @publication.captured_effect_dependency_body_kind(body),
+        @publication.captured_effect_dependency_body_cid(body),
+        @publication.captured_effect_dependency_body_json(body),
+      )
+    })
   }
   let preparation = @publication_host.start_client_keyed_lookup_request(
     lookup, 0,
@@ -2751,6 +2797,143 @@ fn original_composed_keyed_consumer(
         lookup, 16384, 1024, 20,
       ).unwrap()
       |> ignore
+    }
+    if restart is Some([(wire, activation, page, expected)]) {
+      let before = @resources.ledger_usage(ledger)
+      let limits : @execution.RetainedRowDecodeLimits = {
+        max_bytes: 16777216,
+        max_nodes: 10000,
+        max_depth: 100,
+        max_text_bytes: 16777216,
+      }
+      let current = Ref(true)
+      let fund = (_, _, _) => true
+      // An identical page and activation cannot be transplanted to another
+      // checked occurrence, even when the declaration and Run are unchanged.
+      for field in ["stage", "source_input", "step", "task"] {
+        let key = "\"" + field + "\":\""
+        let foreign = wire.replace(old=key, new=key + "9")
+        assert_true(foreign != wire)
+        assert_true(
+          @publication_host.prepare_client_model_lookup_reconstruction(
+            lookup,
+            "run/0",
+            foreign,
+            original_request,
+            activation_at,
+            activation_at,
+            limits,
+            () => current.val,
+            fund,
+          )
+          is Err(_),
+        )
+      }
+      let prepared = @publication_host.prepare_client_model_lookup_reconstruction(
+        lookup,
+        "run/0",
+        wire,
+        original_request,
+        activation_at,
+        activation_at,
+        limits,
+        () => current.val,
+        fund,
+      ).unwrap()
+      let binding = prepared.bindings[0]
+      let saved = binding
+        .read_page(
+          activation,
+          page,
+          prepared.done.receipt,
+          0,
+          @publication.publication_contract_identity(model.definition),
+          @publication_host.client_request_scope_cid(original_request),
+          16777216,
+          10000,
+          100,
+        )
+        .unwrap()
+      assert_true(
+        @publication_host.restore_client_model_lookup_capture(
+          prepared,
+          [],
+          limits,
+          issuer,
+          () => current.val,
+          fund,
+        )
+        is Err(_),
+      )
+      current.val = false
+      assert_true(
+        @publication_host.restore_client_model_lookup_capture(
+          prepared,
+          [saved],
+          limits,
+          issuer,
+          () => current.val,
+          fund,
+        )
+        is Err(_),
+      )
+      current.val = true
+      match
+        @publication_host.restore_client_model_lookup_capture(
+          prepared,
+          [saved],
+          limits,
+          issuer,
+          () => current.val,
+          fund,
+        ) {
+        Err(@publication_host.Assembly(reason)) => fail(reason)
+        Err(_) => fail("original lookup replay")
+        Ok(_) => ()
+      }
+      assert_eq(
+        @publication_host.client_model_lookup_replayed_at(lookup),
+        Some(activation_at),
+      )
+      let replay = dependency_originals()
+      assert_eq(replay.length(), expected.length())
+      for index, original in expected {
+        assert_true(replay[index] == original)
+      }
+      let replayed = @publication_host.finish_client_keyed_lookup_input(lookup).unwrap()
+      assert_true(@execution.supplied_relation_read_available(replayed))
+      current.val = false
+      assert_false(@execution.supplied_relation_read_available(replayed))
+      let after = @resources.ledger_usage(ledger)
+      assert_eq(before.attempts, after.attempts)
+      assert_eq(before.transferred_bytes, after.transferred_bytes)
+      assert_true(
+        @publication_host.cleanup_client_keyed_lookup_input(lookup, 10000).unwrap(),
+      )
+      assert_true(cleanup_client_serialization_prefix(original.prefix).unwrap())
+      for run in runs {
+        @row_source_host.close_accounted_row_run(run).unwrap()
+      }
+      if managed is Some((owner, _)) {
+        quiesce_installed_managed_run(owner).unwrap()
+      }
+      assert_true(
+        @publication_host.finish_client_model_read_scope(
+          scope,
+          model.compiled,
+          model.definition,
+          model.graph,
+          true,
+        ).unwrap(),
+      )
+      if managed is Some((owner, _)) {
+        retire_installed_managed_run(owner).unwrap()
+      }
+      let usage = @resources.ledger_usage(ledger)
+      assert_eq(usage.held_bytes, 0L)
+      assert_eq(usage.reserved_retention_bytes, 0L)
+      assert_eq(usage.reserved_execution_bytes, 0L)
+      return
     }
     if native_profile is Some((_, profile)) {
       let transport = @publication_host.client_keyed_lookup_native_transport(
@@ -2825,6 +3008,8 @@ fn original_composed_keyed_consumer(
     ),
     Some(1),
   )
+  let mut original_activation = b""
+  let mut original_page = b""
   let request_value = @publication_host.client_keyed_request_value(
     request, keyed,
   ).unwrap()
@@ -2916,6 +3101,17 @@ fn original_composed_keyed_consumer(
         ),
       )
       assert_false(wire.contains("actql-native-lookup-activation-original"))
+    }
+    if declared_dependency_closure {
+      original_activation = @utf8.encode(
+        @publication_host.encode_client_lookup_activation_original(
+          activation,
+          @publication_host.client_request_scope_cid(original_request),
+          @publication.publication_contract_identity(model.definition),
+          16777216,
+          NativeJournal,
+        ),
+      )
     }
     assert_eq((activation.batch_index, activation.batch_count), (0, 1))
     assert_true(
@@ -3165,6 +3361,17 @@ fn original_composed_keyed_consumer(
         )
       Err(_) => fail("original installed page must prepare before assembly")
     }
+    if declared_dependency_closure {
+      original_page = @utf8.encode(
+        @publication_host.encode_client_lookup_page_original(
+          page,
+          @publication_host.client_request_scope_cid(original_request),
+          @publication.publication_contract_identity(model.definition),
+          16777216,
+          NativeJournal,
+        ),
+      )
+    }
     let record = @publication_host.prepare_client_keyed_declared_file_page_record(
       page,
       request,
@@ -3370,6 +3577,72 @@ fn original_composed_keyed_consumer(
   if declared_dependency_closure {
     assert_true(
       @publication_host.client_keyed_lookup_native_completion(lookup) is Some(_),
+    )
+    let limit = @publication.SourceCapture.limit()
+    let writer = @encode.writer(limit, 128, 3)
+    assert_true(
+      @publication_host.emit_client_model_lookup_capture(
+        lookup, "run/0", activation_at, writer,
+      ),
+    )
+    let wire = @encode.finish(writer)
+    if restart is Some(saved) {
+      saved.push(
+        (wire, original_activation, original_page, dependency_originals()),
+      )
+    }
+    let restore = (text, binding, at, now) => {
+      @publication_host.admit_client_model_lookup_capture(
+        lookup, binding, text, original_request, at, now, limit, 10000, 100,
+      )
+    }
+    let (clock, read, _, _, pages) = restore(
+      wire, "run/0", activation_at, activation_at,
+    ).unwrap()
+    assert_eq(clock, activation_at)
+    assert_true(!pages.is_empty())
+    let run_cid = @publication.publication_contract_identity(model.definition)
+    let same = (before, after, ordinal, run) => {
+      pages[0].read_page(
+        before,
+        after,
+        read.receipt,
+        ordinal,
+        run,
+        @publication_host.client_request_scope_cid(original_request),
+        limit,
+        10000,
+        100,
+      )
+    }
+    assert_true(same(original_activation, original_page, 0, run_cid) is Some(_))
+    assert_true(same(b"", original_page, 0, run_cid) is None)
+    assert_true(same(original_activation, b"", 0, run_cid) is None)
+    assert_true(same(original_activation, original_page, 1, run_cid) is None)
+    assert_true(same(original_activation, original_page, 0, "another") is None)
+    let done = @publication_host.client_keyed_lookup_native_completion(lookup).unwrap()
+    assert_eq(
+      @publication.publication_contract_identity(read.evidence),
+      @publication.publication_contract_identity(done.evidence),
+    )
+    assert_eq(
+      @publication.publication_contract_identity(read.receipt),
+      @publication.publication_contract_identity(done.receipt),
+    )
+    assert_true(restore(wire, "run/1", activation_at, activation_at) is None)
+    assert_true(
+      restore(wire, "run/0", activation_at, "9999-12-31T23:59:59.999Z") is None,
+    )
+    assert_true(
+      restore(wire, "run/0", "2026-11-06T00:00:00.000Z", activation_at) is None,
+    )
+    let changed = wire.replace_all(
+      old="raw_response_artifact_cid",
+      new="missing_response_artifact_cid",
+    )
+    assert_true(
+      changed != wire &&
+      restore(changed, "run/0", activation_at, activation_at) is None,
     )
   }
 
@@ -5074,17 +5347,22 @@ test "declared-file raw Store backing and original page record precede assembly 
 
 ///|
 test "declared-file completed lookup retains its full original dependency closure before Model" {
-  original_composed_keyed_consumer(
-    whole=true,
-    captured_source_metadata=true,
-    pre_dispatch_plan=true,
-    native_transport=true,
-    native_activation=true,
-    declared_activation_record=true,
-    source_identity_bodies=true,
-    declared_raw_page=true,
-    declared_dependency_closure=true,
-  )
+  let restart = []
+  for _ in 0..<2 {
+    original_composed_keyed_consumer(
+      restart=Some(restart),
+      whole=true,
+      captured_source_metadata=true,
+      pre_dispatch_plan=true,
+      native_transport=true,
+      native_activation=true,
+      declared_activation_record=true,
+      source_identity_bodies=true,
+      declared_raw_page=true,
+      declared_dependency_closure=true,
+    )
+    assert_eq(restart.length(), 1)
+  }
 }
 
 ///|
@@ -5151,22 +5429,27 @@ test "installed declared page identity retains its original selected wire geomet
 
 ///|
 test "installed noncanonical Source Request completes the owned keyed dependency closure before Model" {
-  original_composed_keyed_consumer(
-    whole=true,
-    captured_source_metadata=true,
-    pre_dispatch_plan=true,
-    native_transport=true,
-    native_activation=true,
-    declared_activation_record=true,
-    installed_capture_plan_finish=true,
-    declared_raw_page=true,
-    source_identity_bodies=true,
-    installed_page_identity=true,
-    identity_wire_nodes=Some((1000000, 1000003)),
-    declared_dependency_closure=true,
-    canonical_source_request=true,
-    source_metadata_wire_bytes=1000000,
-  )
+  let restart = []
+  for _ in 0..<2 {
+    original_composed_keyed_consumer(
+      restart=Some(restart),
+      whole=true,
+      captured_source_metadata=true,
+      pre_dispatch_plan=true,
+      native_transport=true,
+      native_activation=true,
+      declared_activation_record=true,
+      installed_capture_plan_finish=true,
+      declared_raw_page=true,
+      source_identity_bodies=true,
+      installed_page_identity=true,
+      identity_wire_nodes=Some((1000000, 1000003)),
+      declared_dependency_closure=true,
+      canonical_source_request=true,
+      source_metadata_wire_bytes=1000000,
+    )
+    assert_eq(restart.length(), 1)
+  }
 }
 
 ///|

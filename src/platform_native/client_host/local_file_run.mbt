@@ -355,13 +355,20 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   })
   let file = if file is Some(open_directory) {
     let result = if static_request && selected is Some(selection) {
-      journal.prepare_selected_project_file_check(
-        selection,
-        base,
-        principal,
-        installed,
-        visibility=https_visibility,
+      journal
+      .prepare_selected_project_files(
+        selection, base, principal, installed, https_visibility,
       )
+      .map(prepared => {
+        prepared.map(project => {
+          self.recovered_project_listings = Some({
+            selection: selection.selection_cid,
+            catalogs: project.catalogs,
+          })
+          let check = project.check
+          (check.environment, check.prepared, check.publication)
+        })
+      })
     } else {
       self.prepare_project_directory(
         journal,

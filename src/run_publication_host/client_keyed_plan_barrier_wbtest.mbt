@@ -166,6 +166,7 @@ fn client_keyed_plan_test_inputs(
   declared~ : Bool = false,
   imported_left~ : Bool = false,
   joined_producer~ : Bool = false,
+  inline_listing~ : Bool = false,
 ) -> (
   ClientInferOccurrence,
   ClientKeyedAcquisition,
@@ -177,6 +178,20 @@ fn client_keyed_plan_test_inputs(
   )
   let document =
     #|{"version":"actql/0.1","id":"keyed-first-plan","stages":[{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","filter":"id <> ''"},{"select":["id","text","mime","version"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","text","mime","version"]}}},{"id":"main","inputs":{"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}},"left_rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"from":"left_rows","filter":"id <> ''","as":"left"},{"from":"left","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let document = if inline_listing {
+    guard @json.parse(document) is Object(fields) &&
+      fields["stages"] is Array([Object(first), Object(main)]) &&
+      first["inputs"] is Object(original) &&
+      main["inputs"] is Object(inputs) &&
+      original.get("files") is Some(files) else {
+      fail("original listing input")
+    }
+    inputs["left_rows"] = files
+    fields["stages"] = Json::array([Json::object(main)])
+    Json::object(fields).stringify()
+  } else {
+    document
+  }
   let document = if joined_producer {
     guard @json.parse(document) is Object(fields) &&
       fields["stages"] is Array(stages) &&
@@ -601,5 +616,94 @@ test "joined keyed Result graph refuses foreign owner and invalid original Model
       infer=Some(component),
     )
     is Err(UnsupportedGraph),
+  )
+}
+
+///|
+test "direct waiting inventory refuses keyed inputs before any physical read" {
+  for imported in [false, true] {
+    let (keyed, _, _) = client_keyed_plan_test_inputs(imported_left=imported)
+    let program = @strategy.graph_program(keyed.owner.graph)
+    let selectors = Ref(0)
+    let available = _ => {
+      selectors.val += 1
+      true
+    }
+    assert_false(
+      client_program_model_tasks_available(
+        program,
+        available,
+        direct_sources_only=true,
+      ),
+    )
+    assert_eq(selectors.val, 0)
+    assert_true(client_program_model_tasks_available(program, available))
+    assert_eq(selectors.val, 1)
+    assert_false(client_model_sources_fit_direct_capture([keyed][:]))
+  }
+}
+
+///|
+test "Check and waiting Plan match listing and LOOKUP originals across result imports" {
+  for imported in [false, true] {
+    let (keyed, _, _) = client_keyed_plan_test_inputs(inline_listing=!imported)
+    let program = @strategy.graph_program(keyed.owner.graph)
+    let pair = Ref(None)
+    let check : ClientModelLookupSelection = (a, b, c, d) => {
+      pair.val = Some((a, b, c, d))
+      true
+    }
+    assert_eq(
+      client_program_model_tasks_available(
+        program,
+        _ => true,
+        direct_sources_only=true,
+        lookup=Some(check),
+      ),
+      true,
+    )
+    let selected : ClientModelLookupSelection = (a, b, c, d) => {
+      pair.val == Some((a, b, c, d))
+    }
+    assert_eq(
+      client_model_sources_fit_direct_capture([keyed][:], lookup=Some(selected)),
+      true,
+    )
+    let (listing, l, content, r) = pair.val.unwrap()
+    assert_true(listing != content && l != r)
+    pair.val = Some((listing, l, content, l))
+    assert_false(
+      client_model_sources_fit_direct_capture([keyed][:], lookup=Some(selected)),
+    )
+    assert_false(
+      client_program_model_tasks_available(
+        program,
+        _ => true,
+        direct_sources_only=true,
+        lookup=Some(selected),
+      ),
+    )
+  }
+}
+
+///|
+test "a later INFER importing the result borrows no second lookup" {
+  let (consumer, lookup, _) = client_keyed_plan_test_inputs(plural=true)
+  let occurrences = prepared_client_composed_infer_occurrences(consumer.owner).unwrap()
+  let (stage, task, step) = client_keyed_acquisition_coordinates(lookup).unwrap()
+  assert_eq(consumer.stage, stage)
+  assert_eq(consumer.task, task)
+  assert_true(step < consumer.step)
+  assert_true(
+    client_infer_occurrence_keyed_source_identity(occurrences[0]) is Some(_),
+  )
+  assert_true(
+    client_infer_occurrence_keyed_source_identity(occurrences[1]) is None,
+  )
+  assert_true(
+    client_model_sources_fit_direct_capture(
+      occurrences[:],
+      lookup=Some((_, _, _, _) => true),
+    ),
   )
 }

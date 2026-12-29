@@ -4885,7 +4885,9 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
   @local_host.prepare_native_local_file_effect_mock_models(
     prepared,
     None,
-    self.file_sources,
+    @local_host.NativeLocalFileRun::new().model_listing_origins(
+      self.file_sources,
+    ),
     parent,
     input,
     contracts,

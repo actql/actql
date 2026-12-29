@@ -545,3 +545,39 @@ pub fn append_completed_output_import_wire(
     }
   }
 }
+
+///|
+/// Decode against the receiving input's own schema and cumulative budget.
+/// No completed producer or physical acquisition is issued by this step.
+pub fn append_retained_input_row(
+  input : AdmittedInput,
+  row : @decode.Cursor,
+  limits : RetainedRowDecodeLimits,
+  issuer : @admitted.ReferenceIssuer,
+) -> Result[Unit, AdmittedOutputWireIssue] {
+  let buffer = input.buffer
+  guard buffer.open && !buffer.reading else {
+    return Err(Admission(ClosedCapture))
+  }
+  let cells = match
+    decode_retained_presence_cells_at(
+      buffer.schema,
+      row,
+      limits,
+      reference_issuer=issuer,
+    ) {
+    Err(issue) => return Err(Wire(issue))
+    Ok(value) => value
+  }
+  if @schema.all_fields_required(buffer.schema) {
+    return append_admitted_input(input, cells.map(c => c.unwrap())).map_err(e => {
+      Admission(e)
+    })
+  }
+  let admitted = match
+    admit_relation_row(buffer.schema, cells, buffer.budget.limits) {
+    Ok(value) => value
+    Err(e) => return Err(Wire(Presence(e)))
+  }
+  append_admitted_input_presence(input, admitted).map_err(e => Admission(e))
+}

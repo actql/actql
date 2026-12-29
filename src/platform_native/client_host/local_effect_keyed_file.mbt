@@ -19,47 +19,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_keyed_file_in_original_r
   let site = selected.site
   let limits = site.limits.page
   let request = self.first.request
-  guard self.lookup is None &&
-    !self.acquisition.captured_inputs.is_empty() &&
-    journal.opening is JournalAcquired(host) else {
+  guard self.lookup is None && !self.acquisition.captured_inputs.is_empty() else {
     raise unavailable
   }
-  let (principal, connection) = policy.subjects()
-  let publisher = match
-    host.bind_original_run_publisher(
-      operation,
-      principal,
-      connection,
-      request,
-      self.first.definition,
-      policy.run_installation_name(),
-      store,
-      sdk_policy=policy.sdk_publication_store().map(_ => policy),
-    ) {
-    Ok(original) => original
-    Err(issue) => raise FileEffectPublisherUnavailable(issue)
-  }
-  let exact = {
-    ..access,
-    source: RegisteredEffectKeyedSource({
-      resource: site.resource,
-      authority: site.authority,
-    }),
-  }
-  let stopped = Ref(false)
-  let (current, with_response_read) = exact.keyed_response_read_scope(
+  let { publisher, stopped, current, with_response_read, http, } = self.open_original_keyed_site(
+    site,
     journal,
+    operation,
+    policy,
+    store,
     start,
-    owner_current=() => !stopped.val && (ports.owner_current)(),
+    access,
+    ports.owner_current,
   )
-  guard start.effect_work_start() is Some(work_start) else {
-    raise NativeLocalDirectFileEffectIssue::Unavailable
-  }
-  let http = exact
-    .source_read_scope(grant => {
-      self.acquisition.returned_source_credentials.push(grant)
-    })
-    .values_http_access(work_start, current)
   let yield_turn = async fn() noraise {
     @async.sleep(0)
     current()
@@ -498,4 +470,70 @@ fn NativeLocalFileEffectWork::issue_keyed_file_source_evidence(
     held
   })
   .map_err(issue => Invocation(issue))
+}
+
+///|
+priv struct NativeOriginalKeyedSite {
+  publisher : NativeLocalPublisherBinding
+  stopped : Ref[Bool]
+  current : () -> Bool
+  with_response_read : (() -> Unit) -> Bool
+  http : NativeLocalHttpSourceAccess
+}
+
+///|
+/// Both consumers borrow the original start, publisher and current Read.
+/// No recovery Work can obtain these I/O ports from a saved response.
+fn NativeLocalFileEffectWork::open_original_keyed_site(
+  self : Self,
+  site : NativeLocalSiteKeyedPlan,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  policy : NativeLocalRunPolicyBinding,
+  store : @publication_store.Store,
+  start : NativeClientWorkFirstStart,
+  access : NativeLocalRelationOriginalAccess,
+  owner_current : () -> Bool,
+) -> NativeOriginalKeyedSite raise Error {
+  let request = self.first.request
+  guard journal.opening is JournalAcquired(host) else {
+    raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+  }
+  let (principal, connection) = policy.subjects()
+  let publisher = match
+    host.bind_original_run_publisher(
+      operation,
+      principal,
+      connection,
+      request,
+      self.first.definition,
+      policy.run_installation_name(),
+      store,
+      sdk_policy=policy.sdk_publication_store().map(_ => policy),
+    ) {
+    Ok(original) => original
+    Err(issue) => raise FileEffectPublisherUnavailable(issue)
+  }
+  let exact = {
+    ..access,
+    source: RegisteredEffectKeyedSource({
+      resource: site.resource,
+      authority: site.authority,
+    }),
+  }
+  let stopped = Ref(false)
+  let (current, with_response_read) = exact.keyed_response_read_scope(
+    journal,
+    start,
+    owner_current=() => !stopped.val && owner_current(),
+  )
+  guard start.effect_work_start() is Some(work_start) else {
+    raise NativeLocalDirectFileEffectIssue::Unavailable
+  }
+  let http = exact
+    .source_read_scope(grant => {
+      self.acquisition.returned_source_credentials.push(grant)
+    })
+    .values_http_access(work_start, current)
+  { publisher, stopped, current, with_response_read, http, }
 }

@@ -64,6 +64,7 @@ fn restore_native_local_effect_model_compilation(
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
   continuation : NativeEffectModelResume,
+  sources : Array[LocalProjectMockEffectSourceInput],
 ) -> Result[NativeLocalEffectCompilation, NativeLocalEffectCompilationIssue] {
   let work = continuation.claimed()
   let graphs = materials.compilation.compiled.infers
@@ -119,7 +120,7 @@ fn restore_native_local_effect_model_compilation(
     materials,
     bound,
     model_compiled: Some(compiled),
-    _retained_sources: [],
+    _retained_sources: sources,
     _retained_models: retained,
   })
 }
@@ -757,21 +758,80 @@ fn native_effect_has_no_source_acquisitions(
 }
 
 ///|
+fn NativeLocalListingOrigins::content_declaration(
+  self : Self,
+  reference : String,
+  cid : String,
+) -> @rows.RowDeclaration? {
+  let mut selected = None
+  let consider = (declaration : @rows.RowDeclaration) => {
+    if @rows.row_declaration_view(declaration, reference) is Some(view) &&
+      view.view_cid == cid &&
+      @rows.row_declaration_file_read_profile(declaration, reference) is Some(_) {
+      guard selected is None else { return false }
+      selected = Some(declaration)
+    }
+    true
+  }
+  if self.project is Some(project) {
+    for binding in project.catalogs {
+      guard consider(binding.catalog.declaration) else { return None }
+    }
+  }
+  if self.declared is Some(files) {
+    for file in files {
+      guard consider(file._retained_original._retained_declaration) else {
+        return None
+      }
+    }
+  }
+  selected
+}
+
+///|
+fn effect_lookup_selection(
+  origins : NativeLocalListingOrigins,
+) -> @host.ClientModelLookupSelection? {
+  Some((left, l, right, r) => {
+    guard origins.content_declaration(right, r) is Some(declaration) &&
+      @rows.row_declaration_view(declaration, left) is Some(view) &&
+      view.view_cid == l else {
+      return false
+    }
+    if origins.declared is Some(files) {
+      for file in files {
+        if physical_equal(
+            file._retained_original._retained_declaration,
+            declaration,
+          ) {
+          return file._retained_listings.any(pair => {
+            let binding = pair.1
+            binding.listing.source_ref == left &&
+            binding.listing.view_cid == l &&
+            binding.content.source_ref == right &&
+            binding.content.view_cid == r
+          })
+        }
+      }
+    }
+    view.resource == "files"
+  })
+}
+
+///|
 pub fn native_local_file_effect_model_occurrences(
   prepared : @host.PreparedClientEffectComputation,
   registered : NativeRegisteredEffectPlan?,
-  file_keyed~ : Bool = false,
+  listings~ : NativeLocalListingOrigins,
 ) -> Result[
   Array[@host.ClientInferOccurrence],
   NativeLocalFileEffectModelPlanIssue,
 ] {
   guard @host.prepared_client_effect_infer_occurrences(prepared)
     is Some([first, ..] as occurrences) &&
-    (
-      file_keyed ||
-      occurrences.all(occurrence => {
-        @host.client_infer_occurrence_keyed_source_identity(occurrence) is None
-      })
+    @host.client_model_sources_fit_direct_capture(
+      occurrences[:],
+      lookup=effect_lookup_selection(listings),
     ) else {
     return Err(Unsupported)
   }
@@ -787,7 +847,7 @@ pub fn native_local_file_effect_model_occurrences(
 /// An absent or ambiguous original cannot become an unkeyed Graph.
 pub fn native_local_effect_keyed_model_profile(
   occurrence : @host.ClientInferOccurrence,
-  listings : Array[LocalProjectMockFileSource]?,
+  listings : NativeLocalListingOrigins,
 ) -> Result[
   @publication.PublicationContract?,
   NativeLocalFileEffectModelPlanIssue,
@@ -796,19 +856,11 @@ pub fn native_local_effect_keyed_model_profile(
     is Some((source_ref, view_cid)) else {
     return Ok(None)
   }
-  guard listings is Some(files) else { return Err(Unsupported) }
-  let mut selected = None
-  for file in files {
-    for pair in file._retained_listings {
-      let binding = pair.1
-      if binding.content.source_ref == source_ref &&
-        binding.content.view_cid == view_cid {
-        guard selected is None else { return Err(Unsupported) }
-        selected = Some(binding._retained_read_profile.contract())
-      }
-    }
+  guard listings.content_declaration(source_ref, view_cid) is Some(declaration) &&
+    @rows.row_declaration_file_read_profile(declaration, source_ref)
+    is Some(profile) else {
+    return Err(Unsupported)
   }
-  guard selected is Some(profile) else { return Err(Unsupported) }
   Ok(Some(profile))
 }
 
@@ -819,7 +871,7 @@ pub fn native_local_effect_keyed_model_profile(
 pub fn[I, E] prepare_native_local_file_effect_mock_models(
   prepared : @host.PreparedClientEffectComputation,
   registered : NativeRegisteredEffectPlan?,
-  listings : Array[LocalProjectMockFileSource]?,
+  listings : NativeLocalListingOrigins,
   parent : @local.ClientRequestPreparation[I],
   input : I,
   contracts : @local.ClientInstalledSequenceContracts,
@@ -835,7 +887,7 @@ pub fn[I, E] prepare_native_local_file_effect_mock_models(
       native_local_file_effect_model_occurrences(
         prepared,
         registered,
-        file_keyed=listings is Some(_),
+        listings~,
       )
       .map_err(refuse)
       .map(selected => occurrences = selected)
@@ -894,12 +946,17 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
   in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
   refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
   registered~ : NativeRegisteredEffectPlan? = None,
+  listings~ : NativeLocalListingOrigins,
   diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Array[NativeLocalEffectModelInput], E] {
   let mut occurrences = []
   match
     in_preparation(() => {
-      native_local_file_effect_model_occurrences(prepared, registered)
+      native_local_file_effect_model_occurrences(
+        prepared,
+        registered,
+        listings~,
+      )
       .map_err(refuse)
       .map(selected => occurrences = selected)
     }) {
@@ -947,15 +1004,19 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
     }
     match
       in_preparation(() => {
-        prepare_file_effect_model_graph(
-          parent,
-          input,
-          occurrence,
-          execution.execution_contract(),
-          HttpModel(installation),
-          contracts,
-          vector_count=if index == 0 { occurrences.length() } else { 0 },
-        )
+        native_local_effect_keyed_model_profile(occurrence, listings)
+        .bind(profile => {
+          prepare_file_effect_model_graph(
+            parent,
+            input,
+            occurrence,
+            execution.execution_contract(),
+            HttpModel(installation),
+            contracts,
+            vector_count=if index == 0 { occurrences.length() } else { 0 },
+            keyed_native_profile=profile,
+          )
+        })
         .map_err(refuse)
         .map(model => {
           if models is None {

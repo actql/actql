@@ -76,6 +76,8 @@ pub fn admit_catalog_effect_dependency_body(String, String, Int32, Int32, Int32)
 
 pub fn admit_checked_run_publication(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, PublicationContract, String, String, String, String) -> Result[RunPublicationAdmission, RunPublicationAdmissionIssue]
 
+pub fn admit_completed_model_lookup(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, RunEvidenceValue, PublicationContract, PublicationContract, String, String, String, String) -> ResultOrderingEvidence?
+
 pub fn admit_completed_source_input_logical(RunEvidenceValue, String, String, String, String, Int32, Int32, Int32) -> Result[String, SourceInputLogicalIssue]
 
 pub fn admit_completed_source_observation(String) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
@@ -135,6 +137,8 @@ pub fn admit_interactive_run_evidence_value(String, @canonical_json.CanonicalVal
 pub fn admit_local_effect_dependency_body(String, String, Int32, Int32, Int32) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]
 
 pub fn admit_local_sdk_result_read_selection(String, String, String, principal? : String, connection? : String, permits_accepted_run_policy? : Bool, requested_named? : Bool) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue]
+
+pub fn admit_model_lookup_rows(PublicationContract, String, String, Int32, Int32, Int32) -> (CapturedEffectDependencyBody, CapturedEffectDependencyBody)?
 
 pub fn admit_model_source_observation(RunEvidenceValue, RunEvidenceValue, String, String, String, String, String, String) -> Result[ModelSourceObservation, RunEvidenceValueIssue]
 
@@ -1077,6 +1081,12 @@ pub fn model_invocation_scope_slots(BoundModelInvocationScope) -> Array[String]
 pub fn model_invocation_scope_valid_until(BoundModelInvocationScope) -> String
 
 pub fn model_journal_cut_json(BoundModelInvocationScope, String, Int64, ModelJournalCutContinuation?, FixedArray[ModelJournalCutSlot]) -> @json.Json?
+
+pub fn model_lookup_attempt_original(PublicationContract, Int32) -> (String, String, String)?
+
+pub fn model_lookup_page_original(PublicationContract, Int32, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract) -> String?
+
+pub fn model_lookup_receipt_interval(PublicationContract) -> (String, String)?
 
 pub fn model_observation_slot_at(RunEvidenceValue, Int32) -> String?
 

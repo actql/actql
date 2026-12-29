@@ -900,7 +900,7 @@ fn infer_scope_expected_sources(
     }
     expected.push((name, facts))
   }
-  match client_composed_keyed_source_coordinates(owner) {
+  match checked_keyed_source_coordinates(owner, Some(occurrence)) {
     Ok(None) => ()
     Ok(Some((stage, input, join))) => {
       guard stage == occurrence.stage &&
@@ -1007,7 +1007,7 @@ fn infer_scope_expected_whole_sources(
     return Err(ForeignInput)
   }
 
-  match client_composed_keyed_source_coordinates(owner) {
+  match checked_keyed_source_coordinates(owner, Some(occurrence)) {
     Ok(None) => ()
     Ok(Some((stage, input, join))) => {
       guard stage == occurrence.stage &&

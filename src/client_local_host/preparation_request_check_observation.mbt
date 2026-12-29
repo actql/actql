@@ -391,6 +391,8 @@ pub fn[I] request_checked_model_tasks_available(
   owner : ClientRequestPreparation[I],
   input : I,
   selected : (@environment.ModelTaskContract, Bool) -> Bool,
+  direct_effect_sources_only~ : Bool = false,
+  lookup~ : @publication_host.ClientModelLookupSelection? = None,
 ) -> Bool {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(held) &&
@@ -409,6 +411,8 @@ pub fn[I] request_checked_model_tasks_available(
       @publication_host.client_program_model_tasks_available(
         @checked.effect_program_static_checked_computation(effect),
         task => selected(task, true),
+        direct_sources_only=direct_effect_sources_only,
+        lookup~,
       )
     SemanticCheckComplete =>
       child.check_outcome is Some(@checked.Checked(program)) &&

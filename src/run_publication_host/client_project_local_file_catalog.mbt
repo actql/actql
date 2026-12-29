@@ -150,6 +150,29 @@ pub fn ClientProjectPreparedLocalFileCatalog::issue(
 }
 
 ///|
+/// Attach the physical response codec to the originally issued View, after
+/// funding the descriptor in the Read that installed the local collection.
+pub fn ClientProjectLocalFileCatalog::bind_content_profile(
+  self : Self,
+  reserve : (Int64) -> Bool,
+) -> ClientProjectLocalFileCatalog? {
+  let declaration = self.declaration
+  guard declaration.views.iter().find_first(view => view.resource == "contents")
+    is Some(view) else {
+    return Some(self)
+  }
+  guard @row_host.installed_row_read_profile_construction_inventory(declaration)
+    is Some(inventory) &&
+    @execution.preparation_representation_cost(inventory) is Some(bytes) &&
+    reserve(bytes) &&
+    @row_host.bind_installed_row_read_profile(declaration, view.source_ref)
+    is Ok(bound) else {
+    return None
+  }
+  Some({ ..self, declaration: bound, })
+}
+
+///|
 /// The installed CSV Source's file, page and admitted total-row ceilings.
 pub(all) struct ClientProjectLocalCsvSourceLimits {
   max_file_bytes : Int64

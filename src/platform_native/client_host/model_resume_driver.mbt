@@ -43,13 +43,46 @@ fn effect_model_resume_inputs_match(
     materials.compilation,
   ) &&
   !graphs.is_empty() &&
-  graphs.all(graph => {
-    @host.select_client_effect_composed_model_keyed_acquisition(
-      materials.prepared,
-      graph,
-    )
-    is Ok(None)
-  })
+  effect_model_lookup_material(materials) is Ok(_)
+}
+
+///|
+/// One holding per acquisition, independent of the number of consumers.
+/// A Result edge does not acquire the producer's source a second time.
+fn effect_model_lookup_material(
+  materials : @host.ClientEffectRunMaterials,
+) -> Result[Int32, Unit] {
+  let mut count = 0
+  for graph in materials.compilation.compiled.infers {
+    match
+      @host.select_client_effect_composed_model_keyed_acquisition(
+        materials.prepared,
+        graph,
+      ) {
+      Ok(None) => continue
+      Ok(Some(keyed)) if @host.client_infer_plan_native_keyed_read_profile(
+          graph,
+        )
+        is Some(_) &&
+        @host.client_keyed_acquisition_coordinates(keyed) is Some((_, owner, _)) &&
+        @host.client_infer_occurrence_coordinates(graph.occurrence).0 == owner =>
+        count += 1
+      _ => return Err(())
+    }
+  }
+  Ok(count)
+}
+
+///|
+fn effect_model_capture_count_matches(
+  materials : @host.ClientEffectRunMaterials,
+  direct : Int32,
+  actual : Int32,
+) -> Bool {
+  match effect_model_lookup_material(materials) {
+    Ok(extra) => actual >= direct && actual - direct == extra
+    Err(_) => false
+  }
 }
 
 ///|

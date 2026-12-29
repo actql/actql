@@ -76,7 +76,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     @publication_store.Store,
   ) -> @local.LocalModelDispatchRefusal? raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-  capture_keyed : ((@strategy.CapturedEffectRunDAG) -> Unit raise Error)?,
+  capture_keyed : (async (@strategy.CapturedEffectRunDAG) -> Unit raise Error)?,
   waiting : ((NativeClientMockModelWork, (Error) -> Unit) -> Result[
     @local.LocalScheduledModelStep,
     @local.LocalValuesExecutionIssue,

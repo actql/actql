@@ -97,7 +97,7 @@ pub struct NativeStaticModelSettings {
   priv runtime : NativeLocalPackagedRuntime?
   priv registrations : NativeLocalModelRegistrations
   priv mock : (@environment.ModelTaskContract) -> @environment.ModelExecutionContract?
-  priv listings : Array[LocalProjectMockFileSource]?
+  priv listings : NativeLocalListingOrigins
   priv registered : ((String) -> String?)?
   priv portable : (() -> Array[NativeModelHttpConfiguration]?)?
 }
@@ -107,7 +107,7 @@ pub fn NativeLocalModelRegistrations::static_settings(
   self : Self,
   runtime~ : NativeLocalPackagedRuntime?,
   mock~ : (@environment.ModelTaskContract) -> @environment.ModelExecutionContract?,
-  listings~ : Array[LocalProjectMockFileSource]?,
+  listings~ : NativeLocalListingOrigins,
   registered~ : ((String) -> String?)?,
   portable~ : (() -> Array[NativeModelHttpConfiguration]?)?,
 ) -> NativeStaticModelSettings {
@@ -222,10 +222,18 @@ pub fn[I] NativeLocalJournalCapture::checked_static_model_tasks(
     settings,
     configurations: None,
   }
-  @local.request_checked_model_tasks_available(parent, input, (task, effect) => {
-    let kind = if effect { @local.Effect } else { @local.Pure }
-    read.select(task, kind, settings.registrations.select(kind), None) is Ok(_)
-  })
+  @local.request_checked_model_tasks_available(
+    parent,
+    input,
+    (task, effect) => {
+      let kind = if effect { @local.Effect } else { @local.Pure }
+      read.select(task, kind, settings.registrations.select(kind), None)
+      is Ok(_)
+    },
+    lookup=effect_lookup_selection(settings.listings),
+    direct_effect_sources_only=settings.registrations.select(@local.Effect)
+      is OperatorRoute,
+  )
 }
 
 ///|
@@ -292,6 +300,15 @@ pub fn[I] NativeLocalJournalCapture::static_model_graphs(
     configurations: None,
   }
   let route = settings.registrations.select(kind)
+  if kind == @local.Effect &&
+    route is OperatorRoute &&
+    !occurrences.is_empty() &&
+    !@host.client_model_sources_fit_direct_capture(
+      occurrences[:],
+      lookup=effect_lookup_selection(settings.listings),
+    ) {
+    return Err(StaticKeyed)
+  }
   let graphs = []
   for index, occurrence in occurrences {
     guard @host.client_infer_occurrence_original_task(occurrence) is Some(task) else {
@@ -316,15 +333,10 @@ pub fn[I] NativeLocalJournalCapture::static_model_graphs(
             }
           })
       }
-      let mock = route is MockRoute
-      let keyed_native_profile = if mock {
-        match
-          native_local_effect_keyed_model_profile(occurrence, settings.listings) {
-          Ok(profile) => profile
-          Err(_) => return Err(StaticKeyed)
-        }
-      } else {
-        None
+      let keyed_native_profile = match
+        native_local_effect_keyed_model_profile(occurrence, settings.listings) {
+        Ok(profile) => profile
+        Err(_) => return Err(StaticKeyed)
       }
       prepare_file_effect_graph_and_bounds(
         parent, input, occurrence, execution, contracts, count, route, keyed_native_profile,

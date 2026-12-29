@@ -217,6 +217,8 @@ pub fn[T] append_managed_publication_bridge_wire(ManagedPublicationBridge[T], St
 
 pub fn append_retained_content_read(RetainedContentRead, String, RetainedRowDecodeLimits, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Unit, RetainedContentReadIssue]
 
+pub fn append_retained_input_row(AdmittedInput, @decode_core.Cursor, RetainedRowDecodeLimits, @value_admission.ReferenceIssuer) -> Result[Unit, AdmittedOutputWireIssue]
+
 pub fn append_retained_producer_scan_values(RetainedProducerScan, Array[@value_admission.CheckedValue]) -> Result[Array[@value_admission.CheckedValue], CompletedImportIssue]
 
 pub fn append_retained_producer_scan_wire(RetainedProducerScan, String, RetainedRowDecodeLimits) -> Result[Array[@value_admission.CheckedValue], CompletedImportIssue]

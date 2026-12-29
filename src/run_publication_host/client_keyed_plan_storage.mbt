@@ -5,7 +5,7 @@
 fn client_keyed_plan_metadata_storage(
   occurrence : ClientInferOccurrence,
 ) -> @execution.PreparationRepresentationUnits? {
-  guard client_composed_keyed_source_coordinates(occurrence.owner)
+  guard checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
     is Ok(Some((stage, input, join))) &&
     stage == occurrence.stage &&
     join < occurrence.step &&

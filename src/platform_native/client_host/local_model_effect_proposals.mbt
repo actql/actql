@@ -4,7 +4,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
-  selected_files : Array[LocalProjectMockFileSource]?,
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -309,31 +308,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         )
 
         if self.lookup is Some(lookup) {
-          guard selected_files is Some(files) &&
-            @host.client_infer_plan_native_keyed_read_profile(
-              self.model_graph(),
-            )
-            is Some(profile) else {
-            refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
-          }
-          let mut physical_source = None
-          for file in files {
-            for (_, binding) in file._retained_listings {
-              if physical_equal(
-                  binding._retained_read_profile.contract(),
-                  profile,
-                ) {
-                guard physical_source is None &&
-                  binding._retained_read_profile.physical_source_body()
-                  is Some(body) else {
-                  refuse_model_effect_input(
-                    "LocalOriginalModelKeyedPlanUnavailable",
-                  )
-                }
-                physical_source = Some(body)
-              }
-            }
-          }
+          let physical_source = self.lookup_physical
           guard physical_source is Some(_) else {
             refuse_model_effect_input("LocalOriginalModelKeyedPlanUnavailable")
           }

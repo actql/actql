@@ -365,7 +365,11 @@ fn NativeLocalJournalCapture::prepare_project_file_catalogs(
       is Ok(specification) &&
       specification.construction_capacity() is Ok(capacity) &&
       journal.fund_saved_result_read_metadata(capacity, capacity) &&
-      specification.issue() is Ok(catalog) else {
+      specification.issue() is Ok(original) &&
+      original.bind_content_profile(bytes => {
+        journal.fund_saved_result_read_metadata(bytes, bytes)
+      })
+      is Some(catalog) else {
       return Err(Environment)
     }
     catalogs.push({ catalog, content_version: entry.content_version, })

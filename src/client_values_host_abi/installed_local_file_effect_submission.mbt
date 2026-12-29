@@ -263,6 +263,9 @@ async fn InstalledLocalSubmission::run_file_effect(
           step => self.with_request_preparation(journal, step),
           installed_local_file_effect_model_plan_issue,
           registered=registered_plan,
+          listings=self.file.model_listing_origins(
+            sources.bind(files => files.listings),
+          ),
         ),
       )
     } else {
@@ -270,7 +273,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         @installed_host.prepare_native_local_file_effect_mock_models(
           prepared,
           registered_plan,
-          sources.bind(files => files.listings),
+          self.file.model_listing_origins(sources.bind(files => files.listings)),
           parent,
           input,
           contracts,
@@ -436,11 +439,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       .map_err(issue => ModelApproval(issue)),
     )
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
-      files: if mock {
-        sources.bind(files => files.listings)
-      } else {
-        None
-      },
+      files: sources.bind(files => files.listings),
       adoption_cid: host.adoption_cid(),
       models: self.model.work,
       approval,

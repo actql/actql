@@ -456,12 +456,11 @@ fn run_original_source_completion(
     }
     if scan_whole_source {
       require_source_fixture(
-        prepare_client_keyed_native_whole_source_evidence(
+        prepare_client_keyed_native_source_evidence(
           lookup,
           0,
-          original,
-          selected,
-          capture,
+          Whole(original),
+          LiveWhole(capture, selected),
           request,
           retention,
           "2026-11-15T00:00:01.000Z",

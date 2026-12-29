@@ -350,7 +350,9 @@ fn InstalledLocalCheckWork::static_models(
       .map(pair => pair.0)
     },
     registered=owner.registered_sdk.map(sdk => sdk.provider_original),
-    listings=self.file.declared_sources().bind(files => files.listings),
+    listings=self.file.model_listing_origins(
+      self.file.declared_sources().bind(files => files.listings),
+    ),
     portable=None,
   )
 }

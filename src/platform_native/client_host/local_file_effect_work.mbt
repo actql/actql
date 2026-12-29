@@ -14,6 +14,7 @@ pub(all) struct NativeLocalFileEffectWork {
   priv mut keyed_file : NativeLocalEffectKeyedFileOriginal?
   mut scopes : Array[@host.ClientModelReadScope]?
   mut prefix : @local.ClientOriginalComposedKeyedPrefix?
+  mut lookup_physical : (String, String)?
   mut lookup : @host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
@@ -75,6 +76,7 @@ pub fn NativeLocalFileEffectWork::new(
     scopes: None,
     prefix: None,
     lookup: None,
+    lookup_physical: None,
     model_read: None,
     model_source_units: [],
     model_source_positions: Map([]),
@@ -109,6 +111,7 @@ pub fn NativeLocalFileEffectWork::new(
 // before advancing. A failed constructor leaves these same originals intact.
 pub(all) struct NativeLocalEffectModelRead {
   read : @host.ClientModelReadPreparation
+  completed_at : String
   mut consumer : @host.ClientModelReadConsumer?
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
   captures : Array[@execution_query.CapturedInputSource]

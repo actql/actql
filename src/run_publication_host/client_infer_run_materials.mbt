@@ -517,7 +517,7 @@ fn read_plural_client_infer_run_graphs(
           )
           is Ok(profile) &&
           @publication.publication_contract_name(profile) == kind &&
-          client_composed_keyed_source_coordinates(occurrence.owner)
+          checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
           is Ok(Some((stage, input, join))) &&
           stage == occurrence.stage &&
           join < occurrence.step &&

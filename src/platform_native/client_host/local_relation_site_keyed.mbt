@@ -397,15 +397,6 @@ async fn drive_site_keyed_input(
 ) -> Result[Unit, NativeClientSourceWorkIssue] noraise {
   let limits = plan.limits
   let max_bytes = limits.page.max_bytes
-  let reference_limits : @values.ReferenceLimits = {
-    max_bytes,
-    max_nodes: Int32::min(
-      limits.page.max_nodes,
-      @host.client_captured_content_reference_node_limit(),
-    ),
-    max_depth: limits.page.max_depth,
-    max_text_units: max_bytes,
-  }
   // The physical Read and its caller own authority for a new response and
   // the final capture. Assembling or reusing a retained response only
   // borrows that exact Read; it never reopens the connector.
@@ -433,93 +424,25 @@ async fn drive_site_keyed_input(
           Err(issue) => return Err(KeyedSource(issue))
         }
       Ok(LookupRead(request, _)) => {
-        guard @host.client_captured_content_workspace_capacity(max_bytes)
-          is Some((retained, execution)) &&
-          @resources.reserve_capacity(ledger, retained, execution)
-          is Ok(capacity) else {
-          return if inside_run() {
-            Err(Configuration)
-          } else {
-            Err(SiteReadFailure(HttpDurationLimit))
-          }
-        }
-        let content : NativeLocalSiteContentCapture = {
-          publisher,
-          compiled,
-          keyed: plan.acquisition,
-          request,
-          ledger,
-          capacity,
-          limits: reference_limits,
-          current,
-          custody: None,
-          verified: None,
-        }
-        retain_cleanup(() => content.close())
-        let issuer = @values.bind_reference_issuer(
-          (contract, wire) => {
-            contract.shape is @value_contract.ContentRef(_) &&
-            content.accepts(wire)
-          },
-          _ => current(),
-        )
-        let keyed_request : NativeLocalSiteKeyedRequest = {
-          source: plan.source,
-          acquisition: plan.acquisition,
-          request,
-          request_identity: publisher.request,
-          declaration: plan.declaration,
-          page_bytes: max_bytes,
-          http_access,
-          ledger,
-          current,
-          locate: async fn() noraise {
-            let selected = match (reads, sources) {
-              ([Some(read)], [source]) =>
-                @host.start_client_keyed_file_locator(
-                  lookup, request, source, read,
-                )
-              _ =>
-                @host.start_client_composed_keyed_file_locator(
-                  lookup, request, sources, reads,
-                )
-            }
-            guard selected is Ok(locator) else {
-              return Err("OriginalKeyedLocatorUnavailable")
-            }
-            defer @host.cancel_client_keyed_file_locator(locator)
-            while true {
-              for _ in 0..<quantum {
-                match @host.advance_client_keyed_file_locator(locator) {
-                  Ok(Some(path)) => return Ok(path)
-                  Ok(None) => ()
-                  Err(_) => return Err("OriginalKeyedLocatorUnavailable")
-                }
-              }
-              if !yield_turn() {
-                break
-              }
-            }
-            Err("OriginalKeyedLocatorUnavailable")
-          },
-          charge_verification: bytes => {
-            @host.charge_client_keyed_lookup_verification(
-              lookup, request, bytes,
-            ).map_err(_ => "OriginalKeyedVerificationLimit")
-          },
-          capture_content: (bytes, mime, cid, subject) => {
-            guard inside_run() else { return Err(HttpDurationLimit) }
-            content.save(bytes, mime, cid, subject, issuer)
-          },
-          issuer,
-        }
         let original = match
-          read_site_keyed_within_run(
-            inside_run,
-            async fn() noraise { (plan.site.read_keyed)(keyed_request) },
+          read_site_keyed_response(
+            plan,
+            compiled,
+            publisher,
+            sources,
+            reads,
+            lookup,
+            request,
+            ledger,
+            quantum,
+            current,
+            http_access,
+            yield_turn,
             retain_cleanup,
+            inside_run,
+            None,
           ) {
-          Ok(original) => original
+          Ok(value) => value
           Err(issue) => return Err(issue)
         }
         match
@@ -544,4 +467,132 @@ async fn drive_site_keyed_input(
     }
   }
   Ok(())
+}
+
+///|
+/// One physical response. Model-bearing occurrences additionally retain the
+/// original received bytes before the existing content projection.
+async fn read_site_keyed_response(
+  plan : NativeLocalSiteKeyedPlan,
+  compiled : @host.ClientCompiledRun,
+  publisher : NativeLocalPublisherBinding,
+  sources : Array[@execution_query.CapturedInputSource],
+  reads : Array[@execution.SuppliedRelationRead?],
+  lookup : @host.ClientKeyedLookupInput,
+  request : @host.ClientKeyedRequest,
+  ledger : @resources.Ledger,
+  quantum : Int32,
+  current : () -> Bool,
+  http_access : NativeLocalHttpSourceAccess,
+  yield_turn : async () -> Bool noraise,
+  retain_cleanup : (() -> Bool) -> Unit,
+  inside_run : () -> Bool,
+  record_raw : ((Bytes, String, @values.ReferenceLimits) -> Result[
+    Unit,
+    NativeLocalSourceReadFailure,
+  ])?,
+) -> Result[@rows.RowKeyedSourceCapture, NativeClientSourceWorkIssue] noraise {
+  let limits = plan.limits
+  let max_bytes = limits.page.max_bytes
+  let reference_limits : @values.ReferenceLimits = {
+    max_bytes,
+    max_nodes: Int32::min(
+      limits.page.max_nodes,
+      @host.client_captured_content_reference_node_limit(),
+    ),
+    max_depth: limits.page.max_depth,
+    max_text_units: max_bytes,
+  }
+  guard @host.client_captured_content_workspace_capacity(max_bytes)
+    is Some((retained, execution)) &&
+    @resources.reserve_capacity(ledger, retained, execution) is Ok(capacity) else {
+    return if inside_run() {
+      Err(Configuration)
+    } else {
+      Err(SiteReadFailure(HttpDurationLimit))
+    }
+  }
+  let content : NativeLocalSiteContentCapture = {
+    publisher,
+    compiled,
+    keyed: plan.acquisition,
+    request,
+    ledger,
+    capacity,
+    limits: reference_limits,
+    current,
+    custody: None,
+    verified: None,
+  }
+  retain_cleanup(() => content.close())
+  let issuer = @values.bind_reference_issuer(
+    (contract, wire) => {
+      contract.shape is @value_contract.ContentRef(_) && content.accepts(wire)
+    },
+    _ => current(),
+  )
+  let keyed_request : NativeLocalSiteKeyedRequest = {
+    source: plan.source,
+    acquisition: plan.acquisition,
+    request,
+    request_identity: publisher.request,
+    declaration: plan.declaration,
+    page_bytes: max_bytes,
+    http_access,
+    ledger,
+    current,
+    locate: async fn() noraise {
+      let selected = match (reads, sources) {
+        ([Some(read)], [source]) =>
+          @host.start_client_keyed_file_locator(lookup, request, source, read)
+        _ =>
+          @host.start_client_composed_keyed_file_locator(
+            lookup, request, sources, reads,
+          )
+      }
+      guard selected is Ok(locator) else {
+        return Err("OriginalKeyedLocatorUnavailable")
+      }
+      defer @host.cancel_client_keyed_file_locator(locator)
+      while true {
+        for _ in 0..<quantum {
+          match @host.advance_client_keyed_file_locator(locator) {
+            Ok(Some(path)) => return Ok(path)
+            Ok(None) => ()
+            Err(_) => return Err("OriginalKeyedLocatorUnavailable")
+          }
+        }
+        if !yield_turn() {
+          break
+        }
+      }
+      Err("OriginalKeyedLocatorUnavailable")
+    },
+    charge_verification: bytes => {
+      @host.charge_client_keyed_lookup_verification(lookup, request, bytes).map_err(_ => {
+          "OriginalKeyedVerificationLimit"
+        },
+      )
+    },
+    capture_content: (bytes, mime, cid, subject) => {
+      guard inside_run() else { return Err(HttpDurationLimit) }
+      if record_raw is Some(record) {
+        if record(bytes, cid, reference_limits) is Err(issue) {
+          return Err(issue)
+        }
+      }
+      content.save(bytes, mime, cid, subject, issuer)
+    },
+    issuer,
+  }
+  let original = match
+    read_site_keyed_within_run(
+      inside_run,
+      async fn() noraise { (plan.site.read_keyed)(keyed_request) },
+      retain_cleanup,
+    ) {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
+  }
+  Ok(original)
 }

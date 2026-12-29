@@ -12,11 +12,25 @@ pub fn encode_client_lookup_activation_original(
   bytes : Int32,
   encoding : ClientKeyedRecordEncoding,
 ) -> String raise @encode.EncodeFailure {
+  let writer = @encode.writer(bytes, 15, 2)
+  emit_lookup_activation_original(
+    original, request_scope, definition_cid, writer, encoding,
+  )
+  @encode.finish(writer)
+}
+
+///|
+fn emit_lookup_activation_original(
+  original : ClientKeyedNativeActivation,
+  request_scope : String,
+  definition_cid : String,
+  writer : @encode.Writer,
+  encoding : ClientKeyedRecordEncoding,
+) -> Unit raise @encode.EncodeFailure {
   let version = match encoding {
     DeclaredFile => "actql-declared-file-lookup-activation-original/0.1"
     NativeJournal => "actql-native-lookup-activation-original/0.1"
   }
-  let writer = @encode.writer(bytes, 15, 2)
   @encode.begin_object(writer)
   for
     (name, contract) in [
@@ -51,7 +65,6 @@ pub fn encode_client_lookup_activation_original(
   @encode.key(writer, "version")
   @encode.string_value(writer, version)
   @encode.end_object(writer)
-  @encode.finish(writer)
 }
 
 ///|
@@ -62,11 +75,23 @@ pub fn encode_client_lookup_page_original(
   bytes : Int32,
   encoding : ClientKeyedRecordEncoding,
 ) -> String raise @encode.EncodeFailure {
+  let writer = @encode.writer(bytes, 9, 2)
+  emit_lookup_page_original(page, scope, definition_cid, writer, encoding)
+  @encode.finish(writer)
+}
+
+///|
+fn emit_lookup_page_original(
+  page : ClientKeyedNativeCapturedPage,
+  scope : String,
+  definition_cid : String,
+  writer : @encode.Writer,
+  encoding : ClientKeyedRecordEncoding,
+) -> Unit raise @encode.EncodeFailure {
   let version = match encoding {
     DeclaredFile => "actql-declared-file-lookup-page-original/0.1"
     NativeJournal => "actql-native-lookup-page-original/0.1"
   }
-  let writer = @encode.writer(bytes, 9, 2)
   @encode.begin_object(writer)
   for
     (name, text) in [
@@ -83,7 +108,6 @@ pub fn encode_client_lookup_page_original(
     @encode.string_value(writer, text)
   }
   @encode.end_object(writer)
-  @encode.finish(writer)
 }
 
 ///|

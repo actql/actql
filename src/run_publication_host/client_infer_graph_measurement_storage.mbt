@@ -24,7 +24,7 @@ pub fn prepared_client_infer_graph_measurement_storage(
   }
   let (count, original_ports, content_parts) = match serialization {
     None if native_keyed => {
-      guard client_composed_keyed_source_coordinates(occurrence.owner)
+      guard checked_keyed_source_coordinates(occurrence.owner, Some(occurrence))
         is Ok(Some((stage, _, join))) &&
         stage == occurrence.stage &&
         join < occurrence.step &&

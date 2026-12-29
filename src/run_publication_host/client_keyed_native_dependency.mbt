@@ -557,20 +557,41 @@ fn keyed_lookup_native_dependency_bodies_from_original(
         schema,
       )
     }
-    for slot in order {
-      guard lookup.known.get(slot) is Some((_, Some(_), Some(history))) &&
-        history._retained_activation is Some(activation) &&
-        history._retained_native_page is Some(partial) &&
-        partial.result is Some(page) else {
-        return Err(ForeignInput)
+    for ordinal, slot in order {
+      let page = match lookup.replayed {
+        Some((pages, _, _)) => {
+          guard pages.get(ordinal) is Some(saved) else {
+            return Err(ForeignInput)
+          }
+          saved
+        }
+        None => {
+          guard lookup.known.get(slot) is Some((_, Some(_), Some(history))) &&
+            history._retained_activation is Some(activation) &&
+            history._retained_native_page is Some(partial) &&
+            partial.result is Some(original) else {
+            return Err(ForeignInput)
+          }
+          ClientLookupOriginalPage::{
+            request: activation.semantic_request,
+            slot: activation.slot,
+            activation: activation.activation,
+            raw: original.raw,
+            retention: original.raw_retention,
+            event: original.event,
+            adoption: original.adoption,
+            logical: original.logical_value_cid,
+            body: original.body,
+          }
+        }
       }
       for
         (kind, value) in [
-          ("native_file_lookup_request", activation.semantic_request),
-          ("native_file_lookup_call_slot", activation.slot),
-          ("native_file_lookup_activation", activation.activation),
+          ("native_file_lookup_request", page.request),
+          ("native_file_lookup_call_slot", page.slot),
+          ("native_file_lookup_activation", page.activation),
           ("native_file_lookup_raw_response", page.raw),
-          ("result_retention_policy", page.raw_retention),
+          ("result_retention_policy", page.retention),
           ("native_file_lookup_attempt_event", page.event),
           ("native_file_lookup_adoption", page.adoption),
         ] {
@@ -578,7 +599,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       }
       append_measured(
         "relation_value",
-        page.logical_value_cid,
+        page.logical,
         page.body,
         None,
         ReturnedWire,

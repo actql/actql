@@ -199,7 +199,9 @@ fn LocalCheckContext::static_models(
       })
     },
     registered=None,
-    listings=mock.bind(project => project.file_sources),
+    listings=original.file.model_listing_origins(
+      mock.bind(project => project.file_sources),
+    ),
     portable=original.project
       .bind(project => project.portable_model)
       .map(project => () => project.configurations),

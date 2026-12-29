@@ -125,6 +125,27 @@ fn prepare_native_keyed_lookup_completion(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+      guard @publication.admit_completed_model_lookup(
+          result.evidence,
+          left.artifact,
+          result.relation,
+          identity.keys,
+          batch,
+          result.receipt,
+          result.accounting,
+          @publication.result_ordering_derivation_contract(result.ordering),
+          @publication.result_ordering_evidence_contract(result.ordering),
+          result.source,
+          left.retention,
+          result.retention,
+          component.barrier.logical_cid,
+          client_request_authority_scope_cid(request),
+          started_at,
+          recorded_at,
+        )
+        is Some(_) else {
+        return Err(Assembly("native_lookup_correspondence"))
+      }
       Ok(
         keyed_protocol_built(
           result,

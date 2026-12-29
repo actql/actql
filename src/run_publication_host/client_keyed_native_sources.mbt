@@ -69,15 +69,14 @@ fn native_source_metadata_phase(
 }
 
 ///|
-/// Identify and bind ONE actual already-captured Whole Source before dispatch.
+/// Identify and bind ONE actual already-captured Source before dispatch.
 /// The same lookup backs each actual scan peak and closed protocol metadata.
 /// No Model Read is claimed while later acquisition may still mutate its census.
-pub fn prepare_client_keyed_native_whole_source_evidence(
+pub fn prepare_client_keyed_native_source_evidence(
   lookup : ClientKeyedLookupInput,
   index : Int32,
-  original : @acquisition.SourceAcquisition,
-  acquisition : @row_host.RowInputAcquisition,
-  capture : @row_host.RowSourceCapture,
+  original : ClientInferSourceOriginal,
+  capture : ClientLookupSourceOrigin,
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
   observed_at : String,
@@ -97,13 +96,32 @@ pub fn prepare_client_keyed_native_whole_source_evidence(
     lookup.left.composed is Some(composed) &&
     composed.keyed.program is KeyedEffect(prepared) &&
     prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
-    @row_host.row_captured_inputs_source_original_at(composed.captures, index)
-    is Some(same_original) &&
-    physical_equal(same_original, original) &&
     composed.sources.get(index) is Some(source) &&
-    @row_host.row_capture_source(capture) is Ok(same_source) &&
-    physical_equal(same_source, source) &&
-    @query.captured_source_matches_input_acquisition(source, original) &&
+    (match original {
+      Whole(acquired) =>
+        @row_host.row_captured_inputs_source_original_at(
+          composed.captures,
+          index,
+        )
+        is Some(same_original) &&
+        physical_equal(same_original, acquired) &&
+        @query.captured_source_matches_input_acquisition(source, acquired)
+      Query(_) =>
+        @row_host.row_captured_inputs_source_original_at(
+          composed.captures,
+          index,
+        )
+        is None
+    }) &&
+    (match capture {
+      LiveWhole(row, _) | LiveQuery(row, _) =>
+        @row_host.row_capture_source(row) is Ok(same) &&
+        physical_equal(same, source)
+      SavedInput(row, _, _, _) =>
+        @row_host.row_captured_input_live_capture(row) is None &&
+        @row_host.row_captured_input_source(row) is Some(same) &&
+        physical_equal(same, source)
+    }) &&
     select_client_direct_acquisition_occurrences(
       client_composed_keyed_original_program(composed),
       max_work,
@@ -118,10 +136,10 @@ pub fn prepare_client_keyed_native_whole_source_evidence(
     return Err(Assembly("claimed_native_source_metadata"))
   }
   lookup.identifying = true
-  let result = build_client_keyed_native_whole_source_evidence(
-    lookup, left, composed, source, task, index, original, acquisition, capture,
-    request, retention, observed_at, max_rows, values, payload_wire, logical_wire,
-    schema, max_work, workspace, max_bytes, max_nodes, max_depth,
+  let result = build_client_keyed_native_source_evidence(
+    lookup, left, composed, source, task, index, direct, original, capture, request,
+    retention, observed_at, max_rows, values, payload_wire, logical_wire, schema,
+    max_work, workspace, max_bytes, max_nodes, max_depth,
   )
   lookup.identifying = false
   match result {
@@ -134,7 +152,7 @@ pub fn prepare_client_keyed_native_whole_source_evidence(
 }
 
 ///|
-fn scan_client_keyed_native_whole_source(
+fn scan_client_keyed_native_source(
   lookup : ClientKeyedLookupInput,
   state : ClientKeyedNativeSourceState,
   source : @query.CapturedInputSource,
@@ -182,16 +200,16 @@ fn scan_client_keyed_native_whole_source(
 }
 
 ///|
-fn build_client_keyed_native_whole_source_evidence(
+fn build_client_keyed_native_source_evidence(
   lookup : ClientKeyedLookupInput,
   left : ClientKeyedNativeLeftIdentity,
   composed : ClientComposedKeyedOriginal,
   source : @query.CapturedInputSource,
   task : Int32,
   index : Int32,
-  original : @acquisition.SourceAcquisition,
-  acquisition : @row_host.RowInputAcquisition,
-  capture : @row_host.RowSourceCapture,
+  direct : ClientDirectAcquisitionOccurrences,
+  original : ClientInferSourceOriginal,
+  capture : ClientLookupSourceOrigin,
   request : ClientRequestIdentity,
   retention : @publication.PublicationContract,
   observed_at : String,
@@ -231,7 +249,7 @@ fn build_client_keyed_native_whole_source_evidence(
       start,
       controls,
       grow => {
-        scan_client_keyed_native_whole_source(
+        scan_client_keyed_native_source(
           lookup, state, source, max_rows, values, payload_wire, logical_wire, schema,
           max_work, workspace, grow,
         )
@@ -248,9 +266,23 @@ fn build_client_keyed_native_whole_source_evidence(
   }
   // Existing metadata codec grows the same reservation before any body is
   // encoded. Keep completed identity/body backing alive beside these outputs.
-  let order_fields = @acquisition.parameterized_request_field_count(
-    @acquisition.source_acquisition_request(original),
-  )
+  guard client_infer_source_tuple_matches(
+    client_composed_keyed_original_program(composed),
+    source,
+    identity,
+    original,
+    index,
+    direct=Some(direct),
+  ) else {
+    return Err(ForeignLeft)
+  }
+  let order_fields = match original {
+    Query(_) => 0
+    Whole(input) =>
+      @acquisition.parameterized_request_field_count(
+        @acquisition.source_acquisition_request(input),
+      )
+  }
   guard @execution.preparation_array_representation(
       if order_fields > 1 {
         1L
@@ -290,39 +322,113 @@ fn build_client_keyed_native_whole_source_evidence(
         _ => return Err(ForeignLeft)
       }
       let logical = match
-        issue_captured_whole_source_input_logical(
-          dag,
-          source,
-          identity,
-          original,
-          task~,
-        ) {
+        (match original {
+          Whole(input) =>
+            issue_captured_whole_source_input_logical(
+              dag,
+              source,
+              identity,
+              input,
+              task~,
+            )
+          Query(requirement) =>
+            issue_captured_source_input_logical(
+              dag,
+              source,
+              identity,
+              requirement,
+              task~,
+            )
+        }) {
         Ok(value) => value
         Err(issue) => return Err(SourceLogical(issue))
       }
-      let facts = @row_host.row_input_acquisition_facts(acquisition)
-      let observation = match
-        @row_host.issue_row_input_source_evidence(
-          acquisition,
-          capture,
-          identity,
-          logical,
-          client_request_authority_scope_cid(request),
-          facts.source_data_policy_cid,
-          observed_at,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(SourceObservation(issue))
+      guard (match original {
+          Whole(input) => @planning.source_acquisition_evidence_facts(input)
+          Query(requirement) =>
+            @planning.query_requirement_source_evidence_facts(requirement)
+        })
+        is Some(facts) else {
+        return Err(ForeignLeft)
       }
-      let request_document = match
-        @acquisition.parameterized_request_canonical_document(
-          @acquisition.source_acquisition_request(original),
-          max_bytes,
-          max_nodes,
-          max_depth,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Wire(issue))
+      let authority = client_request_authority_scope_cid(request)
+      let observation = match capture {
+        LiveWhole(row, acquisition) => {
+          guard original is Whole(_) else { return Err(ForeignLeft) }
+          match
+            @row_host.issue_row_input_source_evidence(
+              acquisition,
+              row,
+              identity,
+              logical,
+              authority,
+              facts.source_data_policy_cid,
+              observed_at,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(SourceObservation(issue))
+          }
+        }
+        LiveQuery(row, acquisition) => {
+          guard original is Query(requirement) &&
+            physical_equal(
+              @row_host.row_acquisition_requirement(acquisition),
+              requirement,
+            ) else {
+            return Err(ForeignLeft)
+          }
+          match
+            @row_host.issue_row_source_evidence(
+              acquisition,
+              row,
+              identity,
+              logical,
+              authority,
+              facts.source_data_policy_cid,
+              observed_at,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(SourceObservation(issue))
+          }
+        }
+        SavedInput(_, started, saved_logical, saved_evidence) => {
+          guard @publication.run_evidence_value_json(logical) == saved_logical &&
+            @publication.admit_run_evidence_value(
+              "source_evidence", saved_evidence, max_bytes, max_nodes, max_depth,
+            )
+            is Ok(value) &&
+            @publication.admit_model_source_observation(
+              value,
+              logical,
+              facts.source_ref,
+              facts.source_contract_cid,
+              client_request_authority_scope_cid(request),
+              facts.source_data_policy_cid,
+              started,
+              observed_at,
+            )
+            is Ok(_) else {
+            return Err(ForeignLeft)
+          }
+          value
+        }
+      }
+      let request_document = match original {
+        Query(requirement) =>
+          @planning.query_material_request(
+            @planning.query_requirement_material(requirement),
+          )
+        Whole(input) =>
+          match
+            @acquisition.parameterized_request_canonical_document(
+              @acquisition.source_acquisition_request(input),
+              max_bytes,
+              max_nodes,
+              max_depth,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(Wire(issue))
+          }
       }
       // The final Ref-emission callback may retire the original. No derived
       // artifact follows it without retaining that original current observation.
@@ -702,4 +808,11 @@ fn keyed_lookup_source_metadata_state(
     }
   }
   Ok(state)
+}
+
+///|
+pub(all) enum ClientLookupSourceOrigin {
+  LiveWhole(@row_host.RowSourceCapture, @row_host.RowInputAcquisition)
+  LiveQuery(@row_host.RowSourceCapture, @row_host.RowAcquisition)
+  SavedInput(@row_host.RowCapturedInput, String, String, String)
 }

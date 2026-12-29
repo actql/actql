@@ -505,6 +505,11 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
         }
       },
       registered=registered_effect,
+      listings=self.original.file.model_listing_origins(
+        self.original.project
+        .bind(project => project.mock_declarations)
+        .bind(declared => declared.file_sources),
+      ),
       diagnostic_ceiling=Some(self.original.profile.diagnostic_ceiling),
     )
     match models {
@@ -529,7 +534,7 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       @local_host.prepare_native_local_file_effect_mock_models(
         prepared,
         registered_effect,
-        mock.file_sources,
+        self.original.file.model_listing_origins(mock.file_sources),
         parent,
         input,
         self.installed_contracts,

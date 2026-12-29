@@ -4,7 +4,7 @@
 pub struct NativeRecoveredWholeModelFiles {
   owner : NativeModelCompletionOwner
   priv snapshots : Array[NativeRecoveredModelFileSnapshot]
-  priv listings : NativeRecoveredListingOrigins
+  priv listings : NativeLocalListingOrigins
 }
 
 ///|
@@ -50,7 +50,7 @@ fn NativeRecoveredModelFileSnapshot::restore(
   ledger : @resources.Ledger,
   current : () -> Bool,
   request : @host.ClientRequestIdentity,
-  listings : NativeRecoveredListingOrigins,
+  listings : NativeLocalListingOrigins,
 ) -> Result[
   @local.ClientAccountedSourceCapture,
   @local.ClientSourceCaptureIssue,
@@ -84,25 +84,34 @@ priv struct NativeRecoveredProjectListings {
 }
 
 ///|
-priv struct NativeRecoveredListingOrigins {
-  project : NativeRecoveredProjectListings?
-  declared : Array[LocalProjectMockFileSource]?
+pub struct NativeLocalListingOrigins {
+  priv project : NativeRecoveredProjectListings?
+  priv declared : Array[LocalProjectMockFileSource]?
+}
+
+///|
+pub fn NativeLocalFileRun::model_listing_origins(
+  self : Self,
+  declared : Array[LocalProjectMockFileSource]?,
+) -> NativeLocalListingOrigins {
+  let originals = match declared {
+    Some(_) => declared
+    None => self.declared_sources().bind(files => files.listings)
+  }
+  { project: self.recovered_project_listings, declared: originals, }
 }
 
 ///|
 fn NativeLocalFileRun::recovered_listing_origins(
   self : Self,
-) -> NativeRecoveredListingOrigins {
-  {
-    project: self.recovered_project_listings,
-    declared: self.declared_sources().bind(files => files.listings),
-  }
+) -> NativeLocalListingOrigins {
+  self.model_listing_origins(None)
 }
 
 ///|
 /// Recovery lends only the issuer of the selected declaration. The signed
 /// snapshot binds the row and envelope CIDs, not a new physical Read.
-fn NativeRecoveredListingOrigins::reference_issuer(
+fn NativeLocalListingOrigins::reference_issuer(
   self : Self,
   declaration : @rows.RowDeclaration,
   capacity : @local.ClientInstalledWholeSourceCapacity,

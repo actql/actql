@@ -1018,7 +1018,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       raise NativeLocalFileEffectModelIssue::Authority(issue)
     }
   }
-  let (started, completed, _) = self.capture_original_sources(
+  let (started, completed, source_access) = self.capture_original_sources(
     run,
     operation,
     original_start,
@@ -1049,14 +1049,22 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       refuse_model_effect_content("LocalOriginalModelContentUnavailable")
     })
   })
-  let capture_keyed = keyed.map(acquisition => {
-    fn(host) raise Error {
-      self.capture_model_content_in_original_read(
-        journal, run, scope, host, acquisition, work, store, installation, record_bytes,
-        files, connection, adoption_cid, completed, ports,
-      )
-    }
-  })
+  let capture_keyed = self.model_content_capture(
+    journal,
+    run,
+    scope,
+    keyed,
+    work,
+    store,
+    installation,
+    record_bytes,
+    files,
+    source_access.map(access => (access, operation, policy, original_start)),
+    connection,
+    adoption_cid,
+    completed,
+    ports,
+  )
   let waiting = match (approval, models) {
     (Some(approval), _) => {
       let occurrences = require_model_effect_step(
@@ -1108,7 +1116,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       store,
       installation,
       models,
-      files,
       installations,
       record_bytes,
       ports,
@@ -1184,9 +1191,9 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     physical_equal(saved.definition, self.first.definition) &&
     @host.select_client_effect_composed_model_keyed_acquisition(
       self._retained_prepared,
-      selected.graph,
+      self.model_graph(),
     )
-    is Ok(None) &&
+    is Ok(keyed) &&
     (ports.owner_current)() else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
@@ -1206,6 +1213,22 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       (now, now)
     }
   }
+  let capture_keyed = self.model_content_capture(
+    journal,
+    run,
+    scope,
+    keyed,
+    work,
+    store,
+    installation,
+    record_bytes,
+    None,
+    None,
+    policy.connection,
+    policy.host.adoption_cid(),
+    completed,
+    ports,
+  )
   let submitted = require_model_effect_step(
     journal.submission_for_model_successor(
       claim.selected,
@@ -1241,20 +1264,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
   }
   let published = try {
     self.run_managed_effect_models_in_original_read(
-      journal,
-      run,
-      operation,
-      store,
-      models,
-      scope,
-      started,
-      completed,
-      retention,
-      record_bytes,
-      await_io,
-      ports,
-      None,
-      waiting,
+      journal, run, operation, store, models, scope, started, completed, retention,
+      record_bytes, await_io, ports, capture_keyed, waiting,
     )
     self.complete_model_effect_after_managed_in_original_read(
       journal,
@@ -1264,7 +1275,6 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       store,
       installation,
       models,
-      None,
       [],
       record_bytes,
       ports,
@@ -1352,7 +1362,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
   models : Array[NativeClientMockModelWork],
-  files : Array[LocalProjectMockFileSource]?,
   installations : Array[LocalProjectMockWriteInstallation],
   record_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -1401,7 +1410,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     journal,
     run,
     producer,
-    files,
     installation.retention,
     record_bytes,
     ports,

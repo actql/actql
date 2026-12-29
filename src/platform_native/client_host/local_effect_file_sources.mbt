@@ -727,7 +727,7 @@ pub(all) enum NativeRegisteredModelEffectSelectionIssue {
 pub struct NativeRegisteredModelEffectSelection {
   plan : NativeRegisteredEffectPlan
   priv inputs : NativeRegisteredEffectInputs
-  priv listings : NativeRecoveredListingOrigins
+  priv listings : NativeLocalListingOrigins
   installation : @local.ClientLocalRunInstallationData
 }
 
@@ -982,13 +982,20 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
   let source_count = self.inputs.ordered.length()
   let model = continuation.claimed()
   guard restore_native_local_effect_model_compilation(
-      saved, materials, continuation,
+      saved,
+      materials,
+      continuation,
+      self.inputs.files(),
     )
     is Ok(first) &&
     native_model_plan_quantities(materials.compilation.compiled.infers)
     is Some(quantities) &&
     model.claimed_model_resume() is Some(claim) &&
-    claim.source_captures().length() == source_count else {
+    effect_model_capture_count_matches(
+      materials,
+      source_count,
+      claim.source_captures().length(),
+    ) else {
     return Err(ModelBounds)
   }
   // The registered scheduler binds each slot before any Work opens.
@@ -1037,10 +1044,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
 
 ///|
 pub struct NativeLocalFileEffectSources {
-  priv mut recovery : (
-    NativeRecoveredListingOrigins,
-    NativeRegisteredEffectInputs,
-  )?
+  priv mut recovery : (NativeLocalListingOrigins, NativeRegisteredEffectInputs)?
   priv mut project_selection : String?
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   catalog_queries : Array[NativeLocalEffectBorrowedQuery]

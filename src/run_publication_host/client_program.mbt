@@ -2597,14 +2597,26 @@ pub fn client_program_model_runtime_available(
 pub fn client_program_model_tasks_available(
   program : @checked.CheckedProgram,
   selected : (@environment.ModelTaskContract) -> Bool,
+  direct_sources_only~ : Bool = false,
+  lookup~ : ClientModelLookupSelection? = None,
 ) -> Bool {
+  // Check has no lowered graph yet. Consult the same Source inventory
+  // as Plan construction, only when the Program actually contains INFER.
+  let mut check_sources = direct_sources_only
   for stage in 0..<@checked.unit_count(program) {
     let pipeline = @checked.unit_pipeline(program, stage).unwrap()
     for index in 0..<@pipeline.step_count(pipeline) {
       if @pipeline.step_at(pipeline, index).unwrap().operation
-        is @pipeline.Infer(infer) &&
-        !selected(@infer.model_task(infer)) {
-        return false
+        is @pipeline.Infer(infer) {
+        if check_sources {
+          guard checked_model_sources_fit_capture(program, lookup) else {
+            return false
+          }
+          check_sources = false
+        }
+        if !selected(@infer.model_task(infer)) {
+          return false
+        }
       }
     }
   }

@@ -65,7 +65,7 @@ fn NativeRecoveredEffectQuery::matches_plan(
 /// The caller retains each successful receipt before a later one can refuse.
 fn NativeClaimedModelResume::restore_effect_queries(
   self : Self,
-  listings : NativeRecoveredListingOrigins,
+  listings : NativeLocalListingOrigins,
   inputs : NativeRegisteredEffectInputs,
   run : @local.ClientInstalledManagedRun,
   request : @host.ClientRequestIdentity,
@@ -111,11 +111,15 @@ fn NativeClaimedModelResume::restore_effect_queries(
   guard checked is Some(occurrences) &&
     @local.installed_effect_source_acquisition_ledger(run, prepared, request)
     is Ok(ledger) &&
-    @host.client_direct_acquisition_occurrence_count(occurrences) ==
-    bodies.length() else {
+    effect_model_capture_count_matches(
+      materials,
+      @host.client_direct_acquisition_occurrence_count(occurrences),
+      bodies.length(),
+    ) else {
     return Err(BindingMismatch)
   }
-  for index, body in bodies {
+  for index in 0..<@host.client_direct_acquisition_occurrence_count(occurrences) {
+    let body = bodies[index]
     let binding = run_cid + "/" + index.to_string()
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((_, _, task)) &&
