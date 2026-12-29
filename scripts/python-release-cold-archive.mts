@@ -683,115 +683,29 @@ export async function collectPythonRetainedPolicy(directory: string, sourceSha: 
   return {operation,startSha256,...verify(new TextDecoder('utf-8',{fatal:true}).decode(original),sourceSha,platform,manifest.sha256,executable,true)};
 }
 
-export async function collectPythonBoundaryDiagnostic(directory: string, sourceSha: string, platform: Platform, pin: string,
-  operation: 'cold-existing' | 'warm-result') {
+async function collectPythonSavedReopen(directory: string, sourceSha: string, platform: Platform, pin: string) {
   const root = await realpath(directory);
-  const {manifest, runtime, executable, venv, sitePackages} = await admittedInstalledPython(root,sourceSha,platform,pin);
-  const {pythonBoundaryDiagnostics} = await import('./operation-performance-python-input.mjs');
-  const name = operation === 'cold-existing' ? 'reopen' : pythonBoundaryDiagnostics[operation].name;
-  const output = 'diagnostic-' + name;
+  const {manifest, executable, venv, sitePackages} = await admittedInstalledPython(root,sourceSha,platform,pin);
+  const operation = 'cold-existing';
+  const output = 'diagnostic-reopen';
   const execution = spawnSync(executable,['-I','-B',ordinaryPythonTimingScript(),'--adapter','python',
     '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--venv',venv,'--source',sourceSha,
-    '--operation',operation,'--mode','diagnostic','--load','isolated',
-    operation === 'cold-existing' ? '--observe-reopen' : '--boundary-diagnostic','--output',join(root,output)],
+    '--operation',operation,'--mode','diagnostic','--load','isolated','--observe-reopen','--output',join(root,output)],
   {stdio:'inherit',cwd:root});
   if (execution.error) throw execution.error;
   assert(execution.status === 0 && execution.signal === null,'Original Python boundary diagnostic failed: ' + operation);
   const receipt = await originalJson(root,output + '/diagnostics.json');
   const section = record(receipt.value.boundaries);
-  if (operation === 'cold-existing') {
-    const {value: report} = await originalJson(root,output + '/measurements.json',16 * 1024 ** 2);
-    assert.equal(report.cohortSha256,manifest.sha256,'Foreign diagnostic wheel cohort');
-    assert.deepEqual(section,{sourceSha,cohortSha256:manifest.sha256,environmentSha256:report.environmentSha256,
-      historyProtocolSha256:report.historyProtocolSha256,rows:[record(report.reopen).boundary]},
-    'Foreign closed Saved diagnostic boundary');
-    const original = await assessPythonSavedReopenEvidence(report,manifest.value,
-      async member => (await originalJson(root,output + '/' + member)).value,
-      {interpreter:executable,consumer:sitePackages});
-    assert.equal(original.status,'passed',original.failures.concat(original.missing).join(': '));
-    return {operation,observationSha256:receipt.sha256,original};
-  }
-  const observed = record(section.observed);
-  assert(section.sourceSha === sourceSha && section.cohortSha256 === manifest.sha256 && isDigest(section.environmentSha256) &&
-    observed.module === runtime.moduleSha256 && observed.image === runtime.imageSha256,
-  'Foreign selected wheel boundary diagnostic');
-  const {verifyPythonSavedContinuation} = await import('./operation-performance-python-boundaries.mjs');
-  verifyPythonSavedContinuation(section,operation);
-  const prefix = output + '/' + name;
-  const [stdout, stderr, wait] = await Promise.all([
-    readOriginal(root,prefix + '.stdout',maxControl), readOriginal(root,prefix + '.stderr',maxControl,0),
-    readOriginal(root,prefix + '.command.json',16 * 1024 ** 2),
-  ]);
-  const {verifyPythonBoundaryOriginals} = await import('./operation-performance-python-diagnostic-originals.mjs');
-  const stage = {sourceSha,python:{manifestSha256:manifest.sha256,interpreter:executable,runtime}};
-  const original = verifyPythonBoundaryOriginals(stage,operation,observed,{stdout,stderr,wait});
-  assert.equal(original.status,'passed','Missing original Python boundary process bytes');
+  const {value: report} = await originalJson(root,output + '/measurements.json',16 * 1024 ** 2);
+  assert.equal(report.cohortSha256,manifest.sha256,'Foreign diagnostic wheel cohort');
+  assert.deepEqual(section,{sourceSha,cohortSha256:manifest.sha256,environmentSha256:report.environmentSha256,
+    historyProtocolSha256:report.historyProtocolSha256,rows:[record(report.reopen).boundary]},
+  'Foreign closed Saved diagnostic boundary');
+  const original = await assessPythonSavedReopenEvidence(report,manifest.value,
+    async member => (await originalJson(root,output + '/' + member)).value,
+    {interpreter:executable,consumer:sitePackages});
+  assert.equal(original.status,'passed',original.failures.concat(original.missing).join(': '));
   return {operation,observationSha256:receipt.sha256,original};
-}
-
-export async function collectPythonTransportDiagnostic(directory: string, sourceSha: string, platform: Platform, pin: string,
-  name: 'journal-row-transport' | 'public-saved-stream') {
-  const root = await realpath(directory);
-  const {manifest, runtime, executable, venv, sitePackages, interpreterIdentity} =
-    await admittedInstalledPython(root,sourceSha,platform,pin);
-  const output = 'diagnostic-' + name;
-  const execution = spawnSync(executable,['-I','-B',ordinaryPythonTimingScript(),'--adapter','python',
-    '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--venv',venv,'--source',sourceSha,
-    '--operation','warm-result','--mode','diagnostic','--load','isolated','--transport-diagnostic',name,'--output',join(root,output)],
-  {stdio:'inherit',cwd:root});
-  if (execution.error) throw execution.error;
-  assert(execution.status === 0 && execution.signal === null,'Original Python transport diagnostic failed: ' + name);
-  const prefix = output + '/' + name;
-  const [observation, stdout, stderr, wait] = await Promise.all([
-    readOriginal(root,output + '/observation.json',maxControl), readOriginal(root,prefix + '.stdout',maxControl),
-    readOriginal(root,prefix + '.stderr',maxControl,0), readOriginal(root,prefix + '.command.json',16 * 1024 ** 2),
-  ]);
-  const stage = {sourceSha,python:{manifestSha256:manifest.sha256,interpreter:executable,interpreterIdentity,runtime}};
-  const host = platform === 'linux-x64' ? ['linux','x86_64'] as const : ['darwin','arm64'] as const;
-  const files = {observation,stdout,stderr,wait};
-  if (name === 'journal-row-transport') {
-    const {assessPythonJournalRowTransport} = await import('./operation-performance-python-diagnostic-originals.mjs');
-    const original = assessPythonJournalRowTransport(stage,host,undefined,files);
-    assert(original?.status === 'passed','Original installed Journal component evidence did not pass');
-    return {name,original};
-  }
-  const {assessPythonSavedStream} = await import('./operation-performance-python-stream.mjs');
-  const attempt = await readOriginal(root,output + '/attempt.json',maxControl);
-  const original = assessPythonSavedStream(stage,host,undefined,{...files,attempt});
-  assert(original.status === 'passed' && original.transport.status === 'passed',
-    [...original.failures,...original.missing,...original.transport.failures,...original.transport.missing].join(': '));
-  return {name,original};
-}
-
-export async function collectPythonSavedRunHistory(directory: string, sourceSha: string, platform: Platform, pin: string) {
-  const root = await realpath(directory);
-  const {manifest, runtime, executable, venv, sitePackages, interpreterIdentity} =
-    await admittedInstalledPython(root, sourceSha, platform, pin);
-  const output = 'diagnostic-saved-run-history';
-  const execution = spawnSync(executable, ['-I','-B',ordinaryPythonTimingScript(),'--adapter','python',
-    '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--venv',venv,'--source',sourceSha,
-    '--operation','warm-result','--mode','diagnostic','--load','isolated','--observe-saved-run-history','--output',join(root,output)],
-  {stdio:'inherit',cwd:root});
-  if (execution.error) throw execution.error;
-  assert(execution.status === 0 && execution.signal === null, 'Original Python Saved Run history failed');
-  const prefix = output + '/saved-run-history';
-  const [attempt, observation, stdout, stderr, wait] = await Promise.all([
-    readOriginal(root, output + '/history-attempt.json', maxControl),
-    readOriginal(root, output + '/history-observation.json', maxControl),
-    readOriginal(root, prefix + '.stdout', maxControl), readOriginal(root, prefix + '.stderr', maxControl, 0),
-    readOriginal(root, prefix + '.command.json', 16 * 1024 ** 2),
-  ]);
-  const environment = record(record(JSON.parse(attempt.toString('utf8'))).environment);
-  assert(environment.platform === process.platform && environment.architecture === (platform === 'linux-x64' ? 'x86_64' : 'arm64') &&
-    environment.python === interpreterIdentity.python && environment.pythonExecutableSha256 === interpreterIdentity.pythonExecutableSha256,
-  'Foreign Saved Run history interpreter or platform');
-  const report = {sourceSha, cohortSha256:manifest.sha256, environment, environmentSha256:evidenceHash(environment)};
-  const {admittedPythonSavedRunHistory} = await import('./operation-performance-python-saved-history.mjs');
-  const {historySizes} = await import('./operation-performance.mjs');
-  const {rows, receipt} = admittedPythonSavedRunHistory({python:{interpreter:executable,runtime}}, report,
-    {attempt,observation,stdout,stderr,wait});
-  assert.deepEqual(rows.map(row => row.size), historySizes, 'Missing original Saved Run history depths');
-  return {rows, receipt};
 }
 
 export async function collectPythonReleaseMeasurements(directory: string, sourceSha: string, platform: Platform,
@@ -884,19 +798,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         (platform === 'linux-x64' || platform === 'darwin-arm64')) {
       const output = await collectPythonRetainedPolicy(directory,source,platform,pin,profile,startSha256);
       process.stdout.write(JSON.stringify(output) + '\n');
-    } else if (command === 'boundary' && args.length === 6 &&
-        (profile === 'cold-existing' || profile === 'warm-result') &&
+    } else if (command === 'boundary' && args.length === 6 && profile === 'cold-existing' &&
         (platform === 'linux-x64' || platform === 'darwin-arm64')) {
-      const output = await collectPythonBoundaryDiagnostic(directory,source,platform,pin,profile);
-      process.stdout.write(JSON.stringify(output) + '\n');
-    } else if (command === 'transport' && args.length === 6 &&
-        (profile === 'journal-row-transport' || profile === 'public-saved-stream') &&
-        (platform === 'linux-x64' || platform === 'darwin-arm64')) {
-      const output = await collectPythonTransportDiagnostic(directory,source,platform,pin,profile);
-      process.stdout.write(JSON.stringify(output) + '\n');
-    } else if (command === 'saved-run-history' && args.length === 5 &&
-        (platform === 'linux-x64' || platform === 'darwin-arm64')) {
-      const output = await collectPythonSavedRunHistory(directory,source,platform,pin);
+      const output = await collectPythonSavedReopen(directory,source,platform,pin);
       process.stdout.write(JSON.stringify(output) + '\n');
     } else if (command === 'collect' && args.length === 6 && profile &&
         (platform === 'linux-x64' || platform === 'darwin-arm64')) {
@@ -910,7 +814,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
           ? await sealPythonColdArchive(directory, source, platform, pin)
         : command === 'verify-pair' && args.length === 4
           ? await verifyPythonColdArchives(directory, source, pin)
-          : assert.fail('Expected preflight, stage-parity, start-controls, status-control, retained-policy, boundary, transport, saved-run-history, freeze-controls, collect, seal or verify-pair with the original root, source and wheel selection pin');
+          : assert.fail('Expected preflight, stage-parity, start-controls, status-control, retained-policy, boundary (cold-existing), freeze-controls, collect, seal or verify-pair with the original root, source and wheel selection pin');
       process.stdout.write(JSON.stringify(output) + '\n');
     }
   } catch (error) {

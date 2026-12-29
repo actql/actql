@@ -353,100 +353,6 @@ def chain_failure():
                 events = [json.loads(line)['event'] for line in (output/'existing-state/events').read_text().splitlines()]
                 self.assertEqual(events, ['open', 'submit', *[event] * count, 'close'])
 
-    def test_boundary_diagnostics_use_original_wheel_interpreter_and_retain_wait(self):
-        manifest, consumer, environment = self.python(runtime_image=True)
-        module = self.root/'source'/'benchmark-ordinary-processes.py'
-        fixtures = module.parent/'fixtures'
-        fixtures.mkdir(parents=True)
-        module.write_bytes(SCRIPT.read_bytes())
-        selected = json.loads(manifest.read_bytes())
-        executable = environment.resolve()/'bin/python'
-        routes = (
-            ('warm-result','saved-continuation','python-local-saved-continuation.py',
-             lambda state: [str(state),'--installed-continuation',SOURCE]),
-        )
-        for operation, name, fixture, route_args in routes:
-            with self.subTest(operation=operation):
-                output = self.root.resolve()/('diagnostic-'+name)
-                expected = route_args(output/'state')
-                (fixtures/fixture).write_text(
-                    'import json, os, sys\n'
-                    f'assert sys.argv[1:] == {expected!r}\n'
-                    'assert sys.flags.isolated and sys.dont_write_bytecode\n'
-                    f'print(json.dumps(dict(pid=os.getpid(),source={SOURCE!r},'
-                    f'module={selected["module_sha256"]!r},image={selected["image_sha256"]!r},'
-                    'boundary=dict(protocol=dict(testCase=True)))))\n')
-                argv = ['-I','-B',str(module),'--adapter','python','--manifest',str(manifest),
-                        '--consumer',str(consumer),'--venv',str(environment),'--source',SOURCE,
-                        '--operation',operation,'--load','isolated','--boundary-diagnostic','--output',str(output)]
-                denied = subprocess.run([sys.executable,*argv],capture_output=True,text=True)
-                self.assertNotEqual(denied.returncode,0)
-                self.assertIn('require the exact ordinary',denied.stderr)
-                self.assertFalse(output.exists())
-                accepted = subprocess.run([str(executable),*argv],capture_output=True,text=True)
-                self.assertEqual(accepted.returncode,0,accepted.stderr)
-                raw = (output/(name+'.stdout')).read_bytes()
-                self.assertEqual((output/(name+'.stderr')).read_bytes(),b'')
-                wait = json.loads((output/(name+'.command.json')).read_bytes())
-                section = json.loads((output/'diagnostics.json').read_bytes())['boundaries']
-                self.assertEqual(wait['args'],['-I','-B',str((fixtures/fixture).resolve()),*expected])
-                self.assertEqual(wait['executable'],str(executable))
-                self.assertEqual(wait['pid'],section['processPid'])
-                self.assertEqual(section['cohortSha256'],sha(manifest.read_bytes()))
-                self.assertEqual(section['observed'],json.loads(raw))
-                self.assertFalse((output/'measurements.json').exists())
-                repeated = subprocess.run([str(executable),*argv],capture_output=True,text=True)
-                self.assertNotEqual(repeated.returncode,0)
-                self.assertEqual((output/(name+'.stdout')).read_bytes(),raw)
-
-    def test_transport_diagnostics_preserve_actual_child_output_and_failed_stream_prefix(self):
-        manifest, consumer, environment = self.python(runtime_image=True)
-        source_root = self.root.resolve()/'source'
-        module = source_root/'scripts/benchmark-ordinary-processes.py'
-        module.parent.mkdir(parents=True)
-        module.write_bytes(SCRIPT.read_bytes())
-        selected = json.loads(manifest.read_bytes())
-        executable = environment.resolve()/'bin/python'
-        routes = (
-            ('journal-row-transport','packages/python-sdk/tests/test_local_journal_row_transport.py'),
-            ('public-saved-stream','scripts/fixtures/python-local-saved-continuation.py'),
-        )
-        common = dict(source=SOURCE,module=selected['module_sha256'],image=selected['image_sha256'])
-        for name, script in routes:
-            with self.subTest(name=name):
-                output = self.root.resolve()/('diagnostic-'+name)
-                fixture = source_root/script
-                fixture.parent.mkdir(parents=True)
-                saved = name == 'public-saved-stream'
-                args = [str(output/'state'),'--observe-public-stream',SOURCE] if saved else ['--installed-diagnostic',SOURCE]
-                report = (dict(phase='installed',scope='public-saved-jsonl-stream',operation='warm-result',sizes=[1024,16384,262144])
-                          if saved else dict(scope='installed-journal-row-transport-component',sqliteClosed=True))
-                fixture.write_text(
-                    'import json,os,sys\n'
-                    f'assert sys.argv[1:] == {args!r}\n'
-                    f'print(json.dumps(dict(pid=os.getpid(),**{dict(common,**report)!r})),flush=True)\n'
-                    + ('sys.exit(1)\n' if saved else ''))
-                result = subprocess.run([str(executable),'-I','-B',str(module),'--adapter','python',
-                    '--manifest',str(manifest),'--consumer',str(consumer),'--venv',str(environment),'--source',SOURCE,
-                    '--operation','warm-result','--load','isolated','--transport-diagnostic',name,'--output',str(output)],
-                    capture_output=True,text=True)
-                self.assertEqual(result.returncode,1 if saved else 0,result.stderr)
-                wait = json.loads((output/(name+'.command.json')).read_bytes())
-                self.assertEqual(wait['args'],['-I','-B',str(fixture),*args])
-                self.assertEqual(wait['executable'],str(executable))
-                self.assertEqual(wait['code'],result.returncode)
-                raw = (output/(name+'.stdout')).read_bytes()
-                self.assertEqual(wait['pid'],json.loads(raw)['pid'])
-                self.assertEqual(wait['stdout'].encode(),raw)
-                receipt = output/'observation.json'
-                if saved:
-                    self.assertFalse(receipt.exists())
-                    attempt = json.loads((output/'attempt.json').read_bytes())
-                    self.assertEqual((attempt['operation'],attempt['interpreter']),('warm-result',str(executable)))
-                else:
-                    self.assertEqual(json.loads(receipt.read_bytes())['observed'],json.loads(raw))
-                self.assertFalse((output/'measurements.json').exists())
-
     def test_final_runtime_image_is_bound_into_original_raw_protocol(self):
         fixture = self.python(runtime_image=True, fresh_warm=True)
         manifest = json.loads(fixture[0].read_text())
@@ -793,10 +699,14 @@ def chain_failure():
         self.assertFalse(report['fullAcceptance'])
         manifest, consumer, venv = fixture
         diagnostic = self.root/'diagnostic-reopen'
-        original = subprocess.run([str(venv.resolve()/'bin/python'),'-I','-B',str(SCRIPT),
-            '--adapter','python','--manifest',str(manifest),'--consumer',str(consumer),'--venv',str(venv),
-            '--source',SOURCE,'--operation','cold-existing','--load','isolated','--observe-reopen',
-            '--output',str(diagnostic)],capture_output=True,text=True)
+        args = ['-I','-B',str(SCRIPT),'--adapter','python','--manifest',str(manifest),
+                '--consumer',str(consumer),'--venv',str(venv),'--source',SOURCE,'--operation','cold-existing',
+                '--load','isolated','--observe-reopen','--output',str(diagnostic)]
+        foreign = subprocess.run([sys.executable,*args],capture_output=True,text=True)
+        self.assertNotEqual(foreign.returncode,0)
+        self.assertIn('require the exact ordinary',foreign.stderr)
+        self.assertFalse(diagnostic.exists())
+        original = subprocess.run([str(venv.resolve()/'bin/python'),*args],capture_output=True,text=True)
         self.assertNotEqual(original.returncode,0,original.stderr)
         measured = json.loads((diagnostic/'measurements.json').read_bytes())
         self.assertEqual(measured['coldExistingInventory']['status'],'seed-store-refused')

@@ -12,6 +12,10 @@ import {operationTargets, latencySummary, assessLatency as rawAssessLatency, cal
 import {assessPythonSavedReopenEvidence, assessPythonSeededColdEvidence, verifyRetainedPythonSeededCold}
   from './operation-performance-python-seeded-cold.mjs';
 import {assessPythonDiagnostics} from './operation-performance-python-diagnostics.mjs';
+import {verifyPythonSavedContinuation} from './operation-performance-python-boundaries.mjs';
+import {assessPythonJournalRowTransport, verifyPythonBoundaryOriginals}
+  from './operation-performance-python-diagnostic-originals.mjs';
+import {assessPythonSavedStream} from './operation-performance-python-stream.mjs';
 import {pythonSqliteProfile} from './operation-performance-python-sqlite-profile.mjs';
 import {pythonCancellationPhaseFiles, verifyPythonCancellationPhases} from './python-performance-artifact.mjs';
 import {syntheticSQLiteBaseline} from './fixtures/operation-performance-comparison.mjs';
@@ -361,6 +365,103 @@ test('bulk transfer gates scale by actual bounded chunks, never bytes', () => {
   }
   const rows = chunks(); delete rows[2].hostCalls; assert.equal(assessChunks(rows).status, 'incomplete');
 });
+test('retained Python transport receipts bind process originals and exact bulk transfers', () => {
+  const archive = '/archived-tree';
+  const sourceSha = 'a'.repeat(40), cohortSha256 = 'b'.repeat(64);
+  const runtime = {moduleSha256: 'c'.repeat(64), imageSha256: 'd'.repeat(64)};
+  const interpreter = join(archive, 'bin/python');
+  const platform = ['linux', 'x86_64'] as const;
+  const interpreterIdentity = {python: '3.12.12', pythonExecutableSha256: 'e'.repeat(64)};
+  const environment = {...interpreterIdentity, platform: platform[0], architecture: platform[1]};
+  const stage = {sourceSha, python: {manifestSha256: cohortSha256, interpreter, interpreterIdentity, runtime}};
+  const binding = {sourceSha, cohortSha256, environment};
+  const processOriginal = {source: sourceSha, pid: 47, module: runtime.moduleSha256, image: runtime.imageSha256};
+  const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+  const json = (value: unknown) => Buffer.from(JSON.stringify(value));
+  const sizes = [1024, 16384, 262144], chunkBytes = 16384;
+  const bulk = (bytes: number) => Array.from({length: Math.ceil(bytes / chunkBytes)}, (_, index) => {
+    const offset = index * chunkBytes, length = Math.min(bytes - offset, chunkBytes);
+    return [offset, length, length];
+  });
+  const receipt = (cwd: string, args: string[], events: unknown[], code = 0, suffix = '') => {
+    const stdout = events.map(event => JSON.stringify(event)).join('\n') + '\n' + suffix;
+    const stderr = '';
+    return {stdout: Buffer.from(stdout), stderr: Buffer.from(stderr),
+      wait: json({pid: processOriginal.pid, code, executable: interpreter, cwd,
+        args: ['-I', '-B', ...args], stdout, stderr})};
+  };
+
+  const journalRoot = join(archive, 'diagnostic-journal-row-transport');
+  const payload = Buffer.from(Array.from({length: 256}, (_, index) => index));
+  const journal = {...processOriginal, scope: 'installed-journal-row-transport-component', sqliteClosed: true,
+    rows: sizes.map(bytes => ({bytes, bodySha256: sha(Buffer.alloc(bytes).fill(payload)), keyBlocks: [[0, 3]],
+      bodyBlocks: bulk(bytes).map(block => block.slice(0, 2)), scalarCalls: [],
+      imports: [['_journal_current', 0], ['_journal_query_header', 0], ['_journal_copy_row', 0], ['_journal_current', 0]]}))};
+  const journalEvidence = {
+    ...receipt(journalRoot, [join(archive, 'packages/python-sdk/tests/test_local_journal_row_transport.py'),
+      '--installed-diagnostic', sourceSha], [journal]),
+    observation: json({...binding, observed: journal}),
+  };
+  assert.deepEqual(assessPythonJournalRowTransport(stage, platform, undefined, journalEvidence)?.status, 'passed');
+  assert.throws(() => assessPythonJournalRowTransport({...stage, sourceSha: 'f'.repeat(40)}, platform, undefined,
+    journalEvidence), /Foreign installed Python journal transport observation/u);
+
+  const continuation = join(archive, 'scripts/fixtures/python-local-saved-continuation.py');
+  const boundaryRoot = join(archive, 'diagnostic-saved-continuation');
+  const boundary = {...processOriginal, boundary: {protocol: {kind: 'foreign-saved-continuation'}}};
+  const boundaryEvidence = receipt(boundaryRoot, [continuation, join(boundaryRoot, 'state'),
+    '--installed-continuation', sourceSha], [boundary]);
+  assert.equal(verifyPythonBoundaryOriginals(stage, 'warm-result', boundary, boundaryEvidence).status, 'passed');
+  assert.throws(() => verifyPythonBoundaryOriginals(stage, 'warm-result', {...boundary, pid: 48}, boundaryEvidence),
+    /Foreign original Python warm-result diagnostic process/u);
+  assert.throws(() => verifyPythonSavedContinuation({protocol: boundary.boundary.protocol, observed: boundary}, 'warm-result'),
+    /Foreign Python Saved continuation protocol/u);
+
+  const streamRoot = join(archive, 'diagnostic-public-saved-stream');
+  const streamArgs = [continuation, join(streamRoot, 'state'), '--observe-public-stream', sourceSha];
+  const attempt = {...binding, operation: 'warm-result', interpreter};
+  const process = {...processOriginal, phase: 'installed', scope: 'public-saved-jsonl-stream', operation: attempt.operation, sizes};
+  const streamEvents = (scalarCalls: number) => [process, ...sizes.flatMap((bytes, index) => {
+    const s = 'x'.repeat(bytes - Buffer.byteLength('{"s":""}\n'));
+    const deliveredSha256 = sha(JSON.stringify({s}) + '\n'), physicalSha256 = sha(JSON.stringify([{s}]));
+    const originalRun = {namespaceId: 'local', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
+      runDefinitionCid: 'sha256:' + String(index).repeat(64)};
+    const attemptId = 'fixture-attempt-' + index;
+    const segments = bulk(bytes + 1).map((block, part, blocks) => {
+      const physicalBytes = block[1]!, wireBytes = physicalBytes - (part === 0 ? 1 : 0);
+      return {physicalBytes, wireBytes, eof: part === blocks.length - 1,
+        inputBlocks: bulk(physicalBytes), outputBlocks: bulk(wireBytes)};
+    });
+    const delivery = {kind: 'found', record: {state: 'succeeded'}, attempt: {attempt_id: attemptId},
+      hostReleaseReceipt: {run_definition_cid: originalRun.runDefinitionCid,
+        delivered_byte_count: bytes, delivered_sha256: deliveredSha256}};
+    return [{phase: 'seed', bytes, query: "SELECT REPEAT('x', " + s.length + ') AS s'},
+      {phase: 'saved', bytes, originalRun},
+      {phase: 'closed', bytes, originalRun, rows: 1, firstClose: true, completionMarkers: 1,
+        physicalBytes: bytes + 1, physicalSha256, deliveredSha256, attemptId, delivery, chunkBytes, segments,
+        hostImports: {input_copy: segments.length}, scalarBufferExports: {fill: scalarCalls, read_packed: 0},
+        transportObserver: 'cpython-local-code-monitor', transportOverflow: false}];
+  })];
+  const stream = (scalarCalls: number) => assessPythonSavedStream(stage, platform, undefined, {
+    attempt: json(attempt), observation: json({...attempt, process}),
+    ...receipt(streamRoot, streamArgs, streamEvents(scalarCalls)),
+  });
+  const complete = stream(0);
+  assert.equal(complete.status, 'passed');
+  assert.equal(complete.transport.status, 'passed');
+  assert('rows' in complete && Array.isArray(complete.rows));
+  assert.deepEqual(complete.rows.map((row: {bytes: number}) => row.bytes), sizes);
+  assert.match(stream(1).transport.failures.join('\n'), /original stream made scalar byte transfers/u);
+  const interrupted = assessPythonSavedStream(stage, platform, undefined, {
+    attempt: json(attempt), ...receipt(streamRoot, streamArgs, streamEvents(0).slice(0, 4), 1, '{"phase":'),
+  });
+  assert.equal(interrupted.status, 'incomplete');
+  assert('progress' in interrupted);
+  const progress = interrupted.progress;
+  assert(progress && typeof progress === 'object' && 'completed' in progress && Array.isArray(progress.completed));
+  assert.deepEqual(progress.completed.map((row: {bytes: number}) => row.bytes), [sizes[0]]);
+});
+
 test('boundary gate keeps current Deny, used-row tamper, Unknown and no resend', () => {
   const rows: BoundaryObservation[] = Object.entries(boundaryExpectations).map(([name, expected]) => ({case: name, ...expected}));
   assert.equal(assessBoundaries(rows).status, 'passed');
@@ -1846,91 +1947,6 @@ test('Python release collection launches each original operation only after the 
       fs.writeFileSync(out, '{}');
       process.exit(0);
     }
-    if (args.includes('--boundary-diagnostic')) {
-      const path = require('node:path'), crypto = require('node:crypto');
-      const value = flag => args[args.indexOf(flag) + 1];
-      const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-      const original = fs.readFileSync(value('--manifest')), manifest = JSON.parse(original);
-      const output = value('--output'), name = 'saved-continuation';
-      const fixture = 'python-local-saved-continuation.py';
-      const state = path.join(output,'state'), source = value('--source');
-      const selected = [state,'--installed-continuation',source];
-      const protocol = {kind:'foreign-saved-continuation'};
-      const observed = {pid:process.pid, source,module:manifest.module_sha256,image:manifest.image_sha256,boundary:{protocol}};
-      const stdout = JSON.stringify(observed)+'\\n', stderr = '';
-      const wait = {pid:process.pid,code:0,executable:${JSON.stringify(executable)},cwd:output,
-        args:['-I','-B',path.join(path.dirname(args[2]),'fixtures',fixture),...selected],stdout,stderr};
-      fs.mkdirSync(output);
-      fs.writeFileSync(output+'/launched.json',JSON.stringify(args));
-      fs.writeFileSync(output+'/'+name+'.stdout',stdout);
-      fs.writeFileSync(output+'/'+name+'.stderr',stderr);
-      fs.writeFileSync(output+'/'+name+'.command.json',JSON.stringify(wait));
-      fs.writeFileSync(output+'/diagnostics.json',JSON.stringify({boundaries:{sourceSha:source,cohortSha256:sha(original),
-        environmentSha256:'e'.repeat(64),historyProtocolSha256:sha(JSON.stringify(protocol)),protocol,processPid:process.pid,observed}}));
-      process.exit(0);
-    }
-    if (args.includes('--transport-diagnostic')) {
-      const path = require('node:path'), crypto = require('node:crypto');
-      const value = flag => args[args.indexOf(flag) + 1];
-      const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-      const rawManifest = fs.readFileSync(value('--manifest')), manifest = JSON.parse(rawManifest);
-      const root = path.dirname(path.dirname(args[2])), output = value('--output'), source = value('--source');
-      const name = value('--transport-diagnostic'), saved = name === 'public-saved-stream';
-      const executable = ${JSON.stringify(executable)}, linux = manifest.platform === 'linux-x64';
-      const environment = {platform:linux?'linux':'darwin',architecture:linux?'x86_64':'arm64',python:'3.12.12',
-        pythonExecutableSha256:sha(fs.readFileSync(executable))};
-      const base = {sourceSha:source,cohortSha256:sha(rawManifest),environment};
-      const identity = {source,pid:process.pid,module:manifest.module_sha256,image:manifest.image_sha256};
-      const sizes = [1024,16384,262144], chunkBytes = 16384;
-      const bulk = count => Array.from({length:Math.ceil(count/chunkBytes)},(_,i) => {
-        const len = Math.min(chunkBytes,count-i*chunkBytes);
-        return [i*chunkBytes,len,len];
-      });
-      fs.mkdirSync(output);
-      let selected, events, observation;
-      if (saved) {
-        selected = [path.join(root,'scripts/fixtures/python-local-saved-continuation.py'),
-          path.join(output,'state'),'--observe-public-stream',source];
-        const attempt = {...base,operation:'warm-result',interpreter:executable};
-        fs.writeFileSync(path.join(output,'attempt.json'),JSON.stringify(attempt));
-        const processInfo = {...identity,phase:'installed',scope:'public-saved-jsonl-stream',operation:attempt.operation,sizes};
-        observation = {...attempt,process:processInfo};
-        events = [processInfo,...sizes.flatMap((bytes,index) => {
-          const s = 'x'.repeat(bytes-Buffer.byteLength('{"s":""}\\n'));
-          const deliveredSha256 = sha(JSON.stringify({s})+'\\n'), physicalSha256 = sha(JSON.stringify([{s}]));
-          const originalRun = {namespaceId:'local',authorityScopeCid:'sha256:'+'a'.repeat(64),
-            runDefinitionCid:'sha256:'+String(index).repeat(64)};
-          const attemptId = 'fixture-attempt-'+index;
-          const segments = bulk(bytes+1).map((block,i,all) => {
-            const physicalBytes = block[1], wireBytes = physicalBytes-(i===0?1:0);
-            return {physicalBytes,wireBytes,eof:i===all.length-1,inputBlocks:bulk(physicalBytes),outputBlocks:bulk(wireBytes)};
-          });
-          const delivery = {kind:'found',record:{state:'succeeded'},attempt:{attempt_id:attemptId},
-            hostReleaseReceipt:{run_definition_cid:originalRun.runDefinitionCid,delivered_byte_count:bytes,delivered_sha256:deliveredSha256}};
-          return [{phase:'seed',bytes,query:"SELECT REPEAT('x', "+s.length+") AS s"},
-            {phase:'saved',bytes,originalRun},{phase:'closed',bytes,originalRun,rows:1,firstClose:true,completionMarkers:1,
-              physicalBytes:bytes+1,physicalSha256,deliveredSha256,attemptId,delivery,chunkBytes,segments,
-              hostImports:{input_copy:segments.length},scalarBufferExports:{fill:process.env.ACTQL_TEST_SCALAR_STREAM==='1'?1:0,read_packed:0},
-              transportObserver:'cpython-local-code-monitor',transportOverflow:false}];
-        })];
-      } else {
-        selected = [path.join(root,'packages/python-sdk/tests/test_local_journal_row_transport.py'),'--installed-diagnostic',source];
-        const payload = Buffer.from(Array.from({length:256},(_,i)=>i));
-        const rows = sizes.map(bytes => ({bytes,bodySha256:sha(Buffer.alloc(bytes).fill(payload)),keyBlocks:[[0,3]],
-          bodyBlocks:bulk(bytes).map(block=>block.slice(0,2)),scalarCalls:[],
-          imports:[['_journal_current',0],['_journal_query_header',0],['_journal_copy_row',0],['_journal_current',0]]}));
-        const observed = {...identity,scope:'installed-journal-row-transport-component',sqliteClosed:true,rows};
-        events = [observed];
-        observation = {...base,observed};
-      }
-      const stdout = events.map(event=>JSON.stringify(event)).join('\\n')+'\\n', stderr = '';
-      const wait = {code:0,pid:process.pid,executable,cwd:output,args:['-I','-B',...selected],stdout,stderr};
-      for (const [suffix,contents] of [['.stdout',stdout],['.stderr',stderr],['.command.json',JSON.stringify(wait)]]) {
-        fs.writeFileSync(path.join(output,name+suffix),contents);
-      }
-      fs.writeFileSync(path.join(output,'observation.json'),JSON.stringify(observation));
-      process.exit(0);
-    }
     const op = args[args.indexOf('--operation') + 1];
     const out = args[args.indexOf('--output') + 1];
     fs.appendFileSync(${JSON.stringify(replayLog)},JSON.stringify({args,cwd:process.cwd()}) + '\\n');
@@ -2041,37 +2057,22 @@ test('Python release collection launches each original operation only after the 
   }
   const diagnostic = (pin: string, operation: string) => spawnSync(process.execPath,
     [entry,'boundary',root,sourceSha,pin,platform,operation],{encoding:'utf8'});
-  const retiredBoundary = diagnostic(pin,'warm-select');
-  assert.equal(retiredBoundary.status,1);
-  assert.match(retiredBoundary.stderr,/Expected preflight/u);
-  const wrongBoundaryOrigin = diagnostic('0'.repeat(64),'warm-result');
+  const wrongBoundaryOrigin = diagnostic('0'.repeat(64),'cold-existing');
   assert.equal(wrongBoundaryOrigin.status,1);
   assert.match(wrongBoundaryOrigin.stderr,/Foreign authenticated Python wheel selection bytes/u);
-  assert(!existsSync(join(root,'diagnostic-saved-continuation')));
-  const wrongSavedBoundary = diagnostic(pin,'warm-result');
-  assert.equal(wrongSavedBoundary.status,1);
-  assert.match(wrongSavedBoundary.stderr,/Foreign Python Saved continuation protocol/u);
-  const transport = (selectedPin: string, name: string, extra = {}) => spawnSync(process.execPath,
-    [entry,'transport',root,sourceSha,selectedPin,platform,name],{encoding:'utf8',env:{...process.env,...extra}});
-  const journalName = 'journal-row-transport', streamName = 'public-saved-stream';
-  const journalPath = join(root,'diagnostic-'+journalName), streamPath = join(root,'diagnostic-'+streamName);
-  const wrongTransport = transport('0'.repeat(64),journalName);
-  assert.equal(wrongTransport.status,1);
-  assert.match(wrongTransport.stderr,/Foreign authenticated Python wheel selection bytes/u);
-  assert(!existsSync(journalPath));
-  const journal = transport(pin,journalName);
-  assert.equal(journal.status,0,journal.stderr);
-  assert.equal(JSON.parse(journal.stdout).original.ordinaryRouteEligible,false);
-  const stream = transport(pin,streamName);
-  assert.equal(stream.status,0,stream.stderr);
-  const typedStream = JSON.parse(stream.stdout).original;
-  assert.equal(typedStream.transport.status,'passed');
-  assert.deepEqual(typedStream.rows.map((row: {bytes: number})=>row.bytes),[1024,16384,262144]);
-  rmSync(streamPath,{recursive:true});
-  const scalar = transport(pin,streamName,{ACTQL_TEST_SCALAR_STREAM:'1'});
-  assert.equal(scalar.status,1);
-  assert.match(scalar.stderr,/original stream made scalar byte transfers/u);
-  assert(existsSync(join(streamPath,streamName+'.command.json')));
+  assert(!existsSync(join(root,'diagnostic-reopen')));
+  for (const [command, selection, output] of [
+    ['boundary', ['warm-result'], 'saved-continuation'],
+    ['transport', ['journal-row-transport'], 'journal-row-transport'],
+    ['transport', ['public-saved-stream'], 'public-saved-stream'],
+    ['saved-run-history', [], 'saved-run-history'],
+  ] as const) {
+    const retired: import('node:child_process').SpawnSyncReturns<string> = spawnSync(
+      process.execPath, [entry,command,root,sourceSha,pin,platform,...selection], {encoding:'utf8'});
+    assert.equal(retired.status,1);
+    assert.match(retired.stderr,/Expected preflight/u);
+    assert(!existsSync(join(root,'diagnostic-' + output)));
+  }
   writeFileSync(startFile,Buffer.concat([originalStart,Buffer.from(' ')]));
   const wrongStart = command('freeze-controls',retain({},false),startSha256);
   assert.equal(wrongStart.status,1,wrongStart.stderr);
