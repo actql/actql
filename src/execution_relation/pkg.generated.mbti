@@ -1241,6 +1241,8 @@ pub fn[T] managed_view_selection_measurements(ManagedViewPlan[T], Array[Int32], 
 
 pub fn[T] managed_view_selection_row(ManagedViewSelection[T], Int32) -> Int32?
 
+pub fn materialized_work_limit(Int32?) -> Int32
+
 pub fn measure_completed_relation_sample_schema(CompletedOutput, RelationSchemaIdentityLimits, (Int32) -> Bool) -> Result[RelationSchemaIdentityLimits, RelationSamplePrefixIssue]
 
 pub fn[T] measure_managed_producer_typed_row(ManagedProducerBridge[T], Int32) -> MeasuredManagedProducerRow[T]?

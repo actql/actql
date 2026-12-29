@@ -47,6 +47,7 @@ fn split_keyed_query_listing(
       requirement,
       split_keyed_query_contract("actql-query-acquisition.json"),
       split_keyed_query_contract("actql-query-process-evidence.json"),
+      read_limits=None,
     )
     is Ok(selected) else {
     fail("bind split Query row declaration")

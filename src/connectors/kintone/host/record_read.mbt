@@ -100,6 +100,7 @@ pub fn prepare_record_read(
       requirement,
       query_contract,
       evidence_contract,
+      read_limits=None,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Host(issue))

@@ -64,7 +64,11 @@ pub fn prepare_declared_read(
   }
   let acquisition = match
     @rows.prepare_row_acquisition(
-      declaration, requirement, query_contract, evidence_contract,
+      declaration,
+      requirement,
+      query_contract,
+      evidence_contract,
+      read_limits=None,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Host(issue))

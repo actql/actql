@@ -253,7 +253,11 @@ async test "registered Effect Source grants apply to the exact resource of one a
     is Err(SourceInputUnavailable(0, 0)),
   )
   let acquisition = @rows.prepare_row_acquisition(
-    declaration, requirement, relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+    declaration,
+    requirement,
+    relation_snapshot_fixture_query_contract,
+    relation_snapshot_fixture_evidence_contract,
+    read_limits=None,
   ).unwrap()
   let provider = @execution.execution_capacity(4096L, 8192L).unwrap()
   let capacity = @rows.row_acquisition_provider_capacity(

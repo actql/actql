@@ -8,7 +8,11 @@ test "captured Source row bounds survive into the same Compute configuration" {
     listing_bytes=1000000L,
   )
   let acquisition = @row_source_host.prepare_row_acquisition(
-    declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+    declaration,
+    requirement,
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let capture = installed_row_capture_capacity(acquisition).unwrap()
   assert_true(physical_equal(capture.requirement, requirement))

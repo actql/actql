@@ -1101,6 +1101,7 @@ pub fn[I] prepare_request_model_capture_module(
             source,
             declarations[index].connector_registration,
             protocols.unwrap(),
+            read_limits=None,
           ) {
           Err(issue) => return Err(ModelSource(issue))
           Ok(value) => value

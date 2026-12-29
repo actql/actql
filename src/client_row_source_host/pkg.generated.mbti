@@ -295,9 +295,9 @@ pub fn observe_row_run_streamed_transfer(RowRunResponseBorrow, Int64) -> Result[
 
 pub fn prepare_catalog_row_input_acquisition(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @execution_relation.RegisteredRelationContracts, String, RowInputLimits, listing_policy? : @capacity_policy.Policy?) -> Result[RowInputAcquisition, RowHostIssue]
 
-pub fn prepare_declared_row_acquisition(RowSourcePreparation, String, String, String, listing_policy? : @capacity_policy.Policy?, file_query_page? : RowPageLimits?) -> Result[RowAcquisition, RowHostIssue]
+pub fn prepare_declared_row_acquisition(RowSourcePreparation, String, String, String, read_limits~ : RowInputLimits?, listing_policy? : @capacity_policy.Policy?, file_query_page? : RowPageLimits?) -> Result[RowAcquisition, RowHostIssue]
 
-pub fn prepare_declared_row_acquisition_with_contracts(RowSourcePreparation, String, @query_planning.QueryEvidenceContracts, listing_policy? : @capacity_policy.Policy?, file_query_page? : RowPageLimits?) -> Result[RowAcquisition, RowHostIssue]
+pub fn prepare_declared_row_acquisition_with_contracts(RowSourcePreparation, String, @query_planning.QueryEvidenceContracts, read_limits~ : RowInputLimits?, listing_policy? : @capacity_policy.Policy?, file_query_page? : RowPageLimits?) -> Result[RowAcquisition, RowHostIssue]
 
 pub fn prepare_declared_row_source(@query_planning.QueryRequirement, String, RowDeclaredView) -> Result[RowSourcePreparation, RowSourceIssue]
 
@@ -329,7 +329,7 @@ pub fn prepare_relation_target_insert_with_key(RelationDocument, RelationDocumen
 
 pub fn prepare_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int32) -> Result[Bytes, RowSourceIssue]
 
-pub fn prepare_row_acquisition(RowDeclaration, @query_planning.QueryRequirement, String, String, listing_policy? : @capacity_policy.Policy?, file_query_page? : RowPageLimits?) -> Result[RowAcquisition, RowHostIssue]
+pub fn prepare_row_acquisition(RowDeclaration, @query_planning.QueryRequirement, String, String, read_limits~ : RowInputLimits?, listing_policy? : @capacity_policy.Policy?, file_query_page? : RowPageLimits?) -> Result[RowAcquisition, RowHostIssue]
 
 pub fn prepare_row_delete_mapping(RowDeclaration, String, String, String, RowDeclarationLimits) -> Result[RowMapping, RowMappingIssue]
 

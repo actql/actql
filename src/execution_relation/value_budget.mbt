@@ -1,4 +1,9 @@
 ///|
+pub fn materialized_work_limit(selected : Int32?) -> Int32 {
+  selected.unwrap_or(2147483647)
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct ValueLimits {
   max_nodes : Int32

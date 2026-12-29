@@ -100,7 +100,11 @@ fn split_keyed_content_limits_fixture() -> (
     None,
   ).unwrap()
   let acquisition = @row_source_host.prepare_row_acquisition(
-    declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+    declaration,
+    requirement,
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let direct = installed_row_capture_capacity(acquisition).unwrap()
   let capacity = @row_source_host.prepare_keyed_row_capacity(

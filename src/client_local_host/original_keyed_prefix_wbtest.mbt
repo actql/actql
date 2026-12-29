@@ -63,8 +63,11 @@ fn original_keyed_prefix_fixture(
     requirement, "content-fixture", view,
   ).unwrap()
   let acquisition = @row_source_host.prepare_declared_row_acquisition(
-    source, "fixture-original-version-prefix", original_row_query_contract_fixture,
+    source,
+    "fixture-original-version-prefix",
+    original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let columns = @row_source_host.row_acquisition_columns(acquisition)
   // Arrival is deliberately c,a,b. The checked sort, not capture relabeling,

@@ -191,17 +191,12 @@ pub fn client_local_capacity_refusal(
 // With no installation limit, Compute uses the counter's representation
 // bound, just as materializing owners do. Physical backing is reserved separately.
 fn client_local_source_free_max_work(selected : Int32?) -> Int32? {
-  let work = client_local_materialized_work_limit(selected)
+  let work = @execution.materialized_work_limit(selected)
   if work > 0 {
     Some(work)
   } else {
     None
   }
-}
-
-///|
-fn client_local_materialized_work_limit(selected : Int32?) -> Int32 {
-  selected.unwrap_or(2147483647)
 }
 
 ///|
@@ -216,6 +211,6 @@ fn materialized_local_value_limits(
     ..original,
     max_nodes: 2147483647,
     max_text_bytes: 2147483647,
-    max_work: client_local_materialized_work_limit(max_work),
+    max_work: @execution.materialized_work_limit(max_work),
   }
 }

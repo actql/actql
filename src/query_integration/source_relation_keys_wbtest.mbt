@@ -157,6 +157,7 @@ fn source_relation_keys_acquisition(
     requirement,
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
+    read_limits=None,
   ).unwrap()
 }
 
@@ -223,6 +224,7 @@ test "explicit unkeyed Source captures identical strings verbatim or refuses the
     requirement,
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
+    read_limits=None,
   ).unwrap()
   assert_eq(@row_host.row_acquisition_request_wire(acquisition).unwrap(), "{}")
   let row =

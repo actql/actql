@@ -61,8 +61,11 @@ fn listing_report_selection_run(
     requirement, "content-fixture", view,
   ).unwrap()
   let acquisition = @row_source_host.prepare_declared_row_acquisition(
-    source, "fixture-explicit-listing-selection", original_row_query_contract_fixture,
+    source,
+    "fixture-explicit-listing-selection",
+    original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let body = @utf8.encode(
     "{\"items\":[],\"request_token\":null,\"next_token\":null}",

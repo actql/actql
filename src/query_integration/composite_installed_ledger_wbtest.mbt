@@ -55,6 +55,7 @@ test "original composite Vector Sources prepare the installed multi-capture ledg
       requirement,
       @identity.stringify_value(query, 100000, 10000, 100),
       @identity.stringify_value(evidence, 100000, 10000, 100),
+      read_limits=None,
     ).unwrap()
     @client_local_host.installed_row_capture_capacity(acquisition).unwrap()
   })

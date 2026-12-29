@@ -83,6 +83,7 @@ fn request_content_fixture(
     requirement,
     original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let direct = installed_row_capture_capacity(acquisition).unwrap()
   let occurrences = @publication_host.prepared_client_serialization_occurrences(

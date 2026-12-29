@@ -908,6 +908,7 @@ fn prepare_installed_managed_acquisitions_owned(
         requirement,
         query_contract_body,
         evidence_contract_body,
+        read_limits=None,
       )
       is Ok(acquisition) else {
       return Err(Unsupported)

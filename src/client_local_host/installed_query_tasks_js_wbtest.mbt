@@ -229,7 +229,11 @@ fn installed_query_tasks_fixture(
     match original_protocols {
       None =>
         @row_source_host.prepare_row_acquisition(
-          declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+          declaration,
+          requirement,
+          original_row_query_contract_fixture,
+          original_row_evidence_contract_fixture,
+          read_limits=None,
         ).unwrap()
       Some(protocols) =>
         @row_source_host.prepare_declared_row_acquisition_with_contracts(
@@ -237,6 +241,7 @@ fn installed_query_tasks_fixture(
           declaration.connector_registration,
           protocols,
           file_query_page~,
+          read_limits=None,
         ).unwrap()
     }
   })
@@ -1912,6 +1917,7 @@ test "Native Query returns finished writers after retaining the original capture
             selected,
             declaration.connector_registration,
             protocols,
+            read_limits=None,
           ).unwrap()
           installed_row_capture_capacity(acquisition).unwrap()
         })
@@ -2289,6 +2295,7 @@ test "original provider RowRun funds the charged reply independently on both axe
     requirement,
     original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let provider = installed_json_source_reader_capacity(
     source_reader_test_limits(),

@@ -351,7 +351,13 @@ test "Managed row Effect Query requires the original acquisition and evidence co
   let declaration = base.declarations[0]
   let requirement = base.captures[0].requirement
   assert_true(
-    @row_source_host.prepare_row_acquisition(declaration, requirement, "", "")
+    @row_source_host.prepare_row_acquisition(
+      declaration,
+      requirement,
+      "",
+      "",
+      read_limits=None,
+    )
     is Err(InvalidContracts),
   )
   let input = prepare_installed_effect_row_source_input(

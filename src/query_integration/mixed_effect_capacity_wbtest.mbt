@@ -57,7 +57,11 @@ test "mixed installed Effect capacities retain both original requirements and re
       prepared, task, 0, registry, values, fragment, ordered,
     ).unwrap()
     let acquisition = @row_host.prepare_row_acquisition(
-      declaration, requirement, query_wire, evidence_wire,
+      declaration,
+      requirement,
+      query_wire,
+      evidence_wire,
+      read_limits=None,
     ).unwrap()
     @client_local_host.installed_row_capture_capacity(acquisition).unwrap()
   })

@@ -35,7 +35,11 @@ test "ordinary listing101 residual uses the original finite policy while explici
       assert_eq(@planning.query_requirement_guards(requirement).max_rows, 100)
     }
     let acquisition = @row_source_host.prepare_row_acquisition(
-      declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+      declaration,
+      requirement,
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      read_limits=None,
     ).unwrap()
     assert_eq(
       @row_source_host.row_acquisition_max_rows(acquisition),

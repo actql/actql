@@ -188,7 +188,11 @@ fn pure_provider_capture_fixture(
     None,
   ).unwrap()
   let acquisition = @row_source_host.prepare_row_acquisition(
-    declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+    declaration,
+    requirement,
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let provider = installed_json_source_reader_capacity(
     source_reader_test_limits(),

@@ -334,7 +334,11 @@ test "original keyed Direct binding follows the checked resource occurrence befo
     requirement, "content-fixture", view,
   ).unwrap()
   let acquisition = @row_source_host.prepare_declared_row_acquisition(
-    source, "fixture-original-keyed", original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+    source,
+    "fixture-original-keyed",
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let (scope, ledger) = original_row_scope(
     compiled,
@@ -467,8 +471,11 @@ test "original keyed empty listing keeps Direct custody through assembly cleanup
     requirement, "content-fixture", view,
   ).unwrap()
   let acquisition = @row_source_host.prepare_declared_row_acquisition(
-    source, "fixture-original-keyed-empty", original_row_query_contract_fixture,
+    source,
+    "fixture-original-keyed-empty",
+    original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   // The empty assembly owns only its fixed 4096-byte control envelope.
   // The max-work ceiling allocates no absent key/copy traversal. The original

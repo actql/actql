@@ -31,6 +31,25 @@ async test "CSV Sequence preserves both filtered branches and repeated rows on t
 ///|
 #cfg(target="js")
 async test "CSV acquisition and downstream expressions share the installed work policy" {
+  check_csv_expression_input(Predicates)
+}
+
+///|
+#cfg(target="js")
+async test "CSV UNION ALL binds cumulative work, cancellation and all overlapping rows to the original Read" {
+  check_csv_expression_input(OverlappingBranches)
+}
+
+///|
+#cfg(target="js")
+priv enum CsvExpressionCheck {
+  Predicates
+  OverlappingBranches
+}
+
+///|
+#cfg(target="js")
+async fn check_csv_expression_input(check : CsvExpressionCheck) -> Unit {
   let size = 100000
   let padded = n => if n < 10 { "0\{n}" } else { n.to_string() }
   let extra = Array::makei(16, i => "m" + padded(i))
@@ -44,7 +63,7 @@ async test "CSV acquisition and downstream expressions share the installed work 
     @utf8.encode(header + "\n" + body.join("\n") + "\n"),
     Some(size),
     wide=Some(extra),
-    predicates=true,
+    predicates=Some(check),
   )
 }
 
@@ -56,6 +75,7 @@ async fn check_csv_predicates(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   size : Int32,
+  expressions : CsvExpressionCheck,
 ) -> Unit {
   let project = "SELECT id, tag, amount FROM local.records WHERE "
   let filtered = project + "grp < 13"
@@ -83,30 +103,97 @@ async fn check_csv_predicates(
     distinct["\{id%128}:\{tag(id)}"] = true
   }
   let fields = ["id", "tag", "amount"]
-  let cases = [
-    (filtered, fields, selected.map(row)),
-    (
-      "SELECT grp, COUNT(*) AS n, SUM(amount) AS total FROM local.records WHERE grp < 13 GROUP BY grp",
-      ["grp", "n", "total"],
-      Array::makei(13, g => "\{g}:\{counts[g]}:\{sums[g]}"),
-    ),
-    (
-      filtered + " ORDER BY amount DESC, id LIMIT 100",
-      fields,
-      Array::makei(100, i => row(ranked[i])),
-    ),
-    (
-      "SELECT DISTINCT grp, tag FROM local.records WHERE grp < 13",
-      ["grp", "tag"],
-      distinct.keys().to_array(),
-    ),
-    (
-      project + "grp IN (1, 3, 5)",
-      fields,
-      ids.filter(i => [1, 3, 5].contains(i % 128)).map(row),
-    ),
-    (project + "tag LIKE 't0%'", fields, ids.filter(i => i % 97 < 10).map(row)),
-  ]
+  let cases = match expressions {
+    OverlappingBranches => {
+      let union = filtered + " UNION ALL " + project + "grp < 2"
+      // A work refusal on this Read must not reduce the row allowance or
+      // consume the work of a subsequent independent Read.
+      let limited = {
+        ..site,
+        describe: source => {
+          (site.describe)(source).map(profile => {
+            ..profile,
+            input_limits: {
+              ..profile.input_limits,
+              retention: {
+                ..profile.input_limits.retention,
+                max_work: 50000000,
+              },
+            },
+          })
+        },
+      }
+      let refused = installed_acquisition_rows(
+        journal,
+        limited,
+        environment,
+        publication,
+        union,
+        7,
+        result_column="id",
+      )
+      guard refused
+        is Err(
+          (
+            SiteReadFailure(ComputeCapacity(reason)),
+            Some(ComputeCapacity(saved)),
+          ),
+        ) else {
+        fail("expected the original residual execution limit")
+      }
+      assert_eq(
+        reason, "The Source residual exceeded its execution input limit",
+      )
+      assert_eq(saved, reason)
+      let cancelled = installed_acquisition_rows(
+        journal,
+        site,
+        environment,
+        publication,
+        union,
+        8,
+        result_column="id",
+        cancel=true,
+      )
+      assert_true(cancelled is Err((NeedsOriginalReconciliation, None)))
+      [
+        (
+          union,
+          fields,
+          selected.map(row) + ids.filter(i => i % 128 < 2).map(row),
+        ),
+      ]
+    }
+    Predicates =>
+      [
+        (filtered, fields, selected.map(row)),
+        (
+          "SELECT grp, COUNT(*) AS n, SUM(amount) AS total FROM local.records WHERE grp < 13 GROUP BY grp",
+          ["grp", "n", "total"],
+          Array::makei(13, g => "\{g}:\{counts[g]}:\{sums[g]}"),
+        ),
+        (
+          filtered + " ORDER BY amount DESC, id LIMIT 100",
+          fields,
+          Array::makei(100, i => row(ranked[i])),
+        ),
+        (
+          "SELECT DISTINCT grp, tag FROM local.records WHERE grp < 13",
+          ["grp", "tag"],
+          distinct.keys().to_array(),
+        ),
+        (
+          project + "grp IN (1, 3, 5)",
+          fields,
+          ids.filter(i => [1, 3, 5].contains(i % 128)).map(row),
+        ),
+        (
+          project + "tag LIKE 't0%'",
+          fields,
+          ids.filter(i => i % 97 < 10).map(row),
+        ),
+      ]
+  }
   for index, entry in cases {
     let (sql, columns, expected) = entry
     let rows = match
@@ -193,7 +280,7 @@ async fn check_project_csv_acquisition(
   body : Bytes,
   count : Int32?,
   wide~ : Array[String]? = None,
-  predicates~ : Bool = false,
+  predicates~ : CsvExpressionCheck? = None,
   mixed~ : Bool = false,
   second~ : Bytes? = None,
   sequence~ : Bool = false,
@@ -448,13 +535,14 @@ async fn check_project_csv_acquisition(
     return
   }
   if count is Some(size) {
-    if predicates {
+    if predicates is Some(expressions) {
       check_csv_predicates(
         journal,
         site,
         check.environment,
         check.prepared,
         size,
+        expressions,
       )
       return
     }

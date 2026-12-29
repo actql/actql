@@ -811,7 +811,7 @@ fn[I] prepare_request_program_module_body_owned(
         owner.program_source_free is Some(original) &&
         original.capacity_plan.runtime_admission &&
         original.capacity_plan.imports.values.max_work !=
-        client_local_materialized_work_limit(source_free_max_work)
+        @execution.materialized_work_limit(source_free_max_work)
       ) {
       raise Preparation(ForeignOriginal)
     }

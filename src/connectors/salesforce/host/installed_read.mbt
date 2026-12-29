@@ -253,7 +253,11 @@ pub fn prepare_installed_salesforce_declared_row_acquisition(
         Err(issue) => return Err(Source(issue))
       }
       return @rows.prepare_declared_row_acquisition(
-        preparation, connector_registration, query_contract_body, evidence_contract_body,
+        preparation,
+        connector_registration,
+        query_contract_body,
+        evidence_contract_body,
+        read_limits=None,
       ).map_err(issue => Row(issue))
     }
   }

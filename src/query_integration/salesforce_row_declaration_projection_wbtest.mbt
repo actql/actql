@@ -131,6 +131,7 @@ test "Salesforce row acquisition requires the same projected view and checked re
       salesforce_row_requirement(),
       @identity.stringify_value(query, 100000, 10000, 100),
       @identity.stringify_value(evidence, 100000, 10000, 100),
+      read_limits=None,
     )
     is Err(SourceEvidence(_)),
   )
@@ -139,6 +140,7 @@ test "Salesforce row acquisition requires the same projected view and checked re
     requirement,
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
+    read_limits=None,
   ).unwrap()
   assert_true(
     @row_host.check_row_acquisition_original(

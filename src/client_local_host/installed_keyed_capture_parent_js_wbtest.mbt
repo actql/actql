@@ -71,7 +71,11 @@ fn keyed_capture_parent_fixture(
     None,
   ).unwrap()
   let acquisition = @row_source_host.prepare_row_acquisition(
-    declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+    declaration,
+    requirement,
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   let capacity = installed_row_capture_capacity(acquisition).unwrap()
   let plan = prepare_installed_managed_capture_plan(

@@ -502,31 +502,22 @@ fn client_duckdb_broad_limits(
   receive~ : ClientQueryReceiveLimits,
 ) -> BroadHostLimits {
   let wire = receive.row_wire(width)
+  // A residual imports the whole receipt before the output row guard.
+  let (execution, guards) = @query.query_residual_limits(
+    receive.retention,
+    rows=receive.physical.max_rows,
+    frames=10000,
+    guard_bytes=100000,
+    guard_nodes=10000,
+    guard_depth=100,
+  )
   {
     physical: receive.physical,
     metadata_work: 10000,
     retention: receive.retention,
     completion: {
-      execution: {
-        rows: {
-          // The residual imports the whole receipt before applying the checked
-          // QueryRequirement output guard.
-          max_rows: receive.physical.max_rows,
-          metadata_entries: 10000,
-          retained_entries: 10000,
-          operation_entries: 10000,
-          input_values: receive.retention,
-          output_values: receive.retention,
-        },
-        max_work: 1000000,
-        max_frames: 10000,
-      },
-      guards: {
-        max_work: 100000,
-        max_bytes: 100000,
-        max_nodes: 10000,
-        max_depth: 100,
-      },
+      execution,
+      guards,
       retention: {
         received_wire_bytes: wire.max_bytes,
         retained_wire_bytes: wire.max_bytes,

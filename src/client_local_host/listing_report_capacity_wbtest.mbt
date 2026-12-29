@@ -22,8 +22,11 @@ fn listing_report_acquisition_fixture(
     requirement, "content-fixture", view,
   ).unwrap()
   @row_source_host.prepare_declared_row_acquisition(
-    source, "fixture-listing-report-capacity", original_row_query_contract_fixture,
+    source,
+    "fixture-listing-report-capacity",
+    original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
 }
 

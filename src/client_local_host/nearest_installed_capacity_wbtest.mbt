@@ -119,7 +119,11 @@ fn nearest_failed_capture_fixture(
       None,
     ).unwrap()
     @row_source_host.prepare_row_acquisition(
-      declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+      declaration,
+      requirement,
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      read_limits=None,
     ).unwrap()
   })
   let capacities = acquisitions.map(acquisition => {

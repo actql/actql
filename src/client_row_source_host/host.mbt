@@ -218,6 +218,7 @@ pub fn prepare_row_acquisition(
   requirement : @planning.QueryRequirement,
   query_contract_body : String,
   evidence_contract_body : String,
+  read_limits~ : RowInputLimits?,
   listing_policy~ : @capacity.Policy? = None,
   file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
@@ -231,6 +232,7 @@ pub fn prepare_row_acquisition(
     query_contract_body,
     evidence_contract_body,
     listing_policy~,
+    read_limits~,
     file_query_page~,
   )
 }
@@ -243,6 +245,7 @@ pub fn prepare_declared_row_acquisition(
   connector_registration : String,
   query_contract_body : String,
   evidence_contract_body : String,
+  read_limits~ : RowInputLimits?,
   listing_policy~ : @capacity.Policy? = None,
   file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
@@ -261,6 +264,7 @@ pub fn prepare_declared_row_acquisition(
     connector_registration,
     contracts,
     listing_rows,
+    read_limits~,
     file_query_page~,
   )
 }
@@ -272,6 +276,7 @@ pub fn prepare_declared_row_acquisition_with_contracts(
   preparation : RowSourcePreparation,
   connector_registration : String,
   contracts : @planning.QueryEvidenceContracts,
+  read_limits~ : RowInputLimits?,
   listing_policy~ : @capacity.Policy? = None,
   file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
@@ -285,6 +290,7 @@ pub fn prepare_declared_row_acquisition_with_contracts(
     connector_registration,
     contracts,
     listing_rows,
+    read_limits~,
     file_query_page~,
   )
 }
@@ -295,6 +301,7 @@ fn prepare_row_acquisition_owned(
   connector_registration : String,
   contracts : @planning.QueryEvidenceContracts,
   listing_rows : RowListingRows?,
+  read_limits~ : RowInputLimits?,
   file_query_page~ : RowPageLimits? = None,
 ) -> Result[RowAcquisition, RowHostIssue] {
   let requirement = preparation.requirement
@@ -377,8 +384,21 @@ fn prepare_row_acquisition_owned(
     max_nodes: received,
     max_text_bytes: received,
     max_depth: 100,
-    max_work: 20000000,
+    max_work: @execution.materialized_work_limit(
+      read_limits.map(original => original.retention.max_work),
+    ),
   }
+  if values.max_work < 0 {
+    return Err(Physical(InvalidLimits))
+  }
+  let (execution, guards) = @query.query_residual_limits(
+    values,
+    rows=residual_rows.to_int(),
+    frames=100,
+    guard_bytes=retained,
+    guard_nodes=retained,
+    guard_depth=values.max_depth,
+  )
   Ok({
     preparation,
     configuration: {
@@ -392,24 +412,8 @@ fn prepare_row_acquisition_owned(
       record_fields_retained,
       capture_columns,
       limits: {
-        execution: {
-          rows: {
-            max_rows: residual_rows.to_int(),
-            metadata_entries: 10000,
-            retained_entries: 10000,
-            operation_entries: 10000,
-            input_values: values,
-            output_values: values,
-          },
-          max_work: 50000000,
-          max_frames: 100,
-        },
-        guards: {
-          max_work: 50000000,
-          max_bytes: retained,
-          max_nodes: retained,
-          max_depth: 100,
-        },
+        execution,
+        guards,
         retention: {
           received_wire_bytes: received,
           retained_wire_bytes: retained,

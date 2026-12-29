@@ -265,6 +265,7 @@ pub fn[I] prepare_request_keyed_content_plan(
           source,
           direct_declaration.connector_registration,
           protocols,
+          read_limits=None,
         ) {
         Err(issue) => return Err(ContentSource(issue))
         Ok(value) => value

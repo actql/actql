@@ -1500,6 +1500,8 @@ fn native_row_residual_failure(
       ComputeCapacity(
         "The Source residual exceeded its value measurement limit",
       )
+    Residual(Execution(InputLimit)) =>
+      ComputeCapacity("The Source residual exceeded its execution input limit")
     Residual(ControlWorkLimit) =>
       ComputeCapacity("The Source residual exceeded its control work limit")
     _ => SourceUnavailable

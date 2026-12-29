@@ -150,7 +150,11 @@ fn relation_snapshot_fixture_input(
     None,
   ).unwrap()
   let acquisition = @rows.prepare_row_acquisition(
-    declaration, requirement, relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
+    declaration,
+    requirement,
+    relation_snapshot_fixture_query_contract,
+    relation_snapshot_fixture_evidence_contract,
+    read_limits=None,
   ).unwrap()
   (declaration, requirement, acquisition)
 }

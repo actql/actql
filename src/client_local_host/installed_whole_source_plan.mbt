@@ -240,7 +240,7 @@ pub fn installed_row_input_policy(
       max_nodes: 100000,
       max_text_bytes: 500000,
       max_depth: 100,
-      max_work: client_local_materialized_work_limit(None),
+      max_work: @execution.materialized_work_limit(None),
     },
     wire: {
       max_columns: 100,

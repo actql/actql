@@ -153,6 +153,8 @@ pub fn query_receipt_matches(QueryReceipt, QuerySequence) -> Bool
 
 pub fn query_receipt_rows(QueryReceipt) -> @execution_relation.CapturedRows
 
+pub fn query_residual_limits(@execution_relation.ValueLimits, rows~ : Int32, frames~ : Int32, guard_bytes~ : Int32, guard_nodes~ : Int32, guard_depth~ : Int32) -> (@execution_relation.SequenceExecutionLimits, QueryGuardMeasureLimits)
+
 pub fn query_sequence_owner(QuerySequence) -> @lowering_relation.BoundPrepared
 
 pub fn query_sequence_requirement(QuerySequence) -> @sourceview_resolution.QueryAcquisition

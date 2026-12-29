@@ -67,8 +67,11 @@ test "original keyed children share original custody and retain failed physical 
     requirement, "content-fixture", view,
   ).unwrap()
   let acquisition = @row_source_host.prepare_declared_row_acquisition(
-    source, "fixture-original-two-keyed-children", original_row_query_contract_fixture,
+    source,
+    "fixture-original-two-keyed-children",
+    original_row_query_contract_fixture,
     original_row_evidence_contract_fixture,
+    read_limits=None,
   ).unwrap()
   // Existing canonical layout quantities are independently expanded here:
   // assembly(2,4096,100000) = (53376,3236864);

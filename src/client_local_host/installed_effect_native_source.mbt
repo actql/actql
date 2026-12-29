@@ -198,13 +198,14 @@ fn prepare_installed_effect_source_inputs(
       Err(_) => return Err(Unsupported)
     }
     match input {
-      InstalledEffectRowSource(declaration, capacity, _, file_page) => {
+      InstalledEffectRowSource(declaration, capacity, read_limits, file_page) => {
         let acquisition = match
           @row_source_host.prepare_row_acquisition(
             declaration,
             requirement,
             query_contract,
             evidence_contract,
+            read_limits~,
             file_query_page=file_page,
           ) {
           Ok(value) => value

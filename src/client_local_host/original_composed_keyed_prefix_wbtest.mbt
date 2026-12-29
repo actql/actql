@@ -937,7 +937,11 @@ fn original_composed_keyed_consumer(
         requirement, "content-fixture", view,
       ).unwrap()
       let acquisition = @row_source_host.prepare_declared_row_acquisition(
-        source, "two-direct-keyed-model", original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+        source,
+        "two-direct-keyed-model",
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        read_limits=None,
       ).unwrap()
       let run = @row_source_host.start_accounted_row_acquisition(
         acquisition,

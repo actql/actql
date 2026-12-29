@@ -9,6 +9,39 @@ pub(all) struct QueryGuardMeasureLimits {
 }
 
 ///|
+/// The bound receipt supplies one work ceiling. Execution keeps its cumulative
+/// counter across steps; guards measure the same values independently.
+pub fn query_residual_limits(
+  values : @execution.ValueLimits,
+  rows~ : Int32,
+  frames~ : Int32,
+  guard_bytes~ : Int32,
+  guard_nodes~ : Int32,
+  guard_depth~ : Int32,
+) -> (@execution.SequenceExecutionLimits, QueryGuardMeasureLimits) {
+  (
+    {
+      rows: {
+        max_rows: rows,
+        metadata_entries: 10000,
+        retained_entries: 10000,
+        operation_entries: 10000,
+        input_values: values,
+        output_values: values,
+      },
+      max_work: values.max_work,
+      max_frames: frames,
+    },
+    {
+      max_work: values.max_work,
+      max_bytes: guard_bytes,
+      max_nodes: guard_nodes,
+      max_depth: guard_depth,
+    },
+  )
+}
+
+///|
 pub(all) enum QueryGuardPhase {
   Scan
   Output

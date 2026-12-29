@@ -584,6 +584,7 @@ fn installed_row_reader(
           selected,
           declaration.connector_registration,
           protocols,
+          read_limits=Some(profile.input_limits),
           file_query_page=file_page,
         ).map_err(issue => AcquisitionRow(issue)),
       )
