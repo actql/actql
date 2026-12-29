@@ -606,10 +606,10 @@ pub fn prepare_native_local_direct_effect_proposals(
       is Ok(Some(occurrences)) &&
       @host.client_direct_acquisition_occurrence_count(occurrences) == count &&
       direct.captures.length() == count &&
-      (
-        acquisition.input_originals.length() == count ||
-        acquisition.input_originals.is_empty()
-      ) &&
+      acquisition.input_originals.length() +
+      acquisition.catalog_captures.length() +
+      acquisition.restored_queries.length() ==
+      count &&
       first.borrow_file_effect_captured_inputs(
         run,
         acquisition.captured_inputs,
@@ -620,14 +620,20 @@ pub fn prepare_native_local_direct_effect_proposals(
       sources.length() == count else {
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
+    let mut borrowed = 0
     for slot, source in sources {
+      let registered = acquisition.catalog_queries.get(borrowed) is Some(query) &&
+        query.slot == slot
+      if registered {
+        borrowed += 1
+      }
       guard @host.client_direct_acquisition_occurrence_at(occurrences, slot)
         is Some((stage, _, task)) &&
         stage < unit &&
         !producers.contains(stage) &&
         physical_equal(source, direct.captures[slot]) &&
         (
-          !acquisition.input_originals.is_empty() ||
+          (!registered && !acquisition.input_originals.is_empty()) ||
           @strategy.captured_task_source_original_matches(
             @strategy.captured_effect_run_dag(captured),
             task,

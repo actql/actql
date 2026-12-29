@@ -63,9 +63,7 @@ test "Effect mixed Read owners retain the supplied port and packed Query on the 
     let plan = effect_operation_source_plan_fixture(
       additional_source=true,
       installed_rows=true,
-      document_for=Some(document => {
-        one_filtered_input(document, query)
-      }),
+      document_for=Some(document => one_filtered_input(document, query)),
     )
     assert_eq(plan.captures.length(), 1)
     assert_eq(plan.whole_sources.length(), 2)
@@ -141,6 +139,95 @@ test "Effect mixed Read owners retain the supplied port and packed Query on the 
       retire_installed_source_read(read).unwrap()
     }
     retire_installed_managed_run(owner).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
+}
+
+///|
+#cfg(target="js")
+test "Effect DuckDB capture borrows only its own checked task alongside a Whole row port" {
+  let loader = publication_test_loader(publication_test_url())
+  for slot in 0..<2 {
+    let row = 1 - slot
+    let base = effect_operation_source_plan_fixture(
+      additional_source=true,
+      installed_rows=true,
+      document_for=Some(document => one_filtered_input(document, slot)),
+    )
+    let registered = prepare_installed_effect_registered_query_source_input(
+      registered_query_source_fixture(
+        @planning.query_requirement_source(base.captures[0].requirement).0,
+        capture_parent_contract(loader, "actql-query-acquisition.json"),
+        capture_parent_contract(loader, "actql-query-process-evidence.json"),
+      ),
+    ).unwrap()
+    let declaration = base.whole_sources[row].unwrap().0
+    let file = prepare_installed_effect_row_source_input(
+      declaration,
+      NoRowCapacity,
+      input_limits=Some(installed_row_input_policy(3, 2048, 1000, 20, 3)),
+    ).unwrap()
+    let inputs = if slot == 0 { [registered, file] } else { [file, registered] }
+    let plan = effect_native_source_plan_fixture(base, inputs=Some(inputs)).unwrap()
+    assert_eq(plan.captures.length(), 1)
+    let (input, initial, ledger, parent) = effect_parent_test_preparation(
+      plan,
+      prepared_installed_effect_managed_requirements(plan),
+    )
+    let run = begin_preparation_owned_installed_effect_managed_run(
+      initial,
+      input,
+      parent,
+      plan.prepared,
+      plan.request,
+      plan,
+    ).unwrap()
+    let (requirement, capacity) = installed_effect_managed_registered_query_capture(
+      run,
+      plan.prepared,
+      plan.request,
+      slot,
+    ).unwrap()
+    assert_true(physical_equal(capacity, plan.captures[0]))
+    assert_true(physical_equal(requirement, capacity.requirement))
+    assert_true(
+      installed_effect_managed_registered_query_capture(
+        run,
+        plan.prepared,
+        plan.request,
+        row,
+      )
+      is Err(ForeignOriginal),
+    )
+    let coordinates = installed_effect_managed_source_occurrence(
+      run,
+      plan.prepared,
+      plan.request,
+      row,
+    ).unwrap()
+    guard begin_installed_effect_original_source_read(
+        run,
+        plan.prepared,
+        plan.request,
+        declaration,
+        row,
+        coordinates,
+      )
+      is Ok(OriginalWholeRead(read, _, _, _)) else {
+      fail("expected Whole owner")
+    }
+    assert_true(
+      physical_equal(
+        installed_effect_source_acquisition_ledger(
+          run,
+          plan.prepared,
+          plan.request,
+        ).unwrap(),
+        ledger,
+      ),
+    )
+    retire_installed_source_read(read).unwrap()
+    retire_installed_managed_run(run).unwrap()
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   }
 }

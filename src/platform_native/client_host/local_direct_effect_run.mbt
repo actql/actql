@@ -667,6 +667,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
   let stopped = Ref(false)
   let mut file_index = 0
   let mut site_index = 0
+  let mut registered_index = 0
   for slot in 0..<count {
     let ledger = match
       @local.installed_effect_source_acquisition_ledger(
@@ -677,7 +678,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_original_sources(
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
-    if queries.get(slot) is Some(query) {
+    if queries.get(registered_index) is Some(query) && query.slot == slot {
+      registered_index += 1
       self.capture_borrowed_query(
         run,
         operation,

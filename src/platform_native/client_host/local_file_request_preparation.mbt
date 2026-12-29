@@ -741,6 +741,7 @@ fn NativeRegisteredInput::prepare_query(
 
 ///|
 struct NativeLocalEffectBorrowedQuery {
+  slot : Int32
   source_ref : String
   input : @local.ClientInstalledEffectSourceInput
   scratch_bytes : Int64
@@ -774,33 +775,30 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
     return Err(ForeignOriginal)
   }
   let selected = []
-  let mut other = false
   for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
     let (facts, reader) = self.select_query_occurrence(direct, index) catch {
-      FilePreparationStop(Selection) => {
-        other = true
-        continue
-      }
+      FilePreparationStop(Selection) => continue
       FilePreparationStop(_) => return Err(ForeignOriginal)
     }
     match reader.effect {
       Some(prepare) => selected.push((index, facts, reader, prepare))
-      None => other = true
+      None => ()
     }
   }
   if selected.is_empty() {
     return Ok([])
   }
-  // Row and Catalog inputs already share the Common Plan. Keep the existing
-  // one-kind custody rule until the same Work can return both physical forms.
-  guard !other &&
-    query_contracts is Some((query, evidence) as bodies) &&
+  guard query_contracts is Some((query, evidence) as bodies) &&
     @rows.admit_row_acquisition_contracts(query, evidence) is Ok(protocols) else {
     return Err(Unsupported)
   }
   let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
   let queries = []
   for (index, facts, reader, prepare) in selected {
+    guard @host.client_direct_acquisition_binding_at(direct, index)
+      is Some(@host.CaptureTask(task)) else {
+      return Err(Unsupported)
+    }
     let selection = Ref(None)
     let input = @local.prepare_installed_effect_registered_query_source_input({
       rows: { source_ref: facts.source_ref, max_rows: reader.max_rows, },
@@ -812,9 +810,7 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
             None
           }
         } else {
-          let original = prepare(
-            index, requirement, protocols, bodies, fragment,
-          ) catch {
+          let original = prepare(task, requirement, protocols, bodies, fragment) catch {
             FilePreparationStop(_) => return None
           }
           selection.val = Some(original)
@@ -825,6 +821,7 @@ fn NativeLocalRequestSourceReaders::select_effect_borrowed_queries(
     match input {
       Ok(input) =>
         queries.push({
+          slot: index,
           source_ref: facts.source_ref,
           input,
           scratch_bytes: reader.scratch_bytes,

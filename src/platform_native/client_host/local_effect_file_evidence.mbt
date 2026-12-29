@@ -279,7 +279,6 @@ fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
     guard first._retained_models.is_empty() &&
       count > 0 &&
       captured_inputs.length() == input_originals.length() &&
-      (catalog.is_empty() || captured_inputs.is_empty()) &&
       @local.prepared_installed_effect_source_occurrences(
         plan,
         prepared,
@@ -294,15 +293,71 @@ fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
     }
     let held = first.reserve_file_effect_evidence(run, metadata, retain)
     let scope = @host.client_request_authority_scope_cid(first.request)
-    for index, input in captured_inputs {
-      guard @rows.row_captured_input_source(input) is Some(source) &&
-        @rows.row_captured_input_live_capture(input) is Some(physical) &&
-        @host.client_direct_acquisition_occurrence_at(occurrences, index)
+    let mut borrowed = 0
+    for index in 0..<count {
+      guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
         is Some((_, _, task)) else {
         return Err(Coverage)
       }
+      let selected = direct_source_original(
+        borrowed_effect_capture_at(catalog, held.ledger, borrowed, task).map_err(issue => {
+            Installed(issue)
+          },
+        ),
+      )
+      if selected is Some((original, requirement, source)) {
+        guard @local.prepared_installed_effect_managed_query_requirement(
+            plan, index,
+          )
+          is Ok(planned) &&
+          physical_equal(planned, requirement) &&
+          @planning.query_requirement_source_evidence_facts(requirement)
+          is Some(facts) else {
+          return Err(Coverage)
+        }
+        held.captures.push(source)
+        let limits = original.query_identity_limits()
+        let identity = held.identify(
+          source,
+          limits.max_rows,
+          limits.values,
+          limits.payload_wire,
+          limits.logical_wire,
+          limits.schema,
+        )
+        let logical = direct_source_original(
+          @host.issue_captured_source_input_logical(
+            graph,
+            source,
+            identity,
+            requirement,
+            task~,
+          ).map_err(issue => Logical(issue)),
+        )
+        held.logicals.push(logical)
+        let evidence = direct_source_original(
+          original
+          .query_publication_evidence(
+            identity,
+            logical,
+            scope,
+            facts.source_data_policy_cid,
+            completed,
+          )
+          .map_err(issue => CatalogObservation(issue)),
+        )
+        held.observations.push(evidence)
+        borrowed += 1
+        continue
+      }
+      let row = index - borrowed
+      guard captured_inputs.get(row) is Some(input) &&
+        @rows.row_captured_input_source(input) is Some(source) &&
+        @rows.row_captured_input_live_capture(input) is Some(physical) else {
+        return Err(Coverage)
+      }
       held.captures.push(source)
-      let original = input_originals[index]
+      let original = input_originals[row]
       let bounds = match original {
         WholeEffectInput(_, acquisition) =>
           @rows.row_input_acquisition_limits(acquisition)
@@ -374,51 +429,6 @@ fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
             )
           }
         }).map_err(issue => Observation(issue)),
-      )
-      held.observations.push(evidence)
-    }
-    for index, (original, requirement) in catalog {
-      guard original.original_capture(held.ledger) is Ok((task, source, _)) &&
-        @host.client_direct_acquisition_occurrence_at(occurrences, index)
-        is Some((_, _, expected)) &&
-        task == expected &&
-        @local.prepared_installed_effect_managed_query_requirement(plan, index)
-        is Ok(planned) &&
-        physical_equal(planned, requirement) &&
-        @planning.query_requirement_source_evidence_facts(requirement)
-        is Some(facts) else {
-        return Err(Coverage)
-      }
-      held.captures.push(source)
-      let limits = original.query_identity_limits()
-      let identity = held.identify(
-        source,
-        limits.max_rows,
-        limits.values,
-        limits.payload_wire,
-        limits.logical_wire,
-        limits.schema,
-      )
-      let logical = direct_source_original(
-        @host.issue_captured_source_input_logical(
-          graph,
-          source,
-          identity,
-          requirement,
-          task~,
-        ).map_err(issue => Logical(issue)),
-      )
-      held.logicals.push(logical)
-      let evidence = direct_source_original(
-        original
-        .query_publication_evidence(
-          identity,
-          logical,
-          scope,
-          facts.source_data_policy_cid,
-          completed,
-        )
-        .map_err(issue => CatalogObservation(issue)),
       )
       held.observations.push(evidence)
     }

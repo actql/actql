@@ -7,7 +7,6 @@ fn local_project_effect_sources(
   project : LocalProjectMockDeclarations?,
   declared_file~ : @local_host.NativeLocalDeclaredFileSources? = None,
   registered_source_available~ : Bool = false,
-  registered_site_available~ : Bool = false,
 ) -> Array[LocalProjectMockEffectSourceInput] raise ClientStop {
   let installed = match (declared_file, project) {
     (Some(original), _) => Some((original.declarations, original.listings))
@@ -21,7 +20,7 @@ fn local_project_effect_sources(
     @local_host.prepare_native_local_file_effect_sources(
       prepared,
       installed,
-      allow_other_sources=registered_site_available,
+      allow_other_sources=registered_source_available,
     ) {
     Some(sources) => sources
     // The registered Plan will bind the original Catalog or Site. A failed
