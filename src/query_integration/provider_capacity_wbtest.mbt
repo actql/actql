@@ -446,13 +446,7 @@ test "native Table protocol charges actual original body separately from project
 
 ///|
 test "non-file residual funds the received root on the original reader until cleanup" {
-  let (declaration, acquisition) = row_page_acquisition()
-  let plan = @salesforce_host.recheck_installed_salesforce_row_projection(
-    declaration,
-    acquisition,
-    row_page_observation(),
-    100,
-  ).unwrap()
+  let acquisition = source_relation_keys_acquisition()
   let extra = @execution.execution_capacity_inventory_add(
     0L,
     CursorRootSlots,
@@ -469,15 +463,8 @@ test "non-file residual funds the received root on the original reader until cle
     let borrow = @row_host.borrow_row_run_responses(run, acquisition).unwrap()
     let stopped = Ref(false)
     @row_host.bind_row_run_response_borrow_cleanup(borrow, () => stopped.val).unwrap()
-    let body = row_page_body(2)
-    let charge = @row_host.charge_row_run_page(run, body).unwrap()
-    @row_host.accept_charged_row_run_values(
-      run,
-      charge,
-      ["id"],
-      row_page_values(body, plan),
-    ).unwrap()
-    |> ignore
+    let body = @utf8.encode("[{\"id\":2}]")
+    assert_eq(@row_host.accept_row_run_page(run, body).unwrap(), 1)
     @row_host.finish_row_run(run).unwrap()
     let before = @resources.ledger_usage(ledger)
     let started = @row_host.begin_row_capture(run)

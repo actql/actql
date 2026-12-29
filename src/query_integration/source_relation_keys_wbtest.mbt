@@ -141,11 +141,10 @@ fn source_relation_keys_requirement(
 }
 
 ///|
-fn source_relation_keys_run(
-  nonce : String,
+fn source_relation_keys_acquisition(
   drop_key~ : Bool = false,
   scores~ : Bool = false,
-) -> (@row_host.RowRun, @resources.Ledger) raise {
+) -> @row_host.RowAcquisition raise {
   let declaration = source_relation_keys_declaration(drop_key~, scores~)
   let requirement = source_relation_keys_requirement(
     declaration,
@@ -153,12 +152,21 @@ fn source_relation_keys_run(
     scores~,
   )
   let (query, evidence) = query_evidence_test_bodies()
-  let acquisition = @row_host.prepare_row_acquisition(
+  @row_host.prepare_row_acquisition(
     declaration,
     requirement,
     @identity.stringify_value(query, 100000, 10000, 100),
     @identity.stringify_value(evidence, 100000, 10000, 100),
   ).unwrap()
+}
+
+///|
+fn source_relation_keys_run(
+  nonce : String,
+  drop_key~ : Bool = false,
+  scores~ : Bool = false,
+) -> (@row_host.RowRun, @resources.Ledger) raise {
+  let acquisition = source_relation_keys_acquisition(drop_key~, scores~)
   let ledger = @resources.create_ledger({
     planning_work: 100,
     attempts: 2,
