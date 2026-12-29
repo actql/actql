@@ -162,10 +162,11 @@ no automatic widening. The selected `prepare-local` path requires a real
 Linux Local payload before writing packages. General `prepare` and historical
 Remote-only verification keep their separate scope.
 
-The mandatory full-integration `native-cli-linux-local` job uses this profile
-and verifies a fresh private npm installation, plain initialization, check,
-explain, source-free Run execution and separate-process saved Results after
-the source file is removed. Its large-input representative submits a JSON
+The mandatory full-integration `native-cli-linux-local-installed` job consumes
+the `native-cli-linux-local` package cohort. It requires a fresh private npm
+installation, plain initialization, check, explain, source-free Run execution
+and separate-process saved Results after the source file is removed. Its
+required large-input case submits a JSON
 Program larger than one MiB containing 100,000 Values rows under an explicitly
 selected finite operator Host policy, checks every row of the complete first
 Result, removes the Program file, and checks the same stored Result in fresh
