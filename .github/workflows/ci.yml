@@ -85,7 +85,7 @@ concurrency:
 # visibility stays outside this workflow; no activation variable is required.
 jobs:
   model-poll-status:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/d-model-poll-status-4fb6' && inputs.diagnostic_job == 'model-poll-status' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/diagnostics/d-model-poll-status-inputs-4fb6' && inputs.diagnostic_job == 'model-poll-status' }}
     permissions:
       actions: read
       contents: read
@@ -108,7 +108,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git diff --name-only "$COHORT_SHA" HEAD | diff - <(printf '%s\n' .github/workflows/ci.yml scripts/test-packed-salesforce-source.mts)
+          git diff --name-only "$COHORT_SHA" HEAD | diff - <(printf '%s\n' .github/workflows/ci.yml adapters/host-node/configured-https-host.mts scripts/fixtures/model-resume-public-process.mts)
           dir="$RUNNER_TEMP/model-poll-evidence"
           mkdir -p "$dir"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$COHORT_RUN" > "$dir/cohort-run.json"
