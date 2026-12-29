@@ -66,17 +66,18 @@ fn site_read_work_issue(
   match failure {
     Some(FileFilesystem(issue)) => RelationFile(Filesystem(issue))
     Some(FileResponse(issue)) => RelationFile(issue)
-    Some(
-      RowLimit(_)
-      | FileCapacity(_)
-      | FileReadLimit(_)
-      | CsvResponse(_)
-      | HttpStatus(_)
-      | HttpCursorRepeated
-      | HttpDuplicateKey
-      | HttpInvalidResponse as issue,
-    ) => SiteReadFailure(issue)
-    _ => Configuration
+    // Missing or untrusted evidence and authority failures retain their
+    // existing command classification.
+    None
+    | Some(
+      AccountDenied
+      | DelegationUnavailable
+      | HttpCredentialDenied
+      | HttpIdentityMismatch
+      | HttpAsyncQueryUnresolved
+      | SourceUnavailable,
+    ) => Configuration
+    Some(issue) => SiteReadFailure(issue)
   }
 }
 

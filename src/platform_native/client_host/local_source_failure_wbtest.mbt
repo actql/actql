@@ -671,6 +671,31 @@ test "original Source response refusal gives the command the saved diagnostic" {
       "ACTQL_E_SOURCE_HTTP_REJECTED",
       "The Source provider rejected the request with HTTP 429",
     ),
+    (
+      HttpRequestLimit,
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Source read exceeded its request limit",
+    ),
+    (
+      HttpPageLimit,
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Source read exceeded its page limit",
+    ),
+    (
+      HttpDurationLimit,
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Source read exceeded its duration limit",
+    ),
+    (
+      HttpResponseLimit,
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Source read exceeded its response capacity",
+    ),
+    (
+      HttpProviderQuotaExhausted,
+      "ACTQL_E_UNPUBLISHED_RUN",
+      "The Source provider's request quota is exhausted",
+    ),
   ]
   for (failure, code, message) in responses {
     assert_eq(failure.diagnostic(), (code, message))
@@ -681,9 +706,13 @@ test "original Source response refusal gives the command the saved diagnostic" {
   }
   let other_site_failures : Array[NativeLocalSourceReadFailure] = [
     AccountDenied,
-    SourceUnavailable,
+    DelegationUnavailable,
+    HttpCredentialDenied,
     HttpIdentityMismatch,
+    HttpAsyncQueryUnresolved,
+    SourceUnavailable,
   ]
+  assert_true(site_read_work_issue(None) is Configuration)
   for failure in other_site_failures {
     assert_true(site_read_work_issue(Some(failure)) is Configuration)
     assert_eq(
