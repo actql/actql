@@ -1,5 +1,7 @@
 import asyncio
 from copy import deepcopy
+from importlib.resources import files
+from importlib.util import find_spec
 import json
 import math
 import unittest
@@ -9,7 +11,7 @@ import httpx
 from actql_sdk import (AsyncClient, Client, ClientError, Observation, get_check_input,
                         get_submission_input, get_submission_check_observation, resolve_check_location,
                         resolve_check_text_range, explain_check_reason)
-from actql_sdk import _types, _wire as wire
+from actql_sdk import _wire as wire
 from actql_sdk._diagnostics import bind_check
 from actql_sdk._values import canonical_bytes, content_cid, snapshot, wire_bytes, decode_json
 from fixtures import ADMISSION, EPOCH, PROFILE, SELECTED, REVISION, check_report, ready, reference
@@ -95,12 +97,16 @@ class ContractTests(unittest.TestCase):
         self.assertFalse(wire.valid('２０２６', {'type': 'string', 'pattern': r'^\d{4}$'}))
 
     def test_generated_dtos_resolve_all_forward_annotations(self):
-        found = 0
-        for value in vars(_types).values():
-            if is_typeddict(value):
-                get_type_hints(value, vars(_types))
-                found += 1
-        self.assertGreater(found, 100)
+        self.assertIsNone(find_spec('actql_sdk._types'))
+        stub = files('actql_sdk').joinpath('_types.pyi')
+        # Resolve the generated declarations in a test-local namespace.
+        namespace = {'__name__': '_actql_test_dto_stub'}
+        exec(compile(stub.read_text(encoding='utf-8'), str(stub), 'exec'), namespace)
+        dtos = {name: value for name, value in namespace.items() if is_typeddict(value)}
+        self.assertGreater(len(dtos), 100)
+        for name, dto in dtos.items():
+            with self.subTest(dto=name):
+                get_type_hints(dto, globalns=namespace)
 
     def test_connection_and_epoch_correlations_are_checked(self):
         self.assertFalse(wire.negotiated(PROFILE | {'owner': 'local'}, 'profile', SELECTED))
