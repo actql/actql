@@ -97,6 +97,32 @@ fn NativeLocalJournalCapture::prepare_model_entry_construction(
 ///|
 // Private journal metadata only. The three evidence bodies remain exactly
 // those admitted by the existing Model owner; no wire is an execution token.
+// This is private Entry metadata. Only a selected upstream HTTP producer
+// has a reason to retain it. No new object, ordinal, or commit is created.
+fn NativeClientMockModelWork::entry_raw_policy(
+  self : Self,
+) -> Result[String?, NativeClientRunJournalIssue] {
+  guard self.provider_role is PortableHttp(http) && http.output_used else {
+    return Ok(None)
+  }
+  guard http.registration is Some(registration) &&
+    self.admission is Some(dispatch) &&
+    self.scope is Some(scope) &&
+    @host.client_model_raw_capture_matches(registration, dispatch, scope) else {
+    return Err(ForeignRun)
+  }
+  Ok(
+    Some(
+      @publication.run_evidence_value_json(
+        @publication.model_raw_capture_policy_value(
+          @host.client_model_raw_capture_policy(registration),
+        ),
+      ),
+    ),
+  )
+}
+
+///|
 fn native_model_entry_body(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
@@ -106,6 +132,7 @@ fn native_model_entry_body(
   authority : @publication.RunEvidenceValue,
   maximum : Int32,
   dependency~ : NativeModelEntryDependency? = None,
+  raw_policy~ : String? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   guard native_model_entry_dependency_geometry(dependency)
     is Some((_, nodes, depth)) else {
@@ -126,6 +153,10 @@ fn native_model_entry_body(
     if dependency is Some(original) {
       @encode.key(writer, "dependency")
       emit_native_model_entry_dependency(writer, original)
+    }
+    if raw_policy is Some(policy) {
+      @encode.key(writer, "raw_capture_policy")
+      @encode.string_value(writer, policy)
     }
     @encode.key(writer, "request_scope_cid")
     @encode.string_value(writer, @host.client_request_scope_cid(request))
@@ -329,15 +360,29 @@ fn NativeClientMockModelWork::persist_model_entry_original(
     }
     // Exact fixed field spelling/punctuation and longest Int spelling. The
     // existing encoder bounds escaped UTF16 by six UTF8 bytes per code unit.
+    let raw_policy = match self.entry_raw_policy() {
+      Ok(value) => value
+      Err(issue) => return Err(Journal(issue))
+    }
     let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
       .length()
       .to_int64()
-    let units = @publication.run_evidence_value_json(call).length().to_int64() +
+    let metadata = if raw_policy is Some(_) {
+      ",\"raw_capture_policy\":\"\"".length().to_int64()
+    } else {
+      0L
+    }
+    let units = raw_policy.map(value => value.length().to_int64()).unwrap_or(0L) +
+      @publication.run_evidence_value_json(call).length().to_int64() +
       @publication.run_evidence_value_json(attempt).length().to_int64() +
       @publication.run_evidence_value_json(authority).length().to_int64() +
       @host.client_request_scope_cid(request).length().to_int64() +
       @publication.publication_contract_identity(definition).length().to_int64()
-    guard @execution.checked_preparation_add_product(fixed + extra, units, 6L)
+    guard @execution.checked_preparation_add_product(
+        fixed + extra + metadata,
+        units,
+        6L,
+      )
       is Some(bound) &&
       bound > 0L &&
       bound < 2147483519L &&
@@ -408,6 +453,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
         authority,
         bound.to_int(),
         dependency~,
+        raw_policy~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))

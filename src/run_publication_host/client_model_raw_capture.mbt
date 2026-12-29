@@ -7,14 +7,38 @@ pub struct ClientModelRawCaptureRegistration {
   priv dispatch : ClientInferDispatchAdmission
   priv scope : @publication.BoundModelInvocationScope
   priv policy : @publication.BoundModelRawCapturePolicy
-  priv authorization : @authorization.DispatchAuthorization
-  priv selected_at : String
-  priv available_until : String
+  priv read : ClientModelRawCaptureRead
   priv selection_available : () -> Bool
   priv current : () -> Result[
     (@authorization.AdmittedAccountConfiguration, String),
     ClientModelRawCaptureIssue,
   ]
+}
+
+///|
+/// A private, read-only applicability check. It cannot register a transport,
+/// enter a call or bind a new response.
+pub struct ClientModelRawCaptureRead {
+  priv compiled : ClientCompiledRun
+  priv definition : @publication.PublicationContract
+  priv scope : @publication.BoundModelInvocationScope
+  priv authorization : @authorization.DispatchAuthorization
+  priv selected_at : String
+  priv available_until : String
+}
+
+///|
+pub fn ClientModelRawCaptureRead::later_selection(
+  self : Self,
+  other : Self,
+) -> Self? {
+  guard physical_equal(self.scope, other.scope) &&
+    physical_equal(self.compiled, other.compiled) &&
+    physical_equal(self.definition, other.definition) &&
+    self.available_until == other.available_until else {
+    return None
+  }
+  Some(if self.selected_at >= other.selected_at { self } else { other })
 }
 
 ///|
@@ -154,23 +178,130 @@ pub fn register_client_model_raw_capture(
   ],
   delegated_action~ : @authorization.RuntimeAction? = None,
 ) -> Result[ClientModelRawCaptureRegistration, ClientModelRawCaptureIssue] {
-  let compiled = dispatch.compiled
+  let boundary = @publication.model_invocation_scope_boundary(scope)
+  guard dispatch.subject_cid == @publication.model_invocation_scope_cid(scope) &&
+    dispatch.activation_context_cid == boundary.context_cid else {
+    return Err(ForeignRun)
+  }
+  let read = match
+    check_model_raw_capture_selection(
+      dispatch.compiled,
+      dispatch.definition,
+      dispatch.plan,
+      scope,
+      policy,
+      profile,
+      installation,
+      probability,
+      current,
+      at,
+      store_authority_cid,
+      delegated_action,
+      None,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let registration : ClientModelRawCaptureRegistration = {
+    dispatch,
+    scope,
+    policy,
+    read,
+    selection_available,
+    current: observe_current,
+  }
+  check_client_model_raw_capture_current(registration).map(_ => registration)
+}
+
+///|
+/// The input pin may call out. Check it before the Journal transaction.
+/// Source-backed restored scopes retain live input custody, so select the
+/// saved original from the execution owning that pin, not the custody tag.
+pub struct ClientModelRawCaptureOrigin {
+  priv compiled : ClientCompiledRun
+  priv definition : @publication.PublicationContract
+  priv plan : ClientInferPlanGraph
+  priv scope : @publication.BoundModelInvocationScope
+}
+
+///|
+pub fn client_model_raw_capture_origin(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  call : ClientInferCallScope,
+  saved : ClientInferSavedCallScope,
+  scope : @publication.BoundModelInvocationScope,
+) -> ClientModelRawCaptureOrigin? {
+  guard infer_saved_call_scope_run_originals(saved, compiled, definition) &&
+    @publication.model_invocation_scope_input_cid(scope) ==
+    @publication.run_evidence_value_identity(call.artifact) &&
+    saved_model_imported_scope_matches(compiled, call, saved) else {
+    return None
+  }
+  Some({ compiled, definition, plan: call.plan, scope, })
+}
+
+///|
+/// The Entry has already been authenticated against its settlement. Require
+/// the same installed policy deadlines on replay.
+pub fn ClientModelRawCaptureOrigin::restore_read(
+  self : Self,
+  policy : @publication.BoundModelRawCapturePolicy,
+  profile : @environment.ModelResponseProfile,
+  installation : @environment.ModelResponseProfileInstallation,
+  probability : @environment.DecisionProbabilityProfile?,
+  current : @authorization.AdmittedAccountConfiguration,
+  at : String,
+  store_authority_cid : String,
+  deadlines : (String, String, String, String),
+) -> Result[ClientModelRawCaptureRead, ClientModelRawCaptureIssue] {
+  check_model_raw_capture_selection(
+    self.compiled,
+    self.definition,
+    self.plan,
+    self.scope,
+    policy,
+    profile,
+    installation,
+    probability,
+    current,
+    at,
+    store_authority_cid,
+    None,
+    Some(deadlines),
+  )
+}
+
+///|
+fn check_model_raw_capture_selection(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : ClientInferPlanGraph,
+  scope : @publication.BoundModelInvocationScope,
+  policy : @publication.BoundModelRawCapturePolicy,
+  profile : @environment.ModelResponseProfile,
+  installation : @environment.ModelResponseProfileInstallation,
+  probability : @environment.DecisionProbabilityProfile?,
+  current : @authorization.AdmittedAccountConfiguration,
+  at : String,
+  store_authority_cid : String,
+  delegated_action : @authorization.RuntimeAction?,
+  deadlines : (String, String, String, String)?,
+) -> Result[ClientModelRawCaptureRead, ClientModelRawCaptureIssue] {
   let boundary = @publication.model_invocation_scope_boundary(scope)
   let scope_cid = @publication.model_invocation_scope_cid(scope)
   let (_, run_cid, _) = @publication.model_invocation_scope_run(scope)
-  if run_cid != @publication.publication_contract_identity(dispatch.definition) ||
-    dispatch.subject_cid != scope_cid ||
-    dispatch.activation_context_cid != boundary.context_cid ||
+  if run_cid != @publication.publication_contract_identity(definition) ||
     @publication.model_invocation_scope_prepared_cid(scope) !=
     @publication.run_evidence_value_identity(compiled.prepared) ||
-    !client_compiled_run_has_infer(compiled, dispatch.plan) ||
-    dispatch.plan.task.to_int64() != boundary.task_index ||
-    dispatch.plan.barrier_cid != boundary.inference_barrier_cid ||
+    !client_compiled_run_has_infer(compiled, plan) ||
+    plan.task.to_int64() != boundary.task_index ||
+    plan.barrier_cid != boundary.inference_barrier_cid ||
     boundary.account_id != current.account_id() ||
     boundary.configuration_cid != current.configuration_cid() {
     return Err(ForeignRun)
   }
-  let task = @environment.model_execution_task(dispatch.plan.execution)
+  let task = @environment.model_execution_task(plan.execution)
   if @environment.check_model_response_profile_binding(
       profile, task, installation, probability,
     )
@@ -211,6 +342,15 @@ pub fn register_client_model_raw_capture(
       return Err(ForeignPolicy)
     }
   }
+  if deadlines is Some((available, deletion, ceiling, metadata)) &&
+    (
+      available_until != available ||
+      infer_scope_string(body, "delete_by") != Some(deletion) ||
+      infer_scope_string(body, "extension_ceiling_at") != Some(ceiling) ||
+      infer_scope_string(body, "metadata_delete_by") != Some(metadata)
+    ) {
+    return Err(ForeignPolicy)
+  }
   let authorization = match
     @authorization.bind_dispatch_authorization(
       current,
@@ -228,23 +368,15 @@ pub fn register_client_model_raw_capture(
     Ok(value) => value
     Err(issue) => return Err(Authorization(issue))
   }
-  let registration : ClientModelRawCaptureRegistration = {
-    dispatch,
+  let read : ClientModelRawCaptureRead = {
+    compiled,
+    definition,
     scope,
-    policy,
     authorization,
     selected_at,
     available_until,
-    selection_available,
-    current: observe_current,
   }
-  // Re-read the actual current observation. The at argument is an original
-  // Host observation, not permission to reset any fixed retention deadline.
-  if !@publication.trusted_clock_not_before(Some(selected_at), at) ||
-    at >= available_until {
-    return Err(Expired)
-  }
-  check_client_model_raw_capture_current(registration).map(_ => registration)
+  read.check_at(current, at).map(_ => read)
 }
 
 ///|
@@ -269,11 +401,26 @@ pub fn check_client_model_raw_capture_at(
   current : @authorization.AdmittedAccountConfiguration,
   at : String,
 ) -> Result[Unit, ClientModelRawCaptureIssue] {
+  if value.read.check_at(current, at) is Err(issue) {
+    return Err(issue)
+  }
+  if !(value.selection_available)() {
+    return Err(UnavailableSelection)
+  }
+  Ok(())
+}
+
+///|
+pub fn ClientModelRawCaptureRead::check_at(
+  value : Self,
+  current : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Result[Unit, ClientModelRawCaptureIssue] {
   if !@publication.trusted_clock_not_before(Some(value.selected_at), at) ||
     at >= value.available_until ||
     !@publication.run_publication_start_current(
-      value.dispatch.compiled.admission,
-      value.dispatch.definition,
+      value.compiled.admission,
+      value.definition,
       at,
     ) {
     return Err(Expired)
@@ -288,9 +435,6 @@ pub fn check_client_model_raw_capture_at(
       boundary.context_cid,
     ) {
     return Err(Authorization(@authorization.ForeignDecision))
-  }
-  if !(value.selection_available)() {
-    return Err(UnavailableSelection)
   }
   Ok(())
 }

@@ -367,20 +367,15 @@ fn admit_native_saved_dependent_model_entry(
   attempt_cid : String,
 ) -> Result[NativeModelEntryDependency, NativeClientRunJournalIssue] {
   let nodes = 24 + 16 * (body.length() / 71)
-  let fields = match
-    parse_native_saved_model_object(
-      reads,
-      body,
-      [
-        "attempt", "authority", "call", "dependency", "request_scope_cid", "run_definition_cid",
-        "slot", "version",
-      ],
-      nodes,
-      7,
-    ) {
+  let cursor = match parse_native_saved_model_cursor(reads, body, nodes, 7) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  guard @model.read_model_call_entry_wire_fields(cursor) is Ok(entry) &&
+    entry.shape == @model.DependentModelCallEntry else {
+    return Err(CustodyLost)
+  }
+  let fields = entry.fields
   guard epoch_text(fields, "version") ==
     Some(native_dependent_model_entry_version) &&
     epoch_text(fields, "request_scope_cid") ==
@@ -445,6 +440,7 @@ fn admit_native_saved_dependent_model_entry(
         authority,
         body.length(),
         dependency=Some(dependency),
+        raw_policy=epoch_text(fields, "raw_capture_policy"),
       ) {
       Ok(expected) if expected == body => Ok(dependency)
       _ => Err(CustodyLost)

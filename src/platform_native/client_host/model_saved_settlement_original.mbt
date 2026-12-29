@@ -11,6 +11,7 @@ priv struct NativeSavedModelSettlement {
   outcome_cid : String
   capture_cid : String
   raw_cid : String?
+  raw_policy : String?
   attachment_cid : String?
   success : NativeSavedModelSuccessLeaves?
 }
@@ -120,19 +121,6 @@ fn fund_native_saved_model_construction(
     Some(_) => Err(CapacityExceeded)
     None => Ok(())
   }
-}
-
-///|
-fn parse_native_saved_model_object(
-  reads : NativeClientJournalReadAccess,
-  body : Bytes,
-  names : Array[String],
-  nodes : Int32,
-  depth : Int32,
-) -> Result[@decode.ObjectView, NativeClientRunJournalIssue] {
-  parse_native_saved_model_cursor(reads, body, nodes, depth).bind(cursor => {
-    @decode.closed_object(cursor, names).map_err(_ => CustodyLost)
-  })
 }
 
 ///|
@@ -302,6 +290,7 @@ fn read_native_saved_model_entry(
     @publication.RunEvidenceValue,
     @publication.RunEvidenceValue,
     @publication.RunEvidenceValue,
+    String?,
   ),
   NativeClientRunJournalIssue,
 ] {
@@ -363,7 +352,7 @@ fn read_native_saved_model_entry(
         }
         read_native_saved_model_entry_leaf(
           reads, entry_fields, "call", "model_call_slot",
-        ).map(call => (call, saved.attempt, saved.authority))
+        ).map(call => (call, saved.attempt, saved.authority, None))
       })
   }
   let dependency = if referenced {
@@ -425,7 +414,8 @@ fn read_native_saved_model_entry(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if referenced || dependency is Some(_) {
+  let raw_policy = epoch_text(entry_fields, "raw_capture_policy")
+  if referenced || dependency is Some(_) || raw_policy is Some(_) {
     if dependency is Some(original) && original.scope != scope_cid {
       return Err(CustodyLost)
     }
@@ -450,6 +440,7 @@ fn read_native_saved_model_entry(
         authority,
         entry.length(),
         dependency~,
+        raw_policy~,
       ) {
       Ok(expected) if expected == entry => ()
       _ => return Err(CustodyLost)
@@ -466,7 +457,7 @@ fn read_native_saved_model_entry(
     is Ok(_) else {
     return Err(CustodyLost)
   }
-  Ok((call, attempt, authority))
+  Ok((call, attempt, authority, raw_policy))
 }
 
 ///|
@@ -691,7 +682,7 @@ fn read_native_model_settlement_in_snapshot(
     ResumeSettlement(recorded) => Some(recorded.scope)
     _ => approved
   }
-  let (call, attempt, authority) = match
+  let (call, attempt, authority, raw_policy) = match
     read_native_saved_model_entry(
       run,
       reads,
@@ -815,6 +806,7 @@ fn read_native_model_settlement_in_snapshot(
     outcome_cid: selected[2],
     capture_cid: selected[4],
     raw_cid,
+    raw_policy,
     attachment_cid: attachment_index.map(index => selected[index]),
     success,
   })

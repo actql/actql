@@ -546,3 +546,101 @@ test "raw capture registration policy issuer refuses mismatched originals and fi
   assert_true(fixture_finish(active, initial_work=work) is Stopped(..))
   assert_true(cleanup(active).unwrap())
 }
+
+///|
+test "saved upstream Raw selection rechecks the original scope, clock and Account without dispatch" {
+  let calls = Ref(0)
+  let account = evidence_account(@authorization.Allow, operations=[
+    "infer", "model_raw_capture",
+  ])
+  let at = "2026-10-02T00:00:00.000Z"
+  let (active, prepared, _, work) = entry_gate_fixture(
+    calls,
+    Ref(account),
+    Ref(at),
+    Ref(Some(egress_fixture_observation())),
+  )
+  let run = active.run_binding.unwrap()
+  let scope = @model.prepared_model_scope(prepared).unwrap()
+  let live = active.call_scope.unwrap()
+  let current = Ref(true)
+  let saved = @publication_host.read_client_infer_saved_call_scope(
+    run.compiled,
+    run.definition,
+    active.occurrence,
+    active.plan.unwrap(),
+    @publication_host.client_infer_call_scope_snapshot(live).unwrap(),
+    "sha256:" + "a".repeat(64),
+    () => current.val,
+  ).unwrap()
+  let restored = @publication_host.restore_client_infer_call_scope(
+    saved,
+    live.input,
+    local_model_observation_test_export(live.input),
+  ).unwrap()
+  let store = "sha256:" + "e".repeat(64)
+  let expiry = "2026-10-02T01:00:00.000Z"
+  let policy = raw_registration_policy(active, prepared)
+  let read = (call, selected, authority, until) => {
+    guard @publication_host.client_model_raw_capture_origin(
+        run.compiled,
+        run.definition,
+        call,
+        saved,
+        scope,
+      )
+      is Some(original) else {
+      return Err(@publication_host.ClientModelRawCaptureIssue::ForeignRun)
+    }
+    original.restore_read(
+      selected,
+      async_response_profile(),
+      async_response_installation(),
+      None,
+      account,
+      at,
+      authority,
+      (
+        until, "2026-10-02T02:00:00.000Z", "2026-10-02T02:00:00.000Z", "2026-10-02T03:00:00.000Z",
+      ),
+    )
+  }
+  let proof = read(restored, policy, store, expiry).unwrap()
+  proof.check_at(account, at).unwrap()
+  assert_true(proof.check_at(account, expiry) is Err(@publication_host.Expired))
+  assert_true(
+    proof.check_at(account, "2026-10-01T23:59:59.999Z")
+    is Err(@publication_host.Expired),
+  )
+  assert_true(
+    proof.check_at(evidence_account(@authorization.Deny), at) is Err(_),
+  )
+  assert_true(
+    read(live, policy, store, expiry) is Err(@publication_host.ForeignRun),
+  )
+  assert_true(
+    read(restored, policy, "sha256:" + "d".repeat(64), expiry)
+    is Err(@publication_host.ForeignPolicy),
+  )
+  assert_true(
+    read(restored, policy, store, "2026-10-02T01:00:00.001Z")
+    is Err(@publication_host.ForeignPolicy),
+  )
+  assert_true(
+    read(
+      restored,
+      raw_registration_policy(active, prepared, changed="scope_cid"),
+      store,
+      expiry,
+    )
+    is Err(@publication_host.ForeignPolicy),
+  )
+  current.val = false
+  assert_true(
+    read(restored, policy, store, expiry) is Err(@publication_host.ForeignRun),
+  )
+  assert_eq(calls.val, 0)
+  assert_true(cancel(active))
+  assert_true(fixture_finish(active, initial_work=work) is Stopped(..))
+  assert_true(cleanup(active).unwrap())
+}

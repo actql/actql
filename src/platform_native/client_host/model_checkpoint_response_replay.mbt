@@ -173,7 +173,7 @@ fn NativeModelWorkResumption::restore_pending_model_attempt(
         None,
         resumed_scope=Some(scope),
       ).bind(original => {
-        let (call, attempt, authority) = original
+        let (call, attempt, authority, _) = original
         guard current() &&
           @publication.run_evidence_value_identity(call) == expected_call else {
           return Err(CustodyLost)

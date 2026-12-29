@@ -1813,6 +1813,8 @@ pub fn client_model_provider_selection(@run_publication.BoundModelInvocationScop
 
 pub fn client_model_raw_capture_matches(ClientModelRawCaptureRegistration, ClientInferDispatchAdmission, @run_publication.BoundModelInvocationScope) -> Bool
 
+pub fn client_model_raw_capture_origin(ClientCompiledRun, @run_publication.PublicationContract, ClientInferCallScope, ClientInferSavedCallScope, @run_publication.BoundModelInvocationScope) -> ClientModelRawCaptureOrigin?
+
 pub fn client_model_raw_capture_policy(ClientModelRawCaptureRegistration) -> @run_publication.BoundModelRawCapturePolicy
 
 pub fn client_model_read_available(ClientModelReadPreparation, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Bool
@@ -7594,6 +7596,17 @@ pub(all) enum ClientModelRawCaptureIssue {
   Authorization(@execution_authorization.DispatchBindingIssue)
   Evidence(@run_publication.RunEvidenceValueIssue)
 }
+
+pub struct ClientModelRawCaptureOrigin {
+  // private fields
+}
+pub fn ClientModelRawCaptureOrigin::restore_read(Self, @run_publication.BoundModelRawCapturePolicy, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, @check_environment.DecisionProbabilityProfile?, @execution_authorization.AdmittedAccountConfiguration, String, String, (String, String, String, String)) -> Result[ClientModelRawCaptureRead, ClientModelRawCaptureIssue]
+
+pub struct ClientModelRawCaptureRead {
+  // private fields
+}
+pub fn ClientModelRawCaptureRead::check_at(Self, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[Unit, ClientModelRawCaptureIssue]
+pub fn ClientModelRawCaptureRead::later_selection(Self, Self) -> Self?
 
 pub struct ClientModelRawCaptureRegistration {
   // private fields

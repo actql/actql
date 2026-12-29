@@ -9,6 +9,7 @@ fn saved_model_journal_rows(
   attachment~ : Bool = false,
   retain_raw~ : Bool = true,
   timestamped~ : Bool = false,
+  raw_policy~ : String? = None,
 ) -> (String, String, Bytes, Bytes) raise {
   let id = @publication.publication_contract_identity(run.definition)
   let context = @publication.publication_contract_json(run.definition)
@@ -57,8 +58,9 @@ fn saved_model_journal_rows(
     authority,
     65536,
     dependency~,
+    raw_policy~,
   ).unwrap()
-  if dependency is Some(_) {
+  if dependency is Some(_) || raw_policy is Some(_) {
     assert_eq(
       native_model_entry_body(
         run.request,
@@ -69,6 +71,7 @@ fn saved_model_journal_rows(
         authority,
         entry.length(),
         dependency~,
+        raw_policy~,
       ).unwrap(),
       entry,
     )
@@ -82,6 +85,7 @@ fn saved_model_journal_rows(
         authority,
         entry.length() - 1,
         dependency~,
+        raw_policy~,
       )
       is Err(CapacityExceeded),
     )
@@ -1085,4 +1089,92 @@ test "an Effect with a confirmed Store refusal keeps only the original unsettled
   assert_true(
     NativeModelSettlementRefusalReason::RefusedOverrun.values_failure() is None,
   )
+}
+
+///|
+test "upstream policy is part of the immutable private Entry and exact settlement reservation" {
+  let (database, journal, request) = journal_start_operation_fixture(
+    "upstream-policy-entry",
+  )
+  let store = "sha256:" + "f".repeat(64)
+  let binding = "fixture-publication"
+  let run = {
+    ..journal.retained(request).unwrap().unwrap(),
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    publication_binding: Some(binding),
+  }
+  let observation = "sha256:" + "1".repeat(64)
+  // Journal ordering and byte ownership only. The actual sealed policy is
+  // exercised with the original Model scope in raw_capture_registration.
+  let policy = "{\"selected_at\":\"2026-10-02T00:00:00.000Z\"}"
+  let legacy = saved_model_journal_rows(
+    run,
+    store,
+    binding,
+    0,
+    observation=Some(observation),
+  )
+  let (attempt, _, entry, settlement) = saved_model_journal_rows(
+    run,
+    store,
+    binding,
+    0,
+    observation=Some(observation),
+    raw_policy=Some(policy),
+  )
+  assert_eq(attempt, legacy.0)
+  assert_true(entry.length() > legacy.2.length())
+  let reads = journal_test_read_access(database, [])
+  let cap = entry.length().to_int64() + settlement.length().to_int64()
+  let select = maximum => {
+    journal.transaction_with_reads(
+      () => {
+        journal.read_saved_model_settlement_locked(
+          run,
+          binding,
+          store,
+          DependentSuccess(attempt, {
+            approval: None,
+            slot: 0,
+            scope_cid: "sha256:" + "d".repeat(64),
+            observation_cid: observation,
+            dependency: None,
+            require_raw: true,
+          }),
+          maximum,
+          reads,
+        )
+      },
+      reads=Some(reads),
+    )
+  }
+  let entries = "client_model_call_originals"
+  let settlements = "client_model_call_settlements"
+  let rollback : Result[Unit, NativeClientRunJournalIssue] = journal.transaction_with_reads(
+    () => {
+      database.insert(entries, attempt, entry).unwrap() |> ignore
+      Err(CapacityExceeded)
+    },
+    reads=Some(reads),
+  )
+  assert_true(rollback is Err(CapacityExceeded))
+  assert_true(database.scan_after(entries, "") is Err(@sqlite.NotFound))
+  database.insert(entries, attempt, entry).unwrap() |> ignore
+  database.insert(settlements, attempt, settlement).unwrap() |> ignore
+  assert_eq(select(cap).unwrap().raw_policy, Some(policy))
+  assert_true(select(cap - 1L) is Err(CapacityExceeded))
+  assert_eq(select(cap).unwrap().raw_policy, Some(policy))
+  assert_true(
+    @model.read_model_call_settlement_index(
+      parse_native_saved_model_cursor(reads, settlement, 48, 4).unwrap(),
+      request,
+      run.definition,
+      binding,
+      attempt,
+      legacy.2,
+    )
+    is Err(_),
+  )
+  database.close_checked().unwrap()
 }

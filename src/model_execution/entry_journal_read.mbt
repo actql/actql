@@ -43,6 +43,17 @@ pub fn read_model_call_entry_wire_fields(
   let wire = @decode.lookup(fields, "entry_identity_wire")
   let dependency = @decode.lookup(fields, "dependency")
   let version = model_entry_field(fields, "version")
+  // Native producers may retain their selected private policy in the same
+  // immutable Entry. The signed leaves and the identity format are unchanged.
+  let count = match @decode.lookup(fields, "raw_capture_policy") {
+    None => count
+    Some(policy) => {
+      guard id is None && wire is None && @decode.text(policy) is Ok(_) else {
+        return Err(ForeignOriginal)
+      }
+      count - 1
+    }
+  }
   match (id, wire, dependency, count) {
     (None, None, None, 7) if version ==
       Some("actql-native-model-call-original/0.1") =>

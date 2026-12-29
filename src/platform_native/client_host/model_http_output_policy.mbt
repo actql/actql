@@ -621,6 +621,20 @@ fn NativeClientMockModelWork::model_output_dependency_issuers_current(
   for item in staged.producers {
     guard item is Some(original) else { continue }
     let producer = original.producer
+    if original.raw_read is Some(read) {
+      guard producer.resumption is Some(resumed) &&
+        resumed.mode is SettledPredecessor(previous) &&
+        producer.provider_role is PortableHttp(upstream) &&
+        upstream.registration is None &&
+        producer.admission is None &&
+        producer.scope is Some(scope) &&
+        physical_equal(scope, original.scope) &&
+        previous.check_predecessor(account, at) is Ok(_) &&
+        read.check_at(account, at) is Ok(_) else {
+        return false
+      }
+      continue
+    }
     guard producer.admission is Some(dispatch) else { return false }
     match producer.provider_role {
       PortableHttp(upstream) =>

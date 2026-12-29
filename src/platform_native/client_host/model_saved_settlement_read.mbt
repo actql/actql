@@ -319,6 +319,7 @@ priv struct NativeCompletedModelDependencyOriginal {
   held : @infer.OutputUse
   scope : @publication.BoundModelInvocationScope
   slots : Array[NativeCompletedModelDependencySlot]
+  raw_read : @host.ClientModelRawCaptureRead?
   mut classification : @environment.DataClassification?
 }
 
@@ -330,7 +331,7 @@ fn native_completed_model_dependency_capacity(count : Int32) -> (Int64, Int64)? 
     @execution.preparation_representation_cost({
       ..array,
       record_headers: array.record_headers + 4L * count + 6L,
-      reference_slots: array.reference_slots + 3L * count + 12L,
+      reference_slots: array.reference_slots + 3L * count + 13L,
       scalar_words: array.scalar_words + count + 4L,
       owned_utf16_units: 71L * (3L * count + 1L),
     })
@@ -404,15 +405,24 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     maximum_bundle_bytes > 0 else {
     return Err(ForeignOriginal)
   }
+  let replay = self.resumption is Some(resumed) &&
+    resumed.mode is SettledPredecessor(_)
   let registration = match self.provider_role {
     PortableHttp(http) => {
-      guard http.output_used &&
-        http.registration is Some(registration) &&
-        self.admission is Some(dispatch) &&
-        @host.client_model_raw_capture_matches(registration, dispatch, scope) else {
-        return Err(ForeignOriginal)
+      guard http.output_used else { return Err(ForeignOriginal) }
+      if replay {
+        guard self.admission is None && http.registration is None else {
+          return Err(ForeignOriginal)
+        }
+        None
+      } else {
+        guard http.registration is Some(registration) &&
+          self.admission is Some(dispatch) &&
+          @host.client_model_raw_capture_matches(registration, dispatch, scope) else {
+          return Err(ForeignOriginal)
+        }
+        Some(registration)
       }
-      Some(registration)
     }
     Mock(profile) => {
       guard @environment.model_mock_profile_current(profile) else {
@@ -464,6 +474,32 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if replay && approval is None {
+    return Err(ForeignOriginal)
+  }
+  let origin = if replay && self.provider_role is PortableHttp(_) {
+    guard @infer.call_scope(active) is Some(call) &&
+      active.saved_call_scope is Some(saved) &&
+      @host.client_model_raw_capture_origin(
+        self.compiled,
+        self.definition,
+        call,
+        saved,
+        scope,
+      )
+      is Some(original) &&
+      !self.closing &&
+      !self.closed &&
+      @infer.output(held) is Some(_) &&
+      active.saved_call_scope is Some(current) &&
+      physical_equal(current, saved) else {
+      return Err(ForeignOriginal)
+    }
+    Some(original)
+  } else {
+    None
+  }
+  let mut raw_read : @host.ClientModelRawCaptureRead? = None
   if approval is Some(_) {
     guard @infer.execution_stopped(active) &&
       !@infer.unknown_calls(active) &&
@@ -541,7 +577,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
                 scope_cid,
                 observation_cid,
                 dependency,
-                require_raw: registration is Some(_),
+                require_raw: self.provider_role is PortableHttp(_),
               }),
               self.capture.max_snapshot_bytes,
               reads,
@@ -554,10 +590,73 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
             !original.matches_predecessor_authority(saved.previous_approval) {
             return Err(CustodyLost)
           }
+          let policy = if replay && self.provider_role is PortableHttp(http) {
+            guard original.raw_policy is Some(wire) &&
+              self.account is Some(account) &&
+              self.observation_time is Some(at) &&
+              origin is Some(source) else {
+              return Err(CustodyLost)
+            }
+            let selected = match
+              admit_native_saved_model_leaf(
+                reads,
+                wire,
+                "model_raw_capture_policy",
+                nodes=128,
+              ) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+            let config = http.installation
+            let raw = config.run_policy.raw
+            guard @publication.bind_model_raw_capture_policy(
+                selected,
+                raw.retention,
+                raw.metadata,
+                raw.clock,
+                raw.data,
+              )
+              is Ok(bound) else {
+              return Err(CustodyLost)
+            }
+            let checked = match
+              source.restore_read(
+                bound,
+                config.response,
+                config.profile,
+                config.provider.decision_probability(),
+                account,
+                at,
+                store_authority,
+                (
+                  raw.available_until,
+                  raw.delete_by,
+                  raw.extension_ceiling_at,
+                  raw.metadata_delete_by,
+                ),
+              ) {
+              Ok(value) => value
+              Err(Authorization(_)) | Err(Expired) =>
+                return Err(AuthorizationDenied)
+              Err(_) => return Err(CustodyLost)
+            }
+            // All Entries share a Scope and the installed expiry. The latest
+            // original selection is the lower time bound for the entire set.
+            raw_read = match raw_read {
+              None => Some(checked)
+              Some(first) => first.later_selection(checked)
+            }
+            if raw_read is None {
+              return Err(CustodyLost)
+            }
+            Some(bound)
+          } else {
+            registration.map(@host.client_model_raw_capture_policy)
+          }
           match
             self.verify_completed_dependency_store(
-              resources, store, registration, scope, model, evidence, observation,
-              original, slot, limits, key, operations, remaining,
+              resources, store, policy, scope, model, evidence, observation, original,
+              slot, limits, key, operations, remaining,
             ) {
             Ok(value) => slots.push(value)
             Err(issue) => return Err(issue)
@@ -575,8 +674,6 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     // guarded while the original observer refreshes both before delivery.
     // A settled predecessor can only observe its response. The active
     // Task owns the physical authorization, never this restored producer.
-    let replay = approval is Some((resumed, _)) &&
-      resumed.mode is SettledPredecessor(_)
     self
     .observe_model_step_in_original_read(physical=!replay, under_advance=true)
     .bind(_ => self.completed_dependency_current(held, registration, input))
@@ -593,7 +690,17 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
         @infer.stopped_attempt_count(active) == Some(count) else {
         return Err(ForeignOriginal)
       }
-      Ok({ producer: self, held, scope, slots, classification: None, })
+      if replay && self.provider_role is PortableHttp(_) {
+        guard raw_read is Some(read) &&
+          self.account is Some(account) &&
+          self.observation_time is Some(at) else {
+          return Err(ForeignOriginal)
+        }
+        if read.check_at(account, at) is Err(issue) {
+          return Err(Transport(RawPolicy(issue)))
+        }
+      }
+      Ok({ producer: self, held, scope, slots, raw_read, classification: None, })
     })
   })
 }
@@ -615,6 +722,14 @@ fn NativeClientMockModelWork::completed_dependency_current(
       if @host.check_client_model_raw_capture_current(original) is Err(issue) {
         return Err(Transport(RawPolicy(issue)))
       }
+    (PortableHttp(http), None) if http.output_used &&
+      http.registration is None &&
+      self.admission is None &&
+      self.resumption is Some(resumed) &&
+      resumed.mode is SettledPredecessor(_) =>
+      // The selected Entry and its private policy must be checked before
+      // opening any saved raw object. This check only borrows the Model.
+      ()
     (Mock(profile), None) if @environment.model_mock_profile_current(profile) =>
       ()
     _ => return Err(ForeignOriginal)
@@ -663,7 +778,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   self : Self,
   resources : NativeLocalJournalOriginalResources,
   store : @publication_store.Store,
-  registration : @host.ClientModelRawCaptureRegistration?,
+  policy : @publication.BoundModelRawCapturePolicy?,
   scope : @publication.BoundModelInvocationScope,
   model : @model.ModelExecution,
   evidence : @model.ModelAttemptEvidence,
@@ -681,7 +796,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   let accounting = @model.model_attempt_accounting(evidence)
   let outcome = @model.model_attempt_outcome(evidence)
   guard original.success is Some(success) &&
-    (original.raw_cid is Some(_)) == (registration is Some(_)) &&
+    (original.raw_cid is Some(_)) == (policy is Some(_)) &&
     @publication.model_invocation_scope_slot(scope, slot)
     is Some((slot_cid, _, _)) &&
     original.slot_cid == slot_cid &&
@@ -728,10 +843,10 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
         @publication.run_evidence_value_identity(observation) else {
         return Err(CustodyLost)
       }
-      match registration {
-        Some(registration) => {
+      match policy {
+        Some(policy) => {
           guard @publication.bind_model_raw_response(
-              @host.client_model_raw_capture_policy(registration),
+              policy,
               leaves[4],
               scope,
               slot,

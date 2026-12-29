@@ -115,6 +115,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
+        let raw_policy = match self.entry_raw_policy() {
+          Ok(value) => value
+          Err(issue) => return Err(Journal(issue))
+        }
         let expected_entry = match
           native_model_entry_body(
             self.request,
@@ -125,6 +129,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
             saved.leaves[3],
             entry.body.length(),
             dependency~,
+            raw_policy~,
           ) {
           Ok(value) => value
           Err(issue) => return Err(Journal(issue))
