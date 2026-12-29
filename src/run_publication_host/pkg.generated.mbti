@@ -3065,7 +3065,7 @@ pub fn issue_prepared_client_values_plan_graph(PreparedClientProgram, @lowering_
 
 pub fn issue_prepared_source_free_client_bound_template(PreparedClientProgram, ClientCompilationManifests, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientBoundTemplateIssue]
 
-pub fn issue_restored_model_client_effect_imported_evidence(ClientCompiledRun, ClientInferCallScope, ClientInferSavedCallScope, @run_publication.CapturedEffectDependencyBody, @run_publication.PublicationContract, Int32, Int32, Int32, ClientEffectImportedEvidence, ClientEffectSavedModelImportOriginals, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectModelAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
+pub fn issue_restored_model_client_effect_imported_evidence(ClientCompiledRun, ClientInferCallScope, ClientInferSavedCallScope, @run_publication.CapturedEffectDependencyBody, @run_publication.PublicationContract, Int32, Int32, Int32, ClientEffectImportedEvidence, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectModelAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
 
 pub fn issue_restored_model_unit_evidence(ClientCompiledRun, ClientInferCallScope, ClientInferSavedCallScope, @run_publication.CapturedEffectDependencyBody, @run_publication.PublicationContract, Int32, Int32, Int32, Int32, (Int32) -> (ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest)?, ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectModelAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
 
@@ -5724,11 +5724,6 @@ pub(all) enum ClientEffectRunMaterialsIssue {
 pub(all) enum ClientEffectRunOriginalsIssue {
   Definition(ClientEffectCompiledRunIssue)
   Materials(ClientEffectRunMaterialsIssue)
-}
-
-pub(all) enum ClientEffectSavedModelImportOriginals {
-  DirectSourceOriginals(Array[ClientEffectAcquiredEvidence])
-  RetainedResultOriginals
 }
 
 pub struct ClientEffectSavedResponseRead {

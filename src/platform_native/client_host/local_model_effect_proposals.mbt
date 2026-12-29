@@ -240,19 +240,22 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .yield_source_import_workspace()
         .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
         .require_native_local_effect_proposal(report)
-        let saved_import_originals = if has_result_imports &&
+        let imports : @infer.ModelResultImports = if has_result_imports &&
           held.imports is None &&
           work.local_observation is Some(original) &&
-          original.held.owner.saved_call_scope is Some(_) {
+          original.held.owner.saved_call_scope is Some(saved) {
           self.prepare_restored_model_effect_source_imports(
             held,
             model_unit,
             work._retained_limits.output_work,
             report,
           )
-          Some(@host.RetainedResultOriginals)
+          guard held.imports is Some(bound) else {
+            raise NativeLocalEffectProposalStop::ImportsUnavailable
+          }
+          RestoredImports(saved, bound)
         } else {
-          None
+          LiveImports(held.imports)
         }
         let acquired = {
           let mut inventory_workspace = 0L
@@ -288,8 +291,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             16384,
             1024,
             20,
-            imports=held.imports,
-            saved_import_originals~,
+            imports~,
             before_inventory~,
             before_body~,
           )

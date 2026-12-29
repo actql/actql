@@ -1,4 +1,15 @@
 ///|
+/// Final Result imports carry the receiving saved Scope when restored.
+/// Direct Source observations are never a substitute for the original port.
+pub(all) enum ModelResultImports {
+  LiveImports(@publication_host.ClientEffectImportedEvidence?)
+  RestoredImports(
+    @publication_host.ClientInferSavedCallScope,
+    @publication_host.ClientEffectImportedEvidence,
+  )
+}
+
+///|
 // Source ancestry accompanies a restored Result. Only the saved owner and
 // its authenticated imports may establish evidence for that completion.
 fn OutputUse::issue_bound_model_evidence(
@@ -10,21 +21,16 @@ fn OutputUse::issue_bound_model_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports : @publication_host.ClientEffectImportedEvidence?,
-  saved_import_originals : @publication_host.ClientEffectSavedModelImportOriginals?,
+  imports : ModelResultImports,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[
   @publication_host.ClientEffectModelAcquiredEvidence,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
 ] {
-  match
-    (
-      held.owner.saved_call_scope,
-      held.owner.composed_sources,
-      imports,
-      saved_import_originals,
-    ) {
-    (Some(saved), _, Some(original), Some(originals)) =>
+  match (held.owner.saved_call_scope, held.owner.composed_sources, imports) {
+    (Some(saved), _, RestoredImports(owner, original)) if physical_equal(
+        owner, saved,
+      ) =>
       @publication_host.issue_restored_model_client_effect_imported_evidence(
         compiled,
         scope,
@@ -35,10 +41,9 @@ fn OutputUse::issue_bound_model_evidence(
         max_nodes,
         max_depth,
         original,
-        originals,
         before_body~,
       )
-    (None, Some(sources), _, None) =>
+    (None, Some(sources), LiveImports(inputs)) =>
       @publication_host.issue_single_model_client_effect_acquired_evidence(
         compiled,
         scope,
@@ -48,7 +53,7 @@ fn OutputUse::issue_bound_model_evidence(
         max_bytes,
         max_nodes,
         max_depth,
-        imports~,
+        imports=inputs,
         before_body~,
       )
     _ => Err(Invocation(ForeignCapturedInput))
@@ -65,8 +70,7 @@ pub fn issue_original_local_model_acquired_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports~ : @publication_host.ClientEffectImportedEvidence? = None,
-  saved_import_originals~ : @publication_host.ClientEffectSavedModelImportOriginals? = None,
+  imports~ : ModelResultImports,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   @publication_host.ClientEffectModelAcquiredEvidence,
@@ -87,8 +91,7 @@ pub fn issue_original_local_model_acquired_evidence(
       })
   }
   let result = if value.held.owner.composed_sources is None &&
-    imports is None &&
-    saved_import_originals is None {
+    imports is LiveImports(None) {
     @publication_host.issue_source_free_model_client_effect_evidence(
       value.issued.state.compiled,
       scope,
@@ -110,7 +113,6 @@ pub fn issue_original_local_model_acquired_evidence(
       max_nodes,
       max_depth,
       imports,
-      saved_import_originals,
       funded,
     )
   }
@@ -254,8 +256,6 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports~ : @publication_host.ClientEffectImportedEvidence? = None,
-  saved_import_originals~ : @publication_host.ClientEffectSavedModelImportOriginals? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
   parent_ledger~ : @resources.Ledger? = None,
 ) -> Result[
@@ -276,9 +276,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     return Err(Invocation(ForeignCapturedInput))
   }
   // Only this stage can borrow ports before the final inventory exists.
-  let result = if held.owner.saved_call_scope is Some(saved) &&
-    imports is None &&
-    saved_import_originals is None {
+  let result = if held.owner.saved_call_scope is Some(saved) {
     @publication_host.issue_restored_model_unit_evidence(
       compiled,
       scope,
@@ -303,8 +301,15 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     )
   } else {
     held.issue_bound_model_evidence(
-      compiled, scope, body, retention, max_bytes, max_nodes, max_depth, imports,
-      saved_import_originals, before_body,
+      compiled,
+      scope,
+      body,
+      retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      LiveImports(None),
+      before_body,
     )
   }
   guard original_host_output_matches(held, compiled, definition, plan) &&

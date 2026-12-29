@@ -692,8 +692,7 @@ pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imports~ : @host.ClientEffectImportedEvidence? = None,
-  saved_import_originals~ : @host.ClientEffectSavedModelImportOriginals? = None,
+  imports~ : @infer.ModelResultImports,
   before_inventory~ : ((Int64) -> Bool)? = None,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
@@ -744,7 +743,6 @@ pub fn NativeClientMockModelWork::local_effect_model_acquired_evidence(
     max_nodes,
     max_depth,
     imports~,
-    saved_import_originals~,
     before_body=funded,
   )
   if self.closing ||
