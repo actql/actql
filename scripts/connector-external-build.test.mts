@@ -21,8 +21,9 @@ type GeneratedConnector = {name: string; revision: string; source?: GeneratedSec
 
 function copiedFixtureImports(manifest: string) {
   const imports = new Map(manifestImports(manifest).map(({alias, path}) => [alias, path]));
+  // Check the package that owns the projected helpers independently of the generated imports.
   const original = new Map(manifestImports(readFileSync(
-    new URL('../src/workers_conformance/moon.pkg', import.meta.url), 'utf8'))
+    new URL('../src/query_integration/moon.pkg', import.meta.url), 'utf8'))
     .map(({alias, path}) => [alias, path]));
   const source = tokens(readFileSync(
     new URL('../src/workers_conformance/fixture.generated.mbt', import.meta.url), 'utf8'), true);
