@@ -267,7 +267,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     now.to_int64(),
     None,
   ).unwrap()
-  let observed = { snapshot, locator: None, authority, clock, restart: None, }
+  let observed = { snapshot, locator: None, authority, clock, }
   let configured = client_local_product_sdk_bootstrap_originals(
     "/private/effect-capture-source-fixture", at,
   ).unwrap()
@@ -287,7 +287,6 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     account: OriginalConfiguration,
     accountless_checkpoints: false,
     retained_https_read_only: false,
-    published_result_required: false,
   }
   let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
     observed,

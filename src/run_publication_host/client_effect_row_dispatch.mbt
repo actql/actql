@@ -210,24 +210,6 @@ pub fn client_effect_unknown_successor(
 }
 
 ///|
-/// Only a transaction's already prepared rows can get a fresh send permit.
-fn plan_prepared_effect_dispatch_batch(
-  request : ClientRequestIdentity,
-  checkpoint : ClientCheckpointJournalRecord,
-  claims : FixedArray[ClientEffectDispatchClaim],
-) -> Result[
-  ClientEffectDispatchBatch[Array[@effect.EffectLedgerEntry]],
-  ClientEffectRowDispatchIssue,
-] {
-  plan_prepared_effect_ledger_batch(
-    client_request_scope_cid(request),
-    checkpoint.artifact.checkpoint.required_artifact_cid,
-    checkpoint.effect_ledger,
-    claims,
-  )
-}
-
-///|
 fn plan_prepared_effect_ledger_batch(
   scope : String,
   preview : String,
@@ -351,51 +333,6 @@ pub(all) enum ClientEffectDispatchWriteIssue[E] {
 }
 
 ///|
-/// Stage the complete selection and the exact counted witness on one loan.
-/// The caller still owns the Run's capacity and the observed COMMIT.
-pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(
-  self : Self,
-  claims : FixedArray[ClientEffectDispatchClaim],
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  before_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-) -> Result[
-  ClientEffectDispatchBatch[ClientJournalPhysicalWritePlan],
-  ClientEffectDispatchWriteIssue[E],
-] {
-  let checkpoint = self.checkpoint
-  guard self.current is Some(before) &&
-    (self.companion || checkpoint.effect_ledger.is_empty()) else {
-    return Err(DispatchOriginalChanged)
-  }
-  let (row, (run, _, _)) = before
-  let (witness, _, suffix) = match
-    read_effect_dispatch_witness(run, checkpoint, row.key, read) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let (entries, dispatching, actions) = match
-    plan_prepared_effect_dispatch_batch(run.request, checkpoint, claims) {
-    Ok(AppendEffectDispatchBatch(entries, dispatching, actions)) =>
-      (entries, dispatching, actions)
-    Ok(RetainEffectDispatchBatch(actions)) =>
-      return Ok(RetainEffectDispatchBatch(actions))
-    Err(issue) => return Err(DispatchPlanRefused(issue))
-  }
-  stage_effect_dispatch_entries(
-    before,
-    checkpoint,
-    entries,
-    dispatching.length(),
-    witness,
-    suffix,
-    before_encode,
-  ).map(plan => AppendEffectDispatchBatch(plan, dispatching, actions))
-}
-
-///|
 fn[E] stage_effect_dispatch_entries(
   before : (
     ClientJournalPhysicalRow,
@@ -484,35 +421,6 @@ fn[E] stage_effect_dispatch_entries(
     }),
   }
   Ok(plan)
-}
-
-///|
-fn[E] read_effect_dispatch_witness(
-  run : ClientRunJournalEncoding,
-  checkpoint : ClientCheckpointJournalRecord,
-  key : String,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
-  receipt_found~ : ((
-    @effect.EffectLedgerEntry,
-    @publication.PublicationContract,
-  ) -> Unit)? = None,
-  responses~ : ClientEffectResponseSelection? = None,
-) -> Result[
-  (ClientJournalPhysicalRow, String, String),
-  ClientEffectDispatchWriteIssue[E],
-] {
-  read_effect_ledger_witness(
-    CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
-    run,
-    checkpoint.effect_ledger,
-    Some(checkpoint),
-    key,
-    read,
-    visit~,
-    receipt_found~,
-    responses~,
-  )
 }
 
 ///|

@@ -76,46 +76,6 @@ fn sdk_terminal_saved_rows(
 }
 
 ///|
-test "SDK first delivery owns exactly one encoder and its terminal proposal" {
-  let fixture = sdk_read_fixture()
-  defer (fixture.cleanup)()
-  let unconfirmed = sdk_payload_first_for_source(
-    fixture,
-    live_sdk_read_source(fixture.preflight, selection=fixture.selection),
-  )
-  assert_false(sdk_delivery_payload_progress(unconfirmed).begin_payload())
-  let encoding = sdk_payload_encoding_fixture(fixture)
-  let other = sdk_payload_encoding_fixture(fixture)
-  let progress = sdk_delivery_payload_progress(encoding.first)
-  assert_true(progress.begin_payload())
-  assert_false(progress.begin_payload())
-  assert_false(progress.retain_payload(other))
-  assert_true(progress.retain_payload(encoding))
-  assert_false(progress.retain_payload(encoding))
-
-  encoding.feed(b"[{\"n\":1}]", true).unwrap() |> ignore
-  encoding.confirm_chunk().unwrap() |> ignore
-  let rows = sdk_payload_codec_rows(fixture)
-  let terminal = sdk_terminal_prepare(
-    fixture, encoding, "2026-10-13T00:00:06.000Z", rows,
-  ).unwrap()
-  assert_true(progress.payload_terminal() is None)
-  assert_false(
-    sdk_delivery_payload_progress(other.first).retain_payload_terminal(terminal),
-  )
-  assert_true(progress.retain_payload_terminal(terminal))
-  assert_false(progress.retain_payload_terminal(terminal))
-  assert_true(
-    progress.payload_terminal() is Some(original) &&
-    physical_equal(original, terminal),
-  )
-  progress.release_payload()
-  assert_true(progress.payload_encoding() is None)
-  assert_true(progress.payload_terminal() is None)
-  assert_false(progress.begin_payload())
-}
-
-///|
 test "SDK terminal validates the staged revisions of its exact proposal" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
@@ -318,6 +278,7 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
   let cached = sdk_terminal_prepare(
     fixture, encoding, "2026-10-13T00:00:07.000Z", rows,
   ).unwrap()
+  assert_true(physical_equal(cached, terminal))
   assert_eq(
     @publication.publication_contract_json(cached.proposal.record),
     @publication.publication_contract_json(terminal.proposal.record),

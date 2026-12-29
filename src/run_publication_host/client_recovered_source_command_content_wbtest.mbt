@@ -420,3 +420,16 @@ test "saved STORE capture retains the original Content and holding under the sam
     @resources.finish_original_ledger_inventory(original.ledger, true).unwrap(),
   )
 }
+
+///|
+fn recovered_source_candidate_matches(
+  original : ClientEffectKeyedOriginal,
+  candidate : ClientCapturedContent,
+) -> Bool {
+  physical_equal(candidate.acquisition, original.keyed) &&
+  candidate.request is None &&
+  candidate.run_definition.map(definition => {
+    physical_equal(definition, original.definition)
+  }) ==
+  Some(true)
+}

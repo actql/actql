@@ -1744,3 +1744,21 @@ test "one saved Effect batch response binds each original dispatch without a sec
   assert_eq(third.body, body)
   assert_eq(body_reads, [raw.key])
 }
+
+///|
+/// Only a transaction's already prepared rows can get a fresh send permit.
+fn plan_prepared_effect_dispatch_batch(
+  request : ClientRequestIdentity,
+  checkpoint : ClientCheckpointJournalRecord,
+  claims : FixedArray[ClientEffectDispatchClaim],
+) -> Result[
+  ClientEffectDispatchBatch[Array[@effect.EffectLedgerEntry]],
+  ClientEffectRowDispatchIssue,
+] {
+  plan_prepared_effect_ledger_batch(
+    client_request_scope_cid(request),
+    checkpoint.artifact.checkpoint.required_artifact_cid,
+    checkpoint.effect_ledger,
+    claims,
+  )
+}

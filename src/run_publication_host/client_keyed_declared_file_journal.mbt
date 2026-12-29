@@ -109,25 +109,6 @@ pub fn prepare_client_keyed_declared_file_activation_record(
 }
 
 ///|
-pub fn prepare_client_effect_keyed_declared_file_activation_record(
-  original : ClientKeyedNativeActivation,
-  request : ClientRequestIdentity,
-  parent : ClientEffectKeyedOriginal,
-  max_bytes : Int32,
-) -> Result[String, ClientKeyedRequestIssue] {
-  guard client_effect_keyed_native_activation_matches(original, request, parent) else {
-    return Err(Assembly("foreign_declared_file_activation_record"))
-  }
-  prepare_client_keyed_declared_file_activation_record_original(
-    original,
-    request,
-    parent.compiled,
-    parent.definition,
-    max_bytes,
-  )
-}
-
-///|
 fn prepare_client_keyed_declared_file_activation_record_original(
   original : ClientKeyedNativeActivation,
   request : ClientRequestIdentity,
@@ -390,32 +371,6 @@ pub fn prepare_client_keyed_declared_file_page_record(
   }
   prepare_client_keyed_declared_file_page_record_original(
     page, keyed_request, request, compiled, definition, original, max_bytes,
-  )
-}
-
-///|
-pub fn prepare_client_effect_keyed_declared_file_page_record(
-  page : ClientKeyedNativeCapturedPage,
-  keyed_request : ClientKeyedRequest,
-  request : ClientRequestIdentity,
-  parent : ClientEffectKeyedOriginal,
-  max_bytes : Int32,
-) -> Result[String, ClientKeyedRequestIssue] {
-  guard client_effect_keyed_native_captured_page_matches(
-      page, keyed_request, request, parent,
-    ) &&
-    keyed_request.assembly_accounting is Some(state) &&
-    state.left.composed is Some(original) else {
-    return Err(Assembly("foreign_declared_file_page_record"))
-  }
-  prepare_client_keyed_declared_file_page_record_original(
-    page,
-    keyed_request,
-    request,
-    parent.compiled,
-    parent.definition,
-    original,
-    max_bytes,
   )
 }
 

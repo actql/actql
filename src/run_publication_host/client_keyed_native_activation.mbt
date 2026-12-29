@@ -349,26 +349,6 @@ pub fn client_keyed_native_activation_matches(
 }
 
 ///|
-pub fn client_effect_keyed_native_activation_matches(
-  value : ClientKeyedNativeActivation,
-  request : ClientRequestIdentity,
-  parent : ClientEffectKeyedOriginal,
-) -> Bool {
-  guard value.original.left.composed is Some(original) &&
-    original.origin is SourceEffectOrigin(bound) &&
-    physical_equal(bound, parent) &&
-    client_request_identity_relation(parent.request, request) is SameRequest else {
-    return false
-  }
-  client_keyed_native_activation_matches_original(
-    value,
-    request,
-    parent.compiled,
-    parent.definition,
-  )
-}
-
-///|
 fn client_keyed_native_activation_matches_original(
   value : ClientKeyedNativeActivation,
   request : ClientRequestIdentity,

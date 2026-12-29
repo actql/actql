@@ -102,20 +102,6 @@ pub fn client_compiled_run_matches_pure_compilation(
 }
 
 ///|
-/// Borrow the compiler's original checked view only for its exact Effect owner.
-/// Never reparse or issue a substitute Effect-free Program for recovery.
-pub fn client_compiled_effect_program(
-  value : ClientCompiledRun,
-  owner : PreparedClientEffectComputation,
-) -> PreparedClientProgram? {
-  match value.compilation {
-    Effects(allowed) if physical_equal(allowed.compilation.owner, owner) =>
-      Some(value.owner)
-    _ => None
-  }
-}
-
-///|
 /// Result declarations come from the exact checked compilation, including
 /// Effect-bearing Runs. A Host must not invent names in lifecycle projections.
 pub fn client_compiled_run_result_names(

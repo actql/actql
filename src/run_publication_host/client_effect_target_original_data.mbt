@@ -345,54 +345,6 @@ pub fn client_effect_target_prepared_original_shape(wire : String) -> Bool {
 }
 
 ///|
-pub fn client_effect_target_run_original_shape(
-  wire : String,
-  prepared_evidence : String?,
-  authorization_evidence : String?,
-) -> Bool {
-  try {
-    let object = @decode.closed_object(
-      client_effect_target_original_cursor(wire, envelope=true),
-      ["materialsWire", "installations"],
-    ).unwrap_or_else(() => raise InvalidUpdateTargetOriginal)
-    let materials = client_effect_target_original_text(
-      object,
-      "materialsWire",
-      material=true,
-    )
-    let (_, bytes) = client_effect_target_original_installations(
-      @decode.required(object, "installations").unwrap_or_else(() => {
-        raise InvalidUpdateTargetOriginal
-      }),
-    )
-    if 256 + client_effect_target_original_string_bytes(materials) + bytes >
-      CLIENT_EFFECT_TARGET_ORIGINAL_ENVELOPE_MAX_BYTES {
-      raise InvalidUpdateTargetOriginal
-    }
-    let body = @decode.open_object(
-      client_effect_target_original_cursor(materials, envelope=true),
-    ).unwrap_or_else(() => raise InvalidUpdateTargetOriginal)
-    if client_effect_target_original_text(body, "version") !=
-      "actql-remote-run-materials/0.1" {
-      raise InvalidUpdateTargetOriginal
-    }
-    client_effect_target_original_text(body, "effect_target_selections_json")
-    |> ignore
-    if prepared_evidence is Some(value) &&
-      client_effect_target_original_text(body, "prepared_invocation") != value {
-      raise InvalidUpdateTargetOriginal
-    }
-    if authorization_evidence is Some(value) &&
-      client_effect_target_original_text(body, "run_authorization") != value {
-      raise InvalidUpdateTargetOriginal
-    }
-    true
-  } catch {
-    _ => false
-  }
-}
-
-///|
 /// Equality of bounded saved DATA, not a same-process opaque equality claim.
 pub fn client_effect_target_original_data_equal(
   left : String,

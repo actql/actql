@@ -511,18 +511,6 @@ pub fn ClientLocalSavedRunOriginal::run(
 }
 
 ///|
-/// The scoped Saved Read has already checked the checkpoint and each linked
-/// ledger entry against the original Run, including its predecessor.
-pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(
-  self : Self,
-) -> ArrayView[@effect.EffectLedgerEntry] {
-  match self.snapshot.inspection {
-    Some({ checkpoint: Some(entries), .. }) => entries[:]
-    _ => []
-  }
-}
-
-///|
 pub fn ClientLocalSavedRunOriginal::effect_reconciliation_checkpoint(
   self : Self,
 ) -> @checkpoint.SealedCheckpoint? {
@@ -536,27 +524,6 @@ pub fn client_effect_observation_wire_bytes(
   limit : Int32,
 ) -> Int32? {
   @scalar.utf8_length_within(wire, limit)
-}
-
-///|
-/// The original physical claim may be observed after reopening under the
-/// same Store's successor lease. Each caller proves its own stop outcome.
-fn ClientLocalSavedRunOriginal::can_observe_recovered_local_stop(
-  self : Self,
-) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
-  let (_, run) = self.run()
-  if !run.dispatch_reserved ||
-    !run.physical_start_claimed ||
-    (
-      self.snapshot.state_original is Some(state) &&
-      state.original.is_unpublished_terminal()
-    ) ||
-    run.checkpoint is Some(_) {
-    return Ok(false)
-  }
-  client_run_state_storage_retained_control(self.snapshot).map(state => {
-    state is None || state is Some((_, false))
-  })
 }
 
 ///|

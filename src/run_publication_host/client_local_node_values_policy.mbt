@@ -10,7 +10,6 @@ struct ClientLocalNodeValuesInstalledPolicy {
   account : ClientLocalNodePolicyAccount
   accountless_checkpoints : Bool
   retained_https_read_only : Bool
-  published_result_required : Bool
 }
 
 ///|
@@ -258,7 +257,6 @@ pub fn select_client_local_node_values_installed_policy(
         account,
         accountless_checkpoints,
         retained_https_read_only,
-        published_result_required: false,
       },
       profile.result_policy_cid,
     ),
@@ -428,25 +426,6 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
     ConfiguredAccount(_) =>
       self.referenced_scope(scope) is (CurrentScope | RetainedSourceScope)
     OriginalConfiguration => true
-  }
-}
-
-///|
-pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(
-  self : Self,
-) -> Self {
-  { ..self, published_result_required: true, }
-}
-
-///|
-pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(
-  self : ClientLocalNodeValuesInstalledPolicy,
-) -> ClientSavedResultReadIssue[Cause] {
-  match self.profile.bootstrap {
-    ConfiguredHttpsHost => SavedResultAccessDenied
-    StandardLocal | ConfiguredHost if self.published_result_required =>
-      SavedResultAccessDenied
-    StandardLocal | ConfiguredHost => SavedResultUnavailable
   }
 }
 

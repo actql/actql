@@ -1128,6 +1128,17 @@ pub fn[E] ClientRecordedDirectEffect::read_receipts(
 }
 
 ///|
+fn decode_direct_effect_run_state(wire : String) -> @publication.RunStateWire? {
+  let value = @json.parse(wire, reject_duplicate_keys=true) catch {
+    _ => return None
+  }
+  match @publication.decode_run_state_wire(value) {
+    Ok(state) => Some(state)
+    Err(_) => None
+  }
+}
+
+///|
 pub fn ClientRecordedDirectEffect::prepare_unpublished_run(
   self : Self,
   receipts : ClientDirectEffectReceipts,
@@ -1144,7 +1155,7 @@ pub fn ClientRecordedDirectEffect::prepare_unpublished_run(
     receipts.witness.body == ledger.witness.body &&
     snapshot.state_original is Some(retained) &&
     retained.resolve() is Ok(original) &&
-    decode_combined_reconciliation_state(original.state_wire()) is Some(state) &&
+    decode_direct_effect_run_state(original.state_wire()) is Some(state) &&
     state.status == @publication.NeedsReconciliation &&
     @canonical.object_field(state.value, "result_availability").bind(
       @canonical.object_fields,

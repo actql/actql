@@ -103,7 +103,7 @@ struct ClientLocalResultArtifact[Owner, Source, Custody] {
   physical_cid : String
   physical_bytes : Int32
   export_receipt : @execution.CompletedRelationExportReceipt
-  mut content_references : @execution.CompletedContentReferences?
+  content_references : @execution.CompletedContentReferences?
 }
 
 ///|

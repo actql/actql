@@ -6,7 +6,6 @@ struct ClientLocalNodeValuesSubmission {
   locator : ClientJournalPhysicalRow?
   authority : ClientJournalPhysicalRow
   clock : ClientNodeSubmissionEpochClock
-  restart : ClientSubmittedJournalRestart?
 }
 
 ///|
@@ -90,9 +89,8 @@ pub fn[E] read_client_local_node_values_submission(
     client_submission_reference_record_wire(reference) else {
     return Err(custody_lost)
   }
-  let restart = match
-    read_client_submitted_journal_restart(record, read, custody_lost) {
-    Ok(value) => value
+  match read_client_submitted_journal_restart(record, read, custody_lost) {
+    Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let empty : ClientSavedSubmissionSnapshot = {
@@ -109,9 +107,7 @@ pub fn[E] read_client_local_node_values_submission(
   if record.preparation_problem is Some(_) {
     return confirm_client_saved_initial_problem_attempt(
       empty, namespace_id, read, custody_lost,
-    ).map(_ => {
-      Some({ snapshot: empty, locator: None, authority, clock, restart, })
-    })
+    ).map(_ => Some({ snapshot: empty, locator: None, authority, clock, }))
   }
   let scope_cid = client_submission_epoch_token_authority_scope_cid(epoch)
   guard @request_scope.prepare_logical_request_scope(scope_cid, target.key, 256)
@@ -122,9 +118,7 @@ pub fn[E] read_client_local_node_values_submission(
   let run = match
     read("client_runs", run_key, CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()) {
     Ok(None) if record.run_admission is None =>
-      return Ok(
-        Some({ snapshot: empty, locator: None, authority, clock, restart, }),
-      )
+      return Ok(Some({ snapshot: empty, locator: None, authority, clock, }))
     // A public history lookup is passive when the exact accepted Run row
     // disappeared. Submit and mutation paths must still refuse the lost original.
     Ok(None) if lookup_only &&
@@ -147,7 +141,6 @@ pub fn[E] read_client_local_node_values_submission(
       locator: Some(locator),
       authority,
       clock,
-      restart,
     })
   })
 }
@@ -644,22 +637,5 @@ pub fn confirm_client_local_node_values_ready_write(
     Some(actual)
   } else {
     None
-  }
-}
-
-///|
-pub fn client_local_node_values_submission_restart_matches(
-  value : ClientLocalNodeValuesSubmission,
-  expected : ClientSubmittedJournalRestart?,
-) -> Bool {
-  match (value.restart, expected) {
-    (None, None) => true
-    (Some(retained), Some(expected)) =>
-      retained.previous.wire == expected.previous.wire &&
-      retained.fresh.wire == expected.fresh.wire &&
-      retained.actor == expected.actor &&
-      retained.intent_cid == expected.intent_cid &&
-      retained.acknowledgement == expected.acknowledgement
-    _ => false
   }
 }

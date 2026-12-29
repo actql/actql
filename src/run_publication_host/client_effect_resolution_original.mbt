@@ -1407,97 +1407,6 @@ pub fn ClientEffectResolutionJournalDecision::confirmed(
 }
 
 ///|
-/// A candidate claim belongs to the exact confirmed decision and one
-/// increasing lease generation. Its successor requires its own physical ACK.
-pub struct ClientEffectResolutionResumeClaim {
-  before : ClientJournalPhysicalRow
-  body : Bytes
-  claim : @checkpoint.ResumeClaim
-  verified : @checkpoint.VerifiedResolution
-  lease_expires_ms : Int64
-  settlement_only : Bool
-}
-
-///|
-pub fn ClientEffectResolutionJournalDecision::prepare_resume_claim(
-  self : ClientEffectResolutionJournalDecision,
-  actual : ClientJournalPhysicalRow,
-  claimant : String,
-  now_ms : Int64,
-  lease_ms : Int64,
-  current : @checkpoint.ResumeBinding,
-  still_current : () -> Bool,
-  before_decode~ : ((ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ])? = None,
-  before_encode~ : ((Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ])? = None,
-) -> Result[
-  ClientEffectResolutionResumeClaim,
-  ClientEffectResolutionOriginalIssue,
-] {
-  guard self.verified.decision == @checkpoint.Approved &&
-    self.confirmed(actual) &&
-    still_current() &&
-    decode_client_run_journal_row_with_retained_identity(
-      actual.body,
-      self.request,
-      self.definition,
-      require_retained_identity=true,
-      before_construction=before_decode,
-    )
-    is Ok((run, policy, observation)) &&
-    run.checkpoint is Some(wire) &&
-    decode_client_checkpoint_journal_row(
-      wire,
-      run.definition,
-      client_checkpoint_journal_limits(),
-    )
-    is Ok(checkpoint) &&
-    checkpoint.state.status == @publication.Resuming &&
-    checkpoint.resolution_cid == Some(self.verified.resolution_cid) &&
-    checkpoint.verified_wire == Some(self.verified.wire) &&
-    checkpoint.resume_intent_id == self.verified.resume_intent_id &&
-    checkpoint.resume_intent is Some(intent) &&
-    intent.state == @checkpoint.ResumePending &&
-    intent.generation == 0L else {
-    return Err(InvalidOriginal)
-  }
-  let (claim, expires, successor) = match
-    checkpoint.reserve_effect_resume(
-      claimant,
-      now_ms,
-      lease_ms,
-      current,
-      run.cancellation_requested(),
-    ) {
-    Ok(EffectResumeReserved(claim, expires, successor)) =>
-      (claim, expires, successor)
-    Ok(EffectResumeReservationBusy | EffectResumeReservationCompleted) =>
-      return Err(InvalidOriginal)
-    Err(issue) => return Err(Resume(issue))
-  }
-  guard encode_effect_checkpoint_on_run(
-      run, policy, observation, successor, before_encode,
-    )
-    is Ok(body) &&
-    still_current() else {
-    return Err(Encoding)
-  }
-  Ok({
-    before: actual,
-    body,
-    claim,
-    verified: self.verified,
-    lease_expires_ms: expires,
-    settlement_only: successor.settlement_only,
-  })
-}
-
-///|
 pub(all) enum ClientEffectResumeReservation {
   EffectResumeReserved(
     @checkpoint.ResumeClaim,
@@ -1691,31 +1600,6 @@ pub fn ClientEffectClosedOriginal::prepare_source_read_entry(
       { namespace_name: "client_runs", row: before, },
     ])
   })
-}
-
-///|
-/// Borrow the confirmed resolution row and the exact first claim candidate.
-pub fn ClientEffectResolutionResumeClaim::rows(
-  self : ClientEffectResolutionResumeClaim,
-) -> (ClientJournalPhysicalRow, Bytes) {
-  (self.before, self.body)
-}
-
-///|
-/// A matching physical successor is required before borrowing this dispatch
-/// generation. Settlement-only custody confers no permission to apply.
-pub fn ClientEffectResolutionResumeClaim::confirmed(
-  self : ClientEffectResolutionResumeClaim,
-  actual : ClientJournalPhysicalRow,
-) -> @checkpoint.ResumeClaim? {
-  if self.settlement_only ||
-    actual.key != self.before.key ||
-    actual.revision != self.before.revision + 1L ||
-    actual.body != self.body {
-    None
-  } else {
-    Some(self.claim)
-  }
 }
 
 ///|

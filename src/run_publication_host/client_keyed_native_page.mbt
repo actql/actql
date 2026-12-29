@@ -648,28 +648,3 @@ fn client_keyed_native_captured_page_matches_original(
   request.io_complete &&
   activation.usage.usage_final
 }
-
-///|
-pub fn client_effect_keyed_native_captured_page_matches(
-  page : ClientKeyedNativeCapturedPage,
-  request : ClientKeyedRequest,
-  client_request : ClientRequestIdentity,
-  parent : ClientEffectKeyedOriginal,
-) -> Bool {
-  guard request.assembly_accounting is Some(state) &&
-    state.left.composed is Some(original) &&
-    original.origin is SourceEffectOrigin(bound) &&
-    physical_equal(bound, parent) &&
-    client_request_identity_relation(parent.request, client_request)
-    is SameRequest else {
-    return false
-  }
-  client_keyed_native_captured_page_matches_original(
-    page,
-    request,
-    client_request,
-    parent.compiled,
-    parent.definition,
-    original,
-  )
-}

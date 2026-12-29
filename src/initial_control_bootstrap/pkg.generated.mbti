@@ -6,10 +6,6 @@ import {
 }
 
 // Values
-pub fn admit_fresh_canonical_publication(() -> CanonicalRootEntry?, (String) -> Bool) -> Bool
-
-pub fn admit_fresh_canonical_root(() -> CanonicalRootEntry?, String, Bool, Bool, String, Bool, FixedArray[String]) -> Bool
-
 pub fn admit_ordinary_asset_entry(Double) -> Bool
 
 pub fn admit_selected_local_input(Int32, (String) -> Bool, (String, String) -> Bool, () -> Bool) -> Bool
@@ -75,12 +71,6 @@ pub fn validate_startup_registered_sdk_routes(String, FixedArray[@startup.Startu
 // Errors
 
 // Types and methods
-pub(all) enum CanonicalRootEntry {
-  Directory(String)
-  File(String)
-  Other
-}
-
 type HostInputCursor
 pub fn HostInputCursor::next_key(Self) -> Double
 

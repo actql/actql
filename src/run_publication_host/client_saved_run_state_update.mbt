@@ -272,43 +272,6 @@ pub fn ClientSavedRunStateUpdate::matches_original_read(
 }
 
 ///|
-/// Recheck the exact original row inside the physical write transaction. Its
-/// metadata CAS never updates the accepted Run/control revision or dispatch.
-pub fn validate_client_saved_run_state_update_original(
-  update : ClientSavedRunStateUpdate,
-  snapshot : ClientSavedSubmissionSnapshot,
-) -> Result[Unit, ClientSavedRunStateUpdateIssue] {
-  guard snapshot.inspection is Some(original) && snapshot.run is Some(_) else {
-    return Err(OriginalUnavailable)
-  }
-  if client_request_identity_relation(update.request, original.request) !=
-    SameRequest ||
-    @publication.publication_contract_identity(original.definition) !=
-    update.definition_cid {
-    return Err(ForeignRun)
-  }
-  validate_client_saved_run_state_update_predecessor(
-    update,
-    snapshot.submission,
-  )
-}
-
-///|
-/// Compare the update's retained predecessor with a separately held original
-/// row. This comparison alone neither validates a snapshot nor confirms a CAS.
-pub fn validate_client_saved_run_state_update_predecessor(
-  update : ClientSavedRunStateUpdate,
-  row : ClientJournalPhysicalRow,
-) -> Result[Unit, ClientSavedRunStateUpdateIssue] {
-  if row.key != update.key ||
-    row.revision != update.prior_revision ||
-    row.body != update.prior_body {
-    return Err(OriginalUnavailable)
-  }
-  Ok(())
-}
-
-///|
 /// Confirm only the actual original row read after its physical commit. A
 /// candidate, scalar success, different row or later equivalent key is no ACK.
 pub fn confirm_client_saved_run_state_update(
