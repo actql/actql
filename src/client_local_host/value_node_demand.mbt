@@ -80,8 +80,11 @@ fn client_local_json_contract_nodes(
     return None
   }
   work.val -= 1
+  if @local.fixed_numeric_json_nodes(contract) is Some(nodes) {
+    return Some(nodes)
+  }
   match contract.shape {
-    @contract.Number | @contract.Boolean | @contract.Text(_) => Some(1L)
+    @contract.Text(_) => Some(1L)
     // Decimal admission and wire emission each use one successful value node.
     // This is NOT the text-free Number/Boolean proof: the existing256-byte
     // node envelope retains the Decimal record/coefficient; decoded input,
@@ -91,17 +94,6 @@ fn client_local_json_contract_nodes(
     // wire is a decimal String. Retain the independent text/wire envelopes;
     // this never enters the Number/Boolean or text-free scalar proof.
     @contract.Signed64 => Some(1L)
-    // The original Vector contract fixes every component's Number type and
-    // dimension. Its JSON array is one node plus that many scalar nodes; the
-    // Carrier provider still owns its separate vector storage/workspace.
-    @contract.Vector(dimensions~) =>
-      if dimensions >= 0.0 &&
-        dimensions < 2147483647.0 &&
-        dimensions.to_int().to_double() == dimensions {
-        Some(1L + dimensions.to_int().to_int64())
-      } else {
-        None
-      }
     // Opaque Resource values are not scalar JSON nodes. The SAME reference
     // owner bounds its admitted closed scalar envelope, including the object.
     // Content remains unbounded; no reference/issuer/current is consulted.

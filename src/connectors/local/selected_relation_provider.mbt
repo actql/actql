@@ -142,6 +142,25 @@ fn selected_literal_unpivot_chain(
 }
 
 ///|
+/// A fixed numeric payload has a bounded JSON node count and no variable
+/// text or nested children. The count is for JSON admission only. The
+/// evaluator still reserves its own builder and measures DATA at commit.
+pub fn fixed_numeric_json_nodes(contract : @contract.Contract) -> Int64? {
+  match contract.shape {
+    @contract.Number | @contract.Boolean => Some(1L)
+    @contract.Vector(dimensions~) =>
+      if dimensions >= 0.0 &&
+        dimensions < 2147483647.0 &&
+        dimensions.to_int().to_double() == dimensions {
+        Some(1L + dimensions.to_int().to_int64())
+      } else {
+        None
+      }
+    _ => None
+  }
+}
+
+///|
 // These evaluator leaves borrow an input/prior value or admitted literal,
 // including checked property selection rooted in an input/prior slot. Inline
 // Number/Boolean results likewise build no persistent text/container forest.
@@ -167,13 +186,12 @@ fn selected_binding_outputs_meterable(kernel : @lower.PreparedKernel) -> Bool {
     guard @lower.binding_at(bindings, index) is Some((_, expression)) else {
       return false
     }
-    // An inline Number/Boolean result builds no persistent value forest.
-    // Keep the COMPLETE original Fragment scratch for every intermediate,
-    // including dormant Text/container children. Only accepted output DATA
-    // is deferred to this same bounded row's before-commit growth owner.
-    match @lower.expression_contract(expression).shape {
-      @contract.Number | @contract.Boolean => continue
-      _ => ()
+    // Keep the full Fragment workspace, including the builder reserved
+    // before construction. A fixed payload can use the same measured
+    // before-commit growth as an inline result, even for nullable inputs.
+    if fixed_numeric_json_nodes(@lower.expression_contract(expression))
+      is Some(_) {
+      continue
     }
     if @lower.expression_body(expression) is @lower.Cast(child) {
       match @lower.expression_contract(expression).shape {

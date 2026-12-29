@@ -8,6 +8,7 @@ import {
   "actql/actql/managed_carrier_runtime",
   "actql/actql/physical_cost",
   "actql/actql/physical_strategy_host",
+  "actql/actql/value_contract",
   "moonbitlang/core/debug",
 }
 
@@ -61,6 +62,8 @@ pub fn execute_local_materializing_attempt(LocalMaterializingAttempt) -> Result[
 pub fn finish_local_materializing_input(LocalMaterializingAttempt, Int32) -> Result[Unit, LocalMaterializingIssue]
 
 pub fn finish_local_output_export(LocalMaterializingAttempt) -> Result[(@execution_relation.AdmittedOutputStreamReceipt, String), LocalMaterializingIssue]
+
+pub fn fixed_numeric_json_nodes(@value_contract.Contract) -> Int64?
 
 pub fn guarded_relation_completed_output(GuardedRelationExecution) -> @execution_relation.CompletedOutput?
 

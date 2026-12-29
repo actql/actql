@@ -412,3 +412,134 @@ test "captured row roots price only the matching non-expanding fragment" {
     is None,
   )
 }
+
+///|
+test "typed source bindings grow persistent DATA at row commit through projection and sort" {
+  let source_steps =
+    #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"left_vector":{"type":"vector","dimensions":2,"nullable":false},"right_vector":{"type":"vector","dimensions":2,"nullable":true}},"rows":[{"id":1,"left_vector":[3,4],"right_vector":[0,0]},{"id":2,"left_vector":[1,0],"right_vector":[0,1]},{"id":3,"left_vector":[1,1],"right_vector":null}]},"as":"seed"}]
+  let body =
+    #|[{"from":"source","derive":{"value":{"vector_concat":[{"field":"left_vector"},{"field":"right_vector"}]}}},{"select":["id","value"]},{"sort":[{"field":"id","dir":"asc","nulls":"first"}]}]
+  let (sequence, read, source) = chain_lifetime_fixture(
+    body,
+    source_steps~,
+    veca=true,
+  )
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let original = chain_lifetime_limits()
+  let limits = {
+    ..original,
+    rows: {
+      ..original.rows,
+      output_values: { ..original.rows.output_values, max_nodes: 2097152, },
+    },
+  }
+  let installed = prepare_local_compute_module(
+    registry,
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    [sequence],
+    limits,
+    chain_lifetime_measurement(),
+    100000,
+    1,
+  ).unwrap()
+  let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
+  let (start, _) = local_module_managed_start_capacity(
+    installed,
+    0,
+    sequence,
+    input=@execution.ordinary_relation_input_binding(read),
+  ).unwrap()
+  assert_true(full.retained_bytes > 536870912L)
+  assert_true(start.execution_bytes < 536870912L)
+  assert_true(start.retained_bytes < full.retained_bytes)
+  let first_row = Ref(0L)
+  for refuse in [false, true] {
+    let requests : Array[Int64] = []
+    let metered = @execution.bind_generated_workspace_growth(
+      sequence,
+      limits,
+      536870912L,
+      _ => Ok(()),
+      meter_retained_outputs=true,
+      reserve_retained=Some((_, retained) => {
+        if retained > 0L {
+          requests.push(retained)
+        }
+        // Decline speculative headroom so the next request is the measured row.
+        if retained > 0L &&
+          (requests.length() == 1 || (refuse && retained > first_row.val - 1L)) {
+          Err(@execution.WorkspaceBudgetUnavailable)
+        } else {
+          Ok(())
+        }
+      }),
+    ).unwrap()
+    let (active, state) = bounded_relation_chain_execution_state(
+      metered,
+      [managed_provider_relation_input(read)],
+      limits,
+      chain_lifetime_measurement(),
+      10000,
+      None,
+      [],
+    ).unwrap()
+    let mut result = None
+    let mut failed = false
+    for _ in 0..<10000 {
+      match advance_managed_provider(active, 1).unwrap() {
+        Continue(..) => continue
+        Complete(output, ..) => result = Some(output)
+        Failed(issue, ..) => {
+          assert_true(
+            issue
+            is @connector.Execution(
+              @execution.Capture(0, @execution.CaptureLimit),
+            ),
+          )
+          failed = true
+        }
+        _ => fail("unexpected binding outcome")
+      }
+      break
+    }
+    assert_eq(failed, refuse)
+    if refuse {
+      // Refuse both the preferred chunk and the exact first row.
+      assert_eq(requests.length(), 2)
+      assert_eq(requests[1], first_row.val)
+      assert_true(result is None)
+    } else {
+      assert_true(requests.length() >= 2)
+      first_row.val = requests[1]
+      assert_true(first_row.val > 0L && first_row.val < requests[0])
+      let output = result.unwrap()
+      assert_eq(@execution.completed_row_count(output), 3)
+      for row in 0..<3 {
+        assert_true(
+          @execution.completed_cell(output, row, 0)
+          is Some(@execution.Number(id)) &&
+          id == (row + 1).to_double(),
+        )
+      }
+      for row, components in [[3.0, 4.0, 0.0, 0.0], [1.0, 0.0, 0.0, 1.0]] {
+        guard @execution.completed_cell(output, row, 1)
+          is Some(@execution.Captured(@admitted.Vector(value))) else {
+          fail("missing concatenated vector")
+        }
+        assert_eq(@admitted.elements(value), components)
+      }
+      assert_true(
+        @execution.completed_cell(output, 2, 1) is Some(@execution.Null),
+      )
+    }
+    assert_true(cleanup_managed_provider(active).unwrap())
+    assert_true(state.children.is_empty())
+    assert_true(@execution.producer_read_available(read))
+  }
+  assert_true(@execution.completed_output_available(source))
+  @connector.close_capability_registry(registry)
+}

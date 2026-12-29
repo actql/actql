@@ -91,6 +91,7 @@ fn chain_lifetime_measurement() -> @execution.FixedInputGuardMeasureLimits {
 ///|
 fn chain_lifetime_bind(
   checked : @pipeline.CheckedPipeline,
+  veca~ : Bool = false,
 ) -> @lower.BoundPrepared {
   @lower.bind_parameters(
     @lower.prepare(checked, {
@@ -102,6 +103,7 @@ fn chain_lifetime_bind(
     None,
     max_parameters=0,
     max_name_bytes=0,
+    expression_profiles={ text_time: false, veca, },
   ).unwrap()
 }
 
@@ -200,6 +202,8 @@ fn chain_lifetime_fixture(
   body : String,
   source_name~ : String = "id",
   seed~ : Array[Int32] = [2, 1, 2],
+  source_steps? : String,
+  veca~ : Bool = false,
 ) -> (
   @execution.GeneratedSequence,
   @execution.ProducerRead,
@@ -216,11 +220,13 @@ fn chain_lifetime_fixture(
   let source_owner = chain_lifetime_bind(
     @pipeline.check(
       chain_lifetime_cursor(
-        "[{\"values\":{\"schema\":{\"" +
-        source_name +
-        "\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"" +
-        seed.map(n => source_name + "\":" + n.to_string()).join("},{\"") +
-        "}]},\"as\":\"seed\"}]",
+        source_steps.unwrap_or(
+          "[{\"values\":{\"schema\":{\"" +
+          source_name +
+          "\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"" +
+          seed.map(n => source_name + "\":" + n.to_string()).join("},{\"") +
+          "}]},\"as\":\"seed\"}]",
+        ),
       ),
       [],
       None,
@@ -257,7 +263,7 @@ fn chain_lifetime_fixture(
       fail("chain lifetime fixture did not check")
     }
   }
-  let receiver = chain_lifetime_bind(checked)
+  let receiver = chain_lifetime_bind(checked, veca~)
   let read = @execution.prepare_producer_read(
     receiver,
     @execution.bind_completed_input(receiver, 0, source_owner, source).unwrap(),
