@@ -56,12 +56,23 @@ test "funded structured submission restores more than the legacy node window" {
   let reference = decode_client_submitted_journal_row(
       @utf8.encode(saved_submission_preparing),
     ).unwrap().reference
-  let count = 32769
+  let count = 100000
   let prefix =
-    #|{"input":{"version":"actql/0.1","id":"wide-original","stages":[{"id":"main","inputs":{},"steps":[{"as":"v","values":{"schema":{"v0":{"type":"number","nullable":false}},"rows":[
+    #|{"input":{"version":"actql/0.1","id":"numeric-scale","stages":[{"id":"main","inputs":{},"steps":[{"as":"v","values":{"schema":{"v0":{"type":"number","nullable":false}},"rows":[
   let suffix =
-    #|{"v0":0}]}}],"results":{"rows":{"from":"v","fields":["v0"]}}}],"results":{"answer0":{"from":{"stage":"main","result":"rows"}}}},"kind":"program","parameters":null}
-  let wire = prefix + "{\"v0\":0},".repeat(count - 1) + suffix
+    #|]}}],"results":{"rows":{"from":"v","fields":["v0"]}}}],"results":{"answer0":{"from":{"stage":"main","result":"rows"}}}},"kind":"program","parameters":null}
+  let input = StringBuilder()
+  input.write_string(prefix)
+  for index in 0..<count {
+    if index > 0 {
+      input.write_char(',')
+    }
+    input.write_string("{\"v0\":")
+    input.write_string(index.to_string())
+    input.write_char('}')
+  }
+  input.write_string(suffix)
+  let wire = input.to_string()
   let intent = prepare_client_submitted_intent(
     wire,
     wire.length(),
@@ -86,13 +97,28 @@ test "funded structured submission restores more than the legacy node window" {
     }),
   ).unwrap()
   assert_submitted_decode_handoffs(stages, 1)
-  guard stages[1] is SubmittedJournalIntent(row, wire, nodes, _) else {
+  guard stages[1] is SubmittedJournalIntent(row, wire, nodes, depth) else {
     fail("Expected the funded original grammar")
   }
   assert_eq(row, body.length())
   assert_eq(wire, intent.wire_bytes)
-  assert_true(nodes > 65536 && nodes <= wire)
+  assert_eq(wire, 1289220)
+  assert_eq(nodes, 2 * count + 29)
+  assert_eq(depth, 9)
+  guard client_submitted_journal_decode_construction(stages[1])
+    is Some((_, intent_execution, funded_nodes)) else {
+    fail("Expected the original grammar construction quote")
+  }
+  assert_eq(funded_nodes, nodes)
+  assert_true(intent_execution > wire.to_int64())
+  assert_eq(
+    client_submitted_journal_decode_construction(
+      SubmittedJournalIntent(row, nodes - 1, nodes, 9),
+    ),
+    None,
+  )
   assert_eq(record.intent, intent)
+  assert_eq(record.reference.wire, reference.wire)
   assert_true(decode_client_submitted_journal_row(body) is Err(CustodyLost))
   stages.clear()
   assert_true(
@@ -100,10 +126,13 @@ test "funded structured submission restores more than the legacy node window" {
       body,
       before_construction=Some(stage => {
         stages.push(stage)
-        if stage is SubmittedJournalParse(_) {
-          Ok(())
-        } else {
+        let (_, required, _) = client_submitted_journal_decode_construction(
+          stage,
+        ).unwrap()
+        if required > intent_execution - 1L {
           Err(CustodyLost)
+        } else {
+          Ok(())
         }
       }),
     )

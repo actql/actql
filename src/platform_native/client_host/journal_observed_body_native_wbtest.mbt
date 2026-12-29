@@ -13,6 +13,9 @@ test "observed submitted codec keeps finite full overlap and exact Native constr
   let full_intent = journal_submitted_decode_working(
     @host.SubmittedJournalIntent(bytes, bytes, 65536, 64),
   ).unwrap()
+  let structured = journal_submitted_decode_working(
+    @host.SubmittedJournalIntent(bytes, 1289220, 200029, 9),
+  ).unwrap()
   assert_true(parse.0 > bytes.to_int64())
   assert_true(parse.0 < 2L * bytes.to_int64())
   assert_true(canonical.0 > 4L * 1048576L)
@@ -20,6 +23,8 @@ test "observed submitted codec keeps finite full overlap and exact Native constr
   assert_true(full_intent.1 > canonical.1)
   assert_true(full_intent.1 < 96L * 1048576L)
   assert_true(intent.1 < full_intent.1)
+  assert_true(structured.1 > full_intent.1)
+  assert_true(structured.2 >= full_intent.2)
   assert_true(parse.1 < full_intent.1)
   assert_true(parse.1 < 96L * 1048576L)
   assert_true(canonical.1 > canonical.0)
@@ -30,7 +35,7 @@ test "observed submitted codec keeps finite full overlap and exact Native constr
   )
   assert_true(
     journal_submitted_decode_working(
-      @host.SubmittedJournalCanonical(bytes, 1500000L, 65537, 2),
+      @host.SubmittedJournalCanonical(bytes, 1500000L, bytes + 1, 2),
     )
     is None,
   )

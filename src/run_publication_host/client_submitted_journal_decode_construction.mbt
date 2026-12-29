@@ -86,6 +86,7 @@ pub fn client_submitted_journal_decode_construction(
   } else if stage is SubmittedJournalIntent(_, intent_bytes, _, _) {
     guard intent_bytes > 0 &&
       intent_bytes <= bytes &&
+      nodes <= intent_bytes &&
       depth > 0 &&
       @decode.preserving_json_parser_construction_inventory(
         intent_bytes, nodes, depth,

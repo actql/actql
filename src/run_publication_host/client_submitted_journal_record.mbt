@@ -407,7 +407,7 @@ fn restore_observed_client_submitted_intent(
   let parser = match
     @source.start_json_parse(
       wire,
-      { max_input_bytes: row_bytes, max_nodes: nodes, max_depth: 64, },
+      { max_input_bytes: intent_bytes, max_nodes: nodes, max_depth: depth, },
       data_keys=true,
     ) {
     Ok(value) => value

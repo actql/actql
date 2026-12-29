@@ -511,6 +511,8 @@ test "cumulative intent bytes refuse before insert and preserve the admitted Run
     database.read("client_submitted_intents", fresh.request_id)
     is Err(@sqlite.NotFound),
   )
+  assert_false(journal.transaction_active)
+  assert_false(database.transaction_fenced())
   database.close_checked().unwrap()
   authority.crypto.close_checked().unwrap()
 
@@ -591,4 +593,6 @@ test "cumulative intent bytes refuse before insert and preserve the admitted Run
   assert_false(calls.any(call => call.has_prefix("insert:")))
   assert_eq(journal.submitted_intent_custody().unwrap().0, 2)
   assert_eq(run_journal_custody(database, max_records).unwrap().0, 1)
+  assert_false(journal.transaction_active)
+  assert_false(database.transaction_fenced())
 }
