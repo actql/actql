@@ -2071,7 +2071,7 @@ function orderedFileRows() {
 }
 
 async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, root: string,
-  ordered?: 'publish' | 'refuse') {
+  fixture?: 'publish' | 'refuse' | 'mixed-join') {
   if (kind === 'declared-json') {
     const source = await writeFiniteValuesOperatorFixture({
       artifactDirectory: platformPackage, artifact, directory: root,
@@ -2079,14 +2079,15 @@ async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, roo
     });
     const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
     const account = JSON.parse(await readFile(join(source, 'account.json'), 'utf8'));
-    const items = ordered ? orderedFileRows() : undefined;
+    const mixed = fixture === 'mixed-join';
+    const items = fixture && !mixed ? orderedFileRows() : undefined;
     if (items) {
       const path = join(source, 'environment.json');
       const {evidence_bundle_cid: original, ...environment} = JSON.parse(await readFile(path, 'utf8'));
       assert.equal(config.native.check_environment.evidence_bundle_cid, original);
       const capacity = environment.host_policy_profile.capacity;
       assert.equal(capacity.max_artifact_rows, 1000);
-      if (ordered === 'publish') {
+      if (fixture === 'publish') {
         // Keep the original byte, node and Store ceilings for this row-only boundary.
         capacity.max_artifact_rows = items.length;
         const cid = nativeFixtureContractCid(environment);
@@ -2096,11 +2097,19 @@ async function prepareLocalFilePredicateInput(kind: LocalFilePredicateInput, roo
     }
     const text = {type: 'string', nullable: false};
     await writeDeclaredQuerySource({source, directory: root,
-      local: config.native.local, account, connection: 'records',
+      local: config.native.local, account, connection: mixed ? 'local' : 'records',
       sources: items ? [
         {resource: 'items', alias: 'records.items', orderedIdentity: ['key', 'id'],
           schema: {key: text, id: {type: 'int64', nullable: false}},
           facts: {relation_keys: {candidate_keys: [['key', 'id']]}}, rows: items},
+      ] : mixed ? [
+        {resource: 'orders', alias: 'local.orders', identity: 'id',
+          schema: {id: text, amount: {type: 'int64', nullable: false}, customer_id: text},
+          facts: {relation_keys: {candidate_keys: [['id']]}},
+          rows: [{id: 'o1', customer_id: 'a', amount: '101'}, {id: 'o2', customer_id: 'b', amount: '99'}]},
+        {resource: 'customers', alias: 'local.customers', identity: 'id',
+          schema: {id: text, name: text}, facts: {relation_keys: {candidate_keys: [['id']]}},
+          rows: [{id: 'a', name: 'Ann'}, {id: 'b', name: 'Bob'}]},
       ] : [
         {resource: 'usage', alias: 'records.usage', identity: 'account_id',
           schema: {account_id: text, active_users: {type: 'int64', nullable: false}, trend: text},
@@ -2161,12 +2170,22 @@ async function checkLocalFilePredicates(full = false) {
       ? ['SELECT id FROM records.items', 'SELECT id FROM records.items WHERE id >= 0'].flatMap((sql, index) => {
         const name = index === 0 ? 'ordered-key-whole' : 'ordered-key-query';
         const rows = orderedFileRows().map(({id}) => ({id}));
-        return [{name, ordered: 'publish' as const, sql, rows},
-          {name: name + '-over-limit', ordered: 'refuse' as const, sql, rows}];
+        return [{name, fixture: 'publish' as const, sql, rows},
+          {name: name + '-over-limit', fixture: 'refuse' as const, sql, rows}];
       }) : [];
-    for (const query of [...queries, ...large]) {
-      const ordered = 'ordered' in query ? query.ordered : undefined;
-      if (!full && !ordered && query.name !== 'integer' && query.name !== 'join') continue;
+    // Keep the original filtered CTE and both matching customers. Dropping
+    // the filter adds Bob, and a swapped or missing input cannot return Ann.
+    const mixed = kind === 'declared-json' && !full
+      ? ['big JOIN local.customers AS c', 'local.customers AS c JOIN big'].map((from, index) => ({
+        name: index === 0 ? 'cte-left' : 'cte-right',
+        fixture: 'mixed-join' as const,
+        sql: 'WITH big AS (SELECT id, customer_id FROM local.orders WHERE amount > 100)\n' +
+          'SELECT big.id, c.name FROM ' + from + ' ON big.customer_id = c.id',
+        rows: [{id: 'o1', name: 'Ann'}],
+      })) : [];
+    for (const query of [...queries, ...large, ...mixed]) {
+      const fixture = 'fixture' in query ? query.fixture : undefined;
+      if (!full && !fixture && query.name !== 'integer' && query.name !== 'join') continue;
       const label = 'local-predicate-' + kind + '-' + query.name;
       try {
         const root = join(scratch.path, label);
@@ -2178,7 +2197,7 @@ async function checkLocalFilePredicates(full = false) {
         } else if (kind === 'csv') {
           await mkdir(root, {mode: 0o700});
         }
-        const {state, nativeOptions, inputFiles} = await prepareLocalFilePredicateInput(kind, root, ordered);
+        const {state, nativeOptions, inputFiles} = await prepareLocalFilePredicateInput(kind, root, fixture);
         const native = (...args: string[]): ReturnType<typeof child> => child([cli, ...nativeOptions, ...args], root, env, label + '-' + args[0]);
         native('adopt');
         const program = join(root, 'predicate.sql');
@@ -2188,7 +2207,7 @@ async function checkLocalFilePredicates(full = false) {
         const checked = JSON.parse(native('check', '--format', 'sql', '--program-file', basename(program), '--json').stdout);
         assert.equal(checked.report?.verdict, 'verified', JSON.stringify(checked));
         assert.equal(checked.report?.runnable?.verdict, 'yes', JSON.stringify(checked));
-        if (ordered === 'refuse') {
+        if (fixture === 'refuse') {
           const failed = child([cli, ...nativeOptions, 'run', '--format', 'sql', '--program-file', basename(program),
             '--json'], root, env, label + '-run', 1);
           assert.match(failed.stderr, /\bLocalResultPublicationNotReady\b/u);
@@ -2219,6 +2238,19 @@ async function checkLocalFilePredicates(full = false) {
           'submit', handoff, '', 'runnable'], consumer, env, label + '-sdk');
         const original = JSON.parse(await readFile(handoff, 'utf8'));
         assert.notEqual(original.runId, result.run_id);
+        const executionRows = () => {
+          const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+          const db = new DatabaseSync(join(state, stateDirectory, journalDatabaseFile), {readOnly: true});
+          try {
+            const rows = db.prepare(projectRequestLookupRows).all();
+            const runs = rows.filter(row => row.namespace === 'client_runs').map(row => row.record_key);
+            assert.equal(runs.length, 2);
+            const decisions = rows.filter(row => row.namespace === 'client_run_execution_decisions');
+            assert(decisions.length > 0);
+            return {runs, decisions};
+          } finally { db.close(); }
+        };
+        const before = fixture === 'mixed-join' ? executionRows() : undefined;
         for (const input of inputFiles) await rename(input, input + '.withheld');
         const output = native('result', result.run_id, '--result', 'main', '--format', 'jsonl');
         assert.notEqual(output.pid, submitted.pid);
@@ -2228,6 +2260,7 @@ async function checkLocalFilePredicates(full = false) {
           'cold', handoff], consumer, env, label + '-cold-sdk');
         assert.notEqual(cold.pid, sdk.pid);
         assert.deepEqual(JSON.parse(cold.stdout), {reopened: 1, rows: query.rows.length, addedStarts: 0});
+        if (before) assert.deepEqual(executionRows(), before, 'Cold reads must not repeat execution');
         report.push({case: label, cli: result.run_id, sdk: original.runId,
           orderedRows: query.rows, physicalStop: 'confirmed', coldAddedStarts: 0});
       } catch (cause) {
