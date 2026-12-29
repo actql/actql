@@ -66,32 +66,10 @@ fn NativeLocalHostConnection::select_original_run_id(
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue] {
   let reads = Some(operations.reads)
-  let scope_result = match capture {
-    None => self.authority_scope_cid(principal, connection, crypto)
-    Some(original) => {
-      guard original.opening is JournalAcquired(host) &&
-        physical_equal(host, self) else {
-        return Err(Journal(AuthorizationDenied))
-      }
-      original.authority_scope_cid_in_original_read(principal, connection)
-    }
-  }
-  let scope = match scope_result {
+  let (scope, current) = match
+    self.admit_saved_run_lookup_scope(crypto, principal, connection, capture) {
     Ok(value) => value
-    Err(_) => return Err(Journal(AuthorizationDenied))
-  }
-  let current = () => {
-    saved_run_selection_current(
-      self,
-      crypto,
-      principal,
-      connection,
-      scope,
-      capture~,
-    )
-  }
-  if !current() {
-    return Err(Journal(AuthorizationDenied))
+    Err(issue) => return Err(Journal(issue))
   }
   let selected = match
     self.journal.transaction_with_reads(

@@ -76,32 +76,10 @@ fn NativeLocalHostConnection::lookup_submitted_record_by_request_id_with_operati
   if !submission_reference_request_id(request_id) {
     return Err(InvalidSubmission)
   }
-  let scope_result = match capture {
-    None => self.authority_scope_cid(principal, connection, crypto)
-    Some(original) => {
-      guard original.opening is JournalAcquired(host) &&
-        physical_equal(host, self) else {
-        return Err(AuthorizationDenied)
-      }
-      original.authority_scope_cid_in_original_read(principal, connection)
-    }
-  }
-  let scope = match scope_result {
+  let (scope, current) = match
+    self.admit_saved_run_lookup_scope(crypto, principal, connection, capture) {
     Ok(value) => value
-    Err(_) => return Err(AuthorizationDenied)
-  }
-  let current = () => {
-    saved_run_selection_current(
-      self,
-      crypto,
-      principal,
-      connection,
-      scope,
-      capture~,
-    )
-  }
-  if !current() {
-    return Err(AuthorizationDenied)
+    Err(issue) => return Err(issue)
   }
   if !physical_equal(self.journal.database, self.epoch.database) {
     return Err(InvalidSubmission)

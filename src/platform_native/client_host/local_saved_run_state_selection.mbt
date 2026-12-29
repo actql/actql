@@ -37,6 +37,46 @@ pub fn NativeClientSavedRunStateSelection::state(
 }
 
 ///|
+// Resolve the authenticated scope and retain its current check for this same
+// Host and original Read. Selectors must still check at each transaction fence.
+fn NativeLocalHostConnection::admit_saved_run_lookup_scope(
+  self : Self,
+  crypto : @crypto.Library,
+  principal : String,
+  connection : String,
+  capture : NativeLocalJournalCapture?,
+) -> Result[(String, () -> Bool), NativeClientRunJournalIssue] {
+  let scope_result = match capture {
+    None => self.authority_scope_cid(principal, connection, crypto)
+    Some(original) => {
+      guard original.opening is JournalAcquired(host) &&
+        physical_equal(host, self) else {
+        return Err(AuthorizationDenied)
+      }
+      original.authority_scope_cid_in_original_read(principal, connection)
+    }
+  }
+  let scope = match scope_result {
+    Ok(value) => value
+    Err(_) => return Err(AuthorizationDenied)
+  }
+  let current = () => {
+    saved_run_selection_current(
+      self,
+      crypto,
+      principal,
+      connection,
+      scope,
+      capture~,
+    )
+  }
+  if !current() {
+    return Err(AuthorizationDenied)
+  }
+  Ok((scope, current))
+}
+
+///|
 // The argument is a selector only. Check this concrete Host's current adopted
 // scope and run/read before and after the bounded, full-custody identity scan.
 fn saved_run_selection_current(

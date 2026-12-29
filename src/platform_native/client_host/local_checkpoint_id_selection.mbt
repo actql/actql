@@ -206,32 +206,10 @@ fn NativeLocalHostConnection::lookup_original_checkpoint_by_id_with_operations(
   if id.is_empty() || id.length() > 65536 {
     return Err(InvalidSubmission)
   }
-  let scope_result = match capture {
-    None => self.authority_scope_cid(principal, connection, crypto)
-    Some(original) => {
-      guard original.opening is JournalAcquired(host) &&
-        physical_equal(host, self) else {
-        return Err(AuthorizationDenied)
-      }
-      original.authority_scope_cid_in_original_read(principal, connection)
-    }
-  }
-  let scope = match scope_result {
+  let (scope, current) = match
+    self.admit_saved_run_lookup_scope(crypto, principal, connection, capture) {
     Ok(value) => value
-    Err(_) => return Err(AuthorizationDenied)
-  }
-  let current = () => {
-    saved_run_selection_current(
-      self,
-      crypto,
-      principal,
-      connection,
-      scope,
-      capture~,
-    )
-  }
-  if !current() {
-    return Err(AuthorizationDenied)
+    Err(issue) => return Err(issue)
   }
   let locator = match
     self.journal.transaction_with_reads(
