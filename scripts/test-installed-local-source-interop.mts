@@ -69,7 +69,7 @@ const storeCase = selection === '--project-file-store' && extra.length === 1 &&
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
-    selection === '--ordered-file-model-effect-cli' ||
+    selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
@@ -5454,6 +5454,16 @@ try {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
   } else if (selection === '--ordered-file-model-effect-cli') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true, entry: 'cli'});
+  } else if (selection === '--file-effect-with-unused-model') {
+    const failures: unknown[] = [];
+    for (const entry of ['cli', 'sdk'] as const) {
+      try {
+        await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {entry, withoutInfer: true});
+      } catch (cause) {
+        failures.push(new Error(`Installed File Effect with an unused Model (${entry})`, {cause}));
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed File Effect with an unused Model');
   } else if (selection === '--ordered-file-model-reply-loss') {
     await checkOrderedFileModelReplyLoss(modelContext);
   } else if (selection === '--ordered-mock-model-effect') {

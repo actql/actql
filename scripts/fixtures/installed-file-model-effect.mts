@@ -224,6 +224,12 @@ try {
       ? {submissionRef: client.newSubmission({nonce: 'direct-file-effect'})}
       : {requestId: input.cancelRequestName};
     const source = await readFile(join(project, document), 'utf8');
+    if (input.withoutInfer) {
+      const checked = await client.check(JSON.parse(source), {kind: 'program', scope: 'bound_input'});
+      assert.equal(checked.outcome, 'completed');
+      assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
+      assert.deepEqual(starts, []);
+    }
     if (refuseSourceReturn) {
       assert(modeled && input.mockModelProject && mode === 'local');
       const target = fs.realpathSync(join(project, 'mock/data.json'));
@@ -296,7 +302,7 @@ try {
       const {submissionRef} = getSubmissionOutcome(run);
       const state = modeled ? await run.wait({signal: AbortSignal.timeout(15000)}) : await run.status();
       assert.equal(state.status, 'waiting_checkpoint');
-      if (input.ordered) assert.equal(state.control?.physical_stop, 'confirmed');
+      if (input.ordered || input.withoutInfer) assert.equal(state.control?.physical_stop, 'confirmed');
       if (input.decision !== undefined) {
         assert.equal(decisions, 1);
         const {items} = await client.checkpoints();
@@ -622,26 +628,30 @@ async function checkColdAllowedFileReceipt(project: string, runId: string,
 
 export async function checkDirectFileModelEffect(context: InstalledModelContext, mode: 'local' | 'remote',
   authority: 'allow' | 'delegate' = 'delegate',
-  {ordered = false, entry = 'sdk'}: {ordered?: boolean; entry?: 'cli' | 'sdk'} = {}) {
+  {ordered = false, entry = 'sdk', withoutInfer = false}:
+    {ordered?: boolean; entry?: 'cli' | 'sdk'; withoutInfer?: boolean} = {}) {
   const {consumer, platformPackage, report} = context;
   const accountAllow = authority === 'allow';
   assert(!ordered || (mode === 'local' && authority === 'delegate'));
-  assert(ordered || entry === 'sdk');
+  assert(!withoutInfer || (mode === 'local' && !ordered && authority === 'delegate'));
+  assert(ordered || withoutInfer || entry === 'sdk');
   const orderedName = entry === 'cli' ? 'ordered-file-model-effect-cli' : 'ordered-file-model-effect';
-  const name = ordered ? orderedName : 'direct-file-model-effect-' + mode + (accountAllow ? '-allow' : '');
-  const inputs = await installedModelInputs(context, name, ordered ? 16 : 100, []);
-  const expectedModelCalls = ordered ? 2 : 1;
-  const sourceResultImport = mode === 'local' && authority === 'delegate' && !ordered;
+  const name = withoutInfer ? 'file-effect-with-unused-model-' + entry
+    : ordered ? orderedName : 'direct-file-model-effect-' + mode + (accountAllow ? '-allow' : '');
+  const inputs = await installedModelInputs(context, name, ordered || withoutInfer ? 16 : 100, []);
+  const expectedModelCalls = withoutInfer ? 0 : ordered ? 2 : 1;
+  const sourceResultImport = mode === 'local' && authority === 'delegate' && !ordered && !withoutInfer;
   const evidence = await observeInstalledModel({...inputs, fileModelEffect: true,
     dependent: ordered ? 'completed' : null, installedClientEffect: {
-    sourceResultImport,
+    sourceResultImport, withoutInfer,
     adopt: project => adoptInstalledModelClient(project, platformPackage, inputs.environment, mode === 'remote',
       {fileEffect: true, accountAllow}),
     async verify(project, certificate, fixture, providerCalls) {
       const target = join(project, 'mock/data.json');
       const handoff = join(project, 'effect-reference.json');
-      assert.equal(fixture.format, ordered || sourceResultImport ? 'json' : 'aql');
-      const input = {accountAllow, ordered, cliEntry: entry === 'cli', countDelegateReplacements: sourceResultImport,
+      assert.equal(fixture.format, ordered || sourceResultImport || withoutInfer ? 'json' : 'aql');
+      const input = {accountAllow, ordered, withoutInfer, cliEntry: entry === 'cli',
+        countDelegateReplacements: sourceResultImport || withoutInfer,
         modelDocumentPath: fixture.document, format: fixture.format === 'json' ? 'json' : 'aql-text', resultName: fixture.resultName,
         expectedRows: fixture.rows, https: {connection: 'cli', realization: httpsRealization},
         tls: [join(dirname(certificate), 'key.pem'), certificate]};
@@ -663,17 +673,31 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
           '--input-root', project, ...args,
         ], {cwd: project, timeout: 30000,
           env: {...inputs.environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
-        const issued = await native(['new-submission', '--request-id', 'ordered-file-model-effect']);
+        if (withoutInfer) {
+          const checked = await native(['--config', join(project, 'actql.config.json'),
+            'check', '--format', 'json', '--program-file', fixture.document, '--json']);
+          const result = JSON.parse(checked.stdout);
+          assert.equal(result.outcome, 'completed');
+          assert.equal(result.report.verdict, 'verified', JSON.stringify(result));
+          assert.equal(providerCalls(), 0);
+          assert.deepEqual(await effectTargetSnapshot(target), before);
+        }
+        const nonce = withoutInfer ? 'file-effect-with-unused-model' : 'ordered-file-model-effect';
+        const issued = await native(['new-submission', '--request-id', nonce]);
         const submissionRef = JSON.parse(issued.stdout);
         const reference = 'effect-submission.json';
         await writeFile(join(project, reference), JSON.stringify(submissionRef), {flag: 'wx'});
         const started = native(['--config', join(project, 'actql.config.json'),
           'run', fixture.document, '--format', 'json', '--stop-before', 'commit',
-          '--submission-ref-file', reference, '--operation-attempt-id', 'ordered-file-model-effect', '--json']);
+          '--submission-ref-file', reference, '--operation-attempt-id', nonce, '--json']);
         const state = JSON.parse((await started).stdout);
         assert(started.child.pid);
         assert.equal(state.status, 'waiting_checkpoint');
         assert.equal(state.result_available, false);
+        if (withoutInfer) {
+          assert.equal(state.checkpoint.kind, 'effect_set');
+          assert.equal(state.control?.physical_stop, 'confirmed');
+        }
         const {checkpoint_id: checkpoint, checkpoint_cid: checkpointCid} = state.checkpoint;
         assert.match(checkpointCid, /^sha256:[0-9a-f]{64}$/u);
         const lookedUp = await native(['lookup-submission', '--submission-ref-file', reference]);
@@ -706,7 +730,7 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
         assert.equal(cold.replacements, 0);
         assert.notEqual(cold.pid, submitted.pid);
         await checkColdAllowedFileReceipt(project, submitted.state.run_id, applied);
-      } else if (ordered) {
+      } else if (ordered || withoutInfer) {
         if (entry === 'sdk') assert.equal(submitted.replacements, 0);
         assert.deepEqual([approved.replacements, cold.replacements], [1, 0]);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
@@ -720,11 +744,12 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
             [0, 1, 0, 0]);
         }
       }
-      const completedSteps = accountAllow ? [cold] : ordered ? [approved, cold] : [approved, cold, replay];
+      const completedSteps = accountAllow ? [cold] : ordered || withoutInfer ? [approved, cold] : [approved, cold, replay];
       for (const completed of completedSteps) {
         assert.deepEqual(completed.ref, submitted.ref);
         assert.equal(completed.state.run_id, submitted.state.run_id);
         assert.deepEqual(completed.rows, fixture.rows);
+        if (withoutInfer) assert.equal(completed.state.control?.physical_stop, 'confirmed');
       }
       return {submitted, approved, cold, replay, providerCalls: providerCalls(),
         targetBeforeApproval: {sha256: before.sha256, inode: before.inode},

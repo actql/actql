@@ -24,20 +24,26 @@ const filesView = {
 
 // The text fixture exercises authored OUTCOMES. The structured Program
 // lends the same File through a completed Source Result to its Model.
-function strictModelDelete(task: string, receiver?: string) {
+function strictModelDelete(task: string, receiver?: string, withoutInfer = false) {
   const fields = ['id', 'notes', 'active_users', 'trend'];
   const resultFields = ['id', 'outcome', 'value'];
   const effects = {remove: {delete: {target: 'connector://salesforce/Opportunity',
     mapping: 'mapping:salesforce/Opportunity/delete-621c440d3e56dee8.v1',
     from: {result: 'rows'}, id: 'id'}}};
+  const source = {
+    id: 'source',
+    inputs: {files: {connector: 'drive', resource: 'files', view: 'records'}},
+    steps: [{from: 'files', select: fields, as: 'source_rows'}],
+    results: {rows: {from: 'source_rows', fields}},
+  };
+  if (withoutInfer) return wire({
+    version: 'actql/0.1', id: 'file-delete-with-unused-model',
+    stages: [{...source, results: {rows: {from: 'source_rows', fields: ['id']}}, effects}],
+    results: {updates: {from: {stage: 'source', result: 'rows'}}},
+  });
   return wire({
     version: 'actql/0.1', id: 'file-model-delete',
-    stages: [{
-      id: 'source',
-      inputs: {files: {connector: 'drive', resource: 'files', view: 'records'}},
-      steps: [{from: 'files', select: fields, as: 'source_rows'}],
-      results: {rows: {from: 'source_rows', fields}},
-    }, {
+    stages: [source, {
       id: 'model',
       inputs: {files: {result: {stage: 'source', result: 'rows'}}},
       steps: [
@@ -62,8 +68,8 @@ function strictModelDelete(task: string, receiver?: string) {
 }
 
 export function nativeFileModelEffect(task: string,
-  {failOnNonSuccess = false, receiver, sourceResultImport = false}:
-  {failOnNonSuccess?: boolean; receiver?: string; sourceResultImport?: boolean} = {}) {
+  {failOnNonSuccess = false, receiver, sourceResultImport = false, withoutInfer = false}:
+  {failOnNonSuccess?: boolean; receiver?: string; sourceResultImport?: boolean; withoutInfer?: boolean} = {}) {
   assert.match(task, /^model-task:[a-z][a-z0-9.-]+$/u);
   const original = projectTemplateFiles('deal-review-mock');
   const catalog = JSON.parse(original['mock/catalog.json']) as FixtureCatalog;
@@ -111,7 +117,7 @@ export function nativeFileModelEffect(task: string,
     {level: 'low', reason: 'typed output of the first controlled Model'};
   const reply = {level: 'high', reason: receiver === undefined ?
     'controlled File decision' : 'received the first Model typed output'};
-  const format = failOnNonSuccess || receiver !== undefined || sourceResultImport ? 'json' : 'aql';
+  const format = failOnNonSuccess || receiver !== undefined || sourceResultImport || withoutInfer ? 'json' : 'aql';
   const document = 'file-model-delete.' + format;
   return {
     files: {
@@ -120,7 +126,7 @@ export function nativeFileModelEffect(task: string,
       'mock/catalog.json': wire(catalog),
       'mock/data.json': before,
       'model-tasks.json': wire({version: 'actql-model-tasks/0.1', tasks: {}, providers: {}}),
-      [document]: format === 'json' ? strictModelDelete(task, receiver) : `SELECT f.id, f.notes, f.active_users, f.trend
+      [document]: format === 'json' ? strictModelDelete(task, receiver, withoutInfer) : `SELECT f.id, f.notes, f.active_users, f.trend
 FROM drive.files AS f
 |> ASSERT UNIQUE BY (id)
 |> INFER \`${task}\` INPUT (notes, active_users, trend) AS advice
@@ -132,7 +138,7 @@ FROM drive.files AS f
     },
     document, format, before, after, input, reply, producerReply,
     resultName: 'updates',
-    rows: [{id: '006Acme', outcome: 'ok', value: reply}],
+    rows: withoutInfer ? [{id: '006Acme'}] : [{id: '006Acme', outcome: 'ok', value: reply}],
   };
 }
 
