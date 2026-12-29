@@ -4629,7 +4629,9 @@ import {signCheckpointAnswer} from '@actql/sdk';
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
 const [project, phase, document, journal] = process.argv.slice(1);
 process.chdir(project);
-const original = JSON.parse(await readFile(document, 'utf8'));
+const sql = document.endsWith('.sql');
+const wire = await readFile(document, 'utf8');
+const original = sql ? wire : JSON.parse(wire);
 let physicalStarts = 0;
 const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
   directory: project, authorization: {observe(name) {
@@ -4661,14 +4663,15 @@ async function runPhase() {
   if (phase === 'submit') {
     const file = await client.check('FROM LIST_FILES(local) |> SELECT path', {kind: 'text', format: 'aql', scope: 'bound_input'});
     assert.equal(file.report.verdict, 'verified', JSON.stringify(file));
-    const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
-    const explained = await client.explain(original);
+    const checked = await client.check(original, sql ? {kind: 'text', format: 'sql', scope: 'bound_input'} : {kind: 'program', scope: 'bound_input'});
+    const explained = await client.explain(original, sql ? {format: 'sql'} : undefined);
     assert.equal(explained.plan.provider_io, 0);
     assert.deepEqual(explained.context.items.filter(item => item.kind === 'model_task').map(item => item.task_id),
       ['model-task:first.v1']);
     requireAdoptedModelCheck(checked, journal);
     assert.equal(physicalStarts, 0);
-    await client.start(original, {submissionRef});
+    if (sql) await client.startSource(original, {format: 'sql', submissionRef});
+    else await client.start(original, {submissionRef});
   }
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
@@ -4696,7 +4699,10 @@ async function runPhase() {
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.equal(state.result_available, true);
-    console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, rows: await run.result('answer').all()}));
+    const rows = await run.result('answer').all();
+    console.log(JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id, rows: project.endsWith('-file-store')
+      ? rows.map(row => ({name: row.name, row_count: Number(row.row_count), size_bytes: Number(row.size_bytes),
+          contentCid: row.content.metadata.content_cid})) : rows}));
   }
 }
 try {await runPhase();} finally {await client.close();}
@@ -4735,7 +4741,7 @@ async function checkProjectModelApproval() {
       // The public CLI resolves its runtime from the Native platform package.
       // Adopt its library paths before opening the same installation through it.
       const runtimeArguments = entry === 'cli' ? [platformPackage] : [];
-      for (const sources of ['file', 'file-rest'] as const) {
+      for (const sources of ['file', 'file-rest', 'file-store'] as const) {
         const before = modelSends;
         const name = `${entry}-${sources}`;
         const project = join(root, name);
@@ -4746,10 +4752,29 @@ async function checkProjectModelApproval() {
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
           sources, ...runtimeArguments],
           {cwd: consumer, env, timeout: 30000});
-        const program = join(project, 'original.json'), reference = join(project, 'submission.json');
+        const store = sources === 'file-store', format = store ? 'sql' : 'json';
+        const program = join(project, 'original.' + format), reference = join(project, 'submission.json');
         const journal = join(project, localSqliteFormat.storeLocation.stateDirectory,
           localSqliteFormat.storeLocation.journalDatabaseFile);
-        await writeFile(program, canonicalText(adoptedDirectModelProgram));
+        await writeFile(program, store
+          ? "SELECT path AS id, path AS text FROM LIST_FILES(local, paths => ['first'])" +
+            ' |> ASSERT UNIQUE BY (id) |> INFER `model-task:first.v1` ITEM KEY (id) INPUT (text = text) AS assessment' +
+            ' |> SELECT assessment.outcome AS outcome' +
+            " |> SERIALIZE FORMAT JSONL ORDER BY outcome OPTIONS (name = 'one.jsonl', max_rows = 1, max_bytes = 512)" +
+            ' |> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)'
+          : canonicalText(adoptedDirectModelProgram));
+        const destination = join(project, 'destination');
+        const stored = async () => {
+          assert.deepEqual(await readdir(destination), ['one.jsonl']);
+          const output = join(destination, 'one.jsonl');
+          assert.equal(await readFile(output, 'utf8'), '{"outcome":"ok"}\n');
+          const db = new DatabaseSync(journal, {readOnly: true});
+          try {
+            assert.equal(db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace='client_effect_row_receipt'").get()?.n, 1);
+          } finally {db.close();}
+          const {ino, mtimeNs} = await stat(output, {bigint: true});
+          return {ino, mtimeNs};
+        };
         const invoke = async (args: string[], cwd: string, timeout: number) => {
           const operation = execFileAsync(process.execPath, args, {cwd, env, timeout});
           const {stdout} = await operation;
@@ -4785,8 +4810,8 @@ async function checkProjectModelApproval() {
               [source_view.connector, source_view.resource]), [['local', 'events']]);
             assert.equal(restGets, 0);
           }
-          const modelCheck = await native('check', '--format', 'json', '--program-file', basename(program), '--json');
-          const modelExplain = await native('explain', '--format', 'json', '--program-file', basename(program), '--explanation-json');
+          const modelCheck = await native('check', '--format', format, '--program-file', basename(program), '--json');
+          const modelExplain = await native('explain', '--format', format, '--program-file', basename(program), '--explanation-json');
           assert.equal(modelExplain.value.plan.provider_io, 0);
           assert.deepEqual(modelExplain.value.context.items.filter((item: {kind: string}) => item.kind === 'model_task')
             .map((item: {task_id: string}) => item.task_id), ['model-task:first.v1']);
@@ -4795,11 +4820,12 @@ async function checkProjectModelApproval() {
           assert.equal(restGets, 0);
           const issued = await native('new-submission', '--request-id', name);
           await writeFile(reference, canonicalText(issued.value));
-          submitted = await native('run', '--format', 'json', '--program-file', basename(program), '--json',
+          submitted = await native('run', '--format', format, '--program-file', basename(program), '--json',
             '--submission-ref-file', basename(reference), '--operation-attempt-id', name);
           assert.equal(submitted.value.status, 'waiting_checkpoint');
           runId = submitted.value.run_id;
           assert.equal(modelSends, before);
+          if (store) assert.deepEqual(await readdir(destination), []);
           approved = await native('approve', submitted.value.checkpoint.checkpoint_id,
             '--signer', 'direct-model-reviewer', '--wait', '--json');
           assert.equal(approved.value.status, 'succeeded', JSON.stringify(approved.value));
@@ -4810,6 +4836,7 @@ async function checkProjectModelApproval() {
           runId = submitted.value.runId;
           await writeFile(reference, canonicalText(submitted.value.submissionRef));
           assert.equal(modelSends, before);
+          if (store) assert.deepEqual(await readdir(destination), []);
           approved = await sdk('approve', reference);
           assert.equal(approved.value.runId, runId);
           assert.deepEqual(approved.value.ref, submitted.value.ref);
@@ -4817,10 +4844,18 @@ async function checkProjectModelApproval() {
         if (failure) throw failure;
         assert.equal(modelSends - before, 1);
         assert.equal(restGets, 0);
+        const committed = store ? await stored() : undefined;
         const cold = await sdk('cold', reference);
         assert.equal(cold.value.runId, runId);
         assert.deepEqual(cold.value.submissionRef, JSON.parse(await readFile(reference, 'utf8')));
-        assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
+        if (store) {
+          assert.deepEqual(await stored(), committed);
+          assert.equal(cold.value.rows.length, 1);
+          assert.equal(cold.value.rows[0].name, 'one.jsonl');
+          assert.equal(cold.value.rows[0].row_count, 1);
+          assert.equal(cold.value.rows[0].size_bytes, Buffer.byteLength('{"outcome":"ok"}\n'));
+          assert.match(cold.value.rows[0].contentCid, /^sha256:[a-f0-9]{64}$/u);
+        } else assert.deepEqual(cold.value.rows, expectedDirectModelResult(scenario).rows);
         if (entry === 'sdk') assert.deepEqual(cold.value, approved.value);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
         assert.equal(modelSends - before, 1);

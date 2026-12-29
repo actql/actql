@@ -24,7 +24,7 @@ const permit = (id: string, resource: string, operations: string[], selected = c
 });
 
 async function prepareDirectModelProject(project: string, peer: string, expectedSha: string,
-  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest',
+  caseId: typeof adoptedDirectModelCases[number], certificate: string, sources?: 'file' | 'file-rest' | 'file-store',
   runtimeDirectory = 'node_modules/@actql/local-node/_build/local-runtime', omitExecutionSelection = false) {
   const {model, apiMode, path} = adoptedDirectModelProfile(caseId);
   const endpoint = new URL(peer);
@@ -115,7 +115,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     assert.equal(caseId, 'direct-project');
     const connections = {local: {connector: 'local', root: '../data', tables: {events: {
       format: 'csv', path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
-    }}}, ...(sources === 'file-rest' ? {unused_calendar: {
+    }}}, ...(sources === 'file-store' ? {destination: {connector: 'local', root: '../destination'}} : {}),
+      ...(sources === 'file-rest' ? {unused_calendar: {
       connector: 'calendar', api_origin: endpoint.origin, ca_path: certPath,
       credentials: {token: {path: './calendar.token'}},
     }} : {})};
@@ -123,6 +124,18 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     configuration.native.local.installation_files.push('actql.config.json', 'connectors.json');
     await mkdir(join(project, 'data'), {mode: 0o700});
     await writeFile(join(project, 'data/events.csv'), 'id,name\n1,A\n', {mode: 0o600});
+    if (sources === 'file-store') {
+      await mkdir(join(project, 'destination'), {mode: 0o700});
+      await writeFile(join(project, 'data/first'), 'input', {flag: 'wx'});
+      configuration.native.local.initial_host_signing = {principal, connection, resource: 'key/initial-host-attestation'};
+      configuration.native.local.effect_review_readers = [principal];
+      account.entries.push(permit('store-sign', 'key/initial-host-attestation', ['sign']),
+        permit('store-destination', 'files', ['effect', 'files.write', 'read'], 'destination'));
+      const read = await json(join(directory, 'read.json'));
+      delete read.native.result_read.data_policy_cids;
+      read.native.result_read.accepted_run_policy = true;
+      await write(join(directory, 'read.json'), read);
+    }
     await write(join(directory, 'actql.config.json'), {version: 'actql-config/0.1', connectors: 'connectors.json'});
     await write(join(directory, 'connectors.json'), {version: 'actql-connectors/0.1', connections});
     if (sources === 'file-rest') {
@@ -149,7 +162,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
 
 const [project, endpoint, sha, caseId, certificate = 'provider.crt', sources, runtimeDirectory, selection] = process.argv.slice(2);
 assert(isAdoptedDirectModelCase(caseId));
-assert(sources === undefined || sources === 'file' || sources === 'file-rest');
+assert(sources === undefined || sources === 'file' || sources === 'file-rest' || sources === 'file-store');
 assert(selection === undefined || selection === '--omit-execution-selection');
 await prepareDirectModelProject(project, endpoint, sha, caseId, certificate, sources, runtimeDirectory,
   selection === '--omit-execution-selection');
