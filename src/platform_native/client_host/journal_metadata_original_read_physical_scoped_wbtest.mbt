@@ -1316,17 +1316,42 @@ fn native_business_journal_loan_case(
           arena.borrow_domain_retained_execution_ledger(execution) is Err(_) else {
           return Err(NativeLocalAdoptionIssue::CustodyLost)
         }
-        capture.with_original_journal_queries((_, queries) => {
-          let reads = queries.access()
-          queries
-          .with_original_journal_snapshot(reads, () => {
-            local_adoption_row(
-              host.database,
-              host.adoption_row_body(),
-              reads=Some(reads),
-            )
-          })
-          .map(_ => None)
+        capture.with_borrowed_journal_in_original_read(() => Err(CustodyLost), (
+          loaned,
+          _,
+          operations,
+          write,
+        ) => {
+          guard physical_equal(loaned, host) &&
+            operation.sqlite_original() is Ok(bridge) &&
+            host.database.matches_original_store_operation(bridge) else {
+            return Err(CustodyLost)
+          }
+          let reads = Some(operations.reads)
+          host.journal
+          .transaction_with_reads(
+            () => {
+              if host.database.uses_pinned_local_journal() {
+                guard write.rows.pinned_write_current() is Ok(true) else {
+                  return Err(CustodyLost)
+                }
+              }
+              local_adoption_row(
+                host.database,
+                host.adoption_row_body(),
+                reads~,
+              )
+              .map(_ => None)
+              .map_err(issue => {
+                match issue {
+                  Journal(cause) => cause
+                  _ => CustodyLost
+                }
+              })
+            },
+            reads~,
+          )
+          .map_err(issue => Journal(issue))
         })
       })
       .bind(value => value)

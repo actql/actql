@@ -672,7 +672,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   source_failure~ : NativeLocalSourceReadFailure? = None,
   model_failure~ : @publication.BoundModelHttpFailure? = None,
   model_settlement_refusal~ : NativeBoundModelSettlementRefusal? = None,
-  stopped_http_entry~ : NativeStoppedFileModelEntry? = None,
+  stopped_http_entry~ : NativeStoppedFileModelEvidence? = None,
   stopped_effect~ : NativeLocalEffectCompilation? = None,
   returned_source_credentials~ : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
@@ -686,11 +686,12 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
     max_wire, max_nodes, max_depth,
   )
   .bind(_ => {
-    self.with_current_adoption_material_in_original_read((
-      host,
-      material,
-      operations,
-    ) => {
+    let retain = fn(
+      host : NativeLocalHostConnection,
+      material : NativeLocalAdoptionMaterial,
+      operations : NativeClientJournalOperationAccess,
+      write : NativeClientBorrowedJournalWrite?,
+    ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
       let journal = host.journal
       let reads = Some(operations.reads)
       // A cleanup Read has its own admitted material. Keep the same publisher,
@@ -920,7 +921,34 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                 Err(issue) => return Err(issue)
               }
             }
-            match stopped {
+            let stage_receipt = fn(
+              scope : @publication.BoundModelInvocationScope,
+              slot : Int32,
+              read_entry : () -> Result[
+                (@publication.RunEvidenceValue, @publication.RunEvidenceValue),
+                NativeClientRunJournalIssue,
+              ],
+            ) -> Result[Unit, NativeClientRunJournalIssue] {
+              guard stopped.receipt is Some(receipt) else { return Ok(()) }
+              guard write is Some(write) else { return Err(CustodyLost) }
+              if !current() {
+                return Err(AuthorizationDenied)
+              }
+              read_entry().bind(original_entry => {
+                self.stage_stopped_model_receipt(
+                  host,
+                  publisher.store,
+                  run.definition,
+                  operations.reads,
+                  write,
+                  scope,
+                  slot,
+                  receipt,
+                  original_entry,
+                )
+              })
+            }
+            match stopped.entry {
               OriginalEntry(scope, slot, attempt) => {
                 if resumed_scope is Some(claimed) &&
                   @publication.model_invocation_scope_cid(claimed) !=
@@ -936,7 +964,9 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                     self.max_snapshot_bytes,
                     operations.reads,
                     resumed_scope~,
-                  ) {
+                  ).bind(original_entry => {
+                    stage_receipt(scope, slot, () => Ok(original_entry))
+                  }) {
                   Ok(_) => ()
                   Err(issue) => return Err(issue)
                 }
@@ -960,13 +990,32 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
                     @publication.model_invocation_scope_cid(entry.scope),
                     entry.entry.slot,
                     entry.attempt_cid,
-                  ).bind(_ => {
-                    journal.confirm_dependent_model_entry(
+                  )
+                  .bind(_ => {
+                    journal.read_confirmed_dependent_model_entry(
                       entry,
                       operations.reads,
                     )
+                  })
+                  .bind(body => {
+                    stage_receipt(entry.scope, entry.entry.slot, () => {
+                      read_native_saved_model_entry(
+                        run,
+                        operations.reads,
+                        body,
+                        entry.attempt_cid,
+                        @publication.model_invocation_scope_cid(entry.scope),
+                        entry.entry.slot,
+                        true,
+                        None,
+                        resumed_scope~,
+                      ).map(values => (values.1, values.2))
+                    })
                   }) {
-                  Ok(locator) => model_unknown = Some(locator)
+                  Ok(_) =>
+                    model_unknown = Some(
+                      (entry.attempt_cid, entry.entry_digest),
+                    )
                   Err(issue) => return Err(issue)
                 }
               }
@@ -1153,8 +1202,33 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
         },
         reads~,
       )
+      .bind(saved => {
+        guard write is Some(write) else { return Ok(saved) }
+        // The Run and the private receipt commit together. Only their
+        // confirmed transaction can retire the pending evidence names.
+        publisher.store
+        .recover_model_evidence_before_journal_write(write.rows, bytes => {
+          self.fund_model_captured_input_store(bytes)
+        })
+        .map_err(issue => PublicationObservation(issue))
+        .map(_ => saved)
+      })
       .map_err(issue => Journal(issue))
-    })
+    }
+    if stopped_http_entry is Some({ receipt: Some(_), .. }) {
+      self.with_borrowed_journal_in_original_read(
+        () => Err(Journal(CustodyLost)),
+        (host, material, operations, write) => {
+          retain(host, material, operations, Some(write))
+        },
+      )
+    } else {
+      self.with_current_adoption_material_in_original_read((
+        host,
+        material,
+        operations,
+      ) => retain(host, material, operations, None))
+    }
   })
 }
 
@@ -1584,7 +1658,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     _ => Ok(None)
   }
   let stopped_entry = unfinished.bind(work => {
-    work.stopped_file_model_entry(publisher)
+    work
+    .stopped_file_model_entry(publisher)
+    .map(entry => { entry, receipt: None, })
   })
   let returned = targets_returned &&
     (ports.with_request(journal, () => {

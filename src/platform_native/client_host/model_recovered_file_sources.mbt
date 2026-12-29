@@ -1073,20 +1073,24 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               work.claimed_model_resume() is Some(original) &&
               physical_equal(claim, original) &&
               work.matches_model_publisher(publisher) &&
-              work.provider_role is PortableHttp(http) &&
-              !(http.installation.cooperative is Some(RegisteredCooperative(_))) &&
               operation.receiver.run_stop_after_return is None &&
               work.stopped_file_model_entry(publisher) is Some(entry) {
               // Retain the original waiting-producer proof until the same
-              // File and Model children have returned. Registered SDK stops
-              // still need the live Work to persist the original receipt.
-              let saved = work.file_model_terminal(
-                publisher,
-                reference,
-                UnknownModel(start, entry),
-              )
+              // File and Model children have returned.
+              let saved = work
+                .retain_stopped_file_model_evidence(entry)
+                .map(evidence => {
+                  work.file_model_terminal(
+                    publisher,
+                    reference,
+                    UnknownModel(start, evidence),
+                  )
+                })
+                .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
               operation.receiver.run_stop_after_return = Some(() => {
-                saved.retain_after_file_return().map(_ => None)
+                saved
+                .bind(terminal => terminal.retain_after_file_return())
+                .map(_ => None)
               })
               return Ok(DeferredOriginalFileModelRefusal)
             }

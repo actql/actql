@@ -202,6 +202,14 @@ test "the registered SDK refuses a stopped or denied Entry and does not reopen a
   assert_eq((saved_slot, saved_attempt), (slot_cid, attempt_cid))
   assert_true(call_settlement(lost.active) is None)
   assert_true(acquire_output(lost.active) is None)
+  assert_true(!cleanup(lost.active).unwrap())
+  stopped_confirmed.val = true
+  assert_true(cleanup(lost.active).unwrap())
+  assert_true(
+    prepare_stopped_unknown_model_original(lost.active, entry) is Err(_),
+  )
+  // The returned File writer can use the bound evidence even though the
+  // original Work cannot supply a new observation after cleanup.
   assert_true(select(entry.slot + 1, attempt) is None)
   assert_true(select(entry.slot, denied.slot_original) is None)
   let second = select(entry.slot, attempt).unwrap()
@@ -215,9 +223,6 @@ test "the registered SDK refuses a stopped or denied Entry and does not reopen a
       @publication.run_evidence_value_json(holding.1),
     )
   }
-  assert_true(!cleanup(lost.active).unwrap())
-  stopped_confirmed.val = true
-  assert_true(cleanup(lost.active).unwrap())
   assert_eq(lost.calls.val, 1)
 }
 
