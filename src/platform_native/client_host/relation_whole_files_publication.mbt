@@ -29,6 +29,7 @@ priv struct NativeRelationFileWholeEvidence {
   captures : Array[@rows.RowSourceCapture]
   originals : Array[@host.ClientInferSourceOriginal]
   identities : Array[@execution_query.CapturedSourceRelationIdentity]
+  restored_metadata : Int64
   evidences : Array[@publication.RunEvidenceValue]
   logicals : Array[@publication.RunEvidenceValue]
   cids : Array[String]
@@ -252,6 +253,38 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   let captures = []
   let identities = []
   let evidences = []
+  let mut restored_metadata = 0L
+  let restore_evidence = (wire : String) => {
+    let mut refusal = FileWorkSourceBinding
+    let value = @host.restore_client_invocation_source_evidence(
+      wire,
+      max_wire_bytes,
+      max_nodes,
+      64,
+      extra => {
+        guard @execution.checked_preparation_add_product(
+            restored_metadata, extra, 1L,
+          )
+          is Some(next) else {
+          return false
+        }
+        match self.reserve_source_growth(extra) {
+          Err(issue) => {
+            refusal = issue
+            false
+          }
+          Ok(_) => {
+            restored_metadata = next
+            true
+          }
+        }
+      },
+    )
+    match value {
+      Some(evidence) => Ok(evidence)
+      None => Err(refusal)
+    }
+  }
   let logicals = []
   let originals = []
   for index in 0..<count {
@@ -336,16 +369,12 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
               task~,
             )
             guard original is Ok(logical) &&
-              @publication.run_evidence_value_json(logical) == snapshot.logical &&
-              @publication.admit_run_evidence_value(
-                "source_evidence",
-                snapshot.evidence,
-                max_wire_bytes,
-                max_nodes,
-                64,
-              )
-              is Ok(evidence) else {
+              @publication.run_evidence_value_json(logical) == snapshot.logical else {
               return Err(FileWorkSourceBinding)
+            }
+            let evidence = match restore_evidence(snapshot.evidence) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
             }
             Ok((identity, requirement, logical, evidence))
           })
@@ -409,14 +438,13 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         let (source_evidence, input_logical, _, _) = snapshots[index].wires()
         // The approved original already attests this physical receipt. A
         // recomputed logical binds the restored rows to that same receipt.
-        guard @publication.run_evidence_value_json(logical) == input_logical &&
-          @publication.admit_run_evidence_value(
-            "source_evidence", source_evidence, max_wire_bytes, max_nodes, 64,
-          )
-          is Ok(evidence) else {
+        guard @publication.run_evidence_value_json(logical) == input_logical else {
           return Err(FileWorkSourceBinding)
         }
-        evidence
+        match restore_evidence(source_evidence) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
       }
       _ => return Err(FileWorkSourceBinding)
     }
@@ -431,6 +459,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     captures,
     originals,
     identities,
+    restored_metadata,
     evidences,
     logicals,
     cids: @host.client_result_input_relation_cids(identities.iter()),
@@ -674,6 +703,7 @@ fn NativeClientRelationFileWork::managed_whole_publication_invocation(
       evidence.evidences,
       max_wire_bytes,
       max_nodes,
+      retained=evidence.restored_metadata,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

@@ -727,6 +727,7 @@ pub(all) enum NativeRegisteredModelEffectSelectionIssue {
 pub struct NativeRegisteredModelEffectSelection {
   plan : NativeRegisteredEffectPlan
   priv inputs : NativeRegisteredEffectInputs
+  priv listings : NativeRecoveredListingOrigins
   installation : @local.ClientLocalRunInstallationData
 }
 
@@ -923,7 +924,12 @@ pub fn NativeLocalJournalCapture::select_registered_model_effect_in_original_rea
       }
       selected
     }
-    Ok({ plan, inputs, installation: { ..installation, retention, }, })
+    Ok({
+      plan,
+      inputs,
+      listings: file.recovered_listing_origins(),
+      installation: { ..installation, retention, },
+    })
   })
 }
 
@@ -1009,6 +1015,7 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
       selected.plan,
       [],
     )
+    work.acquisition.recovery = Some((self.listings, self.inputs))
     work.resumed_model = Some((saved, continuation))
     retain(work)
     captures.append(continuation.works)
@@ -1030,6 +1037,10 @@ pub fn[I] NativeRegisteredModelEffectSelection::adopt_resumed_model_work(
 
 ///|
 pub struct NativeLocalFileEffectSources {
+  priv mut recovery : (
+    NativeRecoveredListingOrigins,
+    NativeRegisteredEffectInputs,
+  )?
   priv mut project_selection : String?
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   catalog_queries : Array[NativeLocalEffectBorrowedQuery]
@@ -1051,6 +1062,7 @@ pub struct NativeLocalFileEffectSources {
 ///|
 pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
   {
+    recovery: None,
     project_selection: None,
     registered_site: None,
     catalog_queries: [],
@@ -1081,6 +1093,7 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
     acquisition.captured_inputs.is_empty() &&
     acquisition.catalog_captures.is_empty() &&
     acquisition.restored_queries.is_empty() &&
+    acquisition.recovery is Some((listings, inputs)) &&
     model.claimed_model_resume() is Some(claim) &&
     model.request == self.first.request &&
     physical_equal(model.definition, self.first.definition) &&
@@ -1094,6 +1107,8 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
     return Err(BindingMismatch)
   }
   claim.restore_effect_queries(
+    listings,
+    inputs,
     run,
     self.first.request,
     saved,

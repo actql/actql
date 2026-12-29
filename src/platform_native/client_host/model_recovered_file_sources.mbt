@@ -4,14 +4,15 @@
 pub struct NativeRecoveredWholeModelFiles {
   owner : NativeModelCompletionOwner
   priv snapshots : Array[NativeRecoveredModelFileSnapshot]
-  priv project_listings : NativeRecoveredProjectListings?
+  priv listings : NativeRecoveredListingOrigins
 }
 
 ///|
 priv enum NativeRecoveredModelFileSnapshot {
   WholeModelFileSnapshot(
     @local.ClientWholeSourceSnapshot,
-    NativeRelationFileWholeSource,
+    @local.ClientInstalledWholeSourceCapacity,
+    @rows.RowDeclaration?,
   )
   QueryModelFileSnapshot(
     NativeWaitingModelQuerySource,
@@ -25,7 +26,7 @@ fn NativeRecoveredModelFileSnapshot::wires(
   self : Self,
 ) -> (String, String, String, String) {
   match self {
-    WholeModelFileSnapshot(snapshot, _) =>
+    WholeModelFileSnapshot(snapshot, _, _) =>
       (
         snapshot.source_evidence,
         snapshot.input_logical,
@@ -48,20 +49,19 @@ fn NativeRecoveredModelFileSnapshot::restore(
   binding : String,
   ledger : @resources.Ledger,
   current : () -> Bool,
-  reference_issuer : @values.ReferenceIssuer?,
+  request : @host.ClientRequestIdentity,
+  listings : NativeRecoveredListingOrigins,
 ) -> Result[
   @local.ClientAccountedSourceCapture,
   @local.ClientSourceCaptureIssue,
 ] {
   match self {
-    WholeModelFileSnapshot(snapshot, input) =>
-      snapshot.restore(
-        input.capacity,
-        binding,
-        ledger,
-        current,
-        reference_issuer?,
-      )
+    WholeModelFileSnapshot(snapshot, capacity, declaration) => {
+      let reference_issuer = declaration.bind(original => {
+        listings.reference_issuer(original, capacity, request, current)
+      })
+      snapshot.restore(capacity, binding, ledger, current, reference_issuer?)
+    }
     QueryModelFileSnapshot(snapshot, requirement, capacity) =>
       @local.restore_accounted_client_source_capture(
         requirement,
@@ -84,34 +84,76 @@ priv struct NativeRecoveredProjectListings {
 }
 
 ///|
-/// Lend only the issuer of this checked Project listing View. The common
-/// restoration still checks the authenticated snapshot's input and rows CID,
-/// including each original Resource envelope and its File identity CID.
-fn NativeRecoveredProjectListings::reference_issuer(
+priv struct NativeRecoveredListingOrigins {
+  project : NativeRecoveredProjectListings?
+  declared : Array[LocalProjectMockFileSource]?
+}
+
+///|
+fn NativeLocalFileRun::recovered_listing_origins(
   self : Self,
-  source : NativeRelationFileWholeSource,
+) -> NativeRecoveredListingOrigins {
+  {
+    project: self.recovered_project_listings,
+    declared: self.declared_sources().bind(files => files.listings),
+  }
+}
+
+///|
+/// Recovery lends only the issuer of the selected declaration. The signed
+/// snapshot binds the row and envelope CIDs, not a new physical Read.
+fn NativeRecoveredListingOrigins::reference_issuer(
+  self : Self,
+  declaration : @rows.RowDeclaration,
+  capacity : @local.ClientInstalledWholeSourceCapacity,
   request : @host.ClientRequestIdentity,
   current : () -> Bool,
 ) -> @values.ReferenceIssuer? {
-  let acquisition = @local.installed_whole_source_acquisition(source.capacity)
+  let acquisition = @local.installed_whole_source_acquisition(capacity)
+  guard @rows.row_input_acquisition_is_listing(acquisition) else { return None }
   let facts = @rows.row_input_acquisition_facts(acquisition)
-  let reference = source.source_ref
-  guard source.authority is Some(_) &&
-    source.declaration is Some(declaration) &&
-    reference == facts.source_ref &&
-    @rows.row_input_acquisition_is_listing(acquisition) else {
+  let authority = @host.client_request_authority_scope_cid(request)
+  if self.project.bind(project => {
+      project.reference_scope(
+        declaration,
+        facts.source_ref,
+        facts.source_contract_cid,
+        authority,
+      )
+    })
+    is Some(scope) {
+    return Some(
+      @values.bind_scoped_resource_reference_issuer(scope, _ => current()),
+    )
+  }
+  guard self.declared is Some(files) &&
+    files
+    .iter()
+    .find_first(file => {
+      physical_equal(file._retained_original._retained_declaration, declaration) &&
+      file.references.authority == authority &&
+      file.references.known is Some(_) &&
+      file._retained_listings.any(pair => {
+        pair.1.listing.source_ref == facts.source_ref &&
+        pair.1.listing.view_cid == facts.source_contract_cid
+      })
+    })
+    is Some(file) else {
     return None
   }
-  self
-  .reference_scope(
-    declaration,
-    reference,
-    facts.source_contract_cid,
-    @host.client_request_authority_scope_cid(request),
+  let references = file.references
+  Some(
+    @values.bind_scoped_resource_reference_issuer(
+      {
+        provider_namespace: references.provider,
+        resource_kind: "file",
+        provider_identity_cid: references.scope,
+        authority_scope_cid: authority,
+        boundary_cid: references.scope,
+      },
+      _ => references.known is Some(_) && current(),
+    ),
   )
-  .map(scope => {
-    @values.bind_scoped_resource_reference_issuer(scope, _ => current())
-  })
 }
 
 ///|
@@ -401,13 +443,13 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   let content = native_file_model_content(materials.compilation)
   let program = materials.prepared
   let graphs = materials.compilation.infers
-  let project_listings = match
-    (recovery.project_source_selection, self.recovered_project_listings) {
-    (None, None) => None
-    (Some(cid), Some(project)) if cid == project.selection => Some(project)
+  let listings = self.recovered_listing_origins()
+  match (recovery.project_source_selection, listings.project) {
+    (None, None) => ()
+    (Some(cid), Some(project)) if cid == project.selection => ()
     (Some(cid), None) if self.project_source_selection is Some(http) &&
       http.selection_cid == cid &&
-      self.project_file_selection is None => None
+      self.project_file_selection is None => ()
     _ => return Err(RecoveredFileSelection)
   }
   guard self.sources is None &&
@@ -545,7 +587,17 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           ) {
           Err(issue) => return Err(RecoveredFileCapture(issue))
           Ok(value) => {
-            snapshots.push(WholeModelFileSnapshot(value, port))
+            snapshots.push(
+              WholeModelFileSnapshot(
+                value,
+                port.capacity,
+                if port.authority is Some(_) {
+                  port.declaration
+                } else {
+                  None
+                },
+              ),
+            )
             receiving.push(Whole(port.capacity, value))
           }
         }
@@ -624,7 +676,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
     issue => return Err(RecoveredFileModel(RecoveredModelModule(issue)))
   }
   self.sources = Some(sources)
-  self.model_recovery = Some({ owner, snapshots, project_listings, })
+  self.model_recovery = Some({ owner, snapshots, listings, })
   self.recovered_project_listings = None
   self.model_content = content
   Ok(managed)

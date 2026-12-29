@@ -419,6 +419,7 @@ fn NativeClientRelationFileWork::retain_invocation_source_metadata(
   sources : Array[@publication.RunEvidenceValue],
   max_wire_bytes : Int32,
   max_nodes : Int32,
+  retained~ : Int64,
 ) -> Result[Int64, NativeClientSourceWorkIssue] {
   guard @host.client_invocation_source_metadata_growth(
       sources, max_wire_bytes, max_nodes,
@@ -426,14 +427,23 @@ fn NativeClientRelationFileWork::retain_invocation_source_metadata(
     is Some(additional) else {
     return Err(Preparation(PublicationInvocation(RunEvidenceInvalidWire)))
   }
-  if additional == 0L {
-    return Ok(0L)
+  if additional <= retained {
+    return Ok(retained)
   }
-  self
-  .grow_publication_identity(
-    additional,
+  self.reserve_source_growth(additional - retained).map(_ => additional)
+}
+
+///|
+fn NativeClientRelationFileWork::reserve_source_growth(
+  self : Self,
+  extra : Int64,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  if extra == 0L {
+    return Ok(())
+  }
+  self.grow_publication_identity(
+    extra,
     @execution.execution_capacity(0L, 0L).unwrap(),
     coheld=true,
   )
-  .map(_ => additional)
 }

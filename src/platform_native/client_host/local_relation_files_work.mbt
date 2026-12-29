@@ -238,7 +238,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           namespace_id,
           current_time,
           source=access.source,
-          project_selection=recovery.project_listings.map(project => {
+          project_selection=recovery.listings.project.map(project => {
             project.selection
           }),
         ) {
@@ -461,19 +461,13 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     // enforced at the resumed Work and scheduled task boundaries.
     let capture_current = () => access.base.primary is None
     for index, snapshot in recovery.snapshots {
-      let reference_issuer = match snapshot {
-        WholeModelFileSnapshot(_, input) =>
-          recovery.project_listings.bind(project => {
-            project.reference_issuer(input, request, capture_current)
-          })
-        QueryModelFileSnapshot(_) => None
-      }
       match
         snapshot.restore(
           binding + "/" + index.to_string(),
           ledger,
           capture_current,
-          reference_issuer,
+          request,
+          recovery.listings,
         ) {
         Err(_) => return refuse(FileWorkSourceBinding)
         Ok(capture) => {

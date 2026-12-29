@@ -355,7 +355,12 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     None => None
   }
   let retained_source_metadata = match
-    self.retain_invocation_source_metadata(evidences, max_wire_bytes, max_nodes) {
+    self.retain_invocation_source_metadata(
+      evidences,
+      max_wire_bytes,
+      max_nodes,
+      retained=0L,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
