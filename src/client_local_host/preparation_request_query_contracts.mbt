@@ -154,9 +154,8 @@ fn request_query_acquisition_constructor_capacity(
     direct,
   )
   guard count > 0 &&
-    count ==
-    @strategy.graph_captured_prefix(
-      @publication_host.prepared_client_graph(prepared),
+    @publication_host.client_direct_acquisition_occurrences_match_program(
+      direct, prepared,
     ) &&
     @row_source_host.row_acquisition_contracts_construction_capacity(
       query.length(),
@@ -197,12 +196,21 @@ fn request_query_acquisition_constructor_capacity(
   }
   let mut retained = protocol_retained
   let mut execution = protocol_execution
+  let mut queries = 0
   for index in 0..<count {
+    guard @publication_host.client_direct_acquisition_binding_at(direct, index)
+      is Some(binding) else {
+      return None
+    }
+    if binding is @publication_host.SupplyPort(_, _) {
+      continue
+    }
+    queries += 1
     guard @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
       )
       is Some((stage, source, task)) &&
-      task == index &&
+      binding == @publication_host.CaptureTask(task) &&
       request_local_original_query_construction_bytes(prepared, stage, source)
       is Some(query_bytes) &&
       query_bytes >= writer_workspace &&
@@ -219,6 +227,10 @@ fn request_query_acquisition_constructor_capacity(
     retained = next_retained
     execution = next_execution
   }
+  if queries == 0 {
+    return None
+  }
+
   @execution.execution_capacity(retained, execution).map(quote => {
     (quote, protocols)
   })
@@ -299,13 +311,25 @@ fn request_query_finished_capture_capacity(
   direct : @publication_host.ClientDirectAcquisitionOccurrences,
   captures : Array[ClientInstalledCaptureCapacity],
 ) -> (Int64, Int64)? {
-  guard captures.length() ==
-    @publication_host.client_direct_acquisition_occurrence_count(direct) &&
+  guard !captures.is_empty() &&
     request_local_query_finished_writer_bytes() is Some(writer_workspace) else {
     return None
   }
   let mut unused_documents = 0L
-  for index, capture in captures {
+  let mut packed = 0
+  for
+    index in 0..<@publication_host.client_direct_acquisition_occurrence_count(
+      direct,
+    ) {
+    guard @publication_host.client_direct_acquisition_binding_at(direct, index)
+      is Some(binding) else {
+      return None
+    }
+    if binding is @publication_host.SupplyPort(_, _) {
+      continue
+    }
+    guard captures.get(packed) is Some(capture) else { return None }
+    packed += 1
     let selected = match capture.acquisition {
       Some(acquisition) =>
         physical_equal(
@@ -317,7 +341,7 @@ fn request_query_finished_capture_capacity(
     guard selected &&
       @publication_host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((stage, source, task)) &&
-      task == index &&
+      binding == @publication_host.CaptureTask(task) &&
       @publication_host.client_query_requirement_matches_program(
         prepared,
         stage,
@@ -340,7 +364,8 @@ fn request_query_finished_capture_capacity(
     }
     unused_documents = next
   }
-  guard @execution.checked_preparation_add_product(
+  guard packed == captures.length() &&
+    @execution.checked_preparation_add_product(
       unused_documents,
       writer_workspace,
       captures.length().to_int64(),

@@ -5,12 +5,28 @@ priv enum ClientDirectAcquisitionProgramOwner {
 }
 
 ///|
+/// A checked direct input either completes the original capture task or
+/// supplies a physical input port. The declaration ordinal is not a port.
+#derive(Eq, Debug)
+pub(all) enum ClientDirectAcquisitionBinding {
+  CaptureTask(Int32)
+  SupplyPort(Int32, Int32)
+}
+
+///|
+fn ClientDirectAcquisitionBinding::task(self : Self) -> Int32 {
+  match self {
+    CaptureTask(task) | SupplyPort(task, _) => task
+  }
+}
+
+///|
 /// Checked acquisition coordinates only. The original Effect owner is retained;
 /// this inventory grants neither a physical read nor completion authority.
 struct ClientDirectAcquisitionOccurrences {
   program : ClientDirectAcquisitionProgramOwner
   checks : Array[@checked.SourceExecution]
-  coordinates : Array[(Int32, Int32, Int32)]
+  bindings : Array[ClientDirectAcquisitionBinding]
 }
 
 ///|
@@ -79,7 +95,7 @@ fn select_client_direct_acquisition_occurrences_owned(
   }
   remaining.val -= captures
   let checks : Array[@checked.SourceExecution] = []
-  let coordinates : Array[(Int32, Int32, Int32)] = []
+  let bindings : Array[ClientDirectAcquisitionBinding] = []
   let mut whole = false
   for index in 0..<count {
     let check = @checked.source_execution_at(checked, index).unwrap()
@@ -88,43 +104,56 @@ fn select_client_direct_acquisition_occurrences_owned(
       is @acquisition.Direct(_, _) else {
       continue
     }
-    let (stage, input, task, source_input) = match
+    let binding = match
       client_direct_acquisition_occurrence_coordinate(
         prepared, check, remaining,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let coordinate = (stage, input, task)
+    let subject = @checked.source_execution_subject(check)
+    let task = binding.task()
     // Three inventory probes and both ordered array shifts spend this same
     // finite selector allowance before examining or extending the arrays.
-    if coordinates.length() > remaining.val / 5 {
+    if bindings.length() > remaining.val / 5 {
       return Err(WorkLimit)
     }
-    remaining.val -= 5 * coordinates.length()
-    if coordinates.any(previous => previous.0 == stage && previous.1 == input) {
+    remaining.val -= 5 * bindings.length()
+    if checks.any(previous => {
+        let other = @checked.source_execution_subject(previous)
+        other.stage == subject.stage && other.input == subject.input
+      }) {
       return Err(DuplicateCapture)
     }
-    if source_input || coordinates.any(previous => previous.2 == task) {
+    if bindings.any(previous => {
+        previous.task() == task &&
+        (
+          binding is CaptureTask(_) ||
+          previous is CaptureTask(_) ||
+          previous == binding
+        )
+      }) {
+      return Err(DuplicateCapture)
+    }
+    if binding is SupplyPort(_, _) {
       whole = true
     }
     // Preserve captured-task order for Query callers. Complete inputs in the
     // same task retain their checked Source declaration order.
-    let mut position = coordinates.length()
-    for offset, previous in coordinates {
-      if task < previous.2 {
+    let mut position = bindings.length()
+    for offset, previous in bindings {
+      if task < previous.task() {
         position = offset
         break
       }
     }
-    coordinates.insert(position, coordinate)
+    bindings.insert(position, binding)
     checks.insert(position, check)
   }
-  if coordinates.length() < captures ||
-    (!whole && coordinates.length() != captures) {
+  if bindings.length() < captures || (!whole && bindings.length() != captures) {
     return Err(MissingCapture)
   }
-  Ok({ program: retained, checks, coordinates, })
+  Ok({ program: retained, checks, bindings, })
 }
 
 ///|
@@ -132,7 +161,10 @@ fn client_direct_acquisition_occurrence_coordinate(
   prepared : PreparedClientProgram,
   check : @checked.SourceExecution,
   remaining : Ref[Int32],
-) -> Result[(Int32, Int32, Int32, Bool), ClientDirectAcquisitionOccurrenceIssue] {
+) -> Result[
+  ClientDirectAcquisitionBinding,
+  ClientDirectAcquisitionOccurrenceIssue,
+] {
   let graph = prepared.graph
   let identity = @checked.source_identity(@strategy.graph_program(graph))
   let captures = @strategy.graph_captured_prefix(graph)
@@ -203,7 +235,12 @@ fn client_direct_acquisition_occurrence_coordinate(
     physical_equal(@lower.pipeline(@lower.bound_preparation(owner)), pipeline) else {
     return Err(UnsupportedShape)
   }
-  Ok((subject.stage, subject.input, task, source_input))
+  if source_input {
+    guard target is @pipeline.Input(port) else { return Err(UnsupportedShape) }
+    Ok(SupplyPort(task, port))
+  } else {
+    Ok(CaptureTask(task))
+  }
 }
 
 ///|
@@ -219,7 +256,19 @@ pub fn client_direct_acquisition_occurrence_at(
   value : ClientDirectAcquisitionOccurrences,
   index : Int32,
 ) -> (Int32, Int32, Int32)? {
-  value.coordinates.get(index)
+  guard value.bindings.get(index) is Some(binding) else { return None }
+  let original = @checked.source_execution_subject(value.checks[index])
+  Some((original.stage, original.input, binding.task()))
+}
+
+///|
+/// Borrow the route paired with the same checked occurrence, never a caller's
+/// ordinal interpreted as a task or port.
+pub fn client_direct_acquisition_binding_at(
+  value : ClientDirectAcquisitionOccurrences,
+  index : Int32,
+) -> ClientDirectAcquisitionBinding? {
+  value.bindings.get(index)
 }
 
 ///|
@@ -230,13 +279,13 @@ pub fn client_direct_acquisition_task_coordinates(
   task : Int32,
 ) -> (Int32, Int32)? {
   let mut coordinate = None
-  for position in value.coordinates {
-    let (stage, source_index, original_task) = position
-    if original_task == task {
+  for index, binding in value.bindings {
+    if binding.task() == task {
       if coordinate is Some(_) {
         return None
       }
-      coordinate = Some((stage, source_index))
+      let subject = @checked.source_execution_subject(value.checks[index])
+      coordinate = Some((subject.stage, subject.input))
     }
   }
   coordinate

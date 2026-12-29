@@ -30,6 +30,8 @@ pub struct LocalInputSlot {
 struct CheckedDAG {
   program : @checked.CheckedProgram
   source_free_root : Bool
+  // Exclusive end of the original capture positions. Supplying a physical
+  // Input at one of those positions reactivates that task for Compute.
   captured_prefix : Int32
   original_tasks : Array[Int32]
   original_task_count : Int32
@@ -1298,10 +1300,41 @@ pub fn graph_stage_operation_task(
 }
 
 ///|
-/// Number of checked acquisition tasks preceding all Compute tasks.
-/// The two-source profile never expands or interleaves its acquisition Stages.
+/// First task that needs Compute. Later independent captures keep their
+/// original task numbers, including when a supplied port precedes them.
 pub fn graph_captured_prefix(graph : CheckedDAG) -> Int32 {
-  graph.captured_prefix
+  if graph.captured_prefix == 0 {
+    return 0
+  }
+  let mut first = graph.captured_prefix
+  for slot in graph.supplied_slots {
+    first = Int32::min(first, slot.consumer)
+  }
+  first
+}
+
+///|
+/// Number of Query completions required before a non-pending opening.
+/// Every retained position must be present exactly once.
+pub fn CheckedDAG::capture_count(self : Self) -> Int32 {
+  if self.supplied_slots.is_empty() {
+    return self.captured_prefix
+  }
+  let mut count = 0
+  for task in 0..<self.captured_prefix {
+    if self.is_capture_task(task) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+/// Captures own a completed task. A Whole port only supplies one input.
+pub fn CheckedDAG::is_capture_task(self : Self, task : Int32) -> Bool {
+  task >= 0 &&
+  task < self.captured_prefix &&
+  !self.supplied_slots.any(slot => slot.consumer == task)
 }
 
 ///|

@@ -1038,6 +1038,8 @@ pub fn installed_physical_write_recipe_capacities(Int32, Int32, Int32, Int32, In
 
 pub fn installed_placed_completion(ClientInstalledManagedRun, @physical_strategy_host.CapturedDAG, Int32) -> InstalledPlacedCompletion?
 
+pub fn installed_plan_source_count(ClientInstalledManagedCapturePlan) -> Int32
+
 pub fn installed_preparation_payload_severed(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity) -> Bool
 
 pub fn installed_preserving_json_source_reader_capacity_with_request(InstalledJsonSourceReaderLimits, Int32, Int32, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
@@ -2559,9 +2561,9 @@ pub(all) enum ClientInferRetainedInputIssue {
 
 type ClientInstalledCaptureCapacity
 
-pub(all) enum ClientInstalledCapturePlanSources {
-  CaptureQueries(Array[ClientInstalledCaptureCapacity])
-  CaptureWholeInputs(Array[ClientInstalledWholeSourceCapacity])
+pub(all) struct ClientInstalledCapturePlanSources {
+  queries : Array[ClientInstalledCaptureCapacity]
+  whole : Array[ClientInstalledWholeSourceCapacity]
 }
 
 type ClientInstalledEffectCaptureRecovery

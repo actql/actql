@@ -58,7 +58,7 @@ pub fn prepare_resident_storage(
   if env.next_table >= @resources.ledger_limits(run.ledger).holdings {
     return Err(Physical(HoldingLimit))
   }
-  let storage = if producer < run.graph.captured_prefix_value() &&
+  let storage = if run.graph.is_capture_task(producer) &&
     run.sources[producer] is Some(source) {
     match @query.captured_source_storage(source, max_entries, max_name_bytes) {
       Ok(value) => value

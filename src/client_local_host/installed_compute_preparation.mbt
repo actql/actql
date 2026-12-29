@@ -49,6 +49,7 @@ fn prepare_installed_compute_preparation(
     @local.ManagedProvider,
   ],
   runtime_admission~ : Bool = false,
+  direct~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
   physical_graph~ : @strategy.CheckedDAG? = None,
   whole_sources~ : Array[
     (@row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity)?,
@@ -210,18 +211,48 @@ fn prepare_installed_compute_preparation(
         complete_inputs.is_empty() {
         return Err(Unsupported)
       }
+      let capacities = []
+      let mut query_index = 0
+      for index in 0..<transport_bytes.length() {
+        let query = if complete_inputs.is_empty() {
+          true
+        } else if captures.is_empty() {
+          false
+        } else {
+          guard direct is Some(original) &&
+            @publication_host.client_direct_acquisition_occurrence_at(
+              original, index,
+            )
+            is Some((_, _, task)) else {
+            return Err(ForeignOriginal)
+          }
+          graph.is_capture_task(task)
+        }
+        if query {
+          guard captures.get(query_index) is Some(value) else {
+            return Err(ForeignOriginal)
+          }
+          capacities.push((value.retained_bytes, value.execution_bytes))
+          query_index += 1
+        } else {
+          guard complete_inputs.get(index - query_index) is Some(value) else {
+            return Err(ForeignOriginal)
+          }
+          capacities.push(
+            (
+              @execution.execution_capacity_retained_bytes(value.complete),
+              @execution.execution_capacity_execution_bytes(value.complete),
+            ),
+          )
+        }
+      }
+      if query_index != captures.length() ||
+        capacities.length() - query_index != complete_inputs.length() {
+        return Err(ForeignOriginal)
+      }
       guard multi_captured_capacity_limits_selected(
           graph,
-          if !complete_inputs.is_empty() {
-            complete_inputs.map(value => {
-              (
-                @execution.execution_capacity_retained_bytes(value.complete),
-                @execution.execution_capacity_execution_bytes(value.complete),
-              )
-            })
-          } else {
-            captures.map(value => (value.retained_bytes, value.execution_bytes))
-          },
+          capacities,
           transport_bytes,
           transport_execution_bytes,
           sequences,

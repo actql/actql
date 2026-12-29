@@ -233,12 +233,41 @@ pub fn issue_program_captured_publication_invocation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match
+  let issued = if plan.whole_sources.is_empty() {
     @publication_host.issue_client_compiled_captured_invocation(
       compiled, definition, captures, identities, requirements, sources, inputs,
       keyed, authority_scope_cid, data_policy_cid, capture_started_at, capture_completed_at,
       max_wire_bytes, max_nodes, max_depth,
-    ) {
+    )
+  } else {
+    guard keyed is None &&
+      captures.length() == installed_plan_source_count(plan) &&
+      requirements.length() == plan.captures.length() else {
+      return Err(ForeignOriginal)
+    }
+    let originals = []
+    let mut packed = 0
+    for index in 0..<captures.length() {
+      if prepared_installed_managed_whole_source_capacity(plan, index)
+        is Some(source) {
+        originals.push(@publication_host.WholeSourceOriginal(source.original))
+      } else {
+        guard requirements.get(packed) is Some(requirement) &&
+          installed_plan_query_capacity(plan, index) is Some(capacity) &&
+          physical_equal(capacity.requirement, requirement) else {
+          return Err(ForeignOriginal)
+        }
+        originals.push(@publication_host.QuerySourceOriginal(requirement))
+        packed += 1
+      }
+    }
+    @publication_host.issue_client_compiled_direct_sources_invocation(
+      compiled, definition, captures, identities, originals, sources, inputs, authority_scope_cid,
+      data_policy_cid, capture_started_at, capture_completed_at, max_wire_bytes,
+      max_nodes, max_depth,
+    )
+  }
+  match issued {
     Err(issue) => Err(PublicationInvocation(issue))
     Ok((evidence, invocation)) => {
       owner.publication_definition = Some(definition)

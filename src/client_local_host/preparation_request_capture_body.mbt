@@ -148,7 +148,8 @@ fn[I] complete_request_capture_preparation(
   // can feed one task. Fund just the extra slots before adopting the Run.
   let extra_reads = Int32::max(
     0,
-    plan.whole_sources.length() -
+    plan.whole_sources.length() +
+    plan.captures.length() -
     @strategy.graph_captured_prefix(
       @publication_host.prepared_client_graph(prepared),
     ),

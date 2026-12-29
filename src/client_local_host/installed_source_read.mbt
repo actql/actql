@@ -322,7 +322,10 @@ pub fn attach_installed_source_read_acquisition(
       Some((selected_stage, selected_input, task)) =>
         if stage != selected_stage ||
           source_index != selected_input ||
-          task != occurrence {
+          !(match run.captured_preparation {
+            Some(plan) => plan.graph.is_capture_task(task)
+            None => task == occurrence
+          }) {
           return Err(ForeignOriginal)
         }
       None => {
@@ -343,7 +346,7 @@ pub fn attach_installed_source_read_acquisition(
   }
   if value.managed_run is Some((run, occurrence)) &&
     run.captured_preparation is Some(plan) {
-    guard plan.captures.get(occurrence) is Some(original) &&
+    guard installed_plan_query_capacity(plan, occurrence) is Some(original) &&
       original.acquisition is Some(expected) &&
       physical_equal(expected, acquisition) &&
       physical_equal(original.requirement, requirement) else {

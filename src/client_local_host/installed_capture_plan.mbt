@@ -29,6 +29,58 @@ struct ClientInstalledManagedCapturePlan {
 }
 
 ///|
+/// The complete Source list and the packed Query list belong to the same
+/// checked Program. Only a Query discharges a task. Whole inputs keep their
+/// receiving ports even when an independent Query follows them.
+fn installed_source_inputs_graph(
+  graph : @strategy.CheckedDAG,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences?,
+  captures : Array[ClientInstalledCaptureCapacity],
+  whole : Array[ClientInstalledWholeSourceCapacity],
+) -> Result[@strategy.CheckedDAG, ClientInstalledManagedRunIssue] {
+  if whole.is_empty() {
+    return Ok(graph)
+  }
+  guard direct is Some(original) &&
+    @publication_host.client_direct_acquisition_occurrence_count(original) ==
+    whole.length() + captures.length() else {
+    return Err(ForeignOriginal)
+  }
+  let queries = []
+  if !captures.is_empty() {
+    for occurrence in 0..<(whole.length() + captures.length()) {
+      if @publication_host.client_direct_acquisition_binding_at(
+          original, occurrence,
+        )
+        is Some(@publication_host.CaptureTask(task)) {
+        guard captures.get(queries.length()) is Some(capacity) &&
+          @publication_host.client_direct_acquisition_occurrence_at(
+            original, occurrence,
+          )
+          is Some((stage, _, selected)) &&
+          selected == task else {
+          return Err(ForeignOriginal)
+        }
+        let query = @query.query_sequence_requirement(
+          @planning.query_material_owner(
+            @planning.query_requirement_material(capacity.requirement),
+          ),
+        )
+        queries.push((query, stage))
+      }
+    }
+    if queries.length() != captures.length() {
+      return Err(ForeignOriginal)
+    }
+  }
+  @strategy.prepare_source_inputs_dag(
+    graph,
+    whole.map(value => value.original),
+    captures=queries,
+  ).map_err(_ => Unsupported)
+}
+
+///|
 /// Consume the caller's already prepared original capture inventory; never
 /// reconstruct its queries/acquisitions merely to quote the same Source again.
 /// Provider/reader/physical and this constructor overlap must already be backed
@@ -103,11 +155,7 @@ fn prepare_installed_managed_capture_plan_owned(
   }
   let graph = @publication_host.prepared_client_graph(prepared)
   let whole = !whole_sources.is_empty()
-  let count = if whole {
-    whole_sources.length()
-  } else {
-    @strategy.graph_captured_prefix(graph)
-  }
+  let count = whole_sources.length() + captures.length()
   if !installed_managed_owner_shape_supported(
       Pure(prepared),
       model_purpose,
@@ -115,7 +163,7 @@ fn prepare_installed_managed_capture_plan_owned(
       model_graphs~,
     ) ||
     count < 1 ||
-    (if whole { !captures.is_empty() } else { captures.length() != count }) ||
+    (!whole && captures.length() != @strategy.graph_captured_prefix(graph)) ||
     transport_bytes.length() != count ||
     transport_execution_bytes.length() != count {
     return Err(Unsupported)
@@ -133,43 +181,43 @@ fn prepare_installed_managed_capture_plan_owned(
     count {
     return Err(ForeignOriginal)
   }
-  for index, source in whole_sources {
-    guard source.serialization is None &&
-      @publication_host.client_direct_acquisition_occurrence_at(direct, index)
-      is Some((stage, input, _)) &&
-      @publication_host.client_source_acquisition_matches_program(
-        prepared,
-        stage,
-        input,
-        source.original,
-      ) &&
-      @row_source_host.row_input_acquisition_matches_source(
-        source.acquisition,
-        source.original,
-      ) else {
-      return Err(ForeignOriginal)
-    }
+  let physical_graph = match
+    installed_source_inputs_graph(graph, Some(direct), captures, whole_sources) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
-  let physical_graph = if whole {
-    match
-      @strategy.prepare_source_inputs_dag(
-        graph,
-        whole_sources.map(value => value.original),
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(Unsupported)
-    }
-  } else {
-    graph
-  }
-  for index, original in captures {
+  let mut query_index = 0
+  for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
       )
-      is Some((stage, input, task)) &&
-      task == index else {
+      is Some((stage, input, task)) else {
       return Err(ForeignOriginal)
     }
+    if !physical_graph.is_capture_task(task) {
+      guard whole_sources.get(index - query_index) is Some(source) &&
+        source.serialization is None &&
+        @publication_host.client_source_acquisition_matches_program(
+          prepared,
+          stage,
+          input,
+          source.original,
+        ) &&
+        @row_source_host.row_input_acquisition_matches_source(
+          source.acquisition,
+          source.original,
+        ) else {
+        return Err(ForeignOriginal)
+      }
+      continue
+    }
+    guard captures.get(query_index) is Some(original) &&
+      @publication_host.client_direct_acquisition_binding_at(direct, index)
+      is Some(@publication_host.CaptureTask(selected)) &&
+      selected == task else {
+      return Err(ForeignOriginal)
+    }
+    query_index += 1
     if !@publication_host.client_query_requirement_matches_original_query_time(
         prepared,
         stage,
@@ -195,6 +243,9 @@ fn prepare_installed_managed_capture_plan_owned(
     } else if original.acquisition is Some(_) || original.provider is Some(_) {
       return Err(ForeignOriginal)
     }
+  }
+  if query_index != captures.length() {
+    return Err(ForeignOriginal)
   }
   let sequences = match
     prepare_client_local_sequences_owned(
@@ -226,6 +277,7 @@ fn prepare_installed_managed_capture_plan_owned(
       runtime_admission~,
       physical_graph=Some(physical_graph),
       whole_capacities=whole_sources,
+      direct=Some(direct),
       compute_engine~,
     ) {
     Err(issue) => return Err(issue)
@@ -514,13 +566,64 @@ pub fn prepared_installed_managed_capture_requirements(
 }
 
 ///|
+/// Translate the original Read ordinal only at a packed capacity boundary.
+/// Homogeneous plans (including serialization) already have dense ordinals.
+fn installed_plan_source_index(
+  plan : ClientInstalledManagedCapturePlan,
+  occurrence : Int32,
+  query~ : Bool,
+) -> Int32? {
+  if plan.whole_sources.is_empty() || plan.captures.is_empty() {
+    return Some(occurrence)
+  }
+  guard plan.direct_occurrences is Some(direct) &&
+    @publication_host.client_direct_acquisition_occurrence_at(
+      direct, occurrence,
+    )
+    is Some((_, _, task)) &&
+    plan.graph.is_capture_task(task) == query else {
+    return None
+  }
+  let mut index = 0
+  for slot in 0..<occurrence {
+    guard @publication_host.client_direct_acquisition_occurrence_at(
+        direct, slot,
+      )
+      is Some((_, _, owner)) else {
+      return None
+    }
+    if plan.graph.is_capture_task(owner) == query {
+      index += 1
+    }
+  }
+  Some(index)
+}
+
+///|
+fn installed_plan_query_capacity(
+  plan : ClientInstalledManagedCapturePlan,
+  occurrence : Int32,
+) -> ClientInstalledCaptureCapacity? {
+  installed_plan_source_index(plan, occurrence, query=true).bind(index => {
+    plan.captures.get(index)
+  })
+}
+
+///|
+pub fn installed_plan_source_count(
+  plan : ClientInstalledManagedCapturePlan,
+) -> Int32 {
+  plan.captures.length() + plan.whole_sources.length()
+}
+
+///|
 /// The original Row acquisition, when this occurrence is a RowSource rather
 /// than Native capture. No declaration, query or read token is reconstructed.
 pub fn prepared_installed_managed_capture_acquisition(
   original : ClientInstalledManagedCapturePlan,
   occurrence : Int32,
 ) -> @row_source_host.RowAcquisition? {
-  match original.captures.get(occurrence) {
+  match installed_plan_query_capacity(original, occurrence) {
     Some(value) => value.acquisition
     None => None
   }
@@ -534,7 +637,9 @@ pub fn prepared_installed_managed_whole_source_capacity(
   original : ClientInstalledManagedCapturePlan,
   occurrence : Int32,
 ) -> ClientInstalledWholeSourceCapacity? {
-  original.whole_sources.get(occurrence)
+  installed_plan_source_index(original, occurrence, query=false).bind(index => {
+    original.whole_sources.get(index)
+  })
 }
 
 ///|
@@ -661,12 +766,7 @@ pub fn open_installed_managed_capture_host(
   }
   guard value.captured_preparation is Some(plan) &&
     plan.configuration is Some(_) &&
-    sources.length() ==
-    (if !plan.whole_sources.is_empty() {
-      plan.whole_sources.length()
-    } else {
-      plan.captures.length()
-    }) else {
+    sources.length() == plan.whole_sources.length() + plan.captures.length() else {
     raise Managed(ForeignOriginal)
   }
   // Bound the snapshot by the retained original occurrence inventory before
@@ -685,12 +785,25 @@ pub fn open_installed_managed_capture_host(
     (plan, ledger) => {
       let graph = plan.graph
       if !plan.whole_sources.is_empty() {
-        for index, source in plan.whole_sources {
-          if !@query.captured_source_matches_selected_acquisition(
-              captured[index],
-              source.original,
-            ) {
-            raise Managed(ForeignOriginal)
+        for index, input in captured {
+          if prepared_installed_managed_whole_source_capacity(plan, index)
+            is Some(source) {
+            if !@query.captured_source_matches_selected_acquisition(
+                input,
+                source.original,
+              ) {
+              raise Managed(ForeignOriginal)
+            }
+          } else {
+            guard installed_plan_query_capacity(plan, index) is Some(capacity) &&
+              @query.captured_source_matches_query(
+                input,
+                @planning.query_material_owner(
+                  @planning.query_requirement_material(capacity.requirement),
+                ),
+              ) else {
+              raise Managed(ForeignOriginal)
+            }
           }
         }
         @strategy.open_source_inputs_dag(graph, captured, ledger)
@@ -782,7 +895,7 @@ fn open_installed_managed_capture_host_owned(
   }
   let graph = plan.graph
   let first = if !plan.whole_sources.is_empty() {
-    plan.whole_sources.length()
+    plan.whole_sources.length() + plan.captures.length()
   } else {
     @strategy.graph_captured_prefix(graph)
   }
@@ -821,7 +934,7 @@ pub fn prepared_installed_catalog_query_capacity(
   plan : ClientInstalledManagedCapturePlan,
   occurrence : Int32,
 ) -> ClientInstalledCaptureCapacity? {
-  guard plan.captures.get(occurrence) is Some(capacity) &&
+  guard installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
     capacity.query_selected &&
     capacity.acquisition is None else {
     return None
@@ -837,7 +950,13 @@ fn complete_installed_pending_source_capture(
   occurrence : Int32,
   receipt : ClientInstalledPendingCapture,
 ) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
-  guard owner.captured_preparation is Some(plan) else {
+  guard owner.captured_preparation is Some(plan) &&
+    plan.direct_occurrences is Some(direct) &&
+    @publication_host.client_direct_acquisition_occurrence_at(
+      direct, occurrence,
+    )
+    is Some((_, _, selected)) &&
+    task == selected else {
     return Err(PendingCapturePlan)
   }
   let capture = match receipt {
@@ -864,7 +983,7 @@ fn complete_installed_pending_source_capture(
     read.run is Some(original) else {
     return Err(PendingCaptureRead)
   }
-  let received = if plan.whole_sources.is_empty() {
+  let received = if plan.graph.is_capture_task(task) {
     guard @row_source_host.check_row_query_capture_run(capture, original) else {
       return Err(PendingCaptureRead)
     }
@@ -919,7 +1038,8 @@ pub fn complete_installed_whole_source_input(
   guard owner.captured_preparation is Some(plan) &&
     owner.source_free_captured is Some(original) &&
     physical_equal(original, run) &&
-    plan.whole_sources.get(occurrence) is Some(input) &&
+    prepared_installed_managed_whole_source_capacity(plan, occurrence)
+    is Some(input) &&
     @query.captured_source_matches_selected_acquisition(source, input.original) else {
     raise Run(ForeignCapture)
   }
@@ -1048,7 +1168,7 @@ pub fn begin_installed_managed_capture_read(
   occurrence : Int32,
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   guard value.captured_preparation is Some(plan) &&
-    plan.captures.get(occurrence) is Some(capacity) &&
+    installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
     capacity.original_input &&
     capacity.acquisition is Some(acquisition) else {
     return Err(Unsupported)

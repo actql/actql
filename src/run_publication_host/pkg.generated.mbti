@@ -845,6 +845,8 @@ pub fn client_default_operator_host_fields(@decode_core.Cursor) -> Result[@decod
 
 pub fn client_delivery_attempt_lookup_wire(@run_publication.PublicationContract, @run_publication.PublicationContract?, @run_publication.PublicationContract?) -> String?
 
+pub fn client_direct_acquisition_binding_at(ClientDirectAcquisitionOccurrences, Int32) -> ClientDirectAcquisitionBinding?
+
 pub fn client_direct_acquisition_occurrence_at(ClientDirectAcquisitionOccurrences, Int32) -> (Int32, Int32, Int32)?
 
 pub fn client_direct_acquisition_occurrence_count(ClientDirectAcquisitionOccurrences) -> Int32
@@ -3089,6 +3091,8 @@ pub fn issue_client_captured_content(ClientCapturedContent, @value_admission.Ref
 
 pub fn issue_client_compiled_captured_invocation(ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], ClientKeyedLookupObservation?, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
+pub fn issue_client_compiled_direct_sources_invocation(ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
+
 pub fn issue_client_compiled_keyed_task_invocation(ClientCompiledRun, @run_publication.PublicationContract, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, String, String, ClientKeyedLookupObservation, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_local_values_invocation(ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
@@ -3106,8 +3110,6 @@ pub fn issue_client_compiled_task_invocation(ClientCompiledRun, @run_publication
 pub fn issue_client_compiled_values_invocation(ClientCompiledRun, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_compiled_whole_source_invocation(ClientCompiledRun, @run_publication.PublicationContract, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @sourceview_resolution.SourceAcquisition, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
-
-pub fn issue_client_compiled_whole_sources_invocation(ClientCompiledRun, @run_publication.PublicationContract, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@sourceview_resolution.SourceAcquisition], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
 pub fn issue_client_effect_acquired_evidence(PreparedClientEffectComputation, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, @run_publication.PublicationContract, Int32, Int32, Int32, unit? : Int32, publication_retention? : @run_publication.PublicationContract?) -> Result[ClientEffectAcquiredEvidence, ClientEffectAcquiredEvidenceIssue]
 
@@ -5431,6 +5433,12 @@ pub(all) struct ClientDebugTaskPark {
   control_revision : Int32
   committed_generation : Int32
   next_step_id : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientDirectAcquisitionBinding {
+  CaptureTask(Int32)
+  SupplyPort(Int32, Int32)
 }
 
 pub(all) enum ClientDirectAcquisitionOccurrenceIssue {

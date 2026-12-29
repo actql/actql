@@ -251,10 +251,24 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
   let returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ] = []
+  let whole_file = (input : NativeRelationFileWholeSource) => {
+    input.authority is Some(authority) &&
+    (
+      authority.file_locator is Some(_) ||
+      (
+        project_file_site is Some(original) &&
+        input.read is Some(read) &&
+        physical_equal(read, original.read)
+      )
+    )
+  }
   let pure_file = model_graphs is None &&
     (match access.source {
       ManagedRelationFiles(_, inputs) =>
         inputs.all(input => {
+          if input.input is SupplyRows(source) {
+            return whole_file(source)
+          }
           input.input is ReadRows({ authority, site, keyed: None, .. }) &&
           (
             authority.file_locator is Some(_) ||
@@ -264,18 +278,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             )
           )
         })
-      ManagedWholeRelationFiles(_, inputs) =>
-        inputs.all(input => {
-          input.authority is Some(authority) &&
-          (
-            authority.file_locator is Some(_) ||
-            (
-              project_file_site is Some(original) &&
-              input.read is Some(read) &&
-              physical_equal(read, original.read)
-            )
-          )
-        })
+      ManagedWholeRelationFiles(_, inputs) => inputs.all(whole_file)
       _ => false
     })
   let failed_start = (
@@ -390,6 +393,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       ManagedRelationFiles(_, inputs) =>
         match inputs[index].input {
           ReadRows(row) => (row.site.read)(requested(row.source_ref, current))
+          SupplyRows(input) => {
+            guard input.read is Some(read) else { return Err(@local.Fenced) }
+            read(requested(input.source_ref, current))
+          }
           BorrowInput(input) => {
             guard borrowed_reads is Some(received) && received[index] is None else {
               return Err(@local.Fenced)

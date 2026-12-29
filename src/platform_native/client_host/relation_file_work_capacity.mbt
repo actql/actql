@@ -254,7 +254,13 @@ pub fn native_relation_files_work_control_capacity(
   graph : @strategy.CheckedDAG,
 ) -> @execution.ExecutionCapacity? {
   let count = sources.length()
-  if count <= 0 || count != @strategy.graph_captured_prefix(graph) {
+  let supplied = sources
+    .iter()
+    .filter(source => source.input is SupplyRows(_))
+    .count()
+  if count <= 0 ||
+    count - supplied != graph.capture_count() ||
+    supplied > graph.supplied_slots_count() {
     return None
   }
   let borrowed_count = sources

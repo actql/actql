@@ -151,7 +151,7 @@ pub fn prepare_source_acquisition_task_projection(CheckedDAG, Int32) -> Result[C
 
 pub fn prepare_source_input_dag(CheckedDAG, @sourceview_resolution.SourceAcquisition) -> Result[CheckedDAG, GraphIssue]
 
-pub fn prepare_source_inputs_dag(CheckedDAG, Array[@sourceview_resolution.SourceAcquisition]) -> Result[CheckedDAG, GraphIssue]
+pub fn prepare_source_inputs_dag(CheckedDAG, Array[@sourceview_resolution.SourceAcquisition], captures? : Array[(@sourceview_resolution.QueryAcquisition, Int32)]) -> Result[CheckedDAG, GraphIssue]
 
 pub fn retained_task_projection_consumer(RetainedTaskProjection) -> Int32
 
@@ -187,6 +187,7 @@ pub fn visit_graph_task_units(CheckedDAG, (Int32, Int32) -> Unit) -> Unit
 
 // Types and methods
 type CheckedDAG
+pub fn CheckedDAG::capture_count(Self) -> Int32
 pub fn CheckedDAG::captured_prefix_value(Self) -> Int32
 pub fn CheckedDAG::control_at(Self, Int32) -> ControlEdge?
 pub fn CheckedDAG::control_count(Self) -> Int32
@@ -197,6 +198,7 @@ pub fn CheckedDAG::data_iter(Self) -> Iter[DataEdge]
 pub fn CheckedDAG::input_counts_at(Self, Int32) -> Int32?
 pub fn CheckedDAG::input_counts_count(Self) -> Int32
 pub fn CheckedDAG::input_counts_iter(Self) -> Iter[Int32]
+pub fn CheckedDAG::is_capture_task(Self, Int32) -> Bool
 pub fn CheckedDAG::numeric_count(Self) -> Int32
 pub fn CheckedDAG::numeric_iter_at(Self, Int32) -> Iter[TaskNumericObservation]?
 pub fn CheckedDAG::operations_count(Self) -> Int32

@@ -459,8 +459,7 @@ fn borrow_captured_any_result_output_in_admission(
   if task < 0 || task >= run.outputs.length() {
     return Err(ForeignCandidate)
   }
-  if task < run.graph.captured_prefix_value() &&
-    run.sources[task] is Some(source) {
+  if run.graph.is_capture_task(task) && run.sources[task] is Some(source) {
     if max_pins <= 0 || !run.lifetimes[task].live {
       return Err(NotReady)
     }
@@ -476,7 +475,7 @@ fn borrow_captured_any_result_output_in_admission(
   // A restored Transfer root has an admitted materialized completion rather
   // than a live acquisition handle. Borrow its exact checked occurrence via
   // the existing cell owner; never reopen the original Source to obtain a pin.
-  if task < run.graph.captured_prefix_value() && run.outputs[task] is None {
+  if run.graph.is_capture_task(task) && run.outputs[task] is None {
     return Err(ForeignCandidate)
   }
   match run.outputs[task] {

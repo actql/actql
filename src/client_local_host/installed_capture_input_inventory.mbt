@@ -130,24 +130,22 @@ pub(all) struct ClientInstalledProviderCaptureQuote {
 
 ///|
 /// Assemble the selected provider quotes in checked occurrence order. The
-/// captured Plan must use one acquisition form throughout its input prefix.
+/// transport and execution vectors retain the original occurrence numbers.
 pub fn assemble_installed_capture_inventory(
   count : Int32,
   quote : (Int32) -> ClientInstalledProviderCaptureQuote?,
 ) -> Result[ClientInstalledCaptureInventory, ClientInstalledManagedRunIssue] {
-  guard count > 0 && quote(0) is Some(first) else { return Err(Unsupported) }
-  let sources : ClientInstalledCapturePlanSources = match first.capture {
-    Query(value) => CaptureQueries([value])
-    Whole(value) => CaptureWholeInputs([value])
+  if count <= 0 {
+    return Err(Unsupported)
   }
-  let transfer = [first.transfer_bytes]
-  let execution = [first.execution_bytes]
-  for index in 1..<count {
+  let sources : ClientInstalledCapturePlanSources = { queries: [], whole: [], }
+  let transfer = []
+  let execution = []
+  for index in 0..<count {
     guard quote(index) is Some(value) else { return Err(Unsupported) }
-    match (sources, value.capture) {
-      (CaptureQueries(items), Query(capacity)) => items.push(capacity)
-      (CaptureWholeInputs(items), Whole(capacity)) => items.push(capacity)
-      _ => return Err(Unsupported)
+    match value.capture {
+      Query(capacity) => sources.queries.push(capacity)
+      Whole(capacity) => sources.whole.push(capacity)
     }
     transfer.push(value.transfer_bytes)
     execution.push(value.execution_bytes)

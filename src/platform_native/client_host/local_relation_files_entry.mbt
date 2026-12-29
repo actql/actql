@@ -8,6 +8,7 @@ pub struct NativeRelationFileQuerySource {
 ///|
 priv enum NativeQueryInput {
   ReadRows(NativePreparedRow)
+  SupplyRows(NativeRelationFileWholeSource)
   BorrowInput(NativeBorrowedQuery)
 }
 
@@ -414,12 +415,23 @@ fn managed_relation_file_sources_match(
   guard @local.installed_managed_capture_plan(managed, prepared, request)
     is Ok(plan) &&
     !sources.is_empty() &&
-    sources.length() ==
-    @strategy.graph_captured_prefix(@host.prepared_client_graph(prepared)) else {
+    sources.length() == @local.installed_plan_source_count(plan) else {
     return false
   }
   for index in 0..<sources.length() {
     match sources[index].input {
+      SupplyRows(input) => {
+        guard @local.prepared_installed_managed_whole_source_capacity(
+            plan, index,
+          )
+          is Some(stored) &&
+          physical_equal(stored, input.capacity) &&
+          input.matches_original(
+            @local.installed_whole_source_acquisition(stored),
+          ) else {
+          return false
+        }
+      }
       BorrowInput(original) => {
         guard @local.prepared_installed_catalog_query_capacity(plan, index)
           is Some(capacity) &&
@@ -536,10 +548,11 @@ fn NativeLocalHostConnection::prepare_original_managed_file_work_entry(
   let (admission, capacity) = match inputs {
     Query(sources) => {
       guard admission is Some(admission) &&
-        native_relation_files_work_control_capacity(
-          sources,
-          @host.prepared_client_graph(prepared),
+        @local.installed_managed_file_work_graph(
+          managed, prepared, request, compiled, definition,
         )
+        is Some(graph) &&
+        native_relation_files_work_control_capacity(sources, graph)
         is Some(capacity) else {
         return Some(Err(relation_file_work_failure(FileWorkControlQuote)))
       }

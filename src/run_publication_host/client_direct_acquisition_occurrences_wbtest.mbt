@@ -78,6 +78,10 @@ test "Direct occurrence selection preserves Effect ownership without granting Pu
   let selected = select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
+  assert_eq(
+    client_direct_acquisition_binding_at(selected, 0),
+    Some(CaptureTask(0)),
+  )
   assert_eq(client_direct_acquisition_occurrence_count(selected), 1)
   assert_eq(
     client_direct_acquisition_occurrence_at(selected, 0),
@@ -121,6 +125,10 @@ test "Direct occurrence selection retains unfiltered Input without manufacturing
   assert_eq(
     client_direct_acquisition_occurrence_at(selected, 0),
     Some((0, 0, 0)),
+  )
+  assert_eq(
+    client_direct_acquisition_binding_at(selected, 0),
+    Some(SupplyPort(0, 0)),
   )
   let original = prepare_client_source_acquisition(prepared, 0, 0).unwrap()
   assert_eq(@acquisition.source_acquisition_input(original), @pipeline.Input(0))
@@ -168,7 +176,7 @@ test "Direct occurrence mapping rejects foreign checked owner and wrong checked 
       selected.checks[1],
       Ref(1000000),
     ).unwrap(),
-    (1, 0, 1, false),
+    CaptureTask(1),
   )
   assert_eq(
     client_direct_acquisition_occurrence_coordinate(
@@ -176,7 +184,7 @@ test "Direct occurrence mapping rejects foreign checked owner and wrong checked 
       selected.checks[0],
       Ref(1000000),
     ).unwrap(),
-    (0, 0, 0, false),
+    CaptureTask(0),
   )
 }
 
@@ -254,4 +262,69 @@ test "preconsumer Direct coverage keeps original joined inputs while later keyed
     prepared_client_composed_infer_occurrences(prepared).unwrap().length(),
     2,
   )
+}
+
+///|
+test "Direct input routes keep each receiving port distinct from query completion in either order" {
+  let filter =
+    #|{"as":"filtered","filter":"id >= 0"},
+  let parts = multi_source_program.split(filter).to_array()
+  assert_eq(parts.length(), 3)
+  for query in 0..<2 {
+    let document = parts[0].to_owned() +
+      (if query == 0 { filter } else { "" }) +
+      parts[1].to_owned() +
+      (if query == 1 { filter } else { "" }) +
+      parts[2].to_owned()
+    let prepared = multi_source_prepared(document)
+    let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+    assert_eq(client_direct_acquisition_occurrence_count(direct), 2)
+    let whole = 1 - query
+    let port = prepare_client_source_acquisition(prepared, whole, 0).unwrap()
+    let capture = prepare_client_query_acquisition(prepared, query, 0).unwrap()
+    let graph = @strategy.prepare_source_inputs_dag(prepared.graph, [port], captures=[
+      (capture, query),
+    ]).unwrap()
+    assert_true(@strategy.graph_ordered_inputs_complete(graph))
+    assert_true(
+      @strategy.source_inputs_dag_matches_original(graph, prepared.graph),
+    )
+    assert_true(graph.is_capture_task(query))
+    assert_false(graph.is_capture_task(whole))
+    assert_eq(@strategy.graph_captured_prefix(graph), whole)
+    assert_true(
+      @strategy.prepare_source_inputs_dag(prepared.graph, [port]) is Err(_),
+    )
+    assert_true(
+      @strategy.prepare_source_inputs_dag(prepared.graph, [port], captures=[
+        (capture, whole),
+      ])
+      is Err(_),
+    )
+    let other = multi_source_prepared(document)
+    assert_true(
+      @strategy.prepare_source_inputs_dag(
+        other.graph,
+        [prepare_client_source_acquisition(other, whole, 0).unwrap()],
+        captures=[(capture, query)],
+      )
+      is Err(_),
+    )
+    assert_eq(
+      client_direct_acquisition_occurrence_at(direct, whole),
+      Some((whole, 0, whole)),
+    )
+    assert_eq(
+      client_direct_acquisition_occurrence_at(direct, query),
+      Some((query, 0, query)),
+    )
+    assert_eq(
+      client_direct_acquisition_binding_at(direct, query),
+      Some(CaptureTask(query)),
+    )
+    assert_eq(
+      client_direct_acquisition_binding_at(direct, whole),
+      Some(SupplyPort(whole, 0)),
+    )
+  }
 }

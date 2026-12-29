@@ -272,7 +272,7 @@ fn client_direct_source_input_coverage(
   original &&
   count > 0 &&
   client_direct_acquisition_occurrence_count(occurrences) == count &&
-  occurrences.coordinates.length() == count
+  occurrences.bindings.length() == count
 }
 
 ///|
@@ -319,7 +319,7 @@ fn prepare_client_direct_source_inputs(
     let input = inputs[index]
     guard client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((stage, ordinal, task)) &&
-      (if preconsumer && original is WholeSourceOriginal(_) {
+      (if original is WholeSourceOriginal(_) {
         client_task_source_owner_matches(prepared, capture, task)
       } else {
         prepared_client_captured_task_source_matches(prepared, capture, task)

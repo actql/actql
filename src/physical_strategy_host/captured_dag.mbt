@@ -261,7 +261,8 @@ pub fn open_source_inputs_dag(
       complete_captured_source_input(run, task, source).map(_ => run)
     })
   }
-  let (reads, _) = match source_inputs_original_reads(graph, sources) {
+  let (reads, _, captures) = match
+    source_inputs_original_reads(graph, sources) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -282,7 +283,7 @@ pub fn open_source_inputs_dag(
   }
   open_checked_dag(
     graph,
-    [],
+    captures,
     ledger,
     [],
     supplied_reads=reads,
@@ -299,13 +300,19 @@ pub fn open_pending_source_inputs_dag(
   graph : CheckedDAG,
   ledger : @resources.Ledger,
 ) -> Result[CapturedDAG, RunIssue] {
-  if graph.captured_prefix_value() != 0 ||
-    graph.source_free_root_value() ||
+  if graph.source_free_root_value() ||
     graph.supplied_slots_count() == 0 ||
     graph_program_has_effects(graph) {
     return Err(UnsupportedGraph)
   }
-  open_checked_dag(graph, [], ledger, [], pending_source_inputs=true)
+  open_checked_dag(
+    graph,
+    [],
+    ledger,
+    [],
+    pending_source_inputs=true,
+    pending_acquisitions=graph.capture_count() > 0,
+  )
 }
 
 ///|
@@ -515,7 +522,7 @@ pub fn source_input_dag_matches_read_at(
   task : Int32,
 ) -> Bool {
   !run.stopped &&
-  run.graph.captured_prefix_value() == 0 &&
+  !run.graph.is_capture_task(task) &&
   !run.graph.source_free_root_value() &&
   run.supplied_reads
   .get(task)
@@ -542,7 +549,7 @@ pub fn source_input_dag_retains_completed_read_at(
   task : Int32,
 ) -> Bool {
   guard !run.stopped &&
-    run.graph.captured_prefix_value() == 0 &&
+    !run.graph.is_capture_task(task) &&
     !run.graph.source_free_root_value() &&
     task >= 0 &&
     task < run.done.length() &&
@@ -993,8 +1000,9 @@ fn open_checked_dag(
   }
   let first_task = graph.captured_prefix_value()
   let initial_sources = captures.length() + completed.length()
-  if initial_sources > first_task ||
-    (!pending_acquisitions && initial_sources != first_task) {
+  let required = graph.capture_count()
+  if initial_sources > required ||
+    (!pending_acquisitions && initial_sources != required) {
     return Err(ForeignCapture)
   }
   let sources : Array[@query.CapturedInputSource?] = Array::make(count, None)
@@ -1064,6 +1072,7 @@ fn open_checked_dag(
     Some((task, step, output)) => {
       guard task >= first_task &&
         task < count &&
+        !graph.is_capture_task(task) &&
         graph_keyed_model_plan_inputs_complete(graph, task, step) &&
         graph.targets_at(task).unwrap() is Some(target) &&
         @execution.completed_output_matches_port(
@@ -1089,6 +1098,7 @@ fn open_checked_dag(
   for (task, step, output) in retained_models {
     guard task >= first_task &&
       task < count &&
+      !graph.is_capture_task(task) &&
       outputs[task] is None &&
       graph.targets_at(task).unwrap() is Some(target) &&
       @execution.completed_output_matches_port(
@@ -1108,6 +1118,7 @@ fn open_checked_dag(
   for (task, output) in retained_source_tasks {
     guard task >= first_task &&
       task < count &&
+      !graph.is_capture_task(task) &&
       outputs[task] is None &&
       graph.targets_at(task).unwrap() is Some(target) &&
       @execution.completed_output_matches_port(
@@ -1181,6 +1192,9 @@ fn open_checked_dag(
     read_inputs[task][port] = Some(read)
   }
   for index in first_task..<count {
+    if graph.is_capture_task(index) {
+      continue
+    }
     let prepared = @lower.bound_preparation(graph.owners_at(index).unwrap())
     let pipeline = @lower.pipeline(prepared)
     if @pipeline.step_count(pipeline) == 0 {
@@ -1380,7 +1394,7 @@ fn open_checked_dag(
   // task still selects the final step; a segmented Carrier task retains its
   // original intermediate coordinate instead of relabeling it as final.
   for edge in graph.data_iter() {
-    if edge.producer >= graph.captured_prefix_value() &&
+    if !graph.is_capture_task(edge.producer) &&
       graph.targets_at(edge.producer).bind(value => value) != Some(edge.target) {
       return Err(UnsupportedGraph)
     }
@@ -1404,8 +1418,9 @@ fn open_checked_dag(
     }
   }
   let resources : Array[TaskRetention?] = Array::make(count, None)
-  for task in 0..<first_task {
-    if sources[task] is Some(_) || outputs[task] is Some(_) {
+  for task in 0..<count {
+    if graph.is_capture_task(task) &&
+      (sources[task] is Some(_) || outputs[task] is Some(_)) {
       resources[task] = Some(empty_captured_source_retention())
     }
   }
@@ -1422,7 +1437,7 @@ fn open_checked_dag(
     ledger,
     outputs,
     done: Array::makei(count, task => {
-      (task < first_task && resources[task] is Some(_)) ||
+      (graph.is_capture_task(task) && resources[task] is Some(_)) ||
       retained_task == Some(task) ||
       retained_tasks.contains(task)
     }),
@@ -1438,7 +1453,7 @@ fn open_checked_dag(
     analytic_envelopes,
     inputs: Array::makei(count, task => {
       Array::make(
-        if task < graph.captured_prefix_value() {
+        if graph.is_capture_task(task) {
           0
         } else {
           graph.input_counts_at(task).unwrap()
@@ -1507,7 +1522,7 @@ fn captured_source_matches_checked_slot(
   source : @query.CapturedInputSource,
 ) -> Bool {
   task >= 0 &&
-  task < graph.captured_prefix_value() &&
+  graph.is_capture_task(task) &&
   @query.captured_source_matches(
     source,
     @checked.source_identity(graph.program_value()),
@@ -1641,9 +1656,7 @@ pub fn select_captured_managed_registration(
 pub fn graph_requires_acquisition_result_publication(
   graph : CheckedDAG,
 ) -> Bool {
-  graph
-  .results_iter()
-  .any(result => result.task < graph.captured_prefix_value())
+  graph.results_iter().any(result => graph.is_capture_task(result.task))
 }
 
 ///|
@@ -1856,7 +1869,7 @@ pub fn captured_execution_input_statistics(
   run : CapturedDAG,
   task : Int32,
 ) -> CapturedExecutionRootStatistics? {
-  if run.stopped || task < 0 || task >= captured_compute_first_task(run) {
+  if run.stopped || task < 0 || !run.graph.is_capture_task(task) {
     return None
   }
   if run.imported_input_statistics.get(task).bind(value => value)
@@ -2008,7 +2021,7 @@ pub fn captured_task_input(
   guard selected is Some(edge) else { return Err(NotReady) }
   let receiver = run.graph.owners_at(task).unwrap()
   let receiver_input = edge.source_input.unwrap_or(edge.input)
-  let bound = if edge.producer < run.graph.captured_prefix_value() &&
+  let bound = if run.graph.is_capture_task(edge.producer) &&
     run.sources[edge.producer] is Some(source) {
     let binding = match (edge.operation_input, edge.source_input) {
       (Some((step, operation_input)), None) =>
@@ -2176,7 +2189,7 @@ pub fn[T] captured_managed_task_input(
     }
   }
   guard selected is Some(edge) &&
-    edge.producer >= run.graph.captured_prefix_value() &&
+    !run.graph.is_capture_task(edge.producer) &&
     captured_managed_task_output_matches(
       run,
       edge.producer,
@@ -2268,7 +2281,7 @@ pub fn captured_carrier_managed_task_input(
     }
   }
   guard selected is Some(edge) &&
-    edge.producer >= run.graph.captured_prefix_value() &&
+    !run.graph.is_capture_task(edge.producer) &&
     captured_carrier_managed_task_output_matches(
       run,
       edge.producer,
@@ -2518,7 +2531,8 @@ pub fn[T] close_consumed_captured_local_producer(
   producer : Int32,
   output : @execution.ManagedCompletedOutput[T],
 ) -> Bool {
-  guard producer >= run.graph.captured_prefix_value() &&
+  guard producer >= 0 &&
+    !run.graph.is_capture_task(producer) &&
     producer < run.done.length() &&
     captured_managed_producer_releasable(run, producer) &&
     managed_task_output_reference(run, producer) is Some(reference) &&
@@ -2537,7 +2551,8 @@ pub fn captured_local_carrier_release_ready(
   run : CapturedDAG,
   producer : Int32,
 ) -> Bool {
-  producer >= run.graph.captured_prefix_value() &&
+  producer >= 0 &&
+  !run.graph.is_capture_task(producer) &&
   producer < run.done.length() &&
   carrier_managed_task_output_reference(run, producer) is Some(_) &&
   captured_managed_producer_releasable(run, producer) &&
@@ -2951,7 +2966,8 @@ fn captured_mixed_managed_inputs_match(
   task : Int32,
   inputs : Array[@execution.ManagedInputBinding],
 ) -> Bool {
-  if task < captured_compute_first_task(run) ||
+  if task < 0 ||
+    run.graph.is_capture_task(task) ||
     task >= run.inputs.length() ||
     inputs.length() != run.inputs[task].length() {
     return false
@@ -3181,7 +3197,7 @@ pub fn captured_task_source_original_matches(
   source : @query.CapturedInputSource,
 ) -> Bool {
   task >= 0 &&
-  task < run.graph.captured_prefix_value() &&
+  run.graph.is_capture_task(task) &&
   run.lifetimes[task].live &&
   run.original_sources[task] is Some(expected) &&
   physical_equal(expected, source)
@@ -3248,15 +3264,31 @@ fn source_inputs_original_reads(
   (
     Array[(Int32, Int32, @execution.SuppliedRelationRead)],
     Array[(Int32, Int32)],
+    Array[(Int32, @query.CapturedInputSource)],
   ),
   RunIssue,
 ] {
-  if graph.captured_prefix_value() != 0 || graph.source_free_root_value() {
+  if graph.source_free_root_value() || graph.supplied_slots_count() == 0 {
     return Err(ForeignCapture)
   }
   let reads = []
   let seen : Array[(Int32, Int32)] = []
+  let captures = []
+  let mut next = 0
+  // The checked Direct inventory is in task order. A Query must match the
+  // next original capture owner; a Whole must bind its own receiving port.
+  let required = graph.capture_count()
   for source in sources {
+    if captures.length() < required {
+      while next < graph_task_count(graph) && !graph.is_capture_task(next) {
+        next += 1
+      }
+      if captured_source_matches_checked_slot(graph, next, source) {
+        captures.push((next, source))
+        next += 1
+        continue
+      }
+    }
     guard source_input_original_read(graph, source) is Some((slot, read)) &&
       !seen.contains((slot.consumer, slot.input)) else {
       return Err(ForeignCapture)
@@ -3264,7 +3296,8 @@ fn source_inputs_original_reads(
     seen.push((slot.consumer, slot.input))
     reads.push((slot.consumer, slot.input, read))
   }
-  Ok((reads, seen))
+  guard captures.length() == required else { return Err(ForeignCapture) }
+  Ok((reads, seen, captures))
 }
 
 ///|
@@ -3334,7 +3367,8 @@ pub fn open_source_inputs_effect_run_dag(
       return Err(ForeignCapture)
     }
   }
-  let (reads, seen) = match source_inputs_original_reads(graph, sources) {
+  let (reads, seen, captures) = match
+    source_inputs_original_reads(graph, sources) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -3400,7 +3434,7 @@ pub fn open_source_inputs_effect_run_dag(
   let captured = match
     open_checked_dag(
       graph,
-      [],
+      captures,
       ledger,
       [],
       supplied_reads=reads,

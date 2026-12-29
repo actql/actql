@@ -113,7 +113,9 @@ pub fn[I] prepare_request_file_source_inputs(
         reserve_request_selected_whole_source_inputs(owner, input, sources) catch {
           issue => return Err(FileWholeConstruction(issue))
         }
-        if sources is [source] &&
+        if @publication_host.client_direct_acquisition_occurrence_count(direct) ==
+          1 &&
+          sources is [source] &&
           @environment.source_request_file_listing(
             @sourceviews.selected_contract(
               @sourceviews.mode_input(
@@ -126,7 +128,7 @@ pub fn[I] prepare_request_file_source_inputs(
         }
         return Ok(WholeSourceInputs(direct, sources))
       }
-      // The selector requires at least one original and refuses mixed routes.
+      // Every supplied port is already funded above.
       // No Whole Source original here therefore means every route was Query.
       guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
         return Err(FileSourceSelection(Preparation(ForeignOriginal)))
@@ -1009,7 +1011,7 @@ pub fn[I] prepare_request_native_file_source_inputs(
           ),
         )
       }
-      // The selector requires at least one original and refuses mixed routes.
+      // Every supplied port is already funded above.
       // No Whole Source original here therefore means every route was Query.
       guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
         return Err(NativeFileSourceSelection(Preparation(ForeignOriginal)))

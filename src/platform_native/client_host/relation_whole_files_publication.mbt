@@ -40,6 +40,61 @@ priv struct NativeRelationFileWholeEvidence {
 }
 
 ///|
+fn NativeClientRelationFileWork::whole_input_identity(
+  self : Self,
+  input : @execution_query.CapturedInputSource,
+  metadata : Int64,
+  acquisition : @rows.RowInputAcquisition,
+  original : @sourceviews.SourceAcquisition,
+  task : Int32,
+  dependency_limit : Int32,
+) -> Result[
+  (
+    @execution_query.CapturedSourceRelationIdentity,
+    @publication.RunEvidenceValue,
+  ),
+  NativeClientSourceWorkIssue,
+] {
+  let bounds = @rows.row_input_acquisition_limits(acquisition)
+  let values = bounds.retention
+  let wire = bounds.wire
+  let identity = match
+    self.scan_file_identity(
+      input,
+      metadata,
+      bounds.max_rows,
+      values,
+      wire,
+      wire,
+      {
+        max_fields: wire.max_columns,
+        max_bytes: wire.max_bytes,
+        max_nodes: wire.max_nodes,
+        max_depth: wire.max_depth,
+      },
+      dependency_limit,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+
+  let logical = match
+    @host.issue_selected_source_logical(
+      self.run
+      .map(@strategy.captured_dag_graph)
+      .unwrap_or(@host.prepared_client_graph(self.prepared)),
+      input,
+      identity,
+      original,
+      task~,
+    ) {
+    Err(issue) => return Err(InputLogical(issue))
+    Ok(value) => value
+  }
+  Ok((identity, logical))
+}
+
+///|
 // Exact complete-input originals for EVERY capture, never Query substitutes.
 // One synchronous identity scan is retained before each fallible advance;
 // already-completed evidence coexists in the same quoted metadata frontier.
@@ -192,51 +247,28 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     let original = @local.installed_whole_source_original(
       sources[index].capacity,
     )
-    let bounds = @rows.row_input_acquisition_limits(acquisition)
-    let values = bounds.retention
-    let wire = bounds.wire
-    let identity = match
-      self.scan_file_identity(
-        input,
-        metadata,
-        bounds.max_rows,
-        values,
-        wire,
-        wire,
-        {
-          max_fields: wire.max_columns,
-          max_bytes: wire.max_bytes,
-          max_nodes: wire.max_nodes,
-          max_depth: wire.max_depth,
-        },
-        if !model_source_binding {
-          0
-        } else {
-          @local.installed_whole_source_dependency_body_limit(
-            sources[index].capacity,
-          )
-        },
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
-    }
     let task = match
       native_whole_source_publication_task(self.prepared, original) {
       None => return Err(InputLogical(@host.ForeignPrepared))
       Some(value) => value
     }
-    let logical = match
-      @host.issue_selected_source_logical(
-        self.run
-        .map(@strategy.captured_dag_graph)
-        .unwrap_or(@host.prepared_client_graph(self.prepared)),
+    let (identity, logical) = match
+      self.whole_input_identity(
         input,
-        identity,
+        metadata,
+        acquisition,
         original,
-        task~,
+        task,
+        if model_source_binding {
+          @local.installed_whole_source_dependency_body_limit(
+            sources[index].capacity,
+          )
+        } else {
+          0
+        },
       ) {
-      Err(issue) => return Err(InputLogical(issue))
       Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     let evidence = match (captured, self.source) {
       (Some(captured), _) => {

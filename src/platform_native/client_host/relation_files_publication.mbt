@@ -93,7 +93,6 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
   guard self.run is Some(run) &&
     count > 0 &&
     count <= 1073741822 &&
-    count == @strategy.graph_captured_prefix(@strategy.captured_dag_graph(run)) &&
     self.capture_times is Some((started, completed)) &&
     self.identity_scan is None &&
     @local.installed_managed_capture_plan(
@@ -102,6 +101,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       self.start.request(),
     )
     is Ok(plan) &&
+    count == @local.installed_plan_source_count(plan) &&
     @local.installed_managed_publication_limits(
       owner,
       self.prepared,
@@ -170,6 +170,47 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
       Err(issue) => return Err(issue)
       Ok(value) => value
     }
+    guard @local.installed_managed_source_occurrence(
+        owner,
+        self.prepared,
+        self.start.request(),
+        index,
+      )
+      is Ok((_, _, task)) else {
+      return Err(Configuration)
+    }
+    if @local.prepared_installed_managed_whole_source_capacity(plan, index)
+      is Some(capacity) {
+      guard captured is RowCapture(row) else { return Err(Configuration) }
+      let acquisition = @local.installed_whole_source_acquisition(capacity)
+      let original = @local.installed_whole_source_original(capacity)
+      let (identity, logical) = match
+        self.whole_input_identity(
+          input, metadata, acquisition, original, task, 0,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(pair) => pair
+      }
+      let facts = @rows.row_input_acquisition_facts(acquisition)
+      let evidence = match
+        @rows.issue_row_input_source_evidence(
+          acquisition,
+          row,
+          identity,
+          logical,
+          scope,
+          facts.source_data_policy_cid,
+          completed,
+        ) {
+        Err(issue) => return Err(SourceEvidence(issue))
+        Ok(value) => value
+      }
+      captures.push(input)
+      identities.push(identity)
+      evidences.push(evidence)
+      logicals.push(logical)
+      continue
+    }
     let (requirement, bounds, evidence_for) = match captured {
       RowCapture(row) => {
         guard @local.prepared_installed_managed_capture_acquisition(plan, index)
@@ -236,7 +277,7 @@ fn NativeClientRelationFileWork::managed_query_publication_invocation(
     let (logical, evidence) = match
       issue_original_query_capture_evidence(
         @strategy.captured_dag_graph(run),
-        index,
+        task,
         requirement,
         input,
         identity,

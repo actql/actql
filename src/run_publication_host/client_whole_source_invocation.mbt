@@ -20,12 +20,12 @@ pub fn issue_client_compiled_whole_source_invocation(
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
 ] {
-  issue_client_compiled_whole_sources_invocation(
+  issue_client_compiled_direct_sources_invocation(
     run,
     definition,
     [capture],
     [identity],
-    [acquisition],
+    [WholeSourceOriginal(acquisition)],
     [source],
     [input],
     authority_scope_cid,
@@ -43,12 +43,12 @@ pub fn issue_client_compiled_whole_source_invocation(
 ///|
 /// The same original full-input capture supplies the ordinary Source
 /// observation. It is never cast to a Query requirement or emitted/readmitted.
-pub fn issue_client_compiled_whole_sources_invocation(
+pub fn issue_client_compiled_direct_sources_invocation(
   run : ClientCompiledRun,
   definition : @publication.PublicationContract,
   captures : Array[@query.CapturedInputSource],
   identities : Array[@query.CapturedSourceRelationIdentity],
-  acquisitions : Array[@acquisition.SourceAcquisition],
+  originals : Array[ClientDirectSourceOriginal],
   sources : Array[@publication.RunEvidenceValue],
   inputs : Array[@publication.RunEvidenceValue],
   authority_scope_cid : String,
@@ -84,7 +84,7 @@ pub fn issue_client_compiled_whole_sources_invocation(
     occurrences,
     captures,
     identities,
-    acquisitions.map(acquisition => WholeSourceOriginal(acquisition)),
+    originals,
     sources,
     inputs,
     authority_scope_cid,

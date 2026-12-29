@@ -126,12 +126,14 @@ pub fn issue_program_whole_sources_publication_invocation(
     captured.push(source)
   }
   let (evidence, invocation) = match
-    @publication_host.issue_client_compiled_whole_sources_invocation(
+    @publication_host.issue_client_compiled_direct_sources_invocation(
       compiled,
       definition,
       captured,
       identities,
-      plan.whole_sources.map(value => value.original),
+      plan.whole_sources.map(value => {
+        @publication_host.WholeSourceOriginal(value.original)
+      }),
       sources,
       inputs,
       authority_scope_cid,

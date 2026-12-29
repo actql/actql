@@ -262,8 +262,8 @@ fn prepare_client_effect_source_unit_body(
   let scopes : Array[@publication.PublicationContract] = []
   let relations : Array[@publication.PublicationContract] = []
   let observations : Array[String] = []
-  for slot, coordinate in source.occurrences.coordinates {
-    if coordinate.0 != unit {
+  for slot, check in source.occurrences.checks {
+    if @checked.source_execution_subject(check).stage != unit {
       continue
     }
     let part = match
@@ -894,8 +894,8 @@ fn measure_client_effect_source_unit(
   let inputs = []
   let rows = []
   let observations = []
-  for slot, coordinate in source.occurrences.coordinates {
-    if coordinate.0 != unit {
+  for slot, check in source.occurrences.checks {
+    if @checked.source_execution_subject(check).stage != unit {
       continue
     }
     match source.originals[slot] {

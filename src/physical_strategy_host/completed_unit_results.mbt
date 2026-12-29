@@ -29,7 +29,7 @@ fn require_captured_local_unit_completion(
   for task in tasks {
     if !task_done(run, task) {
       return Err(
-        if unit >= graph.captured_prefix_value() {
+        if !graph.is_capture_task(task) {
           ForeignCandidate
         } else {
           NotReady
@@ -55,7 +55,7 @@ fn append_checked_local_unit_result_ports(
     let selected = match
       graph_stage_target_task(graph, stage, @ports.port_target(port)) {
       Some(task) => Some(task)
-      None if stage < graph.captured_prefix_value() => Some(stage)
+      None if graph.is_capture_task(stage) => Some(stage)
       None => None
     }
     guard selected is Some(task) && graph.owners_at(task) is Some(owner) else {

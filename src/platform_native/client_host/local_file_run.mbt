@@ -133,6 +133,8 @@ fn project_sources_include(
         if source.input is ReadRows({ source_ref: reference, keyed, .. }) {
           includes(reference) ||
           keyed.map(right => includes(right.source)).unwrap_or(false)
+        } else if source.input is SupplyRows(input) {
+          input.authority is Some(_) && includes(input.source_ref)
         } else {
           false
         }

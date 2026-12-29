@@ -69,7 +69,9 @@ pub fn installed_source_read_provider_matches(
         plan.captures.get(index)
       })
     Some(PureManaged(_, _)) =>
-      parent.captured_preparation.bind(plan => plan.captures.get(occurrence))
+      parent.captured_preparation.bind(plan => {
+        installed_plan_query_capacity(plan, occurrence)
+      })
     _ => None
   }
   match capacity {

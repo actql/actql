@@ -76,7 +76,6 @@ fn[I] reserve_request_whole_source_routes(
   }
   reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   let sources : Array[@sourceviews.SourceAcquisition] = []
-  let mut query_selected = false
   for index in 0..<count {
     guard @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
@@ -93,12 +92,8 @@ fn[I] reserve_request_whole_source_routes(
         whole_model~,
       ) {
       Err(issue) => raise Installed(issue)
-      Ok(@sourceviews.WholeInputRoute(source)) if !query_selected =>
-        sources.push(source)
-      Ok(@sourceviews.QueryRoute(_)) if select_query && sources.is_empty() =>
-        query_selected = true
-      // These constructors have distinct ownership. Mixed routes are outside
-      // the existing Native file profile, and cannot select either plan.
+      Ok(@sourceviews.WholeInputRoute(source)) => sources.push(source)
+      Ok(@sourceviews.QueryRoute(_)) if select_query => ()
       Ok(_) => raise Installed(Unsupported)
     }
   }

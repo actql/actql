@@ -5,6 +5,7 @@ fn ordered_data_inputs_complete(
   supplied_slots~ : Array[LocalInputSlot] = [],
   deferred_slot~ : LocalInputSlot? = None,
   captured_prefix~ : Int32 = 1,
+  captures~ : CheckedDAG? = None,
 ) -> Bool {
   if input_counts.is_empty() ||
     captured_prefix < 0 ||
@@ -19,8 +20,12 @@ fn ordered_data_inputs_complete(
       Array::make(count, false)
     }
   })
+  let excluded = task => {
+    task < captured_prefix ||
+    (captures is Some(graph) && graph.is_capture_task(task))
+  }
   for edge in data {
-    if edge.consumer < captured_prefix || edge.consumer >= input_counts.length() {
+    if excluded(edge.consumer) || edge.consumer >= input_counts.length() {
       return false
     }
     let inputs = seen[edge.consumer]
@@ -30,8 +35,7 @@ fn ordered_data_inputs_complete(
     inputs[edge.input] = true
   }
   for input in supplied_slots {
-    if input.consumer < captured_prefix ||
-      input.consumer >= input_counts.length() {
+    if excluded(input.consumer) || input.consumer >= input_counts.length() {
       return false
     }
     let inputs = seen[input.consumer]
@@ -41,8 +45,7 @@ fn ordered_data_inputs_complete(
     inputs[input.input] = true
   }
   if deferred_slot is Some(input) {
-    if input.consumer < captured_prefix ||
-      input.consumer >= input_counts.length() {
+    if excluded(input.consumer) || input.consumer >= input_counts.length() {
       return false
     }
     let inputs = seen[input.consumer]
@@ -52,6 +55,9 @@ fn ordered_data_inputs_complete(
     inputs[input.input] = true
   }
   for task in captured_prefix..<input_counts.length() {
+    if excluded(task) {
+      continue
+    }
     if input_counts[task] < 0 {
       return false
     }
@@ -70,7 +76,8 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
     graph.input_counts,
     graph.data,
     supplied_slots=graph.supplied_slots,
-    captured_prefix=graph.captured_prefix,
+    captured_prefix=graph_captured_prefix(graph),
+    captures=Some(graph),
   )
 }
 
@@ -140,7 +147,8 @@ fn graph_keyed_effect_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
     graph.data,
     supplied_slots=graph.supplied_slots,
     deferred_slot=deferred.map(value => value.0),
-    captured_prefix=graph.captured_prefix,
+    captured_prefix=graph_captured_prefix(graph),
+    captures=Some(graph),
   ) else {
     return None
   }
@@ -395,7 +403,8 @@ fn graph_keyed_model_plan_input(
     graph.data,
     supplied_slots=planned_sources,
     deferred_slot=if existing.is_empty() { deferred } else { None },
-    captured_prefix=graph.captured_prefix,
+    captured_prefix=graph_captured_prefix(graph),
+    captures=Some(graph),
   ) else {
     return None
   }

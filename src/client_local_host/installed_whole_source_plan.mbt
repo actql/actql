@@ -970,7 +970,8 @@ fn begin_installed_managed_whole_source_read_original(
     owner.captured_preparation is Some(plan) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) &&
-    plan.whole_sources.get(occurrence) is Some(source) else {
+    prepared_installed_managed_whole_source_capacity(plan, occurrence)
+    is Some(source) else {
     return Err(ForeignOriginal)
   }
   if expected is Some(actual) && !physical_equal(actual, source) {
@@ -1139,55 +1140,6 @@ pub fn prepare_installed_managed_whole_sources_plan(
     query_time~,
     runtime_admission~,
     whole_sources=sources,
-    compute_engine~,
-  )
-}
-
-///|
-/// Consume the bound original invocation on the existing Request.
-fn prepare_installed_managed_whole_sources_plan_at_query_time(
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  sources : Array[ClientInstalledWholeSourceCapacity],
-  transport_bytes : Array[Int64],
-  transport_execution_bytes : Array[Int64],
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  fragment_body : String?,
-  ordered_body : String?,
-  invocation : ClientInstalledCapturePlanInvocation?,
-  retained_output~ : Bool,
-  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
-    @local.ManagedProvider,
-  ],
-  runtime_admission~ : Bool = false,
-  compute_engine~ : @connector.CapabilityDescription? = None,
-) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
-  guard invocation is Some((original, original_request, compiled, definition)) &&
-    physical_equal(original_request, request) else {
-    return Err(ForeignOriginal)
-  }
-  match
-    @publication_host.client_query_time_preparation_context_for_run(
-      original, prepared, compiled, definition, request,
-    ) {
-    Err(_) => return Err(ForeignOriginal)
-    Ok(_) => ()
-  }
-  prepare_installed_managed_whole_sources_plan(
-    prepared,
-    request,
-    sources,
-    transport_bytes,
-    transport_execution_bytes,
-    installed_contracts,
-    values_body,
-    fragment_body,
-    ordered_body,
-    query_time=Some(original),
-    retained_output~,
-    provider_factory~,
-    runtime_admission~,
     compute_engine~,
   )
 }

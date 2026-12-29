@@ -79,7 +79,7 @@ test "source-free expanded left preserves the independent acquired right capture
   let plan = prepare_installed_capture_plan_for_sources(
     prepared,
     request,
-    CaptureWholeInputs([source]),
+    { queries: [], whole: [source], },
     [10000000L],
     [239908928L],
     contracts,

@@ -80,7 +80,7 @@ pub fn source_input_local_tasks_control_capacity(
 pub fn installed_captured_local_tasks_control_capacity(
   graph : @strategy.CheckedDAG,
 ) -> @execution.ExecutionCapacity? {
-  let first = @strategy.graph_captured_prefix(graph).to_int64()
+  let first = graph.capture_count().to_int64()
   if first <= 0L ||
     first >= @strategy.graph_task_count(graph).to_int64() ||
     @strategy.graph_program_has_effects(graph) {

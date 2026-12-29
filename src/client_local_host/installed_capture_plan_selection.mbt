@@ -1,7 +1,7 @@
 ///|
-pub(all) enum ClientInstalledCapturePlanSources {
-  CaptureQueries(Array[ClientInstalledCaptureCapacity])
-  CaptureWholeInputs(Array[ClientInstalledWholeSourceCapacity])
+pub(all) struct ClientInstalledCapturePlanSources {
+  queries : Array[ClientInstalledCaptureCapacity]
+  whole : Array[ClientInstalledWholeSourceCapacity]
 }
 
 ///|
@@ -35,59 +35,33 @@ pub fn prepare_installed_capture_plan_for_sources(
   runtime_admission~ : Bool = false,
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
-  match sources {
-    CaptureQueries(capacities) =>
-      prepare_installed_managed_capture_plan(
-        prepared,
-        request,
-        capacities,
-        transport,
-        scratch,
-        contracts,
-        values,
-        fragment,
-        ordered,
-        retained_output~,
-        provider_factory~,
-        query_time~,
-        runtime_admission~,
-        compute_engine~,
+  if !sources.whole.is_empty() && query_time is Some(selected) {
+    guard invocation is Some((original, original_request, compiled, definition)) &&
+      physical_equal(original, selected) &&
+      physical_equal(original_request, request) &&
+      @publication_host.client_query_time_preparation_context_for_run(
+        original, prepared, compiled, definition, request,
       )
-    CaptureWholeInputs(capacities) =>
-      match query_time {
-        None =>
-          prepare_installed_managed_whole_sources_plan(
-            prepared,
-            request,
-            capacities,
-            transport,
-            scratch,
-            contracts,
-            values,
-            fragment,
-            ordered,
-            retained_output~,
-            provider_factory~,
-            runtime_admission~,
-            compute_engine~,
-          )
-        Some(_) =>
-          prepare_installed_managed_whole_sources_plan_at_query_time(
-            prepared,
-            request,
-            capacities,
-            transport,
-            scratch,
-            contracts,
-            values,
-            fragment,
-            ordered,
-            invocation,
-            retained_output~,
-            provider_factory~,
-            runtime_admission~,
-            compute_engine~,
-          )
-      }
+      is Ok(_) else {
+      return Err(ForeignOriginal)
+    }
   }
+  prepare_installed_managed_capture_plan_owned(
+    prepared,
+    request,
+    sources.queries,
+    transport,
+    scratch,
+    contracts,
+    values,
+    fragment,
+    ordered,
+    false,
+    retained_output~,
+    provider_factory~,
+    query_time~,
+    runtime_admission~,
+    whole_sources=sources.whole,
+    compute_engine~,
+  )
 }

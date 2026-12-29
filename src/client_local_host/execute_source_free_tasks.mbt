@@ -459,6 +459,8 @@ fn installed_captured_local_tasks_nominal(
     physical_equal(ledger, @strategy.captured_dag_ledger(run)) else {
     return false
   }
+  // This eager entry requires an entirely captured prefix above. Only there
+  // do task, occurrence and packed Query index coincide.
   for index in 0..<first {
     guard plan.captures[index].acquisition is Some(acquisition) &&
       owner.reads[index] is Some(read) &&
@@ -785,12 +787,16 @@ pub fn prepare_installed_pending_source_scope(
     })
   } else if whole {
     Some(task => {
-      for occurrence in 0..<plan.whole_sources.length() {
+      for
+        occurrence in 0..<@publication_host.client_direct_acquisition_occurrence_count(
+          direct,
+        ) {
         if @publication_host.client_direct_acquisition_occurrence_at(
             direct, occurrence,
           )
           is Some((_, _, receiving_task)) &&
-          receiving_task == task {
+          receiving_task == task &&
+          !plan.graph.is_capture_task(task) {
           match receive(task, occurrence) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
@@ -802,10 +808,24 @@ pub fn prepare_installed_pending_source_scope(
   } else {
     None
   }
-  let acquire_prefix = if whole {
+  let acquire_prefix = if plan.captures.is_empty() {
     None
   } else {
-    Some(task => receive(task, task))
+    Some(task => {
+      for
+        occurrence in 0..<@publication_host.client_direct_acquisition_occurrence_count(
+          direct,
+        ) {
+        if @publication_host.client_direct_acquisition_binding_at(
+            direct, occurrence,
+          )
+          is Some(@publication_host.CaptureTask(selected)) &&
+          selected == task {
+          return receive(task, occurrence)
+        }
+      }
+      Err(UnsupportedGraph)
+    })
   }
   prepare_local_tasks_guarded(
     setup,
@@ -1180,7 +1200,8 @@ fn[Output] prepare_local_tasks_guarded(
         inputs.push(@local_driver.local_managed_captured_relation_input())
         continue
       }
-      if (first == 1 && producer == 0) ||
+      if (supplied_whole && graph.is_capture_task(producer)) ||
+        (first == 1 && producer == 0) ||
         (captured_source is Some(_) && producer >= 0 && producer < first) {
         inputs.push(@local_driver.local_managed_captured_relation_input())
         continue
@@ -1264,7 +1285,10 @@ fn[Output] prepare_local_tasks_guarded(
     // Commit its actual managed candidate only after preparing this next
     // Task with its real inputs; no whole-Run future DATA reservation is
     // needed. The start boundary still admits its complete simultaneous cost.
-    if continuation || first == 0 || captured_source is Some(_) {
+    if continuation ||
+      first == 0 ||
+      supplied_whole ||
+      captured_source is Some(_) {
       match
         @strategy.select_captured_managed_registration(
           run,
@@ -1618,7 +1642,8 @@ fn[Output] prepare_local_tasks_guarded(
         return Err(reject(Fenced))
       }
       match expected {
-        Some(index) if index < first && acquire_prefix is Some(acquire) =>
+        Some(index) if graph.is_capture_task(index) &&
+          acquire_prefix is Some(acquire) =>
           Ok(
             Some({
               index,
@@ -1719,13 +1744,13 @@ fn retire_installed_capture_ports(
     physical_equal(original_prepared, prepared) &&
     !@strategy.graph_program_has_effects(plan.graph) &&
     (if whole {
-      plan.captures.is_empty() &&
       !plan.whole_sources.is_empty() &&
       plan.direct_occurrences is Some(direct) &&
       @publication_host.client_direct_acquisition_occurrence_count(direct) ==
-      plan.whole_sources.length()
+      plan.whole_sources.length() + plan.captures.length()
     } else {
-      plan.whole_sources.is_empty() && !plan.captures.is_empty()
+      !plan.captures.is_empty() &&
+      owner.reads.length() == installed_plan_source_count(plan)
     }) &&
     !owner.source_free_opening else {
     return false

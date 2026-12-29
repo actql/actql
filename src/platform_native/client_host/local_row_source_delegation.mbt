@@ -141,12 +141,12 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
   tuple : @authorization.AccessTuple,
   installed : NativeLocalRowReadSelection,
 ) -> @host.ClientSourceAcquisitionOriginal? {
-  let (declaration, facts, selection, target) = match self {
-    Query(sources) => {
-      guard sources.get(index) is Some(source) &&
-        source.input is ReadRows({ declaration, acquisition, authority, .. }) else {
-        return None
-      }
+  let input = match self {
+    Query(sources) => sources.get(index).map(source => source.input)
+    WholeSet(sources) => sources.get(index).map(source => SupplyRows(source))
+  }
+  let (declaration, facts, selection, target) = match input {
+    Some(ReadRows({ declaration, acquisition, authority, .. })) => {
       let requirement = @rows.row_acquisition_requirement(acquisition)
       guard @planning.query_requirement_source_evidence_facts(requirement)
         is Some(facts) else {
@@ -155,11 +155,8 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
       let target = authority.file_locator
       (declaration, facts, source_query_selection(requirement), target)
     }
-    WholeSet(sources) => {
-      guard sources.get(index) is Some(source) &&
-        source.declaration is Some(declaration) else {
-        return None
-      }
+    Some(SupplyRows(source)) => {
+      guard source.declaration is Some(declaration) else { return None }
       let acquisition = @local.installed_whole_source_acquisition(
         source.capacity,
       )
@@ -176,6 +173,7 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
         target,
       )
     }
+    _ => return None
   }
   guard installed.bindings.get(facts.source_ref) is Some(binding) &&
     @rows.row_declaration_view(declaration, facts.source_ref) is Some(view) &&
@@ -204,7 +202,7 @@ fn NativeLocalManagedFileSources::row_acquisition_original(
     declaration.connector_registration,
     declaration.connector_version,
     declaration.manifest_entry_cid,
-    whole_input=self is WholeSet(_),
+    whole_input=input is Some(SupplyRows(_)),
   )
 }
 

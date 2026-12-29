@@ -1236,11 +1236,27 @@ fn NativeLocalManagedFileSources::authorize(
   connection : String,
   authorize : NativeLocalSourceReadCheck,
 ) -> Result[Unit, NativeLocalWorkSourceRefusal] {
+  let whole = (source : NativeRelationFileWholeSource) => {
+    let acquisition = @local.installed_whole_source_acquisition(source.capacity)
+    let resource = @rows.row_input_acquisition_target_resource(acquisition)
+    let selected = match source.authority {
+      Some(original) => (original.connection, resource, Some(original))
+      None => (connection, source.source_ref, None)
+    }
+    guard source.matches_original(acquisition) else { return None }
+    Some(selected)
+  }
   match self {
     Query(sources) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
         let (read_connection, resource, site_account) = match source.input {
+          SupplyRows(input) => {
+            guard whole(input) is Some(selected) else {
+              return Err(OtherDenied)
+            }
+            selected
+          }
           ReadRows(row) => {
             guard @rows.check_row_acquisition_original(
                 row.acquisition,
@@ -1297,15 +1313,7 @@ fn NativeLocalManagedFileSources::authorize(
     WholeSet(sources) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
-        let acquisition = @local.installed_whole_source_acquisition(
-          source.capacity,
-        )
-        let resource = @rows.row_input_acquisition_target_resource(acquisition)
-        let (read_connection, resource, site_account) = match source.authority {
-          Some(original) => (original.connection, resource, Some(original))
-          None => (connection, source.source_ref, None)
-        }
-        guard source.matches_original(acquisition) else {
+        guard whole(source) is Some((read_connection, resource, site_account)) else {
           return Err(OtherDenied)
         }
         let decision = authorize(

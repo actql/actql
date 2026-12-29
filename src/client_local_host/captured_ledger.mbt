@@ -921,7 +921,7 @@ fn multi_captured_capacity_limits_selected(
   guard installed_source_compute_count(
       count,
       if source_inputs {
-        source_count
+        source_count - graph.capture_count()
       } else {
         0
       },
@@ -945,6 +945,9 @@ fn multi_captured_capacity_limits_selected(
   // merge repeated producers' ports or discount later correspondence reads.
   let mut input_ports = 0L
   for task in captured..<count {
+    if graph.is_capture_task(task) {
+      continue
+    }
     guard @strategy.graph_task_input_count(graph, task) is Some(inputs) &&
       inputs >= 0 &&
       inputs.to_int64() <= 9223372036854775807L - input_ports else {

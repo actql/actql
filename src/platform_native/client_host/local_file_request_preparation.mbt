@@ -512,8 +512,9 @@ pub fn[I] prepare_native_local_file_request_module(
       Ok(value) => value
       Err(issue) => raise FilePreparationStop(FileInputs(issue))
     }
-    let direct = match selected {
-      @local.WholeSourceInputs(direct, originals) =>
+    let (direct, supplied) = match selected {
+      @local.WholeSourceInputs(direct, originals) if originals.length() ==
+        @host.client_direct_acquisition_occurrence_count(direct) =>
         return prepare_native_local_whole_files_request_module(
           parent,
           input,
@@ -526,7 +527,8 @@ pub fn[I] prepare_native_local_file_request_module(
           original_run=Some(original_run),
           dispatch_materials~,
         )
-      @local.MissingQueryContracts(direct) => direct
+      @local.WholeSourceInputs(direct, originals) => (direct, originals)
+      @local.MissingQueryContracts(direct) => (direct, [])
       @local.QuerySourceInputs(_, _) => raise FilePreparationStop(Selection)
     }
     guard bodies is Some((query, evidence)) else {
@@ -545,13 +547,14 @@ pub fn[I] prepare_native_local_file_request_module(
             prepared,
             readers,
             direct,
+            supplied,
             protocols,
             (query, evidence),
             contracts,
           ) catch {
             FilePreparationStop(issue) => return Err(issue)
           }
-          Ok((collected, collected.1))
+          Ok((collected, collected.1.queries))
         },
         issue => FileInputs(issue),
       ),
@@ -561,7 +564,7 @@ pub fn[I] prepare_native_local_file_request_module(
       input,
       prepared,
       request,
-      @local.CaptureQueries(capacities),
+      capacities,
       transport,
       executing,
       contracts,
@@ -785,23 +788,57 @@ fn collect_native_query_capture_inputs(
   prepared : @host.PreparedClientProgram,
   readers : NativeLocalRequestSourceReaders,
   direct : @host.ClientDirectAcquisitionOccurrences,
+  supplied : Array[@sourceviews.SourceAcquisition],
   protocols : @planning.QueryEvidenceContracts,
   protocol_bodies : (String, String),
   contracts : @local.ClientInstalledSequenceContracts,
 ) -> (
   Array[NativeRelationFileQuerySource],
-  Array[@local.ClientInstalledCaptureCapacity],
+  @local.ClientInstalledCapturePlanSources,
   Array[Int64],
   Array[Int64],
 ) raise LocalFilePreparationStop {
   let count = @host.client_direct_acquisition_occurrence_count(direct)
   let sources : Array[NativeRelationFileQuerySource] = []
-  let capacities : Array[@local.ClientInstalledCaptureCapacity] = []
+  let capacities : @local.ClientInstalledCapturePlanSources = {
+    queries: [],
+    whole: [],
+  }
   let transport : Array[Int64] = []
   let executing : Array[Int64] = []
   let resident_demands : Array[@resident.ResidentSourceInstallationDemand] = []
   let (values, fragment, ordered) = @local.installed_sequence_bodies(contracts)
   for index in 0..<count {
+    guard @host.client_direct_acquisition_binding_at(direct, index)
+      is Some(binding) else {
+      raise FilePreparationStop(Selection)
+    }
+    if binding is @host.SupplyPort(_, _) {
+      guard supplied.get(capacities.whole.length()) is Some(source) else {
+        raise FilePreparationStop(Selection)
+      }
+      let (input, transfer, scratch, demand) = native_local_whole_file_input(
+        prepared,
+        readers,
+        contracts,
+        direct,
+        index,
+        source,
+        None,
+        false,
+      )
+      if demand is Some(original) {
+        resident_demands.push(original)
+      }
+      sources.push({ input: SupplyRows(input), })
+      capacities.whole.push(input.capacity)
+      transport.push(transfer)
+      executing.push(scratch)
+      continue
+    }
+    guard binding is @host.CaptureTask(task) else {
+      raise FilePreparationStop(Selection)
+    }
     let (facts, selected) = readers.select_query_occurrence(direct, index)
     let registered_rows : @local.ClientQueryRowBound? = Some({
       source_ref: facts.source_ref,
@@ -820,15 +857,18 @@ fn collect_native_query_capture_inputs(
       ).map_err(issue => Requirement(issue)),
     )
     let (input, capacity, transfer, scratch, demand) = (selected.query)(
-      prepared, count, index, requirement, protocols, protocol_bodies, fragment,
+      prepared, count, task, requirement, protocols, protocol_bodies, fragment,
     )
     if demand is Some(original) {
       resident_demands.push(original)
     }
     sources.push(input)
-    capacities.push(capacity)
+    capacities.queries.push(capacity)
     transport.push(transfer)
     executing.push(scratch)
+  }
+  if supplied.length() != capacities.whole.length() {
+    raise FilePreparationStop(Selection)
   }
   if !resident_demands.is_empty() {
     native_local_file_preparation_result(
@@ -938,7 +978,7 @@ pub fn[I] prepare_native_local_whole_files_request_module(
       input,
       prepared,
       request,
-      @local.CaptureWholeInputs(capacities),
+      { queries: [], whole: capacities, },
       transport,
       executing,
       contracts,
@@ -970,6 +1010,34 @@ fn NativeLocalRequestSourceReaders::compute_capability(
 ///|
 // Both File plans use the original Request's quoted Source vectors and the
 // same Project locators. The caller owns their one later Plan constructor.
+fn native_local_whole_file_input(
+  prepared : @host.PreparedClientProgram,
+  readers : NativeLocalRequestSourceReaders,
+  contracts : @local.ClientInstalledSequenceContracts,
+  direct : @host.ClientDirectAcquisitionOccurrences,
+  index : Int32,
+  source : @sourceviews.SourceAcquisition,
+  serialization : @host.ClientSerializationPlanGraph?,
+  input_only : Bool,
+) -> (
+  NativeRelationFileWholeSource,
+  Int64,
+  Int64,
+  @resident.ResidentSourceInstallationDemand?,
+) raise LocalFilePreparationStop {
+  guard @host.client_direct_acquisition_occurrence_at(direct, index)
+    is Some((stage, source_index, _)) &&
+    @host.client_source_acquisition_matches_program(
+      prepared, stage, source_index, source,
+    ) &&
+    @planning.source_acquisition_evidence_facts(source) is Some(facts) else {
+    raise FilePreparationStop(Selection)
+  }
+  let selected = readers.select(facts.source_ref, facts.source_contract_cid)
+  (selected.whole)(prepared, source, contracts, serialization, input_only)
+}
+
+///|
 fn native_local_whole_file_inputs(
   prepared : @host.PreparedClientProgram,
   readers : NativeLocalRequestSourceReaders,
@@ -991,17 +1059,8 @@ fn native_local_whole_file_inputs(
   let demands = []
   for index in 0..<originals.length() {
     let source = originals[index]
-    guard @host.client_direct_acquisition_occurrence_at(direct, index)
-      is Some((stage, source_index, _)) &&
-      @host.client_source_acquisition_matches_program(
-        prepared, stage, source_index, source,
-      ) &&
-      @planning.source_acquisition_evidence_facts(source) is Some(facts) else {
-      raise FilePreparationStop(Selection)
-    }
-    let selected = readers.select(facts.source_ref, facts.source_contract_cid)
-    let (input, transfer, scratch, demand) = (selected.whole)(
-      prepared, source, contracts, serialization, input_only,
+    let (input, transfer, scratch, demand) = native_local_whole_file_input(
+      prepared, readers, contracts, direct, index, source, serialization, input_only,
     )
     if demand is Some(original) {
       demands.push(original)

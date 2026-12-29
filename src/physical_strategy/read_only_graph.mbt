@@ -12,7 +12,7 @@ pub fn CheckedDAG::source_free_root_value(self : CheckedDAG) -> Bool {
 
 ///|
 pub fn CheckedDAG::captured_prefix_value(self : CheckedDAG) -> Int32 {
-  self.captured_prefix
+  graph_captured_prefix(self)
 }
 
 ///|

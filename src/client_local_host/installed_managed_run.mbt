@@ -1011,7 +1011,7 @@ fn new_installed_managed_run_owned(
       match (preparation, captured) {
         (PlannedEffectManaged(_, plan), _) => plan.whole_sources.length()
         (PureManaged(_, _), Some(plan)) if !plan.whole_sources.is_empty() =>
-          plan.whole_sources.length()
+          plan.whole_sources.length() + plan.captures.length()
         (PureManaged(_, prepared), _)
         | (PreparationContentManaged(_, prepared), _) =>
           @strategy.graph_captured_prefix(

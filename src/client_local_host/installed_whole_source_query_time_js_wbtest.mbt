@@ -108,7 +108,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
     prepare_installed_capture_plan_for_sources(
       prepared,
       request,
-      CaptureWholeInputs([source]),
+      { queries: [], whole: [source], },
       [4096L],
       [4096L],
       contracts,
@@ -131,7 +131,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
     prepare_installed_capture_plan_for_sources(
       prepared,
       copied_request,
-      CaptureWholeInputs([source]),
+      { queries: [], whole: [source], },
       [4096L],
       [4096L],
       contracts,
@@ -158,7 +158,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
       contracts.original.ordered_body,
       () => {
         funded_before_inventory.val = parent.program_invocation_quote is Some(_)
-        Ok((CaptureWholeInputs([source]), [4096L], [4096L]))
+        Ok(({ queries: [], whole: [source], }, [4096L], [4096L]))
       },
       manifests~,
       retained_output=true,

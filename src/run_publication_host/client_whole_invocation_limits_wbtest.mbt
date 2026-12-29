@@ -24,7 +24,7 @@ test "Whole invocation preserves invalid-limit precedence before Source selectio
     run, "whole-limit-order", "original-run", "2026-11-11T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let invoke = (bytes, nodes, depth) => {
-    issue_client_compiled_whole_sources_invocation(
+    issue_client_compiled_direct_sources_invocation(
       run,
       definition,
       [],

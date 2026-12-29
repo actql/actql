@@ -602,7 +602,7 @@ test "captured Request retains the same accounted compilation for publication wi
       reads.val += 1
       Ok(
         (
-          CaptureQueries(inventory.captures),
+          { queries: inventory.captures, whole: [], },
           inventory.transport_bytes,
           inventory.transport_execution_bytes,
         ),

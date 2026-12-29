@@ -49,7 +49,10 @@ fn combined_unit_whole_capture(
   let direct = select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
-  let coordinate = direct.coordinates
+  let coordinate = Array::makei(
+      client_direct_acquisition_occurrence_count(direct),
+      i => client_direct_acquisition_occurrence_at(direct, i).unwrap(),
+    )
     .iter()
     .find_first(value => value.0 == stage && value.1 == input_index)
     .unwrap()
@@ -383,13 +386,18 @@ fn combined_source_unit_completed_fixture(
     prepared, 1000000,
   ).unwrap()
   assert_eq(
-    direct.coordinates,
+    Array::makei(client_direct_acquisition_occurrence_count(direct), i => {
+      client_direct_acquisition_occurrence_at(direct, i).unwrap()
+    }),
     if single_source {
       [(0, 0, 0)]
     } else {
       [(0, 0, 0), (0, 1, 0)]
     },
   )
+  if !single_source {
+    assert_eq(direct.bindings, [SupplyPort(0, 0), SupplyPort(0, 1)])
+  }
   let left_live = Ref(true)
   let right_live = Ref(true)
   let availability_checks = Ref(0)
@@ -2584,7 +2592,11 @@ test "direct singleton Whole Source quotes and retains its original scope" {
   let occurrences = select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
-  assert_eq(occurrences.coordinates, [(0, 0, 0)])
+  assert_eq(client_direct_acquisition_occurrence_count(occurrences), 1)
+  assert_eq(
+    client_direct_acquisition_occurrence_at(occurrences, 0),
+    Some((0, 0, 0)),
+  )
   let live = Ref(true)
   let (captured, identity, acquire, observation, input) = combined_unit_whole_capture(
     prepared, live, 0,

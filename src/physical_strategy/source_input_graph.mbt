@@ -60,6 +60,7 @@ pub fn prepare_source_input_dag(
 pub fn prepare_source_inputs_dag(
   original : CheckedDAG,
   acquisitions : Array[@acquisition.SourceAcquisition],
+  captures~ : Array[(@acquisition.QueryAcquisition, Int32)] = [],
 ) -> Result[CheckedDAG, GraphIssue] {
   if original.captured_prefix < 1 || acquisitions.is_empty() {
     return Err(UnsupportedIncoming(0))
@@ -118,10 +119,31 @@ pub fn prepare_source_inputs_dag(
       operation_input: None,
     })
   }
+  // Only a Query from this very checked Stage may discharge an unsupplied
+  // acquisition task. A supplied Input never completes the receiving task.
+  let mut capture_end = 0
+  for (query, stage) in captures {
+    guard @context.program_identity_stage_requests(identity, stage)
+      is Some(requests) &&
+      physical_equal(requests, @acquisition.query_acquisition_owner(query)) &&
+      @acquisition.query_acquisition_capture(query) is @pipeline.Step(step) &&
+      graph_stage_operation_task(original, stage, step) is Some(task) &&
+      task >= capture_end &&
+      task < original.captured_prefix &&
+      !seen[task] &&
+      physical_equal(
+        @acquisition.query_acquisition_pipeline(query),
+        @lower.pipeline(@lower.bound_preparation(original.owners[task])),
+      ) else {
+      return Err(UnsupportedIncoming(stage))
+    }
+    seen[task] = true
+    capture_end = task + 1
+  }
   if seen.any(value => !value) {
     return Err(UnsupportedIncoming(0))
   }
-  Ok({ ..original, captured_prefix: 0, targets, supplied_slots, })
+  Ok({ ..original, captured_prefix: capture_end, targets, supplied_slots, })
 }
 
 ///|
@@ -146,7 +168,7 @@ pub fn source_inputs_dag_matches_original(
   graph : CheckedDAG,
   original : CheckedDAG,
 ) -> Bool {
-  if !(graph.captured_prefix == 0 &&
+  if !(graph.captured_prefix <= original.captured_prefix &&
     !graph.source_free_root &&
     physical_equal(graph.program, original.program) &&
     physical_equal(graph.owners, original.owners) &&
@@ -162,11 +184,12 @@ pub fn source_inputs_dag_matches_original(
     physical_equal(graph.results, original.results) &&
     graph.original_task_count == original.original_task_count &&
     graph.targets.length() == original.targets.length() &&
-    graph.supplied_slots.length() >= original.supplied_slots.length()) {
+    graph.supplied_slots.length() > original.supplied_slots.length()) {
     return false
   }
   for task in 0..<original.targets.length() {
-    let expected = if task < original.captured_prefix {
+    let expected = if task < original.captured_prefix &&
+      !graph.is_capture_task(task) {
       source_input_reactivated_task_target(original, task)
     } else {
       original.targets[task]

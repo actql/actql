@@ -38,7 +38,8 @@ pub fn begin_installed_original_source_read(
         }
     }
   }
-  if owner.captured_preparation is Some(plan) && !plan.whole_sources.is_empty() {
+  if owner.captured_preparation is Some(plan) &&
+    prepared_installed_managed_whole_source_capacity(plan, slot) is Some(_) {
     return begin_installed_managed_whole_source_read_at(
       owner, prepared, request, declaration, slot,
     ).map(data => {
@@ -84,7 +85,7 @@ pub fn begin_installed_managed_capture_source_read(
     owner.captured_preparation is Some(plan) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) &&
-    plan.captures.get(occurrence) is Some(capacity) &&
+    installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
     capacity.original_input &&
     capacity.acquisition is Some(acquisition) else {
     return Err(ForeignOriginal)
@@ -122,7 +123,7 @@ pub fn begin_installed_managed_capture_source_read(
     physical_equal(owner.request, request) &&
     owner.captured_preparation is Some(original_plan) &&
     physical_equal(original_plan, plan) &&
-    plan.captures.get(occurrence) is Some(original_capacity) &&
+    installed_plan_query_capacity(plan, occurrence) is Some(original_capacity) &&
     physical_equal(original_capacity, capacity) else {
     return Err(ForeignOriginal)
   }
@@ -156,7 +157,7 @@ pub fn installed_managed_pending_catalog_query(
     owner.captured_preparation is Some(plan) &&
     physical_equal(plan.prepared, prepared) &&
     physical_equal(plan.request, request) &&
-    plan.captures.get(occurrence) is Some(capacity) &&
+    installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
     !capacity.original_input &&
     capacity.acquisition is None &&
     capacity.provider is None else {

@@ -21,7 +21,7 @@ fn installed_direct_occurrences_layout(captures : Int32) -> (Int64, Int64)? {
   }
   let n = captures.to_int64()
   guard @execution.compose_preparation_representation([
-      // Owner enum, inventory, Plan Some, each coordinate triple; Plan field.
+      // Owner enum, inventory, Plan Some, each binding (tag, task, optional port); Plan field.
       {
         record_headers: 3L + n,
         reference_slots: 6L,
@@ -40,7 +40,7 @@ fn installed_direct_occurrences_layout(captures : Int32) -> (Int64, Int64)? {
       // six borrowed references/five scalars and terminal target are included.
       {
         // The private route result also carries Whole/Query DATA until its
-        // checked task triple is retained; only one such carrier is live.
+        // checked binding is retained; only one such carrier is live.
         record_headers: 19L + 2L * n,
         reference_slots: 28L + 3L * n,
         scalar_words: 36L + n,

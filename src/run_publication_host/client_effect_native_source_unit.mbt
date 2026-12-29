@@ -130,8 +130,8 @@ pub fn issue_client_whole_native_effect_source_unit(
     owner.candidate,
   )
   let mut producers = 0
-  for entry in direct.coordinates {
-    if entry.0 == unit {
+  for check in direct.checks {
+    if @checked.source_execution_subject(check).stage == unit {
       producers += 1
     }
   }
