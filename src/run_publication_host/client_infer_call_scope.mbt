@@ -31,13 +31,30 @@ priv enum ClientInferCallScopeCustody {
 }
 
 ///|
-fn client_infer_call_scope_saved_input(
-  value : ClientInferCallScope,
-) -> ClientInferSavedCallScope? {
-  if value.custody is OrdinaryInput {
-    value.saved_origin
+// A Whole manifest has an additional nominal witness for the actual
+// captured producer tuple. Check it on both issuance and restoration.
+fn ClientInferResultArtifactInput::matches_producer_sources(
+  self : Self,
+  sources : ClientInferComposedSources?,
+) -> Bool {
+  if self.original is Whole(artifact, _, _) {
+    return sources is Some(tuple) &&
+      client_infer_composed_whole_sources_original(tuple, self.occurrence) &&
+      client_infer_whole_result_sources_match(artifact, tuple)
+  }
+  true
+}
+
+///|
+fn client_infer_input_custody(
+  occurrence : ClientInferOccurrence,
+  sources : ClientInferComposedSources?,
+) -> ClientInferCallScopeCustody {
+  if sources is Some(tuple) &&
+    client_infer_composed_whole_sources_original(tuple, occurrence) {
+    PendingWholeOutcome
   } else {
-    None
+    OrdinaryInput
   }
 }
 
@@ -142,6 +159,7 @@ pub fn issue_client_infer_occurrence_call_scope(
   // not the raw Sources contributing to those Results.
   let result_bindings : Array[(String, String)] = []
   for original in result_inputs {
+    guard original.restored_from is None else { return Err(ForeignInput) }
     let binding = match
       client_infer_result_artifact_input_binding(original, occurrence, input) {
       Ok(value) => value
@@ -150,10 +168,7 @@ pub fn issue_client_infer_occurrence_call_scope(
     if result_bindings.any(value => value.0 == binding.0) {
       return Err(ForeignInput)
     }
-    if original.original is Whole(artifact, _, _) &&
-      !(sources is Some(tuple) &&
-      client_infer_composed_whole_sources_original(tuple, occurrence) &&
-      client_infer_whole_result_sources_match(artifact, tuple)) {
+    guard original.matches_producer_sources(sources) else {
       return Err(ForeignInput)
     }
     result_bindings.push(binding)
@@ -338,12 +353,7 @@ pub fn issue_client_infer_occurrence_call_scope(
     result_inputs: result_inputs.copy(),
     original_result_inputs: result_inputs,
     saved_origin: None,
-    custody: if sources is Some(tuple) &&
-      client_infer_composed_whole_sources_original(tuple, occurrence) {
-      PendingWholeOutcome
-    } else {
-      OrdinaryInput
-    },
+    custody: client_infer_input_custody(occurrence, sources),
     whole_terminal: Unclaimed,
     unit_definition_cid,
     source_ordinal: step,
@@ -412,7 +422,7 @@ fn client_infer_call_scope_generation_available(
   }
   if value.saved_origin is Some(saved) &&
     (
-      (value.custody is OrdinaryInput && !value.result_inputs.is_empty()) ||
+      value.result_inputs.length() != saved.result_inputs.length() ||
       !physical_equal(value.plan, saved.plan) ||
       !physical_equal(value.artifact, saved.artifact) ||
       !physical_equal(value.effective, saved.effective) ||
@@ -626,10 +636,7 @@ fn emit_client_infer_call_scope_snapshot(
       @encode.end_object(writer)
     }
     @encode.end_array(writer)
-    if !value.result_inputs.is_empty() ||
-      client_infer_call_scope_saved_input(value)
-      .map(saved => !saved.result_inputs.is_empty())
-      .unwrap_or(false) {
+    if !value.result_inputs.is_empty() {
       @encode.key(writer, "result_inputs")
       @encode.begin_array(writer)
       for original in value.result_inputs {
@@ -653,18 +660,6 @@ fn emit_client_infer_call_scope_snapshot(
           client_infer_result_artifact_original_cids(original).1,
         )
         @encode.end_object(writer)
-      }
-      if client_infer_call_scope_saved_input(value) is Some(saved) {
-        for (name, artifact, manifest) in saved.result_inputs {
-          @encode.begin_object(writer)
-          @encode.key(writer, "name")
-          @encode.string_value(writer, name)
-          @encode.key(writer, "result_artifact_cid")
-          @encode.string_value(writer, artifact)
-          @encode.key(writer, "producer_local_manifest_cid")
-          @encode.string_value(writer, manifest)
-          @encode.end_object(writer)
-        }
       }
       @encode.end_array(writer)
     }
@@ -1146,16 +1141,20 @@ pub fn read_client_infer_saved_call_scope(
     result_inputs.length(),
   )
   let expected = if all_result_ports && sources.is_empty() {
-    match compiled.compilation {
-      // The authenticated Effect form can bind the producer by its Result
-      // manifest alone. Ordinary Whole retains its actual Source observations.
-      Effects(_) => []
-      Values(_) | Tasks(_) =>
-        match infer_scope_expected_whole_sources(occurrence) {
-          Ok(Some(value)) => value
-          Ok(None) => []
-          Err(issue) => return Err(issue)
-        }
+    // The original bound publication can authenticate a producer solely
+    // through its manifest. A Whole source tuple cannot be omitted.
+    if compiled.definition_binding is Some(original) &&
+      original.binding is EffectDefinition(binding) &&
+      client_infer_occurrence_matches_effect(occurrence, binding.computation) &&
+      @publication.publication_contract_identity(original.definition) ==
+      @publication.publication_contract_identity(definition) {
+      []
+    } else {
+      match infer_scope_expected_whole_sources(occurrence) {
+        Ok(Some(value)) => value
+        Ok(None) => []
+        Err(issue) => return Err(issue)
+      }
     }
   } else {
     match infer_scope_expected_sources(occurrence, plan=Some(plan)) {
@@ -1350,25 +1349,7 @@ pub fn client_infer_saved_call_scope_matches_originals(
 }
 
 ///|
-fn retained_infer_call_scope_origin(
-  value : ClientInferSavedCallScope,
-) -> ClientInferSavedCallScope? {
-  if !value.result_inputs.is_empty() ||
-    (
-      value.compiled.compilation is Effects(_) &&
-      client_compiled_run_source_free_result_policy_body(value.compiled)
-      is Some(_) &&
-      value.named_sources.is_empty()
-    ) {
-    // Source-free Effect evidence must still borrow the exact saved Scope.
-    Some(value)
-  } else {
-    None
-  }
-}
-
-///|
-fn saved_whole_observation_matches(
+fn saved_source_observation_matches(
   original : @publication.ModelSourceObservation,
   actual : @publication.ModelSourceObservation,
 ) -> Bool {
@@ -1386,23 +1367,35 @@ fn saved_whole_observation_matches(
 ///|
 // The captured DAG supplies custody. Its ordered observations must also be
 // the exact leaves authenticated with the retained input, including time.
-fn saved_whole_sources_match(
-  saved : ClientInferSavedCallScope,
-  sources : ClientInferComposedSources,
-) -> Bool {
-  guard !(saved.compiled.compilation is Effects(_)) &&
-    client_infer_composed_whole_sources_original(sources, saved.occurrence) &&
-    sources.inputs.length() == saved.named_sources.length() else {
-    return false
+fn ClientInferSavedCallScope::bind_source_observations(
+  self : Self,
+  sources : ClientInferComposedSources?,
+) -> Result[
+  Array[(String, @publication.ModelSourceObservation)],
+  ClientInferCallScopeIssue,
+] {
+  guard sources is Some(tuple) else {
+    // A serialized standalone input may own its observations without a DAG.
+    // Imported Result ancestry must be lent by the producing DAG itself.
+    if !self.named_sources.is_empty() && !self.result_inputs.is_empty() {
+      return Err(ForeignInput)
+    }
+    return Ok(self.named_sources.copy())
   }
-  for index, port in sources.inputs {
-    let (name, original) = saved.named_sources[index]
-    if name != port.name ||
-      !saved_whole_observation_matches(original, port.observation) {
-      return false
+  guard client_infer_composed_sources_matches(tuple, self.occurrence) else {
+    return Err(ForeignInput)
+  }
+  let named = client_infer_composed_named_source_observations(tuple)
+  guard named.length() == self.named_sources.length() else {
+    return Err(ForeignInput)
+  }
+  for index, port in named {
+    let (name, original) = self.named_sources[index]
+    if name != port.0 || !saved_source_observation_matches(original, port.1) {
+      return Err(ForeignInput)
     }
   }
-  true
+  Ok(named)
 }
 
 ///|
@@ -1467,69 +1460,59 @@ pub fn restore_client_infer_call_scope(
   if !(value.available)() {
     return Err(ForeignInput)
   }
-  if sources is Some(tuple) {
-    guard saved_whole_sources_match(value, tuple) &&
-      result_inputs.length() == value.result_inputs.length() else {
-      return Err(ForeignInput)
-    }
-    for index, port in result_inputs {
-      guard physical_equal(port.input, input) &&
-        physical_equal(port.occurrence, occurrence) &&
-        port.original is Whole(artifact, _, _) &&
-        client_infer_whole_result_sources_match(artifact, tuple) &&
-        client_infer_result_artifact_original_current(port) &&
-        @checked.unit_result_import_at(
-          @strategy.graph_program(occurrence.owner.graph),
-          occurrence.stage,
-          index,
-        )
-        is Some(interface) &&
-        physical_equal(interface, port.interface) else {
-        return Err(ForeignInput)
-      }
-      let (cid, manifest) = client_infer_result_artifact_original_cids(port)
-      if !value.result_inputs.contains((interface.input_name, cid, manifest)) {
-        return Err(ForeignInput)
-      }
-    }
-  } else if !result_inputs.is_empty() {
+  let named_sources = match value.bind_source_observations(sources) {
+    Ok(named) => named
+    Err(issue) => return Err(issue)
+  }
+  guard result_inputs.length() == value.result_inputs.length() else {
     return Err(ForeignInput)
   }
+  let result_inputs = result_inputs.copy()
+  for index, port in result_inputs {
+    guard physical_equal(port.input, input) &&
+      physical_equal(port.occurrence, occurrence) &&
+      port.restored_from is Some(original) &&
+      physical_equal(original, value) &&
+      client_infer_result_artifact_original_current(port) &&
+      @checked.unit_result_import_at(
+        @strategy.graph_program(occurrence.owner.graph),
+        occurrence.stage,
+        index,
+      )
+      is Some(interface) &&
+      physical_equal(interface, port.interface) else {
+      return Err(ForeignInput)
+    }
+    guard port.matches_producer_sources(sources) else {
+      return Err(ForeignInput)
+    }
+    let (cid, manifest) = client_infer_result_artifact_original_cids(port)
+    if !value.result_inputs.contains((interface.input_name, cid, manifest)) {
+      return Err(ForeignInput)
+    }
+  }
+  let single = sources is None && named_sources.length() == 1
   Ok({
     owner: occurrence.owner,
     plan: value.plan,
     input,
     artifact: value.artifact,
     effective: value.effective,
-    source: if sources is None && value.named_sources.length() == 1 {
-      Some(value.named_sources[0].1)
+    source: if single {
+      Some(named_sources[0].1)
     } else {
       None
     },
-    sources: if sources is Some(tuple) {
-      client_infer_composed_source_observations(tuple)
-    } else if value.named_sources.length() == 1 {
+    sources: if single {
       []
     } else {
-      value.named_sources.map(item => item.1)
+      named_sources.map(item => item.1)
     },
-    named_sources: if sources is Some(tuple) {
-      client_infer_composed_named_source_observations(tuple)
-    } else {
-      value.named_sources.copy()
-    },
+    named_sources,
     result_inputs: result_inputs.copy(),
     original_result_inputs: result_inputs,
-    saved_origin: if sources is Some(_) {
-      Some(value)
-    } else {
-      retained_infer_call_scope_origin(value)
-    },
-    custody: if sources is Some(_) {
-      PendingWholeOutcome
-    } else {
-      OrdinaryInput
-    },
+    saved_origin: Some(value),
+    custody: client_infer_input_custody(occurrence, sources),
     whole_terminal: Unclaimed,
     unit_definition_cid,
     source_ordinal: occurrence.step,

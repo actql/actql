@@ -7,7 +7,8 @@ fn saved_model_imported_scope_matches(
   scope : ClientInferCallScope,
   saved : ClientInferSavedCallScope,
 ) -> Bool {
-  if !physical_equal(scope.owner, compiled.owner) ||
+  if (scope.saved_origin is Some(owner) && !physical_equal(owner, saved)) ||
+    !physical_equal(scope.owner, compiled.owner) ||
     !physical_equal(scope.plan, saved.plan) ||
     !physical_equal(scope.artifact, saved.artifact) ||
     !physical_equal(scope.effective, saved.effective) ||
@@ -21,14 +22,13 @@ fn saved_model_imported_scope_matches(
       return false
     }
     if !physical_equal(retained.1, original.1) {
-      // A restored Whole borrows observations from its captured DAG. Both
+      // A restored input borrows observations from its captured DAG. Both
       // the exact retained Scope and its original Source leaves are required.
       guard scope.saved_origin is Some(owner) &&
         physical_equal(owner, saved) &&
-        !(scope.custody is OrdinaryInput) &&
         scope.sources.get(index) is Some(source) &&
         physical_equal(source, retained.1) &&
-        saved_whole_observation_matches(original.1, source) else {
+        saved_source_observation_matches(original.1, source) else {
         return false
       }
     }
@@ -73,7 +73,13 @@ fn saved_model_retained_result_matches(
   manifest : ClientEffectLocalManifest,
 ) -> Bool {
   artifact.custody is AcquiredUnit(_) &&
-  client_infer_call_scope_saved_input(scope) is Some(original) &&
+  scope.saved_origin is Some(original) &&
+  scope.original_result_inputs.get(index) is Some(bound) &&
+  scope.result_inputs.get(index) is Some(current) &&
+  physical_equal(bound, current) &&
+  bound.original is Effect(producer, issued) &&
+  physical_equal(producer, artifact) &&
+  physical_equal(issued, manifest) &&
   physical_equal(original, saved) &&
   client_infer_saved_effect_result_artifact_matches(
     saved,
@@ -249,19 +255,12 @@ fn issue_saved_model_acquisition(
           definition,
           index => {
             guard port(index) is Some((artifact, manifest)) &&
-              @checked.unit_result_import_at(program, unit, index)
-              is Some(interface) &&
               saved_model_retained_result_matches(
                 scope, saved, index, artifact, manifest,
               ) else {
               return None
             }
-            Some({
-              occurrence,
-              input: scope.input,
-              original: Effect(artifact, manifest),
-              interface,
-            })
+            scope.original_result_inputs.get(index)
           },
           current,
           max_bytes,

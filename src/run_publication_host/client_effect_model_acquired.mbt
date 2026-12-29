@@ -43,7 +43,7 @@ pub fn issue_source_free_model_client_effect_evidence(
     return Err(Invocation(ForeignCapturedInput))
   }
   let current = () => {
-    match (saved_scope, client_infer_call_scope_saved_input(call_scope)) {
+    match (saved_scope, call_scope.saved_origin) {
       (None, None) => true
       (Some(saved), Some(original)) =>
         physical_equal(saved, original) &&

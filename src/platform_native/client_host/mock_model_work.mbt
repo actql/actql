@@ -620,12 +620,7 @@ fn NativeClientMockModelWork::original_model_task_ports(
   Array[@compute_local.ManagedProviderInput],
 ) {
   match self.resumption.bind(resumed => resumed.input()) {
-    Some(_) =>
-      if self.compiled.compilation is @host.Effects(_) {
-        (None, [])
-      } else {
-        (sources, [])
-      }
+    Some(_) => (sources, [])
     None => (sources, inputs)
   }
 }

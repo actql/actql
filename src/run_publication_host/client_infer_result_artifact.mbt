@@ -6,6 +6,7 @@ struct ClientInferResultArtifactInput {
   input : @execution.CompletedOutput
   original : ClientInferResultArtifactOriginal
   interface : @checked.BuiltResultInterface
+  restored_from : ClientInferSavedCallScope?
 }
 
 ///|
@@ -73,6 +74,42 @@ pub fn client_infer_saved_effect_result_artifact_matches(
     original == (interface.input_name, artifact_cid, manifest.cid)
   }) &&
   (saved.available)()
+}
+
+///|
+/// Lend the retained producer at the original checked port. The receiving
+/// scope rechecks the saved owner and CIDs before adopting the entire tuple.
+pub fn restore_effect_result_artifact_input(
+  saved : ClientInferSavedCallScope,
+  input : @execution.CompletedOutput,
+  import_index : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+  manifest : ClientEffectLocalManifest,
+) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
+  let occurrence = saved.occurrence
+  guard @checked.unit_result_import_at(
+      @strategy.graph_program(occurrence.owner.graph),
+      occurrence.stage,
+      import_index,
+    )
+    is Some(interface) &&
+    client_infer_saved_effect_result_artifact_matches(
+      saved,
+      occurrence,
+      saved.plan,
+      import_index,
+      artifact,
+      manifest,
+    ) else {
+    return Err(ForeignInput)
+  }
+  Ok({
+    occurrence,
+    input,
+    original: Effect(artifact, manifest),
+    interface,
+    restored_from: Some(saved),
+  })
 }
 
 ///|
@@ -230,7 +267,13 @@ fn prepare_client_infer_result_artifact_input_original(
     client_effect_local_artifact_matches_computation(artifact, owner) else {
     return Err(ForeignInput)
   }
-  Ok({ occurrence, input, original: Effect(artifact, manifest), interface, })
+  Ok({
+    occurrence,
+    input,
+    original: Effect(artifact, manifest),
+    interface,
+    restored_from: None,
+  })
 }
 
 ///|
@@ -295,6 +338,7 @@ pub fn restore_whole_result_artifact_input(
     input,
     original: Whole(artifact, manifest, reader),
     interface,
+    restored_from: Some(saved),
   })
 }
 
@@ -360,6 +404,7 @@ pub fn prepare_client_infer_whole_result_artifact_input(
     input,
     original: Whole(artifact, manifest, reader),
     interface,
+    restored_from: None,
   })
 }
 

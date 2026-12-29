@@ -3999,6 +3999,8 @@ pub fn restore_client_run_state_original(@run_publication.PublicationContract, S
 
 pub fn[E] restore_client_saved_run_state(@run_publication.PublicationContract, Int64, ClientCheckpointJournalRecord?, String?, (Int64, String?)?, ClientRetainedRunStateOriginal?, checkpoint_control? : @run_publication.RunControlFacts?, checkpoint_locator? : ClientCheckpointLocator?, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
 
+pub fn restore_effect_result_artifact_input(ClientInferSavedCallScope, @execution_relation.CompletedOutput, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
+
 pub fn restore_prepared_client_effect_normalization(PreparedClientEffectComputation, ClientEffectNormalization, String, String) -> Result[@run_publication.RunEvidenceValue, ClientEffectNormalizationIssue]
 
 pub fn restore_prepared_client_local_normalization(PreparedClientProgram, ClientLocalNormalization, String, String) -> Result[@run_publication.RunEvidenceValue, ClientLocalNormalizationIssue]

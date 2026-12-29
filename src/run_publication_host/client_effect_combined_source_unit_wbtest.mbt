@@ -1585,10 +1585,18 @@ fn combined_source_unit_completed_fixture(
             authority,
             () => available.val,
           ).unwrap()
-          let rebound = restore_client_infer_call_scope(
-            saved, input, model_receipt,
-          ).unwrap()
           let producer = manifest.unwrap()
+          let port = restore_effect_result_artifact_input(
+            saved, input, 0, artifact, producer,
+          ).unwrap()
+          let rebound = restore_client_infer_call_scope(
+            saved,
+            input,
+            model_receipt,
+            sources=ancestry,
+            result_inputs=[port],
+          ).unwrap()
+          assert_true(physical_equal(rebound.result_inputs[0], port))
           let bound = Ref(true)
           let issue = (size, fund) => {
             issue_restored_model_unit_evidence(
@@ -1841,9 +1849,77 @@ fn combined_source_unit_completed_fixture(
             fail("OriginalArtifactSavedScope:" + kind)
           }
         }
-        let rebound = restore_client_infer_call_scope(
-          restored, input, model_receipt,
+        let port = restore_effect_result_artifact_input(
+          restored,
+          input,
+          0,
+          artifact,
+          manifest.unwrap(),
         ).unwrap()
+        let rebound = restore_client_infer_call_scope(
+          restored,
+          input,
+          model_receipt,
+          sources=ancestry,
+          result_inputs=[port],
+        ).unwrap()
+        assert_true(
+          restore_client_infer_call_scope(
+            { ..restored, },
+            input,
+            model_receipt,
+            sources=ancestry,
+            result_inputs=[port],
+          )
+          is Err(ForeignInput),
+        )
+        assert_true(
+          issue_client_infer_occurrence_call_scope(
+            occurrence,
+            infers[0],
+            input,
+            model_receipt,
+            100000,
+            10000,
+            100,
+            sources=ancestry,
+            result_inputs=[port],
+          )
+          is Err(ForeignInput),
+        )
+        assert_true(physical_equal(rebound.result_inputs[0], port))
+        assert_true(
+          restore_client_infer_call_scope(
+            restored,
+            input,
+            model_receipt,
+            sources=ancestry,
+          )
+          is Err(ForeignInput),
+        )
+        if ancestry is Some(tuple) {
+          assert_true(
+            restore_client_infer_call_scope(restored, input, model_receipt, result_inputs=[
+              port,
+            ])
+            is Err(ForeignInput),
+          )
+          assert_true(
+            restore_client_infer_call_scope(
+              restored,
+              input,
+              model_receipt,
+              sources=Some({ ..tuple, inputs: tuple.inputs.rev(), }),
+              result_inputs=[port],
+            )
+            is Err(ForeignInput),
+          )
+          for index, source in tuple.inputs {
+            assert_true(
+              physical_equal(rebound.sources[index], source.observation),
+            )
+          }
+        }
         assert_eq(
           @publication.run_evidence_value_identity(rebound.artifact),
           @publication.run_evidence_value_identity(scope.artifact),
@@ -1916,14 +1992,26 @@ fn combined_source_unit_completed_fixture(
                 retained_manifest,
               ),
             )
-            let rebound_different = restore_client_infer_call_scope(
-              different, input, model_receipt,
-            ).unwrap()
-            assert_false(matches_reader(rebound_different, Some(different), 0))
+            assert_true(
+              restore_effect_result_artifact_input(
+                different, input, 0, artifact, retained_manifest,
+              )
+              is Err(ForeignInput),
+            )
+            assert_true(
+              restore_client_infer_call_scope(
+                different,
+                input,
+                model_receipt,
+                sources=ancestry,
+                result_inputs=[port],
+              )
+              is Err(ForeignInput),
+            )
             assert_false(matches_reader(rebound, Some(different), 0))
             assert_false(
               saved_model_retained_result_matches(
-                rebound_different, different, 0, artifact, retained_manifest,
+                rebound, different, 0, artifact, retained_manifest,
               ),
             )
           }
@@ -1989,7 +2077,13 @@ fn combined_source_unit_completed_fixture(
             client_infer_call_scope_snapshot(rebound) is Err(ForeignInput),
           )
           assert_true(
-            restore_client_infer_call_scope(restored, input, model_receipt)
+            restore_client_infer_call_scope(
+              restored,
+              input,
+              model_receipt,
+              sources=ancestry,
+              result_inputs=[port],
+            )
             is Err(ForeignInput),
           )
           // Retiring the receiving historical borrow does not retire or

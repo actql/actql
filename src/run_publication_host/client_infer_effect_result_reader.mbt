@@ -73,6 +73,7 @@ pub fn client_infer_call_scope_matches_effect_result_reader(
         scope, original, index, artifact, manifest,
       )
     None =>
+      scope.saved_origin is None &&
       scope.original_result_inputs.get(index) is Some(original) &&
       scope.result_inputs.get(index) is Some(input) &&
       physical_equal(input, original) &&
