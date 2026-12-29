@@ -260,14 +260,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
           guard original_host_output_matches(held, compiled, definition, plan) else {
             return None
           }
-          // Binding rejects duplicate ordinals but permits either arrival order.
-          for port in held.owner.result_artifacts {
-            if port is EffectResult(actual, artifact, manifest) &&
-              actual == index {
-              return Some((artifact, manifest))
-            }
-          }
-          None
+          held.owner.bound_effect_result_at(index)
         },
         before_body,
       )

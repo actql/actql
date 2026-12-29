@@ -55,18 +55,32 @@ pub fn client_infer_effect_result_reader_retained(
 pub fn client_infer_call_scope_matches_effect_result_reader(
   scope : ClientInferCallScope,
   reader : ClientInferEffectResultReaderOriginal,
+  index : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+  manifest : ClientEffectLocalManifest,
+  saved : ClientInferSavedCallScope?,
 ) -> Bool {
-  guard client_infer_occurrence_matches_plan(reader.occurrence, scope.plan) &&
+  guard index == reader.import_index &&
+    client_infer_occurrence_matches_plan(reader.occurrence, scope.plan) &&
     physical_equal(reader.occurrence.owner, scope.owner) &&
-    scope.original_result_inputs.get(reader.import_index) is Some(original) &&
-    scope.result_inputs.get(reader.import_index) is Some(input) &&
-    physical_equal(input, original) &&
-    input.original is Effect(artifact, manifest) &&
     physical_equal(artifact, reader.artifact) &&
     physical_equal(manifest, reader.manifest) else {
     return false
   }
-  client_infer_effect_result_reader_retained(reader)
+  match saved {
+    Some(original) =>
+      saved_model_retained_result_matches(
+        scope, original, index, artifact, manifest,
+      )
+    None =>
+      scope.original_result_inputs.get(index) is Some(original) &&
+      scope.result_inputs.get(index) is Some(input) &&
+      physical_equal(input, original) &&
+      input.original is Effect(bound, issued) &&
+      physical_equal(bound, artifact) &&
+      physical_equal(issued, manifest) &&
+      client_infer_effect_result_reader_retained(reader)
+  }
 }
 
 ///|

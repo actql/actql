@@ -1247,7 +1247,7 @@ pub fn client_infer_call_scope_local_coordinate(ClientInferCallScope) -> (String
 
 pub fn client_infer_call_scope_matches(ClientInferCallScope, PreparedClientProgram, @execution_relation.CompletedOutput) -> Bool
 
-pub fn client_infer_call_scope_matches_effect_result_reader(ClientInferCallScope, ClientInferEffectResultReaderOriginal) -> Bool
+pub fn client_infer_call_scope_matches_effect_result_reader(ClientInferCallScope, ClientInferEffectResultReaderOriginal, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest, ClientInferSavedCallScope?) -> Bool
 
 pub fn client_infer_call_scope_matches_rows(ClientInferCallScope, @execution_relation.PreparedInferRows, String) -> Bool
 

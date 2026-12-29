@@ -752,6 +752,7 @@ pub fn NativeClientMockModelWork::model_output_dependency_reader(
 
 ///|
 fn native_retained_model_dependency_call_scope_matches(
+  active : @infer.Execution,
   staged : NativeRetainedModelDependencies,
   scope : @host.ClientInferCallScope,
 ) -> Bool {
@@ -761,8 +762,10 @@ fn native_retained_model_dependency_call_scope_matches(
       Some(WholeModelReader(reader)) =>
         @host.client_infer_call_scope_matches_whole_result_reader(scope, reader)
       Some(EffectModelReader(reader)) =>
-        @host.client_infer_call_scope_matches_effect_result_reader(
-          scope, reader,
+        active.matches_effect_result_reader(
+          scope,
+          port.declaration.input,
+          reader,
         )
       None => false
     }
@@ -781,7 +784,8 @@ fn NativeClientMockModelWork::bind_model_output_dependency_scope(
     staged.egress is Some(_) &&
     staged.scope is None &&
     staged.entry_dependency is None &&
-    native_retained_model_dependency_call_scope_matches(staged, scope) else {
+    self.active is Some(active) &&
+    native_retained_model_dependency_call_scope_matches(active, staged, scope) else {
     return Err(Egress(ForeignOwner))
   }
   let provider = @publication.model_invocation_scope_provider_cid(bound)
@@ -858,7 +862,7 @@ fn NativeClientMockModelWork::model_output_dependency_scope_current(
   physical_equal(actual, scope) &&
   self.scope is Some(current) &&
   physical_equal(bound, current) &&
-  native_retained_model_dependency_call_scope_matches(staged, scope)
+  native_retained_model_dependency_call_scope_matches(active, staged, scope)
 }
 
 ///|

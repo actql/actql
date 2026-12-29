@@ -904,6 +904,54 @@ pub fn bind_whole_result_artifact_input(
 }
 
 ///|
+// Ordinals are unique at bind time. Producers may arrive in either order.
+fn Execution::bound_effect_result_at(
+  self : Self,
+  index : Int32,
+) -> (
+  @publication_host.ClientEffectLocalResultArtifact,
+  @publication_host.ClientEffectLocalManifest,
+)? {
+  if self.reclaimed || self.cancelled {
+    return None
+  }
+  for port in self.result_artifacts {
+    if port is EffectResult(actual, artifact, manifest) && actual == index {
+      return Some((artifact, manifest))
+    }
+  }
+  None
+}
+
+///|
+/// Check the reader against the receiving Work's bound port. Saved custody
+/// may be lost during the observation, so fence the same Work on return.
+pub fn Execution::matches_effect_result_reader(
+  self : Self,
+  scope : @publication_host.ClientInferCallScope,
+  index : Int32,
+  reader : @publication_host.ClientInferEffectResultReaderOriginal,
+) -> Bool {
+  guard self.call_scope is Some(actual) &&
+    physical_equal(actual, scope) &&
+    self.bound_effect_result_at(index) is Some((artifact, manifest)) &&
+    @publication_host.client_infer_call_scope_matches_effect_result_reader(
+      scope,
+      reader,
+      index,
+      artifact,
+      manifest,
+      self.saved_call_scope,
+    ) &&
+    !self.reclaimed &&
+    !self.cancelled &&
+    self.call_scope is Some(current) else {
+    return false
+  }
+  physical_equal(current, scope)
+}
+
+///|
 fn bind_original_result_artifact_input(
   active : Execution,
   original : ResultArtifactSelection,

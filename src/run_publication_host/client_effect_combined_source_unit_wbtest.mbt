@@ -1857,6 +1857,19 @@ fn combined_source_unit_completed_fixture(
           original_snapshot,
         )
         let retained_manifest = manifest.unwrap()
+        let reader = prepare_client_infer_effect_result_reader(
+          occurrence, 0, artifact, retained_manifest,
+        ).unwrap()
+        let matches_reader = (bound, saved, index) => {
+          client_infer_call_scope_matches_effect_result_reader(
+            bound, reader, index, artifact, retained_manifest, saved,
+          )
+        }
+        assert_true(matches_reader(scope, None, 0))
+        assert_true(matches_reader(rebound, Some(restored), 0))
+        assert_false(matches_reader(scope, Some(restored), 0))
+        assert_false(matches_reader(rebound, None, 0))
+        assert_false(matches_reader(rebound, Some(restored), 1))
         assert_true(
           saved_model_retained_result_matches(
             rebound, restored, 0, artifact, retained_manifest,
@@ -1906,6 +1919,8 @@ fn combined_source_unit_completed_fixture(
             let rebound_different = restore_client_infer_call_scope(
               different, input, model_receipt,
             ).unwrap()
+            assert_false(matches_reader(rebound_different, Some(different), 0))
+            assert_false(matches_reader(rebound, Some(different), 0))
             assert_false(
               saved_model_retained_result_matches(
                 rebound_different, different, 0, artifact, retained_manifest,
@@ -1953,6 +1968,7 @@ fn combined_source_unit_completed_fixture(
             )
           }
           saved_available.val = false
+          assert_false(matches_reader(rebound, Some(restored), 0))
           assert_false(
             saved_model_retained_result_matches(
               rebound, restored, 0, artifact, retained_manifest,

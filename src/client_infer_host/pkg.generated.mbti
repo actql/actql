@@ -472,6 +472,7 @@ pub struct Execution {
   mut serialized_generation : @run_publication_host.ClientSerializationGeneration?
   // private fields
 }
+pub fn Execution::matches_effect_result_reader(Self, @run_publication_host.ClientInferCallScope, Int32, @run_publication_host.ClientInferEffectResultReaderOriginal) -> Bool
 
 type ExecutionRunBinding
 
