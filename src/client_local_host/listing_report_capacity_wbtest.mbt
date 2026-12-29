@@ -277,11 +277,13 @@ test "failed listing retires the one attempt and preserves both physical page ch
     retained_bytes: @row_source_host.row_acquisition_retained_capacity(
       acquisition,
     ) +
-    47L,
+    7L +
+    48L,
     execution_bytes: @row_source_host.row_acquisition_execution_capacity(
       acquisition,
     ) +
-    49L +
+    9L +
+    48L +
     4096L,
   }).unwrap()
   let run = @row_source_host.start_accounted_listing_row_acquisition(
