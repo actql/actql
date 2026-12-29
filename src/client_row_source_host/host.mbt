@@ -352,7 +352,7 @@ fn prepare_row_acquisition_owned(
     (Some(_), Some(_)) => return Err(Source(InvalidPage))
     (None, Some(rows)) =>
       Int64::min(query_rows.to_int64(), listing_rows_maximum(rows))
-    (None, None) => 100L
+    (None, None) => query_rows.to_int64()
   }
   if residual_rows < 0L || residual_rows > 2147483647L {
     return Err(Physical(InvalidLimits))

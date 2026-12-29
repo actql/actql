@@ -210,15 +210,16 @@ fn prepare_installed_effect_source_inputs(
         }
         Some(source.rows)
       }
-      InstalledEffectRowSource(_, _, _, Some(page)) => {
+      InstalledEffectRowSource(_, _, _, Some({ max_rows, .. }))
+      | InstalledEffectRowSource(_, _, Some({ max_rows, .. }), None) => {
         guard route is @sourceviews.QueryRoute(query) &&
           @planning.query_acquisition_source_evidence_facts(query)
           is Some(facts) else {
           return Err(ForeignOriginal)
         }
-        Some({ source_ref: facts.source_ref, max_rows: page.max_rows, })
+        Some({ source_ref: facts.source_ref, max_rows, })
       }
-      InstalledEffectRowSource(_, _, _, None) => None
+      InstalledEffectRowSource(_, _, None, None) => None
     }
     let requirement = match
       prepare_local_query_requirement_owned(

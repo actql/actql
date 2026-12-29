@@ -624,10 +624,15 @@ fn collect_native_query_capture_inputs(
       ) => Some(input_limits.page)
       _ => None
     }
-    let registered_rows : @local.ClientQueryRowBound? = match file_page {
-      Some(page) =>
-        Some({ source_ref: facts.source_ref, max_rows: page.max_rows, })
-      None =>
+    let registered_rows : @local.ClientQueryRowBound? = match selected {
+      SelectedSite(_, profile) =>
+        Some({
+          source_ref: facts.source_ref,
+          max_rows: file_page
+          .map(page => page.max_rows)
+          .unwrap_or(profile.input_limits.max_rows),
+        })
+      SelectedCatalog(_) =>
         receive.map(limits => {
           source_ref: facts.source_ref,
           max_rows: limits.max_rows(),

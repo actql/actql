@@ -812,7 +812,8 @@ fn prepare_client_local_sequences_owned(
     // Whole Source input continues to provide the domain for downstream tasks.
     let fragment_rows = match acquisition {
       Some(query) =>
-        match installed_local_query_guard_rows(query, registered_rows) {
+        match
+          installed_local_query_guard_rows(prepared, query, registered_rows) {
           Some(rows) => rows.to_int64()
           None => return Err(Unsupported)
         }

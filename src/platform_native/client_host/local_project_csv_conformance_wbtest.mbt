@@ -1,6 +1,22 @@
 ///|
 #cfg(target="js")
 async test "installed project CSV answers the common acquisition cases" {
+  check_project_csv_acquisition(b"id,score\n3,4\n2,-2\n1,4\n", None)
+}
+
+///|
+#cfg(target="js")
+async test "CSV Query filters all rows beyond the former 100 and 256 row boundaries" {
+  let records = Array::makei(301, i => i.to_string() + "," + i.to_string())
+  check_project_csv_acquisition(
+    @utf8.encode("id,score\n" + records.join("\n") + "\n"),
+    Some(records.length()),
+  )
+}
+
+///|
+#cfg(target="js")
+async fn check_project_csv_acquisition(body : Bytes, count : Int32?) -> Unit {
   let (path, opening, custody) = product_staging_test_roots(
     name="csv-conformance",
   )
@@ -11,8 +27,7 @@ async test "installed project CSV answers the common acquisition cases" {
   ).unwrap()
   root.create_directory("data").unwrap() |> ignore
   let data = root.open_child("data").unwrap()
-  local_adoption_write(data, "records.csv", b"id,score\n3,4\n2,-2\n1,4\n").unwrap()
-  |> ignore
+  local_adoption_write(data, "records.csv", body).unwrap() |> ignore
   data.close().unwrap()
   let connections =
     #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"records":{"path":"records.csv","columns":{"id":"int64","score":"int64"},"key":["id"]}}}}}
@@ -59,6 +74,64 @@ async test "installed project CSV answers the common acquisition cases" {
       )
     })
     .unwrap()
+  if count is Some(size) {
+    for index, start in [0, 256] {
+      let rows = installed_acquisition_rows(
+        journal,
+        site,
+        check.environment,
+        check.prepared,
+        "SELECT score FROM local.records WHERE score >= " + start.to_string(),
+        index,
+      ).unwrap()
+      let expected = Array::makei(size - start, i => {
+        "{\"score\":\"" + (start + i).to_string() + "\"}"
+      })
+      rows.sort()
+      expected.sort()
+      assert_eq(rows, expected)
+    }
+    let sql = "SELECT score FROM local.records WHERE score >= 0"
+    let short = installed_acquisition_rows(
+      journal,
+      site,
+      check.environment,
+      check.prepared,
+      sql,
+      2,
+      transfer=Some(body.length().to_int64() - 1L),
+    )
+    assert_true(
+      short is Err((SiteReadFailure(FileReadLimit(TransferLimit)), _)),
+    )
+    // Keep the request and selected input intact, reserving the remaining
+    // retention on its own ledger until the physical read returns.
+    let constrained = {
+      ..site,
+      read: async fn(input) noraise {
+        let ledger = input.ledger
+        let usage = @resources.ledger_usage(ledger)
+        let free = @resources.ledger_limits(ledger).retained_bytes -
+          usage.held_bytes -
+          usage.reserved_retention_bytes
+        let held = @resources.reserve_capacity(ledger, free, 0L).unwrap()
+        defer @resources.settle_capacity(ledger, held).unwrap()
+        (site.read)(input)
+      },
+    }
+    let limited = installed_acquisition_rows(
+      journal,
+      constrained,
+      check.environment,
+      check.prepared,
+      sql,
+      3,
+    )
+    assert_true(
+      limited is Err((SiteReadFailure(FileReadLimit(RetentionLimit)), _)),
+    )
+    return
+  }
   check_installed_acquisition(
     journal,
     site,

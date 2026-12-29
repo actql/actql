@@ -20,11 +20,12 @@ The installed Project connection also supports read-only CSV tables declared
 in `connectors.json`. A table such as `local.small` can use `"path": "small.csv"`,
 `"key": ["id"]` and `"columns": {"id": "int64", "name": "string"}`. Read it
 with `SELECT id, name FROM local.small ORDER BY id`. This profile reads one
-UTF-8 file under `root`, with a header, explicit `int64` and `string` columns,
-and at most 256 data rows. The input and encoded output each fit within one
-1 MiB Source page. An invalid cell, duplicate declared key or oversized file
-refuses the read as a whole. The broader formats, inferred types and table
-Effects below describe the Connector design.
+UTF-8 file under `root` with a header and explicit `int64` and `string` columns.
+The reader accounts for the file against the transfer budget and emits one
+Source page at a time, up to 1 MiB per page. The admitted row bound depends
+on the file size, column count and available memory. Invalid cells, duplicate
+declared keys and exhausted budgets cause the whole read to fail. The broader
+formats, inferred types and table Effects below describe the Connector design.
 
 ## Sources
 
