@@ -16,10 +16,10 @@ function program(rows, steps, fields) {
   }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
 
-async function withClient(valuesMaxRows, run, {resultNames = ['answer'], storeObjects} = {}) {
+async function withClient(valuesMaxRows, run, {resultNames = ['answer'], storeObjects, journalRecordLimit} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-fragment-capacity-'));
   const directory = join(root, 'host');
-  await adoptValuesHost(directory, {resultNames, storeObjects, valuesMaxRows});
+  await adoptValuesHost(directory, {resultNames, storeObjects, valuesMaxRows, journalRecordLimit});
   const client = await open({stateDir: directory});
   let closed = false;
   try { await run(client, directory); }
@@ -47,6 +47,9 @@ function records(directory) {
         FROM actql_records WHERE namespace = 'client_submitted_intents' ORDER BY record_key`).all(),
       runs: journal.prepare(`SELECT record_key FROM actql_records
         WHERE namespace = 'client_runs' ORDER BY record_key`).all(),
+      usage: journal.prepare(`SELECT namespace, record_key, revision, CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace IN ('client_submitted_intent_usage', 'client_submitted_intent_custody')
+        ORDER BY namespace, record_key`).all(),
       committed: journal.prepare(`SELECT record_key FROM actql_records
         WHERE namespace = 'public_index' ORDER BY record_key`).all(),
     };
@@ -82,19 +85,40 @@ function atMaximumWidths(body, {allUnknown = false, unknownReason = 'verificatio
   return Buffer.byteLength(JSON.stringify(row));
 }
 
-test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before Run or Result', async () => {
-  await withClient(100000, async (client, directory) => {
-    const source = JSON.stringify(program([{id: 1}, {id: 2}], [], ['id']));
-    const submit = (padding, options) =>
-      client.startSource(' '.repeat(padding) + source, {format: 'json', ...options});
+function assertRetainedIntentUsage({submissions, usage}) {
+  const bytes = submissions.reduce((total, {body}) =>
+    total + Buffer.byteLength(JSON.parse(body).intent), 0);
+  const retained = usage.find(row => row.record_key === 'retained');
+  assert.equal(retained?.body, `${submissions.length}:${bytes}`);
+}
 
-    // An initial Store query can return unknown for the same committed Result.
+function requireCapacityRefusal(error) {
+  assert.equal(error.code, 'SubmissionRefused');
+  assert.equal(error.outcome.reason, 'admission_capacity');
+  assert.equal(error.outcome.guarantee, 'attempt_uncommitted_unconsumed');
+  return true;
+}
+
+// Each Named Result contributes a complete artifact to the terminal Manifest.
+function exceedingSavedManifest(input) {
+  const result = Object.values(input.results)[0];
+  const added = Object.fromEntries(Array.from({length: 156}, (_, index) => [`r${index}`, result]));
+  return {...input, results: {...input.results, ...added}};
+}
+
+const legacySubmittedRowBytes = 262144;
+
+test('Node inline VALUES saves the funded terminal row and refuses a Manifest that cannot fit', async () => {
+  await withClient(100000, async (client, directory) => {
+    const input = program([{id: 1}, {id: 2}], [], ['id']);
+    const source = JSON.stringify(input);
+    const submit = padding => client.startSource(' '.repeat(padding) + source, {format: 'json'});
 
     const baseline = await submit(0);
     assert.equal((await baseline.wait()).status, 'succeeded');
     const first = records(directory).submissions;
     assert.equal(first.length, 1);
-    const padding = 262144 - atMaximumWidths(first[0].body, {allUnknown: true});
+    const padding = legacySubmittedRowBytes + 1 - atMaximumWidths(first[0].body, {allUnknown: true});
 
     const results = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
     const existing = new Set(await readdir(results));
@@ -112,10 +136,10 @@ test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before
     try {
       assert.equal((await accepted.wait()).status, 'succeeded');
       const saved = records(directory).submissions.find(row => row.record_key !== first[0].record_key);
-      assert.equal(atMaximumWidths(saved.body, {allUnknown: true}), 262144);
+      assert.equal(atMaximumWidths(saved.body, {allUnknown: true}), legacySubmittedRowBytes + 1);
       // The observed Store failure has a shorter reason than the
       // VerificationPending state reserved at submission.
-      assert.equal(Buffer.byteLength(saved.body), 262144 - 70);
+      assert.equal(Buffer.byteLength(saved.body), legacySubmittedRowBytes + 1 - 70);
       const {state} = JSON.parse(JSON.parse(saved.body).run_state_original);
       assert.equal(JSON.parse(state).result_availability.answer.reason, 'store_query_failed');
     } finally {await rename(hidden, payload);}
@@ -124,14 +148,11 @@ test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before
     assert.equal(before.submissions.length, 2);
     assert.equal(before.runs.length, 2);
     assert.equal(before.committed.length, 2);
+    assertRetainedIntentUsage(before);
 
+    const overflow = JSON.stringify(exceedingSavedManifest(input));
     for (const options of [{}, {requestId: 'inline-values-overflow'.padEnd(36, 'x')}]) {
-      await assert.rejects(submit(padding + 1, options), error => {
-        assert.equal(error.code, 'SubmissionRefused');
-        assert.equal(error.outcome.reason, 'admission_capacity');
-        assert.equal(error.outcome.guarantee, 'attempt_uncommitted_unconsumed');
-        return true;
-      });
+      await assert.rejects(client.startSource(overflow, {format: 'json', ...options}), requireCapacityRefusal);
       assert.deepEqual(records(directory), before);
     }
   });
@@ -160,10 +181,13 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
       }
       return Promise.all([firstDigest, computed]).then(([, value]) => value);
     });
-    const refused = assert.rejects(client.startSource(' '.repeat(262144) + JSON.stringify(input), {
+    const refused = assert.rejects(client.startSource(JSON.stringify(exceedingSavedManifest(input)), {
       format: 'json', submissionRef, attemptId: 'capacity-first',
-    }), error => error.code === 'SubmissionRefused' && error.outcome?.reason === 'admission_capacity' &&
-      error.outcome.guarantee === 'attempt_uncommitted_unconsumed');
+    }), error => {
+      requireCapacityRefusal(error);
+      assert.deepEqual(error.outcome.submissionRef, submissionRef);
+      return true;
+    });
     const firstCalls = orderedDigests.mock.callCount();
     const waiting = client.start(input, {submissionRef, attemptId: 'capacity-waiting'});
     orderedDigests.mock.restore();
@@ -176,6 +200,7 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
     assert.equal(after.submissions.length - before.submissions.length, 1);
     assert.equal(after.runs.length - before.runs.length, 1);
     assert.equal(after.committed.length - before.committed.length, 1);
+    assertRetainedIntentUsage(after);
     const intent = JSON.parse(JSON.parse(after.submissions[0].body).intent);
     assert.equal(intent.kind, 'program');
     assert.deepEqual(intent.input, input);
@@ -183,7 +208,7 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
   });
 });
 
-test('Node reserves the largest terminal Journal row for many Results', async () => {
+test('Node funds the largest terminal Journal row for many Results', async () => {
   const names = Array.from({length: 16}, (_, index) => `result${index}`);
   await withClient(100000, async (client, directory) => {
     const input = program([{id: 1}, {id: 2}], [], ['id']);
@@ -203,8 +228,8 @@ test('Node reserves the largest terminal Journal row for many Results', async ()
     assert.ok(available > atMaximumWidths(original.body,
       {allUnknown: true, unknownReason: 'store_query_failed'}));
     const verificationPending = atMaximumWidths(original.body, {allUnknown: true});
-    const padding = 262144 - Math.max(available, verificationPending);
-    const run = await submit(padding);
+    const originalMaximum = Math.max(available, verificationPending);
+    const run = await submit(legacySubmittedRowBytes);
     await verifyAvailable(run);
     assert.deepEqual(await run.result(names.at(-1)).all(), [{id: 1}, {id: 2}]);
 
@@ -212,10 +237,12 @@ test('Node reserves the largest terminal Journal row for many Results', async ()
     const saved = before.submissions.find(row => row.record_key !== original.record_key);
     const state = JSON.parse(JSON.parse(JSON.parse(saved.body).run_state_original).state);
     assert.ok(Object.values(state.result_availability).every(result => result.reason === 'confirmed_present'));
-    assert.equal(Math.max(atMaximumWidths(saved.body), atMaximumWidths(saved.body, {allUnknown: true})), 262144);
-    assert.ok(Buffer.byteLength(saved.body) <= 262144);
-    await assert.rejects(submit(padding + 1), error => error.code === 'SubmissionRefused' &&
-      error.outcome?.reason === 'admission_capacity' && error.outcome.guarantee === 'attempt_uncommitted_unconsumed');
+    assert.equal(Math.max(atMaximumWidths(saved.body), atMaximumWidths(saved.body, {allUnknown: true})),
+      originalMaximum + legacySubmittedRowBytes);
+    assert.ok(Buffer.byteLength(saved.body) > legacySubmittedRowBytes);
+    assertRetainedIntentUsage(before);
+    await assert.rejects(client.startSource(JSON.stringify(exceedingSavedManifest(input)), {format: 'json'}),
+      requireCapacityRefusal);
     assert.deepEqual(records(directory), before);
   }, {resultNames: names.toSorted(), storeObjects: 32});
 });
@@ -230,11 +257,11 @@ test('Node bounds a named task graph before writing Preparing', async () => {
     assert.equal((await admitted.wait()).status, 'succeeded');
     assert.deepEqual(await admitted.result('answer').all(), [{id: 1}, {id: 2}]);
     const before = records(directory);
-    await assert.rejects(client.startSource(' '.repeat(260000) + JSON.stringify(chained), {
-      format: 'json', requestId: 'chained-overflow',
-    }), error => error.code === 'SubmissionRefused' && error.outcome?.reason === 'admission_capacity');
+    assertRetainedIntentUsage(before);
+    await assert.rejects(client.startSource(JSON.stringify(chained), {format: 'json', requestId: 'chained-overflow'}),
+      requireCapacityRefusal);
     assert.deepEqual(records(directory), before);
-  });
+  }, {journalRecordLimit: 1});
 });
 
 for (const count of [100, 500, 1000]) {
