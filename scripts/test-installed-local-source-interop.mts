@@ -3218,6 +3218,18 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     const cold = step('cold-failed');
     assert.notEqual(cold.pid, first.pid);
     assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
+    if (mode === 'local') {
+      const {runId} = JSON.parse(await readFile(handoff, 'utf8'));
+      const status = child([cli, '--mode', 'local', '--config', join(project, 'actql.config.json'),
+        '--state-dir', state, 'status', runId, '--json'], project, environment, 'failed-file-effect-status');
+      const saved = JSON.parse(status.stdout);
+      assert.equal(saved.run_id, runId);
+      assert.equal(saved.status, 'failed');
+      assert.equal(saved.control.physical_stop, 'confirmed');
+      assert.equal(saved.result_available, false);
+      assert.equal(saved.terminal_error?.code, 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
+      assert.equal(saved.terminal_error?.message, 'LocalOriginalSourceWorkUnavailable:source-filesystem');
+    }
     return;
   }
   const first = step('submit');

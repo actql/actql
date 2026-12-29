@@ -592,6 +592,24 @@ test "missing adopted CSV retains the filesystem refusal without exposing its na
     failure.diagnostic(),
     ("ACTQL_E_SOURCE_READ_UNAVAILABLE", native_local_file_filesystem_refusal()),
   )
+  root.create_directory(name).unwrap() |> ignore
+  guard native_local_file_generation(root, name)
+    is Err(FileFilesystem(GenerationMismatch) as changed) else {
+    fail("a directory cannot replace the original File")
+  }
+  for original_failure in [failure, changed] {
+    let terminal = file_effect_terminal_failure(
+      NativeLocalFileEffectAcquisitionIssue::SiteRefused(original_failure),
+    ).unwrap()
+    assert_eq(terminal.diagnostic(), failure.diagnostic())
+    assert_eq(
+      site_read_work_issue(Some(original_failure))
+      .file_read_failure()
+      .unwrap()
+      .diagnostic(),
+      terminal.diagnostic(),
+    )
+  }
   assert_true(
     native_local_file_generation(root, "../private-data.csv")
     is Err(SourceUnavailable),

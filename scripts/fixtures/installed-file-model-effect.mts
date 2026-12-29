@@ -133,6 +133,11 @@ const answerFile = handoff + '.answer';
 let host, server, client, currentAccount, deniedAccount;
 async function checkFailedRun(run, state) {
   assert.equal(state.status, 'failed');
+  if (failSource || (phase === 'cold-failed' && !input.overlappingTargets)) {
+    assert.equal(state.result_available, false);
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_READ_UNAVAILABLE');
+    assert.equal(state.terminal_error?.message, 'LocalOriginalSourceWorkUnavailable:source-filesystem');
+  }
   if (input.overlappingTargets) {
     assert.equal(state.terminal_error.code, 'ACTQL_E_EFFECT_TARGET_REFUSED');
     assert.equal(state.result_available, false);
@@ -271,7 +276,7 @@ try {
       const state = input.overlappingTargets ? await run.wait() : await run.status();
       await checkFailedRun(run, state);
       assert.deepEqual(starts, [run.ref]);
-      await writeFile(handoff, JSON.stringify({submissionRef, ref: run.ref}), {flag: 'wx'});
+      await writeFile(handoff, JSON.stringify({submissionRef, ref: run.ref, runId: state.run_id}), {flag: 'wx'});
       console.log(JSON.stringify(run.ref));
     } else if (input.accountAllow) {
       const run = await submit;
@@ -432,6 +437,7 @@ try {
       assert.deepEqual(await client.checkpoints({checkpointId: checkpoint}), {items: []});
       await assert.rejects(run.result(input.resultName).all());
     } else if (phase === 'cold-failed') {
+      assert.equal(state.run_id, runId);
       await checkFailedRun(run, state);
     } else {
       assert.equal(state.status, 'succeeded');

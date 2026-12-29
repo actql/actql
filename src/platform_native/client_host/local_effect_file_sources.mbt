@@ -856,8 +856,6 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
     match issue {
       FileResponse(cause) =>
         raise NativeLocalFileEffectAcquisitionIssue::Advance(cause)
-      FileFilesystem(cause) if source.profile.file_geometry is Some(_) =>
-        raise NativeLocalFileEffectAcquisitionIssue::Advance(Filesystem(cause))
       _ => raise NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue)
     }
   }

@@ -126,7 +126,8 @@ fn native_local_file_generation(
   match directory.inspect_file_generation(file) {
     Ok(Some(value)) => Ok(value)
     Ok(None) => Err(FileFilesystem(Read("Missing File input")))
-    Err(_) => Err(SourceUnavailable)
+    Err(InvalidName) => Err(SourceUnavailable)
+    Err(issue) => Err(FileFilesystem(issue))
   }
 }
 
