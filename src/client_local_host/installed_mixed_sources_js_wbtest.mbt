@@ -15,11 +15,52 @@ fn one_filtered_input(document : String, query : Int32) -> String {
 }
 
 ///|
+// Locate the boundary using the original selector, without duplicating its
+// graph, route or inventory accounting in this fixture.
+#cfg(target="js")
+fn check_direct_occurrence_work(owner : ClientLocalSequenceOwner) -> Unit raise {
+  let select = work => {
+    match owner {
+      Pure(prepared) =>
+        @publication_host.select_client_direct_acquisition_occurrences(
+          prepared, work,
+        )
+      Effect(prepared) =>
+        @publication_host.select_client_effect_direct_acquisition_occurrences(
+          prepared, work,
+        )
+    }
+  }
+  let mut low = 0
+  let mut high = 1000000
+  while high - low > 1 {
+    let mid = (low + high) / 2
+    match select(mid) {
+      Ok(_) => high = mid
+      Err(WorkLimit) => low = mid
+      Err(_) => fail("expected a supported original selection")
+    }
+  }
+  assert_true(select(low) is Err(WorkLimit))
+  assert_true(
+    installed_direct_occurrences_owned(owner, max_work=low)
+    is Err(InsufficientCapacity),
+  )
+  let exact = installed_direct_occurrences_owned(owner, max_work=high).unwrap()
+  assert_true(installed_direct_occurrences_match_owner(exact, owner))
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_count(exact),
+    2,
+  )
+}
+
+///|
 #cfg(target="js")
 test "Direct mixed inputs keep the original occurrence through Query funding in either order" {
   for query in 0..<2 {
     let text = one_filtered_input(installed_query_tasks_document, query)
     let (parent, input, prepared, request) = request_whole_source_fixture(text~)
+    check_direct_occurrence_work(Pure(prepared))
     guard prepare_request_native_file_source_inputs(
         parent,
         input,
@@ -65,6 +106,7 @@ test "Effect mixed Read owners retain the supplied port and packed Query on the 
       installed_rows=true,
       document_for=Some(document => one_filtered_input(document, query)),
     )
+    check_direct_occurrence_work(Effect(plan.prepared))
     assert_eq(plan.captures.length(), 1)
     assert_eq(plan.whole_sources.length(), 2)
     assert_true(plan.graph.is_capture_task(query))

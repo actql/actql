@@ -40,6 +40,7 @@ pub fn installed_managed_source_occurrence(
 /// Select once during backed Plan construction, never while opening a read.
 fn installed_direct_occurrences_owned(
   owner : ClientLocalSequenceOwner,
+  max_work~ : Int32 = 1000000,
 ) -> Result[
   @publication_host.ClientDirectAcquisitionOccurrences,
   ClientInstalledManagedRunIssue,
@@ -47,14 +48,23 @@ fn installed_direct_occurrences_owned(
   let selected = match owner {
     Pure(prepared) =>
       @publication_host.select_client_direct_acquisition_occurrences(
-        prepared, 1000000,
+        prepared, max_work,
       )
     Effect(prepared) =>
       @publication_host.select_client_effect_direct_acquisition_occurrences(
-        prepared, 1000000,
+        prepared, max_work,
       )
   }
-  selected.map_err(_ => Unsupported)
+  selected.map_err(issue => {
+    match issue {
+      WorkLimit => InsufficientCapacity
+      InvalidLimits
+      | ForeignRequest
+      | UnsupportedShape
+      | DuplicateCapture
+      | MissingCapture => Unsupported
+    }
+  })
 }
 
 ///|
