@@ -7,8 +7,7 @@ pub fn check_row_capture_compute_binding(
   dag : @strategy.CapturedDAG,
   task : Int32,
 ) -> Bool {
-  guard task >= 0 &&
-    task < @strategy.graph_captured_prefix(@strategy.captured_dag_graph(dag)) &&
+  guard @strategy.captured_dag_graph(dag).is_capture_task(task) &&
     capture.observation is QueryObservation(_) &&
     capture.run.configuration is DirectConfiguration(_) &&
     @strategy.captured_task_source_matches(dag, task, capture.source) else {

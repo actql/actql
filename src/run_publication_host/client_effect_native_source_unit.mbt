@@ -39,7 +39,7 @@ pub fn issue_client_keyed_native_effect_source_unit(
     // Only a distinct completed producer Unit can supply this entrance.
     // An inline Source/Model Unit needs its Model observation as well.
     unit < model_plan.occurrence.stage &&
-    unit < @strategy.graph_captured_prefix(graph) &&
+    graph.is_capture_task(task) &&
     @checked.unit_definition_cid(program, unit) is Some(definition) &&
     @checked.unit_used_values_cid(program, unit) is Some(values) &&
     @checked.unit_contracts_cid(program, unit) is Some(contracts) &&
@@ -136,7 +136,7 @@ pub fn issue_client_whole_native_effect_source_unit(
     }
   }
   guard task == unit &&
-    unit < @strategy.graph_captured_prefix(graph) &&
+    graph.is_capture_task(task) &&
     // One complete producer, not one contribution to a multi-Source Unit.
     producers == 1 &&
     @strategy.graph_task_owner(graph, task) is Some(original) &&

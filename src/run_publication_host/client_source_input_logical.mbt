@@ -20,8 +20,7 @@ pub fn issue_captured_source_input_logical(
   task~ : Int32 = 0,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   let program = @checked.source_identity(@strategy.graph_program(graph))
-  guard task >= 0 &&
-    task < @strategy.graph_captured_prefix(graph) &&
+  guard graph.is_capture_task(task) &&
     @strategy.graph_task_owner(graph, task) is Some(source_owner) &&
     @query.captured_source_matches(source, program, source_owner) else {
     return Err(ForeignPrepared)

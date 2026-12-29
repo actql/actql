@@ -2233,14 +2233,31 @@ async function checkLocalFilePredicates(full = false) {
       }) : [];
     // Keep the original filtered CTE and both matching customers. Dropping
     // the filter adds Bob, and a swapped or missing input cannot return Ann.
+    const filtered = 'big AS (SELECT id, customer_id FROM local.orders WHERE amount > 100)';
+    const customers = 'people AS (SELECT id, name FROM local.customers)';
     const mixed = kind === 'declared-json' && !full
       ? ['big JOIN local.customers AS c', 'local.customers AS c JOIN big'].map((from, index) => ({
         name: index === 0 ? 'cte-left' : 'cte-right',
         fixture: 'mixed-join' as const,
-        sql: 'WITH big AS (SELECT id, customer_id FROM local.orders WHERE amount > 100)\n' +
+        sql: 'WITH ' + filtered + '\n' +
           'SELECT big.id, c.name FROM ' + from + ' ON big.customer_id = c.id',
         rows: [{id: 'o1', name: 'Ann'}],
       })) : [];
+    if (mixed.length) {
+      for (const [order, declarations] of [
+        ['whole-first', [customers, filtered]], ['query-first', [filtered, customers]],
+      ] as const) {
+        for (const [side, from] of [['left', 'big JOIN people AS c'], ['right', 'people AS c JOIN big']]) {
+          mixed.push({
+            name: 'cte-' + order + '-' + side,
+            fixture: 'mixed-join',
+            sql: 'WITH ' + declarations.join(', ') + '\n' +
+              'SELECT big.id, c.name FROM ' + from + ' ON big.customer_id = c.id',
+            rows: [{id: 'o1', name: 'Ann'}],
+          });
+        }
+      }
+    }
     for (const query of [...queries, ...large, ...mixed]) {
       const fixture = 'fixture' in query ? query.fixture : undefined;
       if (!full && !fixture && query.name !== 'integer' && query.name !== 'join') continue;

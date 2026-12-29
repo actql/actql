@@ -262,7 +262,7 @@ pub fn issue_acquired_client_effect_local_invocation(
     owner.candidate,
   )
   let graph = @strategy.checked_effect_computation_graph(owner.graph)
-  if unit < 0 || unit >= @strategy.graph_captured_prefix(graph) {
+  if !graph.is_capture_task(unit) {
     return Err(MissingUnit)
   }
   guard @strategy.graph_task_owner(graph, unit) is Some(first) &&
