@@ -46,33 +46,6 @@ pub fn installed_effect_keyed_input_work_limit(
 }
 
 ///|
-/// Borrow the already-started lookup only through its same managed parent.
-/// This is an original-reference projection, not permission to start a read.
-pub fn installed_effect_keyed_lookup_original(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientEffectComputation,
-  lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[
-  @publication_host.ClientKeyedLookupInput,
-  ClientInstalledManagedRunIssue,
-] {
-  let plan = match
-    installed_effect_managed_operation_plan(owner, prepared, owner.request) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
-  }
-  guard owner.ledger is Some(ledger) &&
-    plan.model is None &&
-    plan.keyed_original is Some(original) &&
-    @publication_host.client_effect_keyed_lookup_matches_parent(
-      lookup, original, ledger,
-    ) else {
-    return Err(ForeignOriginal)
-  }
-  Ok(lookup)
-}
-
-///|
 fn keyed_effect_response_inventory_counts(
   reservations : Int32,
   holdings : Int32,

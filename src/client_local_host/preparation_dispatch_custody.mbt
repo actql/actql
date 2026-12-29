@@ -38,31 +38,6 @@ pub fn borrow_installed_managed_dispatch_preparation(
 }
 
 ///|
-/// Accounting correspondence for an already stopped fixed ordinary Host. The
-/// captured DAG must use this exact Run Ledger, not an equal numeric profile.
-/// A true result still requires the caller's actual stop/output-close proof.
-pub fn installed_managed_preparation_usage_isolated(
-  value : ClientInstalledManagedRun,
-  request : @publication_host.ClientRequestIdentity,
-  captured : @strategy.CapturedDAG,
-) -> Bool {
-  guard value.original is Some(original) &&
-    physical_equal(original, value) &&
-    physical_equal(value.request, request) &&
-    value.ledger is Some(ledger) &&
-    physical_equal(ledger, @strategy.captured_dag_ledger(captured)) &&
-    value.preparation_retirement is Some(retirement) else {
-    return false
-  }
-  match retirement {
-    PurePreparation(original) =>
-      @resources.prepared_run_usage_isolated(original.admission, ledger)
-    EffectPlanPreparation(original) =>
-      @resources.prepared_run_usage_isolated(original.admission, ledger)
-  }
-}
-
-///|
 /// The selected Effect dispatch and its operations borrow the same plan body
 /// before opening the Host. No equal Program/request or copied plan can select
 /// this holder; retirement fences new siblings on the existing capacity owner.
@@ -1406,27 +1381,6 @@ fn completed_unit_result_export_capacity(
 }
 
 ///|
-/// Derive the import geometry from the SAME pinned managed completion. The
-/// caller cannot submit an extent record or use another generation's rows.
-pub fn[T] installed_effect_model_unit_managed_export_limits(
-  value : ClientInstalledManagedRun,
-  plan : ClientInstalledEffectManagedPlan,
-  request : @publication_host.ClientRequestIdentity,
-  run : @strategy.CapturedEffectRunDAG,
-  inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int32,
-  output : @execution.ManagedCompletedOutput[T],
-  material : @execution.ManagedRetainedOutput[T],
-) -> Result[
-  @publication_host.PublicationOutputExportLimits,
-  ClientEffectUnitPreparationIssue,
-] {
-  installed_effect_model_unit_managed_export(
-    value, plan, request, run, inputs, index, output, material,
-  ).map(original => original.1)
-}
-
-///|
 fn[T] installed_effect_model_unit_managed_export(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
@@ -1772,14 +1726,4 @@ pub fn reserve_installed_effect_model_unit_body(
     return Err(InsufficientCapacity)
   }
   reserve_effect_unit_publication_capacity(value, plan, request, capacity)
-}
-
-///|
-/// Same measured sealing inventory as the installed private Result compiler.
-/// The public occurrence carries only its own emitted Result metadata shapes.
-pub fn installed_effect_public_result_capacity(
-  shapes : Array[(String, @encode.EncodingConstructionGeometry)],
-  original_cid : String,
-) -> @execution.ExecutionCapacity? {
-  effect_unit_publication_capacity(shapes, original_cid)
 }
