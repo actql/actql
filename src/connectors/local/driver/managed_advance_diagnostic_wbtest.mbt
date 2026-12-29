@@ -102,6 +102,24 @@ test "managed Driver keeps the closed name and original timing number with the s
       17,
       None,
     ),
+    (
+      Execution(@strategy.Physical(@resources.ExecutionLimit)),
+      "Execution:resource.execution_limit",
+      25,
+      Some("resource.execution_limit"),
+    ),
+    (
+      Execution(@strategy.Physical(@resources.RetentionLimit)),
+      "Execution:resource.retention_limit",
+      25,
+      Some("resource.retention_limit"),
+    ),
+    (
+      Execution(@strategy.Compute(@connector.Execution(Rows(-1, RowLimit)))),
+      "Execution",
+      26,
+      None,
+    ),
   ]
   for (issue, name, reason, cause) in cases {
     assert_eq(local_dispatch_failure_diagnostic(issue), (name, reason))

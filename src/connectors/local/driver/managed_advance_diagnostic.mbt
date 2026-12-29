@@ -46,8 +46,8 @@ pub fn local_managed_failure_cause(issue : LocalDispatchIssue) -> String? {
 }
 
 ///|
-// Keep the closed CLI label with the existing Effect Model timing reason.
-// The structured failure causes below retain their established wire names.
+// Keep the existing Effect Model timing reason and reuse the closed cause
+// for the CLI label when the original execution failure can be classified.
 pub fn local_dispatch_failure_diagnostic(
   issue : LocalDispatchIssue,
 ) -> (String, Int32) {
@@ -67,7 +67,11 @@ pub fn local_dispatch_failure_diagnostic(
         Physical(_) => 25
         _ => 26
       }
-      ("Execution", reason)
+      let name = match local_managed_failure_cause(issue) {
+        Some(cause) => "Execution:" + cause
+        None => "Execution"
+      }
+      (name, reason)
     }
     Search(_) => ("Search", 27)
     ManagedValues(_) => ("ManagedValues", 28)
