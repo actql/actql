@@ -116,7 +116,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
         child,
       )
     }
-    let (wire, published) = self.resume_original_model(
+    let (wire, observation) = self.resume_original_model(
       configuration,
       selected,
       input_root,
@@ -124,7 +124,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
       child,
       approve_waits~,
     )
-    guard published is Some(checkpoint) else { return wire }
+    guard observation is Some(checkpoint) else { return wire }
     (configuration, checkpoint)
   } else if waited_effect.val is Some(configuration) {
     guard self.registered_effect_stop is Some((_, checkpoint)) else {
@@ -152,8 +152,8 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
 }
 
 ///|
-// Observe only the stopped publication bound to this exact approval. Neither
-// the commit receipt nor the stop acknowledgement proves availability.
+// Observe the same Run after the writer returns. The saved checkpoint owns
+// its waiting state and only the retained control can confirm a stop.
 async fn LocalCommandPreparationOriginal::observe_waited_checkpoint(
   self : Self,
   runtime : LocalPackagedRuntime?,

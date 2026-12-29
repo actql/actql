@@ -149,8 +149,7 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
   approve_waits~ : Bool,
 ) -> (String, @local_host.NativeLocalCheckpointSelection?) raise ClientStop {
   self.run_reply = Some(RunJson)
-  let stopped = Ref(None)
-  let wire = self.with_saved_result_preparation(
+  let (wire, observe) = self.with_command_preparation_read(
     (host, capture) => {
       self.run_original_model_resume(
         host,
@@ -163,24 +162,25 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       )
     },
     (_, reply) => {
-      if !approve_waits && reply is Some(wire) {
-        return wire
+      if !approve_waits &&
+        reply is Some(ResumeState(wire) | ResumeWaiting(wire)) {
+        return (wire, false)
       }
+      let stopped = Ref(None)
       command_preparation_result(
         self.close_business_children(Some(run => stopped.val = Some(run))),
       )
       match (stopped.val, reply) {
-        (Some(run), _) => run.state.state_wire()
-        (None, Some(wire)) => wire
+        (Some(run), _) =>
+          (run.state.state_wire(), run.state.original_manifest() is Some(_))
+        (None, Some(ResumeWaiting(wire))) => (wire, true)
+        (None, Some(ResumeState(wire))) => (wire, false)
         (None, None) => stop("LocalOriginalModelClaimUnavailable")
       }
     },
   )
-  guard approve_waits &&
-    stopped.val is Some(run) &&
-    run.state.original_manifest() is Some(_) else {
-    return (wire, None)
-  }
+  self.reply_outcome = Some(Ok(wire))
+  guard approve_waits && observe else { return (wire, None) }
   self.return_model_writer_before_observation()
   (wire, Some(selected))
 }
@@ -210,7 +210,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   command : String,
   child : @argparse.Matches,
   settled_only~ : Bool = false,
-) -> String? raise ClientStop {
+) -> @local_host.NativeModelResumeReply? raise ClientStop {
   guard self.business is Some(business) &&
     self.host is Some(arena) &&
     self.pair is Some(pair) &&
@@ -420,7 +420,9 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   }
   let execution = match selected {
     CheckpointModelReplay(checkpoint) => {
-      let effect : Ref[(async () -> String? raise ClientStop)?] = Ref(None)
+      let effect : Ref[
+        (async () -> @local_host.NativeModelResumeReply? raise ClientStop)?,
+      ] = Ref(None)
       let resumed = command_preparation_result(
         capture.prepare_original_model_resume_driver(
           runtime,
@@ -476,7 +478,8 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           }
           return run()
         }
-        @local_host.OriginalModelResumeStopped(state) => return Some(state)
+        @local_host.OriginalModelResumeStopped(state) =>
+          return Some(ResumeState(state))
         @local_host.OriginalModelResumeNotClaimed(_) =>
           stop("LocalOriginalModelClaimUnavailable")
       }
@@ -520,7 +523,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       match resumed {
         @local_host.ModelUnchanged => return None
         @local_host.ModelCancellationCommitted(saved) =>
-          return Some(saved.wire())
+          return Some(ResumeState(saved.wire()))
         @local_host.ContinueModelWork(execution) => execution
       }
     }
@@ -611,7 +614,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     Err(ModelValuesUnavailable) => stop("LocalOriginalModelWorkUnavailable")
   }
   if work is @local_host.WaitingOriginalModel(wire) {
-    return Some(wire)
+    return Some(ResumeWaiting(wire))
   }
   let published = publication.publish(
     work,
@@ -623,7 +626,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     issue => local_original_model_publication_refusal(business, issue),
   )
   match published {
-    Ok(saved) => Some(saved.wire())
+    Ok(saved) => Some(ResumeState(saved.wire()))
     Err(message) => stop(message)
   }
 }
@@ -645,7 +648,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
   saved : @run_host.ClientModelResumePreparationOriginal,
   materials : @run_host.ClientEffectRunMaterials,
   model : @local_host.NativeEffectModelResume,
-) -> (async () -> String? raise ClientStop) raise ClientStop {
+) -> (async () -> @local_host.NativeModelResumeReply? raise ClientStop) raise ClientStop {
   guard self.business is Some(business) &&
     self.host is Some(arena) &&
     business.execution is Some(execution) &&

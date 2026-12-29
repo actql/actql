@@ -427,6 +427,10 @@ export async function observePackedCliModelApproval({root, adoption, environment
     const cold = await observeColdBoundary('second-model-waiting', waiting.run_id, first.pid);
     assert.deepEqual(cold.checkpoint, next);
     assert.equal(cold.revision, second.revision);
+    assert.equal(cold.status, second.status);
+    assert.equal(cold.result_available, second.result_available);
+    assert.deepEqual(cold.control, second.control);
+    assert.equal(cold.updated_at, second.updated_at);
   }
   const resumed = mixed?.selected || scenario?.fileInput !== undefined
     ? await withoutPhysicalInputs('model-approve', ['approve', model!.checkpoint_id, '--wait', '--json'])

@@ -2847,7 +2847,7 @@ pub fn NativeLocalFileEffectWork::new(NativeLocalEffectCompilation, @run_publica
 pub fn NativeLocalFileEffectWork::restore_model_query_inputs(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientModelResumePreparationOriginal, NativeClientMockModelWork, () -> Bool) -> Result[Unit, @client_local_host.ClientSourceCaptureIssue]
 pub fn NativeLocalFileEffectWork::retire_direct_source_evidence(Self) -> Result[Unit, NativeLocalEffectSourceIdentityIssue]
 pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(Self, NativeLocalJournalCapture, NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeLocalFileEffectSubmission, @client_local_host.ClientInstalledManagedRun, Array[LocalProjectMockWriteInstallation], Int32, NativeLocalFileEffectPorts[ScopeIssue], model~ : NativeLocalFileEffectModelPorts, registered? : NativeLocalRegisteredEffectPorts?, target_recovery? : NativeLocalTargetReadRecovery?) -> NativeLocalFileEffectRunOutcome
-pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_original_read(Self, NativeLocalJournalCapture, @client_local_host.ClientInstalledManagedRun, NativeLocalRunPolicyBinding, NativeLocalStoreOperation, @publication_store.Store, @client_local_host.ClientLocalRunInstallationData, @run_publication_host.ClientModelResumePreparationOriginal, NativeEffectModelResume, NativeLocalFileEffectPorts[ScopeIssue], NativeLocalRegisteredEffectPorts, NativeClientSubmissionReference, Int32, async (NativeClientMockModelWork, NativeLocalStoreOperation, @publication_store.Store) -> @client_local_host.LocalModelDispatchRefusal?) -> String?
+pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_original_read(Self, NativeLocalJournalCapture, @client_local_host.ClientInstalledManagedRun, NativeLocalRunPolicyBinding, NativeLocalStoreOperation, @publication_store.Store, @client_local_host.ClientLocalRunInstallationData, @run_publication_host.ClientModelResumePreparationOriginal, NativeEffectModelResume, NativeLocalFileEffectPorts[ScopeIssue], NativeLocalRegisteredEffectPorts, NativeClientSubmissionReference, Int32, async (NativeClientMockModelWork, NativeLocalStoreOperation, @publication_store.Store) -> @client_local_host.LocalModelDispatchRefusal?) -> NativeModelResumeReply?
 pub fn NativeLocalFileEffectWork::stop_direct_source_scan(Self) -> Bool
 
 pub(all) enum NativeLocalFileModelPreparationIssue {
@@ -5124,6 +5124,11 @@ pub enum NativeModelResumeReadiness {
   NativeModelReady(NativeClaimedModelResume)
   NativeModelStopOnly(NativeClaimedModelResume)
   NativeModelNotClaimed(@run_publication_host.ClientModelResumeClaim)
+}
+
+pub(all) enum NativeModelResumeReply {
+  ResumeState(String)
+  ResumeWaiting(String)
 }
 
 pub enum NativeModelWaitingSaveIssue {

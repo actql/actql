@@ -1081,6 +1081,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
 }
 
 ///|
+/// A checkpoint wire precedes the return of its producer. A waited reply
+/// must observe the saved Run after that return, not infer a physical stop.
+pub(all) enum NativeModelResumeReply {
+  ResumeState(String)
+  ResumeWaiting(String)
+}
+
+///|
 /// Drive the same Effect Plan from the approved Model claim. The Query
 /// acquisitions are already stopped and only their rated receivers reopen.
 pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_original_read(
@@ -1102,7 +1110,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     NativeLocalStoreOperation,
     @publication_store.Store,
   ) -> @local.LocalModelDispatchRefusal? raise Error,
-) -> String? raise Error {
+) -> NativeModelResumeReply? raise Error {
   let work = continuation.claimed()
   let models = continuation.works
   guard self.source_start is None &&
@@ -1209,9 +1217,10 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
       reference,
     )
   } catch {
-    NativeLocalDirectFileEffectIssue::Execution(ModelApprovalPending(_)) if waiting
+    NativeLocalDirectFileEffectIssue::Execution(ModelApprovalPending(wire)) if waiting
       is Some(_) &&
-      operation.receiver.run_stop_after_return is Some(_) => return None
+      operation.receiver.run_stop_after_return is Some(_) =>
+      return Some(ResumeWaiting(wire))
     failure => {
       guard journal.opening is JournalAcquired(host) &&
         operation.receiver.run_stop_after_return is None &&
@@ -1239,11 +1248,11 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
         Some(registered),
         failure,
       )
-      return terminal.map(state => state.wire())
+      return terminal.map(state => ResumeState(state.wire()))
     }
   }
   if published is Some(state) {
-    return Some(state.wire())
+    return Some(ResumeState(state.wire()))
   }
   if operation.receiver.run_stop_after_return is Some(_) &&
     self.source_start is Some(start) &&
@@ -1275,7 +1284,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     )
     .map(_ => None)
   })
-  Some(producer.state_wire)
+  Some(ResumeWaiting(producer.state_wire))
 }
 
 ///|
