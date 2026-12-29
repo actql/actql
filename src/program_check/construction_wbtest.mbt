@@ -39,7 +39,7 @@ fn construct_local(
   ) catch {
     e => raise Source(e)
   }
-  construct_local_after_declarations(
+  let (identity, requirements, gates, contracts, units, _) = construct_local_after_declarations(
     program,
     supplied,
     environment,
@@ -61,6 +61,7 @@ fn construct_local(
     source_catalog~,
     source_preparation~,
   )
+  (identity, requirements, gates, contracts, units)
 }
 
 ///|

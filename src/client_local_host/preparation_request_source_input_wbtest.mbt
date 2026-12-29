@@ -633,3 +633,82 @@ fn check_structured_source_refusal(
   )
   close_funded_request_source(access, initial, parent, input)
 }
+
+///|
+#cfg(target="js")
+test "completed checks disclose an omitted view only through the same selected Catalog and visible CID" {
+  let text =
+    #|{"version":"actql/0.1","id":"fixture.checked_original","stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","filter":{"gt":[{"field":"id"},{"literal":0}]}},{"select":["amount"],"as":"captured"}],"results":{"source":{"from":"captured","fields":["amount"]}}}],"results":{"answer":{"from":{"stage":"capture","result":"source"}}}}
+  let (environment, publication, selected) = resident_source_regression_publication()
+  let catalog = @source_publication.prepared_published_query_catalog(
+    selected, environment,
+  ).unwrap()
+  let hidden = "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[]}"
+  let foreign = publication.replace(
+    old="sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+    new="sha256:" + "0".repeat(64),
+  )
+  for
+    source_catalog in [
+      None,
+      Some(@checked.require_source_catalog_reuse(catalog)),
+    ] {
+    let (parent, child, _, input) = registration_parent_fixture(
+      text~,
+      environment=Some(environment),
+      source_catalog~,
+      computation_limits=Some(
+        (
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ),
+    )
+    finish_request_computation_check(parent, input)
+    let outcome = child.check_outcome.unwrap()
+    assert_true(outcome is @checked.Checked(_))
+    let registry = child.check_registry.unwrap()
+    let inputs = @checked.parsed_check_collected_source_inputs(registry).unwrap()
+    let original = @checked.parsed_check_source_resolution(registry).unwrap()
+    assert_true(physical_equal(@sourceviews.inputs(original), inputs))
+    for visible in [hidden, foreign, publication] {
+      let report = project_request_completed_check_outcome(
+          parent,
+          input,
+          visible,
+          "ctx:" + "a".repeat(64),
+          "program",
+          "rev:" + "b".repeat(64),
+          text.length(),
+          None,
+          0,
+          None,
+          0,
+          "corr:" + "c".repeat(32),
+          None,
+          original_document=Some(text),
+        )
+        .unwrap()
+        .unwrap()
+      if visible == publication {
+        assert_true(report.contains("\"verdict\":\"verified\""))
+      } else {
+        assert_true(report.contains("unresolved_protected"))
+        assert_false(report.contains("crm/main"))
+      }
+      assert_true(physical_equal(child.check_outcome.unwrap(), outcome))
+      assert_true(
+        physical_equal(
+          @checked.parsed_check_source_resolution(registry).unwrap(),
+          original,
+        ),
+      )
+    }
+    assert_true(
+      parent.compiled_program is None && parent.compiled_effect is None,
+    )
+    abort_request_preparation_after_cleanup(parent).unwrap()
+  }
+}

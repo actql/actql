@@ -72,7 +72,7 @@ pub struct ParsedCheckRegistry {
   priv mut start : EnvironmentAdmissionStart
   priv mut available : Bool
   priv collected_source_inputs : Ref[@source_inputs.Inputs?]
-  priv mut rejected_source_resolution : @sourceviews.Resolved?
+  priv mut source_resolution : @sourceviews.Resolved?
 }
 
 ///|
@@ -171,7 +171,7 @@ pub fn parsed_catalog_construction_extent(
   // These are fixed constructor roles, not borrowed Catalog/body backing.
   {
     ..domain,
-    // One Ref retains the collected Inputs, and one slot holds the rejected selection.
+    // One Ref retains the collected Inputs, and one slot holds the original selection.
     record_headers: domain.record_headers + 10L,
     reference_slots: domain.reference_slots + 12L,
     scalar_words: domain.scalar_words + 15L,
@@ -210,7 +210,7 @@ pub fn observe_parsed_check_registry(
       start,
       available: true,
       collected_source_inputs: Ref(None),
-      rejected_source_resolution: None,
+      source_resolution: None,
     })
   } catch {
     issue => Err(Check(Environment(issue)))
@@ -404,8 +404,8 @@ fn construct_after_parsed_check_registry(
     environment_start=Some(prepared.start),
     source_context~,
     collected_inputs_out=Some(prepared.collected_source_inputs),
-    retain_rejected_source_resolution=Some(resolved => {
-      prepared.rejected_source_resolution = Some(resolved)
+    retain_source_resolution=Some(resolved => {
+      prepared.source_resolution = Some(resolved)
     }),
   )
 }
@@ -432,7 +432,7 @@ pub fn parsed_check_source_resolution(
   match prepared.start {
     Registered(_, _, _, _, views, _) =>
       Some(@sourceviews.pipeline_resolution(views))
-    _ => prepared.rejected_source_resolution
+    _ => prepared.source_resolution
   }
 }
 
@@ -455,7 +455,7 @@ pub fn parsed_catalog_retained_extent(
   // Keep the original continuation/budget/control envelope conservatively.
   {
     ..domain,
-    // One Ref retains the collected Inputs, and one slot holds the rejected selection.
+    // One Ref retains the collected Inputs, and one slot holds the original selection.
     record_headers: domain.record_headers + 10L,
     reference_slots: domain.reference_slots + 12L,
     scalar_words: domain.scalar_words + 15L,

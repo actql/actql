@@ -239,11 +239,11 @@ fn check_after_prelude(
   source_preparation~ : @stages.Source? = None,
   source_context~ : @context.SourceViewContextInput? = None,
   collected_inputs_out~ : Ref[@source_inputs.Inputs?]? = None,
-  retain_rejected_source_resolution~ : ((@sourceviews.Resolved) -> Unit)? = None,
+  retain_source_resolution~ : ((@sourceviews.Resolved) -> Unit)? = None,
 ) -> CheckedProgram raise LocalConstructionFailure {
   let conversions : Array[ProofConversion] = []
   let references : Array[@environment.CatalogReferences] = []
-  let (identity, requirements, gates, contracts, units) = construct_local_after_declarations(
+  let (identity, requirements, gates, contracts, units, views) = construct_local_after_declarations(
     program,
     supplied,
     { wire: environment, locations: None, },
@@ -267,7 +267,7 @@ fn check_after_prelude(
     environment_start~,
     source_context~,
     collected_inputs_out~,
-    retain_rejected_source_resolution~,
+    retain_rejected_source_resolution=retain_source_resolution,
   )
   let conversion = Some(conversions[0])
   audit_source_execution(contracts, units[0].source_execution, budget) catch {
@@ -381,6 +381,11 @@ fn check_after_prelude(
     conversion~,
   ) catch {
     error => raise Units(error)
+  }
+  // Only a completed check can lend this selection. Late failures must not
+  // acquire disclosure evidence from a partially constructed program.
+  if retain_source_resolution is Some(retain) {
+    retain(@sourceviews.pipeline_resolution(views))
   }
   {
     source: program,

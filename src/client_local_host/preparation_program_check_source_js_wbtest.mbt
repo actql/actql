@@ -8,6 +8,7 @@ fn registration_parent_fixture(
   environment~ : @checked.CheckEnvironment? = None,
   effect_limits~ : @publication_host.ClientEffectComputationLimits? = None,
   supplied~ : @decode.Cursor? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
   computation_limits~ : (
     @publication_host.ClientProgramPreparationLimits,
     @publication_host.ClientEffectComputationLimits,
@@ -72,6 +73,7 @@ fn registration_parent_fixture(
         [],
         program_limits,
         selected_effect_limits,
+        source_catalog~,
       ).unwrap()
     None =>
       match effect_limits {

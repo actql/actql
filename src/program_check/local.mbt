@@ -42,6 +42,7 @@ fn construct_local_after_declarations(
   @context.ProgramIncomingGates,
   @context.CoreContractInventory,
   Array[BuiltUnit],
+  @sourceviews.PipelineInputs,
 ) raise LocalConstructionFailure {
   let work_limit = budget.work - declaration_work
   let admission = IdentityBudget::{
@@ -181,7 +182,7 @@ fn construct_local_after_declarations(
   if references_out is Some(output) {
     output.push(references)
   }
-  (identity, requirements, gates, contracts, units)
+  (identity, requirements, gates, contracts, units, views)
 }
 
 ///|
