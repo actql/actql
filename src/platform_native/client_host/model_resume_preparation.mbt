@@ -1380,25 +1380,28 @@ fn[T] require_native_model_provider_original(
 }
 
 ///|
-/// A saved Run cannot supply its own current ResumeBinding.
+/// Recovery borrows the Site documents selected on this Read. Approval
+/// consumes descriptions only. Physical ports remain owned by admission.
 pub fn NativeLocalJournalCapture::recovery_site_originals_in_original_read(
   self : Self,
-  sources : NativeLocalInstalledSources,
-  principal : String,
-  environment : @checked.CheckEnvironment,
+  selected : NativeLocalAdoptedRequestEnvironment?,
   registered : NativeLocalRegisteredEffectCheck,
 ) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
-  self
-  .adopted_operator_https_source_in_original_read(
-    sources, principal, environment,
+  guard selected is Some(context) &&
+    context.source is Some(source) &&
+    self.opening is JournalAcquired(host) &&
+    host.session.source_originals is Some(original) &&
+    physical_equal(source, original) else {
+    return Err(CustodyLost)
+  }
+  if context.registered_effect is Some(check) &&
+    !physical_equal(check, registered) {
+    return Err(CustodyLost)
+  }
+  self.prepare_shared_http_sources_in_original_read(
+    context,
+    Checked(registered),
   )
-  .bind(original => {
-    guard original is Some(context) else { return Err(CustodyLost) }
-    self.prepare_shared_http_sources_in_original_read(
-      context,
-      Checked(registered),
-    )
-  })
 }
 
 ///|
@@ -1527,10 +1530,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
           return Err(ModelAuthorizationSourceBindingRequired)
         }
         let sites = match
-          self.prepare_shared_http_sources_in_original_read(
-            context,
-            Checked(effects),
-          ) {
+          self.recovery_site_originals_in_original_read(Some(context), effects) {
           Ok([]) => None
           Ok(http) => Some(described_sites(http))
           Err(issue) => return Err(ModelAuthorizationAdoption(issue))

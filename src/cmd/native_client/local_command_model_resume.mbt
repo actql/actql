@@ -350,12 +350,14 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       }
       match
         capture
-        .recovery_site_originals_in_original_read(
+        .adopted_operator_https_source_in_original_read(
           configuration.sources,
           principal,
           environment,
-          registered,
         )
+        .bind(original => {
+          capture.recovery_site_originals_in_original_read(original, registered)
+        })
         .bind(sources => {
           self.prepare_http_source_ports(capture, runtime, sources)
         }) {

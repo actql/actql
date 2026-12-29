@@ -145,12 +145,16 @@ test "saved Model borrows only the single HTTPS Site of the adopted operator Rea
         let pair_changed = journal.read_adopted_source_material(
           sources, "operator", false,
         )
-        let replay = journal.recovery_site_originals_in_original_read(
-          sources,
-          "operator",
-          environment,
-          NativeLocalRegisteredEffectCheck::without_mappings(environment),
-        )
+        let replay = journal
+          .adopted_operator_https_source_in_original_read(
+            sources, "operator", environment,
+          )
+          .bind(original => {
+            journal.recovery_site_originals_in_original_read(
+              original,
+              NativeLocalRegisteredEffectCheck::without_mappings(environment),
+            )
+          })
         sources.originals[1] = first
         let duplicate = select()
         ignore(sources.originals.pop())
@@ -197,7 +201,7 @@ test "registered Effect checks and recovery lend Site originals on the same Read
       check_funded_adoption_settings_read(journal, issue, originals)
       let visibility = (_, _) => false
       let metadata = journal.lend_original_read_metadata().unwrap()
-      let (checked, direct_site, request_site) = journal
+      let (checked, direct_site, request_site, foreign, swapped) = journal
         .with_original_read(
           _ => {
             let current = journal.effect_site_read_owner()
@@ -212,20 +216,35 @@ test "registered Effect checks and recovery lend Site originals on the same Read
                 runtime, environment, visibility,
               )
               .unwrap()
-            let checked = journal
-            .registered_effect_request_environment_in_original_read(
-              runtime, context, visibility,
-            )
-            .unwrap().registered_effect.unwrap()
+            let request = journal
+              .registered_effect_request_environment_in_original_read(
+                runtime, context, visibility,
+              )
+              .unwrap()
+            let checked = request.registered_effect.unwrap()
+            let copy = { ..installed, originals: installed.originals.copy(), }
+            let foreign = journal.recovery_site_originals_in_original_read(
+                Some({ ..request, source: Some(copy), }),
+                checked,
+              )
+              is Err(CustodyLost)
+            let swapped = journal.recovery_site_originals_in_original_read(
+                Some(request),
+                direct,
+              )
+              is Err(CustodyLost)
             (
               checked,
               direct.sites_for_source_read(current) is Ok(NoPublishedSites),
               checked.sites_for_source_read(current) is Ok(NoPublishedSites),
+              foreign,
+              swapped,
             )
           },
           retained_metadata=metadata,
         )
         .unwrap()
+      assert_true(foreign && swapped)
       assert_eq(direct_site, adopted_site)
       assert_eq(request_site, adopted_site)
       assert_true(journal.return_original_read_metadata(metadata))
