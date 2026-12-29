@@ -225,8 +225,8 @@ fn NativeClientMockModelWork::original_unsent_model_dispatch(
     }
     return None
   }
-  guard self.entered_model_http_call(Some(http.installation.runtime))
-    is Ok(Some(call)) &&
+  guard self.original_model_http_call(Some(http.installation.runtime))
+    is Ok(call) &&
     !call.started &&
     !call.stop_scope_pending &&
     call.start_refusal is Some(cause) &&

@@ -1508,6 +1508,16 @@ pub fn NativeClientMockModelWork::entered_model_http_call(
     @model.prepared_model_awaits_portable_http(prepared) else {
     return Ok(None)
   }
+  self.original_model_http_call(runtime).map(call => Some(call))
+}
+
+///|
+// Cancellation revokes permission to drive HTTP. The retained capture and
+// recorded Entry still identify the transport for terminal evidence.
+fn NativeClientMockModelWork::original_model_http_call(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime?,
+) -> Result[NativeClientModelHttpCall, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
     self.entry_recorded &&
@@ -1523,7 +1533,7 @@ pub fn NativeClientMockModelWork::entered_model_http_call(
       call.original is Some(original) &&
       original.entry is Some(entered) &&
       physical_equal(entry, entered) {
-      return Ok(pending)
+      return Ok(call)
     }
     pending = call.next_in_runtime
   }

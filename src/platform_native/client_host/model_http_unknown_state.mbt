@@ -474,27 +474,17 @@ fn NativeClientMockModelWork::http_unknown_observed(
       })
   }
   guard !awaiting_stop &&
-    http.installation.runtime.model_http_load is Some(Ok(loaded)) &&
-    !loaded.stopping else {
+    self.original_model_http_call(Some(http.installation.runtime)) is Ok(call) &&
+    call.original is Some(original) &&
+    original.terminal is Some(@model.PhysicalUnknown(_)) else {
     return false
   }
-  let mut pending = loaded.calls
-  while pending is Some(call) {
-    if physical_equal(call.capture, self.capture) &&
-      call.original is Some(original) &&
-      original.entry is Some(entered) &&
-      physical_equal(entered, entry) &&
-      original.terminal is Some(@model.PhysicalUnknown(_)) {
-      return call.started &&
-        call.client is None &&
-        !call.stop_scope_pending &&
-        call.response is None &&
-        call.raw_store is None &&
-        call.outcome is Some(@model.PhysicalUnknown(_))
-    }
-    pending = call.next_in_runtime
-  }
-  false
+  call.started &&
+  call.client is None &&
+  !call.stop_scope_pending &&
+  call.response is None &&
+  call.raw_store is None &&
+  call.outcome is Some(@model.PhysicalUnknown(_))
 }
 
 ///|
