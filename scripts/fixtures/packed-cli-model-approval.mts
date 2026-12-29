@@ -44,18 +44,28 @@ function sqliteDifference(before: SqliteTable[], after: SqliteTable[]) {
     tables: changedEntries(tables(before), tables(after))};
 }
 
-function withoutObservationClock(state: State, startedAt: number, finishedAt: number) {
+function withoutObservationClock(state: State, startedAt: number, finishedAt: number, resultNames: readonly string[]) {
   const {updated_at: observedAt, result_availability: availability, ...run} = state;
   const timestamp = Date.parse(observedAt);
   assert.ok(timestamp >= startedAt && timestamp <= finishedAt, 'The observation occurred in this CLI process');
-  const {classified: {observed_at: classifiedAt, ...classified},
-    updates: {observed_at: updatesAt, ...updates}, ...other} = availability;
-  assert.equal(classifiedAt, observedAt);
-  assert.equal(updatesAt, observedAt);
-  return {timestamp, facts: {...run, result_availability: {...other, classified, updates}}};
+  const results: Record<string, {observed_at?: string; state: string; reason: string}> = {...availability};
+  for (const name of resultNames) {
+    const {observed_at, ...facts} = availability[name];
+    assert.equal(observed_at, observedAt);
+    results[name] = facts;
+  }
+  return {timestamp, facts: {...run, result_availability: results}};
 }
 
 export type MixedInput = 'file' | 'http';
+
+export type PackedCliApprovalScenario = Readonly<{
+  name: string;
+  completion: 'review' | 'allow' | 'pure';
+  sourceCount: number;
+  results: readonly (Readonly<{name: string; rows: readonly object[]}> |
+    Readonly<{name: string; content: {filename: string; bytes: string; rowCount: number}}>)[];
+}>;
 
 // Keep the original JOIN, Model, Effect and both Named Results. The Site
 // contributes the left amounts, DuckDB contributes the scores. A third
@@ -78,9 +88,10 @@ export function mixedApprovalProgram(mapping: string, input: MixedInput) {
 
 export async function observePackedCliModelApproval({root, adoption, environment, artifactDirectory, document,
   expectedModelInputs, expectedClassified, expectedUpdates, expectedWrites, requests, modelRequests, writes,
-  initialOnly = false, mixed, siteOnlyQueries}: {
+  initialOnly = false, mixed, siteOnlyQueries, scenario}: {
   root: string; adoption: PackedCliAdoption; environment: NodeJS.ProcessEnv; artifactDirectory: string; document: object;
   initialOnly?: boolean;
+  scenario?: PackedCliApprovalScenario;
   siteOnlyQueries?: () => number;
   mixed?: {input: MixedInput; database: string; queries: () => number};
   expectedModelInputs: readonly number[]; expectedClassified: readonly object[];
@@ -98,10 +109,13 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const originalDatabase = await stat(databasePath, {bigint: true});
   await appendFile(trace, JSON.stringify({phase: 'adopted-cli-location', adoptionCid, accountConfigurationCid,
     device: String(originalDatabase.dev), inode: String(originalDatabase.ino)}) + '\n');
-  const prefix = siteOnlyQueries ? 'cli-site-model-approval' : mixed ? 'cli-085-' + mixed.input : 'cli-085';
+  const prefix = scenario?.name ?? (siteOnlyQueries ? 'cli-site-model-approval' : mixed ? 'cli-085-' + mixed.input : 'cli-085');
+  const completion = scenario?.completion ?? 'review';
+  const results = scenario?.results ??
+    [{name: 'classified', rows: expectedClassified}, {name: 'updates', rows: expectedUpdates}];
   const sourceQueries = siteOnlyQueries ?? mixed?.queries ?? (() => 0);
   const reference = prefix + '-submission.json', program = prefix + '-program.json';
-  const nonce = 'packed-cli-independent-model-approval';
+  const nonce = scenario?.name ?? 'packed-cli-independent-model-approval';
   assert.match(adoptionCid, cids);
   assert.match(accountConfigurationCid, cids);
   assert.equal(writes().length, 0);
@@ -231,7 +245,8 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const report = JSON.parse(checked.stdout).report;
   assert.equal(report.verdict, 'verified');
   assert.equal(report.runnable.verdict, 'yes');
-  const submitted = await cli('model-waiting', ['run', ...input, '--stop-before', 'commit',
+  const submitted = await cli('model-waiting', ['run', ...input,
+    ...(completion === 'review' ? ['--stop-before', 'commit'] : []),
     '--submission-ref-file', reference, '--request-id', nonce, '--operation-attempt-id', nonce, '--json']);
   const waiting = submitted.stdout ? reveal(submitted) : undefined;
   const savedSubmissionRun = journal().definition?.run_id;
@@ -247,12 +262,14 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(modelRequests(), modelBefore);
   const expectedQueries = siteOnlyQueries || mixed?.input === 'http' ? 1 : 0;
   assert.equal(sourceQueries(), expectedQueries);
-  if (siteOnlyQueries) {
+  const sourceCount = scenario?.sourceCount ?? (siteOnlyQueries ? 1 : undefined);
+  if (sourceCount !== undefined) {
     const db = new DatabaseSync(databasePath, {readOnly: true});
     try {
       const keys = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'model_evidence_custody' " +
         'AND record_key GLOB ? ORDER BY record_key').all(model!.checkpoint_cid + '/source/*');
-      assert.deepEqual(keys.map(row => row.record_key), [model!.checkpoint_cid + '/source/0']);
+      assert.deepEqual(keys.map(row => row.record_key),
+        Array.from({length: sourceCount}, (_, index) => model!.checkpoint_cid + '/source/' + index));
     } finally {db.close();}
   }
   assert.equal(requests() - requestsBefore, expectedQueries);
@@ -265,15 +282,17 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(original.ref.runDefinitionCid, journal().definition.run_definition_cid);
 
   const approve = (phase: string, checkpoint: string) => cli(phase, ['approve', checkpoint, '--wait', '--json']);
-  if (mixed || siteOnlyQueries) {
+  if (mixed || siteOnlyQueries || scenario && completion !== 'pure') {
     // Restore the exact adoption before signing the original waiting checkpoint.
-    const deniedRead = siteOnlyQueries ? 'target-read' : mixed?.input === 'file' ? 'read-drive-files' : undefined;
-    const path = join(configurationDirectory, deniedRead ? 'account.json' : 'source-installation.json');
+    const denial = scenario && completion !== 'pure' ? 'effect-commit'
+      : siteOnlyQueries ? 'target-read' : mixed?.input === 'file' ? 'read-drive-files' : undefined;
+    const path = join(configurationDirectory, denial ? 'account.json' : 'source-installation.json');
     const originalBytes = await readFile(path);
     const replacement = JSON.parse(originalBytes.toString());
-    if (deniedRead) {
-      const grant = replacement.entries.find((entry: {entry_id: string}) => entry.entry_id === deniedRead);
-      assert.equal(grant.outcome, 'allow');
+    if (denial) {
+      const grant = replacement.entries.find((entry: {entry_id: string}) => entry.entry_id === denial);
+      assert(grant);
+      assert.equal(grant.outcome, denial === 'effect-commit' && completion === 'review' ? 'delegate' : 'allow');
       grant.outcome = 'deny';
     } else {
       assert.equal(replacement.native.source.table, 'records');
@@ -282,8 +301,8 @@ export async function observePackedCliModelApproval({root, adoption, environment
     const before = journal();
     try {
       // Match the installation writer. Only the chosen grant or table changes.
-      await writeFile(path, deniedRead ? canonicalJson(replacement) : JSON.stringify(replacement));
-      const denied = await approve(deniedRead ? deniedRead + '-revoked' : 'duckdb-replaced', model!.checkpoint_id);
+      await writeFile(path, denial ? canonicalJson(replacement) : JSON.stringify(replacement));
+      const denied = await approve(denial ? denial + '-revoked' : 'duckdb-replaced', model!.checkpoint_id);
       assert.equal(denied.code, 1);
       assert.match(denied.stderr, /LocalConfigurationChanged|AccountChangedInPlace|SourceChanged/u);
       assert.deepEqual(journal(), before);
@@ -300,49 +319,61 @@ export async function observePackedCliModelApproval({root, adoption, environment
   }
   const resumed = await approve('model-approve', model!.checkpoint_id);
   const held = resumed.stdout ? reveal(resumed) : undefined;
-  if (resumed.code !== 0 || held?.checkpoint?.kind !== 'effect_set') {
+  const expectedBoundary = completion === 'review' ? held?.checkpoint?.kind === 'effect_set' : held?.status === 'succeeded';
+  if (resumed.code !== 0 || !expectedBoundary) {
     await observeColdBoundary('cold-model-boundary', waiting.run_id, resumed.pid);
   }
-  assert.equal(resumed.code, 0, 'Model approval must reach the separate Effect checkpoint');
+  assert.equal(resumed.code, 0);
   assert(held);
-  const effect = held.checkpoint;
   assert.equal(held.run_id, waiting.run_id);
-  assert.equal(held.status, 'waiting_checkpoint');
-  assert.equal(effect?.kind, 'effect_set');
-  assert.match(effect!.checkpoint_cid, cids);
-  assert.notEqual(effect!.checkpoint_cid, model!.checkpoint_cid);
-  assert.equal(held.result_available, false);
-  assert.equal(writes().length, 0);
-  assert.equal(sourceQueries(), expectedQueries);
   const modelSignature = journal().resolutions.find(row => row.checkpointCid === model!.checkpoint_cid);
   assert(modelSignature);
   assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
   const scores = (await readFile(join(root, 'model-calls.jsonl'), 'utf8')).trim().split('\n')
     .filter(Boolean).slice(modelBefore).map(line => JSON.parse(line).score);
   assert.deepEqual(scores, expectedModelInputs);
+  assert.equal(sourceQueries(), expectedQueries);
 
-  const applied = await approve('effect-approve', effect!.checkpoint_id);
-  assert.equal(applied.code, 0, 'The separate Effect approval must finish the original Run');
+  const effect = held.checkpoint;
+  let applied = resumed;
+  if (completion === 'review') {
+    assert.equal(held.status, 'waiting_checkpoint');
+    assert.equal(effect?.kind, 'effect_set');
+    assert.match(effect.checkpoint_cid, cids);
+    assert.notEqual(effect.checkpoint_cid, model!.checkpoint_cid);
+    assert.equal(held.result_available, false);
+    assert.equal(writes().length, 0);
+    applied = await approve('effect-approve', effect.checkpoint_id);
+    assert.notEqual(applied.pid, resumed.pid);
+    assert.equal(applied.code, 0, 'The separate Effect approval must finish the original Run');
+  } else {
+    assert.equal(effect ?? null, null);
+  }
   const state = reveal(applied);
   assert.equal(state.run_id, waiting.run_id);
   assert.equal(state.status, 'succeeded');
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, true);
-  for (const name of ['classified', 'updates']) {
+  for (const {name} of results) {
     assert.equal(state.result_availability[name].state, 'available');
     assert.equal(state.result_availability[name].reason, 'confirmed_present');
   }
   assert.deepEqual(writes(), expectedWrites);
-  assert.equal(writes().length, 1);
+  assert.equal(writes().length, completion === 'pure' ? 0 : 1);
   assert.equal(modelRequests() - modelBefore, expectedModelInputs.length);
   const receipts = () => readCommittedEffectReceipts(directory, original.ref.runDefinitionCid);
   const receipt = receipts();
-  assert.equal(receipt.length, 1);
-  assert.equal(JSON.parse(Buffer.from(receipt[0].body as Uint8Array).toString()).typed_outcome.state, 'applied');
+  assert.equal(receipt.length, completion === 'pure' ? 0 : 1);
+  for (const saved of receipt) {
+    assert.equal(JSON.parse(Buffer.from(saved.body as Uint8Array).toString()).typed_outcome.state, 'applied');
+  }
   const finished = journal();
   assert.deepEqual(finished.resolutions.find(row => row.checkpointCid === model!.checkpoint_cid), modelSignature);
-  const effectSignature = finished.resolutions.find(row => row.checkpointCid === effect!.checkpoint_cid);
-  assert(effectSignature && effectSignature.resolutionCid !== modelSignature.resolutionCid);
+  assert.equal(finished.resolutions.length, completion === 'review' ? 2 : 1);
+  if (completion === 'review') {
+    const effectSignature = finished.resolutions.find(row => row.checkpointCid === effect?.checkpoint_cid);
+    assert(effectSignature && effectSignature.resolutionCid !== modelSignature.resolutionCid);
+  }
   await unlink(join(root, program));
   const provider = requests(), models = modelRequests();
   assert.equal(sourceQueries(), expectedQueries);
@@ -359,8 +390,9 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(cold.code, 0);
   const coldState = reveal(cold);
   assert.equal(coldState.revision, state.revision);
-  const appliedObservation = withoutObservationClock(state, applied.startedAt, applied.finishedAt);
-  const coldObservation = withoutObservationClock(coldState, cold.startedAt, cold.finishedAt);
+  const resultNames = results.map(result => result.name);
+  const appliedObservation = withoutObservationClock(state, applied.startedAt, applied.finishedAt, resultNames);
+  const coldObservation = withoutObservationClock(coldState, cold.startedAt, cold.finishedAt, resultNames);
   assert.deepEqual(coldObservation.facts, appliedObservation.facts);
   assert.equal(difference.tables.length, 0, 'Cold status keeps the SQLite schema and other tables unchanged');
   assert.equal(difference.records.length, 1, 'Cold status advances just the retained trusted-clock row');
@@ -388,13 +420,42 @@ export async function observePackedCliModelApproval({root, adoption, environment
   };
   assertNoAdditionalWork();
   // The adopted stdout selection admits JSON Lines for these Results.
-  const classified = await coldDelivery('cold-classified', ['result', state.run_id, '--result', 'classified', '--format', 'jsonl']);
-  assert.equal(classified.code, 0);
-  assert.deepEqual(classified.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expectedClassified);
-  assertNoAdditionalWork();
-  const result = await coldDelivery('cold-result', ['result', state.run_id, '--result', 'updates', '--format', 'jsonl']);
-  assert.equal(result.code, 0);
-  assert.deepEqual(result.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expectedUpdates);
-  assert.equal(new Set([submitted.pid, resumed.pid, applied.pid, cold.pid, classified.pid, result.pid]).size, 6);
-  assertNoAdditionalWork();
+  const processes = [submitted.pid, resumed.pid,
+    ...(completion === 'review' ? [applied.pid] : []), cold.pid];
+  for (const result of results) {
+    const phase = scenario === undefined && result.name === 'updates' ? 'cold-result' : 'cold-' + result.name;
+    const reply = await coldDelivery(phase, ['result', state.run_id, '--result', result.name, '--format', 'jsonl']);
+    assert.equal(reply.code, 0);
+    const rows = reply.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+    if ('rows' in result) {
+      assert.deepEqual(rows, result.rows);
+    } else {
+      const {filename, bytes, rowCount} = result.content;
+      assert.equal(rows.length, 1);
+      const [row] = rows;
+      const expected = Buffer.from(bytes);
+      assert.deepEqual([row.name, row.media_type, row.size_bytes, row.row_count],
+        [filename, 'application/x-ndjson', expected.byteLength, rowCount]);
+      assert.equal(row.content.$actql_ref, 'content');
+      assert.match(row.content.content_ref_cid, cids);
+      assert.equal(row.content.metadata.content_cid, 'sha256:' + createHash('sha256').update(expected).digest('hex'));
+      assert.equal(row.content.metadata.size_bytes, expected.byteLength);
+      assert.equal(row.content.metadata.truncated, false);
+      const db = new DatabaseSync(databasePath, {readOnly: true});
+      try {
+        const records = db.prepare("SELECT record_key, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'captured_content'")
+          .all().map(row => ({key: row.record_key, saved: JSON.parse(String(row.wire))}));
+        const record = records.find(record => JSON.parse(record.saved[2]).content_ref_cid === row.content.content_ref_cid);
+        assert(record && typeof record.key === 'string');
+        assert.equal(record.saved[1], record.key);
+        assert.match(record.key, cids);
+        assert.equal(record.saved[3], 'sealed');
+        assert.deepEqual(JSON.parse(record.saved[2]), row.content);
+        assert.deepEqual(await readFile(join(directory, 'results', 'captured-content-' + record.key.slice(7))), expected);
+      } finally {db.close();}
+    }
+    assertNoAdditionalWork();
+    processes.push(reply.pid);
+  }
+  assert.equal(new Set(processes).size, processes.length);
 }
