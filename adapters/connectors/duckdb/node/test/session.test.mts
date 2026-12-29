@@ -619,7 +619,7 @@ test('trusted physical accounting charges before acceptance and acknowledges rea
 
 test('cleanup failure retains primary failure and same owned resources until retry settles', async t => {
   const close = DuckDBInstance.prototype.closeSync;
-  const primary = new DuckDBTransportError('PrimaryExecutionFailure');
+  const primary = Object.freeze(new DuckDBTransportError('PrimaryExecutionFailure'));
   const cleanup = new Error('injected instance close failure');
   let failOnce = true;
   t.mock.method(DuckDBInstance.prototype, 'closeSync', function (this: DuckDBInstance) {
@@ -634,7 +634,9 @@ test('cleanup failure retains primary failure and same owned resources until ret
       throw primary;
     }, undefined, { started() {}, chargeTransfer() {}, settled(value) { settled.push(value); } });
   } catch (error) { failure = error as SessionFailure; }
+  assert.notEqual(failure, primary);
   assert.equal(failure.code, 'PrimaryExecutionFailure');
+  assert.equal(failure.cause, primary);
   assert.equal(failure.primaryFailure, primary);
   assert.deepEqual(failure.cleanupErrors, [cleanup]);
   assert.equal(failure.cleanupHandle.status().pending, true);
