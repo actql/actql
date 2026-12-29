@@ -598,6 +598,7 @@ fn exercise_packaged_compute(
   expected_failure~ : (String, Int32, Int32)? = None,
   expected_start_refusal~ : (String, Int32)? = None,
   current~ : @authorization.AdmittedAccountConfiguration = account(Allow),
+  finalization_quantum~ : Int32 = 1,
   on_result~ : (
     @execution.ManagedCompletedOutput[Int32],
     @managed.LocalManagedDispatchOperations[Int32],
@@ -774,7 +775,7 @@ fn exercise_packaged_compute(
       }).unwrap()
       let mut finalized = false
       for _ in 0..<1000 {
-        if (operations.advance_finalization)(1).unwrap().complete {
+        if (operations.advance_finalization)(finalization_quantum).unwrap().complete {
           finalized = true
           break
         }
