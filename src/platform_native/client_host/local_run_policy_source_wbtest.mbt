@@ -184,13 +184,20 @@ test "Model Source selection borrows the same classified Site View" {
   )
   let unused = native_local_project_file_sources([], None)
   assert_true(
-    installed_model_approval_binding(prepared, Some(unused), Some(site), None)
-    is Some(SiteModelSource(_)),
-  )
-  assert_true(
-    installed_model_approval_binding(
+    select_installed_model_inputs(
       prepared,
       Some(unused),
+      None,
+      Some(site),
+      None,
+    )
+    is Some({ site: Some(_), declarations: None, resident: None, .. }),
+  )
+  assert_true(
+    select_installed_model_inputs(
+      prepared,
+      Some(unused),
+      None,
       Some(different_policy),
       None,
     )

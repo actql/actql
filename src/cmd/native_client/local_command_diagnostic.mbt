@@ -447,7 +447,14 @@ fn local_command_failure_text(
 ) -> String {
   // Borrow the already retained first failure before command cleanup. Only
   // specific legacy failures disclose their closed constructor labels.
-  let message = if message == "LocalCheckpointOriginalUnavailable" ||
+  let message = if primary
+    is Some(
+      CommandBusinessEffectProposals(
+        Managed(SourceInputUnavailable(stage, input)),
+      ),
+    ) {
+    message + ":SourceInputUnavailable(stage=\{stage}, input=\{input})"
+  } else if message == "LocalCheckpointOriginalUnavailable" ||
     message == "LocalCheckpointResolutionUnavailable" {
     match primary {
       None => message

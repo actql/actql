@@ -37,6 +37,7 @@ pub fn native_local_effect_dependency_inventory_detail(
       ")"
     SourceAcquisition(_) => "SourceAcquisition"
     SourceRoute(_) => "SourceRoute"
+    SourceInputUnavailable(_, _) => "SourceInputUnavailable"
     ForeignOriginal => "ForeignOriginal"
     Unsupported => "Unsupported"
     AlreadyBound => "AlreadyBound"

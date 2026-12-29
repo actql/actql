@@ -108,8 +108,11 @@ fn managed_source_plan_refusal(
     return Some(refusal.problem())
   }
   match issue {
-    SourceAcquisition(_) | SourceRoute(_) | Unsupported | Sequence(_) =>
-      unsupported_source_plan()
+    SourceAcquisition(_)
+    | SourceRoute(_)
+    | SourceInputUnavailable(_, _)
+    | Unsupported
+    | Sequence(_) => unsupported_source_plan()
     InsufficientCapacity | MetadataCapacityUnavailable =>
       source_preparation_limit()
     Ledger(cause) | Resource(Resource(cause)) | Preparation(Resource(cause)) =>

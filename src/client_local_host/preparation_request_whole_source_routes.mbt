@@ -8,7 +8,7 @@ fn[I] reserve_request_whole_source_routes(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   select_query~ : Bool = false,
-  whole_model~ : Bool = false,
+  select_whole~ : ((String, String) -> Bool)? = None,
   phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
@@ -82,6 +82,18 @@ fn[I] reserve_request_whole_source_routes(
       )
       is Some((stage, source_index, _)) else {
       raise Preparation(ForeignOriginal)
+    }
+    let whole_model = if select_whole is Some(select) {
+      guard @publication_host.client_direct_acquisition_occurrence_subject(
+          direct, index,
+        )
+        is Some(subject) &&
+        @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+        raise Preparation(ForeignOriginal)
+      }
+      select(facts.source_ref, facts.source_contract_cid)
+    } else {
+      false
     }
     match
       select_installed_source_input(

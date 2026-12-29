@@ -869,7 +869,7 @@ test "acquired Model and terminal Content adopt the same Request and configured 
     f.parent,
     f.input,
     f.request,
-    whole_model=true,
+    select_whole=Some((_, _) => true),
   )
   assert_eq(sources.length(), 1)
   let source = prepare_installed_whole_source_capacity(

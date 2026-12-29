@@ -107,14 +107,13 @@ async test "registered Effect Source grants apply to the exact resource of one a
     ("fixture:workspace", "messages"),
   ])
 
-  // The engine is the approval selector. Its read alone cannot authorize
-  // a sibling holding on a different connection during recovery.
+  // The current Account must authorize each held input independently.
   let starts = Ref(0)
-  let try_restore = (row, account) => {
+  let try_restore = (resident, row, account) => {
     let result = authorize_recovered_effect_inputs(
       "operator",
       "cli",
-      ["connector://db/r#v"],
+      resident,
       [row],
       (tuple, _) => {
         if tuple.connection == "cli" && tuple.resource == "connector://db/r#v" {
@@ -132,13 +131,19 @@ async test "registered Effect Source grants apply to the exact resource of one a
     }
     result
   }
-  assert_true(
-    try_restore(authorized, channel_account) is Err(AccountDenied(Some(_))),
-  )
-  assert_true(try_restore(messages, both_account) is Err(AccountDenied(None)))
-  assert_eq(starts.val, 0)
-  assert_true(try_restore(authorized, both_account) is Ok(_))
-  assert_eq(starts.val, 1)
+  for resident in [[], ["connector://db/r#v"]] {
+    let before = starts.val
+    assert_true(
+      try_restore(resident, authorized, channel_account)
+      is Err(AccountDenied(Some(_))),
+    )
+    assert_true(
+      try_restore(resident, messages, both_account) is Err(AccountDenied(None)),
+    )
+    assert_eq(starts.val, before)
+    assert_true(try_restore(resident, authorized, both_account) is Ok(_))
+    assert_eq(starts.val, before + 1)
+  }
 
   let (wire, cid) = relation_snapshot_fixture_environment(declaration)
   let environment = @host.admit_client_check_environment(
@@ -202,6 +207,21 @@ async test "registered Effect Source grants apply to the exact resource of one a
     is None,
   )
   assert_eq(resolutions.val, 2)
+  let direct = @host.select_client_direct_acquisition_occurrences(
+    prepared,
+    @host.client_standard_effect_computation_limits().effects.max_work,
+  ).unwrap()
+  let installed = select_native_local_effect_site_source(
+    direct,
+    0,
+    selected_site.describe,
+  ).unwrap()
+  assert_eq(installed.coordinates, (0, 0, 0))
+  assert_eq(installed.source_ref, source_ref)
+  assert_true(
+    select_native_local_effect_site_source(direct, 0, _ => None)
+    is Err(SourceInputUnavailable(0, 0)),
+  )
   let acquisition = @rows.prepare_row_acquisition(
     declaration, requirement, relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
   ).unwrap()

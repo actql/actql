@@ -99,10 +99,64 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
 }
 
 ///|
+fn LocalCommandBusinessPreparation::select_registered_effect_inputs(
+  self : Self,
+  prepared : @run_host.PreparedClientEffectComputation,
+) -> @local_host.NativeRegisteredEffectInputs raise ClientStop {
+  guard self.original.runtime is Some(runtime) else {
+    stop("LocalOriginalEffectPlanUnavailable")
+  }
+  let site = self.original.file.effect_source_site(self.site)
+  let declarations = match self.original.file.declared_sources() {
+    Some(_) as declared => declared
+    None =>
+      self.original.project
+      .bind(project => project.mock_declarations)
+      .bind(original => {
+        guard !original.closing && !original.retired && original.sources_started else {
+          return None
+        }
+        Some(
+          @local_host.native_local_project_file_sources(
+            original.sources,
+            original.file_sources,
+          ),
+        )
+      })
+  }
+  let readers = self.original.file.request_source_readers(
+    Some(self.configuration.sources),
+    self.capture,
+    site,
+    declarations~,
+  )
+  self.original.with_business_request(self.capture, () => {
+    match
+      @local_host.select_native_local_registered_effect_inputs(
+        runtime,
+        prepared,
+        declarations,
+        readers,
+        reference => site.bind(original => (original.describe)(reference)),
+        self.installed_contracts,
+      ) {
+      Ok(inputs) => inputs
+      Err(issue) => {
+        self.original.retain_primary(
+          CommandBusinessEffectProposals(Managed(issue)),
+        )
+        stop("LocalOriginalSourceUnavailable")
+      }
+    }
+  })
+}
+
+///|
 fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
   self : Self,
   first : @local_host.NativeLocalEffectCompilation,
   selected : @local_host.NativeRegisteredEffectPlan,
+  sources : @local_host.NativeRegisteredEffectInputs,
 ) -> Bool raise ClientStop {
   guard self.original.runtime is Some(runtime) &&
     runtime.installed_assets() is Ok((assets, _)) &&
@@ -115,34 +169,9 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
     first.matches_model_work_before_store(business.model_work) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let catalog_readers = if self.configuration.sources.resident() is Some(_) {
-    Some(
-      business.file.request_source_readers(
-        Some(self.configuration.sources),
-        self.capture,
-        self.site,
-        declarations=self.file_source,
-      ),
-    )
-  } else {
-    None
-  }
   let site = self.original.file
     .effect_source_site(self.site)
     .map(site => (site, () => !self.original.closing && !self.original.closed))
-  let query_contracts = if first._retained_sources.is_empty() &&
-    catalog_readers is None &&
-    site is None {
-    None
-  } else {
-    match runtime.query_contract_assets() {
-      Ok(contracts) => contracts
-      Err(issue) => {
-        self.original.retain_primary(CommandRuntime(issue))
-        stop("PackagedLocalRuntimeChanged")
-      }
-    }
-  }
   self.original.with_business_request(self.capture, () => {
     match
       selected.adopt_work(
@@ -150,13 +179,12 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         parent,
         input,
         body,
-        query_contracts,
+        sources,
         self.installed_contracts,
         assets,
         work => business.effect_model = Some(work),
         () => business.request_body = None,
         model_work=business.model_work,
-        catalog_readers~,
         site~,
       ) {
       Ok((_, run)) => business.request_run = Some(run)

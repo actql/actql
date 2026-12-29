@@ -2465,6 +2465,7 @@ fn Result::native_content_join_plan(
         @local_values.InsufficientCapacity => "InsufficientCapacity"
         @local_values.SourceAcquisition(_) => "SourceAcquisition"
         @local_values.SourceRoute(_) => "SourceRoute"
+        @local_values.SourceInputUnavailable(_, _) => "SourceInputUnavailable"
         @local_values.Sequence(_) => "Sequence"
         @local_values.Preparation(_) => "Preparation"
         @local_values.Resource(_) => "Resource"

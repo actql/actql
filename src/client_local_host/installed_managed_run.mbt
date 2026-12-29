@@ -169,6 +169,7 @@ pub fn installed_managed_run_invocation_original(
 pub(all) enum ClientInstalledManagedRunIssue {
   SourceAcquisition(@publication_host.ClientSourceAcquisitionIssue)
   SourceRoute(@sourceviews.SourceAcquisitionRouteIssue)
+  SourceInputUnavailable(Int32, Int32)
   ForeignOriginal
   Unsupported
   AlreadyBound

@@ -402,6 +402,7 @@ fn original_bound_text_working_case(mode : Int32) -> Unit raise {
         CleanupPending => "CleanupPending"
         SourceAcquisition(_) => "SourceAcquisition"
         SourceRoute(_) => "SourceRoute"
+        SourceInputUnavailable(_, _) => "SourceInputUnavailable"
         ModelRead(_) => "ModelRead"
         ModelLayout(_) => "ModelLayout"
         SerializationPrefix(_) => "SerializationPrefix"

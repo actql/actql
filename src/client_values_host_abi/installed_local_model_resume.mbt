@@ -567,6 +567,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
     Err(ResumeEffectConfiguration) => return Err(Configuration)
     Err(ResumeEffectUnsupported) => return Err(UnsupportedProfile)
     Err(ResumeEffectJournal(issue)) => return Err(Journal(issue))
+    Err(ResumeEffectSelection(issue)) => return Err(Managed(issue))
   }
   let (work, managed) = match
     submission.with_request_preparation(journal, () => {

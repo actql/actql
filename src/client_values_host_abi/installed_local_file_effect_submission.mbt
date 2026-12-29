@@ -112,8 +112,6 @@ async fn InstalledLocalSubmission::run_file_effect(
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   let sources = self.file.declared_sources()
   let effect_site = self.file.effect_source_site(physical.site)
-  let has_resident = adopted_sources.bind(source => source.resident())
-    is Some(_)
   guard self.parent is Some(parent) &&
     self.body is Some(@installed_host.Effect(body)) &&
     self.scope.original_execution() is Some((arena, execution)) &&
@@ -192,19 +190,45 @@ async fn InstalledLocalSubmission::run_file_effect(
       )
       .map_err(issue => Journal(issue)),
     )
-    let source_inputs = match sources {
-      Some(files) =>
-        match
-          @installed_host.prepare_native_local_file_effect_sources(
+    let registered_inputs = if registered_plan is Some(_) {
+      let readers = self.file.request_source_readers(
+        adopted_sources,
+        journal,
+        effect_site,
+        declarations=sources,
+        cooperative=Some(registration => {
+          @engine.installed_engine_read(physical.engine, registration)
+        }),
+      )
+      Some(
+        require_installed_local_submission(
+          self.with_request_preparation(journal, () => {
+            @installed_host.select_native_local_registered_effect_inputs(
+              runtime,
+              prepared,
+              sources,
+              readers,
+              reference => effect_site.bind(site => (site.describe)(reference)),
+              contracts,
+            ).map_err(issue => Managed(issue))
+          }),
+        ),
+      )
+    } else {
+      None
+    }
+    let source_inputs = match registered_inputs {
+      Some(inputs) => inputs.files()
+      None => {
+        guard @installed_host.prepare_native_local_file_effect_sources(
             prepared,
-            Some((files.declarations, files.listings)),
-            allow_other_sources=registered_plan is Some(_) &&
-              (effect_site is Some(_) || has_resident),
-          ) {
-          Some(inputs) => inputs
-          None => return Err(UnsupportedProfile)
+            sources.map(files => (files.declarations, files.listings)),
+          )
+          is Some(inputs) else {
+          return Err(UnsupportedProfile)
         }
-      None => []
+        inputs
+      }
     }
     let mock = journal.sdk_mock_project_selected()
     let models = if @host.prepared_client_effect_infer_count(prepared) ==
@@ -222,11 +246,6 @@ async fn InstalledLocalSubmission::run_file_effect(
           parent,
           input,
           contracts,
-          !source_inputs.is_empty() ||
-          (
-            registered_plan is Some(_) &&
-            adopted_sources.bind(original => original.resident()) is Some(_)
-          ),
           step => self.with_request_preparation(journal, step),
           installed_local_file_effect_model_plan_issue,
           registered=registered_plan,
@@ -237,7 +256,6 @@ async fn InstalledLocalSubmission::run_file_effect(
         @installed_host.prepare_native_local_file_effect_mock_models(
           prepared,
           registered_plan,
-          !source_inputs.is_empty(),
           sources.bind(files => files.listings),
           parent,
           input,
@@ -280,24 +298,8 @@ async fn InstalledLocalSubmission::run_file_effect(
       Err(_) => return Err(UnsupportedProfile)
     }
     let site = effect_site.map(ports => (ports, () => self.connection.is_open()))
-    let catalog_readers = if registered_plan is Some(_) && has_resident {
-      Some(
-        self.file.request_source_readers(
-          adopted_sources,
-          journal,
-          physical.site,
-          declarations=sources,
-          cooperative=Some(registration => {
-            @engine.installed_engine_read(physical.engine, registration)
-          }),
-        ),
-      )
-    } else {
-      None
-    }
-    let query_contracts = if source_inputs.is_empty() &&
-      site is None &&
-      catalog_readers is None {
+    let query_contracts = if registered_inputs is Some(_) ||
+      source_inputs.is_empty() {
       None
     } else {
       require_installed_local_submission(
@@ -324,7 +326,8 @@ async fn InstalledLocalSubmission::run_file_effect(
         let adopted = try {
           match (registered_plan, sources) {
             (Some(plan), _) => {
-              guard runtime.installed_assets() is Ok((assets, _)) else {
+              guard runtime.installed_assets() is Ok((assets, _)) &&
+                registered_inputs is Some(inputs) else {
                 return Err(UnsupportedProfile)
               }
               plan.adopt_work(
@@ -332,13 +335,12 @@ async fn InstalledLocalSubmission::run_file_effect(
                 parent,
                 input,
                 body,
-                query_contracts,
+                inputs,
                 contracts,
                 assets,
                 work => self.effect_work = Some(work),
                 () => self.body = None,
                 model_work=self.model.work,
-                catalog_readers~,
                 site~,
               )
             }
@@ -408,21 +410,16 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let approval = if !mock &&
       models.length() == 1 &&
-      origin is SubmittedEffect(_, _) {
-      if has_resident ||
-        @installed_host.native_effect_accepts_source_free_model(
-          prepared, registered_plan,
-        ) {
-        require_installed_local_submission(
-          journal
-          .selected_sdk_model_submission_approval_in_original_read(
-            environment, has_resident,
-          )
-          .map_err(issue => ModelApproval(issue)),
+      origin is SubmittedEffect(_, _) &&
+      registered_inputs is Some(inputs) {
+      require_installed_local_submission(
+        journal
+        .selected_sdk_model_submission_approval_in_original_read(
+          environment,
+          inputs.has_inputs(),
         )
-      } else {
-        None
-      }
+        .map_err(issue => ModelApproval(issue)),
+      )
     } else {
       None
     }

@@ -888,7 +888,7 @@ pub fn[I] reserve_request_model_file_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-  whole_model~ : Bool = false,
+  select_whole~ : ((String, String) -> Bool)? = None,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisition],
@@ -913,8 +913,8 @@ pub fn[I] reserve_request_model_file_source_inputs(
         owner,
         input,
         request,
-        select_query=!whole_model,
-        whole_model~,
+        select_query=select_whole is None,
+        select_whole~,
         phase=ModelPlanReserved,
       ) catch {
         issue => return Err(issue)

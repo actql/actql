@@ -34,6 +34,7 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
   policy : @local_host.NativeLocalRunPolicyBinding,
   submission : @local_host.NativeLocalFileEffectSubmission,
   registered_effect~ : @local_host.NativeRegisteredEffectPlan? = None,
+  registered_inputs~ : @local_host.NativeRegisteredEffectInputs? = None,
   target_recovery~ : @local_host.NativeLocalTargetReadRecovery? = None,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
@@ -84,12 +85,13 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
   let approval = if mock is None &&
     state.first._retained_models.length() == 1 &&
     target_recovery is None &&
-    self.configuration.sources.resident() is Some(resident) {
-    // Effect adoption uses these configured readers. The ordinary computation
-    // input selection does not populate a resident source for an Effect.
-    guard self.configuration.settings.source_file == Some(resident.binding.name) &&
-      self.configuration.resident_source_current(self.capture, resident) else {
-      stop("LocalModelAuthorizationOriginalNotSelected")
+    registered_inputs is Some(inputs) &&
+    inputs.has_inputs() {
+    if inputs.has_catalog_inputs() {
+      guard self.configuration.sources.resident() is Some(resident) &&
+        self.configuration.resident_source_current(self.capture, resident) else {
+        stop("LocalModelAuthorizationOriginalNotSelected")
+      }
     }
     self.capture
     .selected_sdk_model_submission_approval_in_original_read(
