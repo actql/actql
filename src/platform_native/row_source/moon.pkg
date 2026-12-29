@@ -28,9 +28,6 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/debug",
   "actql/actql/decode_core" @decode,
-} for "wbtest"
-
-import {
   "moonbitlang/core/json",
 } for "wbtest"
 
